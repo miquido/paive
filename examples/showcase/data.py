@@ -1,0 +1,241 @@
+"""The data of the showcase: tasks kept in memory, and the queries the pages ask of them."""
+
+from collections.abc import Mapping, MutableMapping, Sequence
+from itertools import count
+from typing import Annotated, Literal
+from urllib.parse import urlencode
+
+from haiway import State, Verifier
+
+from paive import FieldError
+from paive.components import PAGE_PARAM, parse_json_field
+
+Status = Literal["open", "in progress", "done"]
+Priority = Literal["low", "medium", "high"]
+SortKey = Literal["title", "assignee", "priority", "status"]
+Order = Literal["ascending", "descending"]
+
+STATUSES: Sequence[Status] = ("open", "in progress", "done")
+PRIORITIES: Sequence[Priority] = ("low", "medium", "high")
+ASSIGNEES: Sequence[str] = ("Ada Lovelace", "Grace Hopper", "Linus Torvalds", "Margaret Hamilton")
+LABELS: Sequence[str] = ("bug", "feature", "docs", "chore")
+PER_PAGE = 8
+TITLE_MAX = 80
+DESCRIPTION_MAX = 20_000  # what the form takes, and so what the preview renders
+ESTIMATE_MAX = 40
+
+
+class Task(State):
+    id: int
+    title: str
+    status: Status = "open"
+    priority: Priority = "medium"
+    assignee: str = ASSIGNEES[0]
+    estimate: int = 1
+    labels: Sequence[str] = ()
+    notify: bool = False
+    urgent: bool = False
+    notes: str = ""
+    description: str = ""
+    previous: str = ""  # the description before the last change, for the diff
+    metadata: str = "{}"  # JSON text, as the editor sends it
+    attachments: Sequence[str] = ()
+
+
+def title_error(value: str, /) -> str | None:
+    """What is wrong with a title, if anything: the live check and the form say the same."""
+    if not value.strip():
+        return "Enter a title"
+
+    return f"Use at most {TITLE_MAX} characters" if len(value) > TITLE_MAX else None
+
+
+def _title(value: str) -> str:
+    if (error := title_error(value)) is not None:
+        raise FieldError(error)
+
+    return value
+
+
+def _description(value: str) -> str:
+    if len(value) > DESCRIPTION_MAX:
+        raise FieldError(f"Use at most {DESCRIPTION_MAX} characters")
+
+    return value
+
+
+def _estimate(value: int) -> int:
+    if not 1 <= value <= ESTIMATE_MAX:
+        raise FieldError(f"Estimate between 1 and {ESTIMATE_MAX} hours")
+
+    return value
+
+
+def _metadata(value: str) -> str:
+    try:
+        parse_json_field(value)
+
+    except ValueError as exc:
+        raise FieldError(str(exc)) from None
+
+    return value
+
+
+class TaskForm(State):
+    """What the form of a task sends; ``bind_form`` reads it and says what is wrong."""
+
+    title: Annotated[str, Verifier(_title)]
+    assignee: str
+    status: Status = "open"
+    priority: Priority = "medium"
+    estimate: Annotated[int, Verifier(_estimate)] = 1
+    labels: Sequence[str] = ()
+    notify: bool = False
+    urgent: bool = False
+    notes: str = ""
+    description: Annotated[str, Verifier(_description)] = ""
+    metadata: Annotated[str, Verifier(_metadata)] = "{}"
+
+
+TITLES: Sequence[str] = (
+    "Write the release notes",
+    "Fix the login redirect",
+    "Review the pricing page",
+    "Update the onboarding guide",
+    "Migrate the reports",
+    "Triage new feedback",
+    "Plan the next sprint",
+    "Clean up the backlog",
+    "Check the nightly build",
+    "Draft the support macros",
+    "Refresh the dashboards",
+    "Audit the access list",
+)
+
+_ids = count(1)
+TASKS: MutableMapping[int, Task] = {}
+
+
+def reset() -> None:
+    """Put the sample tasks back."""
+    global _ids  # noqa: PLW0603
+    _ids = count(1)
+    TASKS.clear()
+    for index in range(26):
+        number = next(_ids)
+        TASKS[number] = Task(
+            id=number,
+            title=f"{TITLES[index % len(TITLES)]} #{number}",
+            status=STATUSES[index % 3],
+            priority=PRIORITIES[index % 3],
+            assignee=ASSIGNEES[index % len(ASSIGNEES)],
+            estimate=1 + index % 8,
+            labels=(LABELS[index % len(LABELS)],),
+            description=f"## Task {number}\n\nA **sample** task.\n\n- first step\n- second step",
+            metadata=f'{{"customer": "acme", "attempts": {index % 4}}}',
+        )
+
+
+reset()
+
+
+def add(form: TaskForm, attachments: Sequence[str] = ()) -> Task:
+    number = next(_ids)
+    task = Task(id=number, attachments=attachments, **form.to_mapping())
+    TASKS[number] = task
+    return task
+
+
+def save(task: Task, /) -> Task:
+    TASKS[task.id] = task
+    return task
+
+
+def update(task: Task, form: TaskForm, attachments: Sequence[str] = ()) -> Task:
+    changed = Task(
+        id=task.id,
+        previous=task.description if form.description != task.description else task.previous,
+        attachments=(*task.attachments, *attachments),
+        **form.to_mapping(),
+    )
+    TASKS[task.id] = changed
+    return changed
+
+
+class Query(State):
+    """What the list of tasks shows: filters, sorting and the page, all kept in the address."""
+
+    q: str = ""
+    status: str = "all"
+    assignee: str = ""
+    priority: str = ""
+    sort: SortKey = "title"
+    order: Order = "ascending"
+    page: int = 1
+
+    @classmethod
+    def of(cls, params: Mapping[str, str], /) -> Query:
+        """Read the query string; what is not understood raises a ``ValueError``."""
+        # other parameters, such as the theme, are not the business of the list
+        return cls.from_mapping(
+            {**params, "page": int(params.get(PAGE_PARAM, 1))}, ignore_extra=True
+        )
+
+    def url(
+        self,
+        base: str,
+        /,
+        *,
+        status: str | None = None,
+        sort: SortKey | None = None,
+        order: Order | None = None,
+        page: int = 1,
+    ) -> str:
+        """The address of the list below ``base`` with some parameters changed."""
+        wanted = {
+            "q": self.q,
+            "status": status or self.status,
+            "assignee": self.assignee,
+            "priority": self.priority,
+            "sort": sort or self.sort,
+            "order": order or self.order,
+        }
+        defaults = Query().to_mapping()
+        params: MutableMapping[str, object] = {
+            name: value for name, value in wanted.items() if value != defaults[name]
+        }
+        if page > 1:
+            params[PAGE_PARAM] = page
+        return f"{base}tasks/list?{urlencode(params)}" if params else f"{base}tasks/list"
+
+
+def find(query: Query, /) -> Sequence[Task]:
+    tasks = [
+        task
+        for task in TASKS.values()
+        if query.q.lower() in task.title.lower()
+        and query.status in ("all", task.status)
+        and query.assignee in ("", task.assignee)
+        and query.priority in ("", task.priority)
+    ]
+    rank = {name: index for index, name in enumerate(PRIORITIES)}
+    return sorted(
+        tasks,
+        key=lambda task: (
+            rank[task.priority] if query.sort == "priority" else str(getattr(task, query.sort))
+        ),
+        reverse=query.order == "descending",
+    )
+
+
+def counts(field: Literal["status", "assignee"], /) -> Mapping[str, int]:
+    totals: MutableMapping[str, int] = {}
+    for task in TASKS.values():
+        key: str = getattr(task, field)
+        totals[key] = totals.get(key, 0) + 1
+
+    return totals
+
+
+# for the activity page, newest first
+ACTIVITY: Sequence[str] = tuple(f"{ASSIGNEES[n % 4]} changed task #{26 - n}" for n in range(40))

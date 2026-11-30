@@ -1,0 +1,781 @@
+# paive — LLM Usage Guide
+
+paive (Python 3.15+) is an opinionated library for server-rendered frontends: pages and fragments
+written in Python, htmx 4 for interactivity, on Haiway and Starlette. There are no templates, no
+inline code and no hand-written HTML. Every page is built from typed, immutable values and sent
+under a content security policy derived from the page.
+
+`pip install paive` (or `uv add paive`). Dependencies: `haiway`, `starlette`. Public API lives in
+`paive` (serving, branding, the `ui` namespace of components), `paive.markup` (HTML, CSS and SVG),
+`paive.components` (the types and constants of the components), `paive.pages` (page head, events)
+and `paive.formatting`.
+
+Runtime: Python 3.15 or newer, the GIL build (haiway's native extension needs it: not the
+free-threaded `3.15t`). Run the application with any ASGI server, e.g. `uvicorn app:app` after
+`pip install uvicorn`. Browsers: Chrome and Edge 135, Firefox 144, Safari 26.2 (macOS and iOS or
+iPadOS) or newer - dialogs and menus use invoker commands (`command`/`commandfor`) and have no
+fallback without them.
+
+## Core Rules
+
+1. **HTML is written only through `paive.markup`**: `htmx.div(...)`. Never strings, f-strings or
+    template files. `htmx.unsafe(...)` is for the library only.
+2. **No inline code.** No `on*` handlers, no `style=`, no `hx-on`, no `javascript:` or `js:` values.
+    Scripts and styles are written by `htmx.inline_script` / `htmx.inline_style` and allowed by the
+    hash of their body, never by `'unsafe-inline'`.
+3. **Styles are Python values** (`htmx.style(...)`), declared by the application as `Styles` state.
+    A style of the application which is not declared is missing from the page. The styles of the
+    library are always there: declare only your own.
+4. **A page is written with `page(request, title, *content)`**, a fragment leaves through
+    `fragment_response` (or `htmx.respond` to steer htmx). A `Document` of another shape leaves
+    only through `page_response` (or `document_response` of `paive.markup`, with a policy of your
+    own).
+5. **Bad input raises `MarkupError`** (unknown attribute, unsafe URL, refused CSS, ...). Do not
+    catch it to render anyway: fix the value.
+6. **Names in code are the contract**: tokens are `--pv-*`, generated classes `pv-<hash>`, events
+    `pv:ready` and `pv:release`. Use `Target`, `ON_READY`, `changed(...)` instead of retyping them.
+7. The library knows nothing of users, sessions or permissions. Those are the application's.
+
+## Setup
+
+`Branding` (design tokens) and `Styles` (the application's own styles) are `State` of the Haiway
+context, both optional. `haiway.starlette.application` provides them to every request.
+
+```python
+from haiway.starlette import ServerContext, application
+from paive import Action, Branding, fragment_response, page, shared_routes, ui
+from paive.markup import htmx
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+
+
+async def home(request: Request) -> Response:
+    return page(
+        request,
+        "Hello",
+        htmx.h1("Hello"),
+        ui.card(
+            htmx.p("Nothing loaded yet.", id="greeting"),
+            ui.button(
+                "Greet",
+                Action(endpoint="greet", method="get", target="#greeting", swap="outerHTML"),
+            ),
+        ),
+    )
+
+
+async def greet(request: Request) -> Response:
+    return fragment_response(htmx.p("Hello from the server.", id="greeting"))
+
+
+app = application(
+    ServerContext(Branding()),
+    routes=(Route("/", home), Route("/greet", greet), *shared_routes()),
+)
+```
+
+- `shared_routes()` serves the two assets every page loads: `assets/paive.css` (the `@font-face`
+    rules of the bundled fonts, the `Branding` tokens, `base.css` (with the htmx indicator styles),
+    the styles of every component, then the `Styles` of the context, last) and `assets/paive.js`
+    (vendored htmx, its `hx-sse` extension and the client script, shipped built in the package: no
+    Node or JavaScript tooling is needed). It also serves the font files at
+    `assets/fonts/<file>.woff2`: Fira Sans and Fira Code are the default of `--pv-font` and
+    `--pv-mono`, and a `Branding` overriding both never downloads them. Addresses are below the
+    mount base, so the routes can be mounted anywhere.
+- `page(request, title, *content, script=None, guard=None, lang="en",
+      htmx_config=HtmxLoading(), meta=PageMeta(), status_code=200, width="normal",
+      theme="system", skip_label="Skip to content")`
+    answers with a whole page: the head, a skip link (the first focusable element) to the `main`
+    (`main#main`) holding the content (at most `width` wide: `"normal"` 72rem, `"wide"` 96rem,
+    `"full"` the window), then a toast region, under the CSP. The Starlette `request` comes first:
+    asset addresses are made from `mount_base(request)`. `script` is an `htmx.inline_script` (a
+    script inside a fragment is refused: the policy is hashes only). `theme` is `"system"` (follows
+    the user's system), `"light"` or `"dark"` (written as `data-theme` on `<html>`). `guard` is
+    `Guard(no_script=...)` (`paive`, `paive.pages`) for a guarded page, `no_script` being the text
+    it shows without JavaScript (not blank). There is no stylesheet parameter.
+- Declare only your own styles; `paive.components.STYLES` needs no declaring.
+- **Customizing the look**: only through `Branding` (token overrides, light and dark) and your own
+    `Styles` (class rules appended after the library's, applied with `css=` on your elements). The
+    library offers no way to replace its base or component styles, and pages have no stylesheet
+    parameter.
+
+## Markup API
+
+```python
+from paive.markup import htmx
+
+names = ["Ada", "Grace"]
+visible = True
+
+htmx.div(
+    htmx.h2("Items", id="items-title"),
+    htmx.ul(htmx.li(name) for name in names),         # iterables are flattened, None is skipped
+    htmx.a("Home", href="/", class_="link"),           # trailing underscore for Python keywords
+    htmx.input(type="number", min=0, max=10, name="n"),
+    htmx.button("Load", type="button", hx_get="items", hx_target="#items", data={"role": "load"}),
+    hidden=not visible,                                # False and None leave an attribute out
+)
+```
+
+- `htmx.<element>(*children, **attributes)` for every current HTML element. Children: nodes, text,
+    numbers, `None`, iterables of them. Floats, booleans and arbitrary objects are refused.
+- Attributes are keywords: the HTML name with underscores for hyphens (`aria_label`, `hx_swap`,
+    `data_` is the `data` attribute of `object`). `data={"x": "1"}` writes `data-x`. `True` writes a
+    bare attribute. `hx_boost=False` is `hx-boost="false"`: where `False` is a value it stays one.
+- `htmx.document(head, body, lang=...)` is a page with doctype and adds nothing to it (htmx is
+    loaded by the head of `page`). `htmx.fragment(...)` is siblings without a wrapper,
+    `htmx.comment(...)`, `htmx.json_script(id, data)` data for scripts.
+- `render(node)` returns the HTML text. `a` with `target="_blank"` gets `rel="noopener"`.
+- Required: `html` needs `lang`, `img` needs `alt`, `iframe` needs `sandbox`, `script` takes `src`
+    only (code is `inline_script`).
+- `htmx.inline_script(code, data=None)` and `htmx.inline_style(css)`: `data` (text values) becomes
+    `data-*` attributes, read in the script from `document.currentScript.dataset`. Bodies must not
+    be empty, hold `\r` or a closing tag.
+- URLs are checked per attribute, and relative ones pass everywhere: links (`a href`, `area href`,
+    `cite`) also take `http`, `https`, `mailto` and `tel`; `form action`, `formaction`, the `src` of
+    media, scripts and frames, `data`, `ping` and every `hx_*` request take `http` and `https`;
+    images (`img src`, `input src`, `video poster`, `srcset`) take `https` and embedded `data:image/`
+    rasters; `link href` takes `http` and `https` (and the empty icon `data:,`); `base href` is
+    relative only. Check
+    data-derived addresses with `check_url(value, policy)` (`policy` is one of the strings
+    `"link"`, `"resource"`, `"image"`, `"icon"`, `"local"`).
+- Limits: depth 128, 8 Mi characters, 100,000 children per call. Control characters in text become
+    U+FFFD.
+- Charts and icons are drawn with `svg` of `paive.markup`: `svg.svg(...)` (the root, accepted
+    wherever HTML is, with `view_box=(0, 0, w, h)`), `g`, `path(d=...)`, `line`,
+    `polyline`/`polygon(points=[(x, y)])`, `rect`, `circle`, `ellipse`, `text`, `tspan`, `title`,
+    `desc`. Numbers are finite and written to three decimals; `fill` and `stroke` are `none`,
+    `currentColor` or a hex colour - take colours of the design from
+    `css=htmx.style(fill="var(--pv-accent)")`. No links, handlers, scripts, `use`, `image` or
+    `url()` references exist. Elements other than the root are refused outside an `svg`.
+
+## Styles
+
+```python
+from paive.markup import Styles, htmx
+
+CARD = htmx.style(
+    padding="1rem",
+    background="var(--pv-surface)",
+    when={":hover": {"box-shadow": "var(--pv-shadow)"}, " > :last-child": {"margin-bottom": 0}},
+    media={"(max-width: 900px)": {"padding": "0.5rem"}},
+)
+DANGER = htmx.style(color="var(--pv-bad)")
+
+STYLES = Styles.of(CARD, [DANGER])                 # declare yours - or Styles.merged(a, b)
+
+htmx.div("...", css=[CARD, DANGER])                # one style or a list, merged with class_
+```
+
+- `htmx.style(declarations=None, /, *, when=None, media=None, **properties)`. Properties are
+    keywords with underscores (`box_shadow`, `continue_`). `declarations` (a mapping) takes names
+    that are not valid keywords, such as `--custom`; mappings of `declarations`, `when` and `media`
+    use CSS names (`"box-shadow"`).
+- `when` keys are what follows the class: `:hover`, `[disabled]`, `" > li"` (descendants start with
+    a space), `:not()`, `:is()`, `:where()`, `:has()` one level deep, a final `::before`. `media`
+    keys are conditions such as `(max-width: 600px)`.
+- A `Style` is a value named by a hash of its content: equal styles are one rule, constants are
+    fine, there is no registry.
+- Cascade follows the **order of declaration in `Styles`**, never the order in `css=[...]`. States
+    (`when`) beat the base rule. Put variants after the base style.
+- Numbers need units: `width="100px"`, not `width=100`. Unitless: `opacity`, `z_index`,
+    `line_height`, `font_weight`, `flex_grow`, `order`, and `0`.
+- Refused: classes and ids in `when`, braces, `;`, `@`, `url()`, `image()`, `expression()`,
+    comments, unbalanced brackets, values over 512 characters, deprecated or misspelled properties.
+    At-rules do not exist: write overrides as separate styles.
+- Declared styles are served at the end of `assets/paive.css`, which every page links.
+
+## Branding and Tokens
+
+```python
+from paive import Branding
+
+Branding(
+    variables={"--pv-accent": "#0a7"},             # every scheme
+    dark_variables={"--pv-accent": "#3fc"},        # dark scheme only, any token
+)
+```
+
+- Tokens: `--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius`, `--pv-gap`, and the colours
+    `--pv-bg`, `--pv-surface`, `--pv-surface-2`, `--pv-border`, `--pv-border-strong`, `--pv-text`,
+    `--pv-muted`, `--pv-accent`, `--pv-accent-text`, `--pv-accent-soft`, `--pv-ok`, `--pv-warn`,
+    `--pv-bad`, `--pv-shadow`, and the chart palette `--pv-chart-1` to `--pv-chart-6`. `TOKENS` in
+    `paive/branding.py` is their only definition.
+- `dark_variables` may override any token. The colours and `--pv-shadow` have a dark value of their
+    own, written in the dark scheme either way (the override, or else the `variables` value or the
+    default); `--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius` and `--pv-gap` are written there
+    only when `dark_variables` gives them a value. The dark scheme follows the system and
+    `data-theme="dark"`.
+- When you override `--pv-accent` or any other colour, give a dark value in `dark_variables` too and
+    keep a contrast of at least 4.5:1 between text and its background in both schemes.
+- An unknown token name or an invalid value raises `ValidationError` when the `Branding` is made.
+
+## Pages and Fragments
+
+```python
+from paive import fragment_response, mount_base, page
+from paive.markup import Location, htmx
+from paive.pages import changed, on_changed
+from starlette.requests import Request
+from starlette.responses import Response
+
+
+async def items(request: Request) -> Response:
+    return page(                                   # CSP derived from the page, no-store
+        request,
+        "Items",
+        htmx.div(id="items", hx_get="items/list", hx_trigger=on_changed("items")),
+    )
+
+
+async def create(request: Request) -> Response:
+    return fragment_response(htmx.li("saved"), status_code=201)
+
+
+async def create_steered(request: Request) -> Response:
+    return htmx.respond(                           # steer htmx with checked headers
+        htmx.li("saved"),
+        trigger=changed("items"),                  # HX-Trigger "items:changed"
+        retarget="#list",
+        reswap=htmx.swap("beforeend", transition=True),
+    )
+
+
+async def done(request: Request) -> Response:
+    return htmx.respond(htmx.fragment(), navigate=Location(url=f"{mount_base(request)}items"))
+```
+
+- `htmx.respond(node, *, status_code=200, headers=None, navigate=None, retarget=None,
+      reswap=None, reselect=None, trigger=None)`:
+    `navigate` is `Redirect(url=...)`, `Location(url=...)`, `"refresh"`, or a change of the address:
+    `PushUrl(url=...)` or `ReplaceUrl(url=...)` (relative same-site addresses only, never `true` or
+    `false`) or `"keep"` (`HX-Push-Url: false`, which suppresses a push by `hx_push_url` or
+    boosting). `headers` never takes `HX-*` or content headers. The response is `no-store` with a
+    policy which runs nothing, unless `headers` gives `Cache-Control` or `Content-Security-Policy`.
+    `Redirect`/`Location` take a relative, `http` or `https` address (not `mailto` or `tel`), other
+    sites included - check one taken from the request (`next=`), or it is an open redirect.
+- `htmx.place(target, *children, swap="innerHTML")` is an `hx-partial`: another element updated from
+    the same response, placed into its own `target` after the main swap; `swap="delete"` removes it.
+    Prefer it to `hx_swap_oob`.
+- `meta=PageMeta(...)` (`paive`, `paive.pages`) of `page` and `page_head`: `description`, `icon`
+    (the default stays the empty `data:,` icon), `canonical` (absolute `http`/`https`), `image`
+    (absolute `https`: `og:image` and `twitter:image`), `site_name` and `indexed` (`False` writes
+    `noindex, nofollow`). The OpenGraph tags are written when any of `description`, `canonical`,
+    `image` or `site_name` is given.
+- `htmx.request(request)` is `None` for a request not made by htmx, else an `HtmxRequest`
+    (`partial`, `boosted`, `history_restore`, `current_url`, `target`, `source`). Serve a fragment
+    for htmx and a full page otherwise.
+- Events (`paive.pages`): `ON_READY` (`"pv:ready from:body"`) is the trigger of what loads data into
+    a page (`hx_trigger=ON_READY`); `READY` (`"pv:ready"`) is the event name. A guarded page
+    (`guard=Guard()`) is rendered `hidden` and stays so until its own `page(script=...)` removes
+    `hidden` from the body (after `DOMContentLoaded`) and dispatches `RELEASE` (`pv:release`) on
+    `document`; the client script does neither, and without such a script the page stays hidden.
+    A full example: <https://miquido.github.io/paive/frontend/#events>. Content swapped in later
+    has missed `pv:ready`: use `hx_trigger="load"`.
+- A boosted navigation (`hx_boost`) swaps the body and drops the head: it runs no page-level inline
+    script (`page(script=...)`), and a guarded page stays hidden - never boost a link to a guarded
+    page. Back and Forward load a page whole (`HtmxLoading` default `history="reload"`, typed as
+    `HtmxSettings` of `paive.pages`; `history=True` swaps the body instead). The settings are given
+    as `htmx_config=HtmxLoading(config={...})` of `page` and `page_head`.
+- `changed(key)` and `on_changed(key)` name the event "data of `key` changed" once, so a typo cannot
+    silence a refresh.
+
+## Serving and CSP
+
+- `page(request, ...)`: a whole page under the CSP, no-referrer, no-store (see Setup).
+- `page_response(document, status_code=200)`: a `Document` of another shape
+    (`page_head(title, base=mount_base(request))` with `htmx.document`) under the same CSP.
+- `fragment_response(node, status_code=200)`: a fragment for htmx, never cached. A node holding an
+    inline script or style raises `MarkupError` (so do `html_response` and `htmx.respond`): the
+    policy of the page would block it.
+- `page_policy(page)`: the content security policy of a rendered page (a `Document`), with the
+    hashes of the inline code in it.
+- `shared_routes()`: routes of `assets/paive.css`, `assets/paive.js` and the bundled font files
+    (`assets/fonts/*`); `main_css_src(base)` and `main_js_src(base)` are their versioned addresses
+    below the mount base. Versioned requests are cached for a year (`immutable`), others
+    revalidated. Sent gzipped when accepted (compressed once). Pages and fragments are not
+    compressed: add Starlette's `GZipMiddleware`.
+- `static_route(path, content, media_type)`: a fixed, cacheable asset (`CSS`, `JS` media types);
+    link it as `f"{path}?v={static_version(content)}"` to have it kept for a year.
+- `no_store(response)`: uncacheable and not sniffable.
+- `mount_base(request)`, `mount_base_of(scope)`: path prefix of a mounted router, trailing slash.
+- `read_body(request, *, limit)`: body bytes, `None` above the limit (never held whole).
+- `read_form(request, *, limit, keep_blank_values=...)`: urlencoded form as a mapping, `None` above
+    the limit.
+- `read_form_values(request, *, limit, keep_blank_values=...)`: urlencoded form, every value of a
+    repeated key (`checkbox_group`) as `Mapping[str, Sequence[str]]`.
+- `read_multipart(request, *, limit)`: body of `form(multipart=True)` as `MultipartForm` (`fields`,
+    `files` of `UploadedFile(name, filename, content_type, data)`); `None` above the limit,
+    `HTTPException` 400 when malformed, nested or not multipart. Names and filenames are read as
+    UTF-8, as browsers send them; a quoted value ends at the next `"`, a backslash is an ordinary
+    character, and only `%22` is read back as `"`. A part's header block is at most 8 KiB and all
+    of a body's at most 64 KiB; a bare CR or LF line end, control characters in a name or filename
+    and a repeated `name` or `filename` parameter are refused (400). A part is a file only when its
+    Content-Disposition has `filename` or `filename*`. Parsing runs on the event loop and holds
+    about 3 times the body in memory for a file part and about 4 times for a text field: choose
+    `limit` for the largest upload.
+- `read_form`, `read_form_values` and `read_multipart` answer 400 for more than 1000 fields or
+    parts. In a multipart body `filename*` wins over `filename` when it decodes to a non-empty name, and an empty file input is left out
+    of `files`.
+
+```python
+from paive import fragment_response, read_form, ui
+from starlette.requests import Request
+from starlette.responses import Response
+
+
+async def create(request: Request) -> Response:
+    form = await read_form(request, limit=16_384)
+    if form is None:
+        return fragment_response(ui.message("Too large.", tone="error"), status_code=413)
+
+    return fragment_response(ui.message(f"Created {form.get('title', '')}.", tone="success"))
+```
+
+- The policy is derived per page: `script-src` and `style-src` are `'self'` (the two assets) plus
+    the `'sha256-...'` of every inline script and style, plus `default-src 'none'`,
+    `img-src 'self' https: data:`, `font-src 'self'`, `connect-src 'self'`, `form-action 'self'`,
+    `base-uri 'none'`, `frame-ancestors 'none'`.
+
+- Telemetry goes into the haiway scope of the request, bounded values only: served assets, the kind
+    of every response, a message of an event stream that fails to render and a refused body are
+    recorded. The names and values are in <https://miquido.github.io/paive/frontend/#telemetry>.
+
+- `bind_form(State, values, *, messages=None)` reads the values of `read_form`, `read_form_values`
+    or `MultipartForm.fields` into a `State`, or returns `FormErrors` (`fields`: name to message,
+    `form`: a failure of the whole). Supported: `str`, `int`, `float`, `bool`, `date`, `datetime`,
+    `time`, `UUID`, enumerations, `Literal` of `str`/`int`, optional (not `bool`) or as a
+    `Sequence`/`Set` (not of `bool`), else `TypeError`. A blank value (empty or whitespace) is
+    absent, a `bool` is a checkbox (`False` when absent), `int`/`float` take ASCII notation only
+    (finite), only `ValueError`, `TypeError` and `ValidationError` of verifiers are collected, every
+    error is collected; a message is the `FieldError` of a verifier, else `messages` of the field,
+    else a default by type. `FieldError(message, field=None)` may also come from `__init__` (without
+    a field, or naming none, it is an error of the form). It reads a form, it does not fill one
+    (fields take `value=`).
+
+    ```python
+    from collections.abc import Mapping
+
+    from haiway import State
+    from starlette.requests import Request
+    from starlette.responses import Response
+
+    from paive import FormErrors, Target, bind_form, fragment_response, read_form, ui
+    from paive.markup import Node, htmx
+
+    SIGNUP = Target(id="signup")
+
+
+    class Signup(State):
+        email: str
+
+
+    def signup_form(email: str, errors: Mapping[str, str]) -> Node:
+        # the content of #signup: the summary above the form, which a refusal replaces together
+        return htmx.fragment(
+            ui.error_summary(errors),
+            ui.form(
+                ui.field(
+                    "Email", name="email", type="email", value=email, error=errors.get("email")
+                ),
+                ui.button("Sign up", "submit"),
+                endpoint="signup",
+                target=SIGNUP,
+                label="Sign up",
+                native_validation=False,
+            ),
+        )
+
+
+    async def signup(request: Request) -> Response:
+        values = await read_form(request, limit=16_384)
+        if values is None:
+            return Response(status_code=413)
+
+        match bind_form(Signup, values):
+            case FormErrors() as errors:
+                return fragment_response(
+                    signup_form(values.get("email", ""), errors.fields), status_code=422
+                )
+
+            case form:
+                return fragment_response(ui.message(f"Welcome, {form.email}.", tone="success"))
+    ```
+
+- `event_stream_response(messages)`: server-sent events (a haiway `StreamResponse`) from an async
+    iterable of nodes and `ServerEvent(name=, data="")`. A node is an unnamed message, swapped into
+    the connected element by its `hx_swap`; a `ServerEvent` is fired on that element as an event
+    (`hx_trigger="name from:#feed"` elsewhere reacts). The page connects with
+    `htmx.div(hx_sse_connect="feed", hx_swap="beforeend", hx_sse_close=STREAM_END)` - it opens on
+    `load`, so on a guarded page add `hx_trigger=ON_READY`; it closes on the named event and
+    reconnects by itself whenever the stream ends. A stream which ends (its iterable ends, or a node
+    does not render, or holds an inline script or style) writes the event `STREAM_END` (`"pv:end"`,
+    exported): a page whose stream is finite puts `hx_sse_close=STREAM_END` on the element, or the
+    extension replays the stream forever. If the iterable raises, nothing is added and the client
+    reconnects. No `id:` and no `retry:`; the line breaks of `ServerEvent.data` reach listeners as
+    `\n`.
+
+- `document_response(document, policy=...)` (`paive.markup`) is the only way a `Document` is sent;
+    `html_response(node)` takes fragments only.
+
+## Components
+
+`from paive import ui` (also `from paive.components import ui`): every component is a function of
+the namespace `ui`, as the elements are of `htmx` - `ui.button("Save", "submit")`,
+`ui.card(ui.stat("open", value="3"), title="Tickets")`. Each returns a `Node`. Types and constants
+(`Target`, `Action`, `Tab`, `Series`, `Column`, `Gap`, `STYLES`...) come from `paive.components`;
+`paive` also exports `Target`, `Action`, `Paging` and `TOASTS`. Their styles are always in
+`assets/paive.css`. Arguments after `*` are keyword only, and so are the fields of every `State`
+here: `Tab(key="a", label="A", content=...)`, `Series(name="n", values=[1, 2])`,
+`MenuAction(label="Edit", action=...)`, `Option(value="x")`.
+
+The rules the policy and the components give you:
+
+- **No inline styles.** Layout is `ui.vstack`, `ui.hstack`, `ui.grid`, `ui.flow`, never `style=`; a
+    look of your own is a module-level `Style` constant (`htmx.style(...)`) declared in `Styles`.
+- **Options are `Literal`s** (`variant`, `tone`, `gap`, `align`, `layout`...): a value outside is a
+    type error and a `MarkupError`.
+- **Every text a reader sees is yours to give**, in the language of the page: labels, hints, errors,
+    button words, `empty`, `loading`, `ChartText`.
+- **Accessibility is partly yours.** Give a `label` wherever one is required (`scroll_area`,
+    `button_group`, `chat_log`, `filters`, `nav_tabs`, `nav_list`, `search`, `segmented`, `toolbar`,
+    `split_view`, `tabs`) and, where it is optional, to a `table`, `json_view` or `code_block` which
+    scrolls; make it say what the region is; give every repeated control a distinct name (a row menu
+    says whose row it is) and distinct ids (a field `name` used twice, two chat composers, a chart
+    shown twice, every `menu`); say outcomes in words, not by colour; put `error_summary` above a
+    form and answer a refused one with `422`; keep a `hint` where an attribute limits input
+    (`max_length`, `pattern`, `min`): the attribute writes none.
+- **Ids.** One rule for every id a component writes: a letter or `_` first, then letters, digits,
+    `-` and `_`. A component's own id is its `id` argument, a `str` or a `Target`. A text `target` is always a CSS selector
+    (`"#notes"`, `"closest li"`), a `Target` always the id of an element.
+
+Buttons and menus:
+
+- `ui.button(label, action=None, *, variant="primary", size="normal", block=False, class_=None,
+      id=None, data=None, disabled=False, icon=None)`:
+    `action` is an `Action`, `"submit"` or nothing. Variants `primary`, `secondary`, `ghost`,
+    `danger`; sizes `normal`, `small`. `ui.link_button(label, *, href, ..., icon=None)` leaves the
+    page.
+    `ui.icon_button(icon, label, action=None, *, variant="ghost", size="normal", id=None,
+  data=None, disabled=False)`:
+    an icon alone, `label` (required) is its name. `icon=` is a decorative icon before the label.
+    `ui.button_group(*buttons, label=)`.
+- `Action(*, endpoint, method, target=None, swap=None, confirm=None, include=None,
+      disable=None, push_url=None, trigger=None)`:
+    what an element asks the server for; `method` is required: `get|post|put|patch|delete`. Nothing
+    is disabled while it runs; `disable=` asks for it. `attributes()` sets no `hx_sync`:
+    `ui.button`, `ui.form`, `ui.menu` and the action of `ui.open_dialog` drop a repeat while one
+    runs, an element of your own with `**action.attributes()` adds `hx_sync` itself.
+- `Target(id="notes")`: `.id` for the element, `.selector` for the request, used on both sides;
+    `target=` takes a `Target` or a selector text. The id follows the rule of ids above.
+- `ui.menu(label, *, id, items, variant="secondary", size="normal", align="start")`: `items` are
+    `MenuAction(label=, action=, danger=False, disabled=False)`, `MenuLink(label=, href=)` and
+    `"separator"`; `id` is required and unique (one per row).
+
+Forms and fields:
+
+- `ui.form(*children, endpoint, method="post", target=None, swap=None, disable=None,
+      label=None, class_=None, id=None, reset=False, multipart=False,   native_validation=True,
+    data=None)`:
+    a second submit is dropped while running; `id=Target` is the form's own id, for a form which is
+    its own target; `reset=True` clears it once its own submit succeeded (not for a request of a
+    control inside it, not when it was edited meanwhile); `multipart=True` for `file_field` (a file
+    input in a form without it raises `MarkupError`); `native_validation=False` leaves the checks to
+    the server. `ui.filters(*children, endpoint, target, label)` is a `GET` form (`role="search"`):
+    choices send on change, text fields on Enter.
+    `ui.fieldset(legend, *children, id=, hint=, error=)`, `ui.form_actions(*buttons, align="start")`
+    (`start|end|between`).
+- `ui.field(label, *, name, id=None, type="text", required=False, hint=None, error=None,
+      value=None, validate=None, ...)`:
+    `type` is a text type or `number`, `date`, `time`, `datetime-local`, `month`, `week`; `min`,
+    `max`, `step` only for numbers and dates, `pattern`, `min_length`, `max_length` for text (others
+    are refused), `placeholder`, `autocomplete`, `input_mode`, `readonly`, `disabled`,
+    `suggestions`.
+    `ui.select(label, *, name, options, value=, required=, placeholder="", validate=, ...)`
+    (`str`, `Option(value=, label=, disabled=)`, `OptionGroup(label=, options=)`),
+    `ui.text_area(label, *, name, rows=4, monospace=, autogrow=, validate=, ...)`, `ui.checkbox`,
+    `ui.switch` (`value="true"`, sent only while checked),
+    `ui.checkbox_group(legend, *, name, options, values=())` (repeated `name`),
+    `ui.radio_group(legend, *, name, options, value=)`, `ui.slider(label, *, name, min, max, ...)`,
+    `ui.file_field(label, *, name, accept=, multiple=)`, `ui.hidden(*, name, value)`.
+- **Control ids**: the id is `id` or `pv-<name>` (other characters of the name become `-`). Give an
+    `id` when a `name` appears twice in a page. The label is connected by `for`, `hint` and `error`
+    by `aria-describedby`. Errors are plain text, except the error of a field with `validate`, a
+    `role="alert"`.
+- **Live validation**: `validate="endpoint"` checks the control on `change` (never while typing) and
+    replaces the wrapper `ui.field_target(control_id)` (`<id>-field`). It is always sent urlencoded,
+    also inside `form(multipart=True)`, so `read_form` reads it (as for the markdown preview). The endpoint answers the
+    **same field** (same `validate`, `id`, type) with `value=` echoing what was sent, and an `error`
+    when wrong.
+- `ui.error_summary(errors: {name: message}, *, title=, heading_level=2, ids=None)`: put it above
+    the form in the element the refused answer replaces (answer `422` with summary and form); it is
+    rendered with `autofocus`, which htmx honours once swapped in; renders nothing without errors;
+    one per page.
+- `ui.json_editor(label, *, name, value=, ...)` checks JSON in the browser; the server reads the
+    text with `parse_json_field(text)` (`ValueError` for what is not JSON) and shows the message as
+    `error=`. `ui.markdown_editor(label, *, name, preview_endpoint, value=, ...)`: Write and Preview
+    tabs; every preview posts the text to `preview_endpoint`, which answers `ui.markdown(text)`.
+
+Layout and content:
+
+- `ui.vstack(*children, gap="medium", align="stretch", element="div", label=None)`,
+    `ui.hstack(..., gap, align="center", justify="start", wrap=False,
+  collapse="never"|"narrow", ...)`,
+    `ui.flow(...)`, `ui.grid(..., min="small"|"medium"|"large", gap=)`, `ui.spacer()`,
+    `ui.scroll_area(*children, label=, height=)`, `ui.card(*children, title=None, heading_level=3)` (pass the `heading_level` matching the page outline),
+    `ui.columns(*children, layout="sidebar"|"even")`, `ui.stats(ui.stat(label, value=), ...)`.
+    `Gap`, `Align`, `Justify`, `LayoutElement` (`ul` and `ol` take `htmx.li` children); a `label`
+    names the element. `MONO`, `LIST`, `PANEL`, `MUTED`, `VISUALLY_HIDDEN` are shared `Style`s.
+- Containers:
+    `ui.section(*children, title, heading_level=2, description=None, actions=None, id=None)` (with
+    an `id` a named landmark), `ui.disclosure(summary, *children, open=False, name=None)` (native
+    `details`; the same `name` makes a group of which one is open),
+    `ui.accordion(*AccordionItem(title=, content=, open=False), name=None, heading_level=None)`,
+    `ui.toolbar(*children, label=, end=())` (a `role="group"`, tab order unchanged),
+    `ui.header_bar(title, *, heading_level=1, leading=None, actions=None, subtitle=None,
+  sticky=False)`
+    (`sticky` holds only within its parent: a direct child of `main`),
+    `ui.split_view(side_content, *content, label=, width="small"|"medium"|"large",
+  position="start"|"end", collapse="never"|"narrow")`
+    (the side pane is an `aside` named `label`; pair it with `page(..., width="full")`;
+    `page(width=)` is `"normal"` 72rem, `"wide"` 96rem or `"full"`).
+- Text and media: `ui.heading(text, *, level=2, size=None, id=None)` (level of the outline apart
+    from `size` `small|medium|large|xlarge`),
+    `ui.text(*content, size=,
+  tone="default"|"muted"|"accent"|"info"|"success"|"warning"|"error", weight=, mono=False,
+  inline=False, truncate=False)`
+    (`inline=True` is a `span`), `ui.link(label, *, href, external=False, new_tab_text=)`,
+    `ui.divider(label=None)`, `ui.tag(text, *, tone="info", remove=None, remove_label="Remove")`
+    (`remove` is an `Action`; to remove an element make its `target` that element with
+    `swap="delete"` and answer with a toast),
+    `ui.avatar(name, *, image=None, size="small"|"medium"|"large", decorative=False)` (initials and
+    tint come from the name),
+    `ui.image(src, alt, *, width=, height=, ratio="auto"|"square"|"video"|"wide",
+  fit="cover"|"contain", rounded=False, lazy=True)`
+    (`alt` required; give `width` and `height`).
+- `ui.icon(name, *, label=None, size="medium")`: one of 45 original stroke icons (`ICON_NAMES`, type
+    `IconName`); decoration (hidden from assistive technology) unless given a `label`.
+- Lists: `ui.list_view(*rows, label=None, divided=True, inset=False)` of
+    `ui.list_row(title, *, subtitle=None, leading=None, trailing=None, href=None, current=False)`
+    (an `href` makes the title a link which covers the row; put no controls in `leading`; `current`
+    needs an `href`),
+    `ui.nav_list(*NavItem(label=, href=, icon=None, badge=None) | NavSection(title=, items=),
+  label=, current=None, orientation="vertical"|"horizontal", id=None)`
+    (`current` is the `href` of the current item: none, or exactly one item has it, else
+    `MarkupError`; a `NavSection` needs the `id`),
+    `ui.steps(*labels, current=<index from 0>, label="Progress", done_text="completed")`.
+- `ui.table(head, rows, *, label=None, empty=..., row_headers=False)` with
+    `Column(name=, numeric=False, sort=None)` and `Row(cells=, selected=False, data=None)`;
+    `row_headers=True` makes the first cell of a row a `th scope="row"`. A table sits in a region
+    which scrolls sideways when too wide; a `label` names that region and makes it focusable. A sortable column has
+    `sort=ColumnSort(action=Action(...), order="ascending"|"descending"|"none")`: its head is a
+    button sending the action, with `aria-sort`; the server answers with the table sorted.
+    `ui.code_block(text, *, label=, language=, copy_label=None, copied_label="Copied")` (a copy
+    button only with `copy_label`);
+    `ui.json_view(value, *, label=, expanded=1, max_items=200, max_depth=32)`,
+    `ui.json_block(value)`, `ui.key_values(items, *, layout="rows"|"columns")`;
+    `ui.markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200_000)` (a safe
+    CommonMark subset: raw HTML is text, links checked, images opt-in; refused above `max_length`).
+- `ui.text_diff(old, new, *, label=None, old_label="Before", new_label="After", context=3,
+      same=..., folded="{count} unchanged lines", added=..., removed=..., changed=...,
+      gutter=("Line before", "Change", "Line after"))`:
+    two texts side by side as a table (old text, line numbers and a marker, new text); added,
+    removed and changed lines are marked, changed words in a line as `del` and `ins` (a pair of
+    lines which is mostly different, or longer than 500 tokens, is marked whole); unchanged runs
+    fold around `context` lines (`None` shows all) and open without JavaScript. Equal texts show
+    `same`; texts which differ only in line endings or a final newline are equal. `gutter` is the
+    three visually hidden headings of the old-number, marker and new-number columns. `folded` takes
+    `{count}` only (else `MarkupError`); a negative `context` is a `ValueError`.
+- `ui.message(text, *, tone="info")`, `ui.badge(text, *, tone=)`: tones `info`, `success`,
+    `warning`, `error`; errors and warnings are alerts. `ui.loading()`, `ui.spinner()`,
+    `ui.skeleton(lines=3)`, `ui.progress(label, *, value=None, max=1.0, show_value=True)`,
+    `ui.meter(label, *, value, min=, max=, ..., format=None)` (the written value is `format(value)`:
+    a percentage for 0 to 1, else the number),
+    `ui.empty_state(*children, title, heading_level=3, action=None)`. Write the outcome in words:
+    the colour is a hint.
+- Types and hook constants (`paive.components`): the literal types of arguments are `Method`,
+    `Size`, `Tone`, `Variant`, `Heading`, `Align`, `Gap`, `Justify`, `Layout`, `LayoutElement`,
+    `Anchor`, `Side`, `PageWidth`, `SplitWidth`, `SplitPosition`, `TitleHeading`, `HeadingSize`,
+    `TextSize`, `TextTone`, `TextWeight`, `TextType`, `RangedType`, `InputMode`, `FormMethod`,
+    `EditMethod`, `ActionsAlign`, `AvatarSize`, `ImageRatio`, `ImageFit`, `IconName` (`ICON_NAMES`),
+    `IconSize`, `SheetSide`, `SortOrder`, `Separator`, `TooltipPlacement` and `Orientation`. The
+    `data-` markers the client script reads (`TABS`, `MENU`, `TOAST`, `TOOLTIP`, `POPOVER`,
+    `SEARCH`...) are listed in the hooks table of docs/frontend.md; `PAGE_PARAM` is `"page"`,
+    `STYLES` the styles of every component, and `MONO`, `LIST`, `PANEL`, `MUTED`, `VISUALLY_HIDDEN`,
+    `PROSE` are shared `Style`s.
+
+Navigation, overlays and updates:
+
+- `ui.nav_tabs([NavTab(label="Text", href="endpoint")], *, current, target: Target, label)`:
+    server-loaded navigation, `aria-current` on the tab whose `href` is `current`; answer each
+    endpoint with tabs and panel.
+    `ui.tabs([Tab(key=, label=, content=), LazyTab(key=, label=, load=endpoint)], *, label, id,
+  selected=None)`:
+    an in-page ARIA tab widget; a `LazyTab` fetches its panel when first shown; the panel gets the
+    event `pv:show` (`SHOW`).
+- `ui.breadcrumbs([Crumb(label="Home", href="/"), Crumb(label="Here")], label=)`.
+- `Paging(total=, per_page=, number=1)`: `count`, `slice(items)`, `previous`, `next`; a page beyond
+    the last raises (answer `404`).
+    `ui.pagination(paging, *, endpoint, target, param="page", previous_label=, next_label=,
+  label=, status="Page {number} of {count}")`.
+- `ui.load_more(*, endpoint, label="Load more", auto=True, container="div"|"li"|"tr", columns=1)`:
+    the endpoint answers the next items **and a new `load_more`** (items alone at the end); the
+    answer replaces the wrapper. `container="li"` as the last child of a `ul`.
+- `ui.toast(text, *, tone="info", region=TOASTS, dismiss_label="Dismiss", duration=None)` in any
+    htmx response moves into the region out of band (`ui.toast_region()` is part of every
+    `page(...)`, write it only in a hand-built document). `duration=None` is the default of the
+    tone: a status toast (`info`, `success`) fades after 8 seconds and carries no role (the polite
+    region announces it), an error or warning is a `role="alert"` which stays until dismissed. A
+    number of seconds (1 to 600) sets the fade of a status toast and raises `MarkupError` for an
+    error or warning; `duration="persistent"` keeps a toast of any tone until dismissed (with a
+    Dismiss button). A toast-only answer needs the request `swap="none"`; to remove an element and
+    say so, make the request target it with `swap="delete"` and answer with the toast alone (the
+    default swap leaves the target when only an out-of-band toast comes back).
+- `ui.dialog(*content, id, title=, close_label="Close", heading_level=2)` and
+    `ui.open_dialog(label, *, target, load=None, variant="primary")`: with `load=Action(...)` the action must target
+    `ui.dialog_body(id)`.
+    `ui.sheet(*content, id, title=, side="end"|"start"|"bottom", close_label=, heading_level=)` is a
+    dialog docked to an edge (a side panel fills a narrow screen), opened the same way.
+    `ui.confirm_dialog(*, id, title=, message=, action=Action, confirm_label="Confirm",
+  cancel_label="Cancel", danger=True, heading_level=2)`:
+    confirm sends `action` and closes (an `action` without a `target`, or with `confirm` or
+    `disable`, raises `MarkupError`; to remove an element target it with `swap="delete"` and answer
+    with a toast); with `danger` the focus starts on Cancel.
+    `ui.popover(label, *content, id=, variant=, size=, align="start"|"end", title=None)`: a
+    non-modal panel which may hold controls, its button carries `aria-expanded`.
+    `ui.tooltip(label, text, *, id=, placement="top"|"bottom", action=None)`: it makes the button
+    (tied to the text by `aria-describedby`); the text is a plain description, a top-layer popover
+    the client script shows, places and hides (never shown without the script).
+- `ui.search(label, *, name, endpoint, target, value="", placeholder=None, delay=0.3)`: a live `GET`
+    search form with a search icon (on typing after `delay` seconds, 0 to 5, and on Enter, without a
+    second request for the same query; make `target` a live region).
+    `ui.segmented(label, *, name, options, value=None, action=None)`: a choice of one option (`str`
+    or `Option`, as for `select`) as joined buttons (radios), sending `name`; an `action` is sent on
+    change.
+- `ui.editable(display, *, id, endpoint, edit_label="Edit")` and
+    `ui.edit_form(*fields, id, endpoint, cancel_endpoint, method="put", ...)`: answer `endpoint` of
+    `editable` with the form, `endpoint` and `cancel_endpoint` of the form with `editable` again (or
+    the form with errors).
+
+Chat and charts:
+
+- `ui.chat_log(*messages, label=, id=)` (a `role="log"`, `id` a string or `Target`),
+    `ui.chat_message(content, *, author, side="incoming"|"outgoing", at=None, status=None)`
+    (`status` is `ChatStatus(text=, tone="info")`),
+    `ui.chat_composer(*, endpoint, target, name="message", label=, send_label=, hint=,
+  id=None)`
+    (`target` is a CSS selector such as `"#chat"`, or the `Target` of the log; Enter sends, Shift+Enter a new line; the answer is the new messages, put at the end of the
+    log; the text area is cleared as soon as the request is built and put back only if the answer is
+    not 2xx while the area is still empty), `ui.typing(text="Typing…")`.
+- `ui.bar_chart(title, *, data=[Datum(label=, value=)], ...)`,
+    `ui.grouped_bar_chart(title, *, labels=, series=[Series(name=, values=)], stacked=False, ...)`,
+    `ui.line_chart(title, *, labels=, series=, area=False, ...)`,
+    `ui.donut_chart(title, *, data=, center=None, ...)` (at most 6 parts),
+    `ui.sparkline(values, *, label, format=, empty=, text=)`. The four figure charts share
+    `summary=`, `data_label=`, `empty="No data to show."`, `format=` (a function),
+    `text=ChartText()` and `id=`. A figure is an accessible SVG with a legend (the bar charts only
+    with several series) and the data as a table; a chart shown twice in a page needs an `id` each
+    (the sparkline has none). Colours are `--pv-chart-1` to `--pv-chart-6`.
+
+```python
+from paive import Action, Target, ui
+from paive.markup import htmx
+
+NOTES = Target(id="notes")
+
+htmx.div(
+    ui.form(
+        ui.field("Title", name="title", required=True, error=None),
+        ui.button("Add", "submit"),
+        endpoint="notes",
+        target=NOTES,
+        swap="innerHTML",
+        label="New note",
+        reset=True,
+    ),
+    ui.button(
+        "Clear",
+        Action(endpoint="notes", method="delete", target=NOTES, confirm="Delete all?"),
+        variant="danger",
+    ),
+    htmx.div(id=NOTES.id),
+)
+```
+
+```python
+from paive import Paging, Target, fragment_response, ui
+from paive.markup import htmx
+
+DETAILS = Target(id="details")
+
+htmx.div(
+    ui.open_dialog("Details", target=DETAILS),
+    ui.dialog(htmx.p("Hello"), id=DETAILS, title="Details"),
+    ui.pagination(Paging(total=95, per_page=20, number=2), endpoint="items", target="#items"),
+)
+fragment_response(htmx.fragment(htmx.li("saved"), ui.toast("Saved", tone="success")))
+```
+
+`paive.formatting`: `number(1234567)` is `1 234 567`, `decimal(1234.5678)` is `1 234.568`
+(`places=3`, trailing zeros dropped), `moment(at)` is `2026-11-24 09:30 UTC`, `time_of(at)` a `time`
+element holding it with a machine-readable `datetime`. A `datetime` without a time zone is taken as
+UTC.
+
+## htmx Usage
+
+- htmx 4 is vendored and loaded by `assets/paive.js`, which also holds the one extension paive
+    bundles, the official `hx-sse` (no other can be added); never link a CDN script. Attributes are
+    typed keywords: `hx_get`, `hx_post`, `hx_put`, `hx_patch`, `hx_delete`, `hx_target`, `hx_swap`,
+    `hx_trigger`, `hx_include`, `hx_vals`, `hx_headers`, `hx_indicator`, `hx_confirm`,
+    `hx_push_url`, `hx_replace_url`, `hx_disable`, `hx_config`, `hx_sse_connect` and `hx_sse_close`
+    (`hx-sse:connect`, `hx-sse:close`).
+- Typed values: `htmx.swap("outerHTML", transition=True, scroll="top")`,
+    `htmx.trigger("input", changed=True, delay="300ms")`, `htmx.every("5s")` (a whole interval,
+    100ms to 60m). They are checked when made (`root`, `root_margin` and `threshold` of a trigger
+    only for `intersect` and `revealed`). `HxAttributes` of `paive.markup` types a set of `hx_*`
+    keywords to spread into an element, as `Action(...).attributes()` returns.
+- `aria-hidden="true"` on a focusable element, and `aria-label` or `aria-labelledby` on a `div` or
+    `span` without a `role`, are refused.
+- htmx 4 inheritance is asked for with a suffix: `hx_target_inherited="#out"` is
+    `hx-target:inherited`. `hx_status={404: "target:#x"}` writes `hx-status:404`.
+    `htmx.partial(...)` is the `hx-partial` element, `htmx.place(...)` one with a checked target and
+    swap.
+- `hx-on`, `js:` prefixes, filter expressions in triggers, `data-hx-*` and `hx-config` options other
+    than `timeout`, `credentials`, `cache`, `redirect`, `keepalive`, `priority`, `referrerPolicy`
+    are refused.
+
+## Common Mistakes
+
+- Returning a string, `Response(html)` or an f-string of HTML. Build nodes and use `page` /
+    `fragment_response`.
+- Forgetting to declare your own `Styles`: `Styles.of(...)` in the context. A missing style of yours
+    means it is undeclared; the library's styles need no declaring.
+- Looking for a way to replace the base or component styles or to add a stylesheet to a page: there
+    is none. Use `Branding` tokens and your own `Styles`.
+- Relying on the order of `css=[...]` for the cascade. It is the order of declaration in `Styles`.
+- Writing `width=100` (use `"100px"`), `url(...)` values, classes in `when`, or at-rules.
+- Putting JavaScript in an attribute or a `script` body. Use `htmx.inline_script(code, data=...)`;
+    pass values through `data`, never by string formatting.
+- Sending a `Document` with `html_response`, or any page without the policy. Use `page` or
+    `page_response`.
+- Passing `HX-*` or `Content-Type` in `headers=`. Use the `respond` arguments.
+- Making a fragment endpoint return a full page (or the reverse) without checking
+    `htmx.request(request)`.
+- Loading content into a swapped-in panel with `ON_READY`. It has missed `pv:ready`: use `load`.
+- A live `validate=` endpoint which answers a field without `value=` (it comes back empty), with
+    another `validate` or id, or with anything but the field.
+- Two fields of one `name`, two composers, two menus or one chart shown twice without distinct
+    `id`s.
+- A request meant to show only a toast without `swap="none"`: its answer is swapped into the target.
+- Parsing a form into a typed object by hand, one error at a time: `bind_form` collects them all.
+- `read_form` for a `checkbox_group` (it keeps the last value): use `read_form_values`; for a form
+    with a `file_field` use `read_multipart` (and `form(multipart=True)`).
+- Expecting `reset=True` to clear a form after a live check, a preview or a request of a button
+    inside it, or when it was edited while the request ran: it resets after its own successful
+    submit of the unchanged form only.
+
+## Examples
+
+Runnable applications written only with paive, haiway and Starlette: the quick start and a
+showcase using every component, <https://github.com/miquido/paive/tree/main/examples>.

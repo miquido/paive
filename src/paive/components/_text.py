@@ -1,0 +1,513 @@
+import unicodedata
+from collections.abc import Mapping, Sequence
+from typing import Final, Literal
+from zlib import crc32
+
+from paive.components import _icons
+from paive.components._base import (
+    HEADINGS,
+    TONES,
+    Action,
+    Heading,
+    Target,
+    Tone,
+    element_id,
+    picked,
+    styled,
+)
+from paive.components._buttons import action_attributes
+from paive.components._layout import MONO, VISUALLY_HIDDEN
+from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+
+type HeadingSize = Literal["small", "medium", "large", "xlarge"]
+type TextSize = Literal["small", "normal", "large"]
+type TextTone = Literal["default", "muted", "accent"] | Tone
+type TextWeight = Literal["normal", "medium", "bold"]
+type AvatarSize = Literal["small", "medium", "large"]
+type ImageRatio = Literal["auto", "square", "video", "wide"]
+type ImageFit = Literal["cover", "contain"]
+
+_HEADING_SIZES: Final[Mapping[HeadingSize, Style]] = {
+    "small": htmx.style(font_size="1rem"),
+    "medium": htmx.style(font_size="1.1rem"),
+    "large": htmx.style(font_size="1.3rem"),
+    "xlarge": htmx.style(font_size="1.6rem"),
+}
+
+_TEXT_SIZES: Final[Mapping[TextSize, Style | None]] = {
+    "small": htmx.style(font_size="0.8rem"),
+    "normal": None,
+    "large": htmx.style(font_size="1.15rem"),
+}
+# the colours of the tokens which are text colours: each is 4.5:1 or more against the page and the
+# surfaces in both schemes (the tests of the branding check it)
+_TEXT_TONES: Final[Mapping[TextTone, Style | None]] = {
+    "default": None,
+    "muted": htmx.style(color="var(--pv-muted)"),
+    "accent": htmx.style(color="var(--pv-accent)"),
+    # the colours of ``Tone``, from the one definition of them; ``info`` is the plain look
+    **{tone: htmx.style(color=color) if color else None for tone, (_, color) in TONES.items()},
+}
+_TEXT_WEIGHTS: Final[Mapping[TextWeight, Style | None]] = {
+    "normal": None,
+    "medium": htmx.style(font_weight=500),
+    "bold": htmx.style(font_weight=600),
+}
+# one line, cut with an ellipsis - it may shrink below its content, so a flex or grid item does
+# not widen its row
+_TRUNCATE: Final = htmx.style(
+    min_width=0, overflow="hidden", text_overflow="ellipsis", white_space="nowrap"
+)
+_TRUNCATE_INLINE: Final = htmx.style(
+    display="inline-block", max_width="100%", vertical_align="bottom"
+)
+
+_DIVIDER: Final = htmx.style(
+    height=0,
+    margin="1rem 0",
+    border=0,
+    border_top="1px solid var(--pv-border)",
+)
+_DIVIDER_LABELLED: Final = htmx.style(
+    display="flex",
+    align_items="center",
+    gap="0.75rem",
+    margin="1rem 0",
+    color="var(--pv-muted)",
+    font_size="0.85rem",
+    when={
+        "::before": {"content": '""', "flex": "1 1 0", "border-top": "1px solid var(--pv-border)"},
+        "::after": {"content": '""', "flex": "1 1 0", "border-top": "1px solid var(--pv-border)"},
+    },
+)
+
+_TAG: Final = htmx.style(
+    display="inline-flex",
+    align_items="center",
+    gap="0.15rem",
+    max_width="100%",
+    padding="0.15rem 0.65rem",
+    font_size="0.85rem",
+    line_height=1.3,
+    color="var(--pv-text)",
+    background="var(--pv-surface-2)",
+    border="1px solid var(--pv-border)",
+    border_radius="999px",
+)
+_TAG_TONES: Final[Mapping[Tone, Style | None]] = {
+    tone: htmx.style(color=color, border_color=color) if color else None
+    for tone, (_, color) in TONES.items()
+}
+# less padding on the side of the button, whose own target is 24px
+_TAG_REMOVABLE: Final = htmx.style(padding_right="0.15rem")
+_TAG_REMOVE: Final = htmx.style(
+    display="inline-flex",
+    align_items="center",
+    justify_content="center",
+    flex="none",
+    min_width="24px",
+    min_height="24px",
+    padding=0,
+    margin="-0.15rem 0",
+    color="inherit",
+    font="inherit",
+    background="transparent",
+    border=0,
+    border_radius="50%",
+    cursor="pointer",
+    when={
+        ":hover": {"background": "var(--pv-border)"},
+        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "1px"},
+        '[class~="htmx-request"]': {"cursor": "progress", "opacity": 0.7},
+    },
+    media={"(forced-colors: active)": {"border": "1px solid ButtonText"}},
+)
+
+# the avatars take the tint of one of the chart tokens, by the name. Text is the colour of the page
+# text on a surface only tinted by the token (a fifth of it) - 4.5:1 or more in both schemes
+# whatever the application sets the token to, which text on the token itself could not promise: the
+# six tokens are dark in light and light in dark, no one text colour reads on all of them. The
+# border is the token whole, for the eye
+_AVATAR_TINT: Final = 20
+_AVATAR: Final = htmx.style(
+    display="inline-flex",
+    align_items="center",
+    justify_content="center",
+    flex="none",
+    overflow="hidden",
+    box_sizing="border-box",
+    color="var(--pv-text)",
+    font_weight=600,
+    line_height=1,
+    text_transform="uppercase",
+    user_select="none",
+    vertical_align="middle",
+    border_radius="50%",
+)
+_AVATAR_TINTS: Final[Sequence[Style]] = tuple(
+    htmx.style(
+        background=(
+            f"color-mix(in srgb, var(--pv-chart-{number}) {_AVATAR_TINT}%, var(--pv-surface))"
+        ),
+        border=f"2px solid var(--pv-chart-{number})",
+    )
+    for number in range(1, 7)
+)
+_AVATAR_SIZES: Final[Mapping[AvatarSize, Style]] = {
+    "small": htmx.style(width="1.75rem", height="1.75rem", font_size="0.7rem"),
+    "medium": htmx.style(width="2.25rem", height="2.25rem", font_size="0.85rem"),
+    "large": htmx.style(width="3.25rem", height="3.25rem", font_size="1.2rem"),
+}
+# the size in pixels the image is declared with, so it takes its space before it loads
+_AVATAR_PIXELS: Final[Mapping[AvatarSize, int]] = {"small": 28, "medium": 36, "large": 52}
+_AVATAR_IMAGE: Final = htmx.style(
+    display="inline-block",
+    flex="none",
+    object_fit="cover",
+    vertical_align="middle",
+    border_radius="50%",
+)
+
+_IMAGE: Final = htmx.style(max_width="100%", height="auto")
+_IMAGE_RATIOS: Final[Mapping[ImageRatio, Style | None]] = {
+    "auto": None,
+    "square": htmx.style(aspect_ratio="1 / 1"),
+    "video": htmx.style(aspect_ratio="16 / 9"),
+    "wide": htmx.style(aspect_ratio="21 / 9"),
+}
+_IMAGE_FITS: Final[Mapping[ImageFit, Style]] = {
+    "cover": htmx.style(object_fit="cover"),
+    "contain": htmx.style(object_fit="contain"),
+}
+_IMAGE_ROUNDED: Final = htmx.style(border_radius="var(--pv-radius)")
+
+# every style above, for the application to declare them
+STYLES: Final = Styles.of(
+    (style for style in _HEADING_SIZES.values()),
+    (style for style in _TEXT_SIZES.values() if style is not None),
+    (style for style in _TEXT_TONES.values() if style is not None),
+    (style for style in _TEXT_WEIGHTS.values() if style is not None),
+    _TRUNCATE,
+    _TRUNCATE_INLINE,
+    _DIVIDER,
+    _DIVIDER_LABELLED,
+    _TAG,
+    (style for style in _TAG_TONES.values() if style is not None),
+    _TAG_REMOVABLE,
+    _TAG_REMOVE,
+    _AVATAR,
+    _AVATAR_TINTS,
+    _AVATAR_SIZES.values(),
+    _AVATAR_IMAGE,
+    _IMAGE,
+    (style for style in _IMAGE_RATIOS.values() if style is not None),
+    _IMAGE_FITS.values(),
+    _IMAGE_ROUNDED,
+    # the shape of the avatar and of the image are of the styles above only
+)
+
+
+def heading(
+    text: Child,
+    *,
+    level: Heading = 2,
+    size: HeadingSize | None = None,
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """A heading whose level in the outline is independent of its size.
+
+    Parameters
+    ----------
+    text : Child
+        The heading.
+    level : Heading
+        ``2`` to ``6``; the page's own title is the ``h1``.
+    size : Literal["small", "medium", "large", "xlarge"] | None
+        The look, ``None`` for the size of the level.
+    id : str | None
+        Identifier, for a link or ``aria-labelledby`` to point at.
+    """
+    return HEADINGS[level](
+        text,
+        id=None if id is None else element_id(id, what="Heading id"),
+        css=None if size is None else picked(_HEADING_SIZES, size, "heading size"),
+    )
+
+
+def text(
+    *content: Child,
+    size: TextSize = "normal",
+    tone: TextTone = "default",
+    weight: TextWeight = "normal",
+    mono: bool = False,
+    inline: bool = False,
+    truncate: bool = False,
+) -> Node:
+    """Text: a paragraph, or a span of a line when ``inline`` is true.
+
+    Parameters
+    ----------
+    *content : Child
+        The text and inline elements.
+    size : Literal["small", "normal", "large"]
+        ``0.8rem``, the size of the page or ``1.15rem``.
+    tone : TextTone
+        The colour, a text colour of the design - 4.5:1 or more on the page and the surfaces, in
+        both schemes: ``default``, ``muted``, ``accent`` or a ``Tone`` (``info`` is the plain look).
+        Colour alone says nothing to everyone: say it in words too.
+    weight : Literal["normal", "medium", "bold"]
+        ``400``, ``500`` or ``600``.
+    mono : bool
+        The monospace font, wrapping anywhere - for identifiers and keys.
+    inline : bool
+        A ``span`` in the line when true, a paragraph (``p``) otherwise.
+    truncate : bool
+        One line, cut with an ellipsis. The text is cut, not shortened for assistive technology;
+        what is cut should be somewhere else in full.
+    """
+    return (htmx.span if inline else htmx.p)(
+        *content,
+        css=[
+            *picked(_TEXT_SIZES, size, "text size"),
+            *picked(_TEXT_TONES, tone, "text tone"),
+            *picked(_TEXT_WEIGHTS, weight, "text weight"),
+            *([MONO] if mono else []),
+            *([_TRUNCATE] if truncate else []),
+            *([_TRUNCATE_INLINE] if truncate and inline else []),
+        ],
+    )
+
+
+def link(
+    label: Child,
+    *,
+    href: str,
+    external: bool = False,
+    new_tab_text: str = "(opens in a new tab)",
+) -> Node:
+    """A link, for leaving the page - a request of htmx is a ``button``.
+
+    Parameters
+    ----------
+    label : Child
+        What the link says.
+    href : str
+        Where it goes, checked by the URL policy.
+    external : bool
+        Open the address in a new tab (``noopener noreferrer``), say so in a text for assistive
+        technology and with a small icon.
+    new_tab_text : str
+        That text - give it in the language of the page.
+    """
+    if not external:
+        return htmx.a(label, href=href)
+
+    if not new_tab_text.strip():
+        raise MarkupError("The text of a link which opens a new tab must not be empty")
+
+    return htmx.a(
+        label,
+        " ",
+        htmx.span(new_tab_text, css=VISUALLY_HIDDEN),
+        _icons.icon("external", size="small"),
+        href=href,
+        target="_blank",
+        rel="noopener noreferrer",
+    )
+
+
+def divider(label: str | None = None) -> Node:
+    """A separator between blocks, with a text in the middle of the line when ``label`` is given.
+
+    The label is the name of the separator and is shown; without one it is a plain ``hr``.
+    """
+    if label is None:
+        return htmx.hr(css=_DIVIDER)
+
+    if not label.strip():
+        raise MarkupError("A divider label must not be empty - leave it out for a plain line")
+
+    return htmx.div(label, role="separator", aria_label=label, css=_DIVIDER_LABELLED)
+
+
+def tag(
+    text: Child,
+    *,
+    tone: Tone = "info",
+    remove: Action | None = None,
+    remove_label: str = "Remove",
+) -> Node:
+    """A chip: a short label for a filter, a category or a value, which may be removed.
+
+    Parameters
+    ----------
+    text : Child
+        What the tag says.
+    tone : Tone
+        As the tones of ``badge``; ``info`` is the plain look.
+    remove : Action | None
+        Adds a button with an "x" which sends this request, to remove the tag. The tag stays
+        unless the request removes it: give it a ``target`` (the element to remove, which can be
+        the tag by a selector such as ``closest span``) and ``swap="delete"``, and answer with a
+        ``toast`` if there is something to say - htmx deletes the target whatever the response
+        holds. With the default swap a response of an out-of-band ``toast`` alone leaves it.
+    remove_label : str
+        The accessible name of that button. When ``text`` is a string, the name is the label
+        followed by it ("Remove python"); otherwise it is the label alone, so give a name which
+        says what is removed.
+    """
+    if remove is None:
+        return htmx.span(text, css=styled(_TAG, _TAG_TONES, tone, "tone"))
+
+    if not remove_label.strip():
+        raise MarkupError("The label of the remove button of a tag must not be empty")
+
+    name = f"{remove_label} {text}" if isinstance(text, str) else remove_label
+    return htmx.span(
+        text,
+        htmx.button(
+            _icons.icon("x", size="small"),
+            type="button",
+            aria_label=name,
+            title=name,
+            css=_TAG_REMOVE,
+            **action_attributes(remove),
+        ),
+        css=[*styled(_TAG, _TAG_TONES, tone, "tone"), _TAG_REMOVABLE],
+    )
+
+
+def _initial(word: str, /) -> str:
+    # the first letter of the word, leading punctuation skipped, with the marks which follow it
+    # (accents, variation selectors) - a character and not a code unit; a word of punctuation
+    # alone gives its first character
+    start = next(
+        (
+            index
+            for index, char in enumerate(word)
+            if not unicodedata.category(char).startswith("P")
+        ),
+        0,
+    )
+    end = start + 1
+    while end < len(word) and unicodedata.category(word[end]).startswith("M"):
+        end += 1
+
+    return word[start:end].upper()
+
+
+def initials(name: str, /) -> str:
+    """The initials of a name: the first letters of its first and last word, two at most."""
+    words = name.split()
+    if not words:
+        raise MarkupError("A name for initials must not be empty")
+
+    chosen = words if len(words) == 1 else [words[0], words[-1]]
+    return "".join(_initial(word) for word in chosen)
+
+
+def avatar(
+    name: str,
+    *,
+    image: str | None = None,
+    size: AvatarSize = "medium",
+    decorative: bool = False,
+) -> Node:
+    """A round picture of a person or an entity: their image, or their initials on a tint.
+
+    Parameters
+    ----------
+    name : str
+        Who it is - the initials come from it and so does the tint, the same one for the same name
+        always (a stable hash, not one of the process). Must not be empty.
+    image : str | None
+        Address of a picture, checked by the URL policy. Left out, the initials are drawn.
+    size : Literal["small", "medium", "large"]
+        ``1.75rem``, ``2.25rem`` or ``3.25rem``.
+    decorative : bool
+        The avatar is hidden from assistive technology, for one beside the name in text. Otherwise
+        it is an image named ``name``.
+    """
+    words = initials(name)
+    if size not in _AVATAR_SIZES:
+        raise MarkupError(f"Unknown avatar size: {size!r}")
+
+    if image is not None:
+        pixels = _AVATAR_PIXELS[size]
+        return htmx.img(
+            src=image,
+            alt="" if decorative else name,
+            width=pixels,
+            height=pixels,
+            loading="lazy",
+            decoding="async",
+            aria_hidden=True if decorative else None,
+            css=[_AVATAR_IMAGE, _AVATAR_SIZES[size]],
+        )
+
+    return htmx.span(
+        words,
+        role=None if decorative else "img",
+        aria_label=None if decorative else name,
+        aria_hidden=True if decorative else None,
+        css=[_AVATAR, _AVATAR_SIZES[size], _AVATAR_TINTS[avatar_tint(name)]],
+    )
+
+
+def avatar_tint(name: str, /) -> int:
+    """The index (0 to 5) of the chart token tinting the avatar of ``name`` - stable across runs."""
+    return crc32(name.strip().casefold().encode()) % len(_AVATAR_TINTS)
+
+
+def image(
+    src: str,
+    alt: str,
+    *,
+    width: int | None = None,
+    height: int | None = None,
+    ratio: ImageRatio = "auto",
+    fit: ImageFit = "cover",
+    rounded: bool = False,
+    lazy: bool = True,
+) -> Node:
+    """A picture, never wider than its container.
+
+    Parameters
+    ----------
+    src : str
+        Address of the picture, checked by the URL policy.
+    alt : str
+        What the picture shows, for those who do not see it. Required; an empty string says the
+        picture is decoration and assistive technology skips it - only for one which is.
+    width : int | None
+        Intrinsic width in pixels. Give both, so the page reserves the space and does not shift
+        when the picture loads.
+    height : int | None
+        Intrinsic height in pixels.
+    ratio : Literal["auto", "square", "video", "wide"]
+        The shape of the box - ``1:1``, ``16:9`` or ``21:9`` - or the picture's own.
+    fit : Literal["cover", "contain"]
+        What a box of another shape does to the picture: crop it or fit it whole.
+    rounded : bool
+        Round the corners as the rest of the design does.
+    lazy : bool
+        Load when it comes near the viewport; turn it off for the picture seen first (a hero).
+    """
+    for dimension, name in ((width, "width"), (height, "height")):
+        if dimension is not None and dimension <= 0:
+            raise MarkupError(f"Image {name} must be positive: {dimension!r}")
+
+    return htmx.img(
+        src=src,
+        alt=alt,
+        width=width,
+        height=height,
+        loading="lazy" if lazy else "eager",
+        decoding="async",
+        css=[
+            _IMAGE,
+            *picked(_IMAGE_RATIOS, ratio, "image ratio"),
+            *picked(_IMAGE_FITS, fit, "image fit"),
+            *([_IMAGE_ROUNDED] if rounded else []),
+        ],
+    )

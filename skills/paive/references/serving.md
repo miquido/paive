@@ -1,0 +1,232 @@
+# Serving - responses, the content security policy and shared assets
+
+Everything here is in `paive` (defined in `paive.serving`), except `MAIN_CSS` and `MAIN_JS`, which
+are only in `paive.serving`, and `htmx.respond` and `html_response`, which are in `paive.markup`
+(see `markup.md`). Routes are plain Starlette routes; the context (`Branding`, `Styles`, both
+optional) comes from Haiway, as in `haiway.starlette.application`.
+
+## Responses
+
+| Helper                                     | Answers with                                                                                                                                             |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page(request, title, *content, ...)`      | A whole page (head, `main`, toast region) under the content security policy derived from it, `Referrer-Policy: no-referrer`, `no-store` - see `pages.md` |
+| `page_response(document, status_code=200)` | A `Document` of another shape, answered the same way                                                                                                     |
+| `fragment_response(node, status_code=200)` | A fragment for htmx to place, never cached                                                                                                               |
+| `htmx.respond(node, ...)`                  | A fragment that steers htmx (retarget, trigger, redirect), see `markup.md`                                                                               |
+| `event_stream_response(messages)`          | A stream of server-sent events from an async iterable of nodes and `ServerEvent`s, see below                                                             |
+| `no_store(response)`                       | The same response marked `Cache-Control: no-store` and `nosniff`                                                                                         |
+
+- A page is rendered completely before anything is sent, so a failure is an error and never a half
+    page.
+- A fragment holding an inline script or style (`fragment_response`, `html_response`,
+    `htmx.respond`) raises `MarkupError`: the policy of the page would block it. Put inline code in
+    `page(script=...)`.
+- Nothing here is cached. `htmx.respond` and `html_response` are `no-store` too, with a strict
+    fragment policy; only a plain Starlette response is not, so wrap one that can carry user data in
+    `no_store`.
+- One route, two representations when needed: `htmx.request(request)` is `None` for a plain
+    navigation (answer a page) and an `HtmxRequest` for htmx (answer a fragment).
+- Errors keep their status: htmx 4 swaps 4xx and 5xx bodies (only 204 and 304 are not), so answer
+    `fragment_response(error_view, status_code=404)`, not `200`.
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import fragment_response, ui
+
+
+async def not_found(request: Request) -> Response:
+    return fragment_response(ui.message("No such item.", tone="error"), status_code=404)
+```
+
+## Server-sent events
+
+`event_stream_response(messages)` answers with a `text/event-stream` which the page receives through
+htmx 4's official `hx-sse` extension (vendored as `hx-sse.min.js` and bundled into `paive.js`).
+`messages` is an `AsyncIterable[Node | ServerEvent]`; each item is sent as it is produced and the
+stream ends when the iterable does.
+
+- A `Node` is rendered on its own - escaped, within the limits of `render` - and sent as an unnamed
+    message: the extension swaps it into the target of the connected element by its `hx_swap`.
+- `ServerEvent(name=, data="")` is a named message: it is fired on the connected element as an event
+    (`event.detail.data` holds `data`, which may have newlines) and swaps nothing. The name is
+    checked as an event name, so never CR, LF or NUL.
+- Only `event:` and `data:` are written: no `id:` and no `retry:`.
+- The page connects with `htmx.div(hx_sse_connect="updates", hx_swap="beforeend")` - a URL relative
+    to the page. It opens on `load`; on a guarded page use `hx_trigger=ON_READY`.
+    `hx_sse_close=STREAM_END` (`"pv:end"`, written when the stream ends or a message does not
+    render) closes it; without it the extension reconnects and replays a finite stream. An error of
+    the iterable writes nothing and the client reconnects, so the endpoint may be asked again at any
+    time.
+- A message which does not render, or holds an inline script or style, ends the stream cleanly (the
+    error is recorded, nothing of that message is written, the status has been sent already). An
+    error raised by `messages` itself is not caught.
+- The response is a haiway `StreamResponse`: `no-store`, `nosniff`, `X-Accel-Buffering: no`, under
+    the policy of a fragment.
+
+See `recipes.md` for a live feed.
+
+## The content security policy
+
+`page_policy(page)` derives the policy from the document, so nothing is listed by hand and nothing
+that is not in the page is allowed:
+
+- `script-src` is `'self'` (the linked `assets/paive.js`) plus the `'sha256-...'` hashes of the
+    page's inline scripts; `style-src` is `'self'` (the linked `assets/paive.css`) plus the hashes
+    of its inline styles.
+- The rest is fixed: `default-src 'none'`, `img-src 'self' https: data:`, `font-src 'self'`,
+    `connect-src 'self'`, `form-action 'self'`, `base-uri 'none'`, `frame-ancestors 'none'`.
+- `'unsafe-inline'` is never used. A `script` of another origin does not run, since `script-src`
+    allows only `'self'` and hashes; frames and media, and fonts of other origins, are blocked by
+    `default-src 'none'` and `font-src 'self'`. Images may be `https:` or `data:`.
+- `page_response` is `document_response` of the markup library with this policy, the only way to
+    send a `Document`, so a full page cannot leave without one; `page` goes through it. In tests
+    read the `Content-Security-Policy` header of the response, or `page_policy(document)`.
+
+## Shared assets
+
+- `shared_routes()` returns the routes of the two assets every page loads: `/assets/paive.css` and
+    `/assets/paive.js`, and one route per bundled font file (`/assets/fonts/<file>.woff2`, Fira Sans
+    and Fira Code, the defaults of `--pv-font` and `--pv-mono`; a `Branding` overriding both never
+    downloads them). Include them in every router that serves pages, so each stays mountable on its
+    own. Pages link them below the mount base, as `page_head(base=...)` does (`main_css_src(base)`
+    and `main_js_src(base)` give the addresses, versioned by content; `MAIN_CSS` and `MAIN_JS`
+    without).
+- `paive.css` is the `@font-face` rules of the bundled fonts, the `Branding` tokens of the context,
+    `base.css`, the styles of every component, then the application's own `Styles`, last. It follows
+    the context, so a changed `Branding` or `Styles` is a new address. `paive.js` is the vendored
+    htmx and its `hx-sse` extension followed by the client script. `base.css` also holds the htmx
+    indicator styles (`.htmx-indicator` is hidden until `.htmx-request`). A request with the `?v=`
+    of the current content is cached for a year and `immutable`, any other is `no-cache`; the `ETag`
+    makes asking again a `304`. Both are compressed once and sent as gzip when accepted
+    (`Vary: Accept-Encoding`, an `ETag` per encoding). Pages and fragments are not: add Starlette's
+    `GZipMiddleware` to the application. The library's styles cannot be replaced: adjust `Branding`
+    and add `Styles`.
+- `static_route(path, content, media_type)` is a route for fixed content (`CSS` and `JS` are the
+    media types). Browsers ask for it again each time and the `ETag` of the content makes that a
+    `304` without a body; linked as `f"{path}?v={static_version(content)}"` (`static_version` is the
+    first 12 hex characters of the sha256 of the content), it is kept for a year. Do not rely on it
+    for code the page must run - that is `htmx.inline_script`.
+
+```python
+from collections.abc import Sequence
+
+from paive import CSS, shared_routes, static_route, static_version
+from starlette.routing import BaseRoute
+
+PRINT_CSS = "body { color: black }"
+PRINT_SRC = f"assets/print.css?v={static_version(PRINT_CSS)}"  # the address to link the file by
+
+ROUTES: Sequence[BaseRoute] = [
+    static_route("/assets/print.css", PRINT_CSS, CSS),
+    *shared_routes(),
+]
+```
+
+## Mounting
+
+Pages work under any mount point because their URLs are relative and `page` links its assets below
+the mount base. `mount_base(request)` and `mount_base_of(scope)` return the prefix the router is
+mounted at with a trailing slash (`/app/`, `/` when not mounted), for the rare absolute path. Note
+the page itself must be served at an address whose relative URLs resolve as intended: a page served
+without the trailing slash of its mount resolves `hx_get="items"` one level up.
+
+A relative address resolves against the URL of the page, so it is right only between pages at the
+same depth: `tasks` from `/tasks/3` is `/tasks/tasks`. Build an address to a page at another depth
+from the mount base, `f"{mount_base(request)}tasks/{id}"`, which works under any mount point; a
+root-absolute `/tasks` only for an application which is never mounted.
+
+Mounting a haiway application inside another Starlette application: `Mount` does not run the
+lifespan of the mounted application, and haiway needs its `ServerContext` lifespan, so pass it on -
+`Starlette(routes=[Mount("/app", app=inner)], lifespan=inner.router.lifespan_context)`. Element ids
+derived from field names (`pv-<name>`) must be unique in a page: two fields named `q` in one page
+(a side search and a filter) give two elements the id `pv-q`; give one another name or an `id`.
+
+## Reading requests
+
+- `read_form(request, limit=..., keep_blank_values=False)` reads an urlencoded form into a
+    `Mapping[str, str]`, `None` when larger than `limit`. Invalid UTF-8 is replaced, the last value
+    wins when a key repeats, fields without a value are dropped unless `keep_blank_values`.
+- `read_form_values(request, limit=...)` is the same with every value of a repeated key
+    (`checkbox_group`): `Mapping[str, Sequence[str]]`. `read_form` and `read_form_values` answer 400
+    (`HTTPException`) for more than 1000 fields.
+- `read_multipart(request, limit=...)` reads the body of `form(multipart=True)` with the standard
+    library into a `MultipartForm`: `fields` (every value by name) and `files` (`UploadedFile` with
+    `name`, `filename`, `content_type`, `data`). `None` when larger than `limit` (which bounds the
+    files too). Starlette's `HTTPException` 400 answers a body which is not multipart, has no
+    boundary, is malformed, holds a nested multipart or a part with a transfer encoding other than
+    `7bit`, `8bit` or `binary`, a part without a name, or more than 1000 parts. A part's header
+    block is limited to 8 KiB and all of a body's to 64 KiB; names and filenames are read as UTF-8,
+    as browsers send them (a quoted value ends at the next `"`, a backslash is an ordinary
+    character, only `%22` is read back as `"`); a bare CR or LF line end, control characters in a
+    name or filename and a repeated `name` or `filename` parameter are refused (400). Of `filename*`
+    and `filename` the former wins when it decodes to a non-empty name; an empty file input is left
+    out of `files`. Parsing runs on the
+    event loop and holds about 3 times the body in memory for a file part and about 4 times for a
+    text field: choose `limit` for the largest upload accepted.
+- `read_body(request, limit=...)` returns the raw bytes, `None` when larger. Use it when the raw
+    bytes matter.
+- Both refuse a declared `Content-Length` over the limit, or one that is not a non-negative number,
+    without reading; otherwise they stream and stop as soon as the limit is exceeded. The caller
+    answers `413` (or its own refusal) for `None`.
+- Starlette's `request.form()` needs `python-multipart`; for `application/x-www-form-urlencoded` use
+    `read_form`.
+
+```python
+from http import HTTPStatus
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import fragment_response, read_form, ui
+from paive.markup import htmx
+
+
+async def rename(request: Request) -> Response:
+    form = await read_form(request, limit=8_192)
+    if form is None:
+        return fragment_response(
+            ui.message("The form is too large.", tone="error"),
+            status_code=HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+        )
+
+    return fragment_response(htmx.p(form.get("name", "")))
+```
+
+## Telemetry
+
+paive records into the haiway scope of the request (with `haiway.starlette.application`, the
+`server` scope, which already holds route, status and duration); it opens no scope of its own and
+records only bounded values: served assets, the kind of every response, an event stream message that
+fails to render and a refused body. The names and values are public API and listed in
+<https://miquido.github.io/paive/frontend/#telemetry>. Application endpoints get the request
+telemetry of haiway; add their own records with `ctx.record_info(...)` inside the handler.
+
+## Wiring an application
+
+Provide `Branding` (and the one `Styles` of the application, if it has styles of its own) as state
+of the context, and include `shared_routes()`:
+
+```python
+from haiway.starlette import ServerContext, application
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+
+from paive import Branding, page, shared_routes
+from paive.markup import htmx
+
+
+async def home(request: Request) -> Response:
+    return page(request, "Home", htmx.h1("Home"))
+
+
+app = application(
+    ServerContext(Branding()),
+    routes=(Route("/", home), *shared_routes()),
+)
+```
+
+`ServerContext` state is propagated into every request scope; `ctx.state(Branding)` and
+`ctx.state(Styles)` read it inside handlers.

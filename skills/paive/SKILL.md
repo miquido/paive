@@ -1,0 +1,201 @@
+---
+name: paive
+description: Write, review and refactor Python code that uses the paive library (`from paive import ...`, `from paive.markup import htmx`) - server-rendered pages and fragments written in Python with htmx 4 on Haiway and Starlette - the typed `htmx` markup namespace, styles in code (`htmx.style`, `Styles`), `Branding` and the `--pv-*` design tokens, ready-made components through the `ui` namespace (buttons and icons, text, menus, forms and fields with live validation, layout and containers, lists and navigation, tables, tabs, charts, markdown, chat, toasts, dialogs, sheets, paging and inline editing), and serving under the hash-based content security policy. Use whenever a project imports paive, when asked to add a page, fragment, form, component or style in such a project, or when building server-rendered pages and fragments with it.
+---
+
+# Writing code with paive
+
+paive (Python 3.15+) is an opinionated library for server-rendered frontends: pages and fragments
+are Python values built by a strict, typed, immutable markup DSL, answered by Starlette routes and
+made interactive by htmx 4. There are no templates, no inline styles or handlers, and no JavaScript
+to write for the common cases. State and dependencies come from Haiway (`State`, `ctx`).
+
+Runtime: Python 3.15 or newer, the GIL build (haiway's native extension needs it: not the
+free-threaded `3.15t`); run the application with any ASGI server, e.g. `uvicorn app:app`. Browsers:
+Chrome and Edge 135, Firefox 144, Safari 26.2 (macOS and iOS or iPadOS) or newer - dialogs and menus
+use invoker commands and have no fallback without them.
+
+Follow the existing code of the project first; use this skill for what it does not already settle.
+When unsure about an API, read the installed package (`paive.__all__`, `paive.markup.__all__`,
+docstrings, `help(...)`) rather than guessing - names change between versions. The type checker
+knows every element, attribute and CSS property: let it correct you.
+
+## Principles to design by
+
+1. **Markup is data, never a string.** Write HTML only through the `htmx` namespace. Text is
+    escaped, URLs and attributes are validated, so a mistake is a `MarkupError`, not an injection.
+2. **No inline code.** The content security policy allows only inline scripts and styles whose hash
+    is in the page. Styles live in code (`htmx.style`) and are served in the stylesheet of the
+    library; behaviour is htmx attributes and server answers.
+3. **One name, written once.** Targets, events and styles are values (`Target`, `changed(key)`,
+    module-level `Style` constants) shared by both sides that need them, so a rename cannot leave
+    one side behind.
+
+## Rules that are easy to get wrong
+
+**Markup**
+
+- `htmx.<element>(*children, **attributes)`: children are positional (nodes, text, numbers, `None`,
+    iterables - flattened), attributes keywords with underscores for hyphens and a trailing
+    underscore for Python keywords (`class_`, `for_`, `aria_label`, `hx_swap`). `None` and `False`
+    leave an attribute out; `True` writes it bare.
+- Never build HTML from strings, f-strings or files, and do not use `htmx.unsafe(...)`: it is the
+    one escape hatch around escaping and is not for application code. Refusals (`on*` handlers,
+    `style=`, `hx-on`, `js:` values, `javascript:` URLs, unknown attributes) are by design: do not
+    work around them, change the approach.
+- `htmx.script(...)` takes `src` only, and a script of another origin does not run on a page
+    (`script-src` is `'self'` and hashes). Page scripts are `htmx.inline_script(text, data=...)`,
+    passed as `page(request, ..., script=...)` (an inline script or style inside a fragment is
+    refused with `MarkupError`: the policy is hashes only); read the text of a file packaged with
+    the application with `importlib.resources`.
+- A page is written with `page(request, title, *content)`: head, a skip link, a `main` holding the
+    content, then a toast region, answered under the policy. A document of another shape is a
+    `Document` from `page_head` and `htmx.document(head, body, lang=...)` (`lang` is required;
+    `page_head` takes `base=mount_base(request)`) and leaves only through `page_response`. A
+    fragment is any other node and leaves through `fragment_response` or `htmx.respond`.
+
+**Styles**
+
+- A `Style` of the application that is not declared in `Styles` state is silently missing from the
+    page. Declare the application's own styles as **one** `Styles` - a second `Styles` in the same
+    scope replaces the first, so combine them with `.merged(...)`. The styles of the components are
+    always in the stylesheet: do not declare them.
+- The cascade follows the order of declaration in `Styles`, never the order of `css=[...]`.
+- Use the `--pv-*` tokens in values (`var(--pv-accent)`); `Branding` overrides only tokens.
+- **Customizing the look**: only through `Branding` (token overrides, light and dark) and the
+    application's own declared `Styles` (class rules appended after the library's, applied with
+    `css=` on its elements). The library offers no way to replace its base or component styles, and
+    pages have no stylesheet parameter.
+
+**Pages and serving**
+
+- Answer pages with `page(request, title, *content)` (or `page_response(document)`) and fragments
+    with `fragment_response(node)`; all are `no-store`, and so is `htmx.respond(...)` unless its
+    `headers` give `Cache-Control`.
+- Include `shared_routes()` in every router serving pages: it serves `assets/paive.css` (the font
+    faces of the bundled Fira Sans and Fira Code - the default `--pv-font` and `--pv-mono`, never
+    fetched when `Branding` overrides both - the `Branding` tokens, base and component styles and
+    the application's `Styles`) and `assets/paive.js` (htmx, its `hx-sse` extension and the client
+    script). Without it the page is unstyled and does nothing.
+- Use relative URLs in markup (`hx_get="items"`, `Action(endpoint="items", method="get")`) between
+    pages at the same depth. A relative address resolves against the page URL (`tasks` from
+    `/tasks/3` is `/tasks/tasks`), so build an address to a page at another depth from
+    `mount_base(request)`: `f"{mount_base(request)}tasks/{id}"`, which works under any mount point.
+- htmx 4 swaps 4xx and 5xx responses: answer an error with its real status and an error fragment as
+    the body.
+- Read forms and bodies with `read_form(request, limit=...)` / `read_body(request, limit=...)`. They
+    return `None` above the limit - answer `413` yourself. Do not use `request.form()`. `read_form`
+    keeps the last value of a repeated key: use `read_form_values` for a `checkbox_group` and
+    `read_multipart` (a `MultipartForm` of `fields` and `files`) for `form(multipart=True)`.
+    `bind_form(State, values)` turns what they return into a `State`, or into `FormErrors` with
+    every error at once (`errors.fields` is what `ui.error_summary` takes).
+- Live updates are a stream: `event_stream_response(messages)` answers with nodes (swapped into the
+    connected element) and `ServerEvent`s (fired on it), the page connects with `hx_sse_connect=`
+    (`hx_trigger=ON_READY` on a guarded page); a finite stream puts `hx_sse_close=STREAM_END` on
+    that element, or the extension replays it. `PageMeta` as `meta=` of `page` has the fields `description`,
+    `icon`, `canonical`, `image`, `site_name` and `indexed` (`indexed=False` writes `noindex, nofollow`).
+
+**Components**
+
+- Components are written through the namespace `ui`: `from paive import ui`, then `ui.button(...)`,
+    `ui.field(...)`. `ui.nav_tabs` is server-loaded navigation, `ui.tabs` an in-page tab widget,
+    `ui.filters` a `GET` form of choices and `ui.toolbar` a row of controls.
+- What an element asks the server for is an `Action` (`endpoint` and `method`, both required), given
+    as `action` (`ui.button(label, action)`, `MenuAction(action=)`, `confirm_dialog(action=)`). A
+    Starlette `Request` is a different type: import it from `starlette.requests`.
+- Root `paive` exports only its `__all__`: `page`, `ui`, `Action`, `Target`, `Paging`, `TOASTS`,
+    `Theme`, `Guard`, `Branding`, `PageMeta`, `bind_form`, `FormErrors`, `FieldError`,
+    `ServerEvent`, `STREAM_END`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
+    `JS`, `fragment_response`, `page_response`, `page_policy`, `shared_routes`, `static_route`,
+    `static_version`, `main_css_src`, `main_js_src`, `mount_base`, `mount_base_of`, `no_store`,
+    `read_body`, `read_form`, `read_form_values` and `read_multipart`. The other types and constants
+    (`Tab`, `Series`, `Column`, `Option`, `MenuAction`, `Gap`, `STYLES`...) come from
+    `paive.components`; `page_head`, `HtmxLoading`, `READY`, `ON_READY`, `RELEASE`, `changed`,
+    `on_changed` from `paive.pages`; `Document`, `Style`, `Styles`, `render`, `MarkupError` from
+    `paive.markup`. Never import the private modules (`paive.components._x`).
+- The `State` types of the components are keyword-only: `Tab(key=..., label=..., content=...)`.
+- `Paging` raises for a page beyond the last one (`ValidationError` for a bad field, `ValueError`
+    for a number beyond the count): catch it and answer `404`.
+- `ui.open_dialog(label, target=..., load=Action(...))` must target `ui.dialog_body(id)`, or it
+    raises `MarkupError`.
+- Every id a component writes is a letter or `_` first, then letters, digits, `-` and `_`; a
+    component's own id is `id` (a `str` or a `Target`). A text `target` is a CSS selector, a `Target` an element id.
+- A field with `validate=` is answered with the same field and `value=` echoed; a control id (`name`
+    twice, two menus, two composers, a chart shown twice) must be unique in the page. See
+    `references/overlooked.md`.
+
+## Don't reinvent - check before writing
+
+paive already ships helpers agents tend to hand-write: `Target`/`Action`, `ui.form` and `ui.field`
+with errors and live validation, `ui.error_summary`, `ui.table`, `ui.nav_tabs`/`ui.tabs`,
+`ui.filters`, `ui.menu`, `ui.vstack`/`ui.hstack`/`ui.grid`,
+`ui.section`/`ui.split_view`/`ui.header_bar`, `ui.list_view`/`ui.list_row`/`ui.nav_list`,
+`ui.icon`/`ui.icon_button`, `ui.avatar`/`ui.tag`, `ui.message`, `ui.badge`, `ui.toast`,
+`ui.dialog`/`ui.sheet`/`ui.confirm_dialog`/`ui.popover`/`ui.tooltip`, `ui.search`/`ui.segmented`,
+`Paging` and `ui.pagination`/`ui.load_more`, `ui.editable`/`ui.edit_form`, `ui.markdown`,
+`ui.json_view`, `ui.bar_chart`/`ui.line_chart`, `ui.chat_log`, `changed`/`on_changed`,
+`htmx.respond` (with `navigate=PushUrl(...)`, `ReplaceUrl(...)` or `"keep"` for the address) and
+`htmx.place`, `read_form`/`read_form_values`/`read_multipart`, `bind_form`, `event_stream_response`,
+`PageMeta`, `static_route`/`static_version`, `check_url`, and `paive.formatting`. Scan
+`references/overlooked.md` before writing a form widget, a refresh mechanism, an inline script, a
+body parser or a URL check.
+
+## Workflow
+
+1. Look at how the project already builds pages and names styles; match it. A route returns a
+    `Response`; a view is a function from data to a `Node`.
+2. Build the view with the `htmx` namespace and the components; define `Style` constants at module
+    level, next to the markup that uses them.
+3. Declare the application's own styles in the one `Styles`; provide `Branding` next to it.
+4. Answer with `page`, `fragment_response` or `htmx.respond`; add the routes of `shared_routes()`.
+5. Test by rendering: `render(node)` and assert on the string, the `Content-Security-Policy` header
+    of a page response (or `page_policy(document)`) for the policy, no browser needed for the
+    server side. Open the page in a real browser for the interactive parts.
+6. Run the project's formatter, linter and type checker (pyright strict) and fix findings instead of
+    silencing them: most mistakes with the markup are type errors.
+
+## Reviewing paive code - checklist
+
+- HTML in a string, `htmx.unsafe`, an `on*` handler, `style=`, `hx_on`, a `js:` value, a linked
+    `script`?
+- A `Style` of the application used by `css=` but not declared in `Styles`, or two `Styles` in one
+    scope? An attempt to replace the library's styles or give a page a stylesheet?
+- `shared_routes()` missing from a router that serves pages?
+- Absolute or hand-prefixed URLs where a relative one works?
+- An error answered with `200`, or a body read with no limit?
+- A `Target` id repeated as a string on both sides, an event name typed twice?
+- `htmx.respond` given a `Cache-Control` which caches user data?
+- A page-shaped answer to an htmx request, or a fragment sent as a page?
+- A `style=` where `ui.vstack`/`ui.hstack`/`ui.grid` fit, a repeated id (field names, menus,
+    composers, charts), a live `validate` answer without `value=`?
+
+## References
+
+Read the one that matches the task; each is self-contained.
+
+- `references/markup.md` - the `htmx` namespace: elements, attributes, children, inline script and
+    style, URL policy, `htmx.respond`, reading htmx requests, what is refused and why. Read it
+    before writing any markup.
+- `references/styles.md` - `htmx.style`, `Style`, `Rule`, `Styles`, how styles combine, `Branding`
+    and the `--pv-*` tokens. Read it before adding styles or changing the look.
+- `references/serving.md` - `page_response`, `fragment_response`, the content security policy, the
+    two shared assets, `shared_routes`, `static_route`, `read_form`, `mount_base`, the telemetry the
+    library records. Read it when wiring routes.
+- `references/pages.md` - `page`, `page_head`, guarded pages, `pv:ready`/`pv:release`, `changed` and
+    `on_changed`, the client script. Read it when writing a page or refreshing a view after a
+    change.
+- `references/components.md` - the `ui` namespace: buttons, icons, text, menus, forms and fields
+    (live validation, the error summary, search), layout, containers, lists and navigation, tables,
+    tabs, load more, feedback, toasts, dialogs, sheets, popovers, tooltips, paging, inline editing,
+    markdown, JSON, chat, charts; formatting helpers. Read it before building a widget.
+- `references/htmx.md` - htmx 4 through typed attributes: triggers, targets, swaps, out-of-band,
+    inheritance, status handling, and its constraints under the policy. Read it when a request or a
+    swap misbehaves.
+- `references/recipes.md` - preferred solutions with code: an application, a form with errors, a
+    validated form with live checks and an error summary, a table with filters and paging, a chat, a
+    markdown editor with a preview, a dashboard of stats and charts, an app screen with a side
+    navigation, a list and a confirmed delete, row menus, an infinite list, live refresh, page
+    scripts, testing.
+- `references/overlooked.md` - "instead of X use Y" table. Read it before writing any helper.
+- Runnable applications written with paive (the quick start and a showcase using every component):
+    <https://github.com/miquido/paive/tree/main/examples>.

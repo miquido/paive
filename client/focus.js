@@ -1,0 +1,120 @@
+// htmx puts the focus back after a swap only on an element with the id of the one which had it;
+// a swap which replaces the focused control with one of another id leaves the focus on the
+// body, which a keyboard user loses their place by. So whether the request came from within
+// the focus is recorded, and only then, if the focus fell to the body, it goes to the first
+// control of what was swapped in. A request which does not come from an element of its own
+// (htmx.ajax without a source, HX-Location and boosted navigation use the body) or which swaps
+// the body never moves it, and neither does a poll or a background load, as the focus was not
+// in their source. Where there is no swapped element to look into, the focus goes to the main, and
+// where what was swapped in has no control, to the source of the request while it is in the page,
+// else the swap target (or what replaced it). Only a focus which was in the source or the target
+// when the swap began is looked after.
+// This module alone writes that record; the button which loads more (load_more.js) has its own
+// rule for the focus, so it is left out here.
+import { FOCUSABLE, focusMain } from "./dom.js";
+
+const onBefore = (event) => {
+  const { ctx } = event.detail;
+  const source = ctx.sourceElement;
+  ctx.pvSourceHadFocus =
+    source instanceof Element &&
+    source !== document.body &&
+    !source.matches("[data-load-more]") &&
+    source.contains(document.activeElement);
+};
+
+// htmx 4 sends "htmx:after:swap" to the source element of the request (to the swapped target
+// when the source was swapped away) - never to the new content, which an outerHTML swap of the
+// source itself (editable, edit_form) leaves nowhere to be found from there. The content which
+// went in is told by "htmx:after:settle" ("newContent", of every task of the swap), so the main
+// task's is kept on the context for the event after the swap. The tasks are mapped to their
+// context before the swap, as the settle event carries only the task.
+const taskContext = new WeakMap();
+
+const holdsFocus = (element) =>
+  element instanceof Element &&
+  element !== document.body &&
+  element.contains(document.activeElement);
+
+const onBeforeSwap = (event) => {
+  const { ctx, tasks } = event.detail;
+  // the focus is looked for where the swap begins: a user who moved it away while the request
+  // was on its way (to the body, by a click on plain text) does not have it taken back
+  ctx.pvFocusHeld = holdsFocus(ctx.sourceElement) || holdsFocus(ctx.target);
+  for (const task of tasks ?? []) {
+    taskContext.set(task, ctx);
+  }
+};
+
+const onSettle = (event) => {
+  const { task, newContent } = event.detail;
+  const ctx = taskContext.get(task);
+  if (ctx && task.type === "main") {
+    ctx.pvSwapped = (newContent ?? []).filter((node) => node instanceof Element);
+  }
+};
+
+const within = (swapped, selector) => {
+  for (const node of swapped) {
+    const found = node.matches(selector) ? node : node.querySelector(selector);
+    if (found) {
+      return found;
+    }
+  }
+  return null;
+};
+
+// the source of the request, while it is in the page, takes the focus a swap left on the body;
+// else the swap target, or, when it was replaced itself, what went in. By script only: an element
+// which is not focusable gets a tabindex until it is left
+const focusTarget = (ctx, swapped) => {
+  // a disabled element cannot take the focus, so it is not given a tabindex either
+  const usable = (node) =>
+    node instanceof Element &&
+    node.isConnected &&
+    !node.matches(":disabled") &&
+    node.getAttribute("aria-disabled") !== "true";
+  const element = [ctx.sourceElement, ctx.target, ...swapped].find(usable);
+  if (!element) {
+    return;
+  }
+  if (!(element.matches(FOCUSABLE) || element.hasAttribute("tabindex"))) {
+    element.tabIndex = -1;
+    element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
+  }
+  element.focus();
+};
+
+const onAfterSwap = (event) => {
+  const { ctx } = event.detail;
+  const active = document.activeElement;
+  if (!(ctx?.pvSourceHadFocus && ctx.pvFocusHeld) || (active && active !== document.body)) {
+    return;
+  }
+  if (ctx.target === document.body) {
+    return;
+  }
+  const swapped = ctx.pvSwapped ?? [];
+  if (swapped.length === 0) {
+    focusTarget(ctx, swapped);
+    if (document.activeElement === document.body || !document.activeElement) {
+      focusMain();
+    }
+    return;
+  }
+  // what asks for it first, then a field the answer marks invalid, then the first control
+  (within(swapped, "[autofocus]") ?? within(swapped, "[aria-invalid=true]"))?.focus();
+  if (document.activeElement === document.body || !document.activeElement) {
+    within(swapped, FOCUSABLE)?.focus();
+  }
+  if (document.activeElement === document.body || !document.activeElement) {
+    focusTarget(ctx, swapped);
+  }
+};
+
+export const install = () => {
+  document.addEventListener("htmx:before:request", onBefore);
+  document.addEventListener("htmx:before:swap", onBeforeSwap);
+  document.addEventListener("htmx:after:settle", onSettle);
+  document.addEventListener("htmx:after:swap", onAfterSwap);
+};

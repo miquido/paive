@@ -1,0 +1,603 @@
+from collections.abc import Sequence
+from math import ceil
+from typing import Annotated, Any, Final, Literal, Self
+from urllib.parse import urlencode, urlsplit, urlunsplit
+
+from haiway import State, Verifier
+
+from paive.components._base import Action, Target, element_id, selectable_key
+from paive.components._buttons import button, button_styles
+from paive.components._feedback import loading as loading_placeholder
+from paive.markup import Child, MarkupError, Node, Styles, htmx
+
+# the query parameter which carries the page number - the links of the pagination and the routes
+# which read it
+PAGE_PARAM: Final = "page"
+
+# the event a panel of ``tabs`` receives when it is shown (it bubbles); a lazy panel loads on it.
+# It lives here, not in pages.py with READY, as the components cannot import the pages
+SHOW: Final = "pv:show"
+
+# the ``data-`` attribute (without its prefix) which marks the tablist of ``tabs``; the client
+# script reads the same name, test_navigation.py keeps them equal
+TABS: Final = "tabs"
+
+# the ``data-`` attribute (without its prefix) which marks the button of ``load_more``, the one
+# the client script moves the focus on from, to the first item loaded; test_navigation.py keeps
+# them equal
+LOAD_MORE: Final = "load-more"
+
+_TABS: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    gap="0.25rem",
+    border_bottom="1px solid var(--pv-border)",
+)
+_TAB_ACTIVE: Final = {
+    "color": "var(--pv-text)",
+    "border-bottom-color": "var(--pv-accent)",
+    "font-weight": 500,
+}
+_TAB: Final = htmx.style(
+    padding="0.5rem 0.9rem",
+    font="inherit",
+    font_size="0.9rem",
+    color="var(--pv-muted)",
+    cursor="pointer",
+    background="transparent",
+    border="none",
+    border_bottom="2px solid transparent",
+    margin_bottom="-1px",
+    when={
+        ":hover": {"color": "var(--pv-text)"},
+        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "-2px"},
+        # the current tab of ``nav_tabs`` and the selected one of ``tabs``
+        '[aria-current="true"]': _TAB_ACTIVE,
+        '[aria-selected="true"]': _TAB_ACTIVE,
+    },
+)
+_TAB_PANEL: Final = htmx.style(
+    padding_top="1rem",
+    when={":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"}},
+)
+_BREADCRUMBS: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    gap="0.35rem",
+    padding=0,
+    margin=0,
+    list_style="none",
+    font_size="0.85rem",
+    color="var(--pv-muted)",
+)
+# the separator is generated content with an empty alternative text, so it is not read aloud
+_BREADCRUMB: Final = htmx.style(
+    when={
+        ":not(:last-child)::after": {
+            "content": '"/" / ""',
+            "margin-inline-start": "0.35rem",
+        },
+        ' > [aria-current="page"]': {"color": "var(--pv-text)", "font-weight": 500},
+    },
+)
+_PAGINATION: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    align_items="center",
+    justify_content="center",
+    gap="0.75rem",
+    font_size="0.9rem",
+    font_variant_numeric="tabular-nums",
+)
+
+# every style above, for the application to declare them
+STYLES: Final = Styles.of(
+    _TABS,
+    _TAB,
+    _TAB_PANEL,
+    _BREADCRUMBS,
+    _BREADCRUMB,
+    _PAGINATION,
+)
+
+
+class NavTab(State):
+    """One tab of ``nav_tabs``: its text and the address its panel is loaded from.
+
+    Parameters
+    ----------
+    label : str
+        What the tab says.
+    href : str
+        The endpoint (``GET``) whose answer holds the panel - and the value ``current`` of
+        ``nav_tabs`` is compared with to mark the current tab.
+    """
+
+    label: str
+    href: str
+
+
+def nav_tabs(
+    items: Sequence[NavTab],
+    *,
+    current: str,
+    target: Target,
+    label: str,
+) -> Node:
+    """Tabs: buttons loading their panel into ``target``, each from the ``href`` of its ``NavTab``.
+
+    They are navigation, not a tab widget - each loads a panel from the server - so the tab whose
+    ``href`` is ``current`` is marked ``aria-current``. Answer each endpoint with the tabs and the
+    panel together, so the mark follows - ``target`` holds both. Every tab has an id of its own
+    (``<target id>-tab-<index>``), which keeps the focus on the tab after the swap.
+
+    Parameters
+    ----------
+    items : Sequence[NavTab]
+        The tabs, in order.
+    current : str
+        The ``href`` of the tab which is current, one of the ``items`` - else a ``MarkupError``.
+    target : Target
+        The element which receives the panel and the tabs - a ``Target``, as its id names the
+        tabs.
+    label : str
+        Names the navigation for assistive technology.
+    """
+    if all(tab.href != current for tab in items):
+        raise MarkupError(f"No tab loads {current!r}")
+
+    target_id: str = target.id
+    return htmx.nav(
+        (
+            htmx.button(
+                tab.label,
+                type="button",
+                id=f"{target_id}-tab-{index}",
+                aria_current="true" if tab.href == current else None,
+                hx_get=tab.href,
+                hx_target=target.selector,
+                # a newer click replaces the request of the one before - its panel is stale
+                hx_sync="closest nav:replace",
+                css=_TAB,
+            )
+            for index, tab in enumerate(items)
+        ),
+        aria_label=label,
+        css=_TABS,
+    )
+
+
+def _verified_total(value: int) -> int:
+    if value < 0:
+        raise ValueError("Total cannot be negative")
+
+    return value
+
+
+def verified_per_page(value: int) -> int:
+    """Accept the size of a page: at least one item."""
+    if value < 1:
+        raise ValueError("A page holds at least one item")
+
+    return value
+
+
+def _verified_number(value: int) -> int:
+    if value < 1:
+        raise ValueError("Pages are counted from 1")
+
+    return value
+
+
+class Paging(State):
+    """Which page of a list is shown - the number is never beyond the last page.
+
+    Every way of making one checks it: the constructor, ``updating``, ``copy.replace``,
+    ``validate``, ``from_mapping`` and ``from_json``. A page beyond the last one is an error, not
+    the last page - an address which points nowhere is the caller's to answer, with ``404``.
+
+    Parameters
+    ----------
+    total : int
+        How many items there are, not negative.
+    per_page : int
+        How many items a page holds, at least 1.
+    number : int
+        The shown page, from 1 up to ``count``.
+    """
+
+    total: Annotated[int, Verifier(_verified_total)]
+    per_page: Annotated[int, Verifier(verified_per_page)]
+    number: Annotated[int, Verifier(_verified_number)] = 1
+
+    def __init__(self, **values: Any) -> None:
+        """Make the value from its fields (``total``, ``per_page`` and ``number``), by keyword.
+
+        Each field is checked as it is set, then the ``number`` against the last page. A field
+        which breaks its rule is a ``ValidationError``, as for any ``State``; a ``number`` beyond
+        the last page is a ``ValueError``.
+
+        Raises
+        ------
+        ValidationError
+            When ``total`` is negative, or ``per_page`` or ``number`` is below 1.
+        ValueError
+            When ``number`` is beyond the last page.
+        """
+        super().__init__(**values)
+        # the fields are verified one by one - how they stand to each other is checked here
+        if self.number > self.count:
+            raise ValueError(f"Page {self.number} is beyond the last one, {self.count}")
+
+    def updating(self, **values: Any) -> Self:
+        """A copy with ``values`` replaced - made again, so the number is checked."""
+        return type(self)(**{**self.to_mapping(), **values})
+
+    def __replace__(self, **values: Any) -> Self:
+        return self.updating(**values)
+
+    @property
+    def count(self) -> int:
+        """How many pages there are: ``total`` divided by ``per_page`` rounded up, at least 1.
+
+        No items at all are still one page, an empty one, so ``number`` 1 is always valid.
+        """
+        return max(1, ceil(self.total / self.per_page))
+
+    def slice[Item](self, items: Sequence[Item]) -> Sequence[Item]:
+        """The items of this page, the ``total`` of them being all there are."""
+        start: int = (self.number - 1) * self.per_page
+        return items[start : start + self.per_page]
+
+    @property
+    def previous(self) -> int | None:
+        """The number of the page before the shown one, ``number - 1``.
+
+        ``None`` on the first page, which has none - what ``pagination`` shows as a disabled
+        button.
+        """
+        return self.number - 1 if self.number > 1 else None
+
+    @property
+    def next(self) -> int | None:
+        """The number of the page after the shown one, ``number + 1``.
+
+        ``None`` on the last page (``count``), which has none - what ``pagination`` shows as a
+        disabled button.
+        """
+        return self.number + 1 if self.number < self.count else None
+
+
+def pagination(
+    page: Paging,
+    *,
+    endpoint: str,
+    target: str | Target,
+    param: str = PAGE_PARAM,
+    previous_label: str = "Previous",
+    next_label: str = "Next",
+    label: str = "Pagination",
+    status: str = "Page {number} of {count}",
+) -> Node:
+    """Previous and next buttons around ``Page n of m`` - each loads its page into ``target``.
+
+    The request is a ``GET`` of ``endpoint`` with the page number as ``param``, after the query
+    ``endpoint`` already holds and before its fragment. The end of the pages is a disabled button.
+    ``previous_label`` and ``next_label`` are the texts of the buttons, ``label`` names the
+    navigation and
+    ``status`` is formatted with ``number`` and ``count``; a ``status`` which cannot be formatted
+    with them is refused. The buttons have no ids - the page loaded into ``target`` replaces them,
+    and the focus moves into it.
+    """
+    if not param:
+        raise MarkupError("Pagination needs a name of the page parameter")
+
+    try:
+        address = urlsplit(endpoint)
+
+    except ValueError as exc:
+        raise MarkupError(f"Pagination endpoint {endpoint!r} is not an address") from exc
+
+    try:
+        status_text: str = status.format(number=page.number, count=page.count)
+
+    # "{number[0]}" and "{number.nope}" fail with a TypeError and an AttributeError
+    except (KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
+        raise MarkupError(
+            f"Pagination status {status!r} can only use {{number}} and {{count}}"
+        ) from exc
+
+    def address_of(number: int) -> str:
+        # the query is the part before the fragment, whatever the endpoint holds
+        query: str = urlencode({param: number})
+        return urlunsplit(
+            address._replace(query=f"{address.query}&{query}" if address.query else query)
+        )
+
+    def step(text: str, number: int | None) -> Node:
+        if number is None:
+            return htmx.button(
+                text,
+                type="button",
+                disabled=True,
+                css=button_styles("ghost", "small", False),
+            )
+
+        return button(
+            text,
+            Action(
+                endpoint=address_of(number),
+                method="get",
+                target=target,
+            ),
+            variant="ghost",
+            size="small",
+        )
+
+    return htmx.nav(
+        step(previous_label, page.previous),
+        htmx.span(status_text),
+        step(next_label, page.next),
+        aria_label=label,
+        css=_PAGINATION,
+    )
+
+
+def _verified_key(value: str) -> str:
+    try:
+        selectable_key(value, what="Tab key")
+
+    except MarkupError as exc:
+        raise ValueError(f"Invalid tab key: {exc}") from exc
+
+    return value
+
+
+class Tab(State):
+    """One tab of ``tabs`` and the panel it shows, rendered with the page.
+
+    Parameters
+    ----------
+    key : str
+        Identifies the tab among the others - unique, no whitespace or markup characters. It is a
+        part of the ids of the tab and its panel.
+    label : str
+        What the tab says.
+    content : Child
+        What the panel holds.
+    """
+
+    key: Annotated[str, Verifier(_verified_key)]
+    label: str
+    content: Child
+
+
+class LazyTab(State):
+    """One tab of ``tabs`` whose panel is fetched the first time it is shown.
+
+    Parameters
+    ----------
+    key : str
+        Identifies the tab among the others - unique, no whitespace or markup characters. It is a
+        part of the ids of the tab and its panel.
+    label : str
+        What the tab says.
+    load : str
+        An endpoint (``GET``) whose answer replaces the content of the panel the first time it is
+        shown.
+    placeholder : Child
+        What the panel holds until the answer arrives, a ``loading`` notice when not given.
+    """
+
+    key: Annotated[str, Verifier(_verified_key)]
+    label: str
+    load: str
+    placeholder: Child = None
+
+
+def tab_panel_id(id: str, key: str) -> str:  # noqa: A002
+    """The id of the panel of the tab ``key`` of the ``tabs`` with the id ``id``."""
+    return f"{id}-panel-{key}"
+
+
+def _panel_content(item: Tab | LazyTab, loading: str) -> Child:
+    match item:
+        case Tab():
+            return item.content
+
+        case LazyTab():
+            if item.placeholder is not None:
+                return item.placeholder
+
+            return loading_placeholder(loading)
+
+
+def tabs(
+    items: Sequence[Tab | LazyTab],
+    *,
+    label: str,
+    id: str | Target,  # noqa: A002
+    selected: str | None = None,
+    loading: str = "Loading…",
+) -> Node:
+    """A tab widget which switches between panels of the page without asking the server.
+
+    It follows the WAI-ARIA tabs pattern: arrow keys, ``Home`` and ``End`` move between the tabs
+    (the selection follows the focus), only the selected tab is in the tab order and a panel is
+    focusable. The client script does the switching and sends ``SHOW`` to the panel it shows;
+    without it the selected panel is shown and the others stay hidden. For tabs which load their
+    panel from the server and mark the current one, see ``nav_tabs``.
+
+    A ``LazyTab`` fetches its panel when it is first shown (at once when it is the selected
+    one) and keeps what it got. ``label`` names the tab list, ``id`` is the prefix of every id of
+    the widget and ``selected`` the key of the tab shown first, the first tab when not given.
+    ``loading`` is the text of the placeholder of a ``LazyTab`` which gave no ``placeholder``.
+    """
+    tabs_id: str = element_id(id, what="Tabs id")
+    if not items:
+        raise MarkupError("Tabs need at least one tab")
+
+    keys: Sequence[str] = [item.key for item in items]
+    if len(set(keys)) != len(keys):
+        raise MarkupError(f"Tab keys are not unique: {keys!r}")
+
+    if selected is None:
+        selected = keys[0]
+
+    elif selected not in keys:
+        raise MarkupError(f"No tab has the key {selected!r}")
+
+    def tab_id(key: str) -> str:
+        return f"{tabs_id}-tab-{key}"
+
+    def panel_id(key: str) -> str:
+        return tab_panel_id(tabs_id, key)
+
+    return htmx.div(
+        htmx.div(
+            (
+                htmx.button(
+                    item.label,
+                    type="button",
+                    role="tab",
+                    id=tab_id(item.key),
+                    aria_controls=panel_id(item.key),
+                    aria_selected=item.key == selected,
+                    # only the selected tab is in the tab order, the arrow keys move between them
+                    tabindex=0 if item.key == selected else -1,
+                    css=_TAB,
+                )
+                for item in items
+            ),
+            role="tablist",
+            aria_label=label,
+            data={TABS: ""},
+            css=_TABS,
+        ),
+        (
+            htmx.div(
+                _panel_content(item, loading),
+                role="tabpanel",
+                id=panel_id(item.key),
+                aria_labelledby=tab_id(item.key),
+                tabindex=0,
+                hidden=None if item.key == selected else True,
+                # the shown panel loads at once, the others when they are first shown
+                hx_get=item.load if isinstance(item, LazyTab) else None,
+                hx_trigger=(
+                    None
+                    if not isinstance(item, LazyTab)
+                    else "load"
+                    if item.key == selected
+                    else f"{SHOW} once"
+                ),
+                css=_TAB_PANEL,
+            )
+            for item in items
+        ),
+    )
+
+
+class Crumb(State):
+    """One step of the path ``breadcrumbs`` shows.
+
+    Parameters
+    ----------
+    label : str
+        What the step says.
+    href : str | None
+        The address the step leads to. The last step is the current page and is no link, so it may
+        have none; every step before it needs one.
+    """
+
+    label: str
+    href: str | None = None
+
+
+def breadcrumbs(
+    items: Sequence[Crumb],
+    *,
+    label: str = "Breadcrumb",
+) -> Node:
+    """The path to the current page: links and the page itself last.
+
+    The last item is the current page - marked ``aria-current="page"`` and not a link, so its
+    ``href`` is not used and may be ``None``. Every item before it needs an ``href``.
+
+    Parameters
+    ----------
+    items : Sequence[Crumb]
+        The steps, from the top of the site to the current page; at least one.
+    label : str
+        Names the navigation for assistive technology.
+    """
+    if not items:
+        raise MarkupError("Breadcrumbs need at least one item")
+
+    *path, current = items
+    if any(crumb.href is None for crumb in path):
+        raise MarkupError("Every breadcrumb before the last one needs an address")
+
+    return htmx.nav(
+        htmx.ol(
+            (htmx.li(htmx.a(crumb.label, href=crumb.href), css=_BREADCRUMB) for crumb in path),
+            htmx.li(htmx.span(current.label, aria_current="page"), css=_BREADCRUMB),
+            css=_BREADCRUMBS,
+        ),
+        aria_label=label,
+    )
+
+
+def load_more(
+    *,
+    endpoint: str,
+    label: str = "Load more",
+    auto: bool = True,
+    container: Literal["div", "li", "tr"] = "div",
+    columns: int = 1,
+) -> Node:
+    """A button which loads the next items of a list, and by itself when it scrolls into view.
+
+    The endpoint answers with the next items followed by a new ``load_more`` - or with nothing
+    but the items at the end - and the answer replaces the button's wrapper. It is always a
+    button, so the keyboard reaches it whether or not ``auto`` loads on intersection
+    (``auto=False`` for the click alone). A click is dropped while the previous request runs.
+
+    The button sits in a wrapper which is valid where it is put: ``div`` after the items of a
+    ``div``, ``li`` at the end of a ``ul`` or ``ol``, ``tr`` (with one ``td`` spanning ``columns``
+    columns, which only ``tr`` uses) at the end of a table body. The answer's items and its next
+    ``load_more`` should be of the same kind.
+
+    When the button held the focus as it was activated (by the keyboard, or a click which focused
+    it), the client script moves the focus, which the swap would drop, to the first item of the
+    answer - the item itself when it has no control of its own - or to the main content when the
+    answer holds none. A load by scrolling, or one while the focus is elsewhere, never moves the
+    focus."""
+    if container not in ("div", "li", "tr"):
+        raise MarkupError(f"Unknown load_more container: {container!r}")
+
+    if columns < 1:
+        raise MarkupError("load_more spans at least one column")
+
+    more: Node = button(
+        label,
+        Action(
+            endpoint=endpoint,
+            method="get",
+            # the wrapper is what the answer replaces, so no empty element stays behind
+            target=f"closest {container}",
+            swap="outerHTML",
+            trigger="click, intersect once" if auto else "click",
+        ),
+        variant="ghost",
+        data={LOAD_MORE: ""},
+    )
+    match container:
+        case "div":
+            return htmx.div(more)
+
+        case "li":
+            return htmx.li(more)
+
+        case "tr":
+            return htmx.tr(htmx.td(more, colspan=columns))

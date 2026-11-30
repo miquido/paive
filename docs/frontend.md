@@ -1,0 +1,568 @@
+# Pages, Serving and Styling
+
+The frontend half of paive: design tokens and `Branding`, styles written in code, the behaviour of
+the components in the client script (bundled into `assets/paive.js`; the components themselves are
+in [Components](components.md)), pages, and the helpers which serve pages, fragments and event
+streams under a strict content security policy, with their telemetry. Everything is written with
+[`paive.markup`](markup.md).
+
+## Customizing the Look
+
+Applications adjust the look in two ways, and only these:
+
+- `Branding`: overrides of the design tokens, for every scheme and for the dark one
+- their own `Styles`: the rules of the application's own `Style` values, appended to the stylesheet
+    after the library's and applied with `css=` on the application's elements
+
+The library offers no way to replace its base or component styles, and a page has no parameter for a
+stylesheet of its own.
+
+## Branding
+
+`Branding` holds the design tokens of the pages. It is a `State`, provided to the application
+context:
+
+```python
+from paive import Branding
+
+Branding(variables={"--pv-accent": "#0a7"}, dark_variables={"--pv-accent": "#6cf"})
+```
+
+| Field            | Meaning                                      | Default |
+| ---------------- | -------------------------------------------- | ------- |
+| `variables`      | Overrides of design tokens, every scheme     | none    |
+| `dark_variables` | Overrides of design tokens, dark scheme only | none    |
+
+An application which overrides `--pv-accent` or any other colour gives a dark value in
+`dark_variables` too, and keeps a contrast of at least 4.5:1 between text and its background in both
+schemes: a colour chosen for the light scheme is not readable on the dark one by itself.
+
+Invalid variable names or values are rejected when the value is created. `Branding.stylesheet()`
+renders the stylesheet of the tokens, which follows the font faces in `assets/paive.css`. The base
+and component styles are not customizable.
+
+`htmx.inline_style` and `htmx.inline_script` are no third way to adjust the look: they write the
+page's own style or script into one page, allowed by its hash, for the application's own elements.
+An application which keeps that code in packaged files reads it with `importlib.resources`.
+
+## Design Tokens
+
+The `TOKENS` table in `paive/branding.py` is the only definition of them: each token with its light
+value and, where the dark scheme differs, its dark one. `Token` is the type of their names, so
+`Branding` accepts nothing else. The stylesheet is derived from the table, never kept as a file, and
+built for each distinct combination of token overrides and `Styles`, not on every request: the 16
+most recently used combinations are kept. It holds the light scheme, the dark one for the system
+setting and for `data-theme="dark"`. `Branding.variables` overrides tokens in every scheme,
+`Branding.dark_variables` in the dark one only, and any token may be given there. The tokens which
+have a dark value of their own (the colours `--pv-bg`, `--pv-surface`, `--pv-surface-2`,
+`--pv-border`, `--pv-border-strong`, `--pv-text`, `--pv-muted`, `--pv-accent`, `--pv-accent-text`,
+`--pv-accent-soft`, `--pv-ok`, `--pv-warn`, `--pv-bad`, the chart colours `--pv-chart-1` to
+`--pv-chart-6`, and `--pv-shadow`) are always written in the dark scheme, as their dark value or the
+`variables` override. A token without one (`--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius`,
+`--pv-gap`) is written there only when `dark_variables` gives it a value, and the light value holds
+otherwise.
+
+| Token                | Light                                                                   | Dark      |
+| -------------------- | ----------------------------------------------------------------------- | --------- |
+| `--pv-font`          | `"Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` | same      |
+| `--pv-mono`          | `"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | same      |
+| `--pv-size`          | `93.75%`                                                                | same      |
+| `--pv-radius`        | `6px`                                                                   | same      |
+| `--pv-gap`           | `1rem`                                                                  | same      |
+| `--pv-bg`            | `#f6f7f9`                                                               | `#13161a` |
+| `--pv-surface`       | `#ffffff`                                                               | `#1b1f24` |
+| `--pv-surface-2`     | `#f0f2f5`                                                               | `#23282f` |
+| `--pv-border`        | `#d9dde3`                                                               | `#343b44` |
+| `--pv-border-strong` | `#858e9a`                                                               | `#6b7480` |
+| `--pv-text`          | `#1d232b`                                                               | `#e3e7ec` |
+| `--pv-muted`         | `#656e7a`                                                               | `#929ba6` |
+| `--pv-accent`        | `#2264d7`                                                               | `#6b9cf0` |
+| `--pv-accent-text`   | `#ffffff`                                                               | `#0d1117` |
+| `--pv-accent-soft`   | `#e5eefc`                                                               | `#1e2b40` |
+| `--pv-ok`            | `#1c7d45`                                                               | `#4cc27f` |
+| `--pv-warn`          | `#946219`                                                               | `#e0a84a` |
+| `--pv-bad`           | `#c53030`                                                               | `#f06b6b` |
+| `--pv-chart-1`       | `#00588a`                                                               | `#3d7fd6` |
+| `--pv-chart-2`       | `#c47a00`                                                               | `#f2b233` |
+| `--pv-chart-3`       | `#00574d`                                                               | `#1c8a6e` |
+| `--pv-chart-4`       | `#c9669f`                                                               | `#f2a6d4` |
+| `--pv-chart-5`       | `#8f2410`                                                               | `#d9553a` |
+| `--pv-chart-6`       | `#4b8fcf`                                                               | `#d9d44a` |
+| `--pv-shadow`        | `0 1px 2px rgb(0 0 0 / 0.05)`                                           | `none`    |
+
+The chart colours are the categorical palette of the charts, in an order which alternates dark and
+light so neighbours differ in luminance as well as in hue; each is at least 3:1 against
+`--pv-surface` and `--pv-surface-2`. Charts also tell series apart by dash patterns and marker
+shapes, so an override should keep neighbours distinguishable.
+
+Styles in code cannot hold at-rules, so the `@keyframes` are written in `base.css` with the other
+base styles, and named by constants of `paive.branding`: `TOAST_FADE` (`pv-toast-fade`, a status
+toast fading out), `SPIN` (`pv-spin`, the ring of `spinner`) and `PULSE` (`pv-pulse`, the blocks of
+`skeleton` and the dots of `typing`). The styles which use `SPIN` and `PULSE` hold them still under
+`prefers-reduced-motion`.
+
+## Styles in Code
+
+`htmx.style(...)` defines CSS next to the markup it styles. It returns a `Style`, which any element
+takes as `css=` (one, or a list, merged with `class_`):
+
+```python
+from paive.markup import htmx
+
+card = htmx.style(
+    padding="1rem",
+    background="var(--pv-surface)",
+    when={":hover": {"box-shadow": "var(--pv-shadow)"}, " > :last-child": {"margin-bottom": 0}},
+    media={"(max-width: 900px)": {"padding": "0.5rem"}},
+)
+
+htmx.div("...", css=card)
+```
+
+- Properties are keywords with underscores for hyphens (a trailing underscore for a Python keyword,
+    `continue_`); the type checker knows them all. `declarations` (the positional argument) takes
+    the ones which are not valid keywords, such as `--custom`. The mappings of `declarations`,
+    `when` and `media` take names as CSS writes them, `"box-shadow"`
+- `htmx.style(declarations=None, /, *, when=None, media=None, **properties)` returns the `Style`.
+    `when` maps what follows the class in the selector to declarations, `media` maps a media
+    condition to declarations
+- A `Style` is a plain value named by a hash of its content (`pv-<hash>`), so equal styles are one
+    rule and a style may be a module constant. There is no global registry
+- The content security policy allows no inline styles, so the application declares the styles it
+    uses as `Styles` state: `Styles.of(style, [more, styles])`, combined with `Styles.merged(...)`.
+    `shared_routes()` serves them at the end of `assets/paive.css`, which every page links (the
+    address carries a hash of the content, which is the cache busting). **A style which is not
+    declared is missing from the page.** Only the application's own styles are declared: the styles
+    of the components are always in the stylesheet. An application which has no styles of its own
+    declares none
+
+### What Is Accepted
+
+| Part       | Accepted                                                                                                                                                                                                                                                                                                                             | Refused                                                                                                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Properties | Standard CSS properties which are not deprecated (from the MDN snapshot), custom properties `--name`                                                                                                                                                                                                                                 | Typos (`colour`), deprecated and non standard ones, uppercase                                                                                                                                   |
+| Numbers    | Unitless properties (`opacity`, `z-index`, `line-height`, `font-weight`, `flex-grow`, `order`...), custom properties, and `0` anywhere                                                                                                                                                                                               | `width=100` - write `width="100px"`; `NaN`, infinities, booleans                                                                                                                                |
+| Values     | Any text: keywords, lengths, `var(--pv-accent)`, `calc(...)`, colors, quoted strings                                                                                                                                                                                                                                                 | Braces, `;`, backslashes, `@`, `<`, `>`, comments, the functions `url()`, `image()`, `image-set()`, `expression()`, `src()` and `element()`, unbalanced brackets or quotes, over 512 characters |
+| `when`     | States `:hover`, `:focus-visible`, `:nth-child(2n+1)`; attributes `[disabled]`, `[type=checkbox]`, `[aria-expanded="true"]`; descendants `" p"`, `" > li"`, `" + li"`, `" ~ p"` (the key starts with a space: a bare `p` is refused); `:not()`, `:is()`, `:where()`, `:has(> img)` one level deep; a final pseudo-element `::before` | Classes and ids (`.x`, `#x`), nested functional pseudo-classes, `[data-x=1]` (unquoted values are identifiers), anything after a pseudo-element, over 200 characters                            |
+| `media`    | Conditions such as `(max-width: 600px)`, `(prefers-color-scheme: dark)`, `print`, `(min-width: 40rem)`                                                                                                                                                                                                                               | Empty conditions, braces, `;`, `@`, quotes, the same functions as in values, unbalanced brackets, over 200 characters                                                                           |
+
+Limits: 128 declarations in a rule, 32 rules in a style. Refusals raise `MarkupError` naming the
+property, selector or condition. Values may use the design tokens.
+
+### How They Combine
+
+- The cascade follows the **order of declaration** in `Styles`, never the order of `css=[...]`. When
+    two styles set the same property, the one declared later wins, also when styles are merged
+- `when` rules are more specific than the base rule (`.pv-x:hover` over `.pv-x`), so states win over
+    the base of any style
+- A `media` rule is as specific as a base rule and comes right after its own style - it wins over
+    its own base, but not over the base of a style declared after it. Give overrides which must win
+    their own style, declared later, or put them in the same style
+- Variants are separate small styles listed after the base one, as the components do:
+    `css=[_BUTTON, _BUTTON_DANGER]`
+
+## Components
+
+The components are documented in [Components](components.md): the `ui` namespace (layout,
+containers, typography and media, icons, actions, feedback, overlays and menus, lists, navigation,
+forms and validation, data and content, editors, chat and charts), the value types they take, and
+what an application has to supply for each. Their styles are always in `assets/paive.css`, nothing
+is declared for them.
+
+### Client Script Hooks
+
+The client script (a few small modules bundled into `assets/paive.js`, which ships built in the
+package: an application needs no Node or JavaScript tooling; the sources are `client/` in the
+repository, not in the installed package) adds what the components cannot do in markup: the
+components mark their elements with `data-` attributes and the script finds them by those. The names
+are exported by `paive.components` for components built elsewhere which want the same behaviour;
+each is the name of the attribute without `data-`:
+
+| Constant        | Attribute          | What the client script does with it                                                                                                                                                                                   |
+| --------------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FORM_RESET`    | `reset-on-success` | Clears the form once its request succeeded (`form(reset=True)`)                                                                                                                                                       |
+| `TOAST`         | `toast`            | Marks every toast element; a fading status toast carries its duration in ms and is removed once its fade (CSS, paused while hovered or focused) ended; empty on alerts and persistent toasts                          |
+| `TOAST_DISMISS` | `dismiss-toast`    | The Dismiss button of a toast which stays (an alert, or a toast with `duration="persistent"`); the focus goes to the dismiss button of the first other toast, else back to the element focused before, else to `main` |
+| `TABS`          | `tabs`             | A tab list: arrow keys, `Home`, `End`; sends `SHOW` to the panel it shows                                                                                                                                             |
+| `MENU`          | `menu`             | Marks the list (the popover) of a `menu`, its value the alignment (`align`); its button carries `command="toggle-popover"`: focus, arrow keys, closing; positions the list where CSS anchor positioning is missing    |
+| `LOAD_MORE`     | `load-more`        | The button of `load_more`: moves the focus into the loaded items after a click                                                                                                                                        |
+| `SLIDER_OUTPUT` | `slider-output`    | On a range input, the id of the `output` which follows its value                                                                                                                                                      |
+| `ERROR_SUMMARY` | `error-summary`    | A click on a link of the summary focuses the control (htmx focuses the summary itself: it has `autofocus`)                                                                                                            |
+| `JSON_EDITOR`   | `json-editor`      | On a text area, the id of the message which tells whether it parses                                                                                                                                                   |
+| `JSON_FORMAT`   | `json-format`      | On the Format button, the id of the text area to format                                                                                                                                                               |
+| `JSON_INVALID`  | `json-invalid`     | On the message, the `{reason}` template of the text of an invalid JSON                                                                                                                                                |
+| `CHAT_LOG`      | `chat-log`         | A log which is kept scrolled to its end while the reader is there                                                                                                                                                     |
+| `CHAT_COMPOSER` | `chat-composer`    | Sends on Enter, a new line on Shift+Enter                                                                                                                                                                             |
+| `EDIT_FORM`     | `edit-form`        | Escape in an `edit_form` activates its Cancel button (`EDIT_CANCEL`, `edit-cancel`)                                                                                                                                   |
+| `COPY_CODE`     | `copy-code`        | The copy button of a `code_block`; its value is the text announced once copied                                                                                                                                        |
+| `TOOLTIP`       | `tooltip`          | Marks the wrapper of a `tooltip`, its value the side (`placement`): the script shows the tip (a manual popover) on hover and focus, places it, and hides it on Escape                                                 |
+| `POPOVER`       | `popover`          | Marks the panel of a `popover`, its value the alignment (`align`): the script keeps `aria-expanded` of its buttons, moves the focus into it, and positions it where CSS anchor positioning is missing                 |
+| `SEARCH`        | `live-search`      | Marks the form of a `search`: the script drops a request which repeats the query of one still running, or of the Enter just sent                                                                                      |
+
+`SHOW` is the event `pv:show` (it bubbles) sent to a tab panel when `tabs` shows it, which the lazy
+panels and the Markdown preview load on. Besides the hooks, the script marks the target of a request
+in flight `aria-busy="true"` until the request ends, however it ends, and keeps the focus. htmx
+gives it back to the element with the same id as the one which had it. When the swap removed the
+control that sent the request and had the focus, and the focus fell to the body, the script moves it
+to an `[autofocus]` element of what was swapped in, else to an invalid control, else to the first
+focusable element of it; when that holds no control, to the source of the request while it is in the
+page and not disabled, else to the swap target (or what replaced it). When nothing was swapped in,
+it goes to the source or the target, and to `main` when neither can take it. A focus which the user
+moved elsewhere meanwhile is never taken back, and a request without an element of its own, one
+which swaps the body, a poll and a background load never move it. It fires `pv:ready` and waits for
+`pv:release` on a guarded page, see [Events](#events).
+
+### Accessibility
+
+The base styles keep the current tab, row and focus visible in forced colors, and the base font size
+is relative (`--pv-size` is a percentage), so the font size of the browser is respected.
+
+### Formatting
+
+`paive.formatting` formats what views show alike: `number(value)` separates the thousands of a whole
+number with spaces (`1 234 567`), `decimal(value, places=3)` writes a number with up to `places`
+decimals, trailing zeros dropped (`1 234.5`, `0.25`, `-3`), `moment(at)` writes a moment as
+`2026-11-24 09:30 UTC` and `time_of(at)` a `time` element holding `moment(at)`, its `datetime`
+attribute written to whole seconds with the offset (`2026-11-24T09:30:00+00:00`). A `datetime`
+without a time zone is taken as UTC by both.
+
+## Pages
+
+`paive.pages` has what every page needs:
+
+- `page(request, title, *content, script=None, guard=None, lang="en", ...)` answers with a whole
+    page, and is the way to write one (every parameter is in the
+    [API reference](reference/pages.md)). The Starlette `Request` comes first: the addresses of the
+    assets are made from its mount base. The page has the head of `page_head`, a `main` holding
+    `content`, which the base styles lay out, and after it a toast region (so `ui.toast` can be sent
+    to any page; it comes last for a keyboard user to reach the content first, and stays fixed in a
+    corner). It is sent under the content security policy derived from it. `script` is an
+    `htmx.inline_script(text, data=...)` whose `data` becomes its `data-*` attributes. A guarded
+    page - one given `guard=Guard()` - is rendered `hidden` for its script to show it and holds
+    `no_script_notice(guard.no_script)`; `Guard(no_script=...)` (exported by `paive` and
+    `paive.pages`) carries the text of the notice (not blank). `htmx_config` configures htmx,
+    `status_code` is the status of the response, `meta` what the page tells about itself
+    (`PageMeta`, below), `width` the widest the `main` grows: `"normal"` 72rem, `"wide"` 96rem or
+    `"full"`, the whole window, for a page of a `split_view`. `theme` is the colour scheme:
+    `"system"` (the default) follows the user's system, `"light"` and `"dark"` write `data-theme` on
+    the `html` element to force one. Every page starts with a skip link, the first focusable element
+    of the body, which leads to `main#main` and shows only while it has the focus; `skip_label` is
+    its text, in the language of the page
+- `page_head(title, *, base, script=None, guard=None, htmx_config=HtmxLoading(), meta=PageMeta())`
+    is the `head` alone, for a document of another shape which is built with `htmx.document` and
+    sent with `page_response`: `meta charset`, `meta viewport`, `title`, the tags of `meta`,
+    `link rel="icon" href="data:,"` unless `meta` gives an icon (no favicon request), the link to
+    `assets/paive.css`, the `htmx-config` meta, the blocking script `assets/paive.js` and the page's
+    `script`. `base` is `mount_base(request)`: the assets are linked by absolute paths below it, so
+    the addresses are the same from a page at any depth and under any mount point. The script is
+    loaded blocking, neither deferred nor async, so the inline scripts of the page find htmx ready.
+    `page_head(guard=Guard())` unhides a guarded page without scripting, for the notice
+- `PageMeta(...)` (`paive` and `paive.pages`), given as `meta=` to `page` or `page_head`, is what a
+    page tells browsers, search engines and link previews: `description`
+    (`<meta name="description">` and `og:description`), `icon` (the address of the favicon; the
+    default stays the empty `data:,` icon), `canonical` (an absolute `http` or `https` address:
+    `<link rel="canonical">` and `og:url`), `image` (an absolute `https` address: `og:image` and
+    `twitter:image`, read by the services which show a link preview, never by the page), `site_name`
+    (`og:site_name`) and `indexed` (`False` writes `noindex, nofollow`). The OpenGraph tags (with
+    `og:type` and `og:title` of the title, and a Twitter card) are written when any of
+    `description`, `canonical`, `image` or `site_name` is given. A text or address which the checks
+    refuse is haiway's `ValidationError`, raised when the `PageMeta` is made
+- `HtmxLoading(config=...)`, given as `htmx_config=`, sets how htmx is configured, see
+    [Content Security Policy](#content-security-policy)
+- `no_script_notice(text=...)` is the notice a browser without JavaScript sees
+- `changed(key)` is the event a response announces that the data of `key` changed with, sent by
+    `htmx.respond(..., trigger=changed(key))`, and `on_changed(key)` the trigger part of an element
+    which refreshes on it (`"<key>:changed from:document"`) - one name written once, so a typo
+    cannot make a view stop refreshing silently
+- `READY`, `ON_READY` and `RELEASE` are the event contract below
+
+```python
+from paive import page
+from paive.markup import htmx
+from starlette.requests import Request
+from starlette.responses import Response
+
+
+async def orders(request: Request) -> Response:
+    return page(request, "Orders", htmx.h1("Orders"), htmx.p("Nothing yet."))
+```
+
+A page loads two assets, both served by `shared_routes()`: `assets/paive.css` and `assets/paive.js`.
+They are linked, not embedded, so the browser keeps them; fragments are not affected. Only the
+page's own inline scripts and styles are written into it, and a guarded page also holds the
+library's own inline style, in a `noscript` in the head, which shows its notice without scripting.
+
+### Events
+
+`READY` is `"pv:ready"`, the name of the event the client script fires on `body` once, and
+`ON_READY` is `"pv:ready from:body"`, the trigger of whatever loads data into a page
+(`hx_trigger=ON_READY`). A page without a `guard` gets the event as soon as the document is loaded.
+A guarded page (`guard=Guard()`), rendered `hidden`, waits for `RELEASE`, `"pv:release"`: the page's
+own script dispatches it on `document` once the page may load its data (for example once the
+application has settled who the user is), and `pv:ready` follows. Content which is swapped in later
+has missed `pv:ready` and loads with `load`. A page without the client script can wait for
+`pv:release from:document` itself.
+
+A guarded page needs a script of its own that shows it, or it stays hidden: nothing else removes
+`hidden` or dispatches `pv:release`. The script runs in the head as the page is parsed, so it waits
+for the body, runs the application's own check, shows the body and releases the page:
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Guard, page
+from paive.markup import htmx
+from paive.pages import ON_READY
+
+SHOW = """
+document.addEventListener("DOMContentLoaded", () => {
+  // the application's own check goes here: whether the page may load its data
+  document.body.hidden = false;
+  document.dispatchEvent(new CustomEvent("pv:release"));
+});
+"""
+
+
+async def dashboard(request: Request) -> Response:
+    return page(
+        request,
+        "Dashboard",
+        htmx.div(hx_get="summary", hx_trigger=ON_READY, hx_target="this"),
+        guard=Guard(),
+        script=htmx.inline_script(SHOW),
+    )
+```
+
+The client script listens for `pv:release` on `document`; `pv:ready` follows it and the `div` loads
+its summary. Reach the page with a link which is not boosted (see below), so the browser loads it
+whole and runs the script. Without scripting the page shows only the notice of the guard.
+
+#### History and boosted navigation
+
+htmx 4 swaps the whole `body` for a boosted navigation (`hx_boost`) and for Back and Forward after a
+restore, and it drops the `head` of the page it loads (the body is swapped as `outerSync`, which
+keeps the element and replaces its attributes and children). So a boosted navigation runs **no
+page-level inline script** (`page(script=...)`), and a guarded page's body stays `hidden`, as the
+`pv:release` its script sends never comes. The client script announces `pv:ready` again for a body
+swapped in - at once when the new body is not hidden, otherwise after a `pv:release` - so what loads
+with `ON_READY` loads again; nothing else the page's script set up is repeated.
+
+- Back and Forward are not swapped: the library default is `history="reload"` of `HtmxSettings`,
+    with which htmx still pushes the address of a navigation but restores a page by loading it
+    whole, so every script of the page runs. Setting `history=True` brings the swap back, and with
+    it the above; `history=False` would stop htmx pushing addresses at all
+- A guarded page cannot be made safe to reach by boosting - its script is the only thing which shows
+    it. Reach it with a link which is not boosted (`hx_boost=False` on it, or outside any
+    `hx_boost`), so the browser loads it whole
+- A page which is not guarded and needs no `script` is fine to reach by boosting
+
+## Serving
+
+`paive.serving` answers pages and fragments and serves the shared assets:
+
+| Helper                                           | Purpose                                                                                                                                                               |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page_response(page, status_code=)`              | A whole `Document` under the content security policy, `Referrer-Policy: no-referrer`, no-store                                                                        |
+| `fragment_response(node, status_code=)`          | A fragment for htmx to place; never cached. A node holding an inline script or style is a `MarkupError`, as the policy would block it                                 |
+| `page_policy(page)`                              | The content security policy of a page, with the hashes of its inline code                                                                                             |
+| `shared_routes()`                                | Routes for `assets/paive.css`, `assets/paive.js` and the bundled `assets/fonts/*`                                                                                     |
+| `main_css_src(base)`, `main_js_src(base)`        | The addresses of the two assets below the mount base, versioned by their content                                                                                      |
+| `static_route(path, content, media_type)`        | A route serving fixed content, cacheable                                                                                                                              |
+| `static_version(content)`                        | The version of content, 12 hex characters of its hash - the `?v=` of the assets: link `f"{path}?v={static_version(content)}"` to a `static_route`                     |
+| `no_store(response)`                             | Marks a response uncacheable and not sniffable                                                                                                                        |
+| `mount_base(request)`, `mount_base_of(scope)`    | The path prefix a router is mounted at, with a trailing slash                                                                                                         |
+| `read_body(request, limit=)`                     | The body of a request, `None` when above the limit - never held whole                                                                                                 |
+| `read_form(request, limit=, keep_blank_values=)` | An urlencoded form as a mapping, `None` when above the limit                                                                                                          |
+| `read_form_values(request, limit=, ...)`         | The same with every value of a repeated key: `Mapping[str, Sequence[str]]`                                                                                            |
+| `read_multipart(request, limit=)`                | A `multipart/form-data` body as `MultipartForm` (`fields`, `files` of `UploadedFile`), `None` above the limit; `HTTPException` 400 when it is not one or is malformed |
+| `event_stream_response(messages)`                | A stream of server-sent events (haiway's `StreamResponse`) from an async iterable of nodes and `ServerEvent`s, see [Server-Sent Events](#server-sent-events)          |
+
+`CSS` and `JS` are the media types for `static_route`, `MAIN_CSS` and `MAIN_JS` the unversioned
+addresses of the two assets (`assets/paive.css`, `assets/paive.js`). `page` is the usual way to
+answer a page; `page_response` sends a `Document` built by hand.
+
+`html_response` and `htmx.respond` of [`paive.markup`](markup.md) refuse an inline script or style
+in a fragment too, with a `MarkupError`.
+
+### Addresses
+
+A relative address (`hx_get="items"`, `Action(endpoint="items", method="get")`, `href="items"`)
+resolves against the URL of the page, so it points at the same place only from pages at the same
+depth: `tasks` from `/tasks/3` is `/tasks/tasks`, from `/tasks` it is `/tasks`. Addresses between
+the same level of pages are fine as relative ones. A link or an endpoint on a page at another depth
+is built from the mount base, `f"{mount_base(request)}tasks/{id}"`, which keeps the application
+working under any mount point (`/app/tasks/3`, not `/tasks/3`). A root-absolute address (`/tasks`)
+is right only for an application which is never mounted anywhere but the root; the examples of this
+documentation write `/...` addresses for brevity, and an application which may be mounted builds
+them with `mount_base`.
+
+Mounting a haiway application inside another Starlette application: `Mount` does not run the
+lifespan of the mounted application, and haiway needs its `ServerContext` lifespan, so pass it on -
+`Starlette(routes=[Mount("/app", app=inner)], lifespan=inner.router.lifespan_context)`. Element ids
+derived from field names (`pv-<name>`) must be unique in a page: two fields named `q` in one page (a
+side search and a filter) give two elements the id `pv-q`; give one another name or an `id`.
+
+### Reading Bodies
+
+`read_body`, `read_form`, `read_form_values` and `read_multipart` read at most `limit` bytes, and
+answer `None` for a body above it, so choose `limit` for the largest body the route should take. A
+`Content-Length` which is no non-negative number is refused the same way. Each records the refusal,
+see [Telemetry](#telemetry).
+
+- `read_form` and `read_form_values` answer `HTTPException` 400 for more than 1000 fields
+- `read_multipart` answers 400 for more than 1000 parts, a body which is not `multipart/form-data`
+    with a boundary, a malformed part or header, a nested multipart, a part with a transfer encoding
+    other than `7bit`, `8bit` or `binary`, a filename with control characters and a part without a
+    name. paive splits the parts itself. The header block of a part is limited to 8 KiB and all the
+    header blocks of a body to 64 KiB. Names and filenames are read as UTF-8, as browsers send them;
+    a quoted value ends at the next `"`, a backslash is an ordinary character and only `%22` is read
+    back as `"`. A bare CR or LF line end, control characters in a name or filename and a repeated
+    `name` or `filename` parameter are refused as well. A part is a file only when its
+    `Content-Disposition` has `filename` or `filename*`. Where a part has both `filename` and
+    `filename*`, the latter is used when it decodes to a non-empty name. A file input left empty by
+    the user is left out of `files`
+- The multipart parser runs on the event loop and holds about 3 times the body in memory at its peak
+    for a file part and about 4 times for a text field: a `limit` of 10 MB can take 40 MB at once.
+    Keep `limit` as low as the largest upload allows
+
+### Server-Sent Events
+
+`event_stream_response(messages)` answers with a `text/event-stream`, which the page receives
+through the official `hx-sse` extension of htmx 4 (vendored as `hx-sse.min.js` and part of
+`assets/paive.js`; nothing to load). `messages` is an async iterable, and each item is sent as it is
+produced:
+
+- a `Node` is rendered on its own, escaped and within the limits of `render`, and sent as an unnamed
+    message: the extension swaps it into the target of the connected element, by its `hx_swap`
+- a `ServerEvent(name=, data="")` is a named message: it is fired as an event on the connected
+    element and swaps nothing. `data` is available to listeners as `event.detail.data`; the name is
+    checked as any event name. Another element reacts with `hx_trigger="name from:#feed"`
+
+The page connects with `hx_sse_connect` (`hx-sse:connect`), a URL relative to the page like any
+other. The connection opens on `load` unless `hx_trigger` says otherwise: on a guarded page use
+`hx_trigger=ON_READY`, as for any content which loads data. `hx_sse_close` (`hx-sse:close`) names an
+event which closes the stream when it arrives. The extension reconnects on its own when the stream
+ends, so the endpoint may be asked again at any time. Only `event:` and `data:` are written - no
+`id:` and no `retry:`. The line breaks of `ServerEvent.data` reach listeners as `\n`.
+
+A stream which is finite ends with the event `STREAM_END` (`"pv:end"`, exported from `paive`),
+written when `messages` ends and when a message does not render. Put `hx_sse_close=STREAM_END` on
+the connected element: without it the extension reconnects and replays the stream forever. If
+`messages` raises, or the response is cancelled (the server shuts down, the client is gone), nothing
+is added and the client reconnects, which is right for a live feed.
+
+```python
+from collections.abc import AsyncIterator
+
+from paive import STREAM_END, ServerEvent, event_stream_response, ui
+from paive.markup import Node, htmx
+from paive.pages import ON_READY
+
+
+def feed() -> Node:
+    return htmx.div(
+        id="feed",
+        hx_sse_connect="feed/events",
+        hx_trigger=ON_READY,
+        hx_swap="beforeend",
+        hx_sse_close=STREAM_END,
+    )
+
+
+async def entries() -> AsyncIterator[Node | ServerEvent]:
+    yield ui.message("Started.", tone="info")
+    ...
+
+
+async def events(request):
+    return event_stream_response(entries())
+```
+
+A message which does not render, or which holds an inline script or style (a fragment cannot), ends
+the stream (with `STREAM_END`): the error is recorded and nothing of that message is written, as the
+status has been sent already. An error of `messages` itself is not caught. The response is
+`no-store`, `nosniff` and not buffered by a proxy (`X-Accel-Buffering: no`), under the policy of a
+fragment.
+
+### Assets
+
+`shared_routes()` serves the two assets every page loads, and the fonts they use, below the mount
+base of the router including the routes, so it is mountable anywhere:
+
+- `assets/paive.css` is, in this order: the `@font-face` rules of the bundled fonts, the design
+    tokens of the `Branding` of the context, `base.css` (box-sizing, the body font and colours from
+    the tokens, headings, the layout of `body > main`, the keyframes, the htmx indicator styles:
+    `.htmx-indicator` is hidden until `.htmx-request`, so indicators work without
+    `includeIndicatorCSS`), the styles of every component, and the application's own `Styles` of the
+    context, last. It follows the context, so a changed `Branding` or `Styles` is a new address
+- `assets/paive.js` is the vendored htmx and its `hx-sse` extension followed by the minified client
+    script (`client/`)
+- `assets/fonts/<file>.woff2` is one route per bundled font file, served as `font/woff2` by the same
+    rules as the assets: the `@font-face` rules point at `fonts/<file>.woff2?v=...`, relative to the
+    stylesheet, so they hold below any mount base
+
+Pages link them as `main_css_src(base)` and `main_js_src(base)`, with `base` being
+`mount_base(request)`; they add `?v=` and a hash of the content. A request carrying the `?v=` of the
+current content is cached for a year and `immutable`; any other gets the current content with
+`no-cache`. In both cases the `ETag` makes asking again cost a `304` without a body.
+
+The bundled fonts are Fira Sans (weights 400, 500 and 600) and Fira Code (400), without italics, in
+the `latin` and `latin-ext` subsets, under the SIL Open Font License 1.1 - the text of each family
+ships next to the files. They are the default of `--pv-font` and `--pv-mono`, and nothing is ever
+fetched from another origin. A browser downloads a face only while text uses it, so an application
+which overrides both tokens through `Branding` never downloads the fonts - that is how to opt out of
+them. `make fonts` re-fetches the files, pinned by version and sha256.
+
+The assets (and every `static_route`) are compressed once, when they are made, and sent as gzip to a
+browser which accepts it when that makes the body smaller (the fonts, WOFF2, are sent as they are) -
+`Vary: Accept-Encoding`, and each encoding has its own `ETag`. Pages and fragments are not
+compressed by the library: add Starlette's `GZipMiddleware` to the application, which leaves the
+already compressed assets alone. Compression is most of what a page weighs on the wire - a page with
+a 1,000-row table of seven columns, a badge and a button per row, is about 250 KB as it is and about
+15 KB gzipped.
+
+A page is built and rendered synchronously, in the request's handler, so a large one holds the event
+loop: a table of 10,000 rows of seven columns (a badge and a button per row) takes about 0.4 seconds
+to build and render on a development machine; more on a slower one. A document longer than 8,388,608
+characters is a `MarkupError`. Page long lists (`ui.pagination`, `ui.load_more`) rather than
+rendering them whole.
+
+### Telemetry
+
+paive records into the haiway scope of the request, so its records reach whatever `Observability`
+the application set up - with `haiway.starlette.application`, the `server` scope of each request,
+which already holds the route, the status and the duration. paive adds only what that cannot see,
+and opens no scope of its own. Every value is bounded: never a path, a query, a header or anything
+of the user. Outside a context nothing is recorded.
+
+| Where                                                                          | Recorded                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Asset routes (`shared_routes()`, `static_route`), every request                | The attributes `paive.asset.kind` (`stylesheet`, `script`, `font` or `static`), `paive.asset.version` (`current` for the `?v=` of the current content, `stale` for another one - a page linking an old address - `none` without `?v=`), `paive.asset.encoding` (`gzip` or `identity`) and `paive.asset.revalidated` (`true` when answered with a `304`); and the counter `paive.asset.requests`, unit `{request}`, value 1, with the same attributes |
+| Every response the library makes                                               | The attribute `paive.response.kind`, on every page, fragment and event-stream response (an asset response has none): `page` for `page`, `page_response` and `document_response`, `fragment` for `fragment_response`, `html_response` and `htmx.respond`, `event_stream` for `event_stream_response`                                                                                                                                                  |
+| `event_stream_response`, a message which fails to render or holds inline code  | The error event `paive.event_stream.render_failed` with `paive.error.type` (the class name of the exception) and `paive.response.kind`                                                                                                                                                                                                                                                                                                               |
+| `read_body`, `read_form`, `read_form_values`, `read_multipart` refusing a body | The warning event `paive.body.rejected` with `paive.body.reason` - `too_large` (the declared or the read length is above the limit), `invalid_length` (a `Content-Length` which is no non-negative number), `not_multipart` (another content type given to `read_multipart`) or `malformed` (a body which does not parse) - and `paive.body.limit`, the `limit` given in bytes, for `too_large` and `invalid_length` only                            |
+
+The names are public: a change of one is recorded in the [changelog](changelog.md).
+
+### Content Security Policy
+
+The policy is not a constant. `page_policy(page)` derives it from the document:
+`Document.inline_sources()` lists the `'sha256-...'` hash of every inline script and style, and
+these become the `script-src` and `style-src` sources, each next to `'self'`, which allows the two
+linked assets. The rest of the policy is `default-src 'none'`, `img-src 'self' https: data:`,
+`font-src 'self'`, `connect-src 'self'`, `form-action 'self'`, `base-uri 'none'` and
+`frame-ancestors 'none'`. `'unsafe-inline'` is never used, so only code which is in the page can
+run, and `page_response` applies the policy through `document_response` of the markup library, the
+only way to send a `Document`. Scripts of the same origin, linked with `src`, run
+(`script-src 'self'`); scripts of other origins do not, and neither do inline handlers or an inline
+script inside a fragment, as the policy allows only hashes: the scripts of a page go through
+`page(script=...)`.
+
+`HtmxLoading(config=...)` of `paive.pages` is the only setting of how htmx is configured, taken by
+`page` and `page_head`, typed as `HtmxSettings` (a `TypedDict` of `paive.pages`);
+`includeIndicatorCSS` cannot be enabled, as the library already ships the styles of indicators in
+`assets/paive.css`. The default is `{"includeIndicatorCSS": False, "history": "reload"}`, see
+[History and boosted navigation](#history-and-boosted-navigation). The settings are checked when
+`HtmxLoading(config=...)` is built, once, never when a page is made: an unknown key, a value of the
+wrong type or range, or `includeIndicatorCSS=True` raises `ValidationError` there.

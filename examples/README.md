@@ -1,0 +1,50 @@
+# Examples
+
+Two runnable applications, both written only with paive, haiway and Starlette. They are not part of
+the package: the wheel and the source distribution do not ship them.
+
+## `hello.py`
+
+The quick start of the main README, verbatim: a page, a fragment and the shared assets. From the
+root of the repository:
+
+```bash
+uv run --with uvicorn uvicorn examples.hello:app
+```
+
+With paive installed from PyPI (`pip install paive uvicorn`), copy the file as `hello.py` and run
+`uvicorn hello:app`.
+
+## `showcase/`
+
+A small admin of tasks, kept in memory, which uses every component of the `ui` namespace at least
+once and the main features of the library:
+
+- navigation: `nav_list`, `breadcrumbs`, `nav_tabs`, a side `search`
+- a list with `filters`, a sortable `table`, `pagination`, and `load_more` in a list of activity
+- a form answered with a `422` of a summary and the form (`bind_form`), a field checked live
+    (`validate`), files (`read_multipart`), a title edited in place (`editable`, `edit_form`)
+- dialogs, sheets and confirmations, a `menu` for every row, a `popover` and a `tooltip`
+- tabs with a lazily loaded one, toasts and a list refreshing itself on `changed`
+- charts, a text diff, Markdown with a preview, a JSON editor and viewer
+- a chat with a composer, and a live feed of server-sent events
+- `page(theme=...)`, `Guard`, `PageMeta`, `static_route` with `static_version`, own `Styles`
+
+Open `/lab` for the components no other page has use for, and from there `/guarded`, a page rendered
+hidden which shows itself with its own script. Add `?theme=dark` to any page, or use the links of
+the side menu: the theme lasts for that request only, it is not stored.
+
+From the root of the repository:
+
+```bash
+make examples   # runs the showcase only
+# or
+uv run --with uvicorn uvicorn examples.showcase.app:app --reload
+```
+
+then open <http://127.0.0.1:8000>. With paive installed from PyPI, copy the `showcase` directory and
+run `pip install paive uvicorn` and `uvicorn showcase.app:app --reload`.
+
+The modules are short on purpose: `app.py` holds the routes, `pages.py` and `actions.py` the
+handlers (what is read, what changes), `views.py` what several pages share, `data.py` the tasks and
+`lab.py` the rest of the components.

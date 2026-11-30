@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - "*"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.15"]
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv and set the python version
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: "0.13.10"
+          python-version: ${{ matrix.python-version }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install frontend tooling
+        run: npm ci --no-audit --no-fund
+
+      - name: Check the built script is up to date
+        run: make assets && git diff --exit-code src/paive/paive.min.js
+
+      - name: Install
+        run: uv sync --all-groups --frozen
+
+      - name: Lint
+        run: uv run bandit -q -r ./src ./tools && uv run ruff check --output-format=github ./src ./tools ./tests
+          && uv run ruff format --check ./src ./tools ./tests
+          && uv run pyright --project ./
+          && npx --no-install biome check
+
+      - name: Docs lint
+        run: make docs-lint
+
+      - name: Test
+        run: uv run pytest --rootdir= ./tests --doctest-modules
+          --junitxml=junit/test-results.xml
+
+      - name: Build
+        run: uv build

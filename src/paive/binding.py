@@ -1,0 +1,489 @@
+"""Bind a submitted form to a haiway ``State``, collecting every error of its fields.
+
+``bind_form`` takes what ``read_form``, ``read_form_values`` or ``MultipartForm.fields`` return
+and builds the ``State`` from it - or answers every failure at once, as the messages to show::
+
+    values = await read_form_values(request, limit=16_384)
+    if values is None:
+        return fragment_response(..., status_code=413)
+
+    match bind_form(Signup, values):
+        case FormErrors() as errors:
+            return fragment_response(
+                htmx.fragment(
+                    ui.message(errors.form, tone="error") if errors.form else (),
+                    ui.error_summary(errors.fields),
+                ),
+                status_code=422,
+            )
+
+        case signup:
+            ...
+
+``errors.fields`` is what ``ui.error_summary`` takes, and it renders nothing when it is empty:
+a failure of the form as a whole is in ``errors.form``, shown by ``ui.message`` above.
+"""
+
+import re
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Set as AbstractSet
+from dataclasses import dataclass
+from datetime import date, datetime, time
+from enum import Enum
+from functools import cache
+from math import isfinite
+from types import NoneType, UnionType
+from typing import Annotated, Any, Literal, Self, Union, get_args, get_origin, get_type_hints
+from uuid import UUID
+
+from haiway import State, ValidationError
+
+__all__ = (
+    "FieldError",
+    "FormErrors",
+    "bind_form",
+)
+
+
+class FieldError(ValueError):
+    """A failure to show the user: raise it from a ``Verifier`` of a ``State`` field, or from its
+    ``__init__``.
+
+    Parameters
+    ----------
+    message : str
+        What the user is told.
+    field : str | None
+        The form field the failure belongs to. Used when raised from ``__init__``, where the field
+        is not known otherwise; without it the failure is one of the form as a whole.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        /,
+        *,
+        field: str | None = None,
+    ) -> None:
+        """Make the failure.
+
+        Parameters
+        ----------
+        message : str
+            What the user is told.
+        field : str | None
+            The form field the failure belongs to; ``None`` for a failure of the form as a whole.
+        """
+        super().__init__(message)
+        self.message: str = message
+        self.field: str | None = field
+
+
+class FormErrors(State):
+    """What ``bind_form`` answers when the form is not valid.
+
+    Parameters
+    ----------
+    fields : Mapping[str, str]
+        The message of each failed field by the name of its form field, in the order of the
+        fields of the ``State``. Pass it to ``ui.error_summary``.
+    form : str | None
+        A failure of the form as a whole.
+
+    Never both empty: every way of making one checks it, ``updating`` and ``copy.replace``
+    included.
+    """
+
+    fields: Mapping[str, str]
+    form: str | None = None
+
+    def __init__(
+        self,
+        *,
+        fields: Mapping[str, str],
+        form: str | None = None,
+    ) -> None:
+        """Make the errors of a form.
+
+        Parameters
+        ----------
+        fields : Mapping[str, str]
+            The message of each failed field by the name of its form field.
+        form : str | None
+            A failure of the form as a whole.
+
+        Raises
+        ------
+        ValueError
+            When there is neither a failed field nor a failure of the form.
+        """
+        if not fields and form is None:
+            raise ValueError("FormErrors needs a failed field or a failure of the form")
+
+        super().__init__(fields=fields, form=form)
+
+    def updating(self, **values: Any) -> Self:
+        """A copy with ``values`` replaced - made again, so it is never empty."""
+        return type(self)(**{**self.to_mapping(), **values})
+
+    def __replace__(self, **values: Any) -> Self:
+        return self.updating(**values)
+
+
+# what a field holds, which decides the way its message is worded
+type _Kind = Literal["text", "int", "float", "bool", "date", "datetime", "time", "uuid", "choice"]
+
+_SCALARS: Mapping[type, _Kind] = {
+    str: "text",
+    int: "int",
+    float: "float",
+    bool: "bool",
+    date: "date",
+    datetime: "datetime",
+    time: "time",
+    UUID: "uuid",
+}
+
+_INVALID: Mapping[_Kind, str] = {
+    "int": "Enter a whole number",
+    "float": "Enter a number",
+    "date": "Enter a date",
+    "datetime": "Enter a date and time",
+    "time": "Enter a time",
+    "choice": "Choose one of the options",
+}
+_INVALID_DEFAULT = "Enter a valid value"
+_MISSING = "Enter a value"
+_MISSING_CHOICE = "Choose an option"
+
+# the text of a number, as a form sends it: ASCII only, no digit separators, no names
+_INTEGER = re.compile(r"[+-]?[0-9]+", re.ASCII)
+_DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", re.ASCII)
+
+
+@dataclass(frozen=True, slots=True)
+class _Shape:
+    name: str
+    key: str
+    kind: _Kind
+    many: bool
+    # the integers of a ``Literal``, by the text a form sends: haiway takes no text for them
+    integers: Mapping[str, int]
+
+
+def _unwrapped(annotation: Any) -> Any:
+    while get_origin(annotation) is Annotated:
+        annotation = get_args(annotation)[0]
+
+    return annotation
+
+
+def _without_none(annotation: Any) -> Any:
+    annotation = _unwrapped(annotation)
+    if get_origin(annotation) not in (Union, UnionType):
+        return annotation
+
+    options: Sequence[Any] = [option for option in get_args(annotation) if option is not NoneType]
+    if len(options) == 1:
+        return _unwrapped(options[0])
+
+    return annotation
+
+
+def _scalar_kind(annotation: Any) -> _Kind | None:
+    annotation = _unwrapped(annotation)
+    if isinstance(annotation, type):
+        scalar: type[Any] = annotation
+        if issubclass(scalar, Enum):
+            return "choice"
+
+        return _SCALARS.get(scalar)
+
+    if get_origin(annotation) is Literal:
+        values: Sequence[Any] = get_args(annotation)
+        if values and all(type(value) in (str, int) for value in values):
+            return "choice"
+
+    return None
+
+
+def _optional(annotation: Any) -> bool:
+    annotation = _unwrapped(annotation)
+    return get_origin(annotation) in (Union, UnionType) and NoneType in get_args(annotation)
+
+
+def _kind_of(annotation: Any) -> tuple[_Kind, bool] | None:
+    annotation = _without_none(annotation)
+    if get_origin(annotation) in (Sequence, AbstractSet):
+        items: Sequence[Any] = get_args(annotation)
+        kind: _Kind | None = _scalar_kind(items[0]) if len(items) == 1 else None
+        return None if kind is None or kind == "bool" else (kind, True)
+
+    kind = _scalar_kind(annotation)
+    return None if kind is None else (kind, False)
+
+
+def _integers(annotation: Any) -> Mapping[str, int]:
+    annotation = _without_none(annotation)
+    if get_origin(annotation) in (Sequence, AbstractSet):
+        annotation = _unwrapped(get_args(annotation)[0])
+
+    if get_origin(annotation) is not Literal:
+        return {}
+
+    return {str(value): value for value in get_args(annotation) if type(value) is int}
+
+
+@cache
+def _shapes(kind: type[State]) -> Sequence[_Shape]:
+    hints: Mapping[str, Any] = get_type_hints(kind, include_extras=True)
+    shapes: MutableSequence[_Shape] = []
+    for attribute in kind.__FIELDS__:
+        resolved: tuple[_Kind, bool] | None = _kind_of(hints.get(attribute.name))
+        if resolved is None:
+            raise TypeError(
+                f"{kind.__qualname__}.{attribute.name} has a type bind_form cannot read from a form"
+            )
+
+        if resolved[0] == "bool" and _optional(hints.get(attribute.name)):
+            raise TypeError(
+                f"{kind.__qualname__}.{attribute.name} is an optional bool: "
+                "a checkbox has two states, make it a bool"
+            )
+
+        shapes.append(
+            _Shape(
+                attribute.name,
+                attribute.key,
+                resolved[0],
+                resolved[1],
+                _integers(hints[attribute.name]),
+            )
+        )
+
+    return tuple(shapes)
+
+
+def _present(value: str | Sequence[str] | None) -> Sequence[str]:
+    match value:
+        case None:
+            return ()
+
+        case str():
+            return (value,) if value.strip() else ()
+
+        case values:
+            return tuple(item for item in values if item.strip())
+
+
+def _checked(shape: _Shape, text: Any, /) -> None:
+    # haiway reads more than a form sends (digit separators, other scripts, names of numbers)
+    if not isinstance(text, str):
+        return
+
+    candidate: str = text.strip()
+    if shape.kind == "int":
+        if _INTEGER.fullmatch(candidate) is None:
+            raise ValueError("Not a whole number")
+
+    elif shape.kind == "float" and (
+        _DECIMAL.fullmatch(candidate) is None or not isfinite(float(candidate))
+    ):
+        raise ValueError("Not a number")
+
+
+def _message(
+    shape: _Shape,
+    cause: BaseException | None,
+    messages: Mapping[str, str],
+) -> str:
+    if isinstance(cause, ValidationError):
+        cause = cause.cause
+
+    if isinstance(cause, FieldError):
+        return cause.message
+
+    if (given := messages.get(shape.name) or messages.get(shape.key)) is not None:
+        return given
+
+    if cause is None:
+        return _MISSING_CHOICE if shape.kind == "choice" else _MISSING
+
+    return _INVALID.get(shape.kind, _INVALID_DEFAULT)
+
+
+def _failure(
+    error: BaseException,
+    shapes: Sequence[_Shape],
+) -> FormErrors | None:
+    cause: BaseException | None = error
+    path: str | None = None
+    if isinstance(error, ValidationError):
+        cause = error.cause
+        path = error.path[0].lstrip(".") if error.path else None
+
+    if not isinstance(cause, FieldError):
+        return None
+
+    by_name: Mapping[str, _Shape] = {
+        **{shape.key: shape for shape in shapes},
+        **{shape.name: shape for shape in shapes},
+    }
+    target: _Shape | None = by_name.get(cause.field) if cause.field is not None else None
+    if target is None and path is not None:
+        target = by_name.get(path)
+
+    if target is None:
+        return FormErrors(fields={}, form=cause.message)
+
+    return FormErrors(fields={target.key: cause.message})
+
+
+def _leaves(error: BaseException, /) -> Sequence[BaseException]:
+    if isinstance(error, BaseExceptionGroup):
+        return tuple(
+            leaf
+            for inner in error.exceptions  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+            for leaf in _leaves(inner)  # pyright: ignore[reportUnknownArgumentType]
+        )
+
+    return (error,)
+
+
+def _input_failure(error: Exception, /) -> BaseException | None:
+    # what a field refused - haiway answers a union (``date | None``) with a group of the failure
+    # of each alternative; a ``FieldError`` in it is the one to show. ``None`` for anything else,
+    # a programming error which propagates
+    leaves: Sequence[BaseException] = _leaves(error)
+    if not all(isinstance(leaf, (ValueError, TypeError, ValidationError)) for leaf in leaves):
+        return None
+
+    for leaf in leaves:
+        cause: BaseException = leaf.cause if isinstance(leaf, ValidationError) else leaf
+        if isinstance(cause, FieldError):
+            return cause
+
+    return leaves[0]
+
+
+class _Missing(Exception):
+    """A required field which the form does not hold."""
+
+
+def _read_field(
+    shape: _Shape,
+    attribute: Any,
+    value: str | Sequence[str] | None,
+    /,
+) -> Mapping[str, Any]:
+    # what the field adds to the state, nothing when it is absent and optional - raises what
+    # bind_form collects as the failure of the field
+    present: Sequence[str] = _present(value)
+    if shape.kind == "bool":
+        # absent is False, whatever the default - a checkbox sends nothing when unchecked
+        return {shape.name: attribute.validate(bool(present))}
+
+    if not present:
+        if attribute.required:
+            raise _Missing
+
+        return {}
+
+    texts: Sequence[Any] = [shape.integers.get(text, text) for text in present]
+    for text in texts:
+        _checked(shape, text)
+
+    return {shape.name: attribute.validate(texts if shape.many else texts[-1])}
+
+
+def bind_form[S: State](
+    kind: type[S],
+    values: Mapping[str, str | Sequence[str]],
+    /,
+    *,
+    messages: Mapping[str, str] | None = None,
+) -> S | FormErrors:
+    """Build ``kind`` from the values of a submitted form, or answer every error of it.
+
+    The form is read by the fields of ``kind``, through their keys (the alias, else the name);
+    keys of ``values`` which are no field - buttons, tokens - are ignored. A blank value - empty
+    or whitespace only - counts as absent; any other value is passed on unchanged. A scalar
+    given several times takes the last value which is not blank, a sequence takes them all. A
+    ``bool`` is ``True`` when it is present, as a checkbox is, and never required; it is
+    ``False`` when absent, whatever its default. An absent optional field is left out, so its
+    default applies.
+
+    An ``int`` is read from ASCII digits with an optional sign, surrounded by whitespace at most:
+    ``1_000``, ``٣`` or ``1e3`` are refused. A ``float`` is read from ASCII decimal or exponent
+    notation and must be finite: ``nan``, ``inf``, ``1e400`` or ``1_0`` are refused.
+
+    Supported are ``str``, ``int``, ``float``, ``bool``, ``date``, ``datetime``, ``time``,
+    ``UUID``, enumerations and ``Literal`` of ``str`` or ``int``, each of them optional too (but
+    ``bool``: a checkbox has two states), and ``Sequence`` or ``Set`` of them (but ``bool``). Any
+    other field, and an optional ``bool``, makes the call raise ``TypeError``, as does a key of
+    ``messages`` which is no field.
+
+    Every failing field is collected. The message of one is, first that applies: the message of
+    a ``FieldError`` raised by a verifier of the field, ``messages`` of its name (the form key or
+    the name of the field), or a default by the kind of the field. A ``FieldError`` raised by the
+    ``__init__`` of ``kind`` is answered the same way - for its ``field``, else for the form as a
+    whole. A verifier of a field is caught for ``ValueError``, ``TypeError`` and haiway's
+    ``ValidationError`` only - ``bool`` fields included, and the group of them which an optional
+    field fails with - and ``__init__`` of ``kind`` for
+    ``FieldError`` and ``ValidationError`` caused by one; any other exception (an
+    ``AttributeError`` of a buggy verifier, say) propagates, as a programming error.
+
+    Parameters
+    ----------
+    kind : type[S]
+        The ``State`` to build.
+    values : Mapping[str, str | Sequence[str]]
+        What ``read_form``, ``read_form_values`` or ``MultipartForm.fields`` return. A ``str``
+        is one value.
+    messages : Mapping[str, str] | None
+        Messages to show instead of the defaults, by field.
+
+    Returns
+    -------
+    S | FormErrors
+        The state, or the errors to show.
+    """
+    shapes: Sequence[_Shape] = _shapes(kind)
+    given: Mapping[str, str] = messages or {}
+    known: AbstractSet[str] = {name for shape in shapes for name in (shape.name, shape.key)}
+    if unknown := sorted(set(given) - known):
+        raise TypeError(f"messages of {kind.__qualname__} name no field: {', '.join(unknown)}")
+
+    attributes = {attribute.name: attribute for attribute in kind.__FIELDS__}
+    validated: MutableMapping[str, Any] = {}
+    failed: MutableMapping[str, str] = {}
+    for shape in shapes:
+        try:
+            outcome: Mapping[str, Any] = _read_field(
+                shape, attributes[shape.name], values.get(shape.key)
+            )
+
+        except _Missing:
+            failed[shape.key] = _message(shape, None, given)
+            continue
+
+        except Exception as exc:
+            if (cause := _input_failure(exc)) is None:
+                raise
+
+            failed[shape.key] = _message(shape, cause, given)
+            continue
+
+        validated.update(outcome)
+
+    if failed:
+        return FormErrors(fields=failed)
+
+    try:
+        return kind(**validated)
+
+    except (FieldError, ValidationError) as exc:
+        if (errors := _failure(exc, shapes)) is None:
+            raise
+
+        return errors

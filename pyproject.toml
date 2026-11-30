@@ -1,0 +1,119 @@
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[project]
+name = "paive"
+description = "Opinionated server-rendered htmx frontends for haiway/Starlette applications."
+version = "0.1.0"
+readme = "README.md"
+license = "MIT AND 0BSD AND OFL-1.1"
+license-files = [
+  "LICENSE",
+  "src/paive/htmx.LICENSE",
+  "src/paive/fonts/OFL-FiraSans.txt",
+  "src/paive/fonts/OFL-FiraCode.txt",
+]
+maintainers = [
+  { name = "Kacper Kaliński", email = "kacper.kalinski@miquido.com" },
+]
+requires-python = ">=3.15"
+keywords = ["htmx", "html", "server-side rendering", "starlette", "haiway", "csp"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Environment :: Web Environment",
+  "Framework :: AsyncIO",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.15",
+  "Typing :: Typed",
+  "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
+  "Topic :: Software Development :: Libraries :: Application Frameworks",
+  "Topic :: Text Processing :: Markup :: HTML",
+]
+dependencies = [
+    "haiway~=0.65.0",
+    "starlette~=1.10",
+]
+
+[project.urls]
+Homepage = "https://miquido.com"
+Repository = "https://github.com/miquido/paive.git"
+Documentation = "https://miquido.github.io/paive/"
+Changelog = "https://github.com/miquido/paive/blob/main/CHANGELOG.md"
+
+[dependency-groups]
+# development tooling lives in dependency groups (synced by default, never published)
+dev = [
+  "bandit~=1.9",
+  "html5lib~=1.1",
+  "hypothesis~=6.170",
+  "markupsafe>=3.0",
+  "pyright~=1.1",
+  "pytest~=9.2",
+  "pytest-asyncio~=1.4",
+  "pytest-cov~=7.1",
+  "ruff~=0.17",
+]
+docs = [
+  "mkdocs~=1.6",
+  "mkdocs-material~=9.8",
+  "mdformat~=1.0",
+  "mdformat-gfm~=1.0",
+  "mdformat-mkdocs~=5.3",
+  "pymarkdownlnt~=0.9",
+  "mkdocstrings[python]~=1.0",
+]
+
+[tool.uv]
+required-version = "==0.13.10"
+default-groups = "all"
+
+[tool.uv.build-backend]
+module-name = "paive"
+# the sources of the client script, which tests/test_assets.py hashes; the wheel carries the bundle
+source-include = ["client/**"]
+
+[tool.pytest.ini_options]
+# `src` for the library, `.` for the `tools` package its tests import
+pythonpath = ["src", "."]
+# Test isolation relies on a fresh event loop per test. Leaving this unset also makes
+# pytest-asyncio warn, which aborts collection outright under PYTHONWARNINGS=error.
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py315"
+line-length = 100
+extend-exclude = [".venv", ".git", ".cache"]
+lint.select = ["E", "F", "A", "I", "B", "PL", "W", "C", "RUF", "UP"]
+lint.ignore = ["A005", "PLC0415"]
+lint.pydocstyle.convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401", "E402"]
+"./tests/*.py" = ["PLR2004"]
+"**/markup/_elements.py" = ["E742", "E501", "A002"]
+"**/markup/_spec.py" = ["E501"]
+"./tools/*.py" = ["C901", "PLR0911", "PLR0912", "E501"]
+
+[tool.ruff.lint.pylint]
+max-args = 12
+
+[tool.pyright]
+pythonVersion = "3.15"
+venvPath = "."
+venv = ".venv"
+include = ["./src", "./tools", "./examples", "./tests/typing_checks"]
+exclude = ["**/node_modules", "**/__pycache__"]
+reportMissingImports = true
+reportMissingTypeStubs = false
+useLibraryCodeForTypes = true
+typeCheckingMode = "strict"
+reportUnnecessaryTypeIgnoreComment = "error"
+
+[tool.coverage.report]
+# the suite covers 99% today; a drop below this fails `make test`
+fail_under = 98

@@ -1,0 +1,289 @@
+import re
+from collections.abc import Callable, Mapping, Sequence
+from typing import Annotated, Final, Literal, assert_never
+
+from haiway import State, Verifier
+
+from paive.markup import (
+    HxAttributes,
+    MarkupError,
+    Node,
+    Poll,
+    Style,
+    Swap,
+    SwapStyle,
+    Trigger,
+    check_identifier,
+    htmx,
+)
+
+type Method = Literal["get", "post", "put", "patch", "delete"]
+type Variant = Literal["primary", "secondary", "ghost", "danger"]
+type Size = Literal["normal", "small"]
+type Tone = Literal["info", "success", "warning", "error"]
+type Heading = Literal[2, 3, 4, 5, 6]
+type Anchor = Literal["start", "end"]
+
+# the popover of a menu or a ``popover`` is placed by the browser next to its invoker (its implicit
+# anchor, as the invoker names it by ``commandfor`` or ``popovertarget``), flipping to the other
+# side where it would not fit. A browser which does not know ``position-area`` ignores the
+# declaration, and the client script places the panel by script
+ANCHORED_PANEL: Final = htmx.style(
+    max_width="min(24rem, calc(100vw - 1rem))",
+    max_height="min(24rem, calc(100vh - 1rem))",
+    overflow="auto",
+    margin=0,
+    color="var(--pv-text)",
+    background="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="var(--pv-radius)",
+    box_shadow="var(--pv-shadow)",
+    position_try_fallbacks="flip-block, flip-inline",
+)
+# ``start`` extends the panel from the start edge of the invoker towards the end of the line,
+# ``end`` the other way
+ANCHOR_AREAS: Final[Mapping[Anchor, Style]] = {
+    "start": htmx.style(position_area="block-end span-inline-end"),
+    "end": htmx.style(position_area="block-end span-inline-start"),
+}
+
+
+# the heading elements by level - the title of a card or a dialog sits at the level of its place in
+# the page, so the outline of headings has no gap; the page's own title is the h1
+class _Headings(dict[Heading, Callable[..., Node]]):
+    # a level out of range is a mistake of the caller, named as one instead of a bare ``KeyError``
+    def __missing__(self, level: Heading) -> Callable[..., Node]:
+        raise MarkupError(
+            f"Heading level {level!r} is not one of {', '.join(str(key) for key in self)}"
+        )
+
+
+HEADINGS: Final[Mapping[Heading, Callable[..., Node]]] = _Headings(
+    {
+        2: htmx.h2,
+        3: htmx.h3,
+        4: htmx.h4,
+        5: htmx.h5,
+        6: htmx.h6,
+    }
+)
+
+# what a tone is - how it is announced and its color, the base look for no color
+TONES: Final[Mapping[Tone, tuple[Literal["alert", "status"], str | None]]] = {
+    "info": ("status", None),
+    "success": ("status", "var(--pv-ok)"),
+    "warning": ("alert", "var(--pv-warn)"),
+    "error": ("alert", "var(--pv-bad)"),
+}
+
+# what a request does to the activated control: it is dropped while another one runs, never
+# disabled - a disabled control loses the focus
+SYNC_DROP: Final = "this:drop"
+# a newer request replaces the running one, whose answer would be stale
+SYNC_REPLACE: Final = "this:replace"
+
+
+def picked[Key: str](
+    variants: Mapping[Key, Style | None], key: Key, what: str, /
+) -> Sequence[Style]:
+    # a value outside of the literal is an error of markup, like any other
+    if key not in variants:
+        raise MarkupError(f"Unknown {what}: {key!r}")
+
+    style: Style | None = variants[key]
+    return [] if style is None else [style]
+
+
+def styled[Key: str](
+    base: Style,
+    variants: Mapping[Key, Style | None],
+    key: Key,
+    what: str,
+    /,
+) -> Sequence[Style]:
+    """The ``base`` style and the one of ``variants`` chosen by ``key``; ``what`` is for errors."""
+    return [base, *picked(variants, key, what)]
+
+
+def tone_role(tone: Tone) -> Literal["alert", "status"]:
+    """The ARIA role announcing ``tone``: errors and warnings are alerts, the rest status."""
+    if tone not in TONES:
+        raise MarkupError(f"Unknown tone: {tone!r}")
+
+    return TONES[tone][0]
+
+
+# what `#id` selects as written - other characters of an identifier would need escaping
+_SELECTABLE: Final = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+_UNSELECTABLE: Final = re.compile(r"[^A-Za-z0-9_-]")
+_SELECTABLE_PART: Final = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def selectable_id(value: str, /, *, what: str = "Id") -> str:
+    """The one rule for the id of an element a request points at: letters, digits, ``-`` and ``_``.
+
+    It is the rule of ``Target`` and of every field, so an id which a field accepts is one a
+    selector can use. Anything else is a ``MarkupError``.
+    """
+    check_identifier(value, what=what)
+    if _SELECTABLE.fullmatch(value) is None:
+        raise MarkupError(
+            f"{what} {value!r} has to start with a letter or '_' and hold only letters, digits, "
+            "'-' and '_'"
+        )
+
+    return value
+
+
+def selectable_key(value: str, /, *, what: str = "Key") -> str:
+    """The rule of ``selectable_id`` for a key which is only a part of an id (``<id>-tab-<key>``).
+
+    Letters, digits, ``-`` and ``_``, in any order - the prefix of the id gives it a valid start.
+    Anything else is a ``MarkupError``.
+    """
+    check_identifier(value, what=what)
+    if _SELECTABLE_PART.fullmatch(value) is None:
+        raise MarkupError(f"{what} {value!r} has to hold only letters, digits, '-' and '_'")
+
+    return value
+
+
+def selectable_part(text: str, /) -> str:
+    """``text`` with every character outside letters, digits, ``-`` and ``_`` written as ``-``."""
+    return _UNSELECTABLE.sub("-", text)
+
+
+def _verified_identifier(value: str) -> str:
+    try:
+        return selectable_id(value, what="Target id")
+
+    except MarkupError as exc:
+        raise ValueError(f"Invalid target id: {exc}") from exc
+
+
+class Target(State):
+    """An element which receives a response - its id and the selector pointing at it in one value.
+
+    Define it once and give it to the element as ``id`` and to the request as ``target``, so
+    renaming it cannot leave one side behind.
+
+    Parameters
+    ----------
+    id : str
+        Identifier of the element - no whitespace or markup characters.
+    """
+
+    id: Annotated[str, Verifier(_verified_identifier)]
+
+    @property
+    def selector(self) -> str:
+        """The selector which points at the element: ``#`` and its ``id``.
+
+        What ``target`` of an ``Action`` and ``hx-target`` are written as, so a request and the
+        element which receives its answer always name the same id.
+        """
+        return f"#{self.id}"
+
+
+def element_id(value: str | Target, /, *, what: str = "Id") -> str:
+    """The id of the element a component writes, as the one rule ``selectable_id`` allows it.
+
+    A component which wires itself by its own id takes it as a text or as the ``Target`` the
+    requests point at; both come out as the same text, so the rule holds for either.
+    """
+    return selectable_id(value.id if isinstance(value, Target) else value, what=what)
+
+
+def target_selector(target: str | Target | None, /) -> str | None:
+    return target.selector if isinstance(target, Target) else target
+
+
+class Action(State):
+    """What an element asks the server for - and where htmx places the answer.
+
+    One value for every element which sends a request, so the options which only a request
+    needs exist only together with its endpoint. It is what a ``button``, a ``segmented`` control
+    or a sortable ``Column`` carries, and what ``Action.attributes`` turns into the ``hx_*``
+    attributes of the element.
+
+    Parameters
+    ----------
+    endpoint : str
+        Where the request goes, relative to the page so it works under any mount point.
+    method : Method
+        The HTTP method of the request - always given, as nothing is a sensible default for
+        a request which may change data.
+    target : str | Target | None
+        Selector (or ``Target``) of the element which receives the response, the element itself
+        when not given.
+    swap : SwapStyle | Swap | None
+        How the response is placed, ``innerHTML`` when not given.
+    confirm : str | None
+        Ask the user to confirm first, with this text.
+    include : str | None
+        Selector of more elements whose values are sent.
+    disable : str | None
+        What is disabled while the request runs - a selector, ``this``, or ``None`` for nothing.
+        Left out, nothing is disabled. A disabled control loses the focus, so ask for it only where
+        that does not matter.
+    push_url : bool | str | None
+        Put the request address (or the given one) in the browser history.
+    trigger : str | Trigger | Poll | None
+        What sends the request, the natural event of the element when not given.
+
+    The attributes do not coordinate requests: ``button`` and ``form`` add ``hx-sync`` so a repeated
+    request is dropped while one runs, ``nav_tabs`` and ``filters`` so the newest replaces the
+    running one.
+    """
+
+    endpoint: str
+    method: Method
+    target: str | Target | None = None
+    swap: SwapStyle | Swap | None = None
+    confirm: str | None = None
+    include: str | None = None
+    disable: str | None = None
+    push_url: bool | str | None = None
+    trigger: str | Trigger | Poll | None = None
+
+    def attributes(self) -> HxAttributes:
+        """The ``hx_*`` attributes of an element sending this request.
+
+        The key of the endpoint is the one of its method (``hx_get``, ``hx_post``...); the options
+        which are not given are ``None``, which the element leaves out. Coordination of requests
+        (``hx_sync``) is not part of it - the control adds what suits it.
+
+        Returns
+        -------
+        HxAttributes
+            Attributes to spread into an element: ``htmx.button(..., **action.attributes())``.
+        """
+        # one case for each method, so the key of the endpoint is one the type checker knows
+        attributes: HxAttributes = {}
+        match self.method:
+            case "get":
+                attributes["hx_get"] = self.endpoint
+
+            case "post":
+                attributes["hx_post"] = self.endpoint
+
+            case "put":
+                attributes["hx_put"] = self.endpoint
+
+            case "patch":
+                attributes["hx_patch"] = self.endpoint
+
+            case "delete":
+                attributes["hx_delete"] = self.endpoint
+
+            case _:
+                assert_never(self.method)
+
+        attributes["hx_target"] = target_selector(self.target)
+        attributes["hx_swap"] = self.swap
+        attributes["hx_confirm"] = self.confirm
+        attributes["hx_include"] = self.include
+        attributes["hx_disable"] = self.disable
+        attributes["hx_push_url"] = self.push_url
+        attributes["hx_trigger"] = self.trigger
+        return attributes

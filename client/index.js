@@ -1,0 +1,40 @@
+// Behaviour of the shared components (components/). Every page of the application carries this
+// script, so a component works anywhere. It is bundled by `make assets` into paive.min.js, after
+// htmx. Each module installs its document-level listeners, in the order below, which is the order
+// they are registered in - several listen to the same htmx event, and the shared "afterReset" list
+// of forms.js is filled in this order.
+import { install as installBusy } from "./busy.js";
+import { install as installChat } from "./chat.js";
+import { install as installCopy } from "./copy.js";
+import { install as installEditing } from "./editing.js";
+import { install as installErrorSummary } from "./error_summary.js";
+import { install as installFocus } from "./focus.js";
+import { install as installForms } from "./forms.js";
+import { install as installJsonEditor } from "./json_editor.js";
+import { install as installLoadMore } from "./load_more.js";
+import { install as installMenus } from "./menus.js";
+import { install as installPopovers } from "./popovers.js";
+import { install as installReady } from "./ready.js";
+import { install as installSearch } from "./search.js";
+import { install as installSlider } from "./slider.js";
+import { install as installTabs } from "./tabs.js";
+import { install as installToasts } from "./toasts.js";
+import { install as installTooltip } from "./tooltip.js";
+
+installReady();
+installBusy();
+installForms();
+installFocus();
+installToasts();
+installTabs();
+installMenus();
+installLoadMore();
+installSearch();
+installSlider();
+installErrorSummary();
+installJsonEditor();
+installChat();
+installEditing();
+installCopy();
+installPopovers();
+installTooltip();

@@ -1,0 +1,394 @@
+from collections.abc import Callable, Mapping, Sequence
+from typing import Final, Literal
+
+from paive.components._base import HEADINGS, Heading, picked, styled
+from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+
+type Gap = Literal["none", "xsmall", "small", "medium", "large", "xlarge"]
+type Align = Literal["start", "center", "end", "stretch", "baseline"]
+type Justify = Literal["start", "center", "end", "between", "around", "evenly"]
+type LayoutElement = Literal["div", "section", "ul", "ol", "nav", "header", "footer"]
+
+# identifiers, names and keys - monospace, wrapping anywhere
+MONO: Final = htmx.style(font_family="var(--pv-mono)", overflow_wrap="anywhere")
+# a plain list of rows - no bullets or indentation, a gap between the items
+LIST: Final = htmx.style(display="grid", gap="0.5rem", padding=0, margin=0, list_style="none")
+# secondary text - hints, descriptions, empty states, placeholders
+MUTED: Final = htmx.style(color="var(--pv-muted)")
+# text for assistive technology alone: taken out of the layout and clipped to nothing, yet read -
+# not ``display: none`` or ``hidden``, which would hide it from them too
+VISUALLY_HIDDEN: Final = htmx.style(
+    position="absolute",
+    width="1px",
+    height="1px",
+    margin="-1px",
+    padding=0,
+    border=0,
+    overflow="hidden",
+    clip_path="inset(50%)",
+    white_space="nowrap",
+)
+# the content of a page or of a panel of it - one column no wider than the container, so wide
+# content (tables) scrolls within it, a gap between the blocks
+PANEL: Final = htmx.style(
+    display="grid", grid_template_columns="minmax(0, 1fr)", gap="var(--pv-gap)"
+)
+_CARD: Final = htmx.style(
+    padding="1rem 1.25rem",
+    background="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="var(--pv-radius)",
+    box_shadow="var(--pv-shadow)",
+    # a grid or flex item is as narrow as its place, not as wide as its widest content (a table, a
+    # drawing), which scrolls in a region of its own
+    min_width=0,
+    when={" > :last-child": {"margin-bottom": 0}},
+)
+_STATS: Final = htmx.style(
+    display="grid",
+    grid_template_columns="repeat(auto-fit, minmax(10rem, 1fr))",
+    gap="var(--pv-gap)",
+)
+_STAT: Final = htmx.style(
+    display="grid",
+    gap="0.15rem",
+    padding="0.85rem 1rem",
+    background="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="var(--pv-radius)",
+    when={
+        " > strong": {"font-size": "1.4rem", "font-variant-numeric": "tabular-nums"},
+        " > span": {"font-size": "0.8rem", "color": "var(--pv-muted)"},
+    },
+)
+_COLUMNS: Final = htmx.style(
+    display="grid",
+    grid_template_columns="minmax(16rem, 26rem) minmax(0, 1fr)",
+    gap="var(--pv-gap)",
+    align_items="start",
+    media={"(max-width: 1100px)": {"grid-template-columns": "minmax(0, 1fr)"}},
+)
+_BUTTON_GROUP: Final = htmx.style(
+    display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem"
+)
+# a region which scrolls has its own surface and border, so clipped content does not run into the
+# next block, and a padding for the text to keep off the edge and the scrollbar
+_SCROLL_AREA: Final = htmx.style(
+    position="relative",
+    overflow="auto",
+    overscroll_behavior="contain",
+    scrollbar_gutter="stable",
+    padding="0.75rem 1rem",
+    background="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="var(--pv-radius)",
+    when={
+        " > :first-child": {"margin-top": 0},
+        " > :last-child": {"margin-bottom": 0},
+        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+    },
+)
+_SCROLL_HEIGHTS: Final[Mapping[Literal["small", "medium", "large"], Style]] = {
+    "small": htmx.style(max_height="12rem"),
+    "medium": htmx.style(max_height="24rem"),
+    "large": htmx.style(max_height="40rem"),
+}
+_COLUMNS_LAYOUTS: Final[Mapping[Literal["sidebar", "even"], Style | None]] = {
+    "sidebar": None,
+    "even": htmx.style(grid_template_columns="repeat(2, minmax(0, 1fr))"),
+}
+
+# below this width an ``hstack`` with ``collapse="narrow"`` is a column - the one breakpoint of the
+# stacks, a phone in portrait to a small tablet
+_NARROW: Final = "(max-width: 640px)"
+# the items of a stack or a grid may shrink below their content, so none pushes the row wider than
+# its container
+_ITEMS_SHRINK: Final = {" > *": {"min-width": 0}}
+_VSTACK: Final = htmx.style(display="flex", flex_direction="column", when=_ITEMS_SHRINK)
+_HSTACK: Final = htmx.style(display="flex", flex_direction="row", when=_ITEMS_SHRINK)
+_FLOW: Final = htmx.style(display="flex", flex_wrap="wrap")
+_GRID: Final = htmx.style(display="grid", when=_ITEMS_SHRINK)
+_WRAP: Final = htmx.style(flex_wrap="wrap")
+# an ``ul`` or ``ol`` of a stack is a plain list of its items
+_LIST_RESET: Final = htmx.style(list_style="none", padding=0, margin=0)
+_SPACER: Final = htmx.style(flex="1 1 0", min_width=0)
+# multiples of the gap of the page, ``--pv-gap``
+_GAPS: Final[Mapping[Gap, Style]] = {
+    "none": htmx.style(gap=0),
+    "xsmall": htmx.style(gap="calc(var(--pv-gap) * 0.25)"),
+    "small": htmx.style(gap="calc(var(--pv-gap) * 0.5)"),
+    "medium": htmx.style(gap="var(--pv-gap)"),
+    "large": htmx.style(gap="calc(var(--pv-gap) * 1.5)"),
+    "xlarge": htmx.style(gap="calc(var(--pv-gap) * 2)"),
+}
+_ALIGNS: Final[Mapping[Align, Style]] = {
+    "start": htmx.style(align_items="start"),
+    "center": htmx.style(align_items="center"),
+    "end": htmx.style(align_items="end"),
+    "stretch": htmx.style(align_items="stretch"),
+    "baseline": htmx.style(align_items="baseline"),
+}
+_JUSTIFIES: Final[Mapping[Justify, Style]] = {
+    "start": htmx.style(justify_content="flex-start"),
+    "center": htmx.style(justify_content="center"),
+    "end": htmx.style(justify_content="flex-end"),
+    "between": htmx.style(justify_content="space-between"),
+    "around": htmx.style(justify_content="space-around"),
+    "evenly": htmx.style(justify_content="space-evenly"),
+}
+# declared after ``_ALIGNS``, so the alignment of a column is the stretch whatever was asked for
+_COLLAPSES: Final[Mapping[Literal["never", "narrow"], Style | None]] = {
+    "never": None,
+    "narrow": htmx.style(
+        media={_NARROW: {"flex-direction": "column", "align-items": "stretch"}},
+    ),
+}
+_GRID_MINIMA: Final[Mapping[Literal["small", "medium", "large"], Style]] = {
+    "small": htmx.style(grid_template_columns="repeat(auto-fit, minmax(min(10rem, 100%), 1fr))"),
+    "medium": htmx.style(grid_template_columns="repeat(auto-fit, minmax(min(16rem, 100%), 1fr))"),
+    "large": htmx.style(grid_template_columns="repeat(auto-fit, minmax(min(24rem, 100%), 1fr))"),
+}
+_ELEMENTS: Final[Mapping[LayoutElement, Callable[..., Node]]] = {
+    "div": htmx.div,
+    "section": htmx.section,
+    "ul": htmx.ul,
+    "ol": htmx.ol,
+    "nav": htmx.nav,
+    "header": htmx.header,
+    "footer": htmx.footer,
+}
+
+# every style above, for the application to declare them
+STYLES: Final = Styles.of(
+    MUTED,
+    VISUALLY_HIDDEN,
+    PANEL,
+    _CARD,
+    _STATS,
+    _STAT,
+    MONO,
+    LIST,
+    _COLUMNS,
+    _BUTTON_GROUP,
+    _SCROLL_AREA,
+    _SCROLL_HEIGHTS.values(),
+    (style for style in _COLUMNS_LAYOUTS.values() if style is not None),
+    _VSTACK,
+    _HSTACK,
+    _FLOW,
+    _GRID,
+    _WRAP,
+    _LIST_RESET,
+    _SPACER,
+    _GAPS.values(),
+    _ALIGNS.values(),
+    _JUSTIFIES.values(),
+    (style for style in _COLLAPSES.values() if style is not None),
+    _GRID_MINIMA.values(),
+)
+
+
+def _layout(
+    element: LayoutElement,
+    children: Sequence[Child],
+    label: str | None,
+    css: Sequence[Style],
+) -> Node:
+    # an element outside of the literal is an error of markup, like any other
+    if element not in _ELEMENTS:
+        raise MarkupError(f"Unknown layout element: {element!r}")
+
+    return _ELEMENTS[element](
+        *children,
+        # a landmark is named by its label; a plain ``div`` needs the role for the name to be read
+        role="group" if label is not None and element == "div" else None,
+        aria_label=label,
+        css=[*css, *([_LIST_RESET] if element in ("ul", "ol") else [])],
+    )
+
+
+def card(
+    *children: Child,
+    title: str | None = None,
+    heading_level: Heading = 3,
+    class_: str | None = None,
+) -> Node:
+    """A surface which groups related content.
+
+    The ``title`` is a heading of the level ``heading_level``, for the outline of the page to have
+    no gap. The default, 3, suits a card in a section under an ``h2``; pass the level which follows
+    the heading above the card in your page (a card directly under the ``h1`` of the page is a
+    ``heading_level=2``), or the outline skips a level.
+    """
+    return htmx.article(
+        HEADINGS[heading_level](title) if title else None,
+        *children,
+        class_=class_,
+        css=_CARD,
+    )
+
+
+def columns(*children: Child, layout: Literal["sidebar", "even"] = "sidebar") -> Node:
+    """Columns side by side - a narrow ``sidebar`` first, or ``even`` ones - one above another on
+    narrow screens."""
+    return htmx.div(*children, css=styled(_COLUMNS, _COLUMNS_LAYOUTS, layout, "columns layout"))
+
+
+def stat(label: str, *, value: Child) -> Node:
+    """A figure with what it counts, a tile of ``stats``: the ``value`` large above its ``label``.
+
+    Parameters
+    ----------
+    label : str
+        What the figure counts, shown small under it - first, as for ``meter``, so the two texts
+        cannot be swapped unnoticed.
+    value : Child
+        The figure, as it is to be read - format a number first (``paive.formatting``). It is
+        strong text, not a heading.
+    """
+    return htmx.div(htmx.strong(value), htmx.span(label), css=_STAT)
+
+
+def stats(*tiles: Child) -> Node:
+    """A row of ``stat`` tiles, wrapping on narrow screens.
+
+    Parameters
+    ----------
+    *tiles : Child
+        The tiles, each one ``stat(label, value=...)``; they take the width their text needs and the
+        row goes on to the next line where it would not fit.
+    """
+    return htmx.div(*tiles, css=_STATS)
+
+
+def button_group(*buttons: Child, label: str) -> Node:
+    """Buttons which belong together, in a row - a named group for assistive technology."""
+    return htmx.div(*buttons, role="group", aria_label=label, css=_BUTTON_GROUP)
+
+
+def scroll_area(
+    *children: Child,
+    label: str,
+    height: Literal["small", "medium", "large"] = "medium",
+) -> Node:
+    """Content which scrolls within a height of its own, named and reachable by the keyboard.
+
+    A region which scrolls has to take the focus for the keyboard to scroll it (WCAG 2.1.1), and
+    a ``label`` for it to be told apart. It is a bordered surface with padding, so what is clipped
+    does not run into the next block; the scrolling does not chain to the page and the gutter
+    stays, so the content does not shift when the scrollbar appears.
+    """
+    return htmx.div(
+        *children,
+        role="region",
+        aria_label=label,
+        tabindex=0,
+        css=styled(_SCROLL_AREA, _SCROLL_HEIGHTS, height, "scroll area height"),
+    )
+
+
+def vstack(
+    *children: Child,
+    gap: Gap = "medium",
+    align: Align = "stretch",
+    element: LayoutElement = "div",
+    label: str | None = None,
+) -> Node:
+    """Children one above another, a ``gap`` between them.
+
+    The ``gap`` is a multiple of ``--pv-gap``. With ``element="ul"`` or ``"ol"`` the children are
+    given as they are - pass ``htmx.li`` for each. A ``label`` names the element for assistive
+    technology: the landmark of a ``section`` or ``nav``, a ``role="group"`` for a ``div``.
+    """
+    return _layout(
+        element,
+        children,
+        label,
+        [
+            _VSTACK,
+            *picked(_GAPS, gap, "gap"),
+            *picked(_ALIGNS, align, "align"),
+        ],
+    )
+
+
+def hstack(
+    *children: Child,
+    gap: Gap = "medium",
+    align: Align = "center",
+    justify: Justify = "start",
+    wrap: bool = False,
+    collapse: Literal["never", "narrow"] = "never",
+    element: LayoutElement = "div",
+    label: str | None = None,
+) -> Node:
+    """Children side by side, a ``gap`` between them.
+
+    The children shrink below their content instead of widening the row; ``wrap`` lets them go to
+    the next line instead. ``collapse="narrow"`` makes a column of the row on narrow screens
+    (under 640px). ``spacer`` pushes the children after it to the end. ``element`` and ``label``
+    as for ``vstack``.
+    """
+    return _layout(
+        element,
+        children,
+        label,
+        [
+            _HSTACK,
+            *picked(_GAPS, gap, "gap"),
+            *picked(_ALIGNS, align, "align"),
+            *picked(_JUSTIFIES, justify, "justify"),
+            *([_WRAP] if wrap else []),
+            *picked(_COLLAPSES, collapse, "collapse"),
+        ],
+    )
+
+
+def flow(
+    *children: Child,
+    gap: Gap = "small",
+    align: Align = "center",
+    justify: Justify = "start",
+    element: LayoutElement = "div",
+    label: str | None = None,
+) -> Node:
+    """Children in a line which wraps - tags, badges, buttons. ``element`` and ``label`` as for
+    ``vstack``."""
+    return _layout(
+        element,
+        children,
+        label,
+        [
+            _FLOW,
+            *picked(_GAPS, gap, "gap"),
+            *picked(_ALIGNS, align, "align"),
+            *picked(_JUSTIFIES, justify, "justify"),
+        ],
+    )
+
+
+def grid(
+    *children: Child,
+    min: Literal["small", "medium", "large"] = "medium",  # noqa: A002
+    gap: Gap = "medium",
+    element: LayoutElement = "div",
+    label: str | None = None,
+) -> Node:
+    """Children in as many equal columns as fit, each at least ``min`` wide (10, 16 or 24rem) and
+    never wider than the container - one column on a narrow screen. ``element`` and ``label`` as
+    for ``vstack``."""
+    return _layout(
+        element,
+        children,
+        label,
+        [
+            _GRID,
+            *picked(_GAPS, gap, "gap"),
+            *picked(_GRID_MINIMA, min, "grid minimum"),
+        ],
+    )
+
+
+def spacer() -> Node:
+    """An empty item of an ``hstack`` which takes the free space - what follows it is at the end."""
+    return htmx.div(aria_hidden=True, css=_SPACER)

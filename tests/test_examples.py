@@ -1,0 +1,531 @@
+import ast
+import re
+from collections.abc import (
+    AsyncIterator,
+    Iterator,
+    Mapping,
+    MutableSequence,
+    MutableSet,
+    Sequence,
+    Set,
+)
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlencode, urljoin, urlsplit
+
+import pytest
+import pytest_asyncio
+from starlette.applications import Starlette
+from starlette.routing import Match, Route
+
+from examples.hello import app as hello
+from examples.showcase import data, pages
+from examples.showcase.app import create_app
+from paive import ui
+from tests._asgi import call
+from tools.docs_examples import ROOT, blocks_of
+
+SHOWCASE = ROOT / "examples" / "showcase"
+FORM = {"content-type": "application/x-www-form-urlencoded"}
+SSE_END = "event: pv:end\ndata: \n\n"
+
+
+@pytest.fixture(autouse=True)
+def fresh_data(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    data.reset()
+    monkeypatch.setattr(pages, "PAUSE", 0)
+    yield
+    data.reset()
+
+
+@pytest_asyncio.fixture
+async def showcase() -> AsyncIterator[Starlette]:
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        yield app
+
+
+async def request(
+    app: Starlette,
+    method: str,
+    target: str,
+    *,
+    headers: Mapping[str, str] | None = None,
+    body: bytes = b"",
+) -> tuple[int, Mapping[str, str], str]:
+    status, response_headers, content = await call(app, method, target, headers=headers, body=body)
+    return status, response_headers, content.decode()
+
+
+def form_of(**fields: str | Sequence[str]) -> bytes:
+    return urlencode(fields, doseq=True).encode()
+
+
+def multipart_of(
+    fields: Mapping[str, str | Sequence[str]],
+    files: Mapping[str, tuple[str, bytes]] | None = None,
+) -> tuple[Mapping[str, str], bytes]:
+    boundary = "x-boundary"
+    parts: MutableSequence[bytes] = []
+    for name, value in fields.items():
+        for item in [value] if isinstance(value, str) else value:
+            parts.append(
+                (
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"'
+                    f"\r\n\r\n{item}\r\n"
+                ).encode()
+            )
+
+    for name, (filename, content) in (files or {}).items():
+        parts.append(
+            (
+                f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"; '
+                f'filename="{filename}"\r\nContent-Type: text/plain\r\n\r\n'
+            ).encode()
+            + content
+            + b"\r\n"
+        )
+
+    parts.append(f"--{boundary}--\r\n".encode())
+    return {"content-type": f"multipart/form-data; boundary={boundary}"}, b"".join(parts)
+
+
+VALID = {
+    "title": "Plan the launch",
+    "assignee": "Ada Lovelace",
+    "status": "open",
+    "priority": "high",
+    "estimate": "3",
+    "labels": ["docs", "bug"],
+    "description": "## Plan\n\nA **plan**.",
+    "metadata": '{"a": 1}',
+}
+
+
+def test_hello_is_the_quick_start_of_the_readme() -> None:
+    quick_start = next(iter(blocks_of((ROOT / "README.md").read_text(encoding="utf-8"))))[1]
+    assert (ROOT / "examples" / "hello.py").read_text(encoding="utf-8") == quick_start
+
+
+@pytest.mark.asyncio
+async def test_hello_serves_its_page_the_fragment_and_the_assets() -> None:
+    async with hello.router.lifespan_context(hello):
+        status, _, body = await request(hello, "GET", "/")
+        assert status == 200
+        assert "Nothing loaded yet." in body
+
+        status, _, body = await request(hello, "GET", "/greet")
+        assert (status, body) == (200, '<p id="greeting">Hello from the server.</p>')
+
+        for asset in ("/assets/paive.css", "/assets/paive.js"):
+            assert (await request(hello, "GET", asset))[0] == 200
+
+        assert (await request(hello, "GET", "/missing"))[0] == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "target",
+    [
+        "/",
+        "/?theme=dark",
+        "/tasks",
+        "/tasks?theme=dark",
+        "/tasks/list?theme=dark",
+        "/tasks/1?theme=light",
+        "/tasks?status=open&sort=priority&order=descending&page=2",
+        "/tasks/list",
+        "/tasks/list?q=fix&priority=high&assignee=Ada+Lovelace",
+        "/tasks/list?q=nothing-matches",
+        "/tasks/new",
+        "/tasks/1",
+        "/tasks/1/edit",
+        "/tasks/1/details",
+        "/tasks/1/history",
+        "/tasks/1/title",
+        "/tasks/1/title/edit",
+        "/search?find=release",
+        "/search?find=zzzz",
+        "/search",
+        "/activity",
+        "/activity/more?after=10",
+        "/activity/more?after=30",
+        "/chat",
+        "/chat/reply?to=hello",
+        "/lab",
+        "/guarded",
+        "/tasks/suggest-title",
+        "/lab/view?view=grid",
+        "/lab/view",
+        "/favicon.svg",
+        "/assets/paive.css",
+        "/assets/paive.js",
+    ],
+)
+async def test_the_showcase_answers_every_page_and_fragment(
+    showcase: Starlette, target: str
+) -> None:
+    status, _, body = await request(showcase, "GET", target)
+    assert status == 200, target
+    assert body
+
+
+@pytest.mark.asyncio
+async def test_a_page_is_whole_and_a_fragment_is_not(showcase: Starlette) -> None:
+    _, headers, page_body = await request(showcase, "GET", "/tasks")
+    assert page_body.startswith("<!doctype html>")
+    assert "content-security-policy" in headers
+    _, _, fragment = await request(showcase, "GET", "/tasks/list")
+    assert "<html" not in fragment
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "target",
+    [
+        "/nothing",
+        "/tasks/9999",
+        "/tasks/9999/edit",
+        "/tasks/9999/history",
+        "/tasks/x",
+        "/tasks/list?sort=nothing",
+        "/tasks/list?page=99",
+        "/tasks/list?page=x",
+        "/activity/more?after=x",
+    ],
+)
+async def test_the_showcase_answers_what_does_not_exist_with_404(
+    showcase: Starlette, target: str
+) -> None:
+    status, _, _ = await request(showcase, "GET", target)
+    assert status == 404
+
+
+@pytest.mark.asyncio
+async def test_the_page_of_a_missing_task_is_a_page(showcase: Starlette) -> None:
+    status, _, body = await request(showcase, "GET", "/tasks/9999")
+    assert status == 404
+    assert "No such task" in body
+
+
+@pytest.mark.asyncio
+async def test_the_list_filters_sorts_and_pages(showcase: Starlette) -> None:
+    _, _, body = await request(showcase, "GET", "/tasks/list?status=done&sort=title")
+    assert "done" in body
+    assert "Page 1 of" in body
+    _, _, empty = await request(showcase, "GET", "/tasks/list?q=nothing-matches")
+    assert "No task matches." in empty
+
+
+@pytest.mark.asyncio
+async def test_a_valid_form_creates_a_task_and_navigates_to_it(showcase: Starlette) -> None:
+    headers, body = multipart_of(VALID, {"attachments": ("notes.txt", b"hello")})
+    status, response, _ = await request(showcase, "POST", "/tasks", headers=headers, body=body)
+    assert status == 200
+    assert response["hx-redirect"] == "/tasks/27"
+    created = data.TASKS[27]
+    assert created.title == "Plan the launch"
+    assert created.attachments == ("notes.txt",)
+    assert (await request(showcase, "GET", "/tasks/27"))[0] == 200
+
+
+@pytest.mark.asyncio
+async def test_an_invalid_form_is_answered_with_422_summary_and_form(showcase: Starlette) -> None:
+    headers, body = multipart_of({**VALID, "title": " ", "estimate": "99", "metadata": "{"})
+    status, _, answer = await request(showcase, "POST", "/tasks", headers=headers, body=body)
+    assert status == 422
+    assert "There is a problem" in answer
+    assert "Enter a title" in answer  # a blank title is absent
+    assert "Estimate between 1 and 40 hours" in answer
+    assert "<form" in answer
+    assert len(data.TASKS) == 26
+
+
+@pytest.mark.asyncio
+async def test_an_edit_changes_the_task_and_keeps_the_last_description(showcase: Starlette) -> None:
+    headers, body = multipart_of({**VALID, "title": "Renamed"})
+    status, _, _ = await request(showcase, "PUT", "/tasks/1", headers=headers, body=body)
+    assert status == 200
+    assert data.TASKS[1].title == "Renamed"
+    assert "A **sample** task." in data.TASKS[1].previous
+    status, _, _ = await request(showcase, "PUT", "/tasks/999", headers=headers, body=body)
+    assert status == 404
+
+
+@pytest.mark.asyncio
+async def test_a_title_is_checked_live_and_edited_in_place(showcase: Starlette) -> None:
+    status, _, answer = await request(
+        showcase, "POST", "/tasks/validate-title", headers=FORM, body=form_of(title="")
+    )
+    assert (status, "Enter a title" in answer) == (200, True)
+    status, _, answer = await request(
+        showcase, "PUT", "/tasks/1/title", headers=FORM, body=form_of(title="")
+    )
+    assert (status, "Enter a title" in answer) == (422, True)
+    status, _, answer = await request(
+        showcase, "PUT", "/tasks/1/title", headers=FORM, body=form_of(title="Shorter")
+    )
+    assert (status, "Shorter" in answer) == (200, True)
+    assert data.TASKS[1].title == "Shorter"
+    assert (
+        await request(showcase, "PUT", "/tasks/999/title", headers=FORM, body=form_of(title="x"))
+    )[0] == 404
+
+
+@pytest.mark.asyncio
+async def test_the_markdown_preview_is_rendered_by_the_server(showcase: Starlette) -> None:
+    status, _, answer = await request(
+        showcase, "POST", "/tasks/preview", headers=FORM, body=form_of(description="**bold**")
+    )
+    assert (status, "<strong>bold</strong>" in answer) == (200, True)
+    status, _, _ = await request(
+        showcase, "POST", "/tasks/preview", headers=FORM, body=form_of(description="x" * 30_000)
+    )
+    assert status == 422
+
+
+@pytest.mark.asyncio
+async def test_a_task_is_marked_done_and_deleted_with_a_notice_and_an_event(
+    showcase: Starlette,
+) -> None:
+    status, headers, answer = await request(showcase, "POST", "/tasks/1/done")
+    assert status == 200
+    assert data.TASKS[1].status == "done"
+    assert "tasks:changed" in headers["hx-trigger"]
+    assert "is done." in answer
+    assert (await request(showcase, "POST", "/tasks/999/done"))[0] == 404
+    assert (await request(showcase, "DELETE", "/tasks/999"))[0] == 404
+    assert (await request(showcase, "POST", "/tasks/999/delete"))[0] == 404
+
+    status, headers, _ = await request(showcase, "DELETE", "/tasks/2")
+    assert (status, 2 in data.TASKS, "tasks:changed" in headers["hx-trigger"]) == (200, False, True)
+    status, headers, _ = await request(showcase, "POST", "/tasks/3/delete")
+    assert (status, 3 in data.TASKS) == (200, False)
+    assert headers["hx-redirect"] == "/tasks"
+
+
+@pytest.mark.asyncio
+async def test_the_chat_answers_a_message_and_refuses_an_empty_one(showcase: Starlette) -> None:
+    status, _, answer = await request(
+        showcase, "POST", "/chat/send", headers=FORM, body=form_of(message="hi there")
+    )
+    assert (status, "hi there" in answer, "chat/reply?to=hi+there" in answer) == (200, True, True)
+    status, _, _ = await request(
+        showcase, "POST", "/chat/send", headers=FORM, body=form_of(message="  ")
+    )
+    assert status == 422
+
+
+@pytest.mark.asyncio
+async def test_the_live_feed_streams_events_and_ends(showcase: Starlette) -> None:
+    status, headers, body = await request(showcase, "GET", "/activity/events")
+    assert status == 200
+    assert headers["content-type"].startswith("text/event-stream")
+    assert body.count("data: ") >= 3
+    assert "Deployed." in body
+    assert body.endswith(SSE_END)
+
+
+@pytest.mark.asyncio
+async def test_the_chat_receives_messages_of_the_server_and_the_stream_ends(
+    showcase: Starlette,
+) -> None:
+    status, _, body = await request(showcase, "GET", "/chat/events")
+    assert status == 200
+    assert "Support is online." in body
+    assert body.endswith(SSE_END)
+
+
+@pytest.mark.asyncio
+async def test_a_notice_goes_to_its_own_region(showcase: Starlette) -> None:
+    status, _, answer = await request(showcase, "POST", "/lab/notice")
+    assert (status, "lab-notices" in answer) == (200, True)
+
+
+@pytest.mark.asyncio
+async def test_a_wrong_method_is_refused(showcase: Starlette) -> None:
+    assert (await request(showcase, "GET", "/chat/send"))[0] == 405
+    assert (await request(showcase, "POST", "/tasks/list"))[0] == 405
+
+
+def ui_names_used(directory: Path, /) -> Set[str]:
+    names: MutableSet[str] = set()
+    for path in directory.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "ui"
+            ):
+                names.add(node.attr)
+
+    return names
+
+
+def test_the_showcase_uses_every_component() -> None:
+    public = {name for name in vars(ui) if not name.startswith("_")}
+    assert sorted(public - ui_names_used(SHOWCASE)) == [], (
+        "a component without an example: use it in examples/showcase"
+    )
+    assert sorted(ui_names_used(SHOWCASE) - public) == []
+
+
+# Every address the markup holds, by the attribute and the method it asks with
+URL_ATTRIBUTES = {
+    "href": "GET",
+    "src": "GET",
+    "action": "GET",
+    "hx-get": "GET",
+    "hx-post": "POST",
+    "hx-put": "PUT",
+    "hx-patch": "PATCH",
+    "hx-delete": "DELETE",
+    "hx-sse:connect": "GET",
+}
+
+
+class Addresses(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.found: MutableSequence[tuple[str, str, str]] = []
+        self.body_hidden = False
+
+    def handle_starttag(self, tag: str, attrs: Sequence[tuple[str, str | None]]) -> None:
+        if tag == "body":
+            self.body_hidden = any(name == "hidden" for name, _ in attrs)
+
+        for name, value in attrs:
+            if value and name in URL_ATTRIBUTES:
+                self.found.append((tag, name, value))
+
+
+def routed(app: Starlette, path: str, method: str, /) -> bool:
+    """Whether a route of the application answers the method at the path."""
+    scope = {"type": "http", "path": path, "method": method}
+    return any(
+        isinstance(route, Route) and route.matches(scope)[0] == Match.FULL for route in app.routes
+    )
+
+
+async def check_addresses(
+    app: Starlette,
+    root: str,
+    method: str,
+    target: str,
+    *,
+    body: bytes = b"",
+    headers: Mapping[str, str] | None = None,
+) -> str:
+    """Request, then resolve every address of the answer as a browser would, from its address."""
+    status, response_headers, content = await call(
+        app, method, f"{root}{target}", headers=headers, body=body, root_path=root
+    )
+    assert status in (200, 404, 422), target
+    page_url = f"http://test{root}{target}"
+    text = content.decode()
+    parser = Addresses()
+    parser.feed(text)
+    found = [(f"{tag} {name}", value, name) for tag, name, value in parser.found]
+    found += [
+        (header, response_headers[header], "href")
+        for header in ("hx-redirect", "hx-location")
+        if header in response_headers
+    ]
+    for where, value, name in found:
+        resolved = urlsplit(urljoin(page_url, value))
+        if resolved.netloc not in ("", "test"):
+            continue  # another site
+
+        if resolved.fragment and not resolved.path.strip("/") and not value.startswith("/"):
+            continue
+
+        path = resolved.path
+        assert path.startswith(root), f"{target}: {where} {value!r} leaves the application: {path}"
+        assert routed(app, path.removeprefix(root), URL_ATTRIBUTES[name]), (
+            f"{target}: {where} {value!r} resolves to {path}, which no route answers"
+        )
+
+    return text
+
+
+PAGES = [
+    "/",
+    "/tasks",
+    "/tasks?status=open&sort=priority&order=descending&page=2",
+    "/tasks/list?q=fix",
+    "/tasks/new",
+    "/tasks/1",
+    "/tasks/1/edit",
+    "/tasks/1/details",
+    "/tasks/1/history",
+    "/tasks/1/title/edit",
+    "/tasks/1/title",
+    "/tasks/suggest-title",
+    "/tasks/9999",
+    "/search?find=release",
+    "/activity",
+    "/activity/more?after=10",
+    "/chat",
+    "/chat/reply?to=hi",
+    "/lab",
+    "/lab/view?view=grid",
+    "/guarded",
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("root", ["", "/app"])
+@pytest.mark.parametrize("target", PAGES)
+async def test_every_address_of_a_page_resolves_to_a_route_at_any_depth_and_mount(
+    root: str, target: str
+) -> None:
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        await check_addresses(app, root, "GET", target)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("root", ["", "/app"])
+async def test_the_addresses_of_answers_to_forms_resolve_too(root: str) -> None:
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        headers, body = multipart_of({**VALID, "title": ""})
+        refused = await check_addresses(app, root, "POST", "/tasks", headers=headers, body=body)
+        assert "There is a problem" in refused
+        await check_addresses(
+            app, root, "POST", "/chat/send", headers=FORM, body=form_of(message="hello")
+        )
+        headers, body = multipart_of(VALID)
+        status, response_headers, _ = await call(
+            app, "POST", f"{root}/tasks", headers=headers, body=body, root_path=root
+        )
+        assert response_headers["hx-redirect"] == f"{root}/tasks/27"
+        assert status == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("target", PAGES)
+async def test_a_page_is_hidden_only_when_its_own_script_releases_it(target: str) -> None:
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        status, _, content = await call(app, "GET", target)
+
+    parser = Addresses()
+    parser.feed(content.decode())
+    assert parser.body_hidden == (target == "/guarded")
+    if parser.body_hidden:
+        assert "pv:release" in content.decode()
+        assert "document.body.hidden = false" in content.decode()
+
+    assert status in (200, 404)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("target", [page for page in PAGES if not page.startswith("/search")])
+async def test_no_page_holds_one_id_twice(target: str) -> None:
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        _, _, content = await call(app, "GET", target)
+
+    ids = re.findall(r'\sid="([^"]*)"', content.decode())
+    assert len(ids) == len(set(ids)), f"{target}: {sorted({i for i in ids if ids.count(i) > 1})}"

@@ -1,0 +1,9 @@
+{
+  "name": "paive-frontend-tooling",
+  "private": true,
+  "description": "Lint and format tooling of the frontend assets (js) - not published",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "esbuild": "0.28.2"
+  }
+}

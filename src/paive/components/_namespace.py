@@ -1,0 +1,187 @@
+from typing import final
+
+from paive.components._buttons import button, icon_button, link_button
+from paive.components._charts import (
+    bar_chart,
+    donut_chart,
+    grouped_bar_chart,
+    line_chart,
+    sparkline,
+)
+from paive.components._chat import chat_composer, chat_log, chat_message, typing
+from paive.components._containers import (
+    accordion,
+    disclosure,
+    header_bar,
+    section,
+    split_view,
+    toolbar,
+)
+from paive.components._data import code_block, json_block, json_view, key_values, table
+from paive.components._diff import text_diff
+from paive.components._editing import edit_form, editable
+from paive.components._editors import json_editor, markdown_editor
+from paive.components._feedback import (
+    badge,
+    empty_state,
+    loading,
+    message,
+    meter,
+    progress,
+    skeleton,
+    spinner,
+)
+from paive.components._fields import (
+    checkbox,
+    checkbox_group,
+    field,
+    field_target,
+    file_field,
+    hidden,
+    radio_group,
+    select,
+    slider,
+    switch,
+    text_area,
+)
+from paive.components._forms import (
+    error_summary,
+    fieldset,
+    filters,
+    form,
+    form_actions,
+)
+from paive.components._icons import icon
+from paive.components._inputs import search, segmented
+from paive.components._layout import (
+    button_group,
+    card,
+    columns,
+    flow,
+    grid,
+    hstack,
+    scroll_area,
+    spacer,
+    stat,
+    stats,
+    vstack,
+)
+from paive.components._lists import list_row, list_view, nav_list, steps
+from paive.components._markdown import markdown
+from paive.components._menus import menu
+from paive.components._navigation import breadcrumbs, load_more, nav_tabs, pagination, tabs
+from paive.components._overlays import (
+    confirm_dialog,
+    dialog,
+    dialog_body,
+    open_dialog,
+    popover,
+    sheet,
+    tooltip,
+)
+from paive.components._text import avatar, divider, heading, image, link, tag, text
+from paive.components._toasts import toast, toast_region
+
+
+@final
+class ui:
+    """Every component to put in a page, built on ``htmx``: pages and fragments are made of them.
+
+    Each one is a function returning a ``Node``, for example ``ui.button("Save", "submit")`` or
+    ``ui.card(ui.stat("open", value="3"), title="Tickets")``. They are the shared look of the
+    application, written with the elements of ``htmx`` and styled by ``STYLES``.
+    """
+
+    accordion = staticmethod(accordion)
+    avatar = staticmethod(avatar)
+    badge = staticmethod(badge)
+    bar_chart = staticmethod(bar_chart)
+    breadcrumbs = staticmethod(breadcrumbs)
+    button = staticmethod(button)
+    button_group = staticmethod(button_group)
+    card = staticmethod(card)
+    chat_composer = staticmethod(chat_composer)
+    chat_log = staticmethod(chat_log)
+    chat_message = staticmethod(chat_message)
+    checkbox = staticmethod(checkbox)
+    checkbox_group = staticmethod(checkbox_group)
+    code_block = staticmethod(code_block)
+    columns = staticmethod(columns)
+    confirm_dialog = staticmethod(confirm_dialog)
+    dialog = staticmethod(dialog)
+    dialog_body = staticmethod(dialog_body)
+    disclosure = staticmethod(disclosure)
+    divider = staticmethod(divider)
+    donut_chart = staticmethod(donut_chart)
+    edit_form = staticmethod(edit_form)
+    editable = staticmethod(editable)
+    empty_state = staticmethod(empty_state)
+    error_summary = staticmethod(error_summary)
+    field = staticmethod(field)
+    field_target = staticmethod(field_target)
+    fieldset = staticmethod(fieldset)
+    file_field = staticmethod(file_field)
+    filters = staticmethod(filters)
+    flow = staticmethod(flow)
+    form = staticmethod(form)
+    form_actions = staticmethod(form_actions)
+    grid = staticmethod(grid)
+    grouped_bar_chart = staticmethod(grouped_bar_chart)
+    header_bar = staticmethod(header_bar)
+    heading = staticmethod(heading)
+    hidden = staticmethod(hidden)
+    hstack = staticmethod(hstack)
+    icon = staticmethod(icon)
+    icon_button = staticmethod(icon_button)
+    image = staticmethod(image)
+    json_block = staticmethod(json_block)
+    json_editor = staticmethod(json_editor)
+    json_view = staticmethod(json_view)
+    key_values = staticmethod(key_values)
+    line_chart = staticmethod(line_chart)
+    link = staticmethod(link)
+    link_button = staticmethod(link_button)
+    list_row = staticmethod(list_row)
+    list_view = staticmethod(list_view)
+    load_more = staticmethod(load_more)
+    loading = staticmethod(loading)
+    markdown = staticmethod(markdown)
+    markdown_editor = staticmethod(markdown_editor)
+    menu = staticmethod(menu)
+    message = staticmethod(message)
+    meter = staticmethod(meter)
+    nav_list = staticmethod(nav_list)
+    nav_tabs = staticmethod(nav_tabs)
+    open_dialog = staticmethod(open_dialog)
+    pagination = staticmethod(pagination)
+    popover = staticmethod(popover)
+    progress = staticmethod(progress)
+    radio_group = staticmethod(radio_group)
+    scroll_area = staticmethod(scroll_area)
+    search = staticmethod(search)
+    section = staticmethod(section)
+    segmented = staticmethod(segmented)
+    select = staticmethod(select)
+    sheet = staticmethod(sheet)
+    skeleton = staticmethod(skeleton)
+    slider = staticmethod(slider)
+    spacer = staticmethod(spacer)
+    sparkline = staticmethod(sparkline)
+    spinner = staticmethod(spinner)
+    split_view = staticmethod(split_view)
+    stat = staticmethod(stat)
+    stats = staticmethod(stats)
+    steps = staticmethod(steps)
+    switch = staticmethod(switch)
+    table = staticmethod(table)
+    tabs = staticmethod(tabs)
+    tag = staticmethod(tag)
+    text = staticmethod(text)
+    text_area = staticmethod(text_area)
+    text_diff = staticmethod(text_diff)
+    toast = staticmethod(toast)
+    toast_region = staticmethod(toast_region)
+    toolbar = staticmethod(toolbar)
+    tooltip = staticmethod(tooltip)
+    typing = staticmethod(typing)
+    vstack = staticmethod(vstack)

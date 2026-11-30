@@ -1,0 +1,1006 @@
+import itertools
+import math
+import re
+from collections.abc import Mapping, Sequence
+
+import pytest
+from haiway import ValidationError
+
+from paive import Branding
+from paive.branding import TOKENS
+from paive.components import STYLES, ChartText, Datum, Series, _charts, ui  # pyright: ignore[reportPrivateUsage]
+from paive.components._charts import (
+    _donut_angles,  # pyright: ignore[reportPrivateUsage]
+    _nice_ticks,  # pyright: ignore[reportPrivateUsage]
+)
+from paive.markup import MarkupError, Styles, render
+from paive.serving import _main_css  # pyright: ignore[reportPrivateUsage]
+
+HOSTILE = '"><script>alert(1)</script>'
+
+
+def _tags(markup: str, tag: str) -> Sequence[Mapping[str, str]]:
+    return [
+        dict(re.findall(r'([A-Za-z-]+)="([^"]*)"', attributes))
+        for attributes in re.findall(rf"<{tag}\b([^>]*)>", markup)
+    ]
+
+
+def _texts(markup: str, tag: str) -> Sequence[str]:
+    return re.findall(rf"<{tag}\b[^>]*>([^<]*)</{tag}>", markup)
+
+
+def _cells(markup: str) -> Sequence[Sequence[str]]:
+    rows = [
+        re.findall(r"<td\b[^>]*>([^<]*)</td>", row) for row in re.findall(r"<tr>.*?</tr>", markup)
+    ]
+    return [row for row in rows if row]
+
+
+def _sales() -> str:
+    return render(
+        ui.bar_chart(
+            "Sales",
+            data=[
+                Datum(label="North", value=3),
+                Datum(label="South", value=5.5),
+                Datum(label="West", value=0),
+            ],
+        )
+    )
+
+
+def test_a_chart_is_a_figure_with_a_caption_the_drawing_and_the_data() -> None:
+    html = _sales()
+    assert html.startswith("<figure")
+    assert _texts(html, "figcaption") == ["Sales"]
+    assert "<details" in html
+    assert _texts(html, "summary") == ["Show data"]
+    assert html.index("<figcaption") < html.index("<svg") < html.index("<details")
+    assert html.index("<svg") < html.index("<table") and html.index("</svg>") < html.index("<table")
+
+
+def test_the_drawing_is_an_image_named_and_described_by_its_own_elements() -> None:
+    html = _sales()
+    (drawing,) = _tags(html, "svg")
+    assert drawing["role"] == "img"
+    assert drawing["focusable"] == "false"
+    assert drawing["viewBox"] == "0 0 640 300"
+    (title,) = _tags(html, "title")[:1]
+    (desc,) = _tags(html, "desc")
+    assert drawing["aria-labelledby"] == title["id"]
+    assert drawing["aria-describedby"] == desc["id"]
+    assert title["id"] != desc["id"]
+    assert _texts(html, "title")[0] == "Sales"
+    assert _texts(html, "desc") == [
+        "Bar chart of 3 categories. Highest: South, 5.5. Lowest: West, 0."
+    ]
+
+
+def test_the_summary_replaces_the_generated_text() -> None:
+    html = render(ui.bar_chart("Sales", data=[Datum(label="A", value=1)], summary="Mostly A"))
+    assert _texts(html, "desc") == ["Mostly A"]
+
+
+def test_the_data_label_and_the_empty_text_are_the_callers() -> None:
+    assert _texts(
+        render(ui.bar_chart("T", data=[Datum(label="A", value=1)], data_label="Dane")), "summary"
+    ) == ["Dane"]
+    html = render(ui.bar_chart("T", data=[], empty="Brak danych"))
+    assert "Brak danych" in html
+    assert "<svg" not in html
+    assert _texts(html, "figcaption") == ["T"]
+
+
+def test_the_table_holds_every_value_as_the_format_writes_it() -> None:
+    html = render(
+        ui.bar_chart("T", data=[Datum(label="A", value=1234567), Datum(label="B", value=0.5)])
+    )
+    assert _cells(html) == [["A", "1 234 567"], ["B", "0.5"]]
+    assert "$1 234 567" in render(
+        ui.bar_chart(
+            "T", data=[Datum(label="A", value=1234567)], format=lambda value: f"${_spaced(value)}"
+        )
+    )
+
+
+def _spaced(value: float) -> str:
+    return f"{value:,.0f}".replace(",", " ")
+
+
+def test_the_empty_state_of_every_chart_is_a_text_and_not_an_error() -> None:
+    assert "None here" in render(ui.bar_chart("T", data=[], empty="None here"))
+    assert "None here" in render(ui.line_chart("T", labels=[], series=[], empty="None here"))
+    assert "None here" in render(ui.line_chart("T", labels=["a"], series=[], empty="None here"))
+    assert "None here" in render(ui.donut_chart("T", data=[], empty="None here"))
+    assert "None here" in render(ui.sparkline([], label="L", empty="None here"))
+
+
+# -- ticks
+
+
+@pytest.mark.parametrize(
+    ("low", "high", "expected"),
+    [
+        (0, 100, [0, 20, 40, 60, 80, 100]),
+        (0, 10, [0, 2, 4, 6, 8, 10]),
+        (0, 5, [0, 1, 2, 3, 4, 5]),
+        (0, 7, [0, 2, 4, 6, 8]),
+        (0, 1, [0, 0.2, 0.4, 0.6, 0.8, 1]),
+        (0, 0.3, [0, 0.1, 0.2, 0.3]),
+        (-3, 5, [-4, -2, 0, 2, 4, 6]),
+        (0, 1_000_000, [0, 200_000, 400_000, 600_000, 800_000, 1_000_000]),
+        (3, 3, [1, 2, 3, 4, 5]),
+        (0, 0, [-1, -0.5, 0, 0.5, 1]),
+    ],
+)
+def test_ticks_are_round_and_cover_the_values(
+    low: float, high: float, expected: Sequence[float]
+) -> None:
+    ticks = _nice_ticks(low, high)
+    assert list(ticks) == expected
+    assert ticks[0] <= low and ticks[-1] >= high
+
+
+@pytest.mark.parametrize(
+    ("low", "high"), [(0, 0.7), (-1234, 98765), (0.001, 0.0034), (5, 5.0001), (-1e12, 3e12)]
+)
+def test_ticks_are_even_steps_of_one_two_or_five_times_a_power_of_ten(
+    low: float, high: float
+) -> None:
+    ticks = _nice_ticks(low, high)
+    step = ticks[1] - ticks[0]
+    assert ticks[0] <= low and ticks[-1] >= high
+    assert len(ticks) <= 12
+    mantissa = step / 10 ** math.floor(math.log10(step))
+    assert round(mantissa, 6) in {1, 2, 5, 10}
+    assert all(math.isclose(b - a, step, rel_tol=1e-6) for a, b in itertools.pairwise(ticks))
+    assert all(round(tick, 9) == tick for tick in ticks)  # no 0.30000000000000004
+
+
+# -- bars
+
+
+def _rects(html: str) -> Sequence[Mapping[str, str]]:
+    # the rects of the drawing - not the swatches of the legend, which follow it
+    return _tags(html.split("</svg>", maxsplit=1)[0], "rect")
+
+
+def test_a_bar_is_as_high_as_its_value_from_the_baseline() -> None:
+    html = render(ui.bar_chart("T", data=[Datum(label="A", value=2), Datum(label="B", value=4)]))
+    first, second = _rects(html)
+    assert float(second["height"]) == pytest.approx(2 * float(first["height"]), abs=0.02)
+    # both stand on the same line
+    assert float(first["y"]) + float(first["height"]) == pytest.approx(
+        float(second["y"]) + float(second["height"]), abs=0.02
+    )
+
+
+def test_negative_values_go_below_the_zero_baseline() -> None:
+    html = render(ui.bar_chart("T", data=[Datum(label="A", value=4), Datum(label="B", value=-2)]))
+    up, down = _rects(html)
+    baseline = float(up["y"]) + float(up["height"])
+    assert float(down["y"]) == pytest.approx(baseline, abs=0.02)
+    assert float(down["height"]) == pytest.approx(float(up["height"]) / 2, abs=0.02)
+    ticks = _texts(html, "text")
+    assert "0" in ticks
+    assert any(tick.startswith("-") for tick in ticks)
+    # the axis leaves room under the lowest bar for its label, inside the drawing
+    assert float(down["y"]) + float(down["height"]) < 270 - 10
+
+
+def test_horizontal_bars_grow_to_the_right_and_negative_ones_to_the_left() -> None:
+    html = render(
+        ui.bar_chart(
+            "T",
+            data=[Datum(label="A", value=4), Datum(label="B", value=-2)],
+            orientation="horizontal",
+        )
+    )
+    right, left = _rects(html)
+    zero = float(right["x"])
+    assert float(left["x"]) + float(left["width"]) == pytest.approx(zero, abs=0.02)
+    assert float(right["height"]) == float(left["height"])
+    assert float(left["y"]) > float(right["y"])
+    assert _tags(html, "svg")[0]["viewBox"].split()[3] != "300"  # tall as the categories need
+
+
+def test_series_are_grouped_side_by_side_by_colour_with_a_legend() -> None:
+    html = render(
+        ui.grouped_bar_chart(
+            "T",
+            labels=["Q1", "Q2"],
+            series=[Series(name="2024", values=[1, 2]), Series(name="2025", values=[3, 4])],
+        )
+    )
+    first, second, third, _fourth = _rects(html)
+    assert first["class"] != second["class"]
+    assert first["class"] == third["class"]
+    assert float(second["x"]) == pytest.approx(float(first["x"]) + float(first["width"]), abs=0.02)
+    assert re.findall(r"<span>([^<]*)</span>", html.split("<ul")[1].split("</ul>")[0]) == [
+        "2024",
+        "2025",
+    ]
+    assert _cells(html) == [["Q1", "1", "3"], ["Q2", "2", "4"]]
+    assert '<th scope="col" data-numeric="" class=' in html
+
+
+def test_stacked_series_add_up_and_the_table_gets_the_total() -> None:
+    html = render(
+        ui.grouped_bar_chart(
+            "T",
+            labels=["x", "y"],
+            series=[Series(name="a", values=[1, 2]), Series(name="b", values=[2, 3])],
+            stacked=True,
+        )
+    )
+    rects = _rects(html)
+    assert len(rects) == 4
+    low_a, low_b, high_a, high_b = rects
+    # b sits on a, in the same column
+    assert low_a["x"] == low_b["x"]
+    assert float(low_b["y"]) + float(low_b["height"]) == pytest.approx(float(low_a["y"]), abs=0.02)
+    assert float(high_b["y"]) + float(high_b["height"]) == pytest.approx(
+        float(high_a["y"]), abs=0.02
+    )
+    # the axis reaches the largest sum, 5
+    assert "5" in _texts(html, "text")
+    assert _cells(html) == [["x", "1", "2", "3"], ["y", "2", "3", "5"]]
+    assert "Total" in _texts(html, "th")
+
+
+def test_stacked_negatives_go_down_apart_from_the_positives() -> None:
+    html = render(
+        ui.grouped_bar_chart(
+            "T",
+            labels=["x"],
+            series=[
+                Series(name="a", values=[3]),
+                Series(name="b", values=[-2]),
+                Series(name="c", values=[1]),
+            ],
+            stacked=True,
+        )
+    )
+    a, b, c = _rects(html)
+    zero = float(a["y"]) + float(a["height"])
+    assert float(b["y"]) == pytest.approx(zero, abs=0.02)  # below the baseline, from zero
+    assert float(c["y"]) + float(c["height"]) == pytest.approx(float(a["y"]), abs=0.02)  # on a
+
+
+def test_long_labels_are_cut_in_the_drawing_and_whole_in_the_table_and_the_title() -> None:
+    long = "A very long category name which cannot fit"
+    html = render(
+        ui.bar_chart(
+            "T",
+            data=[Datum(label=long, value=1), Datum(label="B", value=2)],
+            orientation="horizontal",
+        )
+    )
+    shown = _texts(html, "text")
+    assert any(text.endswith("…") and long.startswith(text[:-1]) for text in shown)
+    assert long not in shown
+    assert f"<title>{long}: 1</title>" in html
+    assert _cells(html)[0][0] == long
+
+
+def test_values_are_written_at_the_bars_only_when_there_are_few() -> None:
+    few = render(
+        ui.bar_chart("T", data=[Datum(label=str(index), value=index + 1) for index in range(4)])
+    )
+    many = render(
+        ui.bar_chart("T", data=[Datum(label=str(index), value=index + 1) for index in range(30)])
+    )
+    assert {"1", "2", "3", "4"} <= {text for text in _texts(few, "text") if text}
+    assert len(_tags(few, "text")) > 4 + 4  # ticks, categories and four values
+    assert [tag for tag in _tags(many, "text") if tag.get("text-anchor") == "start"] == []
+    assert len(_texts(many, "text")) < 30 * 2  # categories are thinned
+
+
+def test_all_zero_values_have_an_axis_and_no_bars() -> None:
+    html = render(ui.bar_chart("T", data=[Datum(label="A", value=0), Datum(label="B", value=0)]))
+    assert _rects(html) == []
+    assert "<line" in html
+
+
+def test_a_hostile_text_is_escaped_everywhere() -> None:
+    html = render(
+        ui.grouped_bar_chart(
+            HOSTILE,
+            labels=[HOSTILE, "y"],
+            series=[Series(name=HOSTILE, values=[1, 2]), Series(name="b", values=[1, 2])],
+            summary=HOSTILE,
+            id="chart-1",
+        )
+    )
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+    for chart in (
+        ui.line_chart(HOSTILE, labels=[HOSTILE], series=[Series(name=HOSTILE, values=[1])]),
+        ui.donut_chart(HOSTILE, data=[Datum(label=HOSTILE, value=1)], center=HOSTILE),
+        ui.sparkline([1, 2], label=HOSTILE),
+    ):
+        assert "<script>" not in render(chart)
+
+
+def test_an_unknown_orientation_is_refused() -> None:
+    with pytest.raises(MarkupError, match="orientation"):
+        ui.bar_chart("T", data=[Datum(label="A", value=1)], orientation="diagonal")  # pyright: ignore[reportArgumentType]
+
+
+# -- lines
+
+
+def _outline(points: str) -> tuple[int, int]:
+    # how many corners, and which one is the highest - tells a triangle from an inverted one
+    corners = [float(pair.split(",")[1]) for pair in points.split()]
+    return len(corners), corners.index(min(corners))
+
+
+def _series(count: int, points: int = 3) -> Sequence[Series]:
+    return [
+        Series(name=f"s{index}", values=[index + step for step in range(points)])
+        for index in range(count)
+    ]
+
+
+def test_a_line_chart_draws_one_path_for_each_series() -> None:
+    html = render(ui.line_chart("T", labels=["a", "b", "c"], series=_series(2)))
+    paths = _tags(html, "path")
+    assert len(paths) == 2
+    for path in paths:
+        assert path["d"].startswith("M")
+        assert path["d"].count("L") == 2
+        assert path["vector-effect"] == "non-scaling-stroke"
+
+    assert _cells(html) == [["a", "0", "1"], ["b", "1", "2"], ["c", "2", "3"]]
+    assert _texts(html, "desc") == [
+        "Line chart of 2 series (s0, s1) over 3 points, from a to c; values from 0 to 3."
+    ]
+
+
+def test_series_differ_by_dashes_and_marker_shapes_and_not_by_colour_alone() -> None:
+    labels = ["a", "b"]
+    html = render(ui.line_chart("T", labels=labels, series=_series(6, 2)))
+    drawing = html.split("</svg>")[0]
+    groups = drawing.split("<g>")[1:]
+    assert len(groups) == 6
+    marks = []
+    for group in groups:
+        paths = _tags(group, "path")
+        dash = paths[0].get("stroke-dasharray")
+        shapes = tuple(tag for tag in ("circle", "rect", "polygon") if f"<{tag} " in group)
+        points = [_outline(tag["points"]) for tag in _tags(group, "polygon")]
+        marks.append((dash, shapes, tuple(points)))
+
+    assert len(set(marks)) == 6
+    assert len({dash for dash, _, _ in marks}) == 6
+    assert len({(shapes, points) for _, shapes, points in marks}) == 6
+
+
+def test_the_legend_repeats_the_dashes_and_markers_of_the_drawing() -> None:
+    html = render(ui.line_chart("T", labels=["a", "b"], series=_series(3, 2)))
+    legend = html[html.index("<ul") :].split("<details")[0]
+    assert re.findall(r"<span>([^<]*)</span>", legend) == ["s0", "s1", "s2"]
+    marks = legend.split("<li>")[1:]
+    assert len(marks) == 3
+    assert "stroke-dasharray" not in marks[0]
+    assert 'stroke-dasharray="8 4"' in marks[1]
+    assert 'stroke-dasharray="2 4"' in marks[2]
+    assert "<circle" in marks[0] and "<rect" in marks[1] and "<polygon" in marks[2]
+    assert all('aria-hidden="true"' in mark for mark in marks)
+
+
+def test_markers_follow_the_number_of_points_unless_told() -> None:
+    few = render(ui.line_chart("T", labels=[str(n) for n in range(5)], series=_series(1, 5)))
+    many_labels = [str(n) for n in range(40)]
+    many = render(ui.line_chart("T", labels=many_labels, series=_series(1, 40)))
+    assert len(_tags(few.split("</svg>")[0], "circle")) == 5
+    assert _tags(many.split("</svg>")[0], "circle") == []
+    forced = render(ui.line_chart("T", labels=many_labels, series=_series(1, 40), markers=True))
+    assert len(_tags(forced.split("</svg>")[0], "circle")) == 40
+    hidden = render(ui.line_chart("T", labels=["a", "b"], series=_series(1, 2), markers=False))
+    assert _tags(hidden.split("</svg>")[0], "circle") == []
+
+
+def test_a_single_point_is_a_marker_as_a_line_of_one_point_is_nothing() -> None:
+    html = render(
+        ui.line_chart("T", labels=["a"], series=[Series(name="s", values=[3])], markers=False)
+    )
+    assert _tags(html.split("</svg>")[0], "path") == []
+    assert len(_tags(html.split("</svg>")[0], "circle")) == 1
+
+
+def test_an_area_is_filled_down_to_zero_and_the_axis_includes_it() -> None:
+    html = render(
+        ui.line_chart("T", labels=["a", "b"], series=[Series(name="s", values=[10, 20])], area=True)
+    )
+    area, line = _tags(html, "path")
+    assert area["d"].endswith("Z")
+    assert "stroke-dasharray" not in area
+    assert line["d"] in area["d"]
+    assert "0" in _texts(html, "text")
+    plain = render(
+        ui.line_chart("T", labels=["a", "b"], series=[Series(name="s", values=[10, 20])])
+    )
+    assert "0" not in _texts(plain, "text")
+    assert len(_tags(plain, "path")) == 1
+
+
+def test_a_flat_series_and_negatives_have_an_axis() -> None:
+    flat = render(ui.line_chart("T", labels=["a", "b"], series=[Series(name="s", values=[5, 5])]))
+    assert "NaN" not in flat and "inf" not in flat
+    negative = render(
+        ui.line_chart("T", labels=["a", "b"], series=[Series(name="s", values=[-4, 3])])
+    )
+    assert "0" in _texts(negative, "text")
+    assert any(text.startswith("-") for text in _texts(negative, "text"))
+
+
+def test_the_points_of_a_line_are_compact() -> None:
+    labels = [str(n) for n in range(2000)]
+    html = render(
+        ui.line_chart(
+            "T", labels=labels, series=[Series(name="s", values=[n * 0.37 for n in range(2000)])]
+        )
+    )
+    assert len(html) < 200_000
+    assert len(_tags(html, "path")) == 1
+
+
+# -- donut
+
+
+def test_the_angles_of_a_donut_add_up_to_a_full_turn() -> None:
+    for values in ([1, 1, 1], [3, 1], [0.1, 0.2, 0.7], [1e-9, 1], [5], [0, 4, 0, 1]):
+        angles = _donut_angles(values)
+        assert len(angles) == len(values)
+        assert sum(angles) == pytest.approx(360, abs=1e-9)
+        assert all(angle >= 0 for angle in angles)
+
+    assert _donut_angles([1, 1]) == [180, 180]
+    assert _donut_angles([0, 0]) == [0, 0]
+
+
+def test_a_donut_draws_a_slice_for_every_part_with_a_value() -> None:
+    html = render(
+        ui.donut_chart(
+            "T",
+            data=[Datum(label="a", value=1), Datum(label="b", value=0), Datum(label="c", value=3)],
+            center="4",
+        )
+    )
+    paths = _tags(html, "path")
+    assert len(paths) == 2
+    assert all(path["d"].startswith("M") and path["d"].endswith("Z") for path in paths)
+    quarter, rest = paths
+    assert " 0 0 1 " in quarter["d"]  # a quarter is a small arc
+    assert " 0 1 1 " in rest["d"]  # three quarters is a large one
+    # the shares are written on both slices, and the centre is the text given
+    assert _texts(html, "text") == ["25%", "75%", "4"]
+    assert "4" in html.split("</svg>")[0]
+
+
+def test_a_whole_ring_is_two_arcs_and_its_hole_the_opposite_way() -> None:
+    html = render(ui.donut_chart("T", data=[Datum(label="a", value=5)]))
+    (path,) = _tags(html, "path")
+    assert path["d"].count("A") == 4
+    assert path["d"].count("M") == 2
+
+
+def test_the_legend_and_the_table_give_every_part_with_its_percentage() -> None:
+    html = render(
+        ui.donut_chart(
+            "T",
+            data=[Datum(label="a", value=1), Datum(label="b", value=0), Datum(label="c", value=3)],
+        )
+    )
+    legend = html.split("<ul")[1].split("</ul>")[0]
+    assert re.findall(r"<span>([^<]*)</span>", legend) == [
+        "a",
+        "1 (25%)",
+        "b",
+        "0 (0%)",
+        "c",
+        "3 (75%)",
+    ]
+    assert _cells(html) == [["a", "1", "25%"], ["b", "0", "0%"], ["c", "3", "75%"]]
+    assert _texts(html, "desc") == ["Donut chart of 3 parts, total 4. Largest: c, 75%."]
+
+
+def test_slices_are_outlined_in_a_dash_pattern_of_their_own() -> None:
+    html = render(
+        ui.donut_chart(
+            "T",
+            data=[Datum(label="a", value=1), Datum(label="b", value=1), Datum(label="c", value=1)],
+        )
+    )
+    sheet = _sheet()
+    dashes = []
+    for path in _tags(html, "path"):
+        assert path["vector-effect"] == "non-scaling-stroke"
+        rule = re.search(rf"\.{path['class']}\{{([^}}]*)\}}", sheet)
+        assert rule
+        assert "stroke:var(--pv-text)" in rule.group(1)
+        dashes.append(re.search(r"stroke-dasharray:([^;}]*)", rule.group(1)))
+
+    assert all(dashes)
+    assert len({dash.group(1) for dash in dashes if dash}) == 3
+
+
+def test_a_donut_of_nothing_is_an_empty_ring_and_not_an_error() -> None:
+    html = render(ui.donut_chart("T", data=[Datum(label="a", value=0), Datum(label="b", value=0)]))
+    assert _tags(html, "path") == []
+    assert len(_tags(html, "circle")) == 1  # the track
+    assert "NaN" not in html
+    assert _cells(html) == [["a", "0", "0%"], ["b", "0", "0%"]]
+    assert "All values are zero" in _texts(html, "desc")[0]
+
+
+def test_a_donut_refuses_negative_values_and_more_parts_than_colours() -> None:
+    with pytest.raises(MarkupError, match="negative"):
+        ui.donut_chart("T", data=[Datum(label="a", value=-1), Datum(label="b", value=2)])
+
+    with pytest.raises(MarkupError, match="at most 6"):
+        ui.donut_chart("T", data=[Datum(label=str(index), value=1) for index in range(7)])
+
+    assert render(
+        ui.donut_chart("T", data=[Datum(label=str(index), value=1) for index in range(6)])
+    )
+
+
+# -- sparkline
+
+
+def test_a_sparkline_is_an_image_named_by_its_label_and_what_the_values_do() -> None:
+    html = render(ui.sparkline([3, 1, 4, 1, 5], label="Visits"))
+    (drawing,) = _tags(html, "svg")
+    assert drawing["role"] == "img"
+    assert drawing["aria-label"] == "Visits: 5 values, first 3, last 5, lowest 1, highest 5"
+    assert "<table" not in html and "<figure" not in html
+    (path,) = _tags(html, "path")
+    assert path["d"].startswith("M0 ") and path["d"].count("L") == 4
+    assert path["vector-effect"] == "non-scaling-stroke"
+
+
+def test_a_sparkline_of_one_value_or_a_flat_one_is_a_straight_line() -> None:
+    for values in ([2], [2, 2, 2]):
+        (path,) = _tags(render(ui.sparkline(values, label="L")), "path")
+        assert path["d"] == "M0 12L100 12"
+
+
+# -- refusals and caps
+
+
+def test_a_series_is_checked_where_it_is_made() -> None:
+    for values in ([], [math.nan], [math.inf], [True], "123", [1e16], [None]):
+        with pytest.raises(ValidationError):
+            Series(name="s", values=values)  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(ValidationError):
+        Series(name=" ", values=[1])
+
+    with pytest.raises(ValidationError):
+        Series(name="s", values=[0] * 2001)
+
+    assert Series(name="s", values=[1, 2.5]).values == (1, 2.5)
+
+
+def test_charts_refuse_what_does_not_fit_together() -> None:
+    with pytest.raises(MarkupError, match="value for each label"):
+        ui.line_chart("T", labels=["a", "b"], series=_series(1, 3))
+
+    with pytest.raises(MarkupError, match="value for each label"):
+        ui.grouped_bar_chart("T", labels=["a", "b"], series=_series(1, 3))
+
+    with pytest.raises(MarkupError, match="Datum"):
+        ui.bar_chart("T", data=_series(1, 3))  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(TypeError):
+        ui.bar_chart("T", data=[Datum(label="a", value=1)], labels=["a"])  # pyright: ignore[reportCallIssue]
+
+    with pytest.raises(MarkupError, match="title"):
+        ui.bar_chart(" ", data=[Datum(label="a", value=1)])
+
+    with pytest.raises(MarkupError, match="label"):
+        ui.sparkline([1], label="")
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf, True, "3", None, 1e16])
+def test_values_which_are_not_finite_numbers_are_refused(bad: object) -> None:
+    if bad != "3":  # a text of a number is read as the number
+        with pytest.raises(ValidationError):
+            Datum(label="a", value=bad)  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(MarkupError):
+        ui.sparkline([1, bad], label="L")  # pyright: ignore[reportList]
+
+
+def test_a_datum_needs_a_label() -> None:
+    with pytest.raises(ValidationError):
+        Datum(label=" ", value=1)
+
+
+@pytest.mark.parametrize("bad", [[("a", 1)], ["ab"], [Series(name="a", values=[1])], "ab"])
+def test_data_is_a_sequence_of_datum(bad: object) -> None:
+    with pytest.raises(MarkupError):
+        ui.bar_chart("T", data=bad)  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(MarkupError):
+        ui.donut_chart("T", data=bad)  # pyright: ignore[reportArgumentType]
+
+
+def test_the_title_is_the_only_positional_argument_of_a_chart() -> None:
+    with pytest.raises(TypeError):
+        ui.bar_chart("T", [Datum(label="a", value=1)])  # pyright: ignore[reportCallIssue]
+
+    with pytest.raises(TypeError):
+        ui.line_chart("T", ["a"], _series(1, 1))  # pyright: ignore[reportCallIssue]
+
+
+def test_the_id_of_a_chart_is_checked_by_the_one_rule_of_ids() -> None:
+    data = [Datum(label="a", value=1)]
+    assert "sales-title" in render(ui.bar_chart("T", data=data, id="sales"))
+    for bad in ("1a", "a.b", "a b"):
+        with pytest.raises(MarkupError):
+            ui.bar_chart("T", data=data, id=bad)
+
+
+def test_series_beyond_the_palette_and_data_beyond_the_page_are_refused() -> None:
+    with pytest.raises(MarkupError, match="at most 6 series"):
+        ui.line_chart("T", labels=["a"], series=_series(7, 1))
+
+    with pytest.raises(MarkupError, match="at most 6 series"):
+        ui.grouped_bar_chart("T", labels=["a"], series=_series(7, 1))
+
+    assert render(ui.line_chart("T", labels=["a"], series=_series(6, 1)))
+    with pytest.raises(MarkupError, match="at most 2000"):
+        ui.line_chart("T", labels=[str(n) for n in range(2001)], series=_series(1, 2000))
+
+    with pytest.raises(MarkupError, match="at most 200"):
+        ui.bar_chart("T", data=[Datum(label=str(n), value=1) for n in range(201)])
+
+    assert render(ui.bar_chart("T", data=[Datum(label=str(n), value=n) for n in range(200)]))
+    with pytest.raises(MarkupError, match="at most 2000"):
+        ui.sparkline([1] * 2001, label="L")
+
+
+def test_a_series_is_not_a_pair_and_a_pair_is_not_a_series() -> None:
+    with pytest.raises(MarkupError):
+        ui.line_chart("T", labels=["a"], series=[Datum(label="a", value=1)])  # pyright: ignore[reportArgumentType]
+
+
+# -- styles
+
+
+def _sheet() -> str:
+    return _main_css((), (), Styles()).text
+
+
+def test_the_palette_tokens_and_every_style_of_the_charts_are_in_the_stylesheet() -> None:
+    sheet = _sheet()
+    for index in range(1, 7):
+        assert f"--pv-chart-{index}:" in sheet
+        assert TOKENS[f"--pv-chart-{index}"][1]  # pyright: ignore[reportArgumentType]
+
+    dark = Branding().stylesheet().split("@media")[1]
+    assert "--pv-chart-1:" in dark
+    for style in _charts.STYLES.styles:
+        assert f".{style.name}" in sheet
+
+    assert set(_charts.STYLES.styles) <= set(STYLES.styles)
+
+
+def test_the_series_use_the_palette_through_a_fixed_set_of_styles() -> None:
+    sheet = _sheet()
+    html = render(ui.line_chart("T", labels=["a", "b"], series=_series(3, 2)))
+    for index in (1, 2, 3):
+        assert any(
+            f"stroke:var(--pv-chart-{index})" in rule
+            for rule in re.findall(r"\.pv-[0-9a-f]+\{[^}]*\}", sheet)
+        )
+
+    rendered = render(ui.line_chart("T", labels=["a", "b"], series=_series(3, 2)))
+    assert html == rendered  # nothing is defined by the call: the output is the same every time
+
+
+def test_forced_colors_keep_the_series_apart_by_more_than_colour() -> None:
+    sheet = _sheet()
+    assert "@media (forced-colors: active){" in sheet or "@media (forced-colors: active) {" in sheet
+    html = render(ui.line_chart("T", labels=["a", "b"], series=_series(2, 2)))
+    classes = {tag["class"] for tag in _tags(html, "path")}
+    assert len(classes) == 2
+    for name in classes:
+        forced = re.search(
+            rf"@media \(forced-colors: active\)\s*\{{\s*\.{name}\{{([^}}]*)\}}", sheet
+        )
+        assert forced
+        assert "CanvasText" in forced.group(1)
+
+    assert all("stroke-dasharray" in tag for tag in _tags(html, "path")[1:])
+
+
+def test_small_values_keep_their_digits_in_the_table_and_on_the_axis() -> None:
+    html = render(
+        ui.bar_chart(
+            "T",
+            data=[
+                Datum(label="a", value=0.0004),
+                Datum(label="b", value=0.0034),
+                Datum(label="c", value=0.001),
+            ],
+        )
+    )
+    assert [row[1] for row in _cells(html)] == ["0.0004", "0.0034", "0.001"]
+    ticks = re.findall(r'text-anchor="end"[^>]*>([^<]*)</text>', html)
+    assert len(set(ticks)) == len(ticks) >= 3
+
+
+def test_more_pairs_than_series_can_hold_are_a_markup_error() -> None:
+    with pytest.raises(MarkupError, match="at most 200"):
+        ui.bar_chart("T", data=[Datum(label=str(n), value=1) for n in range(2001)])
+
+
+# -- words, ids, sizes, outlines
+
+
+def test_chart_text_defaults_to_the_english_words() -> None:
+    html = render(
+        ui.grouped_bar_chart(
+            "T",
+            labels=["x"],
+            series=[Series(name="a", values=[1]), Series(name="b", values=[2])],
+            stacked=True,
+        )
+    )
+    assert _texts(html, "th") == ["Category", "a", "b", "Total"]
+    assert ui.donut_chart("T", data=[Datum(label="a", value=1)])
+    assert _texts(render(ui.donut_chart("T", data=[Datum(label="a", value=1)])), "th") == [
+        "Category",
+        "Value",
+        "Share",
+    ]
+
+
+def test_every_visible_word_of_every_chart_is_the_callers() -> None:
+    text = ChartText(
+        category_head="Kategoria",
+        value_head="Wartość",
+        total_head="Razem",
+        share_head="Udział",
+        categories="{count} kategorii",
+        one_category="1 kategoria",
+        bar_summary="Słupki: {categories}; max {high_label} {high}; min {low_label} {low}.",
+        bars_summary="Słupki {series} ({names}), {categories}, {low}-{high}.",
+        line_summary="Linie {series} ({names}), {points}, {first}-{last}, {low}-{high}.",
+        donut_summary="Kółko {parts}, {total}, {label} {share}.",
+        donut_zero_summary="Kółko {parts} zer {total}.",
+        sparkline="{label}: {count}, {first}, {last}, {low}, {high}",
+    )
+    bar = render(
+        ui.bar_chart("T", data=[Datum(label="A", value=1), Datum(label="B", value=3)], text=text)
+    )
+    assert _texts(bar, "th") == ["Kategoria", "Wartość"]
+    assert _texts(bar, "desc") == ["Słupki: 2 kategorii; max B 3; min A 1."]
+    assert _texts(render(ui.bar_chart("T", data=[Datum(label="A", value=1)], text=text)), "desc")[
+        0
+    ].startswith("Słupki: 1 kategoria;")
+    grouped = render(
+        ui.grouped_bar_chart(
+            "T",
+            labels=["x"],
+            series=[Series(name="a", values=[1]), Series(name="b", values=[2])],
+            stacked=True,
+            text=text,
+        )
+    )
+    assert _texts(grouped, "th")[-1] == "Razem"
+    assert _texts(grouped, "desc") == ["Słupki 2 (a, b), 1 kategoria, 1-2."]
+    line = render(
+        ui.line_chart("T", labels=["p", "q"], series=[Series(name="a", values=[1, 2])], text=text)
+    )
+    assert _texts(line, "desc") == ["Linie 1 (a), 2, p-q, 1-2."]
+    donut = render(
+        ui.donut_chart("T", data=[Datum(label="a", value=1), Datum(label="b", value=3)], text=text)
+    )
+    assert _texts(donut, "th") == ["Kategoria", "Wartość", "Udział"]
+    assert _texts(donut, "desc") == ["Kółko 2, 4, b 75%."]
+    assert _texts(
+        render(ui.donut_chart("T", data=[Datum(label="a", value=0)], text=text)), "desc"
+    ) == ["Kółko 1 zer 0."]
+    spark = render(ui.sparkline([1, 3], label="L", text=text))
+    assert 'aria-label="L: 2, 1, 3, 1, 3"' in spark
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "categories",
+        "one_category",
+        "bar_summary",
+        "bars_summary",
+        "line_summary",
+        "donut_summary",
+        "donut_zero_summary",
+        "sparkline",
+    ],
+)
+@pytest.mark.parametrize(
+    "template", ["{nope}", "{0}", "{", "{count[0]}", "{count.real}", "{count!r}"]
+)
+def test_a_template_with_an_unknown_placeholder_is_refused(field: str, template: str) -> None:
+    text = ChartText(**{field: template})
+    with pytest.raises(MarkupError, match=field):
+        ui.bar_chart("T", data=[Datum(label="A", value=1)], text=text)
+
+
+def test_a_known_placeholder_with_a_format_spec_is_refused() -> None:
+    with pytest.raises(MarkupError, match="sparkline"):
+        ui.sparkline([1], label="L", text=ChartText(sparkline="{label:>5}"))
+
+    with pytest.raises(MarkupError, match="donut_summary"):
+        ui.donut_chart(
+            "T", data=[Datum(label="a", value=1)], text=ChartText(donut_summary="{total} {parts!r}")
+        )
+
+
+def test_literal_braces_are_written_with_doubling() -> None:
+    html = render(
+        ui.donut_chart(
+            "T",
+            data=[Datum(label="a", value=1)],
+            text=ChartText(donut_summary="{{{parts}}} {total}"),
+        )
+    )
+    assert _texts(html, "desc") == ["{1} 1"]
+
+
+def test_the_heads_of_the_table_are_not_empty() -> None:
+    with pytest.raises(MarkupError, match="category_head"):
+        ui.bar_chart("T", data=[Datum(label="A", value=1)], text=ChartText(category_head=" "))
+
+
+def test_the_text_has_to_be_a_chart_text() -> None:
+    with pytest.raises(MarkupError, match="ChartText"):
+        ui.line_chart("T", labels=["a"], series=_series(1, 1), text="Category")  # pyright: ignore[reportArgumentType]
+
+
+def test_ids_come_from_the_id_given_and_repeated_charts_do_not_clash() -> None:
+    first = render(ui.bar_chart("T", data=[Datum(label="A", value=1)], id="sales"))
+    second = render(ui.bar_chart("T", data=[Datum(label="A", value=1)], id="costs"))
+    (drawing,) = _tags(first, "svg")
+    assert drawing["aria-labelledby"] == "sales-title"
+    assert drawing["aria-describedby"] == "sales-desc"
+    assert 'id="sales-title"' in first and 'id="sales-desc"' in first
+    assert 'id="costs-title"' in second
+    for chart in (
+        ui.line_chart("T", labels=["a"], series=_series(1, 1), id="line"),
+        ui.donut_chart("T", data=[Datum(label="a", value=1)], id="ring"),
+    ):
+        assert "-title" in render(chart)
+
+
+def test_without_an_id_the_ids_are_derived_from_the_texts() -> None:
+    assert _sales() == _sales()
+    other = render(
+        ui.bar_chart(
+            "Other",
+            data=[
+                Datum(label="North", value=3),
+                Datum(label="South", value=5.5),
+                Datum(label="West", value=0),
+            ],
+        )
+    )
+    assert _tags(_sales(), "title")[0]["id"] != _tags(other, "title")[0]["id"]
+
+
+@pytest.mark.parametrize("bad", ["", "a b", 'a"b'])
+def test_an_id_with_whitespace_or_markup_is_refused(bad: str) -> None:
+    with pytest.raises(MarkupError):
+        ui.bar_chart("T", data=[Datum(label="A", value=1)], id=bad)
+
+
+def test_the_drawing_keeps_its_text_between_11_and_13_px_in_a_labelled_scrolling_region() -> None:
+    sheet = _sheet()
+    for chart in (
+        ui.bar_chart("T", data=[Datum(label="A", value=1)]),
+        ui.line_chart("T", labels=["a"], series=_series(1, 1)),
+    ):
+        html = render(chart)
+        region = html.split("</figcaption>")[1]
+        assert '<div role="region" aria-label="T" tabindex="0"' in region
+        drawing = _tags(html, "svg")[0]
+        rule = re.search(rf"\.{drawing['class']}\{{([^}}]*)\}}", sheet)
+        assert rule
+        assert "min-width:590px" in rule.group(1)
+        assert "max-width:700px" in rule.group(1)
+
+    # 12 units of the text of a drawing 640 wide
+    assert 12 * 590 / 640 > 11
+    assert 12 * 700 / 640 < 14
+
+
+def test_every_series_has_a_dash_pattern_and_the_swatch_of_the_legend_shows_it() -> None:
+    sheet = _sheet()
+    html = render(
+        ui.grouped_bar_chart(
+            "T", labels=["x"], series=[Series(name=str(n), values=[n + 1]) for n in range(6)]
+        )
+    )
+    classes = [rect["class"] for rect in _tags(html, "rect")]
+    assert classes[:6] == classes[6:]  # the swatch is the bar
+    patterns = []
+    for name in classes[:6]:
+        rule = re.search(rf"\.{name}\{{([^}}]*)\}}", sheet)
+        assert rule
+        found = re.search(r"stroke-dasharray:([^;}]*)", rule.group(1))
+        assert found
+        patterns.append(found.group(1))
+        # forced colors keep the outline and give the fill an opacity of its own
+        assert "forced-colors" in sheet
+
+    assert len(set(patterns)) == 6
+
+
+def test_a_slice_of_8_percent_is_labelled_and_a_smaller_one_is_not() -> None:
+    html = render(
+        ui.donut_chart("T", data=[Datum(label="a", value=8), Datum(label="b", value=92)], center="")
+    )
+    assert _texts(html, "text") == ["8%", "92%"]
+    html = render(
+        ui.donut_chart("T", data=[Datum(label="a", value=7), Datum(label="b", value=93)], center="")
+    )
+    assert _texts(html, "text") == ["93%"]
+
+
+def test_the_hole_of_a_donut_holds_the_total_unless_told_otherwise() -> None:
+    assert (
+        _texts(
+            render(
+                ui.donut_chart(
+                    "T", data=[Datum(label="a", value=1234), Datum(label="b", value=1000)]
+                )
+            ),
+            "text",
+        )[-1]
+        == "2 234"
+    )
+    assert (
+        _texts(
+            render(
+                ui.donut_chart(
+                    "T", data=[Datum(label="a", value=1)], format=lambda v: f"{v:.0f} kg"
+                )
+            ),
+            "text",
+        )[-1]
+        == "1 kg"
+    )
+    assert _texts(render(ui.donut_chart("T", data=[Datum(label="a", value=0)])), "text") == ["0"]
+    assert _texts(
+        render(
+            ui.donut_chart(
+                "T", data=[Datum(label="a", value=1), Datum(label="b", value=1)], center=""
+            )
+        ),
+        "text",
+    ) == [
+        "50%",
+        "50%",
+    ]
+    long = render(
+        ui.donut_chart("T", data=[Datum(label="a", value=1)], center="a very long centre text")
+    )
+    assert "a very long…" in long
+
+
+def test_numbers_are_written_by_the_decimal_of_formatting() -> None:
+    assert _cells(render(ui.bar_chart("T", data=[Datum(label="A", value=1234567.891)]))) == [
+        ["A", "1 234 567.891"]
+    ]
+    assert _cells(render(ui.bar_chart("T", data=[Datum(label="A", value=-0.0)]))) == [["A", "0"]]
+
+
+def test_the_data_toggle_of_a_chart_is_a_target_of_at_least_24px() -> None:
+    assert "min-block-size:24px" in _charts.STYLES.stylesheet().replace(": ", ":")

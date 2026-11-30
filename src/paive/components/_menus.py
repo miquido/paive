@@ -1,0 +1,228 @@
+from collections.abc import Sequence
+from itertools import pairwise
+from typing import Final, Literal
+
+from haiway import State
+
+from paive.components._base import (
+    ANCHOR_AREAS,
+    ANCHORED_PANEL,
+    Action,
+    Anchor,
+    Size,
+    Target,
+    Variant,
+    element_id,
+)
+from paive.components._buttons import action_attributes, button_styles
+from paive.markup import (
+    Child,
+    HxAttributes,
+    MarkupError,
+    Node,
+    Style,
+    Styles,
+    htmx,
+)
+
+# the ``data-`` attribute (without its prefix) which marks the popover of ``menu`` - the one
+# the client script manages; it reads the same name, test_menus.py keeps them equal. Its value is
+# where the menu is placed, for the browsers without CSS anchor positioning
+MENU: Final = "menu"
+
+_MENU: Final = htmx.style(display="inline-block")
+# the list is the shared anchored panel of ``_base``, as the panel of a ``popover`` is
+_MENU_LIST: Final = htmx.style(min_width="10rem", padding="0.25rem")
+_MENU_ITEM: Final = htmx.style(
+    display="block",
+    width="100%",
+    padding="0.45rem 0.75rem",
+    font="inherit",
+    font_size="0.9rem",
+    color="var(--pv-text)",
+    text_align="start",
+    text_decoration="none",
+    cursor="pointer",
+    background="transparent",
+    border="none",
+    border_radius="calc(var(--pv-radius) / 2)",
+    when={
+        ":hover": {"background": "var(--pv-surface-2)", "text-decoration": "none"},
+        ":focus": {"background": "var(--pv-surface-2)"},
+        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "-2px"},
+        '[aria-disabled="true"]': {"color": "var(--pv-muted)", "cursor": "default"},
+        '[aria-disabled="true"]:hover': {"background": "transparent"},
+    },
+)
+_MENU_DANGER: Final = htmx.style(color="var(--pv-bad)")
+_MENU_SEPARATOR: Final = htmx.style(height="1px", margin="0.25rem 0", background="var(--pv-border)")
+
+# every style above, for the application to declare them
+STYLES: Final = Styles.of(
+    _MENU,
+    ANCHORED_PANEL,
+    ANCHOR_AREAS.values(),
+    _MENU_LIST,
+    _MENU_ITEM,
+    _MENU_DANGER,
+    _MENU_SEPARATOR,
+)
+
+
+class MenuAction(State):
+    """An entry of a ``menu`` which sends a request when it is activated.
+
+    Parameters
+    ----------
+    label : Child
+        What the entry says. A dangerous one should say so in words - the colour is no more than
+        a hint.
+    action : Action
+        The request sent when the entry is activated.
+    danger : bool
+        Mark the entry as destructive.
+    disabled : bool
+        Show the entry, which stays focusable as the pattern asks, but does nothing: the request is
+        kept with it and not emitted.
+    """
+
+    label: Child
+    action: Action
+    danger: bool = False
+    disabled: bool = False
+
+
+class MenuLink(State):
+    """An entry of a ``menu`` which leads to another address, for leaving the page.
+
+    Parameters
+    ----------
+    label : Child
+        What the entry says. A dangerous one should say so in words.
+    href : str
+        The address the entry leads to.
+    danger : bool
+        Mark the entry as destructive.
+    disabled : bool
+        Show the entry, which stays focusable as the pattern asks, but does nothing: it carries no
+        address.
+    """
+
+    label: Child
+    href: str
+    danger: bool = False
+    disabled: bool = False
+
+
+type Separator = Literal["separator"]
+
+
+def _item(item: MenuAction | MenuLink) -> Node:
+    styles: Sequence[Style] = [_MENU_ITEM, *([_MENU_DANGER] if item.danger else [])]
+    aria_disabled: bool | None = True if item.disabled else None
+    match item:
+        case MenuAction():
+            # a disabled entry carries no request - aria-disabled alone would not stop the click
+            sent: HxAttributes = {} if item.disabled else action_attributes(item.action)
+
+            return htmx.button(
+                item.label,
+                type="button",
+                role="menuitem",
+                tabindex=-1,
+                aria_disabled=aria_disabled,
+                css=styles,
+                **sent,
+            )
+
+        case MenuLink():
+            # a link without an address is not one for the browser - a disabled entry is a
+            # placeholder
+            return htmx.a(
+                item.label,
+                href=None if item.disabled else item.href,
+                role="menuitem",
+                tabindex=-1,
+                aria_disabled=aria_disabled,
+                css=styles,
+            )
+
+
+def menu(
+    label: Child,
+    *,
+    id: str | Target,  # noqa: A002
+    items: Sequence[MenuAction | MenuLink | Separator],
+    variant: Variant = "secondary",
+    size: Size = "normal",
+    align: Anchor = "start",
+) -> Node:
+    """A button which opens a list of actions - a menu button of the WAI-ARIA pattern.
+
+    The browser opens the list as a popover next to the button (and closes it on Escape or a click
+    outside), the client script adds what the pattern asks: the first entry takes the focus, the
+    arrow keys, ``Home`` and ``End`` move between the entries, ``Tab`` and the activation of an
+    entry close the menu and the focus returns to the button. ``ArrowDown`` on the button opens it
+    on its first enabled entry and ``ArrowUp`` on its last one; on an open menu they only move the
+    focus there.
+
+    Parameters
+    ----------
+    label : Child
+        What the button says.
+    id : str | Target
+        The identifier of the menu, the prefix of the ids of its button (``<id>-button``) and list.
+        Checked by the one rule of ids (``selectable_id``): a letter or ``_`` first, then letters,
+        digits, ``-`` and ``_``.
+    items : Sequence[MenuAction | MenuLink | Literal["separator"]]
+        The entries and the lines between groups of them. At least one entry is needed and a
+        separator has an entry on both sides.
+    variant : Variant
+        Look of the button.
+    size : Size
+        Size of the button.
+    align : Literal["start", "end"]
+        The edge of the button the list lines up with: ``start`` extends it towards the end of the
+        line, ``end`` towards the start.
+    """
+    menu_id: str = element_id(id, what="Menu id")
+    if align not in ANCHOR_AREAS:
+        raise MarkupError(f"Unknown menu align: {align!r}")
+
+    if not any(isinstance(item, MenuAction | MenuLink) for item in items):
+        raise MarkupError("A menu needs at least one item")
+
+    if items[0] == "separator" or items[-1] == "separator":
+        raise MarkupError("A menu cannot start or end with a separator")
+
+    if any(first == second == "separator" for first, second in pairwise(items)):
+        raise MarkupError("A menu cannot have two separators in a row")
+
+    button_id: str = f"{menu_id}-button"
+    entries: Sequence[Node] = [
+        htmx.div(role="separator", css=_MENU_SEPARATOR) if item == "separator" else _item(item)
+        for item in items
+    ]
+    return htmx.div(
+        htmx.button(
+            label,
+            type="button",
+            id=button_id,
+            aria_haspopup="menu",
+            aria_expanded=False,
+            command="toggle-popover",
+            commandfor=menu_id,
+            css=button_styles(variant, size, False),
+        ),
+        htmx.div(
+            entries,
+            id=menu_id,
+            role="menu",
+            aria_labelledby=button_id,
+            popover="auto",
+            tabindex=-1,
+            data={MENU: align},
+            css=[ANCHORED_PANEL, _MENU_LIST, ANCHOR_AREAS[align]],
+        ),
+        css=_MENU,
+    )

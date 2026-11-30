@@ -1,0 +1,198 @@
+import re
+
+import pytest
+
+from paive.components._lists import (
+    STYLES,
+    NavItem,
+    NavSection,
+    list_row,
+    list_view,
+    nav_list,
+    steps,
+)
+from paive.markup import MarkupError, render
+
+HOSTILE = '"><script>alert(1)</script>'
+
+
+def _sheet() -> str:
+    return STYLES.stylesheet().replace(": ", ":")
+
+
+def test_a_list_view_is_a_list_with_the_role_and_a_name() -> None:
+    html = render(list_view(list_row("a"), label="People"))
+    assert html.startswith('<ul role="list" aria-label="People" class=')
+    assert "aria-label" not in render(list_view(list_row("a")))
+
+
+def test_a_list_view_is_divided_and_inset_on_request() -> None:
+    plain = render(list_view(divided=False))
+    divided = render(list_view())
+    inset = render(list_view(inset=True))
+    assert len(set(re.findall(r'class="([^"]*)"', plain)[0].split())) == 1
+    assert len(divided.split("class=")[1].split('"')[1].split()) == 2
+    assert len(inset.split("class=")[1].split('"')[1].split()) == 3
+    sheet = _sheet()
+    assert "li + li{border-top:1px solid var(--pv-border)}" in sheet
+    assert "border-radius:var(--pv-radius)" in sheet
+
+
+def test_a_row_without_a_link_has_no_anchor() -> None:
+    html = render(list_row("Title", subtitle="Sub", leading="L", trailing="T"))
+    assert "<a " not in html
+    assert html.index(">L<") < html.index("Title") < html.index("Sub") < html.index(">T<")
+
+
+def test_a_row_with_a_link_is_stretched_over_the_row_and_keeps_the_trailing_above() -> None:
+    html = render(list_row("Title", href="/p/1", trailing="T"))
+    assert '<a href="/p/1" class=' in html
+    sheet = _sheet()
+    assert '::after{content:"";position:absolute;inset:0}' in sheet
+    assert "position:relative" in sheet
+    assert "z-index:1" in sheet
+    assert "min-height:3rem" in sheet
+
+
+def test_the_current_row_marks_the_link_and_a_border() -> None:
+    html = render(list_row("Title", href="/p/1", current=True))
+    assert 'aria-current="page"' in html
+    assert "aria-current" not in render(list_row("Title", href="/p/1"))
+    sheet = _sheet()
+    assert "border-inline-start:4px solid var(--pv-accent)" in sheet
+    assert "font-weight:600" in sheet
+
+
+def test_a_current_row_needs_a_link() -> None:
+    with pytest.raises(MarkupError, match="href"):
+        list_row("Title", current=True)
+
+
+def test_a_row_escapes_its_content() -> None:
+    assert "<script>" not in render(list_row(HOSTILE, subtitle=HOSTILE, href="/x"))
+
+
+def test_a_nav_list_is_a_named_nav_of_links_with_the_current_one_marked() -> None:
+    html = render(
+        nav_list(
+            NavItem(label="Home", href="/", icon="*", badge="3"),
+            NavItem(label="About", href="/about"),
+            label="Main",
+            current="/",
+        )
+    )
+    assert html.startswith('<nav aria-label="Main" class=')
+    assert '<ul role="list">' in html
+    assert html.count('aria-current="page"') == 1
+    assert '<a href="/" aria-current="page">' in html
+    assert 'aria-hidden="true"' in html
+    assert ">3</span>" in html
+
+
+def test_the_sections_of_a_nav_list_are_lists_named_by_their_titles() -> None:
+    html = render(
+        nav_list(
+            NavItem(label="Home", href="/"),
+            NavSection(title="Admin", items=[NavItem(label="Users", href="/u")]),
+            NavSection(title="Docs", items=[NavItem(label="API", href="/a")]),
+            label="Main",
+            id="nav",
+        )
+    )
+    assert '<span id="nav-section-0"' not in html
+    assert '<span id="nav-section-1"' in html
+    assert '<ul role="list" aria-labelledby="nav-section-1">' in html
+    assert '<ul role="list" aria-labelledby="nav-section-2">' in html
+    ids = re.findall(r'id="([^"]*)"', html)
+    assert len(ids) == len(set(ids))
+    assert "<h2" not in html
+
+
+def test_a_nav_list_with_sections_needs_an_id() -> None:
+    with pytest.raises(MarkupError, match="needs an id"):
+        nav_list(NavSection(title="A", items=[]), label="Main")
+
+    assert nav_list(NavItem(label="A", href="/"), label="Main") is not None
+
+
+def test_a_nav_list_refuses_an_id_a_selector_cannot_use() -> None:
+    with pytest.raises(MarkupError):
+        nav_list(NavItem(label="A", href="/"), label="Main", id="a b")
+
+
+def test_a_nav_list_marks_the_current_item_even_in_a_section() -> None:
+    html = render(
+        nav_list(
+            NavItem(label="A", href="/a"),
+            NavSection(title="S", items=[NavItem(label="B", href="/b")]),
+            label="Main",
+            id="n",
+            current="/b",
+        )
+    )
+    assert html.count('aria-current="page"') == 1
+    assert '<a href="/b" aria-current="page">' in html
+
+
+def test_a_nav_list_without_a_current_marks_none() -> None:
+    assert "aria-current" not in render(nav_list(NavItem(label="A", href="/a"), label="Main"))
+
+
+def test_a_nav_list_refuses_a_current_which_is_not_one_item() -> None:
+    with pytest.raises(MarkupError, match="0 navigation items"):
+        nav_list(NavItem(label="A", href="/a"), label="Main", current="/z")
+
+    with pytest.raises(MarkupError, match="2 navigation items"):
+        nav_list(
+            NavItem(label="A", href="/a"),
+            NavSection(title="S", items=[NavItem(label="B", href="/a")]),
+            label="Main",
+            id="n",
+            current="/a",
+        )
+
+
+def test_a_nav_list_has_two_orientations_and_refuses_others() -> None:
+    items = [NavItem(label="A", href="/")]
+    vertical = render(nav_list(*items, label="M"))
+    horizontal = render(nav_list(*items, label="M", orientation="horizontal"))
+    assert vertical != horizontal
+    assert "flex-wrap:wrap" in _sheet()
+    with pytest.raises(MarkupError, match="orientation"):
+        nav_list(*items, label="M", orientation="diagonal")  # pyright: ignore[reportArgumentType]
+
+
+def test_a_nav_list_escapes_its_labels() -> None:
+    html = render(nav_list(NavItem(label=HOSTILE, href="/x"), label=HOSTILE))
+    assert "<script>" not in html
+
+
+def test_steps_mark_done_current_and_upcoming() -> None:
+    html = render(steps("Account", "Plan", "Pay", current=1))
+    assert html.startswith('<ol role="list" aria-label="Progress"')
+    assert html.count('aria-current="step"') == 1
+    assert html.count(" (completed)") == 1
+    assert html.index("Account") < html.index("(completed)") < html.index("Plan")
+    assert html.index('aria-current="step"') < html.index("Pay")
+
+
+def test_steps_take_the_texts_and_show_a_check_mark_not_colour_alone() -> None:
+    html = render(steps("A", "B", current=1, label="Postęp", done_text="ukończono"))
+    assert 'aria-label="Postęp"' in html
+    assert "(ukończono)" in html
+    sheet = _sheet()
+    assert "counter(step)" in sheet
+    assert "✓" in sheet
+
+
+def test_steps_refuse_an_index_out_of_range_and_no_steps() -> None:
+    for current in (-1, 2):
+        with pytest.raises(MarkupError, match="current step"):
+            steps("A", "B", current=current)
+
+    with pytest.raises(MarkupError, match="at least one"):
+        steps(current=0)
+
+
+def test_steps_escape_their_labels() -> None:
+    assert "<script>" not in render(steps(HOSTILE, current=0, label=HOSTILE, done_text=HOSTILE))

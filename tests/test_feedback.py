@@ -1,0 +1,308 @@
+import math
+from collections.abc import Mapping
+
+import pytest
+
+from paive.branding import PULSE, SPIN, asset_text
+from paive.components import COPY_CODE, STYLES, VISUALLY_HIDDEN, ui
+from paive.components._data import code_block
+from paive.components._feedback import (
+    _SKELETON_LINE,  # pyright: ignore[reportPrivateUsage]
+    _SPINNER_RING,  # pyright: ignore[reportPrivateUsage]
+    empty_state,
+    meter,
+    progress,
+    skeleton,
+    spinner,
+)
+from paive.markup import MarkupError, render
+from tests._client import client_source
+
+HOSTILE = '"><script>alert(1)</script>'
+
+
+def test_progress_is_a_native_labelled_bar_with_its_value_text() -> None:
+    html = render(progress("Upload", value=0.25))
+    assert '<progress value="0.25" max="1.0" aria-label="Upload"' in html
+    assert '<span aria-hidden="true">Upload</span><span aria-hidden="true">25%</span>' in html
+
+
+def test_progress_rounds_the_percentage_half_up_and_follows_the_maximum() -> None:
+    assert ">13%<" in render(progress("x", value=1, max=8))
+    assert ">100%<" in render(progress("x", value=5, max=5))
+    assert ">0%<" in render(progress("x", value=0, max=5))
+
+
+def test_progress_without_a_value_is_indeterminate_and_shows_no_text() -> None:
+    html = render(progress("Working"))
+    assert "<progress max=" in html
+    assert "value=" not in html
+    assert "%" not in html
+
+
+def test_progress_can_leave_its_value_text_out() -> None:
+    html = render(progress("Upload", value=0.5, show_value=False))
+    assert "50%" not in html
+    assert 'value="0.5"' in html
+
+
+@pytest.mark.parametrize(
+    ("value", "maximum"),
+    [(2, 1), (-0.1, 1), (1, 0), (1, -1), (math.nan, 1), (math.inf, math.inf), (0.5, math.nan)],
+)
+def test_progress_refuses_what_is_not_a_fraction_of_a_maximum(value: float, maximum: float) -> None:
+    with pytest.raises(MarkupError):
+        progress("x", value=value, max=maximum)
+
+
+def test_progress_escapes_its_label() -> None:
+    html = render(progress(HOSTILE, value=0.5))
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+
+
+def test_meter_is_a_native_labelled_gauge() -> None:
+    html = render(meter("Disk", value=0.7, low=0.2, high=0.8, optimum=0.1))
+    assert (
+        '<meter value="0.7" min="0" max="1" low="0.2" high="0.8" optimum="0.1" aria-label="Disk"'
+        in html
+    )
+    assert '<span aria-hidden="true">70%</span>' in html
+
+
+def test_meter_without_thresholds_writes_none() -> None:
+    html = render(meter("Score", value=3, min=0, max=10))
+    assert "low=" not in html
+    assert "high=" not in html
+    assert "optimum=" not in html
+    assert 'max="10"' in html
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"value": 2},
+        {"value": -1},
+        {"value": 0.5, "min": 1, "max": 1},
+        {"value": 0.5, "min": 2, "max": 1},
+        {"value": 0.5, "low": -1},
+        {"value": 0.5, "high": 2},
+        {"value": 0.5, "optimum": 2},
+        {"value": 0.5, "low": 0.8, "high": 0.2},
+        {"value": math.nan},
+        {"value": 0.5, "high": math.inf},
+    ],
+)
+def test_meter_refuses_a_range_or_value_which_does_not_fit(arguments: Mapping[str, float]) -> None:
+    with pytest.raises(MarkupError):
+        meter("x", **arguments)
+
+
+def test_meter_escapes_its_label() -> None:
+    assert "<script>" not in render(meter(HOSTILE, value=0.5))
+
+
+def test_spinner_is_a_status_with_a_hidden_ring_and_its_text() -> None:
+    html = render(spinner())
+    assert html.startswith('<span role="status"')
+    assert '<span aria-hidden="true"' in html
+    assert "<span>Loading…</span>" in html
+    assert "<span>Chargement</span>" in render(spinner("Chargement"))
+    assert "<script>" not in render(spinner(HOSTILE))
+
+
+def test_the_animations_are_held_still_for_reduced_motion() -> None:
+    sheet = STYLES.stylesheet()
+    for name in (SPIN, PULSE):
+        assert f"{name} " in sheet
+        assert f"@keyframes {name} " in asset_text("paive", "base.css")
+    for style in (_SPINNER_RING, _SKELETON_LINE):
+        assert "@media (prefers-reduced-motion: reduce){" in style.css
+        assert "animation:none" in style.css.split("prefers-reduced-motion")[1]
+
+
+def test_empty_state_has_a_heading_of_the_given_level_and_an_action() -> None:
+    html = render(
+        empty_state("Add one.", title="Nothing yet", heading_level=4, action=ui.button("Add"))
+    )
+    assert html.startswith("<div")
+    assert "<h4>Nothing yet</h4>" in html
+    assert "Add one." in html
+    assert ">Add</button>" in html
+
+
+def test_empty_state_without_children_or_action_is_the_heading_alone() -> None:
+    html = render(empty_state(title="Nothing"))
+    assert html.count("<div") == 1
+    assert "<h3>Nothing</h3>" in html
+
+
+def test_empty_state_refuses_a_heading_out_of_range_and_escapes() -> None:
+    with pytest.raises(MarkupError):
+        empty_state(title="x", heading_level=1)  # pyright: ignore[reportArgumentType]
+    assert "<script>" not in render(empty_state(HOSTILE, title=HOSTILE))
+
+
+def test_skeleton_is_a_status_with_hidden_blocks_and_a_hidden_label() -> None:
+    html = render(skeleton(4, "Please wait"))
+    assert html.startswith('<div role="status"')
+    assert html.count('aria-hidden="true"') == 4
+    assert "Please wait</span>" in html
+    assert html.index("Please wait") < html.index('aria-hidden="true"')
+    assert VISUALLY_HIDDEN.name in html
+
+
+@pytest.mark.parametrize("lines", [0, -1, 51])
+def test_skeleton_refuses_a_count_of_lines_out_of_range(lines: int) -> None:
+    with pytest.raises(MarkupError):
+        skeleton(lines)
+
+
+def test_visually_hidden_clips_instead_of_hiding() -> None:
+    css = VISUALLY_HIDDEN.css
+    assert "clip-path:inset(50%)" in css
+    assert "display:none" not in css
+    assert VISUALLY_HIDDEN.name in STYLES.stylesheet()
+
+
+def test_the_new_names_are_in_the_namespace() -> None:
+    for name in ("progress", "meter", "spinner", "empty_state", "skeleton"):
+        assert callable(getattr(ui, name))
+
+
+def test_a_code_block_without_copy_is_the_pre_alone() -> None:
+    html = render(code_block("x = 1"))
+    assert html.startswith("<pre")
+    assert "button" not in html
+
+
+def test_a_code_block_with_copy_has_a_button_and_an_empty_status() -> None:
+    html = render(code_block("x = 1", copy_label="Copy", copied_label="Skopiowano"))
+    assert html.startswith("<div")
+    assert f'<button type="button" data-{COPY_CODE}="Skopiowano"' in html
+    assert ">Copy</button>" in html
+    # the live region is there from the start and empty
+    assert '<span role="status"></span>' in html
+    # the text is in the element before the row of the button
+    assert html.index("<pre") < html.index("<button")
+
+
+def test_a_code_block_with_copy_keeps_its_label_and_escapes() -> None:
+    html = render(code_block(HOSTILE, label="Payload", copy_label=HOSTILE, copied_label=HOSTILE))
+    assert 'role="region" aria-label="Payload"' in html
+    assert "<script>" not in html
+
+
+@pytest.mark.parametrize(("copy", "copied"), [("", "Copied"), ("  ", "Copied"), ("Copy", " ")])
+def test_a_copy_button_needs_both_texts(copy: str, copied: str) -> None:
+    with pytest.raises(MarkupError):
+        code_block("x", copy_label=copy, copied_label=copied)
+
+
+def test_the_copy_hook_is_the_one_the_client_script_reads() -> None:
+    assert f"[data-{COPY_CODE}]" in client_source()
+    assert COPY_CODE == "copy-code"
+
+
+def test_a_spinner_and_a_skeleton_keep_the_space_of_a_message_below_them() -> None:
+    from paive.components._feedback import (
+        _SKELETON,  # pyright: ignore[reportPrivateUsage]
+        _SPINNER,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    for style in (_SPINNER, _SKELETON):
+        assert "margin:0 0 0.75rem" in style.css.replace(": ", ":")
+
+
+def test_a_spinner_is_a_row_of_its_own() -> None:
+    from paive.components._feedback import _SPINNER  # pyright: ignore[reportPrivateUsage]
+
+    declarations = _SPINNER.css.replace(": ", ":")
+    assert "display:flex" in declarations
+    assert "inline-flex" not in declarations
+
+
+def test_the_bars_of_a_skeleton_are_seen_against_the_page_and_its_surface() -> None:
+    from paive.branding import TOKENS
+
+    assert "background:var(--pv-border-strong)" in _SKELETON_LINE.css.replace(": ", ":")
+
+    def luminance(color: str) -> float:
+        channels = [int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
+        red, green, blue = (
+            channel / 12.92 if channel <= 0.03928 else ((channel + 0.055) / 1.055) ** 2.4
+            for channel in channels
+        )
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    def contrast(first: str, second: str) -> float:
+        high, low = sorted((luminance(first), luminance(second)), reverse=True)
+        return (high + 0.05) / (low + 0.05)
+
+    bar = TOKENS["--pv-border-strong"]
+    for ground in (TOKENS["--pv-bg"], TOKENS["--pv-surface"]):
+        assert contrast(bar[0], ground[0]) >= 3
+        assert bar[1] is not None
+        assert ground[1] is not None
+        assert contrast(bar[1], ground[1]) >= 3
+
+
+def test_the_value_of_a_meter_is_written_by_decimal() -> None:
+    html = render(meter("Disk", value=1234.5, max=5000))
+    assert "1 234.5" in html
+    assert "0.1" in render(meter("m", value=0.1))
+
+
+def test_progress_takes_its_label_by_position_and_the_rest_by_keyword() -> None:
+    assert 'value="0.5"' in render(ui.progress("Upload", value=0.5))
+    assert 'max="10"' in render(ui.progress("Upload", value=5, max=10))
+    assert "value=" not in render(ui.progress("Upload"))
+    with pytest.raises(TypeError):
+        ui.progress("Upload", 0.5)  # pyright: ignore[reportCallIssue]
+
+
+def test_empty_state_takes_its_children_by_position_and_the_title_by_keyword() -> None:
+    html = render(ui.empty_state("Nothing here.", title="Empty", heading_level=4, action="Add"))
+    assert "<h4>Empty</h4>" in html
+    assert "Nothing here." in html
+    with pytest.raises(TypeError):
+        ui.empty_state("Empty")  # pyright: ignore[reportCallIssue]
+
+    with pytest.raises(TypeError):
+        ui.empty_state(title="T", heading=4)  # pyright: ignore[reportCallIssue]
+
+
+def test_the_copy_button_of_a_code_block_is_named_by_copy_label() -> None:
+    html = render(code_block("x", copy_label="Kopiuj", copied_label="Skopiowano"))
+    assert ">Kopiuj</button>" in html
+    assert "Skopiowano" in html
+    assert "<button" not in render(code_block("x", copy_label=None))
+    assert "<button" not in render(code_block("x"))
+    with pytest.raises(TypeError):
+        code_block("x", copy="Copy")  # pyright: ignore[reportCallIssue]
+
+
+def test_the_stubs_are_documented() -> None:
+    for function in (ui.badge, ui.loading, ui.stat, ui.stats):
+        assert function.__doc__ is not None
+        assert len(function.__doc__) > 80
+
+
+def test_meter_takes_its_label_by_position_and_the_rest_by_keyword() -> None:
+    assert "<meter" in render(ui.meter("Disk", value=0.4))
+    with pytest.raises(TypeError):
+        ui.meter("Disk", 0.4)  # pyright: ignore[reportCallIssue]
+
+
+def test_meter_writes_a_percentage_for_a_fraction_and_the_number_otherwise() -> None:
+    assert '<span aria-hidden="true">31%</span>' in render(meter("L", value=0.3076923077))
+    assert '<span aria-hidden="true">1 234.5</span>' in render(
+        meter("L", value=1234.5, min=0, max=2000)
+    )
+    assert '<span aria-hidden="true">0.308</span>' in render(
+        meter("L", value=0.3076923077, min=0, max=2)
+    )
+    assert '">0.3076923077<' not in render(meter("L", value=0.3076923077))
+    assert '<span aria-hidden="true">7 of 10</span>' in render(
+        meter("L", value=7, min=0, max=10, format=lambda value: f"{value:g} of 10")
+    )

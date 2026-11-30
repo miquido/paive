@@ -1,0 +1,168 @@
+import pytest
+
+from paive.branding import asset_text
+from paive.components import ERROR_SUMMARY, STYLES
+from paive.components import _forms as forms
+from paive.components._base import HEADINGS
+from paive.components._forms import _ACTIONS, error_summary, fieldset, form, form_actions
+from paive.markup import MarkupError, render
+from tests._client import client_source
+
+HOSTILE = '"><script>alert(1)</script>'
+
+
+def test_a_form_sends_multipart_for_files() -> None:
+    html = render(form(endpoint="up", multipart=True))
+    assert 'enctype="multipart/form-data"' in html
+    assert 'hx-encoding="multipart/form-data"' in html
+    plain = render(form(endpoint="up"))
+    assert "enctype" not in plain
+    assert "hx-encoding" not in plain
+
+
+def test_a_form_checks_natively_unless_it_is_told_not_to() -> None:
+    assert "novalidate" not in render(form(endpoint="x"))
+    assert "novalidate" in render(form(endpoint="x", native_validation=False))
+    # what the docstring says of htmx 4 is read from the vendored build
+    htmx_source = asset_text("paive", "htmx.min.js")
+    assert "noValidate" in htmx_source
+    assert "formNoValidate" in htmx_source
+
+
+def test_a_fieldset_is_named_by_its_legend() -> None:
+    html = render(fieldset(HOSTILE, "x", id="grp", hint="h", error="e"))
+    assert "<fieldset" in html
+    assert 'id="grp"' in html
+    assert 'aria-describedby="grp-hint grp-error"' in html
+    assert html.index("<legend>") < html.index('id="grp-hint"')
+    assert "<script>" not in html
+    bare = render(fieldset("L", "x"))
+    assert "aria-describedby" not in bare
+    assert "id=" not in bare
+
+
+def test_a_fieldset_refuses_notes_it_cannot_connect() -> None:
+    for given in ({"hint": "h"}, {"error": "e"}):
+        with pytest.raises(MarkupError, match="id"):
+            fieldset("L", **given)
+
+    with pytest.raises(MarkupError):
+        fieldset("L", id='a"b')
+
+
+def test_form_actions_align_the_buttons() -> None:
+    names = {render(form_actions("x", align=align)) for align in ("start", "end", "between")}
+    assert len(names) == 3
+    assert _ACTIONS.name in render(form_actions("x"))
+    with pytest.raises(MarkupError, match="alignment"):
+        form_actions("x", align="center")  # pyright: ignore[reportArgumentType]
+
+
+def test_an_error_summary_links_each_error_to_its_control() -> None:
+    html = render(
+        error_summary({"name": "Enter a name", "tags": HOSTILE}, ids={"tags": "pick-tags"})
+    )
+    assert 'tabindex="-1"' in html
+    assert "autofocus" in html
+    assert 'aria-labelledby="pv-error-summary-title"' in html
+    assert '<h2 id="pv-error-summary-title">There is a problem</h2>' in html
+    assert '<a href="#pv-name">Enter a name</a>' in html
+    assert 'href="#pick-tags"' in html
+    assert f"data-{ERROR_SUMMARY}" in html
+    assert "<script>" not in html
+
+
+def test_an_error_summary_is_worded_and_levelled_by_its_caller() -> None:
+    for level in HEADINGS:
+        html = render(error_summary({"a": "b"}, title="Oops", heading_level=level))
+        assert f'<h{level} id="pv-error-summary-title">Oops</h{level}>' in html
+
+    with pytest.raises(MarkupError):
+        error_summary({"a": "b"}, heading_level=1)  # pyright: ignore[reportArgumentType]
+
+
+def test_an_error_summary_without_errors_renders_nothing() -> None:
+    assert error_summary({}) is None
+    assert render(error_summary({})) == ""
+
+
+def test_an_error_summary_refuses_an_id_unsafe_in_a_link() -> None:
+    with pytest.raises(MarkupError):
+        error_summary({"a": "b"}, ids={"a": 'x" onclick="y'})
+
+    # a name which is no id derives one, as the fields do
+    assert 'href="#pv-a-b"' in render(error_summary({"a b": "b"}))
+
+
+def test_the_error_summary_hook_is_the_one_client_js_reads() -> None:
+    assert f"[data-{ERROR_SUMMARY}]" in client_source()
+
+
+def test_every_style_of_the_forms_is_declared() -> None:
+    declared = {style.name for style in STYLES.styles}
+    assert {style.name for style in forms.STYLES.styles} <= declared
+
+
+def test_an_error_summary_is_focused_not_an_alert() -> None:
+    # the focus announces it, and an alert would say it a second time
+    html = render(error_summary({"a": "b"}))
+    assert "autofocus" in html
+    assert 'role="alert"' not in html
+
+
+def test_a_form_takes_the_methods_of_its_literal() -> None:
+    from typing import get_args
+
+    from paive.components._forms import _FORM_METHODS, FormMethod  # pyright: ignore[reportPrivateUsage]
+
+    assert tuple(_FORM_METHODS) == get_args(FormMethod.__value__)
+    assert "get" not in _FORM_METHODS
+    with pytest.raises(MarkupError):
+        form(endpoint="x", method="get")  # pyright: ignore[reportArgumentType]
+
+
+def test_a_form_with_a_file_input_needs_multipart() -> None:
+    from paive.components import ui
+    from paive.markup import htmx
+
+    upload = ui.file_field("File", name="f")
+    with pytest.raises(MarkupError, match="multipart=True"):
+        form(upload, endpoint="/up")
+
+    # at any depth, through fragments and iterables
+    with pytest.raises(MarkupError, match="multipart"):
+        form(htmx.div(htmx.fragment(htmx.p("x"), [htmx.span(upload)])), endpoint="/up")
+
+    with pytest.raises(MarkupError):
+        form(htmx.input(type="file", name="f"), endpoint="/up", multipart=False)
+
+    html = render(form(upload, endpoint="/up", multipart=True))
+    assert 'enctype="multipart/form-data"' in html
+    assert 'hx-encoding="multipart/form-data"' in html
+
+
+def test_a_form_without_a_file_input_needs_no_multipart() -> None:
+    from paive.components import ui
+
+    assert "enctype" not in render(form(ui.field("A", name="a"), endpoint="/x"))
+    assert "enctype" not in render(form(ui.hidden(name="a", value="b"), endpoint="/x"))
+
+
+def test_the_id_of_a_fieldset_is_checked_by_the_one_rule_of_ids() -> None:
+    assert 'id="grp"' in render(fieldset("L", id="grp"))
+    for bad in ("1a", "a.b", "a b"):
+        with pytest.raises(MarkupError):
+            fieldset("L", id=bad)
+
+
+def test_a_form_takes_its_own_id_as_a_text_or_a_target() -> None:
+    from paive.components import Target
+
+    assert render(form(endpoint="/x", id="f")) == render(form(endpoint="/x", id=Target(id="f")))
+    assert render(form(endpoint="/x", id="f")).startswith('<form id="f"')
+    for bad in ("1a", "a.b", "a b"):
+        with pytest.raises(MarkupError):
+            form(endpoint="/x", id=bad)
+
+    with pytest.raises(TypeError):
+        form(endpoint="/x", identity=Target(id="f"))  # pyright: ignore[reportCallIssue]

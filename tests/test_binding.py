@@ -1,0 +1,505 @@
+import copy
+from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
+from datetime import date, datetime, time
+from enum import StrEnum
+from typing import Annotated, Literal
+from uuid import UUID
+
+import pytest
+from haiway import State, Verifier
+
+from paive import FieldError, FormErrors, bind_form
+
+
+class Color(StrEnum):
+    RED = "red"
+    BLUE = "blue"
+
+
+class Everything(State):
+    text: str
+    count: int
+    ratio: float
+    day: date
+    moment: datetime
+    clock: time
+    ident: UUID
+    color: Color
+    level: Literal["low", "high"]
+    rank: Literal[1, 2]
+
+
+EVERYTHING = {
+    "text": "hello",
+    "count": " 4 ",
+    "ratio": "2.5",
+    "day": "2026-01-31",
+    "moment": "2026-01-31T10:30:00",
+    "clock": "10:30",
+    "ident": "12345678-1234-5678-1234-567812345678",
+    "color": "blue",
+    "level": "high",
+    "rank": "2",
+}
+
+
+def test_every_supported_scalar_is_coerced() -> None:
+    result = bind_form(Everything, EVERYTHING)
+
+    assert isinstance(result, Everything)
+    assert result.text == "hello"
+    assert result.count == 4
+    assert result.ratio == 2.5
+    assert result.day == date(2026, 1, 31)
+    assert result.moment == datetime(2026, 1, 31, 10, 30)
+    assert result.clock == time(10, 30)
+    assert result.ident == UUID("12345678-1234-5678-1234-567812345678")
+    assert result.color is Color.BLUE
+    assert result.level == "high"
+    assert result.rank == 2
+
+
+class Tags(State):
+    tags: Sequence[str]
+    ids: AbstractSet[int] = frozenset()
+    note: str | None = None
+
+
+def test_str_value_is_one_value() -> None:
+    result = bind_form(Tags, {"tags": "abc"})
+
+    assert isinstance(result, Tags)
+    assert tuple(result.tags) == ("abc",)
+
+
+def test_repeated_keys_make_a_sequence_and_scalar_takes_the_last() -> None:
+    result = bind_form(
+        Tags, {"tags": ["a", "", "b"], "ids": ["1", "2"], "note": ["x", "", "y", ""]}
+    )
+
+    assert isinstance(result, Tags)
+    assert tuple(result.tags) == ("a", "b")
+    assert set(result.ids) == {1, 2}
+    assert result.note == "y"
+
+
+def test_blank_is_absent() -> None:
+    assert bind_form(Tags, {"tags": ["", ""]}) == FormErrors(fields={"tags": "Enter a value"})
+
+    result = bind_form(Tags, {"tags": "a", "note": "", "ids": [""]})
+    assert isinstance(result, Tags)
+    assert result.note is None
+    assert set(result.ids) == set()
+
+
+class Consent(State):
+    agree: bool
+    name: str
+
+
+def test_bool_is_present_or_absent() -> None:
+    on = bind_form(Consent, {"agree": "on", "name": "n"})
+    off = bind_form(Consent, {"name": "n", "csrf": "ignored", "go": "Send"})
+    blank = bind_form(Consent, {"agree": "", "name": "n"})
+
+    assert on == Consent(agree=True, name="n")
+    assert off == Consent(agree=False, name="n")
+    assert blank == Consent(agree=False, name="n")
+
+
+def test_errors_are_collected_in_field_order() -> None:
+    result = bind_form(
+        Everything,
+        {**EVERYTHING, "rank": "9", "count": "x", "ratio": "y", "text": "", "color": "green"},
+    )
+
+    assert isinstance(result, FormErrors)
+    assert list(result.fields.items()) == [
+        ("text", "Enter a value"),
+        ("count", "Enter a whole number"),
+        ("ratio", "Enter a number"),
+        ("color", "Choose one of the options"),
+        ("rank", "Choose one of the options"),
+    ]
+    assert result.form is None
+
+
+def test_default_messages_by_kind() -> None:
+    result = bind_form(
+        Everything,
+        {
+            **EVERYTHING,
+            "day": "no",
+            "moment": "no",
+            "clock": "no",
+            "ident": "no",
+            "level": "",
+        },
+    )
+
+    assert isinstance(result, FormErrors)
+    assert dict(result.fields) == {
+        "day": "Enter a date",
+        "moment": "Enter a date and time",
+        "clock": "Enter a time",
+        "ident": "Enter a valid value",
+        "level": "Choose an option",
+    }
+
+
+class Defaults(State):
+    name: str
+    age: int = 18
+    nick: str | None = None
+
+
+def test_defaults_are_applied() -> None:
+    assert bind_form(Defaults, {"name": "a"}) == Defaults(name="a")
+
+
+def test_messages_override_defaults() -> None:
+    result = bind_form(
+        Defaults,
+        {"age": "x"},
+        messages={"name": "Tell us your name", "age": "Age is a number"},
+    )
+
+    assert isinstance(result, FormErrors)
+    assert dict(result.fields) == {"name": "Tell us your name", "age": "Age is a number"}
+
+
+def _positive(value: int) -> int:
+    if value <= 0:
+        raise FieldError("Must be positive")
+
+    return value
+
+
+class Verified(State):
+    amount: Annotated[int, Verifier(_positive)]
+    other: int
+
+
+def test_field_error_from_a_verifier_wins_over_messages() -> None:
+    result = bind_form(
+        Verified,
+        {"amount": "0", "other": "x"},
+        messages={"amount": "ignored"},
+    )
+
+    assert isinstance(result, FormErrors)
+    assert dict(result.fields) == {"amount": "Must be positive", "other": "Enter a whole number"}
+
+
+class Checked(State):
+    first: int
+    second: int
+
+    def __init__(self, *, first: int, second: int) -> None:
+        if first == 0:
+            raise FieldError("First is zero", field="first")
+
+        if second == 0:
+            raise FieldError("Second is zero", field="nonexistent")
+
+        if first == second:
+            raise FieldError("Must differ")
+
+        if first > second:
+            raise RuntimeError("bug")
+
+        super().__init__(first=first, second=second)
+
+
+def test_field_error_from_init() -> None:
+    assert bind_form(Checked, {"first": "0", "second": "1"}) == FormErrors(
+        fields={"first": "First is zero"}
+    )
+    assert bind_form(Checked, {"first": "1", "second": "1"}) == FormErrors(
+        fields={}, form="Must differ"
+    )
+    assert bind_form(Checked, {"first": "1", "second": "0"}) == FormErrors(
+        fields={}, form="Second is zero"
+    )
+    assert bind_form(Checked, {"first": "1", "second": "2"}) == Checked(first=1, second=2)
+
+
+def test_other_exception_from_init_propagates() -> None:
+    with pytest.raises(RuntimeError, match="bug"):
+        bind_form(Checked, {"first": "2", "second": "1"})
+
+
+class Hooked(State):
+    amount: Annotated[int, Verifier(_positive)]
+
+
+class Wrapped(State):
+    amount: int
+    other: int
+
+    def __init__(self, *, amount: int, other: int) -> None:
+        # the verifier of ``Hooked`` fails here, as a ValidationError around the FieldError
+        Hooked(amount=amount - 1)
+        super().__init__(amount=amount, other=other)
+
+
+def test_validation_error_with_field_error_cause_takes_the_path() -> None:
+    assert bind_form(Wrapped, {"amount": "1", "other": "1"}) == FormErrors(
+        fields={"amount": "Must be positive"}
+    )
+    assert bind_form(Wrapped, {"amount": "2", "other": "1"}) == Wrapped(amount=2, other=1)
+
+
+def test_alias_is_the_form_key() -> None:
+    from haiway import Alias
+
+    class Person(State):
+        full_name: Annotated[str, Alias("fullName")]
+
+    assert bind_form(Person, {"fullName": "Ann"}) == Person(full_name="Ann")
+    assert bind_form(Person, {"full_name": "Ann"}) == FormErrors(
+        fields={"fullName": "Enter a value"}
+    )
+    assert bind_form(Person, {}, messages={"full_name": "Name?"}) == FormErrors(
+        fields={"fullName": "Name?"}
+    )
+
+
+class Nested(State):
+    inner: Defaults
+
+
+class Mapped(State):
+    data: Mapping[str, str]
+
+
+class Union2(State):
+    value: int | str
+
+
+class Lists(State):
+    flags: Sequence[bool]
+
+
+@pytest.mark.parametrize("kind", [Nested, Mapped, Union2, Lists])
+def test_unsupported_field_type_is_refused(kind: type[State]) -> None:
+    with pytest.raises(TypeError, match=r"\.(inner|data|value|flags)\b"):
+        bind_form(kind, {})
+
+    with pytest.raises(TypeError):  # every call, not only the first
+        bind_form(kind, {})
+
+
+def test_unknown_messages_key_is_refused() -> None:
+    with pytest.raises(TypeError, match="nope"):
+        bind_form(Defaults, {"name": "a"}, messages={"nope": "x"})
+
+
+def test_form_errors_with_nothing_is_refused() -> None:
+    with pytest.raises(ValueError, match="FormErrors"):
+        FormErrors(fields={})
+
+    assert FormErrors(fields={}, form="x").form == "x"
+
+
+@pytest.mark.asyncio
+async def test_values_of_read_form_values_and_a_plain_dict() -> None:
+    from starlette.requests import Request
+
+    from paive import read_form, read_form_values
+
+    body = b"tags=a&tags=b&note=x&note=y&csrf=1"
+
+    async def receive() -> Mapping[str, object]:
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    def request() -> Request:
+        return Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "headers": [(b"content-type", b"application/x-www-form-urlencoded")],
+            },
+            receive,  # type: ignore[arg-type]
+        )
+
+    many = await read_form_values(request(), limit=1024)
+    assert many is not None
+    result = bind_form(Tags, many)
+    assert isinstance(result, Tags)
+    assert tuple(result.tags) == ("a", "b")
+    assert result.note == "y"
+
+    single = await read_form(request(), limit=1024)
+    assert single is not None
+    assert bind_form(Tags, single) == Tags(tags=("b",), note="y")
+
+    assert bind_form(Tags, {"tags": "z"}) == Tags(tags=("z",))
+
+
+def _must_be_set(value: bool) -> bool:
+    if not value:
+        raise FieldError("You must agree")
+
+    return value
+
+
+def _reject(value: bool) -> bool:
+    if not value:
+        raise ValueError("no")
+
+    return value
+
+
+class Terms(State):
+    agree: Annotated[bool, Verifier(_must_be_set)]
+
+
+class Plain(State):
+    agree: Annotated[bool, Verifier(_reject)] = True
+
+
+def _buggy(value: bool) -> bool:
+    raise AttributeError("a bug")
+
+
+class Buggy(State):
+    agree: Annotated[bool, Verifier(_buggy)]
+
+
+def test_a_bool_goes_through_its_verifiers() -> None:
+    assert bind_form(Terms, {"agree": "on"}) == Terms(agree=True)
+    assert bind_form(Terms, {}) == FormErrors(fields={"agree": "You must agree"})
+    # absent is False whatever the default, and the failure is the default message
+    assert bind_form(Plain, {}) == FormErrors(fields={"agree": "Enter a valid value"})
+    assert bind_form(Plain, {"agree": "1"}) == Plain(agree=True)
+    assert bind_form(Plain, {}, messages={"agree": "Tick it"}) == FormErrors(
+        fields={"agree": "Tick it"}
+    )
+
+
+def test_an_unexpected_exception_of_a_verifier_propagates() -> None:
+    with pytest.raises(AttributeError):
+        bind_form(Buggy, {"agree": "on"})
+
+
+def test_an_optional_bool_is_refused() -> None:
+    class Maybe(State):
+        agree: bool | None = None
+
+    class Annotated_(State):
+        agree: Annotated[bool | None, "x"] = None
+
+    for kind in (Maybe, Annotated_):
+        with pytest.raises(TypeError, match="agree"):
+            bind_form(kind, {})
+
+
+class Numbers(State):
+    whole: int = 0
+    real: float = 0.0
+
+
+@pytest.mark.parametrize("text", ["1_000", "٣", "1e3", "1.5", "+", "-", "0x1", "١٢"])
+def test_an_integer_is_ascii_digits_with_a_sign(text: str) -> None:
+    assert bind_form(Numbers, {"whole": text}) == FormErrors(
+        fields={"whole": "Enter a whole number"}
+    )
+
+
+@pytest.mark.parametrize(("text", "expected"), [("12", 12), (" -7 ", -7), ("+3", 3), ("007", 7)])
+def test_an_integer_may_have_a_sign_and_whitespace(text: str, expected: int) -> None:
+    assert bind_form(Numbers, {"whole": text}) == Numbers(whole=expected)
+
+
+@pytest.mark.parametrize("text", ["nan", "inf", "-inf", "Infinity", "1e400", "1_0", "٣", "1e", "."])
+def test_a_float_is_ascii_notation_and_finite(text: str) -> None:
+    assert bind_form(Numbers, {"real": text}) == FormErrors(fields={"real": "Enter a number"})
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"), [("2.5", 2.5), (" 1e3 ", 1000.0), ("-.5", -0.5), ("3.", 3.0), ("4", 4.0)]
+)
+def test_a_float_may_be_decimal_or_exponent(text: str, expected: float) -> None:
+    assert bind_form(Numbers, {"real": text}) == Numbers(real=expected)
+
+
+def test_numbers_of_a_sequence_are_checked_each() -> None:
+    assert bind_form(Tags, {"tags": "a", "ids": ["1", "1_0"]}) == FormErrors(
+        fields={"ids": "Enter a whole number"}
+    )
+
+
+def test_whitespace_only_is_absent_and_other_values_are_unchanged() -> None:
+    assert bind_form(Tags, {"tags": ["  ", "\t\n"]}) == FormErrors(fields={"tags": "Enter a value"})
+    result = bind_form(Tags, {"tags": [" a ", " "], "note": "  "})
+    assert isinstance(result, Tags)
+    assert tuple(result.tags) == (" a ",)
+    assert result.note is None
+    assert bind_form(Consent, {"agree": " ", "name": " n "}) == Consent(agree=False, name=" n ")
+
+
+def test_form_errors_are_never_empty_by_any_way() -> None:
+    errors = FormErrors(fields={"a": "x"})
+    with pytest.raises(ValueError, match="FormErrors"):
+        errors.updating(fields={})
+
+    with pytest.raises(ValueError, match="FormErrors"):
+        copy.replace(errors, fields={})
+
+    assert errors.updating(form="y") == FormErrors(fields={"a": "x"}, form="y")
+    assert copy.replace(errors, form="y") == FormErrors(fields={"a": "x"}, form="y")
+    assert FormErrors(fields={}, form="y").updating(fields={"b": "z"}).fields == {"b": "z"}
+
+
+class Optionals(State):
+    day: date | None = None
+    count: int | None = None
+    moment: datetime | None = None
+    ident: UUID | None = None
+    color: Color | None = None
+
+
+@pytest.mark.parametrize(
+    ("key", "text", "message"),
+    [
+        ("day", "2000-13-45", "Enter a date"),
+        ("day", "garbage", "Enter a date"),
+        ("count", "x", "Enter a whole number"),
+        ("moment", "yesterday", "Enter a date and time"),
+        ("ident", "nope", "Enter a valid value"),
+        ("color", "green", "Choose one of the options"),
+    ],
+)
+def test_an_invalid_optional_field_is_an_error_not_a_crash(
+    key: str, text: str, message: str
+) -> None:
+    # haiway refuses a union with a group of the failure of each alternative
+    assert bind_form(Optionals, {key: text}) == FormErrors(fields={key: message})
+
+
+def test_an_optional_field_takes_the_message_of_its_verifier() -> None:
+    def verified(value: str | None) -> str | None:
+        if value is not None and "@" not in value:
+            raise FieldError("Needs an @")
+
+        return value
+
+    class Contact(State):
+        email: Annotated[str | None, Verifier(verified)] = None
+
+    assert bind_form(Contact, {"email": "x"}) == FormErrors(fields={"email": "Needs an @"})
+    assert bind_form(Contact, {"email": "a@b"}) == Contact(email="a@b")
+    assert bind_form(Contact, {}) == Contact()
+
+
+def test_a_group_holding_a_programming_error_propagates() -> None:
+    def broken(value: str | None) -> str | None:
+        raise ExceptionGroup("broken", [AttributeError("nope"), ValueError("x")])
+
+    class Broken(State):
+        text: Annotated[str | None, Verifier(broken)] = None
+
+    with pytest.raises(ExceptionGroup):
+        bind_form(Broken, {"text": "x"})

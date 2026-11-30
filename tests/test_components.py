@@ -1,0 +1,887 @@
+from collections.abc import MutableSet, Sequence, Set
+from typing import TypeAliasType, get_args, get_type_hints
+
+import pytest
+from haiway import State, ValidationError
+
+from paive.components import (
+    LIST,
+    MONO,
+    MUTED,
+    STYLES,
+    Action,
+    Column,
+    Datum,
+    NavTab,
+    Option,
+    Row,
+    Target,
+)
+from paive.components._base import HEADINGS
+from paive.components._buttons import (
+    _BUTTON,
+    _BUTTON_BLOCK,
+    _BUTTON_SIZES,
+    _BUTTON_VARIANTS,
+    button,
+    link_button,
+)
+from paive.components._data import _NUMERIC, code_block, table
+from paive.components._feedback import _BADGE_TONES, badge, loading, message
+from paive.components._fields import checkbox, field, select, text_area
+from paive.components._forms import _FORM, filters, form
+from paive.components._layout import card, columns, stat, stats
+from paive.components._navigation import nav_tabs
+from paive.markup import MarkupError, Style, htmx, render
+from paive.pages import page_head
+from tests._client import client_source
+
+HOSTILE = '"><script>alert(1)</script>'
+
+
+def _name(style: Style | None) -> str:
+    assert style is not None
+    return style.name
+
+
+def test_button_sends_request_to_endpoint() -> None:
+    html = render(
+        button("Save", Action(endpoint="items/1", method="put", target="#out", swap="outerHTML"))
+    )
+    assert 'hx-put="items/1"' in html
+    assert 'hx-target="#out"' in html
+    assert 'hx-swap="outerHTML"' in html
+    # never disabled - a disabled button loses the focus; repeats are dropped instead
+    assert "hx-disable" not in html
+    assert 'hx-sync="this:drop"' in html
+    assert 'type="button"' in html
+    assert _BUTTON.name in html
+
+
+def test_plain_button_has_no_request() -> None:
+    html = render(button("Open", variant="ghost", size="small", data={"action": "open"}))
+    assert "hx-" not in html
+    assert 'type="button"' in html
+    assert 'data-action="open"' in html
+    assert _name(_BUTTON_VARIANTS["ghost"]) in html
+    assert _name(_BUTTON_SIZES["small"]) in html
+
+
+def test_submit_button_has_no_request() -> None:
+    html = render(button("Go", "submit"))
+    assert 'type="submit"' in html
+    assert "hx-" not in html
+
+
+def test_request_button_carries_its_options() -> None:
+    html = render(
+        button(
+            "Go",
+            Action(endpoint="x", method="delete", target="#t", confirm="Sure?", include="#f"),
+        )
+    )
+    assert 'type="button"' in html
+    assert 'hx-delete="x"' in html
+    assert 'hx-target="#t"' in html
+    assert 'hx-confirm="Sure?"' in html
+    assert 'hx-include="#f"' in html
+    assert "hx-disable" not in html
+    assert 'hx-sync="this:drop"' in html
+
+
+def test_button_confirm_and_escaping() -> None:
+    html = render(button(HOSTILE, Action(endpoint="x", method="delete", confirm=HOSTILE)))
+    assert "<script>" not in html
+    assert "hx-delete" in html
+    assert "hx-confirm" in html
+
+
+def test_button_refuses_unsafe_endpoint() -> None:
+    with pytest.raises(MarkupError):
+        button("x", Action(endpoint="javascript:alert(1)", method="post"))
+
+
+def test_link_button_and_others() -> None:
+    assert 'href="oauth/x"' in render(link_button("Go", href="oauth/x", block=True))
+    assert 'role="alert"' in render(message("bad", tone="error"))
+    assert 'role="status"' in render(message("ok", tone="success"))
+    assert _name(_BADGE_TONES["warning"]) in render(badge("beta", tone="warning"))
+    assert "<h3>Title</h3>" in render(card(htmx.p("body"), title="Title"))
+
+
+def test_field_and_form() -> None:
+    html = render(
+        form(
+            field("Name", name="name", required=True, hint=HOSTILE),
+            button("Send", "submit"),
+            endpoint="send",
+            target="#out",
+        )
+    )
+    assert 'hx-post="send"' in html
+    assert "hx-disable" not in html
+    assert 'hx-sync="this:drop"' in html
+    assert "<script>" not in html
+    assert '<label for="pv-name"' in html
+    assert 'hx-disable="find button"' in render(form(endpoint="x", disable="find button"))
+
+
+def test_field_connects_its_label_hint_and_error_by_ids() -> None:
+    html = render(field("Name", name="name", hint="Short", error="Taken"))
+    assert '<label for="pv-name"' in html
+    assert 'id="pv-name"' in html
+    assert 'aria-describedby="pv-name-hint pv-name-error"' in html
+    assert 'id="pv-name-hint"' in html
+    assert 'id="pv-name-error"' in html
+    assert 'role="alert"' not in html  # the control is described by it - only live fields alert
+    # the notes are outside of the label, so they are not part of the accessible name
+    assert html.index("</label>") < html.index("Short")
+    only_hint = render(field("Name", name="name", hint="Short"))
+    assert 'aria-describedby="pv-name-hint"' in only_hint
+    assert "pv-name-error" not in only_hint
+    bare = render(field("Name", name="name"))
+    assert "aria-describedby" not in bare
+    assert "-hint" not in bare
+
+
+def test_the_id_of_a_control_is_given_or_derived_from_its_name() -> None:
+    html = render(field("Name", name="name", id="first-name", hint="h"))
+    assert '<label for="first-name"' in html
+    assert 'id="first-name"' in html
+    assert 'name="name"' in html
+    assert 'aria-describedby="first-name-hint"' in html
+    for build in (
+        lambda value: field("N", name="n", id=value),
+        lambda value: checkbox("N", name="n", id=value),
+        lambda value: select("N", name="n", options=("a",), id=value),
+        lambda value: text_area("N", name="n", id=value),
+    ):
+        with pytest.raises(MarkupError):
+            build('a"b')
+        with pytest.raises(MarkupError):
+            build("a b")
+
+
+def test_a_derived_id_is_prefixed_and_a_checkbox_group_gets_distinct_ids() -> None:
+    assert 'id="pv-tone"' in render(select("Tone", name="tone", options=("a",)))
+    assert 'id="pv-note"' in render(text_area("Note", name="note"))
+    # the same name twice needs ids of their own, the default is the one of the name
+    group = render(
+        htmx.div(
+            checkbox("A", name="tag", value="a", id="tag-a"),
+            checkbox("B", name="tag", value="b", id="tag-b"),
+        )
+    )
+    assert 'id="tag-a"' in group
+    assert 'id="tag-b"' in group
+    assert 'id="pv-tag"' in render(checkbox("A", name="tag", value="a"))
+    # the value of a checkbox may hold what an id cannot - the id does not use it
+    assert 'id="pv-n"' in render(checkbox("N", name="n", value="a b"))
+    assert 'id="mine"' in render(checkbox("N", name="n", value="a b", id="mine"))
+
+
+def test_field_error_marks_the_input() -> None:
+    html = render(field("Port", name="port", type="number", step="1", error=HOSTILE))
+    assert 'aria-invalid="true"' in html
+    assert 'step="1"' in html
+    assert "<script>" not in html
+    assert "aria-invalid" not in render(field("Port", name="port"))
+
+
+def test_checkbox_select_and_text_area() -> None:
+    checked = render(checkbox("Streaming", name="streaming", checked=True, hint="h"))
+    assert 'type="checkbox"' in checked
+    assert 'value="true" checked' in checked
+    assert "checked" not in render(checkbox("Streaming", name="streaming"))
+    assert 'id="pv-streaming"' in checked
+    assert 'aria-describedby="pv-streaming-hint"' in checked
+    assert 'id="pv-streaming-hint"' in checked
+    assert 'aria-describedby="stream-error"' in render(
+        checkbox("Streaming", name="streaming", id="stream", error="e")
+    )
+
+    optional = render(select("Tone", name="tone", options=("formal", HOSTILE), value="formal"))
+    assert '<option value=""></option>' in optional  # nothing chosen is possible
+    assert '<option value="formal" selected>formal</option>' in optional
+    assert "<script>" not in optional
+    assert '<label for="pv-tone"' in optional
+    assert '<option value="" selected>Choose</option>' in render(
+        select("Tone", name="tone", options=("a",), placeholder="Choose")
+    )
+    required = render(select("Tone", name="tone", options=("a",), required=True))
+    assert '<option value="" selected></option>' in required  # chosen first, or required is moot
+
+    area = render(text_area("Data", name="data", value=HOSTILE, monospace=True, error="bad"))
+    assert 'spellcheck="false"' in area
+    assert "&lt;script&gt;" in area
+    assert 'aria-invalid="true"' in area
+    assert '<label for="pv-data"' in area
+    assert 'aria-describedby="pv-data-error"' in area
+    assert "maxlength" not in area
+    assert 'maxlength="40"' in render(text_area("Data", name="data", max_length=40))
+
+
+def test_button_request_options_and_look() -> None:
+    html = render(
+        button(
+            "Go",
+            Action(endpoint="x", method="post", include="#f", disable=None, push_url=True),
+            block=True,
+            class_="extra",
+        )
+    )
+    assert _BUTTON_BLOCK.name in html
+    assert "extra" in html
+    assert 'hx-include="#f"' in html
+    assert "hx-push-url" in html
+    assert "hx-disable" not in html
+    assert 'hx-disable="#x"' in render(
+        button("Go", Action(endpoint="x", method="post", disable="#x"))
+    )
+    assert 'id="go"' in render(button("Go", Action(endpoint="x", method="post"), id="go"))
+
+
+def test_pending_requests_show_on_buttons_and_on_the_submit_buttons_of_forms() -> None:
+    assert '[class~="htmx-request"]' in {rule.suffix for rule in _BUTTON.rules}
+    assert any("htmx-request" in rule.suffix for rule in _FORM.rules)
+
+
+def test_the_small_button_keeps_a_target_of_24_pixels() -> None:
+    small = _BUTTON_SIZES["small"]
+    assert small is not None
+    assert "min-height:24px" in small.css.replace(" ", "")
+
+
+def test_table_aligns_numbers_and_marks_the_selected_row() -> None:
+    html = render(
+        table(
+            ("Name", Column(name="Count", numeric=True)),
+            (("a", 1), Row(cells=(HOSTILE, 2), selected=True, data={"row": "b"})),
+            label="Things",
+        )
+    )
+    assert '<th scope="col">Name</th>' in html
+    assert html.count(_NUMERIC.name) == 3
+    # the head of a numeric column is marked too - the table's own th rule would beat its class
+    assert html.count("data-numeric") == 1
+    assert 'data-numeric=""' in html.split("</th>")[1]
+    assert 'aria-current="true" data-row="b"' in html
+    assert "aria-selected" not in html
+    assert HOSTILE not in html
+    assert 'aria-label="Things"' in html
+    assert "Nothing here." in render(table(("Name",), (), empty="Nothing here."))
+
+
+def test_table_refuses_rows_not_matching_the_columns() -> None:
+    with pytest.raises(MarkupError):
+        table(("Name", "Count"), (("a",),))
+    with pytest.raises(MarkupError):
+        table(("Name",), (("a", 1),))
+
+
+def test_row_refuses_a_text_for_cells() -> None:
+    with pytest.raises(ValidationError):
+        Row(cells="abc")
+
+
+def test_tabs_mark_the_current_one() -> None:
+    items = (NavTab(label="A", href="panel/a"), NavTab(label="B", href="panel/b"))
+    html = render(nav_tabs(items, current="panel/b", target=Target(id="p"), label="T"))
+    assert html.startswith("<nav ")
+    assert 'aria-label="T"' in html
+    assert "role=" not in html
+    assert "aria-selected" not in html
+    assert html.count("aria-current") == 1
+    assert 'aria-current="true" hx-get="panel/b"' in html
+    assert html.count('hx-target="#p"') == 2
+    # the Target gives each tab a stable id for the focus to return to after the swap
+    assert 'id="p-tab-0"' in html
+    assert 'id="p-tab-1"' in html
+
+
+def test_tabs_refuse_an_unknown_current() -> None:
+    with pytest.raises(MarkupError):
+        nav_tabs(
+            (NavTab(label="A", href="panel/a"),),
+            current="panel/z",
+            target=Target(id="p"),
+            label="T",
+        )
+
+
+def test_unknown_variant_tone_and_size_are_markup_errors() -> None:
+    with pytest.raises(MarkupError):
+        button("x", variant="nope")  # pyright: ignore[reportArgumentType]
+    with pytest.raises(MarkupError):
+        button("x", size="huge")  # pyright: ignore[reportArgumentType]
+    with pytest.raises(MarkupError):
+        message("x", tone="nope")  # pyright: ignore[reportArgumentType]
+    with pytest.raises(MarkupError):
+        badge("x", tone="nope")  # pyright: ignore[reportArgumentType]
+    with pytest.raises(MarkupError):
+        columns(htmx.div("a"), layout="nope")  # pyright: ignore[reportArgumentType]
+
+
+def test_stats_filters_code_and_columns() -> None:
+    assert "<strong>12</strong><span>runs</span>" in render(stats(stat("runs", value="12")))
+    found = render(filters(field("Q", name="q"), endpoint="items", target="#items", label="Find"))
+    assert 'role="search"' in found
+    assert 'hx-get="items"' in found
+    assert 'hx-trigger="submit, change target:select, change target:input:read-only"' in found
+    assert "&lt;script&gt;" in render(code_block(HOSTILE))
+    assert render(columns(htmx.div("a"), layout="even")).startswith("<div class=")
+    assert render(columns(htmx.div("a"), layout="even")) != render(columns(htmx.div("a")))
+
+
+def test_page_head_writes_the_script_it_is_given_with_its_data() -> None:
+    script = htmx.inline_script("run();", data={"login": "/in/"})
+    head = render(page_head("T", base="/", script=script))
+    assert '<script data-login="/in/">run();</script>' in head
+    assert head.index("assets/paive.js") < head.index("run();")
+    bare = render(page_head("T", base="/"))
+    assert bare.count("<script") == 1
+    assert "<style>" not in bare
+
+
+def test_every_style_of_the_components_is_declared() -> None:
+    import re
+    from importlib import import_module
+    from pkgutil import iter_modules
+
+    from paive import components
+    from paive.markup import Style
+
+    declared = {style.name for style in components.STYLES.styles}
+    # every style defined in the modules, found by what it is - a new one cannot be forgotten
+    defined: MutableSet[str] = set()
+    for info in iter_modules(components.__path__):
+        for value in vars(import_module(f"{components.__name__}.{info.name}")).values():
+            if isinstance(value, Style):
+                defined.add(value.name)
+
+            elif isinstance(value, dict):
+                defined.update(item.name for item in value.values() if isinstance(item, Style))  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+
+    assert defined <= declared
+
+    # and every one a component writes into a page is one of them
+    html = render(
+        htmx.fragment(
+            button(
+                "a",
+                Action(endpoint="x", method="post"),
+                variant="danger",
+                size="small",
+                block=True,
+            ),
+            link_button("b", href="x"),
+            form(
+                field("c", name="c", hint="h", error="e"),
+                checkbox("d", name="d"),
+                select("e", name="e", options=("a",)),
+                text_area("f", name="f", monospace=True),
+                endpoint="x",
+            ),
+            *(message("m", tone=tone) for tone in ("info", "success", "warning", "error")),
+            *(badge("b", tone=tone) for tone in ("info", "success", "warning", "error")),
+            card(title="t"),
+        )
+    )
+    used = set(re.findall(r"pv-[0-9a-f]{16}", html))
+    assert used and used <= declared
+
+
+def test_muted_is_declared_and_loading_uses_it() -> None:
+    assert MUTED.name in {style.name for style in STYLES.styles}
+    placeholder = render(loading())
+    assert placeholder.startswith("<p ")
+    assert f'class="{MUTED.name}"' in placeholder
+    assert "Loading…</p>" in placeholder
+    assert 'role="status"' in placeholder
+    assert "Waiting…</p>" in render(loading("Waiting…"))
+
+
+def test_target_is_an_id_and_its_selector() -> None:
+    target = Target(id="notes")
+    assert target.selector == "#notes"
+    assert render(htmx.div(id=target.id)) == '<div id="notes"></div>'
+
+
+@pytest.mark.parametrize("identifier", ["a b", "x;y", "", '"x', "a>b"])
+def test_target_refuses_an_id_unsafe_in_a_selector(identifier: str) -> None:
+    with pytest.raises(ValidationError):
+        Target(id=identifier)
+
+
+def test_components_take_a_target_or_a_selector() -> None:
+    target = Target(id="notes")
+    items = (NavTab(label="A", href="panel/a"),)
+
+    def request(value: str | Target) -> str:
+        return render(button("Go", Action(endpoint="go", method="post", target=value)))
+
+    def a_form(value: str | Target) -> str:
+        return render(form(endpoint="go", target=value))
+
+    def a_filters(value: str | Target) -> str:
+        return render(filters(endpoint="go", target=value, label="L"))
+
+    for build in (request, a_form, a_filters):
+        assert build(target) == build("#notes")
+        assert 'hx-target="#notes"' in build(target)
+        assert 'hx-target="closest tr"' in build("closest tr")
+
+    # the tabs need the Target: its id gives each tab one of its own
+    html = render(nav_tabs(items, current="panel/a", target=target, label="T"))
+    assert 'hx-target="#notes"' in html
+
+
+def test_field_limits_its_length() -> None:
+    assert 'maxlength="40"' in render(field("Name", name="name", max_length=40))
+    limited = render(field("Name", name="name", max_length=40))
+    assert "<span" not in limited  # no hint of its own
+    assert "maxlength" not in render(field("Name", name="name"))
+
+
+def test_select_refuses_a_value_outside_of_its_options() -> None:
+    with pytest.raises(MarkupError):
+        select("Tone", name="tone", options=("a", "b"), value="c")
+
+    assert 'value="b" selected' in render(
+        select("Tone", name="tone", options=("a", "b"), value="b")
+    )
+
+
+def test_mono_and_list_styles_are_declared() -> None:
+    declared = {style.name for style in STYLES.styles}
+    assert {MONO.name, LIST.name} <= declared
+
+
+def test_a_form_asks_to_be_reset_by_the_marker_the_client_script_reads() -> None:
+    from paive.components import FORM_RESET
+
+    assert f"data-{FORM_RESET}" in render(form(endpoint="x", reset=True))
+    assert "data-" not in render(form(endpoint="x"))
+    assert f'"form[data-{FORM_RESET}]"' in client_source()
+
+
+def test_card_and_dialog_titles_take_the_level_of_their_place() -> None:
+    assert "<h3>T</h3>" in render(card(title="T"))
+    for level in HEADINGS:
+        assert f"<h{level}>T</h{level}>" in render(card(title="T", heading_level=level))
+
+    for level in (0, 1, 7):
+        with pytest.raises(MarkupError, match="2, 3, 4, 5, 6"):
+            card(title="T", heading_level=level)  # pyright: ignore[reportArgumentType]
+
+
+def test_a_form_sends_with_the_methods_which_have_a_body() -> None:
+    for method in ("post", "put", "patch", "delete"):
+        assert f"hx-{method}=" in render(form(endpoint="x", method=method))
+
+    for method in ("get", "GET", "query", ""):
+        with pytest.raises(MarkupError, match="not"):
+            form(endpoint="x", method=method)  # pyright: ignore[reportArgumentType]
+
+
+def test_a_request_writes_the_attribute_of_its_method_and_never_another() -> None:
+    for method in ("get", "post", "put", "patch", "delete"):
+        assert next(iter(Action(endpoint="x", method=method).attributes())) == f"hx_{method}"
+
+    # a method which is none of them cannot be made - ``attributes`` has no branch to send it with
+    with pytest.raises(ValidationError):
+        Action(endpoint="x", method="head")  # pyright: ignore[reportArgumentType]
+
+
+def test_nav_tabs_replace_a_running_request_with_the_newer_click() -> None:
+    html = render(
+        nav_tabs(
+            (NavTab(label="A", href="a"), NavTab(label="B", href="b")),
+            current="a",
+            target=Target(id="p"),
+            label="T",
+        )
+    )
+    assert html.count('hx-sync="closest nav:replace"') == 2
+
+
+def test_a_table_is_always_in_a_focusable_scrolling_region_which_a_label_names() -> None:
+    wrapped = render(table(("A",), [("x",)], label="Runs"))
+    assert 'role="region"' in wrapped
+    assert 'aria-label="Runs"' in wrapped
+    assert 'tabindex="0"' in wrapped
+    plain = render(table(("A",), [("x",)]))
+    assert 'tabindex="0"' in plain
+    assert 'role="region"' not in plain
+    assert "aria-label" not in plain
+
+    code = render(code_block("x", label="Payload"))
+    assert 'role="region"' in code
+    assert 'aria-label="Payload"' in code
+    assert 'tabindex="0"' in code
+    assert "tabindex" not in render(code_block("x"))
+    assert "aria-label" not in render(code_block("x"))
+
+
+def test_a_required_control_marks_its_label_visibly_and_not_for_assistive_technology() -> None:
+    mark = '<span aria-hidden="true" class="'
+    for control in (
+        field("Name", name="n", required=True),
+        select("Tone", name="t", options=("a",), required=True),
+        text_area("Notes", name="o", required=True),
+    ):
+        html = render(control)
+        label = html[html.index("<label") : html.index("</label>")]
+        assert mark in label
+        assert ">*</span>" in label
+        assert " required" in html
+
+    for control in (
+        field("Name", name="n"),
+        select("Tone", name="t", options=("a",)),
+        text_area("Notes", name="o"),
+    ):
+        assert ">*</span>" not in render(control)
+
+
+@pytest.mark.parametrize("method", ["get", "post", "put", "patch", "delete"])
+def test_a_request_writes_its_endpoint_under_the_attribute_of_its_method(method: str) -> None:
+    attributes = Action(endpoint="items", method=method, swap="outerHTML").attributes()  # pyright: ignore[reportArgumentType]
+    assert attributes[f"hx_{method}"] == "items"  # pyright: ignore[reportTypedDictNotRequiredAccess]
+    # the endpoint stays first, as the attributes are written in the order given
+    assert next(iter(attributes)) == f"hx_{method}"
+    assert render(htmx.div(**attributes)).startswith(
+        f'<div hx-{method}="items" hx-swap="outerHTML"'
+    )
+
+
+def test_a_filters_lets_its_newest_request_replace_a_running_one() -> None:
+    # an older answer to a filter is stale
+    written = render(filters(endpoint="items", target="#items", label="Filters"))
+    assert 'hx-sync="this:replace"' in written
+
+
+def test_enter_in_a_search_field_sends_one_request() -> None:
+    # Enter fires change and submit, the second would abort the first: the text fields do not
+    # trigger on change - the choices which have no Enter do
+    written = render(filters(endpoint="items", target="#items", label="Filters"))
+    assert 'hx-trigger="submit, change target:select, change target:input:read-only"' in written
+    assert 'hx-trigger="submit"' in render(
+        filters(endpoint="i", target="#i", label="F", trigger="submit")
+    )
+
+
+def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
+    from importlib import import_module
+    from pkgutil import iter_modules
+
+    from paive import components
+    from paive.components import ui
+
+    expected = {
+        "accordion",
+        "avatar",
+        "badge",
+        "bar_chart",
+        "breadcrumbs",
+        "button",
+        "button_group",
+        "card",
+        "chat_composer",
+        "chat_log",
+        "chat_message",
+        "checkbox",
+        "checkbox_group",
+        "code_block",
+        "columns",
+        "confirm_dialog",
+        "dialog",
+        "dialog_body",
+        "disclosure",
+        "divider",
+        "donut_chart",
+        "edit_form",
+        "editable",
+        "empty_state",
+        "error_summary",
+        "field",
+        "field_target",
+        "fieldset",
+        "file_field",
+        "filters",
+        "flow",
+        "form",
+        "form_actions",
+        "grid",
+        "grouped_bar_chart",
+        "header_bar",
+        "heading",
+        "hidden",
+        "hstack",
+        "icon",
+        "icon_button",
+        "image",
+        "json_block",
+        "json_editor",
+        "json_view",
+        "key_values",
+        "line_chart",
+        "link",
+        "link_button",
+        "list_row",
+        "list_view",
+        "load_more",
+        "loading",
+        "markdown",
+        "markdown_editor",
+        "menu",
+        "message",
+        "meter",
+        "nav_list",
+        "nav_tabs",
+        "open_dialog",
+        "pagination",
+        "popover",
+        "progress",
+        "radio_group",
+        "scroll_area",
+        "search",
+        "section",
+        "segmented",
+        "select",
+        "sheet",
+        "skeleton",
+        "slider",
+        "spacer",
+        "sparkline",
+        "spinner",
+        "split_view",
+        "stat",
+        "stats",
+        "steps",
+        "switch",
+        "table",
+        "tabs",
+        "tag",
+        "text",
+        "text_area",
+        "text_diff",
+        "toast",
+        "toast_region",
+        "toolbar",
+        "tooltip",
+        "typing",
+        "vstack",
+    }
+    exposed = {name for name in vars(ui) if not name.startswith("_")}
+    assert exposed == expected
+    modules = [
+        import_module(f"{components.__name__}.{info.name}")
+        for info in iter_modules(components.__path__)
+        if info.name != "_namespace"
+    ]
+    for name in expected:
+        owners = [module for module in modules if getattr(module, name, None) is getattr(ui, name)]
+        assert owners, name
+
+    assert ui.button is button
+    assert ui.filters is filters
+    assert ui.nav_tabs is nav_tabs
+    assert "pv-" in render(ui.card(title="t"))
+
+
+def test_the_components_do_not_export_the_flat_functions() -> None:
+    from paive import components
+
+    flat = {"button", "card", "tabs", "toolbar", "nav_tabs", "filters"}
+    assert not flat & set(components.__all__)
+
+
+def test_styles_of_the_components_hold_the_styles_of_every_module() -> None:
+    from importlib import import_module
+    from pkgutil import iter_modules
+
+    from paive import components
+    from paive.markup import Styles
+
+    declared = {style.name for style in components.STYLES.styles}
+    found = 0
+    for info in iter_modules(components.__path__):
+        own = getattr(import_module(f"{components.__name__}.{info.name}"), "STYLES", None)
+        if isinstance(own, Styles):
+            found += 1
+            assert {style.name for style in own.styles} <= declared, info.name
+
+    assert found == 21
+
+
+def test_filters_and_nav_tabs_keep_the_behaviour_of_toolbar_and_tabs() -> None:
+    from paive import components
+
+    assert not hasattr(components, "tabs")
+    assert not hasattr(components, "toolbar")
+    html = render(filters(endpoint="items", target=Target(id="rows"), label="F"))
+    assert 'role="search"' in html
+    assert 'hx-target="#rows"' in html
+    assert 'hx-sync="this:replace"' in html
+    nav = render(
+        nav_tabs(
+            (NavTab(label="A", href="a"), NavTab(label="B", href="b")),
+            current="b",
+            target=Target(id="p"),
+            label="T",
+        )
+    )
+    assert nav.count('aria-current="true"') == 1
+    assert 'id="p-tab-1"' in nav
+
+
+def test_a_disabled_button_is_disabled_and_not_progressing() -> None:
+    from paive.components._buttons import _BUTTON  # pyright: ignore[reportPrivateUsage]
+
+    assert " disabled" in render(button("x", disabled=True))
+    assert "disabled" not in render(button("x"))
+    css = _BUTTON.css.replace(" ", "")
+    assert "[disabled]{cursor:not-allowed" in css or "[disabled]{cursor:not-allowed;" in css
+
+
+def test_the_sync_strategies_are_written_once() -> None:
+    from pathlib import Path
+
+    from paive import components
+    from paive.components._base import SYNC_DROP, SYNC_REPLACE
+
+    assert (SYNC_DROP, SYNC_REPLACE) == ("this:drop", "this:replace")
+    folder = Path(components.__file__).parent
+    for path in folder.glob("*.py"):
+        if path.name != "_base.py":
+            assert '"this:' not in path.read_text(), path.name
+
+
+def test_a_form_takes_data_attributes_beside_its_reset_marker() -> None:
+    from paive.components import FORM_RESET
+
+    html = render(form(endpoint="x", reset=True, data={"mine": ""}))
+    assert 'data-mine=""' in html
+    assert f"data-{FORM_RESET}" in html
+    assert 'data-mine=""' in render(form(endpoint="x", data={"mine": ""}))
+
+
+def test_an_action_always_names_its_method() -> None:
+    with pytest.raises(ValidationError):
+        Action(endpoint="go")  # pyright: ignore[reportCallIssue]
+
+    assert 'hx-delete="go"' in render(button("x", Action(endpoint="go", method="delete")))
+
+
+def test_the_renamed_request_is_gone() -> None:
+    from paive import components
+
+    assert not hasattr(components, "Request")
+    assert "Action" in components.__all__
+    assert "parse_json_field" in components.__all__
+
+
+def test_the_internal_helpers_are_not_exported() -> None:
+    from paive import components
+
+    internal = {"button_styles", "styled", "tone_role", "TONES", "HEADINGS"}
+    assert not internal & set(components.__all__)
+
+
+def _unexported(annotation: object, exported: Set[str], /) -> Sequence[str]:
+    # the names a signature uses which the components do not export - the types of paive.markup,
+    # haiway and the standard library are known to everyone
+    if isinstance(annotation, TypeAliasType):
+        known = annotation.__name__ in exported or annotation.__module__.startswith("paive.markup")
+        return [] if known else [annotation.__name__]
+
+    if isinstance(annotation, type):
+        known = (
+            annotation.__module__ in _STDLIB
+            or annotation.__module__.startswith(("paive.markup", "haiway"))
+            or annotation.__name__ in exported
+        )
+        return [] if known else [annotation.__name__]
+
+    parts = [
+        item
+        for part in get_args(annotation)
+        for item in (part if isinstance(part, list) else [part])  # pyright: ignore[reportUnknownVariableType]
+    ]
+    return [name for item in parts for name in _unexported(item, exported)]
+
+
+_STDLIB = ("builtins", "collections.abc", "typing", "datetime", "types")
+
+
+def test_every_type_in_a_public_signature_is_exported() -> None:
+    from paive import components
+    from paive.components import ui
+
+    exported = set(components.__all__)
+    missing: MutableSet[str] = set()
+    for name, function in vars(ui).items():
+        if not name.startswith("_"):
+            for parameter, annotation in get_type_hints(function).items():
+                found = _unexported(annotation, exported)
+                missing.update(f"ui.{name}({parameter}): {n}" for n in found)
+
+    for name in components.__all__:
+        value = getattr(components, name)
+        if isinstance(value, type) and issubclass(value, State):
+            for field_name, annotation in get_type_hints(value).items():
+                found = _unexported(annotation, exported)
+                missing.update(f"{name}.{field_name}: {n}" for n in found)
+
+    assert not missing, sorted(missing)
+
+
+def test_the_id_of_a_button_is_checked_by_the_one_rule_of_ids() -> None:
+    from paive.components import ui
+
+    assert 'id="go"' in render(button("x", id="go"))
+    assert 'id="go"' in render(ui.icon_button("x", "X", id="go"))
+    for bad in ("1a", "a.b", "a b"):
+        with pytest.raises(MarkupError):
+            button("x", id=bad)
+
+        with pytest.raises(MarkupError):
+            ui.icon_button("x", "X", id=bad)
+
+    with pytest.raises(MarkupError):
+        ui.heading("T", id="1a")
+
+
+def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> None:
+    from paive.components import ui
+
+    box = Target(id="box")
+    items = [Option(value="a")]
+    builders = {
+        "button": lambda i: ui.button("x", id=i),
+        "icon_button": lambda i: ui.icon_button("check", "X", id=i),
+        "field": lambda i: ui.field("F", name="f", id=i),
+        "select": lambda i: ui.select("S", name="s", options=["a"], id=i),
+        "text_area": lambda i: ui.text_area("T", name="t", id=i),
+        "checkbox": lambda i: ui.checkbox("C", name="c", id=i),
+        "checkbox_group": lambda i: ui.checkbox_group("G", name="g", options=items, id=i),
+        "radio_group": lambda i: ui.radio_group("R", name="r", options=items, id=i),
+        "switch": lambda i: ui.switch("S", name="s", id=i),
+        "slider": lambda i: ui.slider("S", name="s", min=0, max=1, id=i),
+        "file_field": lambda i: ui.file_field("F", name="f", id=i),
+        "fieldset": lambda i: ui.fieldset("L", id=i),
+        "json_editor": lambda i: ui.json_editor("J", name="j", id=i),
+        "markdown_editor": lambda i: ui.markdown_editor("M", name="m", preview_endpoint="/p", id=i),
+        "section": lambda i: ui.section(title="T", id=i),
+        "heading": lambda i: ui.heading("T", id=i),
+        "nav_list": lambda i: ui.nav_list(label="N", id=i),
+        "chat_message": lambda i: ui.chat_message("x", author="A", id=i),
+        "chat_composer": lambda i: ui.chat_composer(endpoint="/c", target="#l", id=i),
+        "bar_chart": lambda i: ui.bar_chart("T", data=[Datum(label="a", value=1)], id=i),
+    }
+    for name, build in builders.items():
+        assert render(build("box")) == render(build(box)), name
+        for bad in ("1a", "a.b", "a b"):
+            with pytest.raises(MarkupError, match=r"\w"):
+                build(bad)

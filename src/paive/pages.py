@@ -1,0 +1,423 @@
+import json
+from collections.abc import Sequence, Set
+from typing import Annotated, Final, Literal, get_args
+from urllib.parse import SplitResult, urlsplit
+
+from haiway import State, Verifier, Verifying
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive.components._base import picked
+from paive.components._containers import PAGE_WIDTHS, PageWidth
+from paive.components._feedback import message
+from paive.components._toasts import toast_region
+from paive.markup import (
+    Child,
+    Document,
+    Head,
+    InlineScript,
+    MarkupError,
+    Node,
+    htmx,
+)
+from paive.markup._htmx_values import HtmxSettings, check_settings
+from paive.markup._urls import UrlPolicy, check_url
+from paive.markup._values import MAX_GRAMMAR_LENGTH, check_length, check_text
+from paive.serving import main_css_src, main_js_src, mount_base, page_response
+
+__all__ = (
+    "ON_READY",
+    "READY",
+    "RELEASE",
+    "Guard",
+    "HtmxLoading",
+    "HtmxSettings",
+    "PageMeta",
+    "Theme",
+    "changed",
+    "no_script_notice",
+    "on_changed",
+    "page",
+    "page_head",
+)
+
+# the event a page announces on its body once it may load its data - the application releases it
+# (see RELEASE). The content of the page itself waits for it (ON_READY); what is swapped in later
+# (a panel) has missed the event and loads with "load"
+READY: Final = "pv:ready"
+
+# the trigger of whatever loads its data once the page may (``hx_trigger=ON_READY``), for the
+# content of the page itself, as ``on_changed`` is of ``changed``
+ON_READY: Final = f"{READY} from:body"
+
+# the event the script of a guarded page dispatches on ``document`` once the page may load its data
+# (e.g. once what it needs is ready) - the client script then announces READY. A page which is not
+# guarded needs no release, it announces READY as soon as it is loaded
+RELEASE: Final = "pv:release"
+
+
+def changed(key: str) -> str:
+    """The event a response announces that the data of ``key`` changed with.
+
+    Send it with ``htmx.respond(..., trigger=changed(key))``, listen to it with ``on_changed(key)``
+    - one name, written once, so a typo cannot make a view stop refreshing silently.
+    """
+    return f"{key}:changed"
+
+
+def on_changed(key: str) -> str:
+    """The trigger part which refreshes an element when ``changed(key)`` is announced."""
+    return f"{changed(key)} from:document"
+
+
+# which colour scheme a page is shown in: the one of the system, or one of its own
+type Theme = Literal["system", "light", "dark"]
+_THEMES: Final[Sequence[str]] = get_args(Theme.__value__)
+
+# what htmx does without being told otherwise, except that it does not add the CSS of indicators
+# itself - paive.css ships the same rules (base.css), so all styling is in the one stylesheet - and
+# that Back and Forward load the page whole. htmx 4 restores history by swapping the body, which
+# runs none of the inline scripts of the page and leaves a guarded page hidden; "reload" still
+# pushes the address of a navigation, which turning history off would not
+_DEFAULT_HTMX_CONFIG: Final[HtmxSettings] = {"includeIndicatorCSS": False, "history": "reload"}
+
+
+# the default of ``HtmxLoading``: nothing added to what the library sets
+_NO_SETTINGS: Final[HtmxSettings] = {}
+
+
+def _verified_config(value: HtmxSettings) -> HtmxSettings:
+    if value.get("includeIndicatorCSS") is True:
+        # htmx would add a stylesheet of its own - the library ships these styles in paive.css
+        raise MarkupError(
+            "htmx config includeIndicatorCSS cannot be enabled: "
+            "the library ships the styles of indicators in paive.css"
+        )
+
+    # the settings are checked here, once, when they are given - not when a page is made
+    check_settings(value)
+    return value
+
+
+class HtmxLoading(State):
+    """How a page configures htmx.
+
+    Parameters
+    ----------
+    config : HtmxSettings
+        Settings of htmx, added to the default which does not load the CSS of indicators and
+        makes Back and Forward load the page whole (``history="reload"``). Enabling
+        ``includeIndicatorCSS`` is refused - paive.css ships the styles of indicators, so all
+        styling stays in the one stylesheet. ``history=True`` restores a page by swapping the body
+        instead, which runs no inline script of the page - not for guarded pages.
+    """
+
+    config: Annotated[HtmxSettings, Verifier(_verified_config)] = _NO_SETTINGS
+
+
+def _verified_text(what: str, /) -> Verifying[str | None]:
+    def verify(value: str | None) -> str | None:
+        if value is None:
+            return None
+
+        check_length(value, MAX_GRAMMAR_LENGTH, what=what)
+        return check_text(value, what=what)
+
+    return verify
+
+
+def _verified_url(policy: UrlPolicy, what: str, /) -> Verifying[str | None]:
+    def verify(value: str | None) -> str | None:
+        return None if value is None else check_url(value, policy, what=what)
+
+    return verify
+
+
+def _verified_absolute(schemes: Set[str], what: str, /) -> Verifying[str | None]:
+    # what crawlers and link previews read, never the page - an address they can use on its own
+    def verify(value: str | None) -> str | None:
+        if value is None:
+            return None
+
+        checked: str = check_url(value, "resource", what=what)
+        parts: SplitResult = urlsplit(checked)
+        if parts.scheme not in schemes or not parts.netloc:
+            raise MarkupError(f"{what} must be an absolute {' or '.join(sorted(schemes))} address")
+
+        return checked
+
+    return verify
+
+
+class PageMeta(State):
+    """What a page tells about itself to browsers, search engines and link previews.
+
+    Parameters
+    ----------
+    description : str | None
+        Summary of the page: ``<meta name="description">`` and ``og:description``.
+    icon : str | None
+        Address of the icon of the page, an ``<link rel="icon">``. Without it the page declares
+        the empty icon, so browsers do not request a favicon.
+    canonical : str | None
+        Absolute http or https address the page is canonically known by:
+        ``<link rel="canonical">`` and ``og:url``.
+    image : str | None
+        Absolute https address of the image of a link preview, ``og:image`` and
+        ``twitter:image`` - read by the services which show the preview, never by the page.
+    site_name : str | None
+        Name of the site, ``og:site_name``.
+    indexed : bool
+        ``False`` asks search engines to neither index the page nor follow its links.
+
+    Notes
+    -----
+    The OpenGraph tags are written when any of ``description``, ``canonical``, ``image`` or
+    ``site_name`` is given.
+    """
+
+    description: Annotated[str | None, Verifier(_verified_text("Description"))] = None
+    icon: Annotated[str | None, Verifier(_verified_url("icon", "Icon"))] = None
+    canonical: Annotated[
+        str | None, Verifier(_verified_absolute(frozenset({"http", "https"}), "Canonical address"))
+    ] = None
+    image: Annotated[str | None, Verifier(_verified_absolute(frozenset({"https"}), "Image"))] = None
+    site_name: Annotated[str | None, Verifier(_verified_text("Site name"))] = None
+    indexed: bool = True
+
+
+def _meta_head(title: str, meta: PageMeta, /) -> Sequence[Node]:
+    # in the order of the head: description and robots, icon and canonical, then OpenGraph
+    og: Sequence[tuple[str, str | None]] = (
+        ("og:description", meta.description),
+        ("og:url", meta.canonical),
+        ("og:image", meta.image),
+        ("og:site_name", meta.site_name),
+    )
+    return (
+        htmx.meta(name="description", content=meta.description)
+        if meta.description is not None
+        else None,
+        htmx.meta(name="robots", content="noindex, nofollow") if not meta.indexed else None,
+        htmx.link(rel="icon", href=meta.icon if meta.icon is not None else "data:,"),
+        htmx.link(rel="canonical", href=meta.canonical) if meta.canonical is not None else None,
+        *(
+            (
+                htmx.meta(property="og:type", content="website"),
+                htmx.meta(property="og:title", content=title),
+                *(
+                    htmx.meta(property=name, content=value)
+                    for name, value in og
+                    if value is not None
+                ),
+                htmx.meta(name="twitter:image", content=meta.image)
+                if meta.image is not None
+                else None,
+                htmx.meta(
+                    name="twitter:card",
+                    content="summary_large_image" if meta.image is not None else "summary",
+                ),
+            )
+            if any(value is not None for _, value in og)
+            else ()
+        ),
+    )
+
+
+# A guarded page is rendered hidden and shown by its script. Without scripting it is shown by this
+# style (in the head, so the browser applies it only when scripts are off), which shows nothing but
+# the notice - the rest of the page is empty without its script.
+_UNHIDE_WITHOUT_SCRIPT: Final = (
+    "body[hidden]{display:block !important}body[hidden]>:not(noscript){display:none}"
+)
+
+
+# the id of the ``main`` of a page, which the skip link leads to
+_MAIN_ID: Final = "main"
+
+# what the notice of a page without scripting says, unless the application words it
+_NO_SCRIPT_TEXT: Final = "JavaScript is required to use this page."
+
+
+def _verified_notice(value: str) -> str:
+    if not value.strip():
+        raise ValueError("The notice of a guarded page cannot be empty")
+
+    return value
+
+
+class Guard(State):
+    """A page which is rendered hidden, for its script to show once the page may be seen.
+
+    Given to ``page`` as ``guard``, it makes the page ``hidden`` until its script shows it (after
+    ``pv:release``, see ``RELEASE``). Without scripting the page is shown with the notice alone.
+
+    Parameters
+    ----------
+    no_script : str
+        What the notice says to a browser without JavaScript, in the language of the page; not
+        empty.
+    """
+
+    no_script: Annotated[str, Verifier(_verified_notice)] = _NO_SCRIPT_TEXT
+
+
+def no_script_notice(text: str = _NO_SCRIPT_TEXT) -> Node:
+    """The notice a browser without JavaScript sees, as the pages need it to show anything.
+
+    ``text`` is what it says.
+    """
+    return htmx.noscript(message(text, tone="warning"))
+
+
+def _config_text(config: HtmxSettings, /) -> str:
+    # the settings were checked when ``HtmxLoading`` was made, the default by the tests
+    settings: HtmxSettings = {**_DEFAULT_HTMX_CONFIG, **config}
+    return json.dumps(settings, separators=(",", ":"), allow_nan=False)
+
+
+def _head(
+    title: str,
+    base: str,
+    script: InlineScript | None,
+    guarded: bool,
+    config: HtmxSettings,
+    meta: PageMeta,
+) -> Head:
+    return htmx.head(
+        htmx.meta(charset="utf-8"),
+        htmx.meta(name="viewport", content="width=device-width, initial-scale=1"),
+        htmx.title(title),
+        *_meta_head(title, meta),
+        htmx.link(rel="stylesheet", href=main_css_src(base)),
+        htmx.noscript(htmx.inline_style(_UNHIDE_WITHOUT_SCRIPT)) if guarded else None,
+        htmx.meta(name="htmx-config", content=_config_text(config)),
+        # blocking, neither deferred nor async - the inline scripts of the page run as it is
+        # parsed and may use htmx
+        htmx.script(src=main_js_src(base)),
+        script,
+    )
+
+
+def page_head(
+    title: str,
+    *,
+    base: str,
+    script: InlineScript | None = None,
+    guard: Guard | None = None,
+    htmx_config: HtmxLoading = HtmxLoading(),  # noqa: B008
+    meta: PageMeta = PageMeta(),  # noqa: B008
+) -> Head:
+    """The ``head`` of every page: the main stylesheet and script, then the page's own.
+
+    The main stylesheet (``main_css_src(base)``) holds the tokens, the base styles, the styles of
+    the components and the application's ``Styles``; the main script (``main_js_src(base)``) holds
+    htmx and the behaviour of the components. ``base`` is the path the router is mounted at,
+    ending with a slash - ``mount_base(request)`` - so a page at any depth links the same assets.
+
+    ``script`` is an ``htmx.inline_script(text, data=...)``, written into the page after them - the
+    policy of the page allows it by its hash. It is the only place for a script of the page: an
+    inline script inside a fragment does not run, the hash-only policy of the page blocks it. The
+    look is adjusted through ``Branding`` and the declared ``Styles``, never by a stylesheet of
+    the page. The stylesheet is linked here, in the head, so boosted navigation to a page with
+    other ``Styles`` keeps the stylesheet of the first one.
+
+    A page with a ``guard`` is one rendered ``hidden`` for its script to show - it is shown without
+    scripting, for ``no_script_notice()``. ``htmx_config`` configures htmx.
+    ``meta`` is what the page tells about itself, see ``PageMeta``.
+
+    A boosted navigation (``hx_boost``) swaps the body and drops the head of the page it loads, so
+    ``script`` of the page it leads to does not run and ``pv:release`` never comes: a guarded page
+    must be reached by a full page load, never by boosting. Back and Forward do load the page whole
+    by default, see ``HtmxLoading``.
+    """
+    return _head(title, base, script, guard is not None, htmx_config.config, meta)
+
+
+def _document(
+    head: Head,
+    content: Sequence[Child],
+    guard: Guard | None,
+    lang: str,
+    width: PageWidth,
+    theme: Theme,
+    skip_label: str,
+) -> Document:
+    return htmx.document(
+        head,
+        htmx.body(
+            # the first focusable element of the page, so a keyboard user can pass what repeats
+            # on every page; shown only while it has the focus (base.css)
+            htmx.a(skip_label, href=f"#{_MAIN_ID}", data={"skip-link": ""}),
+            htmx.main(*content, id=_MAIN_ID, css=picked(PAGE_WIDTHS, width, "page width")),
+            # after the content in the DOM order, so a keyboard user reaches the page first; it
+            # stays in the corner by its fixed position
+            toast_region(),
+            no_script_notice(guard.no_script) if guard is not None else None,
+            hidden=guard is not None,
+        ),
+        lang=lang,
+        # the system decides without one - the stylesheet follows its preference
+        data={"theme": theme} if theme != "system" else None,
+    )
+
+
+def page(
+    request: Request,
+    title: str,
+    *content: Child,
+    script: InlineScript | None = None,
+    guard: Guard | None = None,
+    lang: str = "en",
+    htmx_config: HtmxLoading = HtmxLoading(),  # noqa: B008
+    meta: PageMeta = PageMeta(),  # noqa: B008
+    status_code: int = 200,
+    width: PageWidth = "normal",
+    theme: Theme = "system",
+    skip_label: str = "Skip to content",
+) -> Response:
+    """Answer with a whole page: the head of ``page_head``, ``content`` and a toast region after it.
+
+    The assets are linked below the mount base of ``request``, so the page works at any depth.
+    ``script`` is the page's own inline script - the one place for it, see ``page_head``.
+
+    ``content`` is the ``main`` of the page (it has the id ``main``), which the base styles lay
+    out. It is preceded by a skip link, the first focusable element of the body, which leads to
+    it and is shown only while it has the focus; ``skip_label`` is its text, in the language of
+    the page. Toasts are available on every page, so ``toast`` can be sent to any of them. A page
+    with a ``guard`` is rendered ``hidden`` - its script shows it - and holds
+    ``no_script_notice(guard.no_script)``. Use ``page_head`` and ``page_response`` for a
+    document of another shape.
+
+    ``width`` is the widest the ``main`` grows: ``"normal"`` 72rem, ``"wide"`` 96rem, ``"full"``
+    the whole window - for a page of a ``split_view``. The styles of the two wider ones are
+    declared with the components. ``meta`` is what the page tells about itself, see ``PageMeta``.
+    ``htmx_config`` configures htmx, see ``HtmxLoading``.
+
+    ``theme`` is the colour scheme: ``"system"`` follows the preference of the user's system,
+    ``"light"`` and ``"dark"`` force one (``data-theme`` on the ``html`` element, which the
+    stylesheet of ``Branding`` answers to).
+    """
+    if theme not in _THEMES:
+        raise MarkupError(f"Unknown theme: {theme!r}")
+
+    head: Head = page_head(
+        title,
+        base=mount_base(request),
+        script=script,
+        guard=guard,
+        htmx_config=htmx_config,
+        meta=meta,
+    )
+    return page_response(
+        _document(
+            head,
+            content,
+            guard,
+            lang,
+            width,
+            theme,
+            skip_label,
+        ),
+        status_code=status_code,
+    )

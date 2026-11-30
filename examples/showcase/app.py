@@ -1,0 +1,73 @@
+"""The showcase application: a small admin of tasks, kept in memory.
+
+Run it from the root of the repository: ``uvicorn examples.showcase.app:app --reload``.
+"""
+
+from collections.abc import Sequence
+
+from haiway.starlette import ServerContext, application
+from starlette.applications import Starlette
+from starlette.routing import BaseRoute, Route
+
+from paive import Branding, shared_routes, static_route
+
+from . import actions, lab, pages
+from .views import FAVICON, STYLES
+
+
+def create_app() -> Starlette:
+    """The application; a function so that tests can start as many as they need."""
+    return application(
+        # The context holds what every request needs: the look (`Branding`, `Styles`).
+        ServerContext(
+            Branding(
+                # the colours are given for both schemes: the dark ones are lighter, to keep
+                # their contrast with the dark background
+                variables={"--pv-accent": "#0b7a5c", "--pv-accent-soft": "#e3f4ee"},
+                dark_variables={"--pv-accent": "#34c79a", "--pv-accent-soft": "#16322a"},
+            ),
+            STYLES,
+        ),
+        routes=routes(),
+    )
+
+
+def routes() -> Sequence[BaseRoute]:
+    return (
+        Route("/", pages.dashboard),
+        Route("/tasks", pages.tasks),
+        Route("/tasks", actions.save_task, methods=["POST"]),
+        Route("/tasks/list", pages.tasks_list),
+        Route("/tasks/new", pages.new_task),
+        Route("/tasks/preview", actions.preview, methods=["POST"]),
+        Route("/tasks/suggest-title", actions.suggest_title),
+        Route("/tasks/validate-title", actions.validate_title, methods=["POST"]),
+        Route("/tasks/{task_id:int}", pages.task_page),
+        Route("/tasks/{task_id:int}", actions.save_task, methods=["PUT"]),
+        Route("/tasks/{task_id:int}", actions.delete_task, methods=["DELETE"]),
+        Route("/tasks/{task_id:int}/edit", pages.edit_task),
+        Route("/tasks/{task_id:int}/done", actions.mark_done, methods=["POST"]),
+        Route("/tasks/{task_id:int}/delete", actions.delete_and_leave, methods=["POST"]),
+        Route("/tasks/{task_id:int}/details", pages.task_details),
+        Route("/tasks/{task_id:int}/history", pages.task_history),
+        Route("/tasks/{task_id:int}/title/edit", pages.task_title_edit),
+        Route("/tasks/{task_id:int}/title", pages.task_title),
+        Route("/tasks/{task_id:int}/title", actions.rename, methods=["PUT"]),
+        Route("/search", pages.search),
+        Route("/activity", pages.activity),
+        Route("/activity/more", pages.activity_more),
+        Route("/activity/events", pages.activity_events),
+        Route("/chat", pages.chat),
+        Route("/chat/send", actions.chat_send, methods=["POST"]),
+        Route("/chat/reply", actions.chat_reply),
+        Route("/chat/events", pages.chat_events),
+        Route("/lab", lab.lab),
+        Route("/lab/view", lab.view),
+        Route("/guarded", lab.guarded),
+        Route("/lab/notice", lab.notice, methods=["POST", "DELETE"]),
+        static_route("/favicon.svg", FAVICON, "image/svg+xml"),
+        *shared_routes(),
+    )
+
+
+app = create_app()

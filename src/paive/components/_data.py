@@ -1,0 +1,638 @@
+import json
+from collections.abc import Iterable, Mapping, Sequence
+from itertools import islice
+from typing import Annotated, Final, Literal, cast
+
+from haiway import State, Verifier
+
+from paive.components._base import Action
+from paive.components._buttons import action_attributes, button_styles
+from paive.components._icons import icon
+from paive.components._layout import MUTED
+from paive.markup import Child, JsonValue, MarkupError, Node, Style, Styles, htmx
+
+type SortOrder = Literal["ascending", "descending", "none"]
+
+# the ``data-`` attribute (without its prefix) which marks the copy button of a ``code_block``; its
+# value is what is announced once the text was copied. The client script reads the same name,
+# test_feedback.py keeps them equal
+COPY_CODE: Final = "copy-code"
+
+# a region which scrolls is also the containing block of what is positioned inside it (the visually
+# hidden texts of the cells): an absolutely positioned child of a scrolled-out cell would otherwise
+# reach beyond the region and widen the scroll of the whole page
+TABLE_WRAP: Final = htmx.style(position="relative", overflow_x="auto", max_width="100%")
+TABLE: Final = htmx.style(
+    width="100%",
+    border_collapse="collapse",
+    font_size="0.875rem",
+    when={
+        " th": {
+            "padding": "0.45rem 0.6rem",
+            "border-bottom": "1px solid var(--pv-border)",
+            "text-align": "left",
+            "vertical-align": "bottom",
+            "font-weight": 600,
+            "color": "var(--pv-muted)",
+            "font-size": "0.8rem",
+            "white-space": "nowrap",
+        },
+        " td": {
+            "padding": "0.45rem 0.6rem",
+            "border-bottom": "1px solid var(--pv-border)",
+            "vertical-align": "top",
+        },
+        # the head of a row, the first cell of each when asked for: the look of a cell, not of a
+        # column head
+        " tbody th": {
+            "font-weight": 500,
+            "font-size": "inherit",
+            "color": "var(--pv-text)",
+            "vertical-align": "top",
+            "white-space": "normal",
+        },
+        # a rule of the table beats the class of a numeric head, so the head is marked as well
+        " th[data-numeric]": {"text-align": "right"},
+        " tbody tr:hover": {"background": "var(--pv-surface-2)"},
+        ' tr[aria-current="true"]': {"background": "var(--pv-accent-soft)"},
+        # not by colour alone: a bar at the start of the row
+        ' tr[aria-current="true"] > :first-child': {"box-shadow": "inset 3px 0 0 var(--pv-accent)"},
+    },
+)
+_NUMERIC: Final = htmx.style(text_align="right", font_variant_numeric="tabular-nums")
+# the button of a sortable column head: it looks like the head, with the focus ring and a target of
+# at least 24px (WCAG 2.5.8)
+_SORT: Final = htmx.style(
+    display="inline-flex",
+    align_items="center",
+    gap="0.25rem",
+    min_height="24px",
+    padding=0,
+    font="inherit",
+    color="inherit",
+    cursor="pointer",
+    background="transparent",
+    border=0,
+    when={
+        ":hover": {"color": "var(--pv-text)"},
+        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+        '[class~="htmx-request"]': {"cursor": "progress", "opacity": 0.7},
+    },
+)
+_CODE: Final = htmx.style(
+    margin=0,
+    padding="0.6rem 0.75rem",
+    font_family="var(--pv-mono)",
+    font_size="0.8rem",
+    white_space="pre-wrap",
+    overflow_wrap="anywhere",
+    max_height="24rem",
+    overflow="auto",
+    background="var(--pv-surface-2)",
+    border_radius="var(--pv-radius)",
+)
+
+# the block and the row of its copy button and the message which follows it: the block keeps the
+# full width of a plain one, the row sits under it at the start. The row stays after the block in
+# the document - the client script takes the text from the element before it, and the focus reaches
+# the button after the text
+_CODE_COPYABLE: Final = htmx.style(display="grid", gap="0.35rem", min_width=0)
+_CODE_COPY_ROW: Final = htmx.style(
+    display="flex",
+    justify_self="start",
+    align_items="center",
+    gap="0.5rem",
+    font_size="0.85rem",
+    color="var(--pv-muted)",
+)
+
+_JSON_VIEW: Final = htmx.style(
+    padding="0.6rem 0.75rem",
+    font_family="var(--pv-mono)",
+    font_size="0.8rem",
+    line_height=1.5,
+    max_height="24rem",
+    overflow="auto",
+    background="var(--pv-surface-2)",
+    border_radius="var(--pv-radius)",
+    when={
+        # every row which opens is a target of at least 24px (WCAG 2.5.8) - the text is 18px tall
+        " details > summary": {"cursor": "pointer", "min-block-size": "24px"},
+        " details > div": {
+            "margin-left": "0.4rem",
+            "padding-left": "0.9rem",
+            "border-left": "1px solid var(--pv-border)",
+        },
+    },
+)
+# a leaf is a key and its value, which wraps where it must
+_JSON_ROW: Final = htmx.style(overflow_wrap="anywhere")
+_JSON_KEY: Final = htmx.style(font_family="var(--pv-mono)", font_weight=500)
+# the type is told by the form as well as by the color: quotes, a word, digits
+_JSON_STRING: Final = htmx.style(
+    color="var(--pv-ok)", white_space="pre-wrap", overflow_wrap="anywhere"
+)
+_JSON_NUMBER: Final = htmx.style(color="var(--pv-accent)", font_variant_numeric="tabular-nums")
+_JSON_LITERAL: Final = htmx.style(color="var(--pv-bad)", font_style="italic", font_weight=600)
+_JSON_HINT: Final = htmx.style(color="var(--pv-muted)")
+_KEY_VALUES: Final = htmx.style(
+    display="grid",
+    grid_template_columns="minmax(8rem, 14rem) minmax(0, 1fr)",
+    gap="0.4rem 1rem",
+    margin=0,
+    # the name is smaller than the value: both sit on the baseline of the first line of the row,
+    # not the top of their cells
+    align_items="baseline",
+    when={
+        " > dt": {"color": "var(--pv-muted)", "font-size": "0.85rem", "overflow-wrap": "anywhere"},
+        " > dd": {"margin": 0, "min-width": 0, "overflow-wrap": "anywhere"},
+    },
+    media={
+        "(max-width: 40rem)": {"grid-template-columns": "minmax(0, 1fr)", "gap": "0.1rem"},
+    },
+)
+# side by side, a pair under its name - as many columns as fit
+_KEY_VALUES_COLUMNS: Final = htmx.style(
+    display="grid",
+    grid_template_columns="repeat(auto-fit, minmax(12rem, 1fr))",
+    gap="0.75rem 1.5rem",
+    margin=0,
+    when={
+        " > div": {"display": "grid", "gap": "0.1rem", "align-content": "start", "min-width": 0},
+        " dt": {"color": "var(--pv-muted)", "font-size": "0.85rem", "overflow-wrap": "anywhere"},
+        " dd": {"margin": 0, "min-width": 0, "overflow-wrap": "anywhere"},
+    },
+)
+
+# every style above, for the application to declare them
+STYLES: Final = Styles.of(
+    TABLE_WRAP,
+    TABLE,
+    _NUMERIC,
+    _SORT,
+    _CODE,
+    _CODE_COPYABLE,
+    _CODE_COPY_ROW,
+    _JSON_VIEW,
+    _JSON_ROW,
+    _JSON_KEY,
+    _JSON_STRING,
+    _JSON_NUMBER,
+    _JSON_LITERAL,
+    _JSON_HINT,
+    _KEY_VALUES,
+    _KEY_VALUES_COLUMNS,
+)
+# the deepest tree json_view draws: every level is two elements, and a page holds a few around
+_MAX_JSON_DEPTH: Final = 40
+_PAIR: Final = 2
+
+
+def _verified_cells(value: Sequence[Child]) -> Sequence[Child]:
+    # a str is a sequence of strs - it would become a cell for every character
+    if isinstance(value, str):
+        raise ValueError("Cells have to be a sequence of children, not a text")
+
+    return tuple(value)
+
+
+class ColumnSort(State):
+    """The sorting of a column of ``table``: the request which sorts it, and how it is sorted now.
+
+    Parameters
+    ----------
+    action : Action
+        What the head of the column sends when it is activated - the server answers with the table
+        sorted the other way (usually into an element around it).
+    order : SortOrder
+        How the rows are sorted by this column at the moment: ``ascending`` or ``descending``
+        (the head carries ``aria-sort`` and a chevron) or ``none`` - not sorted by this column,
+        which writes neither.
+    """
+
+    action: Action
+    order: SortOrder = "none"
+
+
+class Column(State):
+    """A column of ``table`` - its name, whether it holds numbers, and whether it can be sorted.
+
+    Parameters
+    ----------
+    name : str
+        Heading of the column.
+    numeric : bool
+        Aligned to the right, for numbers.
+    sort : ColumnSort | None
+        Makes the head a button which sends ``sort.action``, and says in ``aria-sort`` and a
+        decorative chevron how the table is sorted by the column. ``None`` for a column which
+        cannot be sorted.
+    """
+
+    name: str
+    numeric: bool = False
+    sort: ColumnSort | None = None
+
+
+class Row(State):
+    """A row of ``table`` - its cells, and whether it is the selected one.
+
+    Parameters
+    ----------
+    cells : Sequence[Child]
+        One child per column.
+    selected : bool
+        Marked as the selected one - ``aria-current``, and a bar at its start besides the color.
+    data : Mapping[str, str] | None
+        ``data-*`` attributes of the row.
+    """
+
+    cells: Annotated[Sequence[Child], Verifier(_verified_cells)]
+    selected: bool = False
+    data: Mapping[str, str] | None = None
+
+
+_SORT_ICONS: Final[Mapping[SortOrder, Literal["chevron-up", "chevron-down"] | None]] = {
+    "ascending": "chevron-up",
+    "descending": "chevron-down",
+    "none": None,
+}
+
+
+def _sort_button(name: str, sort: ColumnSort, /) -> Node:
+    # the order is told by ``aria-sort`` of the head, so the chevron is decoration
+    chevron = _SORT_ICONS[sort.order]
+    return htmx.button(
+        name,
+        None if chevron is None else icon(chevron, size="small"),
+        type="button",
+        css=_SORT,
+        **action_attributes(sort.action),
+    )
+
+
+def _row_header(cell: Child, columns: Sequence[Column], index: int, /) -> Node:
+    numeric: bool = index < len(columns) and columns[index].numeric
+    return htmx.th(cell, scope="row", data={"numeric": ""} if numeric else None)
+
+
+def table(
+    head: Sequence[str | Column],
+    rows: Iterable[Row | Sequence[Child]],
+    *,
+    label: str | None = None,
+    empty: str = "Nothing to show.",
+    row_headers: bool = False,
+) -> Node:
+    """A table of ``rows`` under the columns ``head`` - scrolling sideways when too wide.
+
+    A column is its name, or a ``Column`` to align numbers to the right and to make it sortable:
+    the head of a sortable column is a button sending its ``ColumnSort.action``, with the chevron
+    of the direction and ``aria-sort`` on the ``th`` (left out while the order is ``none``). Every
+    row has a cell for every column. Without rows it is the ``empty`` text instead.
+
+    With ``row_headers`` the first cell of every row is a ``th scope="row"``, which names the row
+    for a screen reader reading the other cells - for a table whose first column identifies what
+    the row is about.
+
+    The table is always within a region which scrolls sideways where it is wider than its place,
+    so the page never does, and which takes the focus for the keyboard to scroll it. A ``label``
+    names that region (``role="region"``) and the table.
+    """
+    columns_: Sequence[Column] = tuple(
+        column if isinstance(column, Column) else Column(name=column) for column in head
+    )
+    shown: Sequence[Row] = tuple(row if isinstance(row, Row) else Row(cells=row) for row in rows)
+    if columns_ and any(len(row.cells) != len(columns_) for row in shown):
+        raise MarkupError(f"Every row of the table needs {len(columns_)} cells")
+
+    if not shown:
+        return htmx.p(empty, css=MUTED)
+
+    numeric: Sequence[Style | None] = tuple(
+        _NUMERIC if column.numeric else None for column in columns_
+    )
+    return htmx.div(
+        htmx.table(
+            htmx.thead(
+                htmx.tr(
+                    htmx.th(
+                        column.name
+                        if column.sort is None
+                        else _sort_button(column.name, column.sort),
+                        scope="col",
+                        aria_sort=None
+                        if column.sort is None or column.sort.order == "none"
+                        else column.sort.order,
+                        css=numeric[index],
+                        data={"numeric": ""} if column.numeric else None,
+                    )
+                    for index, column in enumerate(columns_)
+                )
+            )
+            if columns_
+            else None,
+            htmx.tbody(
+                htmx.tr(
+                    (
+                        _row_header(cell, columns_, index)
+                        if row_headers and index == 0
+                        else htmx.td(cell, css=numeric[index] if index < len(numeric) else None)
+                        for index, cell in enumerate(row.cells)
+                    ),
+                    aria_current="true" if row.selected else None,
+                    data=row.data,
+                )
+                for row in shown
+            ),
+            aria_label=label,
+            css=TABLE,
+        ),
+        css=TABLE_WRAP,
+        # a region which scrolls is reached by keyboard only when it takes the focus (so always,
+        # the table may be wider than the screen), and one without a name is announced as nothing -
+        # so a label makes it a named region
+        role="region" if label else None,
+        aria_label=label,
+        tabindex=0,
+    )
+
+
+def code_block(
+    text: str,
+    *,
+    label: str | None = None,
+    language: str | None = None,
+    copy_label: str | None = None,
+    copied_label: str = "Copied",
+) -> Node:
+    """Preformatted text - payloads, attributes, code - wrapping long lines.
+
+    A long one scrolls; a ``label`` names it as a region reachable by keyboard. The text is a
+    ``code`` element within the ``pre``; a ``language`` is its ``data-language``, nothing is
+    highlighted by it.
+
+    With ``copy_label`` - the text of the button - a button under the block copies its text to the
+    clipboard, and ``copied_label`` is announced politely once it did (the client script, by
+    ``COPY_CODE``). Where the clipboard is not available the text is selected instead, for the user
+    to copy it. ``copy_label=None`` (the default) means no button, and the block is the ``pre``
+    alone.
+    """
+    # focusable and named only with a label, as in ``table``
+    block: Node = htmx.pre(
+        htmx.code(text, data={"language": language} if language else None),
+        css=_CODE,
+        role="region" if label else None,
+        aria_label=label,
+        tabindex=0 if label else None,
+    )
+    if copy_label is None:
+        return block
+
+    if not copy_label.strip() or not copied_label.strip():
+        raise MarkupError("A copy button needs a label and a text to announce")
+
+    # the message is there from the start and empty - a live region is announced when its text
+    # changes, not when it appears
+    return htmx.div(
+        block,
+        htmx.div(
+            htmx.button(
+                copy_label,
+                type="button",
+                data={COPY_CODE: copied_label},
+                css=button_styles("ghost", "small", False),
+            ),
+            htmx.span(role="status"),
+            css=_CODE_COPY_ROW,
+        ),
+        css=_CODE_COPYABLE,
+    )
+
+
+def json_block(value: JsonValue, *, label: str | None = None) -> Node:
+    """A value as JSON, indented, in a ``code_block`` - non-ASCII text stays readable.
+
+    Raises
+    ------
+    MarkupError
+        When the value is not JSON - an object of another type, or one which holds itself.
+    """
+    try:
+        text: str = json.dumps(value, indent=2, ensure_ascii=False)
+
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise MarkupError(f"The value is not JSON: {exc}") from None
+
+    return code_block(text, label=label, language="json")
+
+
+def _json_text(value: str | int | float | bool | None) -> Node:
+    # by the form as well as the color: strings quoted, words for the literals, digits
+    try:
+        text: str = json.dumps(value, ensure_ascii=False)
+
+    except ValueError:  # an integer of thousands of digits
+        raise MarkupError("A number of the JSON value is too large to show") from None
+
+    if value is None or isinstance(value, bool):
+        return htmx.span(text, css=_JSON_LITERAL)
+
+    if isinstance(value, str):
+        return htmx.span(text, css=_JSON_STRING)
+
+    return htmx.span(text, css=_JSON_NUMBER)
+
+
+def _json_key(key: str, *, index: bool) -> Node:
+    if index:
+        return htmx.span(f"{key}:", css=_JSON_HINT)
+
+    return htmx.span(json.dumps(key, ensure_ascii=False), ":", css=_JSON_KEY)
+
+
+def _json_children(
+    value: JsonValue,
+) -> Sequence[tuple[str, JsonValue]] | Iterable[tuple[str, JsonValue]]:
+    if isinstance(value, Mapping):
+        return ((str(key), item) for key, item in value.items())
+
+    if isinstance(value, Sequence):
+        return ((str(index), item) for index, item in enumerate(value))
+
+    raise MarkupError(f"{type(value).__name__} is not a JSON value")
+
+
+def _is_container(value: object) -> bool:
+    return isinstance(value, Mapping | Sequence) and not isinstance(value, bytes | bytearray)
+
+
+def _is_pair(value: object) -> bool:
+    # the type says so, the caller may not
+    if not isinstance(value, tuple):
+        return False
+
+    parts = cast("Sequence[object]", value)
+    return len(parts) == _PAIR and isinstance(parts[0], str)
+
+
+def _json_node(
+    value: JsonValue,
+    key: Node,
+    depth: int,
+    *,
+    expanded: int,
+    max_items: int,
+    max_depth: int,
+    more: str,
+    truncated: str,
+) -> Node:
+    # the root has no key
+    lead: Sequence[Node] = (key, " ") if key else ()
+    if value is None or isinstance(value, str | int | float):
+        return htmx.div(*lead, _json_text(value), css=_JSON_ROW)
+
+    if not _is_container(value):
+        raise MarkupError(f"{type(value).__name__} is not a JSON value")
+
+    size = len(value)
+    hint = htmx.span(f"{{{size}}}" if isinstance(value, Mapping) else f"[{size}]", css=_JSON_HINT)
+    if size == 0:
+        return htmx.div(*lead, hint, css=_JSON_ROW)
+
+    if depth >= max_depth:
+        return htmx.div(*lead, hint, " ", htmx.span(truncated, css=_JSON_HINT), css=_JSON_ROW)
+
+    rows: Sequence[Node] = tuple(
+        _json_node(
+            item,
+            _json_key(name, index=not isinstance(value, Mapping)),
+            depth + 1,
+            expanded=expanded,
+            max_items=max_items,
+            max_depth=max_depth,
+            more=more,
+            truncated=truncated,
+        )
+        for name, item in islice(_json_children(value), max_items)
+    )
+    return htmx.details(
+        htmx.summary(*lead, hint),
+        htmx.div(
+            rows,
+            htmx.div(more.format(count=size - max_items), css=_JSON_HINT)
+            if size > max_items
+            else None,
+        ),
+        open=depth < expanded,
+    )
+
+
+def json_view(
+    value: JsonValue,
+    *,
+    label: str | None = None,
+    expanded: int = 1,
+    max_items: int = 200,
+    max_depth: int = 32,
+    more: str = "\u2026 {count} more",
+    truncated: str = "\u2026",
+) -> Node:
+    """A read-only tree of a JSON value: objects and arrays open and close, with their size.
+
+    Every type has its form besides its color: strings are quoted, ``null``, ``true`` and
+    ``false`` are written as words, numbers use tabular digits. Keys are monospace; the indexes of
+    an array are muted.
+
+    Parameters
+    ----------
+    value : JsonValue
+        What to show.
+    label : str | None
+        Names the tree and makes it a region reachable by keyboard, which scrolls.
+    expanded : int
+        How many levels are open at first - ``1`` opens the value itself, and keeps its members
+        closed.
+    max_items : int
+        How many members of an object or array are listed; the others are the ``more`` text.
+    max_depth : int
+        How deep the tree reaches, at most 40. A container below it is not drawn, only its size
+        and the ``truncated`` text - nothing is refused, so a value of any depth is shown.
+    more : str
+        The text of the members left out; ``{count}`` is their number and the only placeholder
+        allowed - a text which cannot be formatted with it is refused.
+    truncated : str
+        The text which stands in for what lies below ``max_depth``.
+
+    Raises
+    ------
+    MarkupError
+        When a limit is out of range, ``more`` uses a placeholder other than ``{count}``, or the
+        value is not JSON.
+    """
+    if not 1 <= max_depth <= _MAX_JSON_DEPTH or expanded < 0 or max_items < 0:
+        raise MarkupError(
+            f"The depth of a JSON view is from 1 to {_MAX_JSON_DEPTH}, the limits are not negative"
+        )
+
+    try:
+        more.format(count=0)
+
+    # "{count[0]}" and "{count.nope}" fail with a TypeError and an AttributeError
+    except (KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
+        raise MarkupError(f"The text of a JSON view {more!r} can only use {{count}}") from exc
+
+    return htmx.div(
+        _json_node(
+            value,
+            "",
+            0,
+            expanded=expanded,
+            max_items=max_items,
+            max_depth=max_depth,
+            more=more,
+            truncated=truncated,
+        ),
+        css=_JSON_VIEW,
+        role="region" if label else None,
+        aria_label=label,
+        tabindex=0 if label else None,
+    )
+
+
+def key_values(
+    items: Mapping[str, Child] | Sequence[tuple[str, Child]],
+    *,
+    layout: Literal["rows", "columns"] = "rows",
+) -> Node:
+    """Names and their values as a description list.
+
+    With ``rows`` (the default) every name is on the left of its value, in two columns which
+    become one on a narrow screen; with ``columns`` the pairs stand side by side, each name over
+    its value, as many to a line as fit. Pass a mapping, or a sequence of pairs for a name which
+    repeats.
+
+    Raises
+    ------
+    MarkupError
+        When the layout is not one of the two, or an item is not a pair of a name and a value.
+    """
+    if layout not in ("rows", "columns"):
+        raise MarkupError(f"The layout {layout!r} is not rows or columns")
+
+    pairs: Sequence[tuple[str, Child]] = tuple(
+        items.items() if isinstance(items, Mapping) else items
+    )
+    if not all(_is_pair(pair) for pair in pairs):
+        raise MarkupError("Every item has a name and a value")
+
+    if layout == "columns":
+        return htmx.dl(
+            (htmx.div(htmx.dt(name), htmx.dd(value)) for name, value in pairs),
+            css=_KEY_VALUES_COLUMNS,
+        )
+
+    return htmx.dl(
+        ((htmx.dt(name), htmx.dd(value)) for name, value in pairs),
+        css=_KEY_VALUES,
+    )

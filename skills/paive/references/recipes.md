@@ -1,0 +1,989 @@
+# Recipes - common problems and the preferred paive solution
+
+Each recipe is the approach to reach for first; adapt names to the project. Imports are shown so the
+examples stand alone.
+
+## An application: page, fragments and assets
+
+Put `Branding` and, when the application has styles of its own, one `Styles` in the context, and
+include `shared_routes()`. The styles of the library need no declaring.
+
+```python
+from haiway.starlette import ServerContext, application
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+
+from paive import Action, Branding, Target, fragment_response, page, shared_routes, ui
+from paive.markup import Styles, htmx
+
+GREETING = Target(id="greeting")
+NOTE = htmx.style(color="var(--pv-muted)", font_style="italic")
+
+STYLES = Styles.of(NOTE)
+
+
+async def home(request: Request) -> Response:
+    return page(
+        request,
+        "Hello",
+        htmx.h1("Hello"),
+        ui.card(
+            htmx.p("Nothing loaded yet.", id=GREETING.id, css=NOTE),
+            ui.button(
+                "Greet",
+                Action(endpoint="greet", method="get", target=GREETING, swap="outerHTML"),
+            ),
+        ),
+    )
+
+
+async def greet(request: Request) -> Response:
+    return fragment_response(htmx.p("Hello from the server.", id=GREETING.id))
+
+
+app = application(
+    ServerContext(Branding(), STYLES),
+    routes=(Route("/", home), Route("/greet", greet), *shared_routes()),
+)
+```
+
+`page` writes the head, a `main` holding the content, then a toast region, so the content is only
+what is inside `main`.
+
+The button's request replaces the element `#greeting` (`swap="outerHTML"`), so the answer is the
+whole element with the same id. Without `swap` the answer would be placed *inside* the target.
+
+## A form with validation errors
+
+Answer a refused form with its status and the form again, carrying the errors; answer a success with
+the new state and a toast.
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Target, fragment_response, read_form, ui
+from paive.markup import Node, htmx
+
+SIGNUP = Target(id="signup")
+
+
+def signup_form(email: str = "", error: str | None = None) -> Node:
+    return ui.form(
+        ui.field("Email", name="email", type="email", required=True, value=email, error=error),
+        ui.button("Sign up", "submit"),
+        endpoint="signup",
+        target=SIGNUP,
+        swap="outerHTML",
+        id=SIGNUP,
+        label="Sign up",
+    )
+
+
+async def signup(request: Request) -> Response:
+    values = await read_form(request, limit=4_096)
+    if values is None:
+        return Response(status_code=413)
+
+    email = values.get("email", "")
+    if "@" not in email:
+        return fragment_response(signup_form(email, "Enter an email address."), status_code=422)
+
+    return fragment_response(
+        htmx.fragment(htmx.p(f"Welcome, {email}.", id=SIGNUP.id), ui.toast("Signed up.", tone="success"))
+    )
+```
+
+The form is its own target (`id`, `swap="outerHTML"`): a refused answer replaces it with the same
+form carrying the input and the error, and a success replaces it with the new state. The toast rides
+along out of band, so it needs no place of its own in the answer.
+
+## A form bound to a `State`
+
+`bind_form` builds a `State` from the submitted values, or answers every error at once, as the
+messages `ui.error_summary` takes. A blank value is absent, a `bool` is a checkbox, a sequence takes
+every value of a repeated key (so read with `read_form_values`).
+
+```python
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Literal
+
+from haiway import State, Verifier
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import (
+    FieldError,
+    FormErrors,
+    Target,
+    bind_form,
+    fragment_response,
+    read_form_values,
+    ui,
+)
+from paive.markup import Node, htmx
+
+
+def _adult(value: int) -> int:
+    if value < 18:
+        raise FieldError("You must be 18 or older")
+
+    return value
+
+
+class Signup(State):
+    email: str
+    age: Annotated[int, Verifier(_adult)]
+    plan: Literal["free", "team"] = "free"
+    newsletter: bool = False
+    topics: Sequence[str] = ()
+
+
+SIGNUP = Target(id="signup")
+
+
+def signup_form(values: Mapping[str, Sequence[str]], errors: Mapping[str, str]) -> Node:
+    # the content of #signup: the summary above the form, which a refusal replaces together
+    def sent(name: str) -> str:
+        return next(iter(values.get(name, ())), "")
+
+    return htmx.fragment(
+        ui.error_summary(errors),
+        ui.form(
+            ui.field(
+                "Email", name="email", type="email", value=sent("email"), error=errors.get("email")
+            ),
+            ui.field("Age", name="age", type="number", value=sent("age"), error=errors.get("age")),
+            ui.button("Sign up", "submit"),
+            endpoint="signup",
+            target=SIGNUP,
+            label="Sign up",
+            native_validation=False,  # the server answers with every error, summary included
+        ),
+    )
+
+
+async def signup(request: Request) -> Response:
+    values = await read_form_values(request, limit=16_384)
+    if values is None:
+        return fragment_response(ui.toast("The form is too large.", tone="error"), status_code=413)
+
+    match bind_form(Signup, values, messages={"email": "Enter your email address"}):
+        case FormErrors() as errors:
+            return fragment_response(signup_form(values, errors.fields), status_code=422)
+
+        case form:
+            return fragment_response(htmx.p(f"Welcome, {form.email}."))
+```
+
+The form is the content of `#signup` and targets it (the default `innerHTML` swap): a refused
+answer replaces the summary and the form together, carrying the typed values, and a success
+replaces them with the welcome.
+
+- Supported: `str`, `int`, `float`, `bool`, `date`, `datetime`, `time`, `UUID`, enumerations and
+    `Literal` of `str` or `int`, each optional too, and `Sequence` or `Set` of them (not of `bool`);
+    another type raises `TypeError`, as does a key of `messages` which is no field.
+- The message of a failed field is, first that applies: the `FieldError` of its verifier, `messages`
+    of its name (the form key or the field name), else a default by type ("Enter a value", "Enter a
+    whole number", "Enter a date", "Choose one of the options"...).
+- A `FieldError(message, field=...)` raised by the `__init__` of the `State` is an error of that
+    field, without `field` (or naming no field) an error of the form as a whole: `errors.form`, not
+    in `errors.fields`. Other exceptions propagate.
+- It does not fill a form from an object: pass `value=` to each field, as in the recipe above.
+
+## A table with filters and paging
+
+One element holds the filters, the table and the pagination. Every control targets it with the
+default `innerHTML` swap and the route answers with all three, so they stay consistent.
+
+```python
+from collections.abc import Sequence
+from urllib.parse import urlencode
+
+from haiway import ValidationError
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Paging, Target, fragment_response, ui
+from paive.components import PAGE_PARAM, Column
+from paive.markup import Node, htmx
+
+PANEL = Target(id="users")
+USERS: Sequence[str] = [f"user-{index}" for index in range(95)]
+
+
+def users_view(paging: Paging, shown: Sequence[str], query: str) -> Node:
+    # the content of the panel: what each request replaces it with
+    endpoint = f"users?{urlencode({'q': query})}" if query else "users"
+    return htmx.fragment(
+        ui.filters(
+            ui.field("Search", name="q", type="search", value=query),
+            endpoint="users",
+            target=PANEL,
+            label="Filter users",
+        ),
+        ui.table([Column(name="User")], ([name] for name in shown)),
+        ui.pagination(paging, endpoint=endpoint, target=PANEL),  # carries the filter along
+    )
+
+
+async def users(request: Request) -> Response:
+    query = request.query_params.get("q", "")
+    matching = [name for name in USERS if query in name]
+    try:
+        paging = Paging(
+            total=len(matching),
+            per_page=20,
+            number=int(request.query_params.get(PAGE_PARAM, 1)),
+        )
+
+    except (ValueError, ValidationError):
+        return Response(status_code=404)
+
+    return fragment_response(users_view(paging, paging.slice(matching), query))
+
+
+def users_panel() -> Node:
+    # in the page: the same content, inside the element that is the target
+    paging = Paging(total=len(USERS), per_page=20)
+    return htmx.div(users_view(paging, paging.slice(USERS), ""), id=PANEL.id)
+```
+
+Build the query string with `urlencode`, never by hand, when the filter comes from a user. A page
+number that is not a number raises `ValueError` from `int(...)`, which the same `except` answers.
+
+## Refreshing a view after a change
+
+Name the data once with `changed(key)`; the response that changes it announces the event and every
+view of it listens.
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import ui
+from paive.markup import Node, htmx
+from paive.pages import changed, on_changed
+
+COUNT = "count"
+
+
+def counter() -> Node:
+    return htmx.div(hx_get="counter/value", hx_trigger=f"load, {on_changed(COUNT)}", id="counter")
+
+
+async def increment(request: Request) -> Response:
+    return htmx.respond(ui.toast("Counted.", tone="success"), reswap="none", trigger=changed(COUNT))
+```
+
+`reswap="none"` skips the main swap while the out-of-band toast and the event still run.
+
+## Page scripts and styles from packaged files
+
+The policy allows only inline code by hash, so a script that is a file in your package is read as
+text and written into the page. Pass data to the script as `data` attributes (text values), not by
+building the script text. A page has no stylesheet parameter: styles of your own are `Styles`.
+
+```python
+from functools import cache
+from importlib.resources import files
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import page
+from paive.markup import htmx
+
+
+@cache
+def script_text(package: str, name: str) -> str:
+    return files(package).joinpath(name).read_text(encoding="utf-8")
+
+
+def dashboard(request: Request, user_label: str) -> Response:
+    script = htmx.inline_script(
+        script_text("myapp", "dashboard.js"),  # read from the package `myapp`, once
+        data={"label": user_label},  # read as document.currentScript.dataset.label
+    )
+    return page(request, "Dashboard", htmx.h1("Dashboard"), script=script)
+```
+
+A script runs where it is written, so it runs once per full page; htmx has already loaded. A script
+written into a fragment does not run: the policy allows hashes only, so keep page scripts in
+`page(script=...)`. For structured data use `htmx.json_script("config", {...})` in the body and read
+it with `JSON.parse(document.getElementById("config").textContent)`. Ship the files with the package
+(`importlib.resources` needs them in the wheel).
+
+## Tabs with a panel
+
+`ui.nav_tabs` loads each endpoint into `target` (`innerHTML`), and the tabs are inside it: answer
+every tab endpoint with the tabs and the panel together, so the `aria-current` mark follows. For
+panels which are already in the page (or are fetched once, `LazyTab`) use `ui.tabs`, which switches
+without the server and takes `Tab(key=..., label=..., content=...)`.
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Target, fragment_response, ui
+from paive.components import NavTab
+from paive.markup import Node, htmx
+
+VIEW = Target(id="view")
+SECTIONS = [NavTab(label="Overview", href="overview"), NavTab(label="Activity", href="activity")]
+
+
+def view(current: str) -> Node:
+    # the content of #view: the tabs with `current` selected, then its panel
+    return htmx.fragment(
+        ui.nav_tabs(SECTIONS, current=current, target=VIEW, label="Sections"),
+        htmx.p(f"This is {current}."),
+    )
+
+
+def page_body() -> Node:
+    return htmx.div(view("overview"), id=VIEW.id)
+
+
+async def overview(request: Request) -> Response:
+    return fragment_response(view("overview"))
+```
+
+## A validated form with live validation and an error summary
+
+Three answers share one set of fields: the field alone (live check), the whole form refused (`422`)
+and the success. The form is built by one function from the values and the errors, so every answer
+is the same markup.
+
+```python
+from collections.abc import Mapping
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Target, fragment_response, read_form, ui
+from paive.markup import Node, htmx
+
+REGISTER = Target(id="register")
+TAKEN = {"ada@example.com"}
+
+
+def email_error(email: str) -> str | None:
+    if "@" not in email:
+        return "Enter an email address."
+
+    return "This address is taken." if email in TAKEN else None
+
+
+def name_error(name: str) -> str | None:
+    return None if name.strip() else "Enter your name."
+
+
+def email_field(email: str = "", error: str | None = None) -> Node:
+    # one function for the page, the live answer and the refused form: the same `validate` and id
+    return ui.field(
+        "Email",
+        name="email",
+        type="email",
+        required=True,
+        value=email,
+        error=error,
+        validate="register/email",
+    )
+
+
+def register_form(values: Mapping[str, str], errors: Mapping[str, str]) -> Node:
+    # the content of `#register`: the summary above the form, which a refusal replaces together
+    return htmx.fragment(
+        ui.error_summary(errors),
+        ui.form(
+            email_field(values.get("email", ""), errors.get("email")),
+            ui.field(
+                "Name", name="name", required=True, value=values.get("name", ""), error=errors.get("name")
+            ),
+            ui.form_actions(ui.button("Register", "submit")),
+            endpoint="register",
+            target=REGISTER,
+            label="Register",
+            native_validation=False,  # the server answers with every error, summary included
+        ),
+    )
+
+
+async def check_email(request: Request) -> Response:
+    values = await read_form(request, limit=4_096)
+    if values is None:
+        return Response(status_code=413)
+
+    email = values.get("email", "")
+    # the whole field again, echoing what was sent - or it comes back empty
+    return fragment_response(email_field(email, email_error(email)))
+
+
+async def register(request: Request) -> Response:
+    values = await read_form(request, limit=4_096)
+    if values is None:
+        return Response(status_code=413)
+
+    errors = {
+        name: message
+        for name, message in (
+            ("email", email_error(values.get("email", ""))),
+            ("name", name_error(values.get("name", ""))),
+        )
+        if message is not None
+    }
+    if errors:
+        return fragment_response(register_form(values, errors), status_code=422)
+
+    return fragment_response(
+        htmx.fragment(ui.message("Registered.", tone="success"), ui.toast("Welcome!", tone="success"))
+    )
+
+
+def register_panel() -> Node:
+    # in the page, around the same content
+    return htmx.div(register_form({}, {}), id=REGISTER.id)
+```
+
+Wire `register/email` and `register` as routes. The live answer replaces the field wrapper
+(`ui.field_target("pv-email")`, id `pv-email-field`) and its error is a `role="alert"`; the errors
+of a refused submit are plain text, so the summary, which takes the focus, is what is announced.
+Names of the summary are the field names (`email`, `name`); pass `ids=` for a control with another
+id.
+
+## A chat with a composer
+
+The composer posts the text and puts the answer at the end of the log, so the answer is the new
+messages: the sender's own and the reply.
+
+```python
+from datetime import UTC, datetime
+from urllib.parse import urlencode
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Target, fragment_response, read_form, ui
+from paive.components import ChatStatus
+from paive.markup import Node, htmx
+
+LOG = Target(id="support-log")
+
+
+def chat_page() -> Node:
+    return ui.vstack(
+        ui.chat_log(
+            ui.chat_message("Hello! How can we help?", author="Support", at=datetime.now(UTC)),
+            label="Conversation with support",
+            id=LOG,
+        ),
+        ui.chat_composer(
+            endpoint="chat/send", target=LOG, label="Your message", hint="Enter sends, Shift+Enter adds a line."
+        ),
+    )
+
+
+async def send(request: Request) -> Response:
+    values = await read_form(request, limit=8_192)
+    if values is None:
+        return fragment_response(ui.toast("The message is too long.", tone="error"), status_code=413)
+
+    text = values.get("message", "").strip()
+    if not text:
+        # the server refuses an empty message; a refused answer puts the typed text back
+        return fragment_response(ui.toast("Write a message first.", tone="warning"), status_code=422)
+
+    now = datetime.now(UTC)
+    return fragment_response(
+        htmx.fragment(
+            ui.chat_message(text, author="You", side="outgoing", at=now, status=ChatStatus(text="Sent")),
+            # the reply in the same answer; for a slow one answer with a placeholder which asks
+            # for it when it appears, and is replaced by it
+            htmx.div(
+                ui.typing(),
+                hx_get=f"chat/reply?{urlencode({'to': text})}",
+                hx_trigger="load",
+                hx_swap="outerHTML",
+            ),
+        )
+    )
+
+
+async def reply(request: Request) -> Response:
+    asked = request.query_params.get("to", "")
+    return fragment_response(ui.chat_message(f"You said: {asked}", author="Support", at=datetime.now(UTC)))
+```
+
+The log keeps the reader's place: it follows new messages only while they are at the end. The
+composer's text area has its own id (`id=`) when two composers share a page; the text area is
+cleared as soon as the request is built, and put back only when the answer is not 2xx while the area
+is still empty.
+
+## A live feed with server-sent events
+
+The page connects an element to an endpoint; each node the endpoint yields is swapped into the
+element, here appended. A named `ServerEvent` is fired on the element instead, and `hx_sse_close`
+ends the stream on an event; the library ends a finite stream with `STREAM_END`.
+
+```python
+from collections.abc import AsyncIterator
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import STREAM_END, ServerEvent, event_stream_response, page, ui
+from paive.markup import Node, htmx
+from paive.pages import ON_READY
+
+
+async def activity(request: Request) -> Response:
+    return page(
+        request,
+        "Activity",
+        htmx.h1("Activity"),
+        htmx.div(
+            ui.message("Waiting for news."),
+            id="feed",
+            hx_sse_connect="activity/events",
+            hx_trigger=ON_READY,  # not the default "load": it waits for a guarded page to be released
+            hx_swap="beforeend",
+            hx_sse_close=STREAM_END,  # without it the extension replays a finite stream
+        ),
+    )
+
+
+async def news() -> AsyncIterator[Node | ServerEvent]:
+    for text in ("Build started.", "Tests passed.", "Deployed."):
+        yield ui.message(text, tone="success")  # swapped in at the end of #feed
+
+    # the stream ends here: pv:end is written and #feed closes it
+
+
+async def events(request: Request) -> Response:
+    return event_stream_response(news())
+```
+
+- Every node is rendered whole and escaped, and sent as it is produced. The extension reconnects on
+    its own whenever the stream ends, so `events` may be asked again and must start from what is
+    current.
+- A named event swaps nothing: other elements react with `hx_trigger="name from:#feed"`, and
+    `event.detail.data` holds the `data` of the `ServerEvent` (its line breaks are `\n`).
+- If `news` raises, nothing is added and the client reconnects.
+- No `id:` and no `retry:` are written.
+
+## A markdown editor with a preview
+
+`ui.markdown_editor` posts the text to the `preview_endpoint` every time Preview is shown; the
+endpoint renders it with `ui.markdown` (the library does not guess what is Markdown) and answers the
+content. Save is an ordinary form, validated by the server.
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Target, fragment_response, read_form, ui
+from paive.markup import Node, htmx
+
+POST = Target(id="post")
+LIMIT = 20_000
+
+
+def post_form(body: str = "", error: str | None = None) -> Node:
+    return ui.form(
+        ui.markdown_editor(
+            "Body", name="body", preview_endpoint="posts/preview", value=body, error=error
+        ),
+        ui.form_actions(ui.button("Save", "submit")),
+        endpoint="posts",
+        target=POST,
+        swap="outerHTML",
+        id=POST,
+        label="Post",
+        native_validation=False,  # a `required` area cannot be reported while Preview is shown
+    )
+
+
+async def preview(request: Request) -> Response:
+    values = await read_form(request, limit=65_536)
+    if values is None:
+        return Response(status_code=413)
+
+    body = values.get("body", "")
+    if len(body) > LIMIT:  # ui.markdown refuses text over its max_length
+        return fragment_response(ui.message("Too long to preview.", tone="error"), status_code=422)
+
+    return fragment_response(ui.markdown(body))
+
+
+async def save(request: Request) -> Response:
+    values = await read_form(request, limit=65_536)
+    if values is None:
+        return Response(status_code=413)
+
+    body = values.get("body", "")
+    if not body.strip():
+        return fragment_response(post_form(body, "Write something."), status_code=422)
+
+    return fragment_response(htmx.div(ui.markdown(body), id=POST.id))
+```
+
+## A dashboard: stats, charts and layout primitives
+
+Layout is `vstack`, `hstack`, `grid` and `flow`, never `style=`. Every chart takes a title, its data
+and an `id` when the page shows several of one kind; `format` writes values as text.
+
+```python
+from paive import ui
+from paive.components import Datum, Series
+from paive.formatting import decimal
+from paive.markup import Node, htmx
+
+MONTHS = ["Jan", "Feb", "Mar", "Apr"]
+
+
+def dashboard() -> Node:
+    return ui.vstack(
+        ui.hstack(
+            htmx.h1("Sales"),
+            ui.spacer(),
+            ui.link_button("Export", href="sales/export"),
+            wrap=True,
+        ),
+        ui.stats(
+            ui.stat("orders", value="1 204"),
+            ui.stat("revenue", value=decimal(48210.5)),
+            ui.stat("trend", value=ui.sparkline([3, 5, 4, 8, 9], label="Orders per day")),
+        ),
+        ui.grid(
+            ui.card(
+                ui.line_chart(
+                    "Revenue",
+                    labels=MONTHS,
+                    series=[
+                        Series(name="2026", values=[12, 15, 14, 19]),
+                        Series(name="2025", values=[10, 11, 13, 12]),
+                    ],
+                    format=decimal,
+                    id="revenue",
+                )
+            ),
+            ui.card(
+                ui.bar_chart(
+                    "Orders by region",
+                    data=[
+                        Datum(label="North", value=420),
+                        Datum(label="South", value=310),
+                        Datum(label="West", value=474),
+                    ],
+                    orientation="horizontal",
+                    id="orders-by-region",
+                )
+            ),
+            ui.card(
+                ui.donut_chart(
+                    "Share by plan",
+                    data=[
+                        Datum(label="Free", value=70),
+                        Datum(label="Pro", value=25),
+                        Datum(label="Team", value=5),
+                    ],
+                    id="plans",
+                )
+            ),
+            min="large",
+        ),
+    )
+```
+
+The charts draw with `paive.markup.svg`, run no JavaScript, and put their data in a table under
+"Show data". A card around a chart needs no title of its own: the chart has a caption.
+
+## A menu of actions for each row of a table
+
+A menu needs an `id` of its own and, repeated in rows, a label that says whose row it is (the extra
+words are visually hidden). An action is an `Action`; a destructive one says so in words and
+confirms.
+
+```python
+from collections.abc import Mapping, MutableMapping
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, Target, fragment_response, ui
+from paive.components import VISUALLY_HIDDEN, MenuAction, MenuLink, Row
+from paive.markup import Node, htmx
+
+USERS = Target(id="users")
+NAMES: MutableMapping[int, str] = {1: "Ada", 2: "Grace"}
+
+
+def users_table(names: Mapping[int, str]) -> Node:
+    return ui.table(
+        ["User", "Actions"],
+        (
+            Row(
+                cells=[
+                    name,
+                    ui.menu(
+                        ("Actions", htmx.span(f" for {name}", css=VISUALLY_HIDDEN)),
+                        items=[
+                            MenuLink(label="Open profile", href=f"users/{uid}"),
+                            "separator",
+                            MenuAction(
+                                label="Delete user",
+                                action=Action(
+                                    endpoint=f"users/{uid}",
+                                    method="delete",
+                                    target=USERS,
+                                    confirm=f"Delete {name}?",
+                                ),
+                                danger=True,
+                            ),
+                        ],
+                        id=f"user-{uid}-menu",
+                        size="small",
+                        align="end",
+                    ),
+                ]
+            )
+            for uid, name in names.items()
+        ),
+        label="Users",
+    )
+
+
+async def delete_user(request: Request) -> Response:
+    NAMES.pop(int(request.path_params["uid"]), None)
+    return fragment_response(htmx.fragment(users_table(NAMES), ui.toast("User deleted.", tone="success")))
+
+
+def users_panel() -> Node:
+    return htmx.div(users_table(NAMES), id=USERS.id)
+```
+
+## An infinite list with `load_more` in a `ul`
+
+Put `ui.load_more(..., container="li")` as the last child of the list. The endpoint answers the next
+`li` items followed by a new `load_more`, or the items alone at the end; the answer replaces the
+button's wrapper. By default it also loads when scrolled into view; the button stays for the
+keyboard, and the focus moves to the first new item after a click.
+
+```python
+from urllib.parse import urlencode
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import fragment_response, ui
+from paive.markup import Node, htmx
+
+EVENTS = [f"Event {index}" for index in range(95)]
+SIZE = 20
+
+
+def events_after(start: int) -> Node:
+    end = start + SIZE
+    return htmx.fragment(
+        (htmx.li(name) for name in EVENTS[start:end]),
+        ui.load_more(endpoint=f"events?{urlencode({'after': end})}", container="li") if end < len(EVENTS) else None,
+    )
+
+
+async def events(request: Request) -> Response:
+    try:
+        start = int(request.query_params.get("after", 0))
+
+    except ValueError:
+        return Response(status_code=404)
+
+    if start < 0:
+        return Response(status_code=404)
+
+    return fragment_response(events_after(start))
+
+
+def events_list() -> Node:
+    return htmx.ul(events_after(0), id="events")
+```
+
+Items and the next `load_more` are the same kind (`li` here); for a table body use `container="tr"`
+with `columns=` and answer `tr` rows.
+
+## An app screen: navigation, header, list and a confirmed delete
+
+A screen is `page(width="full")` around a `split_view`: a `nav_list` in the side pane, and in the
+main pane a `header_bar` (the page's `h1`) and a `section` of a `list_view`. A `sheet` or a
+`confirm_dialog` is opened by `open_dialog` and its answer goes into the target of the page; a
+delete removes its target with `swap="delete"` and answers with the toast alone (the default swap
+would leave the row). Give each repeated button a name which says whose row it is (the extra words
+are visually hidden), and each dialog an id of its own.
+
+```python
+from collections.abc import Mapping, MutableMapping
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, Target, fragment_response, page, ui
+from paive.components import VISUALLY_HIDDEN, NavItem, NavSection, Option
+from paive.markup import Node, htmx
+
+PEOPLE = Target(id="people")
+FILTERS = Target(id="people-filters")
+NAMES: MutableMapping[int, str] = {1: "Ada Lovelace", 2: "Grace Hopper"}
+
+
+def person_row(uid: int, name: str) -> Node:
+    removal = Target(id=f"delete-{uid}")  # made once: the opener, the dialog and its id agree
+    return ui.list_row(
+        name,
+        subtitle="Engineer",
+        leading=ui.avatar(name, decorative=True),
+        trailing=ui.hstack(
+            ui.tag("active", tone="success"),
+            ui.open_dialog(
+                ("Delete", htmx.span(f" {name}", css=VISUALLY_HIDDEN)),
+                target=removal,
+                variant="danger",
+            ),
+            ui.confirm_dialog(
+                id=removal,
+                title=f"Delete {name}?",
+                message="The person and their assignments are removed for good.",
+                # the answer is the toast alone: `swap="delete"` removes the row (the dialog sits
+                # within it, so `closest li` is the row) whatever the response holds
+                action=Action(
+                    endpoint=f"people/{uid}", method="delete", target="closest li", swap="delete"
+                ),
+                confirm_label="Delete",
+            ),
+            gap="small",
+        ),
+        href=f"people/{uid}",
+    )
+
+
+def people_list(names: Mapping[int, str]) -> Node:
+    return ui.list_view(
+        (person_row(uid, name) for uid, name in names.items()), label="People", inset=True
+    )
+
+
+async def people(request: Request) -> Response:
+    return page(
+        request,
+        "People",
+        ui.split_view(
+            ui.nav_list(
+                NavItem(label="Home", href=".", icon=ui.icon("home")),
+                NavSection(
+                    title="Team",
+                    items=[NavItem(label="People", href="people", icon=ui.icon("users"))],
+                ),
+                label="Main",
+                id="main-nav",
+                current="people",
+            ),
+            ui.header_bar(
+                "People",
+                subtitle="Everyone on the team",
+                actions=ui.hstack(
+                    ui.icon_button(
+                        "refresh",
+                        "Reload the list",
+                        Action(endpoint="people/list", method="get", target=PEOPLE),
+                    ),
+                    ui.open_dialog("Filter", target=FILTERS, variant="secondary"),
+                ),
+            ),
+            ui.section(
+                htmx.div(people_list(NAMES), id=PEOPLE.id),
+                title="Team",
+                id="team",
+                description="Open a person to see their assignments",
+            ),
+            ui.sheet(
+                ui.filters(
+                    ui.select(
+                        "Status", name="status", options=[Option(value="active", label="Active")]
+                    ),
+                    endpoint="people/list",
+                    target=PEOPLE,
+                    label="Filter people",
+                ),
+                id=FILTERS,
+                title="Filter people",
+            ),
+            label="Navigation",
+        ),
+        width="full",
+    )
+
+
+async def delete_person(request: Request) -> Response:
+    NAMES.pop(int(request.path_params["uid"]), None)
+    # the row is removed by the request's swap, the answer is only the notice
+    return fragment_response(ui.toast("Person deleted.", tone="success"))
+```
+
+## Redirect after an action
+
+A form submit that succeeds and moves on answers with `htmx.respond(..., navigate=...)`:
+`Redirect(url=...)` for a full navigation, `Location(url=...)` for one without a full page load,
+`"refresh"` to reload.
+
+```python
+from starlette.responses import Response
+
+from paive.markup import Location, htmx
+
+
+def done() -> Response:
+    return htmx.respond(htmx.fragment(), navigate=Location(url="orders"))
+```
+
+Not a `303`: htmx sends with `fetch`, which follows a redirect on its own and places the page it
+lands on into the target.
+
+## Testing
+
+Render and assert; no browser or network for the server side. Provide the context the way the
+application does when a function reads `Branding` or `Styles`. A page is a `Response`: read its
+`Content-Security-Policy` header. `page` takes a Starlette `Request`; a bare one is enough.
+
+```python
+import pytest
+from haiway import ctx
+from starlette.requests import Request
+
+from paive import Branding, main_css_src, page, ui
+from paive.markup import Styles, htmx, render
+
+
+def test_a_message_is_an_alert_when_it_is_an_error() -> None:
+    assert 'role="alert"' in render(ui.message("Broken", tone="error"))
+
+
+def test_text_stays_text() -> None:
+    assert "<script>" not in render(htmx.p("<script>alert(1)</script>"))
+
+
+def test_a_page_has_no_unsafe_inline_policy() -> None:
+    request = Request({"type": "http", "headers": []})
+    response = page(request, "T", ui.button("Go"))
+    policy = response.headers["content-security-policy"]
+    assert "'unsafe-inline'" not in policy
+    assert "default-src 'none'" in policy
+
+
+@pytest.mark.asyncio
+async def test_the_stylesheet_address_follows_the_context() -> None:
+    async with ctx.scope("test", Branding()):
+        before = main_css_src("/")
+
+    async with ctx.scope("test", Branding(), Styles.of(htmx.style(color="red"))):
+        assert main_css_src("/") != before
+```

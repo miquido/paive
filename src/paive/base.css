@@ -1,0 +1,182 @@
+/* Base styles of every page: the elements and the layout of the page itself. Values the design
+   tokens cover come from them (TOKENS in branding.py is the only definition of the tokens). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: var(--pv-size);
+}
+
+body {
+  margin: 0;
+  font-family: var(--pv-font);
+  color: var(--pv-text);
+  background: var(--pv-bg);
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 0 0 0.5em;
+  font-family: var(--pv-font);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+h1 {
+  font-size: 1.6rem;
+}
+
+h2 {
+  font-size: 1.3rem;
+}
+
+h3 {
+  font-size: 1.1rem;
+}
+
+h4,
+h5,
+h6 {
+  font-size: 1rem;
+}
+
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--pv-mono);
+}
+
+a {
+  color: var(--pv-accent);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+/* the skip link of a page, the first focusable element of the body (paive.pages.page): out of sight
+   until it has the focus, then a button-like link in the corner above everything */
+a[data-skip-link]:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+a[data-skip-link]:focus {
+  position: fixed;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  z-index: 2000;
+  padding: 0.5rem 0.9rem;
+  color: var(--pv-accent-text);
+  text-decoration: none;
+  outline: 2px solid var(--pv-text);
+  outline-offset: 2px;
+  background: var(--pv-accent);
+  border-radius: var(--pv-radius);
+}
+
+/* the page layout - the content of a page is the main element, directly in the body */
+body > main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pv-gap);
+  max-width: 72rem;
+  padding: var(--pv-gap);
+  margin-inline: auto;
+}
+
+@media (min-width: 900px) {
+  body > main {
+    padding: calc(var(--pv-gap) * 2);
+  }
+}
+
+/* the indicators of htmx - the rules htmx adds itself, which the page asks it not to
+   (includeIndicatorCSS), so that all styling is in this stylesheet */
+.htmx-indicator {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 200ms ease-in;
+}
+
+/* a status toast fades out (TOAST_FADE in branding.py names it) */
+@keyframes pv-toast-fade {
+  0%,
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    visibility: hidden;
+    pointer-events: none;
+    opacity: 0;
+  }
+}
+
+/* the spinner turns and the dots of a typing indicator and the blocks of a skeleton pulse (SPIN and
+   PULSE in branding.py name them); their styles hold them still under prefers-reduced-motion */
+@keyframes pv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pv-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+/* forced colors (high contrast) drop the colours of the page - what colour alone marks gets a
+   border or an outline in system colours, and focus stays visible */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  /* the current tab, navigation item or row: its colour and its box-shadow are dropped */
+  [aria-current="true"],
+  [role="tab"][aria-selected="true"] {
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+
+  tr[aria-current="true"] > :first-child {
+    border-inline-start: 4px solid Highlight;
+  }
+}

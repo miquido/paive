@@ -1,0 +1,6766 @@
+{
+ "css_properties": {
+  "-moz-float-edge": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "-moz-force-broken-image-icon": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "-moz-orient": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-moz-user-input": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-app-region": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-border-before": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-border-horizontal-spacing": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-border-vertical-spacing": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-box-reflect": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-column-axis": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-column-break-after": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-column-break-before": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-column-break-inside": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-column-progression": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-cursor-visibility": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-hyphenate-limit-after": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-hyphenate-limit-before": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-hyphenate-limit-lines": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-line-align": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-line-box-contain": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-line-grid": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-line-snap": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-locale": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-logical-height": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-logical-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-mask-box-image": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-mask-composite": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-mask-position-x": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-mask-position-y": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-mask-source-type": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-max-logical-height": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-max-logical-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-min-logical-height": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-min-logical-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-nbsp-mode": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-perspective-origin-x": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-perspective-origin-y": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-rtl-ordering": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-tap-highlight-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-text-combine": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-text-decorations-in-effect": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-text-fill-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "-webkit-text-security": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-text-stroke": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "-webkit-text-stroke-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "-webkit-text-stroke-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "-webkit-text-zoom": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "-webkit-touch-callout": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-transform-origin-x": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-transform-origin-y": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-transform-origin-z": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "-webkit-user-drag": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "accent-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "align-content": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "align-items": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "align-self": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "alignment-baseline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "all": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "alt": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "anchor-name": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "anchor-scope": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-composition": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-delay": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-direction": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-duration": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-fill-mode": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-iteration-count": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-name": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-play-state": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-range": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-range-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-range-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-timeline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-timing-function": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "animation-trigger": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "appearance": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "aspect-ratio": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "backdrop-filter": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "backface-visibility": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background-attachment": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background-blend-mode": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background-clip": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background-image": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background-origin": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background-position": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background-position-x": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background-position-y": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background-repeat": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "background-repeat-x": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "background-repeat-y": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "background-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "baseline-shift": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "baseline-source": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "block-ellipsis": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "block-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block-end-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block-end-radius": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "border-block-end-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block-end-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block-start-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block-start-radius": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "border-block-start-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block-start-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-block-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-bottom": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-bottom-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-bottom-left-radius": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-bottom-radius": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "border-bottom-right-radius": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-bottom-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-bottom-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-collapse": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-end-end-radius": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-end-start-radius": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-image": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-image-outset": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-image-repeat": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-image-slice": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-image-source": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-image-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline-end-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline-end-radius": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "border-inline-end-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline-end-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline-start-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline-start-radius": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "border-inline-start-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline-start-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-inline-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-left": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-left-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-left-radius": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "border-left-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-left-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-radius": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-right": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-right-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-right-radius": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "border-right-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-right-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-shape": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "border-spacing": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-start-end-radius": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-start-start-radius": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-top": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-top-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-top-left-radius": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-top-radius": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "border-top-right-radius": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-top-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-top-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "border-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "bottom": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "box-align": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "box-decoration-break": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "box-direction": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "box-flex": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "box-flex-group": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "box-lines": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "box-ordinal-group": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "box-orient": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "box-pack": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "box-shadow": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "box-sizing": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "break-after": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "break-before": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "break-inside": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "buffered-rendering": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "caption-side": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "caret-animation": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "caret-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "caret-shape": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "clear": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "clip": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true
+  },
+  "clip-path": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "clip-rule": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "color-adjust": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true
+  },
+  "color-interpolation": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "color-interpolation-filters": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "color-rendering": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "color-scheme": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "column-count": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "column-fill": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "column-gap": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "column-height": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "column-rule-break": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "column-rule-inset": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule-inset-cap": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule-inset-cap-end": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule-inset-cap-start": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule-inset-end": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule-inset-junction": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule-inset-junction-end": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule-inset-junction-start": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule-inset-start": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "column-rule-visibility-items": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "column-rule-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "column-span": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "column-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "column-wrap": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "columns": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "contain": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "contain-intrinsic-block-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "contain-intrinsic-height": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "contain-intrinsic-inline-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "contain-intrinsic-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "contain-intrinsic-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "container": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "container-name": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "container-type": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "content": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "content-visibility": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "continue": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "corner-block-end-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-block-start-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-bottom-left-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-bottom-right-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-bottom-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-end-end-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-end-start-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-inline-end-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-inline-start-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-left-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-right-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-start-end-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-start-start-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-top-left-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-top-right-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "corner-top-shape": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "counter-increment": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "counter-reset": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "counter-set": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "cursor": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "custom-property": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "cx": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "cy": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "d": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "direction": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "display": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "dominant-baseline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "dynamic-range-limit": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "empty-cells": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "field-sizing": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "fill": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "fill-opacity": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "fill-rule": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "filter": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "fit-tolerance": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "flex": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "flex-basis": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "flex-direction": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "flex-flow": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "flex-grow": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "flex-line-count": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "flex-shrink": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "flex-wrap": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "float": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "flood-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "flood-opacity": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-family": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-feature-settings": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-kerning": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-language-override": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-optical-sizing": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-palette": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-size-adjust": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-smooth": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": false
+  },
+  "font-stretch": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-synthesis": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-synthesis-position": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "font-synthesis-small-caps": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-synthesis-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-synthesis-weight": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-variant": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-variant-alternates": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-variant-caps": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-variant-east-asian": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-variant-emoji": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-variant-ligatures": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-variant-numeric": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-variant-position": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-variation-settings": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-weight": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "font-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "forced-color-adjust": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "frame-sizing": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "gap": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "glyph-orientation-vertical": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true
+  },
+  "grid": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-area": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-auto-columns": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-auto-flow": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-auto-rows": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-column": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-column-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-column-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-row": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-row-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-row-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-template": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-template-areas": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-template-columns": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "grid-template-rows": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "hanging-punctuation": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "height": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "hyphenate-character": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "hyphenate-limit-chars": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "hyphenate-limit-lines": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "hyphens": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "image-orientation": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "image-rendering": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "ime-mode": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true
+  },
+  "initial-letter": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "inline-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "inset": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "inset-block": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "inset-block-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "inset-block-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "inset-inline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "inset-inline-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "inset-inline-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "interactivity": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "interest-delay": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "interest-delay-end": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "interest-delay-start": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "interpolate-size": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "isolation": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "justify-content": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "justify-items": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "justify-self": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "left": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "letter-spacing": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "lighting-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "line-break": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "line-clamp": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "line-height": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "link-parameters": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "list-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "list-style-image": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "list-style-position": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "list-style-type": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin-block": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin-block-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin-block-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin-bottom": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin-inline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin-inline-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin-inline-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin-left": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin-right": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin-top": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "margin-trim": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "marker": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "marker-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "marker-mid": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "marker-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-border": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-border-outset": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-border-repeat": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-border-slice": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-border-source": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-border-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-clip": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-composite": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-image": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-mode": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-origin": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-position": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-repeat": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mask-type": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "math-depth": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "math-shift": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "math-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "max-block-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "max-height": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "max-inline-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "max-lines": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "max-size": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "max-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "min-block-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "min-height": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "min-inline-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "min-size": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "min-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "mix-blend-mode": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "object-fit": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "object-position": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "object-view-box": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "offset": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "offset-anchor": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "offset-distance": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "offset-path": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "offset-position": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "offset-rotate": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "opacity": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "order": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "orphans": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "outline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "outline-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "outline-offset": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "outline-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "outline-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overflow": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overflow-anchor": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overflow-block": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overflow-clip-margin": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overflow-inline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overflow-wrap": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overflow-x": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overflow-y": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overlay": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "overscroll-behavior": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overscroll-behavior-block": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overscroll-behavior-inline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overscroll-behavior-x": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "overscroll-behavior-y": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "padding": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "padding-block": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "padding-block-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "padding-block-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "padding-bottom": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "padding-inline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "padding-inline-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "padding-inline-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "padding-left": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "padding-right": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "padding-top": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "page": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "page-break-after": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true
+  },
+  "page-break-before": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true
+  },
+  "page-break-inside": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true
+  },
+  "paint-order": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "path-length": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "perspective": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "perspective-origin": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "place-content": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "place-items": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "place-self": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "pointer-events": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "position": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "position-anchor": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "position-area": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "position-try": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "position-try-fallbacks": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "position-try-order": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "position-visibility": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "print-color-adjust": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "quotes": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "r": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "reading-flow": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "reading-order": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "resize": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "right": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "rotate": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "row-gap": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "row-rule": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-break": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-color": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-inset": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-inset-cap": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-inset-cap-end": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-inset-cap-start": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-inset-end": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-inset-junction": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-inset-junction-end": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-inset-junction-start": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-inset-start": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-style": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-visibility-items": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "row-rule-width": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "ruby-align": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "ruby-overhang": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "ruby-position": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "rule": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rule-break": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rule-color": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rule-inset": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rule-inset-cap": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rule-inset-end": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rule-inset-junction": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rule-inset-start": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rule-overlap": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rule-style": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rule-visibility-items": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rule-width": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "rx": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "ry": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scale": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-axis-lock": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "scroll-behavior": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-initial-target": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "scroll-margin": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-margin-block": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-margin-block-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-margin-block-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-margin-bottom": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-margin-inline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-margin-inline-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-margin-inline-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-margin-left": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-margin-right": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-margin-top": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-marker-group": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "scroll-padding": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-padding-block": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-padding-block-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-padding-block-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-padding-bottom": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-padding-inline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-padding-inline-end": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-padding-inline-start": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-padding-left": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-padding-right": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-padding-top": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-snap-align": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-snap-stop": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-snap-type": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-target-group": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "scroll-timeline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-timeline-axis": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scroll-timeline-name": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scrollbar-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scrollbar-gutter": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "scrollbar-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "shape-image-threshold": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "shape-margin": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "shape-outside": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "shape-rendering": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "size": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "speak": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "speak-as": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "stop-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "stop-opacity": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "stroke": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "stroke-color": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "stroke-dasharray": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "stroke-dashoffset": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "stroke-linecap": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "stroke-linejoin": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "stroke-miterlimit": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "stroke-opacity": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "stroke-width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "tab-size": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "table-layout": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-align": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-align-last": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-anchor": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-autospace": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-box": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-box-edge": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-box-trim": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-combine-upright": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-decoration": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-decoration-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-decoration-inset": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-decoration-line": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-decoration-skip": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true
+  },
+  "text-decoration-skip-ink": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-decoration-skip-spaces": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "text-decoration-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-decoration-thickness": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-emphasis": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-emphasis-color": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-emphasis-position": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-emphasis-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-fit": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "text-indent": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-justify": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-orientation": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-overflow": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-rendering": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-shadow": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-size-adjust": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "text-spacing-trim": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "text-transform": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-underline-offset": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-underline-position": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-wrap": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-wrap-mode": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "text-wrap-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "timeline-scope": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "timeline-trigger": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "timeline-trigger-activation-range": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "timeline-trigger-activation-range-end": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "timeline-trigger-activation-range-start": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "timeline-trigger-active-range": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "timeline-trigger-active-range-end": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "timeline-trigger-active-range-start": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "timeline-trigger-name": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "timeline-trigger-source": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "top": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "touch-action": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "transform": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "transform-box": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "transform-origin": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "transform-style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "transition": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "transition-behavior": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "transition-delay": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "transition-duration": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "transition-property": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "transition-timing-function": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "translate": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "trigger-scope": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "unicode-bidi": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "user-modify": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": false
+  },
+  "user-select": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "vector-effect": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "vertical-align": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "view-timeline": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "view-timeline-axis": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "view-timeline-inset": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "view-timeline-name": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "view-transition-class": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "view-transition-group": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "view-transition-name": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "view-transition-scope": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "visibility": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "white-space": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "white-space-collapse": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "white-space-trim": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "widows": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "width": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "will-change": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "window-drag": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "word-break": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "word-spacing": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "wrap-inside": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "writing-mode": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "x": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "y": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "z-index": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "zoom": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  }
+ },
+ "elements": {
+  "a": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "attributionsourceid": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "attributionsrc": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "charset": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "coords": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "download": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "href": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "hreflang": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "hreftranslate": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": false
+    },
+    "implicit_noopener": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "interestfor": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": false
+    },
+    "name": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "ping": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "referrerpolicy": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "rel": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "rev": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "shape": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "target": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "text_fragments": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "abbr": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "acronym": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "address": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "area": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "alt": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "attributionsrc": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "coords": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "download": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "href": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "hreflang": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "implicit_noopener": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "interestfor": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": false
+    },
+    "nohref": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "ping": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "referrerpolicy": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "rel": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "shape": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "target": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    }
+   }
+  },
+  "article": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "aside": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "audio": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "autoplay": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "controls": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "controlslist": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "crossorigin": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "disableremoteplayback": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "loading": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "loop": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "muted": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "preload": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "src": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "b": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "base": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "href": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "target": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "bdi": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "bdo": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "big": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "blockquote": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "cite": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "body": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "alink": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "background": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "bgcolor": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "bottommargin": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "leftmargin": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "link": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "rightmargin": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "text": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "topmargin": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "vlink": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "br": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "clear": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "button": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "command": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "commandfor": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "disabled": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "form": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "formaction": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "formenctype": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "formmethod": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "formnovalidate": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "formtarget": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "interestfor": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": false
+    },
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "popovertarget": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "popovertargetaction": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "value": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "camera": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true,
+   "attributes": {}
+  },
+  "canvas": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "content": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": false
+    },
+    "height": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "moz-opaque": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "width": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "caption": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "center": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "cite": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "code": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "col": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "char": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "charoff": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "span": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "valign": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "colgroup": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "char": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "charoff": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "span": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "valign": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "data": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "value": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "datalist": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "input_type_color": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "input_type_date": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "input_type_email": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "input_type_number": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "input_type_range": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "input_type_search": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "input_type_tel": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "input_type_text": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "input_type_time": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "input_type_url": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "dd": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "del": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "cite": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "datetime": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "details": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "open": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "search_match_opens": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "dfn": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "dialog": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "closedby": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "open": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "dir": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "compact": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    }
+   }
+  },
+  "div": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    }
+   }
+  },
+  "dl": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "dt": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "em": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "embed": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "height": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "name": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "src": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "fencedframe": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "allow": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "height": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "fieldset": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "disabled": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "form": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "figcaption": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "figure": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "font": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "color": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "face": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "size": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    }
+   }
+  },
+  "footer": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "form": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "accept-charset": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "action": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "autocomplete": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "enctype": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "method": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "novalidate": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "rel": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "target": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "frame": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "frameborder": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "marginheight": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "marginwidth": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "name": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "noresize": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "scrolling": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "src": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    }
+   }
+  },
+  "frameset": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "cols": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "rows": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    }
+   }
+  },
+  "geolocation": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true,
+   "attributes": {
+    "autolocate": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "watch": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    }
+   }
+  },
+  "h1": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "no_ua_styles_in_article_aside_nav_section": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "h2": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "h3": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "h4": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "h5": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "h6": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "head": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "header": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "hgroup": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "implicit_group_role": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "hr": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "color": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "hr_in_select": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "noshade": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "size": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "width": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    }
+   }
+  },
+  "html": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "version": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "xmlns": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": false
+    }
+   }
+  },
+  "i": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "iframe": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "allow": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "allowfullscreen": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "allowpaymentrequest": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "browsingtopics": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "credentialless": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "cross-origin-top-navigation-by-user-activation": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": false
+    },
+    "csp": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "frameborder": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "height": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "loading": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "longdesc": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "marginheight": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "marginwidth": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "privateToken": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "referrerpolicy": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "sandbox": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "scrolling": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "src": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "srcdoc": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "img": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "alt": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "aspect_ratio_computed_from_attributes": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "attributionsrc": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "border": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "controls": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "crossorigin": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "decoding": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "fetchpriority": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "height": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "hspace": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "ismap": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "loading": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "longdesc": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "name": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "referrerpolicy": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "sizes": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "src": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "srcset": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "usemap": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "vspace": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "input": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "accept": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "alpha": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "alt": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "autocomplete": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "capture": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "checked": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "colorspace": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "dirname": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "disabled": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "form": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "formaction": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "formenctype": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "formmethod": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "formnovalidate": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "formtarget": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "max": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "maxlength": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "min": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "minlength": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "multiple": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "pattern": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "placeholder": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "popovertarget": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "popovertargetaction": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "readonly": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "required": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "size": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "src": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "step": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "switch": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": false
+    },
+    "type_button": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_checkbox": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_color": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_date": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_datetime-local": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_email": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_file": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_hidden": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_image": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_month": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_number": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_password": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_radio": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_range": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_reset": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_search": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_submit": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_tel": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_text": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_time": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_url": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type_week": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "usemap": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "webkitdirectory": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "ins": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "cite": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "datetime": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "install": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true,
+   "attributes": {
+    "manifest": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "manifestId": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    }
+   }
+  },
+  "kbd": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "label": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "for": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "legend": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "li": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "type": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "value": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "link": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "as": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "blocking": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "charset": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "crossorigin": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "disabled": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "fetchpriority": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "href": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "hreflang": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "imagesizes": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "imagesrcset": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "integrity": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "media": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "referrerpolicy": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "rel": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "rev": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "sizes": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "target": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "type": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "main": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "map": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "mark": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "marquee": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "behavior": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "bgcolor": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "direction": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "height": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "hspace": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "loop": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "scrollamount": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "scrolldelay": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "truespeed": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "vspace": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "width": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    }
+   }
+  },
+  "menu": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "meta": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "charset": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "content": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "http-equiv": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "scheme": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "meter": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "high": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "low": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "max": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "min": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "optimum": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "value": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "microphone": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true,
+   "attributes": {}
+  },
+  "model": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true,
+   "attributes": {
+    "autoplay": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "height": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "loop": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "src": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "stagemode": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "width": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    }
+   }
+  },
+  "nav": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "nobr": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "noembed": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "noframes": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "noscript": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "object": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "archive": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "border": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "classid": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "codebase": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "codetype": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "data": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "declare": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "form": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "height": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "standby": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "type": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "usemap": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "ol": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "compact": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "reversed": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "start": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "optgroup": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "disabled": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "label": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "option": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "disabled": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "label": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "selected": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "value": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "output": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "for": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "form": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "p": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "param": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "name": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "type": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "value": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "valuetype": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    }
+   }
+  },
+  "picture": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "plaintext": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "pre": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "width": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    }
+   }
+  },
+  "progress": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "max": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "value": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "q": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "cite": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "rb": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "rp": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "rt": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "rtc": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "ruby": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "s": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "samp": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "script": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "async": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "attributionsrc": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "blocking": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "crossorigin": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "defer": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "fetchpriority": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "integrity": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "nomodule": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "referrerpolicy": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "src": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "search": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "section": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "select": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "autocomplete": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "disabled": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "form": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "hr_in_select": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "multiple": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "required": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "size": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "selectedcontent": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "slot": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "small": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "source": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "height": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "media": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "sizes": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "src": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "srcset": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "span": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "strike": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "strong": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "blocking": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "media": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "type": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "sub": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "summary": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "display_list_item": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "sup": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "table": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "bgcolor": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "border": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "cellpadding": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "cellspacing": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "frame": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "rules": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "summary": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "tbody": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "bgcolor": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "char": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "charoff": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "valign": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "td": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "abbr": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "axis": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "bgcolor": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "char": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "charoff": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "colspan": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "headers": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "rowspan": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "scope": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "valign": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "template": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "for": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "shadowrootclonable": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "shadowrootcustomelementregistry": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "shadowrootdelegatesfocus": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "shadowrootmode": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "shadowrootreferencetarget": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": false
+    },
+    "shadowrootserializable": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "shadowrootslotassignment": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    }
+   }
+  },
+  "textarea": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "autocomplete": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "cols": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "dirname": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "disabled": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "form": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "maxlength": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "minlength": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "name": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "placeholder": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "readonly": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "required": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "rows": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "wrap": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "tfoot": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "bgcolor": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "char": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "charoff": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "valign": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "th": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "abbr": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "axis": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "bgcolor": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "char": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "charoff": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "colspan": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "headers": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "rowspan": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "scope": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "valign": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "thead": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "bgcolor": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": false
+    },
+    "char": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "charoff": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "valign": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "time": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "datetime": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "title": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "tr": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "align": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "bgcolor": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "char": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "charoff": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "valign": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "track": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "default": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "kind": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "label": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "src": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "srclang": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "tt": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "u": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "ul": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "compact": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    },
+    "type": {
+     "deprecated": true,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "usermedia": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true,
+   "attributes": {}
+  },
+  "var": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "video": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {
+    "aspect_ratio_computed_from_attributes": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "autoplay": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "controls": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "controlslist": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "crossorigin": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "disablepictureinpicture": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "disableremoteplayback": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "height": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "loading": {
+     "deprecated": false,
+     "experimental": true,
+     "standard": true
+    },
+    "loop": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "muted": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "playsinline": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "poster": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "preload": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "src": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    },
+    "width": {
+     "deprecated": false,
+     "experimental": false,
+     "standard": true
+    }
+   }
+  },
+  "wbr": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  },
+  "xmp": {
+   "deprecated": true,
+   "experimental": false,
+   "standard": true,
+   "attributes": {}
+  }
+ },
+ "global": {
+  "accesskey": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "anchor": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "autocapitalize": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "autocorrect": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "autofocus": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "class": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "containertiming": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "containertimingignore": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "contenteditable": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "data_attributes": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "dir": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "draggable": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "drawable": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "elementtiming": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "enterkeyhint": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "exportparts": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "focusgroup": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "focusgroupstart": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": false
+  },
+  "headingoffset": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "headingreset": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "hidden": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "id": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "inert": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "inputmode": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "is": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "lang": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "nonce": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "part": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "popover": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "slot": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "spellcheck": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "style": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "tabindex": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "title": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "translate": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  },
+  "virtualkeyboardpolicy": {
+   "deprecated": false,
+   "experimental": true,
+   "standard": true
+  },
+  "writingsuggestions": {
+   "deprecated": false,
+   "experimental": false,
+   "standard": true
+  }
+ },
+ "source": "@mdn/browser-compat-data",
+ "version": "8.1.9"
+}

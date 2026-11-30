@@ -1,0 +1,280 @@
+from collections.abc import Mapping, MutableSequence, Sequence
+from typing import Final, Literal, get_args
+
+from paive.components._base import (
+    HEADINGS,
+    SYNC_REPLACE,
+    Action,
+    Heading,
+    Target,
+    element_id,
+    styled,
+    target_selector,
+)
+from paive.components._buttons import action_attributes
+from paive.components._fields import field_group, field_id
+from paive.markup import (
+    Child,
+    Element,
+    Fragment,
+    HxAttributes,
+    MarkupError,
+    Node,
+    Style,
+    Styles,
+    Swap,
+    SwapStyle,
+    htmx,
+)
+from paive.markup._nodes import flatten
+
+# the ``data-`` attribute (without its prefix) which marks a form to be cleared once its request
+# succeeded; the client script reads the same name, test_components.py keeps them equal
+FORM_RESET: Final = "reset-on-success"
+# the ``data-`` attribute of an error summary; the client script reads the same name to move the
+# focus to the control of a clicked error (htmx itself focuses the summary, by its ``autofocus``) -
+# test_forms.py keeps them equal
+ERROR_SUMMARY: Final = "error-summary"
+type ActionsAlign = Literal["start", "end", "between"]
+type FormMethod = Literal["post", "put", "patch", "delete"]
+_ERROR_SUMMARY_ID: Final = "pv-error-summary"
+# a form carries the fields of its own - the methods which have a body, never ``get``
+_FORM_METHODS: Final[Sequence[str]] = get_args(FormMethod.__value__)
+# what sends the filters: ``submit`` (Enter in a text field) and ``change`` of the controls which
+# have no Enter - a select, and the inputs which are not editable text (checkbox, radio, range; the
+# trigger grammar takes no attribute selector, ``:read-only`` tells them). Enter fires ``change`` of
+# a text field too, and the request of the second event would abort the one of the first
+# (``this:replace``), logging an ``AbortError``
+_FILTERS_TRIGGER: Final = "submit, change target:select, change target:input:read-only"
+_FORM: Final = htmx.style(
+    display="grid",
+    gap="0.75rem",
+    margin=0,
+    # the submit buttons of a form with a request in flight look pending
+    when={'[class~="htmx-request"] button[type="submit"]': {"cursor": "progress", "opacity": 0.7}},
+)
+_FILTERS: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    align_items="end",
+    gap="0.75rem",
+    margin=0,
+    when={" > div": {"min-width": "10rem"}},
+)
+_ACTIONS: Final = htmx.style(display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem")
+_ACTIONS_ALIGN: Final[Mapping[ActionsAlign, Style | None]] = {
+    "start": None,
+    "end": htmx.style(justify_content="flex-end"),
+    "between": htmx.style(justify_content="space-between"),
+}
+# the border and the bold links are the signal beside the color
+_ERROR_SUMMARY: Final = htmx.style(
+    padding="0.75rem 1rem",
+    border="2px solid var(--pv-bad)",
+    border_radius="var(--pv-radius)",
+    when={
+        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+        " > :is(h2, h3, h4, h5, h6)": {"margin": "0 0 0.5rem", "font-size": "1.05rem"},
+        " > ul": {"margin": 0, "padding-left": "1.25rem"},
+        " a": {"color": "var(--pv-bad)", "font-weight": 600},
+    },
+)
+
+# every style above, for the application to declare them
+STYLES: Final = Styles.of(
+    _FORM,
+    _FILTERS,
+    _ACTIONS,
+    *(style for style in _ACTIONS_ALIGN.values() if style is not None),
+    _ERROR_SUMMARY,
+)
+
+
+def _holds_file_input(children: Sequence[Child], /) -> bool:
+    # an ``input type=file`` anywhere below the children - they are walked once, depth first
+    pending: MutableSequence[Node] = list(flatten(children))
+    while pending:
+        node: Node = pending.pop()
+        if isinstance(node, Fragment):
+            pending.extend(node.children)
+
+        elif isinstance(node, Element):
+            tag, attributes, nested = node.parts()
+            if tag == "input" and attributes.get("type") == "file":
+                return True
+
+            pending.extend(nested)
+
+    return False
+
+
+def form(
+    *children: Child,
+    endpoint: str,
+    method: FormMethod = "post",
+    target: str | Target | None = None,
+    swap: SwapStyle | Swap | None = None,
+    disable: str | None = None,
+    label: str | None = None,
+    class_: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
+    reset: bool = False,
+    multipart: bool = False,
+    native_validation: bool = True,
+    data: Mapping[str, str] | None = None,
+) -> Node:
+    """A form which sends its fields to ``endpoint`` and places the answer in ``target``.
+
+    Buttons in it are ``"submit"`` buttons. A second submit is dropped while the request runs, which
+    stops a double submit; a ``disable`` selector is disabled meanwhile when given - nothing
+    otherwise, as a disabled button loses the focus. A form which is itself the ``target`` of its
+    answer is given that ``Target`` (or its text) as ``id``, checked by the one rule of ids. With
+    ``reset`` the form is cleared once its request succeeded (2xx), a refused one keeps what was
+    typed.
+
+    ``multipart`` sends the form as ``multipart/form-data`` (``enctype`` for the browser,
+    ``hx-encoding`` for htmx), which a ``file_field`` needs; a form which holds an ``input`` of
+    type ``file`` and no ``multipart`` would send only the names of the files, so it is a
+    ``MarkupError`` - pass ``multipart=True``. (A file field which is put in the form later, by a
+    response, cannot be seen from here.)
+
+    htmx 4 asks the browser to check the constraints of the fields (``required``, ``pattern``,
+    ``min``...) before it sends a form: an invalid field is reported and focused and nothing is
+    sent. ``native_validation=False`` writes ``novalidate``, and the server is the only check
+    then, answering with the ``error`` of each field. A control which sends a request of its own
+    (the ``validate`` of a field) is no form, so htmx checks no constraints before it.
+
+    ``data`` are further ``data-`` attributes of the form (without their prefix), for the hooks of
+    the components made of one.
+    """
+    if method not in _FORM_METHODS:
+        raise MarkupError(f"A form sends with {', '.join(_FORM_METHODS)}, not {method!r}")
+
+    if not multipart and _holds_file_input(children):
+        raise MarkupError(
+            "A form with a file field sends only the names of the files: pass multipart=True"
+        )
+
+    sent: HxAttributes = action_attributes(
+        Action(endpoint=endpoint, method=method, target=target, swap=swap, disable=disable)
+    )
+    if multipart:
+        sent["hx_encoding"] = "multipart/form-data"
+
+    return htmx.form(
+        *children,
+        id=None if id is None else element_id(id, what="Form id"),
+        class_=class_,
+        css=_FORM,
+        aria_label=label,
+        data={**(data or {}), **({FORM_RESET: ""} if reset else {})} or None,
+        enctype="multipart/form-data" if multipart else None,
+        novalidate=not native_validation,
+        **sent,
+    )
+
+
+def filters(
+    *children: Child,
+    endpoint: str,
+    target: str | Target,
+    label: str,
+    trigger: str = _FILTERS_TRIGGER,
+) -> Node:
+    """Filters: a ``GET`` form sending its fields to ``endpoint`` whenever one changes.
+
+    Its answer goes to ``target``. A choice (a select, a checkbox, a radio button, a range) sends
+    as soon as it changes; a text, number or date field sends on ``submit`` - Enter - only. Enter
+    in a text field fires ``change`` and ``submit`` both, and the second request would abort the
+    first (an ``AbortError`` in the console), so those fields take no part in ``change``. A text
+    area sends nothing by itself (Enter starts a new line in it): its value goes with the next
+    request of another field. A ``trigger`` given replaces this one.
+    """
+    return htmx.form(
+        *children,
+        role="search",
+        aria_label=label,
+        hx_get=endpoint,
+        hx_target=target_selector(target),
+        hx_trigger=trigger,
+        # a newer filter makes an older answer stale - the newest request replaces any running
+        hx_sync=SYNC_REPLACE,
+        css=_FILTERS,
+    )
+
+
+def fieldset(
+    legend: str,
+    *children: Child,
+    id: str | Target | None = None,  # noqa: A002
+    hint: str | None = None,
+    error: str | None = None,
+) -> Node:
+    """A group of fields named by its ``legend``, which a screen reader reads with each field.
+
+    The ``hint`` and the ``error`` describe the group and are connected to it by its ``id``, which
+    they therefore need - without one a ``MarkupError`` is raised.
+    """
+    if id is None and (hint or error):
+        raise MarkupError("A fieldset with a hint or an error needs an id to connect them")
+
+    return field_group(
+        legend,
+        children,
+        group_id=element_id(id, what="Fieldset id") if id is not None else None,
+        required=False,
+        hint=hint,
+        error=error,
+    )
+
+
+def form_actions(*children: Child, align: ActionsAlign = "start") -> Node:
+    """The row of the buttons of a form, ``align``ed to its start, its end or spread between."""
+    return htmx.div(*children, css=styled(_ACTIONS, _ACTIONS_ALIGN, align, "alignment"))
+
+
+def error_summary(
+    errors: Mapping[str, str],
+    *,
+    title: str = "There is a problem",
+    heading_level: Heading = 2,
+    ids: Mapping[str, str] | None = None,
+) -> Node:
+    """The list of the errors of a form, to put above it - a link to the control of each.
+
+    ``errors`` are the messages by the name of the field; a link goes to the control with the id
+    ``ids[name]``, or the one ``field_id`` gives the name (``pv-<name>``) as the fields name theirs
+    (the id of a group is the one of its ``fieldset``, and the link moves the focus to its first
+    option). The summary is focused once it is swapped in, so a screen reader reads it first - htmx
+    does that, by the ``autofocus`` of the summary - and a click on a link focuses the control and
+    brings its label into view; the client script does that, by ``ERROR_SUMMARY``. Put one summary
+    in a page. Without ``errors`` it renders nothing, so the answer of a form can always pass what
+    it found.
+    """
+    if not errors:
+        return None
+
+    given: Mapping[str, str] = ids or {}
+    title_id: str = f"{_ERROR_SUMMARY_ID}-title"
+    return htmx.div(
+        HEADINGS[heading_level](title, id=title_id),
+        htmx.ul(
+            htmx.li(
+                htmx.a(
+                    message,
+                    href=f"#{field_id(given.get(name), name)}",
+                )
+            )
+            for name, message in errors.items()
+        ),
+        id=_ERROR_SUMMARY_ID,
+        # no ``role="alert"``: the summary takes the focus, which announces it with its title - an
+        # alert would say it twice, and the errors of the fields are plain text, not alerts
+        # a group, so its title names it when the focus lands on it
+        role="group",
+        tabindex=-1,
+        autofocus=True,
+        aria_labelledby=title_id,
+        data={ERROR_SUMMARY: ""},
+        css=_ERROR_SUMMARY,
+    )

@@ -1,0 +1,302 @@
+import re
+from collections.abc import MutableMapping, MutableSequence
+
+import pytest
+from haiway import ValidationError
+
+from paive.components import (
+    STYLES,
+    Action,
+    Column,
+    ColumnSort,
+    _data,  # pyright: ignore[reportPrivateUsage]
+    ui,
+)
+from paive.components._data import code_block, json_block, json_view, key_values, table
+from paive.markup import MarkupError, htmx, render
+
+HOSTILE = '"><script>alert(1)</script>'
+
+
+def _plain(markup: str) -> str:
+    return re.sub(r' class="pv-[0-9a-f]+"', "", markup)
+
+
+def test_code_block_holds_its_text_in_a_code_element_with_the_language() -> None:
+    assert _plain(render(code_block("a <b>"))) == "<pre><code>a &lt;b&gt;</code></pre>"
+    assert _plain(render(code_block("x", language="python"))) == (
+        '<pre><code data-language="python">x</code></pre>'
+    )
+    assert "<script>" not in render(code_block("x", language=HOSTILE))
+    labelled = render(code_block("x", label="Payload", language="json"))
+    assert 'role="region"' in labelled
+    assert 'aria-label="Payload"' in labelled
+
+
+def test_json_block_is_the_indented_json_with_text_left_readable() -> None:
+    written = _plain(render(json_block({"name": "Zażółć", "list": [1, None]})))
+    assert written == (
+        '<pre><code data-language="json">{\n'
+        "  &quot;name&quot;: &quot;Zażółć&quot;,\n"
+        "  &quot;list&quot;: [\n    1,\n    null\n  ]\n}</code></pre>"
+    )
+    assert 'tabindex="0"' in render(json_block([], label="Body"))
+    assert "&lt;script&gt;" in render(json_block({"k": HOSTILE}))
+
+
+def test_json_block_refuses_what_is_not_json() -> None:
+    cyclic: MutableMapping[str, object] = {}
+    cyclic["self"] = cyclic
+    for value in (object(), {1, 2}, cyclic, {"k": b"x"}):
+        with pytest.raises(MarkupError):
+            json_block(value)  # pyright: ignore[reportArgumentType]
+
+
+def test_json_view_shows_every_type_by_its_form() -> None:
+    written = _plain(render(json_view({"s": "a<b", "n": 1.5, "t": True, "f": False, "z": None})))
+    assert written.startswith("<div><details open><summary><span>{5}</span></summary>")
+    assert "&quot;s&quot;:</span> <span>&quot;a&lt;b&quot;</span>" in written
+    assert "<span>1.5</span>" in written
+    assert "<span>true</span>" in written
+    assert "<span>false</span>" in written
+    assert "<span>null</span>" in written
+
+
+def test_json_view_gives_every_type_its_own_style() -> None:
+    written = render(json_view(["s", 1, True, None]))
+    names = re.findall(
+        r'<span class="(pv-[0-9a-f]+)">(?:&quot;s&quot;|1|true|null)</span>', written
+    )
+    assert len(names) == 4
+    # a string and a number and a literal differ, and true and null are of one kind
+    assert names[0] != names[1] != names[2]
+    assert names[2] == names[3]
+
+
+def test_json_view_opens_the_levels_it_is_told_to() -> None:
+    value = {"a": {"b": {"c": [1]}}}
+    assert render(json_view(value, expanded=0)).count("<details open>") == 0
+    assert render(json_view(value)).count("<details open>") == 1
+    assert render(json_view(value, expanded=2)).count("<details open>") == 2
+    assert render(json_view(value, expanded=9)).count("<details open>") == 4
+
+
+def test_json_view_shows_the_size_of_objects_and_arrays() -> None:
+    written = _plain(render(json_view({"a": [1, 2, 3], "b": {"c": 1}, "d": [], "e": {}})))
+    assert "&quot;a&quot;:</span> <span>[3]</span>" in written
+    assert "&quot;b&quot;:</span> <span>{1}</span>" in written
+    # an empty one is a row, with nothing to open
+    assert written.count("<details") == 3
+    assert "<span>[0]</span>" in written
+    assert "<span>{0}</span>" in written
+
+
+def test_json_view_lists_no_more_than_max_items() -> None:
+    written = _plain(render(json_view(list(range(10)), max_items=3)))
+    assert "<span>[10]</span>" in written
+    assert written.count("<div><span>") == 3
+    assert "… 7 more" in written
+    assert "8:" not in written
+    translated = render(
+        json_view({str(index): index for index in range(5)}, max_items=1, more="{count} de plus")
+    )
+    assert "4 de plus" in translated
+    assert "more" not in render(json_view(list(range(3)), max_items=3))
+
+
+def test_json_view_stops_at_max_depth_and_still_shows_the_value() -> None:
+    value: object = "deep"
+    for _ in range(100):
+        value = [value]
+    written = render(json_view(value, max_depth=3, expanded=9, truncated="cut"))  # pyright: ignore[reportArgumentType]
+    assert written.count("<details") == 3
+    assert "cut" in written
+    assert "deep" not in written
+    assert "deep" in render(json_view([[["deep"]]], max_depth=3, expanded=9))
+    # however deep, what is drawn is no deeper than the renderer allows
+    assert render(json_view(value, max_depth=40, expanded=99))  # pyright: ignore[reportArgumentType]
+
+
+def test_a_value_which_holds_itself_ends_at_the_depth() -> None:
+    cyclic: MutableSequence[object] = []
+    cyclic.append(cyclic)
+    assert "…" in render(json_view(cyclic, max_depth=5, expanded=9))  # pyright: ignore[reportArgumentType]
+
+
+def test_json_view_escapes_what_it_shows() -> None:
+    written = render(json_view({HOSTILE: [HOSTILE]}, expanded=9, label=HOSTILE))
+    assert "<script>" not in written
+    assert written.count("&lt;script&gt;") >= 3
+
+
+def test_json_view_with_a_label_is_a_focusable_named_region() -> None:
+    labelled = render(json_view({"a": 1}, label="Body"))
+    assert 'role="region"' in labelled
+    assert 'aria-label="Body"' in labelled
+    assert 'tabindex="0"' in labelled
+    plain = render(json_view({"a": 1}))
+    assert "region" not in plain
+    assert "tabindex" not in plain
+
+
+def test_json_view_shows_a_scalar_and_refuses_what_is_not_json() -> None:
+    assert "&quot;x&quot;" in render(json_view("x"))
+    assert "<details" not in render(json_view(3))
+    for value in (object(), b"x", {1, 2}):
+        with pytest.raises(MarkupError):
+            json_view(value)  # pyright: ignore[reportArgumentType]
+    with pytest.raises(MarkupError):
+        json_view({"n": 10**5000})
+
+
+def test_json_view_refuses_limits_out_of_range() -> None:
+    for options in ({"max_depth": 0}, {"max_depth": 41}, {"expanded": -1}, {"max_items": -1}):
+        with pytest.raises(MarkupError):
+            json_view([], **options)  # pyright: ignore[reportArgumentType]
+
+
+def test_key_values_are_a_description_list() -> None:
+    written = _plain(render(key_values({"Name": "Ada", "Tags": htmx.b("x")})))
+    assert written == "<dl><dt>Name</dt><dd>Ada</dd><dt>Tags</dt><dd><b>x</b></dd></dl>"
+    pairs = _plain(render(key_values([("a", "1"), ("a", "2")])))
+    assert pairs == "<dl><dt>a</dt><dd>1</dd><dt>a</dt><dd>2</dd></dl>"
+    assert _plain(render(key_values({}))) == "<dl></dl>"
+    assert "<script>" not in render(key_values({HOSTILE: HOSTILE}))
+
+
+def test_key_values_in_columns_group_each_pair_and_look_different() -> None:
+    columns = _plain(render(key_values({"a": "1"}, layout="columns")))
+    assert columns == "<dl><div><dt>a</dt><dd>1</dd></div></dl>"
+    assert render(key_values({"a": "1"}, layout="columns")) != render(key_values({"a": "1"}))
+
+
+def test_key_values_refuse_what_is_not_a_pair_or_a_layout() -> None:
+    with pytest.raises(MarkupError):
+        key_values({"a": "1"}, layout="grid")  # pyright: ignore[reportArgumentType]
+    for items in ([("a",)], ["ab"], [(1, "x")], [("a", "b", "c")]):
+        with pytest.raises(MarkupError):
+            key_values(items)  # pyright: ignore[reportArgumentType]
+
+
+def test_ui_has_the_data_components_and_their_styles_are_declared() -> None:
+    declared = STYLES.stylesheet()
+    for node in (
+        ui.json_view({"a": [1, "b", None, True]}),
+        ui.key_values({"a": "b"}),
+        ui.key_values({"a": "b"}, layout="columns"),
+        ui.json_block({"a": 1}),
+    ):
+        names = re.findall(r"pv-[0-9a-f]{16}", render(node))
+        assert names
+        assert all(f".{name}" in declared for name in names)
+
+
+# -- the template of json_view, the width of a copyable block, the baselines
+
+
+def test_json_view_writes_the_count_of_the_members_left_out_with_its_template() -> None:
+    html = render(json_view(list(range(5)), max_items=2, more="další: {count}"))
+    assert "další: 3" in html
+
+
+@pytest.mark.parametrize(
+    "more", ["{nope}", "{0}", "{", "{count[0]}", "{count.real.x}", "{count!z}"]
+)
+def test_json_view_refuses_a_template_with_another_placeholder(more: str) -> None:
+    with pytest.raises(MarkupError, match="count"):
+        json_view([1], more=more)
+
+    # also where nothing is left out
+    with pytest.raises(MarkupError):
+        json_view([1, 2, 3], max_items=1, more=more)
+
+
+def test_json_view_keeps_braces_written_twice() -> None:
+    assert "{3}" in render(json_view([1, 2, 3, 4], max_items=1, more="{{{count}}}"))
+
+
+def test_a_copyable_code_block_is_as_wide_as_a_plain_one() -> None:
+    from paive.components._data import (
+        _CODE_COPY_ROW,  # pyright: ignore[reportPrivateUsage]
+        _CODE_COPYABLE,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    # the wrapper does not shrink its children to their text: no justify-items
+    assert "justify-items" not in _CODE_COPYABLE.css
+    assert "display:grid" in _CODE_COPYABLE.css.replace(": ", ":")
+    assert "justify-self:start" in _CODE_COPY_ROW.css.replace(": ", ":")
+
+
+def test_key_values_put_a_name_and_its_value_on_one_baseline() -> None:
+    from paive.components._data import (
+        _KEY_VALUES,  # pyright: ignore[reportPrivateUsage]
+    )
+
+    assert "align-items:baseline" in _KEY_VALUES.css.replace(": ", ":")
+
+
+def _sort(order: str = "none") -> ColumnSort:
+    return ColumnSort(
+        action=Action(endpoint="/rows?sort=name", method="get", target="#rows"),
+        order=order,  # pyright: ignore[reportArgumentType]
+    )
+
+
+def test_a_sortable_column_is_a_button_sending_its_action() -> None:
+    html = render(table([Column(name="Name", sort=_sort())], [["a"]]))
+    head = html[html.index("<th") : html.index("</th>")]
+    assert "<button" in head
+    assert 'type="button"' in head
+    assert 'hx-get="/rows?sort=name"' in head
+    assert 'hx-target="#rows"' in head
+    assert 'hx-sync="this:drop"' in head
+    assert "Name" in head
+    assert "aria-sort" not in html
+    assert "<svg" not in head
+
+
+def test_a_sorted_column_tells_its_direction_by_aria_sort_and_a_decorative_chevron() -> None:
+    for order in ("ascending", "descending"):
+        html = render(table([Column(name="Name", sort=_sort(order))], [["a"]]))
+        head = html[html.index("<th") : html.index("</th>")]
+        assert f'aria-sort="{order}"' in head
+        assert head.count("<svg") == 1
+        assert 'aria-hidden="true"' in head
+
+    asc = render(table([Column(name="N", sort=_sort("ascending"))], [["a"]]))
+    desc = render(table([Column(name="N", sort=_sort("descending"))], [["a"]]))
+    assert asc != desc
+
+
+def test_an_unsortable_column_has_no_button_and_no_aria_sort() -> None:
+    html = render(table(["Name", Column(name="N")], [["a", "b"]]))
+    assert "<button" not in html
+    assert "aria-sort" not in html
+
+
+def test_an_unknown_sort_order_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        _sort("sideways")
+
+
+def test_row_headers_make_the_first_cell_of_every_row_a_row_header() -> None:
+    html = render(table(["Name", "Qty"], [["a", "1"], ["b", "2"]], row_headers=True))
+    body = html[html.index("<tbody") :]
+    assert body.count('<th scope="row">') == 2
+    assert body.count("<td") == 2
+    assert '<th scope="row">a</th><td>1</td>' in body
+    plain = render(table(["Name", "Qty"], [["a", "1"]]))
+    assert 'scope="row"' not in plain
+
+
+def test_a_numeric_first_column_keeps_its_alignment_as_a_row_header() -> None:
+    html = render(table([Column(name="N", numeric=True)], [["1"]], row_headers=True))
+    assert '<th scope="row" data-numeric="">1</th>' in html
+
+
+def test_the_sort_button_is_a_target_of_at_least_24px() -> None:
+    assert "min-height:24px" in _data.STYLES.stylesheet().replace(": ", ":")
+
+
+def test_the_rows_of_a_json_view_which_open_are_targets_of_at_least_24px() -> None:
+    assert "min-block-size:24px" in _data.STYLES.stylesheet().replace(": ", ":")

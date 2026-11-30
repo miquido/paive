@@ -1,0 +1,429 @@
+from collections.abc import Mapping, Sequence
+from typing import Final, Literal
+
+from haiway import State
+
+from paive.components._base import Target, element_id, picked
+from paive.components._layout import MUTED, VISUALLY_HIDDEN
+from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+
+type Orientation = Literal["vertical", "horizontal"]
+type StepState = Literal["done", "current", "upcoming"]
+
+_FOCUS_RING: Final = {"outline": "2px solid var(--pv-accent)", "outline-offset": "-2px"}
+_LIST_VIEW: Final = htmx.style(list_style="none", margin=0, padding=0)
+_LIST_DIVIDED: Final = htmx.style(when={" > li + li": {"border-top": "1px solid var(--pv-border)"}})
+_LIST_INSET: Final = htmx.style(
+    overflow="hidden",
+    background="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="var(--pv-radius)",
+)
+# a row is at least 3rem (45px) high for a finger, and the positioning context of the stretched link
+_ROW: Final = htmx.style(
+    position="relative",
+    display="flex",
+    align_items="center",
+    gap="0.75rem",
+    min_height="3rem",
+    padding="0.5rem 0.75rem",
+)
+_ROW_LINK: Final = htmx.style(
+    when={":hover": {"background": "var(--pv-surface-2)"}},
+)
+# the current row marks itself by a border and a bold title, not by a colour alone; the padding
+# makes up for the border, so the content does not move
+_ROW_CURRENT: Final = htmx.style(
+    padding_inline_start="calc(0.75rem - 4px)",
+    border_inline_start="4px solid var(--pv-accent)",
+    background="var(--pv-accent-soft)",
+)
+_ROW_SLOT: Final = htmx.style(display="flex", flex="none", align_items="center")
+# above the stretched link, so what is in it stays clickable
+_ROW_TRAILING: Final = htmx.style(
+    position="relative",
+    z_index=1,
+    display="flex",
+    flex="none",
+    align_items="center",
+    gap="0.5rem",
+)
+_ROW_BODY: Final = htmx.style(display="grid", flex="1 1 0", min_width=0)
+_ROW_TITLE: Final = htmx.style(overflow_wrap="anywhere")
+_ROW_SUBTITLE: Final = htmx.style(
+    overflow_wrap="anywhere", font_size="0.85rem", color="var(--pv-muted)"
+)
+# the ``::after`` of the link covers the whole row, so a click anywhere on it follows the link; the
+# focus ring is drawn on it too, round the row
+_ROW_ANCHOR: Final = htmx.style(
+    font_weight=500,
+    color="inherit",
+    text_decoration="none",
+    when={
+        "::after": {"content": '""', "position": "absolute", "inset": 0},
+        ":focus-visible": {"outline": "none"},
+        ":focus-visible::after": _FOCUS_RING,
+        '[aria-current="page"]': {"font-weight": 600},
+    },
+)
+
+_NAV_VERTICAL: Final = htmx.style(
+    when={
+        " ul": {"display": "grid", "gap": "0.125rem"},
+        ' a[aria-current="page"]': {
+            "padding-inline-start": "calc(0.75rem - 3px)",
+            "border-inline-start": "3px solid var(--pv-accent)",
+        },
+    }
+)
+_NAV_HORIZONTAL: Final = htmx.style(
+    when={
+        " ul": {"display": "flex", "flex-wrap": "wrap", "align-items": "center", "gap": "0.25rem"},
+        ' a[aria-current="page"]': {
+            "padding-bottom": "calc(0.4rem - 3px)",
+            "border-bottom": "3px solid var(--pv-accent)",
+        },
+    }
+)
+_NAV: Final = htmx.style(
+    when={
+        " ul": {"list-style": "none", "margin": 0, "padding": 0},
+        " a": {
+            "display": "flex",
+            "align-items": "center",
+            "gap": "0.6rem",
+            "min-height": "2.5rem",
+            "padding": "0.4rem 0.75rem",
+            "color": "var(--pv-text)",
+            "text-decoration": "none",
+            "border-radius": "calc(var(--pv-radius) / 2)",
+        },
+        " a:hover": {"background": "var(--pv-surface-2)"},
+        " a:focus-visible": _FOCUS_RING,
+        ' a[aria-current="page"]': {
+            "font-weight": 600,
+            "background": "var(--pv-accent-soft)",
+        },
+    }
+)
+_NAV_ICON: Final = htmx.style(display="inline-flex", flex="none", align_items="center")
+_NAV_BADGE: Final = htmx.style(
+    flex="none", margin_inline_start="auto", font_size="0.8rem", color="var(--pv-muted)"
+)
+# the title of a group is plain text, not a heading: a heading would fill the outline of the page
+# with the entries of its navigation
+_NAV_GROUP_TITLE: Final = htmx.style(
+    display="block",
+    padding="0.5rem 0.75rem 0.25rem",
+    font_size="0.75rem",
+    font_weight=600,
+    letter_spacing="0.04em",
+    text_transform="uppercase",
+    color="var(--pv-muted)",
+)
+_NAV_ORIENTATIONS: Final[Mapping[Orientation, Style]] = {
+    "vertical": _NAV_VERTICAL,
+    "horizontal": _NAV_HORIZONTAL,
+}
+
+_NARROW: Final = "(max-width: 640px)"
+_STEPS: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    gap="0.5rem 1.5rem",
+    list_style="none",
+    margin=0,
+    padding=0,
+    counter_reset="step",
+    media={_NARROW: {"flex-direction": "column"}},
+)
+# the marker is the number of the step, written as generated content with an empty alternative text
+# - the list already counts its items, and a step which is done says so in text
+_STEP: Final = htmx.style(
+    display="flex",
+    align_items="center",
+    gap="0.5rem",
+    min_height="2rem",
+    color="var(--pv-muted)",
+    counter_increment="step",
+    when={
+        "::before": {
+            "content": 'counter(step) / ""',
+            "display": "inline-flex",
+            "flex": "none",
+            "align-items": "center",
+            "justify-content": "center",
+            "width": "1.75rem",
+            "height": "1.75rem",
+            "font-size": "0.85rem",
+            "font-variant-numeric": "tabular-nums",
+            "border": "2px solid var(--pv-border-strong)",
+            "border-radius": "50%",
+        }
+    },
+)
+# declared after ``_STEP``, so what they set wins
+_STEP_STATES: Final[Mapping[StepState, Style | None]] = {
+    "upcoming": None,
+    "current": htmx.style(
+        color="var(--pv-text)",
+        font_weight=600,
+        when={"::before": {"border-color": "var(--pv-accent)", "border-width": "3px"}},
+    ),
+    # a check mark in place of the number - the shape differs, not only the colour
+    "done": htmx.style(
+        color="var(--pv-text)",
+        when={
+            "::before": {
+                "content": '"✓" / ""',
+                "color": "var(--pv-accent-text)",
+                "background": "var(--pv-accent)",
+                "border-color": "var(--pv-accent)",
+            }
+        },
+    ),
+}
+
+# every style above, for the application to declare them
+STYLES: Final = Styles.of(
+    MUTED,
+    VISUALLY_HIDDEN,
+    _LIST_VIEW,
+    _LIST_DIVIDED,
+    _LIST_INSET,
+    _ROW,
+    _ROW_LINK,
+    _ROW_CURRENT,
+    _ROW_SLOT,
+    _ROW_TRAILING,
+    _ROW_BODY,
+    _ROW_TITLE,
+    _ROW_SUBTITLE,
+    _ROW_ANCHOR,
+    _NAV,
+    _NAV_ORIENTATIONS.values(),
+    _NAV_ICON,
+    _NAV_BADGE,
+    _NAV_GROUP_TITLE,
+    _STEPS,
+    _STEP,
+    (style for style in _STEP_STATES.values() if style is not None),
+)
+
+
+def list_view(
+    *rows: Child,
+    label: str | None = None,
+    divided: bool = True,
+    inset: bool = False,
+) -> Node:
+    """A list of rows - give it ``list_row``s, or any ``li``.
+
+    It is an ``ul`` with ``role="list"``, as Safari drops the list semantics of a list without
+    bullets. A ``label`` names it. The rows are ``divided`` by borders; an ``inset`` list is a
+    surface of its own, with a border and rounded corners, like a grouped list of a phone.
+    """
+    return htmx.ul(
+        *rows,
+        role="list",
+        aria_label=label,
+        css=[
+            _LIST_VIEW,
+            *([_LIST_DIVIDED] if divided else []),
+            *([_LIST_INSET] if inset else []),
+        ],
+    )
+
+
+def list_row(
+    title: Child,
+    *,
+    subtitle: Child = None,
+    leading: Child = None,
+    trailing: Child = None,
+    href: str | None = None,
+    current: bool = False,
+) -> Node:
+    """A row of a ``list_view``: ``leading`` (an avatar or an icon), the ``title`` with its
+    ``subtitle`` under it, and ``trailing`` content (a badge, controls).
+
+    With an ``href`` the title is a link which covers the whole row, so the row is one big target
+    - the ``trailing`` content stays above it and clickable, and so does nothing else: put no
+    controls into ``leading``. The ``current`` row (one which needs an ``href``) is marked
+    ``aria-current="page"``, and by a border and a bold title as well. A row is at least 45px
+    high.
+    """
+    if current and href is None:
+        raise MarkupError("A current row needs an href - it is the link which is current")
+
+    return htmx.li(
+        htmx.div(leading, css=_ROW_SLOT) if leading is not None else None,
+        htmx.div(
+            htmx.a(
+                title,
+                href=href,
+                aria_current="page" if current else None,
+                css=_ROW_ANCHOR,
+            )
+            if href is not None
+            else htmx.span(title, css=_ROW_TITLE),
+            htmx.span(subtitle, css=_ROW_SUBTITLE) if subtitle is not None else None,
+            css=_ROW_BODY,
+        ),
+        htmx.div(trailing, css=_ROW_TRAILING) if trailing is not None else None,
+        css=[
+            _ROW,
+            *([_ROW_LINK] if href is not None else []),
+            *([_ROW_CURRENT] if current else []),
+        ],
+    )
+
+
+class NavItem(State):
+    """One link of a ``nav_list``.
+
+    Parameters
+    ----------
+    label : str
+        What the link says.
+    href : str
+        Where it leads.
+    icon : Child
+        A decorative mark before the label - hidden from assistive technology, so the label is
+        the name of the link.
+    badge : Child
+        A count or a state after the label, at the end of the link.
+    """
+
+    label: str
+    href: str
+    icon: Child = None
+    badge: Child = None
+
+
+class NavSection(State):
+    """A titled group of links in a ``nav_list``.
+
+    Parameters
+    ----------
+    title : str
+        The label of the group.
+    items : Sequence[NavItem]
+        Its links.
+    """
+
+    title: str
+    items: Sequence[NavItem]
+
+
+def _nav_item(item: NavItem, current: str | None) -> Node:
+    return htmx.li(
+        htmx.a(
+            htmx.span(item.icon, aria_hidden=True, css=_NAV_ICON)
+            if item.icon is not None
+            else None,
+            item.label,
+            htmx.span(item.badge, css=_NAV_BADGE) if item.badge is not None else None,
+            href=item.href,
+            aria_current="page" if item.href == current else None,
+        )
+    )
+
+
+def nav_list(
+    *entries: NavItem | NavSection,
+    label: str,
+    current: str | None = None,
+    orientation: Orientation = "vertical",
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """Links in a ``nav`` landmark named ``label`` - a side menu or, ``horizontal``, a top bar.
+
+    ``current`` is the ``href`` of the item which leads to the page shown, none when not given:
+    that item is marked ``aria-current="page"``, by a border and a bold label as well. A
+    ``current`` which no item has, or more than one does, is an error. A ``NavSection`` is a group
+    named by its title, which is plain text - a heading would put the entries of a menu into the
+    outline of the page. The group is named through the id of its title, ``<id>-section-<index>``,
+    so ``id`` is needed when there is a section; it has to be unique in the page.
+    """
+    nav_id: str | None = None if id is None else element_id(id, what="Navigation id")
+
+    sections: bool = any(isinstance(entry, NavSection) for entry in entries)
+    if sections and nav_id is None:
+        raise MarkupError("A navigation with sections needs an id, which names them")
+
+    if current is not None:
+        matching: int = sum(
+            item.href == current
+            for entry in entries
+            for item in (entry.items if isinstance(entry, NavSection) else (entry,))
+        )
+        if matching != 1:
+            raise MarkupError(f"{matching} navigation items lead to the current {current!r}, not 1")
+
+    def render(index: int, entry: NavItem | NavSection) -> Node:
+        if isinstance(entry, NavItem):
+            return _nav_item(entry, current)
+
+        title_id: str = f"{nav_id}-section-{index}"
+        return htmx.li(
+            htmx.span(entry.title, id=title_id, css=_NAV_GROUP_TITLE),
+            htmx.ul(
+                (_nav_item(item, current) for item in entry.items),
+                role="list",
+                aria_labelledby=title_id,
+            ),
+        )
+
+    return htmx.nav(
+        htmx.ul(
+            (render(index, entry) for index, entry in enumerate(entries)),
+            role="list",
+        ),
+        id=nav_id,
+        aria_label=label,
+        css=[_NAV, *picked(_NAV_ORIENTATIONS, orientation, "navigation orientation")],
+    )
+
+
+def steps(
+    *labels: str,
+    current: int,
+    label: str = "Progress",
+    done_text: str = "completed",
+) -> Node:
+    """The progress of a process of several steps, one after another - a wizard, a checkout.
+
+    ``current`` is the index, from 0, of the step in progress: those before are done, those after
+    are upcoming. The current step is ``aria-current="step"`` and bold; a done step shows a check
+    mark in place of its number and says ``done_text`` in text for assistive technology, so no
+    state is told by colour alone. The steps are in a row which wraps, in a column on narrow
+    screens. ``label`` names the list.
+    """
+    if not labels:
+        raise MarkupError("Steps need at least one step")
+
+    if not 0 <= current < len(labels):
+        raise MarkupError(f"The current step {current} is not one of the {len(labels)} steps")
+
+    def state_of(index: int) -> StepState:
+        if index < current:
+            return "done"
+
+        return "current" if index == current else "upcoming"
+
+    return htmx.ol(
+        (
+            htmx.li(
+                text,
+                htmx.span(f" ({done_text})", css=VISUALLY_HIDDEN) if state == "done" else None,
+                aria_current="step" if state == "current" else None,
+                css=[_STEP, *picked(_STEP_STATES, state, "step state")],
+            )
+            for index, text in enumerate(labels)
+            for state in (state_of(index),)
+        ),
+        role="list",
+        aria_label=label,
+        css=_STEPS,
+    )
