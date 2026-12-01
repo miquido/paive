@@ -3,11 +3,10 @@
 from collections.abc import Mapping, MutableMapping, Sequence
 from itertools import count
 from typing import Annotated, Literal
-from urllib.parse import urlencode
 
 from haiway import State, Verifier
 
-from paive import FieldError
+from paive import Endpoint, FieldError, Handler
 from paive.components import PAGE_PARAM, parse_json_field
 
 Status = Literal["open", "in progress", "done"]
@@ -216,18 +215,17 @@ class Query(State):
             {**params, "page": int(params.get(PAGE_PARAM, 1))}, ignore_extra=True
         )
 
-    def url(
+    def endpoint(
         self,
-        base: str,
+        handler: Handler,
         /,
         *,
         status: str | None = None,
         sort: SortKey | None = None,
         order: Order | None = None,
         page: int = 1,
-        path: str = "tasks/list",
-    ) -> str:
-        """The address of ``path`` (the list) below ``base`` with some parameters changed."""
+    ) -> Endpoint:
+        """The address of ``handler`` with this query, some parameters changed."""
         wanted = {
             "q": self.q,
             "status": status or self.status,
@@ -237,12 +235,12 @@ class Query(State):
             "order": order or self.order,
         }
         defaults = Query().to_mapping()
-        params: MutableMapping[str, object] = {
+        params: MutableMapping[str, str | int] = {
             name: value for name, value in wanted.items() if value != defaults[name]
         }
         if page > 1:
             params[PAGE_PARAM] = page
-        return f"{base}{path}?{urlencode(params)}" if params else f"{base}{path}"
+        return Endpoint(handler, query=params)
 
 
 def find(query: Query, /) -> Sequence[Task]:

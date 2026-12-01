@@ -5,6 +5,7 @@ from typing import Annotated, Final, Literal, get_args
 
 from haiway import State, Verifier
 
+from paive._routing import Address
 from paive.components._base import (
     Action,
     Target,
@@ -312,7 +313,7 @@ def field_target(control_id: str, /) -> Target:
     return Target(id=f"{control_id}-field")
 
 
-def live_validation(validate: str | None, control_id: str) -> HxAttributes:
+def live_validation(validate: Address | None, control_id: str) -> HxAttributes:
     # the control asks the server once its value is committed (``change``: on leaving a text
     # control, at once for a select) and never while typing, so a screen reader is not
     # interrupted. The answer replaces the whole field, which keeps the id of the control, so
@@ -332,7 +333,7 @@ def live_validation(validate: str | None, control_id: str) -> HxAttributes:
     )
 
 
-def wrapper_id(validate: str | None, control_id: str) -> str | None:
+def wrapper_id(validate: Address | None, control_id: str) -> str | None:
     return field_target(control_id).id if validate is not None else None
 
 
@@ -405,7 +406,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     readonly: bool = False,
     disabled: bool = False,
     suggestions: Sequence[str] | None = None,
-    validate: str | None = None,
+    validate: Address | None = None,
 ) -> Node:
     """A labelled input - the label, the hint and the error are connected to it by ids.
 
@@ -426,7 +427,8 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     ``datalist``, not for a password) while any text may still be typed.
 
     ``validate`` is the endpoint which checks the value live, once it is committed (``change``,
-    never while typing, so a screen reader is not interrupted). The field then has the id
+    never while typing, so a screen reader is not interrupted): an address - a path, or a handler
+    or ``Endpoint`` resolved through the ``routing()`` middleware. The field then has the id
     ``<control id>-field``, see ``field_target``, and the endpoint answers the same field, with or
     without an ``error``. htmx sends the control with the form around it, as for any request of a
     control. The answer replaces the whole wrapper (``outerHTML``, which is exact - a morph would
@@ -635,7 +637,7 @@ def select(
     disabled: bool = False,
     hint: str | None = None,
     error: str | None = None,
-    validate: str | None = None,
+    validate: Address | None = None,
 ) -> Node:
     """A labelled choice of one of ``options``, ``value`` selected.
 
@@ -705,7 +707,7 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
     readonly: bool = False,
     disabled: bool = False,
     autogrow: bool = False,
-    validate: str | None = None,
+    validate: Address | None = None,
 ) -> Node:
     """A labelled multi-line text input; ``monospace`` for code and data such as JSON.
 
@@ -753,7 +755,7 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
     readonly: bool = False,
     disabled: bool = False,
     autogrow: bool = False,
-    validate: str | None = None,
+    validate: Address | None = None,
 ) -> Node:
     # ``text_area`` itself; ``label=None`` leaves the label out, for a component which writes the
     # ``label`` of the id of the area elsewhere (the Markdown editor, above its tabs)

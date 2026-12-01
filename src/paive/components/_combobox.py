@@ -367,7 +367,7 @@ def _root(
     removed: str | None,
     hint: str | None,
     error: str | None,
-    validate: str | None,
+    validate: Address | None,
     children: Sequence[Node],
 ) -> Node:
     data: MutableMapping[str, str] = {COMBOBOX: kind, f"{COMBOBOX}-empty": empty}
@@ -408,7 +408,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
     disabled: bool = False,
     hint: str | None = None,
     error: str | None = None,
-    validate: str | None = None,
+    validate: Address | None = None,
     empty: str | None = None,
 ) -> Node:
     """A labelled choice of one of ``options`` which is searched by typing - an accessible combobox

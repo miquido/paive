@@ -2,6 +2,7 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from typing import Final, Literal, get_args
 
 from paive._context import state_of
+from paive._routing import Address, address
 from paive.components._base import (
     HEADINGS,
     SYNC_REPLACE,
@@ -112,7 +113,7 @@ def _holds_file_input(children: Sequence[Child], /) -> bool:
 
 def form(
     *children: Child,
-    endpoint: str,
+    endpoint: Address,
     method: FormMethod = "post",
     target: str | Target | None = None,
     swap: SwapStyle | Swap | None = None,
@@ -126,6 +127,9 @@ def form(
     data: Mapping[str, str] | None = None,
 ) -> Node:
     """A form which sends its fields to ``endpoint`` and places the answer in ``target``.
+
+    The ``endpoint`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware.
 
     Buttons in it are ``"submit"`` buttons. A second submit is dropped while the request runs, which
     stops a double submit; a ``disable`` selector is disabled meanwhile when given - nothing
@@ -178,12 +182,15 @@ def form(
 
 def filters(
     *children: Child,
-    endpoint: str,
+    endpoint: Address,
     target: str | Target,
     label: str,
     trigger: str = _FILTERS_TRIGGER,
 ) -> Node:
     """Filters: a ``GET`` form sending its fields to ``endpoint`` whenever one changes.
+
+    The ``endpoint`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware.
 
     Its answer goes to ``target``. A choice (a select, a checkbox, a radio button, a range) sends
     as soon as it changes; a text, number or date field sends on ``submit`` - Enter - only. Enter
@@ -196,7 +203,7 @@ def filters(
         *children,
         role="search",
         aria_label=label,
-        hx_get=endpoint,
+        hx_get=address(endpoint),
         hx_target=target_selector(target),
         hx_trigger=trigger,
         # a newer filter makes an older answer stale - the newest request replaces any running

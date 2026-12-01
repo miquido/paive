@@ -12,12 +12,13 @@ from starlette.responses import Response
 from paive import (
     STREAM_END,
     Action,
+    Endpoint,
     Paging,
     ServerEvent,
     Target,
+    address,
     event_stream_response,
     fragment_response,
-    mount_base,
     ui,
 )
 from paive.components import (
@@ -77,7 +78,6 @@ def task_of(request: Request, /) -> Task | None:
 
 
 async def missing(request: Request, /) -> Response:
-    base = mount_base(request)
     return shell(
         request,
         "Not found",
@@ -85,15 +85,14 @@ async def missing(request: Request, /) -> Response:
             "Nothing is kept under this address.",
             title="No such task",
             heading_level=2,
-            action=ui.link_button("Back to the tasks", href=f"{base}tasks"),
+            action=ui.link_button("Back to the tasks", href=tasks),
         ),
-        current="tasks",
+        current=tasks,
         status_code=404,
     )
 
 
 async def dashboard(request: Request) -> Response:
-    base = mount_base(request)
     by_status = data.counts("status")
     by_assignee = data.counts("assignee")
     total = len(data.TASKS)
@@ -184,35 +183,33 @@ async def dashboard(request: Request) -> Response:
                             subtitle=task.assignee,
                             leading=ui.avatar(task.assignee, decorative=True),
                             trailing=ui.tag(task.priority, tone=PRIORITY_TONES[task.priority]),
-                            href=f"{base}tasks/{task.id}",
+                            href=Endpoint(task_page, task_id=task.id),
                         )
                         for task in list(data.TASKS.values())[-4:]
                     ),
                     label="Newest tasks",
                 ),
                 title="Newest",
-                actions=ui.link_button("All tasks", href=f"{base}tasks", variant="ghost"),
+                actions=ui.link_button("All tasks", href=tasks, variant="ghost"),
             ),
             layout="even",
         ),
-        current="",
+        current=dashboard,
     )
 
 
 async def tasks(request: Request) -> Response:
-    base = mount_base(request)
     query = query_of(request)
     return shell(
         request,
         "Tasks",
-        tasks_panel(base, query, data.find(query)),
-        current="tasks",
-        actions=ui.link_button("New task", href=f"{base}tasks/new", variant="primary", icon="plus"),
+        tasks_panel(query, data.find(query)),
+        current=tasks,
+        actions=ui.link_button("New task", href=new_task, variant="primary", icon="plus"),
     )
 
 
 async def tasks_list(request: Request) -> Response:
-    base = mount_base(request)
     try:
         query = query_of(request)
 
@@ -220,11 +217,10 @@ async def tasks_list(request: Request) -> Response:
         # an answer to a request of htmx is swapped in: a refusal which says nothing there
         return refusal("The list has no such page.", 404)
 
-    return fragment_response(tasks_view(base, query, data.find(query)))
+    return fragment_response(tasks_view(query, data.find(query)))
 
 
 async def search(request: Request) -> Response:
-    base = mount_base(request)
     text = request.query_params.get("find", "").strip().lower()
     if not text:
         return fragment_response(htmx.p("Type to find a task.", css=MUTED_NOTE))
@@ -235,25 +231,26 @@ async def search(request: Request) -> Response:
 
     return fragment_response(
         ui.list_view(
-            *(ui.list_row(task.title, href=f"{base}tasks/{task.id}") for task in matches),
+            *(
+                ui.list_row(task.title, href=Endpoint(task_page, task_id=task.id))
+                for task in matches
+            ),
             label="Found",
         )
     )
 
 
 async def new_task(request: Request) -> Response:
-    base = mount_base(request)
     return shell(
         request,
         "New task",
-        htmx.div(task_form(base, None, {}, {}), id=TASK_FORM.id),
-        current="tasks",
-        crumbs=[Crumb(label="Tasks", href=f"{base}tasks"), Crumb(label="New task")],
+        htmx.div(task_form(None, {}, {}), id=TASK_FORM.id),
+        current=tasks,
+        crumbs=[Crumb(label="Tasks", href=tasks), Crumb(label="New task")],
     )
 
 
 async def edit_task(request: Request) -> Response:
-    base = mount_base(request)
     task = task_of(request)
     if task is None:
         return await missing(request)
@@ -261,18 +258,20 @@ async def edit_task(request: Request) -> Response:
     return shell(
         request,
         f"Edit {task.title}",
-        htmx.div(task_form(base, task, form_values(task), {}), id=TASK_FORM.id),
-        current="tasks",
+        htmx.div(task_form(task, form_values(task), {}), id=TASK_FORM.id),
+        current=tasks,
         crumbs=[
-            Crumb(label="Tasks", href=f"{base}tasks"),
-            Crumb(label=task.title, href=f"{base}tasks/{task.id}"),
+            Crumb(label="Tasks", href=tasks),
+            Crumb(label=task.title, href=Endpoint(task_page, task_id=task.id)),
             Crumb(label="Edit"),
         ],
     )
 
 
 async def task_page(request: Request) -> Response:
-    base = mount_base(request)
+    # the actions use the pages of this module, so they are imported where they are named
+    from . import actions
+
     task = task_of(request)
     if task is None:
         return await missing(request)
@@ -286,7 +285,7 @@ async def task_page(request: Request) -> Response:
         task.title,
         ui.columns(
             ui.vstack(
-                title_view(base, task),
+                title_view(task),
                 ui.tabs(
                     [
                         Tab(
@@ -331,7 +330,7 @@ async def task_page(request: Request) -> Response:
                         LazyTab(
                             key="history",
                             label="History",
-                            load=f"{base}tasks/{task.id}/history",
+                            load=Endpoint(task_history, task_id=task.id),
                             placeholder=ui.skeleton(2),
                         ),
                     ],
@@ -351,8 +350,7 @@ async def task_page(request: Request) -> Response:
                             target=details,
                             variant="secondary",
                             load=Action(
-                                endpoint=f"{base}tasks/{task.id}/details",
-                                method="get",
+                                endpoint=Endpoint(task_details, task_id=task.id),
                                 target=ui.dialog_body(details),
                             ),
                         ),
@@ -373,7 +371,7 @@ async def task_page(request: Request) -> Response:
                     heading_level=2,
                 ),
                 ui.button_group(
-                    ui.link_button("Edit", href=f"{base}tasks/{task.id}/edit", icon="edit"),
+                    ui.link_button("Edit", href=Endpoint(edit_task, task_id=task.id), icon="edit"),
                     ui.open_dialog("Delete", target=removal, variant="danger"),
                     label="Task actions",
                 ),
@@ -394,11 +392,13 @@ async def task_page(request: Request) -> Response:
             id=removal,
             title="Delete the task?",
             message=f"{task.title} is removed for good.",
-            action=Action(endpoint=f"{base}tasks/{task.id}/delete", method="post", target="main"),
+            action=Action(
+                endpoint=Endpoint(actions.delete_and_leave, task_id=task.id), target="main"
+            ),
             confirm_label="Delete",
         ),
-        current="tasks",
-        crumbs=[Crumb(label="Tasks", href=f"{base}tasks"), Crumb(label=task.title)],
+        current=tasks,
+        crumbs=[Crumb(label="Tasks", href=tasks), Crumb(label=task.title)],
     )
 
 
@@ -427,33 +427,30 @@ async def task_history(request: Request) -> Response:
 
 
 async def task_title_edit(request: Request) -> Response:
-    base = mount_base(request)
     task = task_of(request)
     if task is None:
         return refusal("No such task.", 404)
 
-    return fragment_response(title_edit(base, task, task.title, None))
+    return fragment_response(title_edit(task, task.title, None))
 
 
 async def task_title(request: Request) -> Response:
     """Cancel of the title form: the title as it is."""
-    base = mount_base(request)
     task = task_of(request)
     if task is None:
         return refusal("No such task.", 404)
 
-    return fragment_response(title_view(base, task))
+    return fragment_response(title_view(task))
 
 
 async def activity(request: Request) -> Response:
-    base = mount_base(request)
     return shell(
         request,
         "Activity",
         ui.section(
             htmx.ul(
                 *(htmx.li(entry) for entry in ACTIVITY[:10]),
-                ui.load_more(endpoint=f"{base}activity/more?after=10", container="li"),
+                ui.load_more(endpoint=Endpoint(activity_more, query={"after": 10}), container="li"),
             ),
             title="Earlier",
         ),
@@ -461,19 +458,18 @@ async def activity(request: Request) -> Response:
             htmx.div(
                 ui.message("Waiting for news."),
                 id="feed",
-                hx_sse_connect=f"{base}activity/events",
+                hx_sse_connect=address(activity_events),
                 hx_trigger=ON_READY,  # not "load": a guarded page is released only when ready
                 hx_swap="beforeend",
                 hx_sse_close=STREAM_END,  # a finite stream ends there instead of being replayed
             ),
             title="Live",
         ),
-        current="activity",
+        current=activity,
     )
 
 
 async def activity_more(request: Request) -> Response:
-    base = mount_base(request)
     try:
         after = int(request.query_params.get("after", 0))
 
@@ -481,7 +477,9 @@ async def activity_more(request: Request) -> Response:
         return refusal("There is nothing after that.", 404)
 
     chunk = ACTIVITY[after : after + 10]
-    more = (ui.load_more(endpoint=f"{base}activity/more?after={after + 10}", container="li"),)
+    more = (
+        ui.load_more(endpoint=Endpoint(activity_more, query={"after": after + 10}), container="li"),
+    )
     return fragment_response(
         htmx.fragment(
             *(htmx.li(entry) for entry in chunk), *(more if after + 10 < len(ACTIVITY) else ())
@@ -512,7 +510,8 @@ async def chat_events(request: Request) -> Response:
 
 
 async def chat(request: Request) -> Response:
-    base = mount_base(request)
+    from . import actions
+
     return shell(
         request,
         "Chat",
@@ -522,18 +521,18 @@ async def chat(request: Request) -> Response:
             id=CHAT_LOG,
         ),
         ui.chat_composer(
-            endpoint=f"{base}chat/send",
+            endpoint=actions.chat_send,
             target=CHAT_LOG,
             label="Your message",
             hint="Enter sends, Shift+Enter adds a line.",
         ),
         # Messages pushed by the server: each one is appended to the log, the target of the element
         htmx.div(
-            hx_sse_connect=f"{base}chat/events",
+            hx_sse_connect=address(chat_events),
             hx_trigger=ON_READY,
             hx_target=f"#{CHAT_LOG.id}",
             hx_swap="beforeend",
             hx_sse_close=STREAM_END,
         ),
-        current="chat",
+        current=chat,
     )

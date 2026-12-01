@@ -4,6 +4,7 @@ from typing import Final, Literal
 from haiway import State
 
 from paive._context import state_of
+from paive._routing import Address, address
 from paive.components._base import Target, element_id, picked
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
@@ -243,31 +244,34 @@ def list_row(
     subtitle: Child = None,
     leading: Child = None,
     trailing: Child = None,
-    href: str | None = None,
+    href: Address | None = None,
     current: bool = False,
 ) -> Node:
     """A row of a ``list_view``: ``leading`` (an avatar or an icon), the ``title`` with its
     ``subtitle`` under it, and ``trailing`` content (a badge, controls).
 
-    With an ``href`` the title is a link which covers the whole row, so the row is one big target
-    - the ``trailing`` content stays above it and clickable, and so does nothing else: put no
-    controls into ``leading``. The ``current`` row (one which needs an ``href``) is marked
-    ``aria-current="page"``, and by a border and a bold title as well. A row is at least 45px
-    high.
+    The ``href`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware. With an ``href`` the title is a link which covers the whole row, so
+    the row is one big target - the ``trailing`` content stays above it and clickable, and so
+    does nothing else: put no controls into ``leading``. The ``current`` row (one which needs an
+    ``href``) is marked ``aria-current="page"``, and by a border and a bold title as well. A row
+    is at least 45px high.
     """
     if current and href is None:
         raise MarkupError("A current row needs an href - it is the link which is current")
+
+    link: str | None = None if href is None else address(href)
 
     return htmx.li(
         htmx.div(leading, css=_ROW_SLOT) if leading is not None else None,
         htmx.div(
             htmx.a(
                 title,
-                href=href,
+                href=link,
                 aria_current="page" if current else None,
                 css=_ROW_ANCHOR,
             )
-            if href is not None
+            if link is not None
             else htmx.span(title, css=_ROW_TITLE),
             htmx.span(subtitle, css=_ROW_SUBTITLE) if subtitle is not None else None,
             css=_ROW_BODY,
@@ -275,7 +279,7 @@ def list_row(
         htmx.div(trailing, css=_ROW_TRAILING) if trailing is not None else None,
         css=[
             _ROW,
-            *([_ROW_LINK] if href is not None else []),
+            *([_ROW_LINK] if link is not None else []),
             *([_ROW_CURRENT] if current else []),
         ],
     )
@@ -288,8 +292,9 @@ class NavItem(State):
     ----------
     label : str
         What the link says.
-    href : str
-        Where it leads.
+    href : Address
+        Where it leads: an address - a path, or a handler or ``Endpoint`` resolved through the
+        ``routing()`` middleware.
     icon : Child
         A decorative mark before the label - hidden from assistive technology, so the label is
         the name of the link.
@@ -298,7 +303,7 @@ class NavItem(State):
     """
 
     label: str
-    href: str
+    href: Address
     icon: Child = None
     badge: Child = None
 
@@ -319,6 +324,7 @@ class NavSection(State):
 
 
 def _nav_item(item: NavItem, current: str | None) -> Node:
+    link: str = address(item.href)
     return htmx.li(
         htmx.a(
             htmx.span(item.icon, aria_hidden=True, css=_NAV_ICON)
@@ -326,8 +332,8 @@ def _nav_item(item: NavItem, current: str | None) -> Node:
             else None,
             item.label,
             htmx.span(item.badge, css=_NAV_BADGE) if item.badge is not None else None,
-            href=item.href,
-            aria_current="page" if item.href == current else None,
+            href=link,
+            aria_current="page" if link == current else None,
         )
     )
 
@@ -335,15 +341,17 @@ def _nav_item(item: NavItem, current: str | None) -> Node:
 def nav_list(
     *entries: NavItem | NavSection,
     label: str,
-    current: str | None = None,
+    current: Address | None = None,
     orientation: Orientation = "vertical",
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """Links in a ``nav`` landmark named ``label`` - a side menu or, ``horizontal``, a top bar.
 
     ``current`` is the ``href`` of the item which leads to the page shown, none when not given:
-    that item is marked ``aria-current="page"``, by a border and a bold label as well. A
-    ``current`` which no item has, or more than one does, is an error. A ``NavSection`` is a group
+    that item is marked ``aria-current="page"``, by a border and a bold label as well. It is an
+    address, compared with the ``href`` of each item as resolved - a handler matches the same
+    handler, or its path as text. A ``current`` which no item has, or more than one does, is an
+    error. A ``NavSection`` is a group
     named by its title, which is plain text - a heading would put the entries of a menu into the
     outline of the page. The group is named through the id of its title, ``<id>-section-<index>``,
     so ``id`` is needed when there is a section; it has to be unique in the page.
@@ -354,24 +362,27 @@ def nav_list(
     if sections and nav_id is None:
         raise MarkupError("A navigation with sections needs an id, which names them")
 
-    if current is not None:
+    current_address: str | None = None if current is None else address(current)
+    if current_address is not None:
         matching: int = sum(
-            item.href == current
+            address(item.href) == current_address
             for entry in entries
             for item in (entry.items if isinstance(entry, NavSection) else (entry,))
         )
         if matching != 1:
-            raise MarkupError(f"{matching} navigation items lead to the current {current!r}, not 1")
+            raise MarkupError(
+                f"{matching} navigation items lead to the current {current_address!r}, not 1"
+            )
 
     def render(index: int, entry: NavItem | NavSection) -> Node:
         if isinstance(entry, NavItem):
-            return _nav_item(entry, current)
+            return _nav_item(entry, current_address)
 
         title_id: str = f"{nav_id}-section-{index}"
         return htmx.li(
             htmx.span(entry.title, id=title_id, css=_NAV_GROUP_TITLE),
             htmx.ul(
-                (_nav_item(item, current) for item in entry.items),
+                (_nav_item(item, current_address) for item in entry.items),
                 role="list",
                 aria_labelledby=title_id,
             ),

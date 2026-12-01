@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Final, Literal
 
+from paive._routing import Address, address
 from paive.components import _icons
 from paive.components._base import (
     SYNC_DROP,
@@ -235,7 +236,7 @@ def icon_button(
 def link_button(
     label: Child,
     *,
-    href: str,
+    href: Address,
     variant: Variant = "secondary",
     size: Size = "normal",
     block: bool = False,
@@ -244,12 +245,15 @@ def link_button(
 ) -> Node:
     """A link which looks like a button, for leaving the page - an htmx request is a ``button``.
 
+    The ``href`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware.
+
     ``icon`` is shown before the label, as for ``button``.
     """
     return htmx.a(
         None if icon is None else _icons.icon(icon),
         label,
-        href=href,
+        href=address(href),
         class_=class_,
         css=button_styles(variant, size, block),
     )

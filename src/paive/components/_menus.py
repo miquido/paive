@@ -4,6 +4,7 @@ from typing import Final, Literal
 
 from haiway import State
 
+from paive._routing import Address, address
 from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
@@ -99,8 +100,9 @@ class MenuLink(State):
     ----------
     label : Child
         What the entry says. A dangerous one should say so in words.
-    href : str
-        The address the entry leads to.
+    href : Address
+        The address the entry leads to: an address - a path, or a handler or ``Endpoint`` resolved
+        through the ``routing()`` middleware.
     danger : bool
         Mark the entry as destructive.
     disabled : bool
@@ -109,7 +111,7 @@ class MenuLink(State):
     """
 
     label: Child
-    href: str
+    href: Address
     danger: bool = False
     disabled: bool = False
 
@@ -140,7 +142,7 @@ def _item(item: MenuAction | MenuLink) -> Node:
             # placeholder
             return htmx.a(
                 item.label,
-                href=None if item.disabled else item.href,
+                href=None if item.disabled else address(item.href),
                 role="menuitem",
                 tabindex=-1,
                 aria_disabled=aria_disabled,

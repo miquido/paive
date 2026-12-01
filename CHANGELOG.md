@@ -26,6 +26,19 @@
     segment - a text with a `/` is refused - and a route with a path parameter named `handler`,
     `params` or `query` is not an address. The same handler routed under several mounts is
     resolved below the mount serving the request; routes below a `Host` are refused.
+- Every address parameter of the components is an `Address`: it takes a handler or an `Endpoint`
+    as well as text, resolved through the `routing()` middleware where the attribute is written.
+    The `endpoint` of `ui.form`, `ui.filters`, `ui.search`, `ui.pagination`, `ui.load_more`,
+    `ui.chat_composer` and `ui.editable`, the `endpoint` and `cancel_endpoint` of `ui.edit_form`,
+    the `preview_endpoint` of `ui.markdown_editor`, the `validate` of `ui.field`, `ui.select`,
+    `ui.text_area`, `ui.combobox` and the other fields, the `href` of `ui.link`, `ui.link_button`,
+    `ui.list_row`, `ui.logo`, `NavItem`, `NavTab`, `Crumb` and `MenuLink`, the `load` of `LazyTab`,
+    and the `current` of `ui.nav_list` and `ui.nav_tabs`, which is compared with the `href`s as
+    resolved, so a handler and its path as text match each other. Text works as before; the
+    `method` of a `form` is still given. The showcase uses handlers for its addresses. Left as
+    text: static assets (`ui.image`'s `src`, the `src` and `icon` of `Branding` and `Logo`), the
+    URLs of `Redirect`, `Location`, `PushUrl` and `ReplaceUrl` (`address(...)` writes one from a
+    handler), `Action.push_url` and the absolute URLs of `PageMeta`.
 - A page-level side column for the main navigation: `page(side=PageSide(...))` and `PageSide`
     (exported by `paive` and `paive.pages`; `content`, `menu_label`). Applications had to put
     their main navigation in the side pane of a `ui.split_view`, which is inside `<main>`, so the
@@ -130,6 +143,9 @@
 
 ### Changed
 
+- The fields `NavItem.href`, `NavTab.href`, `Crumb.href`, `MenuLink.href` and `LazyTab.load` are
+    typed `Address`: code which reads them gets a handler or an `Endpoint` where one was given, and
+    turns it into text with `address(...)`.
 - A table (`ui.table`, a Markdown table, `ui.text_diff`) which scrolls sideways fades at an edge
     with more content beyond it, so on a phone the columns past the edge no longer look cut off. A
     mask on the scrolling region driven by a scroll-driven animation (`base.css`, the

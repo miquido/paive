@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from typing import Final
 
+from paive._routing import Address
 from paive.components._base import Action, Target
 from paive.components._buttons import live_attributes
 from paive.components._fields import FIELD_INPUT, Option, field_group, field_id, resolved_options
@@ -112,13 +113,16 @@ def search(
     label: str,
     *,
     name: str,
-    endpoint: str,
+    endpoint: Address,
     target: str | Target,
     value: str = "",
     placeholder: str | None = None,
     delay: float = 0.3,
 ) -> Node:
     """A live search: a ``GET`` form with a search input, which asks ``endpoint`` as the user types.
+
+    The ``endpoint`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware.
 
     The request is sent ``delay`` seconds (0 to 5, 0.3 when not given) after the last key, and at
     once on Enter,

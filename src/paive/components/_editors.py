@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from typing import Final, NoReturn
 
 from paive._context import state_of
+from paive._routing import Address
 from paive.components._base import Action, Target
 from paive.components._buttons import button_styles, live_attributes
 from paive.components._feedback import loading as loading_placeholder
@@ -174,7 +175,7 @@ def markdown_editor(
     label: str,
     *,
     name: str,
-    preview_endpoint: str,
+    preview_endpoint: Address,
     value: str | None = None,
     id: str | Target | None = None,  # noqa: A002
     rows: int = 10,
@@ -186,6 +187,9 @@ def markdown_editor(
     loading: str | None = None,
 ) -> Node:
     """A text area for Markdown with a preview tab, rendered by the server.
+
+    The ``preview_endpoint`` is an address - a path, or a handler or ``Endpoint`` resolved through
+    the ``routing()`` middleware.
 
     ``Write`` holds the text area (``id``, ``hint`` and ``error`` as for a ``text_area``), named by
     the ``label`` shown above the tabs - the one label of the editor - and

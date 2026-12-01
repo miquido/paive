@@ -5,6 +5,7 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._routing import Address
 from paive.branding import PULSE
 from paive.components._base import (
     TONES,
@@ -231,7 +232,7 @@ def chat_message(
 
 def chat_composer(
     *,
-    endpoint: str,
+    endpoint: Address,
     target: str | Target,
     name: str = "message",
     label: str | None = None,
@@ -241,6 +242,9 @@ def chat_composer(
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """The form which sends a message: a growing text area and a ``Send`` button.
+
+    The ``endpoint`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware.
 
     The message is posted to ``endpoint`` as ``name`` and the answer - the new ``chat_message``s -
     is put at the end of ``target`` - a CSS selector such as ``"#chat"``, or the ``Target`` of the

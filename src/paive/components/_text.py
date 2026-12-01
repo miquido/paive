@@ -5,6 +5,7 @@ from typing import Final, Literal
 from zlib import crc32
 
 from paive._context import state_of
+from paive._routing import Address, address
 from paive.branding import DARK_MEDIA, THEME_DARK, THEME_LIGHT, Branding
 from paive.components import _icons
 from paive.components._base import (
@@ -342,7 +343,7 @@ def text(
 def link(
     label: Child,
     *,
-    href: str,
+    href: Address,
     external: bool = False,
     new_tab_text: str | None = None,
 ) -> Node:
@@ -352,16 +353,18 @@ def link(
     ----------
     label : Child
         What the link says.
-    href : str
-        Where it goes, checked by the URL policy.
+    href : Address
+        Where it goes: an address - a path, or a handler or ``Endpoint`` resolved through the
+        ``routing()`` middleware. The resolved address is checked by the URL policy.
     external : bool
         Open the address in a new tab (``noopener noreferrer``), say so in a text for assistive
         technology and with a small icon.
     new_tab_text : str | None
         That text - give it in the language of the page; ``None`` is the text of ``Texts``.
     """
+    resolved: str = address(href)
     if not external:
-        return htmx.a(label, href=href)
+        return htmx.a(label, href=resolved)
 
     new_tab_text = state_of(Texts).link_new_tab_text if new_tab_text is None else new_tab_text
     if not new_tab_text.strip():
@@ -372,7 +375,7 @@ def link(
         " ",
         htmx.span(new_tab_text, css=VISUALLY_HIDDEN),
         _icons.icon("external", size="small"),
-        href=href,
+        href=resolved,
         target="_blank",
         rel="noopener noreferrer",
     )
@@ -588,7 +591,7 @@ def image(
 
 def logo(
     *,
-    href: str | None = None,
+    href: Address | None = None,
     size: LogoSize = "medium",
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
@@ -602,9 +605,10 @@ def logo(
 
     Parameters
     ----------
-    href : str | None
-        Make the logo a link there, e.g. to the home page. The link is named by the ``alt`` of the
-        logo, there is no other text; checked as any link.
+    href : Address | None
+        Make the logo a link there, e.g. to the home page: an address - a path, or a handler or
+        ``Endpoint`` resolved through the ``routing()`` middleware. The link is named by the
+        ``alt`` of the logo, there is no other text; checked as any link.
     size : Literal["small", "medium", "large"]
         Height of ``1.5rem``, ``2rem`` or ``3rem``, the width follows the image.
     id : str | Target | None
@@ -620,6 +624,7 @@ def logo(
         raise MarkupError(f"Unknown logo size: {size!r}")
 
     own_id: str | None = None if id is None else element_id(id)
+    link: str | None = None if href is None else address(href)
     branding_logo = state_of(Branding).logo
     if branding_logo is None:
         return htmx.fragment()
@@ -638,16 +643,16 @@ def logo(
         )
 
     if dark_src is None:
-        if href is None:
+        if link is None:
             return picture(branding_logo.src, _LOGO_ONLY, own_id)
 
-        return htmx.a(picture(branding_logo.src, _LOGO_ONLY), href=href, id=own_id, css=_LOGO_LINK)
+        return htmx.a(picture(branding_logo.src, _LOGO_ONLY), href=link, id=own_id, css=_LOGO_LINK)
 
     images: Sequence[Node] = (
         picture(branding_logo.src, _LOGO_LIGHT),
         picture(dark_src, _LOGO_DARK),
     )
-    if href is None:
+    if link is None:
         return htmx.span(*images, id=own_id, css=_LOGO_LINK)
 
-    return htmx.a(*images, href=href, id=own_id, css=_LOGO_LINK)
+    return htmx.a(*images, href=link, id=own_id, css=_LOGO_LINK)

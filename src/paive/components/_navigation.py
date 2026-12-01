@@ -6,6 +6,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._routing import Address, address
 from paive.components._base import Action, Target, element_id, selectable_id, selectable_key
 from paive.components._buttons import button, button_styles
 from paive.components._feedback import loading as loading_placeholder
@@ -110,19 +111,20 @@ class NavTab(State):
     ----------
     label : str
         What the tab says.
-    href : str
+    href : Address
         The endpoint (``GET``) whose answer holds the panel - and the value ``current`` of
-        ``nav_tabs`` is compared with to mark the current tab.
+        ``nav_tabs`` is compared with to mark the current tab. An address: a path, or a handler or
+        ``Endpoint`` resolved through the ``routing()`` middleware.
     """
 
     label: str
-    href: str
+    href: Address
 
 
 def nav_tabs(
     items: Sequence[NavTab],
     *,
-    current: str,
+    current: Address,
     target: Target,
     label: str,
 ) -> Node:
@@ -137,16 +139,19 @@ def nav_tabs(
     ----------
     items : Sequence[NavTab]
         The tabs, in order.
-    current : str
+    current : Address
         The ``href`` of the tab which is current, one of the ``items`` - else a ``MarkupError``.
+        Both are compared as resolved addresses, so a handler matches the same handler or its path.
     target : Target
         The element which receives the panel and the tabs - a ``Target``, as its id names the
         tabs.
     label : str
         Names the navigation for assistive technology.
     """
-    if all(tab.href != current for tab in items):
-        raise MarkupError(f"No tab loads {current!r}")
+    current_address: str = address(current)
+    links: Sequence[str] = [address(tab.href) for tab in items]
+    if current_address not in links:
+        raise MarkupError(f"No tab loads {current_address!r}")
 
     target_id: str = target.id
     return htmx.nav(
@@ -155,8 +160,8 @@ def nav_tabs(
                 tab.label,
                 type="button",
                 id=f"{target_id}-tab-{index}",
-                aria_current="true" if tab.href == current else None,
-                hx_get=tab.href,
+                aria_current="true" if links[index] == current_address else None,
+                hx_get=links[index],
                 hx_target=target.selector,
                 # a newer click replaces the request of the one before - its panel is stale
                 hx_sync="closest nav:replace",
@@ -288,7 +293,7 @@ def _pagination_id(target: str | Target, /) -> str | None:
 def pagination(
     page: Paging,
     *,
-    endpoint: str,
+    endpoint: Address,
     target: str | Target,
     id: str | Target | None = None,  # noqa: A002
     param: str = PAGE_PARAM,
@@ -299,9 +304,10 @@ def pagination(
 ) -> Node:
     """Previous and next buttons around ``Page n of m`` - each loads its page into ``target``.
 
-    The request is a ``GET`` of ``endpoint`` with the page number as ``param``, after the query
-    ``endpoint`` already holds and before its fragment. The end of the pages is a disabled button.
-    ``previous_label`` and ``next_label`` are the texts of the buttons, ``label`` names the
+    The request is a ``GET`` of ``endpoint`` - an address: a path, or a handler or ``Endpoint``
+    resolved through the ``routing()`` middleware - with the page number as ``param``, after the
+    query ``endpoint`` already holds and before its fragment. The end of the pages is a disabled
+    button. ``previous_label`` and ``next_label`` are the texts of the buttons, ``label`` names the
     navigation and
     ``status`` is formatted with ``number`` and ``count``; a ``status`` which cannot be formatted
     with them is refused.
@@ -326,11 +332,12 @@ def pagination(
     if not param:
         raise MarkupError("Pagination needs a name of the page parameter")
 
+    resolved: str = address(endpoint)
     try:
-        address = urlsplit(endpoint)
+        parts = urlsplit(resolved)
 
     except ValueError as exc:
-        raise MarkupError(f"Pagination endpoint {endpoint!r} is not an address") from exc
+        raise MarkupError(f"Pagination endpoint {resolved!r} is not an address") from exc
 
     checked_text(status, frozenset({"number", "count"}))
     status_text: str = status.format(number=page.number, count=page.count)
@@ -338,9 +345,7 @@ def pagination(
     def address_of(number: int) -> str:
         # the query is the part before the fragment, whatever the endpoint holds
         query: str = urlencode({param: number})
-        return urlunsplit(
-            address._replace(query=f"{address.query}&{query}" if address.query else query)
-        )
+        return urlunsplit(parts._replace(query=f"{parts.query}&{query}" if parts.query else query))
 
     own_id: str | None = None if id is None else element_id(id)
     target_id: str | None = _pagination_id(target) if own_id is None else own_id
@@ -417,16 +422,17 @@ class LazyTab(State):
         part of the ids of the tab and its panel.
     label : str
         What the tab says.
-    load : str
+    load : Address
         An endpoint (``GET``) whose answer replaces the content of the panel the first time it is
-        shown.
+        shown: an address - a path, or a handler or ``Endpoint`` resolved through the ``routing()``
+        middleware.
     placeholder : Child
         What the panel holds until the answer arrives, a ``loading`` notice when not given.
     """
 
     key: Annotated[str, Verifier(_verified_key)]
     label: str
-    load: str
+    load: Address
     placeholder: Child = None
 
 
@@ -522,7 +528,7 @@ def tabs(
                 tabindex=0,
                 hidden=None if item.key == selected else True,
                 # the shown panel loads at once, the others when they are first shown
-                hx_get=item.load if isinstance(item, LazyTab) else None,
+                hx_get=address(item.load) if isinstance(item, LazyTab) else None,
                 hx_trigger=(
                     None
                     if not isinstance(item, LazyTab)
@@ -544,13 +550,14 @@ class Crumb(State):
     ----------
     label : str
         What the step says.
-    href : str | None
-        The address the step leads to. The last step is the current page and is no link, so it may
-        have none; every step before it needs one.
+    href : Address | None
+        The address the step leads to: a path, or a handler or ``Endpoint`` resolved through the
+        ``routing()`` middleware. The last step is the current page and is no link, so it may have
+        none; every step before it needs one.
     """
 
     label: str
-    href: str | None = None
+    href: Address | None = None
 
 
 def breadcrumbs(
@@ -581,7 +588,13 @@ def breadcrumbs(
 
     return htmx.nav(
         htmx.ol(
-            (htmx.li(htmx.a(crumb.label, href=crumb.href), css=_BREADCRUMB) for crumb in path),
+            (
+                htmx.li(
+                    htmx.a(crumb.label, href=None if crumb.href is None else address(crumb.href)),
+                    css=_BREADCRUMB,
+                )
+                for crumb in path
+            ),
             htmx.li(htmx.span(current.label, aria_current="page"), css=_BREADCRUMB),
             css=_BREADCRUMBS,
         ),
@@ -591,7 +604,7 @@ def breadcrumbs(
 
 def load_more(
     *,
-    endpoint: str,
+    endpoint: Address,
     label: str | None = None,
     auto: bool = True,
     container: Literal["div", "li", "tr"] = "div",
@@ -599,8 +612,10 @@ def load_more(
 ) -> Node:
     """A button which loads the next items of a list, and by itself when it scrolls into view.
 
-    The endpoint answers with the next items followed by a new ``load_more`` - or with nothing
-    but the items at the end - and the answer replaces the button's wrapper. It is always a
+    The ``endpoint`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware. It answers with the next items followed by a new ``load_more`` - or
+    with nothing but the items at the end - and the answer replaces the button's wrapper. It is
+    always a
     button, so the keyboard reaches it whether or not ``auto`` loads on intersection
     (``auto=False`` for the click alone). A click is dropped while the previous request runs.
 

@@ -7,6 +7,7 @@ from starlette.responses import Response
 
 from paive import (
     Action,
+    Endpoint,
     Guard,
     Target,
     fragment_response,
@@ -62,17 +63,17 @@ def people_selection(selected: Set[str] = frozenset()) -> Selection:
     return Selection(form=PEOPLE_BAR, name="people", scope="shown", selected=selected)
 
 
-def people_bar(base: str) -> Node:
+def people_bar() -> Node:
     """The bar of the bulk actions, outside of the table it acts on: a replaced table keeps it."""
     return ui.bulk_actions(
         [
             BulkAction(
                 label="Choose",
-                action=Action(endpoint=f"{base}lab/people/chosen", method="get", target=CHOSEN),
+                action=Action(endpoint=chosen, method="get", target=CHOSEN),
             ),
             BulkAction(
                 label="Remove",
-                action=Action(endpoint=f"{base}lab/people/chosen", method="delete", target=CHOSEN),
+                action=Action(endpoint=chosen, method="delete", target=CHOSEN),
                 variant="danger",
             ),
         ],
@@ -99,15 +100,13 @@ def pages_selection() -> Selection:
     return Selection(form=PAGES_BAR, name="scientists", scope="all")
 
 
-def pages_bar(base: str, part: int, /) -> Node:
+def pages_bar(part: int, /) -> Node:
     """The bar of the table by pages, outside of it: a replaced table does not replace the bar."""
     return ui.bulk_actions(
         [
             BulkAction(
                 label="Dismiss",
-                action=Action(
-                    endpoint=f"{base}lab/pages/dismiss?part={part}", method="post", target=PAGES
-                ),
+                action=Action(endpoint=Endpoint(dismiss, query={"part": part}), target=PAGES),
             )
         ],
         selection=pages_selection(),
@@ -145,7 +144,7 @@ def sections(base: str) -> Node:
                         "removable",
                         # the tag is removed by the swap, whatever the answer holds
                         remove=Action(
-                            endpoint=f"{base}lab/notice",
+                            endpoint=notice,
                             method="delete",
                             target="closest span",
                             swap="delete",
@@ -156,7 +155,7 @@ def sections(base: str) -> Node:
                     ),
                 ),
             ),
-            ui.link("A page which is guarded", href=f"{base}guarded"),
+            ui.link("A page which is guarded", href=guarded),
             title="Text and media",
         ),
         ui.section(
@@ -164,11 +163,9 @@ def sections(base: str) -> Node:
                 ui.icon_button(
                     "refresh",
                     "Reload the people",
-                    Action(endpoint=f"{base}lab/view", method="get", target=VIEW),
+                    Action(endpoint=view, target=VIEW),
                 ),
-                ui.button(
-                    "Notify", Action(endpoint=f"{base}lab/notice", method="post", swap="none")
-                ),
+                ui.button("Notify", Action(endpoint=notice, method="post", swap="none")),
                 ui.spacer(),
                 label="Actions",
                 end=[ui.link_button("Docs", href="https://example.com", icon="external")],
@@ -213,7 +210,7 @@ def sections(base: str) -> Node:
                 name="view",
                 options=[Option(value="list", label="List"), Option(value="grid", label="Grid")],
                 value="list",
-                action=Action(endpoint=f"{base}lab/view", method="get", target=VIEW),
+                action=Action(endpoint=view, target=VIEW),
             ),
             htmx.div(ui.vstack(ui.text("People appear here."), gap="small"), id=VIEW.id),
             title="Views",
@@ -239,14 +236,13 @@ def sections(base: str) -> Node:
             ui.toolbar(
                 ui.button(
                     "Only two",
-                    Action(endpoint=f"{base}lab/people?only=2", method="get", target=PEOPLE),
+                    Action(endpoint=Endpoint(people, query={"only": 2}), target=PEOPLE),
                     variant="ghost",
                 ),
                 ui.button(
                     "Only two, keeping Margaret",
                     Action(
-                        endpoint=f"{base}lab/people?only=2&keep=margaret",
-                        method="get",
+                        endpoint=Endpoint(people, query={"only": 2, "keep": "margaret"}),
                         target=PEOPLE,
                     ),
                     variant="ghost",
@@ -254,8 +250,7 @@ def sections(base: str) -> Node:
                 ui.button(
                     "Add the rest",
                     Action(
-                        endpoint=f"{base}lab/people/more",
-                        method="get",
+                        endpoint=more_people,
                         target="#lab-people tbody",
                         swap="beforeend",
                         trigger="click once",
@@ -264,7 +259,7 @@ def sections(base: str) -> Node:
                 ),
                 label="The table",
             ),
-            people_bar(base),
+            people_bar(),
             htmx.div(people_table(TEAM[:TEAM_SHOWN]), id=PEOPLE.id),
             htmx.div(id=CHOSEN.id, aria_live="polite"),
             title="Selection",
@@ -274,17 +269,17 @@ def sections(base: str) -> Node:
             ui.toolbar(
                 ui.button(
                     "First page",
-                    Action(endpoint=f"{base}lab/pages?part=0", method="get", target=PAGES),
+                    Action(endpoint=Endpoint(pages, query={"part": 0}), target=PAGES),
                     variant="ghost",
                 ),
                 ui.button(
                     "Second page",
-                    Action(endpoint=f"{base}lab/pages?part=1", method="get", target=PAGES),
+                    Action(endpoint=Endpoint(pages, query={"part": 1}), target=PAGES),
                     variant="ghost",
                 ),
                 label="The pages",
             ),
-            pages_bar(base, 0),
+            pages_bar(0),
             htmx.div(pages_table(0), id=PAGES.id),
             title="Selection across pages",
             description="The keys of the other page are kept, and gone once acted on",
@@ -361,13 +356,12 @@ if (document.readyState === "loading") {{
 
 
 async def guarded(request: Request) -> Response:
-    base = mount_base(request)
     return shell(
         request,
         "A guarded page",
         ui.message("This page was rendered hidden and shown by its script.", tone="info"),
-        ui.link("Back to the components", href=f"{base}lab"),
-        current="lab",
+        ui.link("Back to the components", href=lab),
+        current=lab,
         guard=Guard(),
         script=htmx.inline_script(RELEASE_SCRIPT),
     )
@@ -375,7 +369,7 @@ async def guarded(request: Request) -> Response:
 
 async def lab(request: Request) -> Response:
     base = mount_base(request)
-    return shell(request, "Components", sections(base), current="lab")
+    return shell(request, "Components", sections(base), current=lab)
 
 
 async def view(request: Request) -> Response:

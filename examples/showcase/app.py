@@ -9,7 +9,7 @@ from haiway.starlette import ServerContext, application
 from starlette.applications import Starlette
 from starlette.routing import BaseRoute, Route
 
-from paive import Branding, shared_routes, static_route
+from paive import Branding, routing, shared_routes, static_route
 
 from . import actions, lab, pages
 from .views import FAVICON, LOGO, LOGO_DARK, STYLES
@@ -29,6 +29,8 @@ def create_app() -> Starlette:
             STYLES,
         ),
         routes=routes(),
+        # handlers are addresses: `Action(endpoint=handler)`, `Endpoint(handler, task_id=7)`
+        middleware=[routing()],
     )
 
 
