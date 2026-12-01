@@ -73,6 +73,38 @@ def _estimate(value: int) -> int:
     return value
 
 
+def _assignee(value: str) -> str:
+    # what the combobox of the assignee offers is the team: no other name is kept
+    if value not in ASSIGNEES:
+        raise FieldError("Choose one of the people")
+
+    return value
+
+
+def team_error(value: str, /) -> str | None:
+    """What is wrong with a team, if anything: none is fine, any other must be one of the teams."""
+    return "Choose one of the teams" if value and value not in TEAMS else None
+
+
+def _team(value: str) -> str:
+    if (error := team_error(value)) is not None:
+        raise FieldError(error)
+
+    return value
+
+
+LABEL_MAX = 40
+
+
+def _labels(value: Sequence[str]) -> Sequence[str]:
+    # the labels are any text (the field takes one of its own), but not a blank one or a long one;
+    # one chosen twice is kept once
+    if any(not item.strip() or len(item) > LABEL_MAX for item in value):
+        raise FieldError(f"Use labels of 1 to {LABEL_MAX} characters")
+
+    return tuple(dict.fromkeys(value))
+
+
 def _metadata(value: str) -> str:
     try:
         parse_json_field(value)
@@ -87,12 +119,12 @@ class TaskForm(State):
     """What the form of a task sends; ``bind_form`` reads it and says what is wrong."""
 
     title: Annotated[str, Verifier(_title)]
-    assignee: str
-    team: str = ""
+    assignee: Annotated[str, Verifier(_assignee)]
+    team: Annotated[str, Verifier(_team)] = ""
     status: Status = "open"
     priority: Priority = "medium"
     estimate: Annotated[int, Verifier(_estimate)] = 1
-    labels: Sequence[str] = ()
+    labels: Annotated[Sequence[str], Verifier(_labels)] = ()
     notify: bool = False
     urgent: bool = False
     notes: str = ""

@@ -5,7 +5,7 @@ from typing import Final, Literal
 from zlib import crc32
 
 from paive._context import state_of
-from paive.branding import Branding
+from paive.branding import DARK_MEDIA, THEME_DARK, THEME_LIGHT, Branding
 from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
@@ -21,7 +21,7 @@ from paive.components._base import (
 from paive.components._buttons import action_attributes
 from paive.components._layout import MONO, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Rule, Style, Styles, htmx
-from paive.texts import Texts
+from paive.texts import Texts, checked_text
 
 type HeadingSize = Literal["small", "medium", "large", "xlarge"]
 type TextSize = Literal["small", "normal", "large"]
@@ -189,11 +189,10 @@ _IMAGE_ROUNDED: Final = htmx.style(border_radius="var(--pv-radius)")
 # The logo shows exactly one of its images per scheme, by the rules of ``Branding.stylesheet()``:
 # the system preference unless ``data-theme="light"`` forces the light scheme, and
 # ``data-theme="dark"`` forcing the dark. A hidden image is ``display: none``, so assistive
-# technology skips it. The selectors reach the root through ``:is`` and ``:not`` - what the grammar
-# of a style allows.
-_LOGO_SYSTEM_DARK: Final = ':not(:root[data-theme="light"] *)'
-_LOGO_FORCED_DARK: Final = ':is(:root[data-theme="dark"] *)'
-_LOGO_DARK_MEDIA: Final = "(prefers-color-scheme: dark)"
+# technology skips it. The selectors are those of the stylesheet (``branding.py`` owns them), which
+# reach the root through ``:is`` and ``:not`` - what the grammar of a style allows.
+_LOGO_SYSTEM_DARK: Final = f":not(:root{THEME_LIGHT} *)"
+_LOGO_FORCED_DARK: Final = f":is(:root{THEME_DARK} *)"
 
 
 def _logo_image(dark: bool | None, /) -> Style:
@@ -215,7 +214,7 @@ def _logo_image(dark: bool | None, /) -> Style:
             Rule(
                 declarations=(("display", in_dark),),
                 suffix=_LOGO_SYSTEM_DARK,
-                condition=_LOGO_DARK_MEDIA,
+                condition=DARK_MEDIA,
             ),
             Rule(declarations=(("display", in_dark),), suffix=_LOGO_FORCED_DARK),
         )
@@ -361,11 +360,10 @@ def link(
     new_tab_text : str | None
         That text - give it in the language of the page; ``None`` is the text of ``Texts``.
     """
-    texts: Texts = state_of(Texts)
-    new_tab_text = texts.link_new_tab_text if new_tab_text is None else new_tab_text
     if not external:
         return htmx.a(label, href=href)
 
+    new_tab_text = state_of(Texts).link_new_tab_text if new_tab_text is None else new_tab_text
     if not new_tab_text.strip():
         raise MarkupError("The text of a link which opens a new tab must not be empty")
 
@@ -445,22 +443,11 @@ def tag(
 
 
 def _remove_name(template: str, text: Child, /) -> str:
-    try:
-        parsed = tuple(Formatter().parse(template))
-        placed: bool = any(field == "label" for _, field, _, _ in parsed)
-        if any(
-            field not in (None, "label") or spec or conversion
-            for _, field, spec, conversion in parsed
-        ):
-            raise ValueError(template)
-
-        shown: str = text if isinstance(text, str) else ""
-        return template.format(label=shown).strip() if placed else f"{template} {shown}".strip()
-
-    except (ValueError, IndexError, KeyError) as exc:
-        raise MarkupError(
-            f"The label of the remove button {template!r} can only use {{label}}"
-        ) from exc
+    # checked as the fields of ``Texts`` are: only the plain ``{label}``
+    checked: str = checked_text(template, frozenset({"label"}))
+    placed: bool = any(field == "label" for _, field, _, _ in Formatter().parse(checked))
+    shown: str = text if isinstance(text, str) else ""
+    return checked.format(label=shown).strip() if placed else f"{checked} {shown}".strip()
 
 
 def _initial(word: str, /) -> str:
@@ -610,8 +597,8 @@ def logo(
     The image is loaded at once, not lazily - it is seen first. With a ``dark_src`` there are two
     images, of which the stylesheet shows one by the scheme of the page - the system preference
     unless ``data-theme`` forces one, as the design tokens do - and the other is ``display: none``,
-    so assistive technology reads the one ``alt`` only. The ``width`` and ``height`` of the logo,
-    when given, keep its place from the first paint.
+    so assistive technology reads the one ``alt`` only. The ``size`` of the logo,
+    when given, keeps its place from the first paint.
 
     Parameters
     ----------
@@ -643,8 +630,8 @@ def logo(
         return htmx.img(
             src=src,
             alt=branding_logo.alt,
-            width=branding_logo.width,
-            height=branding_logo.height,
+            width=None if branding_logo.size is None else branding_logo.size[0],
+            height=None if branding_logo.size is None else branding_logo.size[1],
             decoding="async",
             id=picture_id,
             css=[style, _LOGO_HEIGHTS[size]],

@@ -8,7 +8,14 @@ import pytest
 from haiway import ctx
 
 from paive import Branding, Logo
-from paive.branding import TOKENS
+from paive.branding import (
+    DARK_MEDIA,
+    FORCED_DARK_ROOT,
+    SYSTEM_DARK_ROOT,
+    THEME_DARK,
+    THEME_LIGHT,
+    TOKENS,
+)
 from paive.components import _text
 from paive.components._base import Action, Tone
 from paive.components._layout import MONO, VISUALLY_HIDDEN
@@ -165,6 +172,14 @@ def test_the_text_of_an_external_link_is_the_applications() -> None:
     )
     assert "(nowa karta)" in html
     assert "new tab" not in html
+
+
+def test_a_link_which_stays_in_the_tab_reads_no_texts(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refused(_: object) -> None:
+        raise AssertionError("the texts are read only for the text of a new tab")
+
+    monkeypatch.setattr(_text, "state_of", refused)
+    assert render(link("x", href="/y")) == '<a href="/y">x</a>'
 
 
 def test_a_link_follows_the_url_policy() -> None:
@@ -500,8 +515,8 @@ def test_a_removable_tag_names_its_action() -> None:
 
 # logo
 
-_LOGO = Logo(src="/logo.svg", alt="Acme", width=120, height=32)
-_LOGO_WITH_DARK = Logo(src="/logo.svg", alt="Acme", dark_src="/logo-dark.svg", width=120, height=32)
+_LOGO = Logo(src="/logo.svg", alt="Acme", size=(120, 32))
+_LOGO_WITH_DARK = Logo(src="/logo.svg", alt="Acme", dark_src="/logo-dark.svg", size=(120, 32))
 
 
 def _logo_html(branding: Branding, /, **options: object) -> str:
@@ -548,15 +563,16 @@ def test_a_logo_with_a_dark_image_shows_one_per_scheme_by_the_rules_of_the_token
     # the hidden one is display: none - assistive technology skips it
     assert light.css.startswith(f".{light.name}{{display:block;")
     assert dark.css.startswith(f".{dark.name}{{display:none;")
-    # the selectors of the stylesheet of the tokens: system preference unless light is forced,
-    # and dark forced
-    assert ":root:not([data-theme" in Branding().stylesheet()
+    # one owner of "which scheme is active": the selectors and the media condition of
+    # ``branding.py``, which the stylesheet of the tokens is written by as well
+    sheet = Branding().stylesheet()
+    assert f"@media {DARK_MEDIA} {{\n{SYSTEM_DARK_ROOT} {{" in sheet
+    assert f"\n{FORCED_DARK_ROOT} {{" in sheet
     for style, shown in ((light, "none"), (dark, "block")):
         assert (
-            f'@media (prefers-color-scheme: dark){{.{style.name}:not(:root[data-theme="light"] *)'
-            f"{{display:{shown}}}}}"
+            f"@media {DARK_MEDIA}{{.{style.name}:not(:root{THEME_LIGHT} *){{display:{shown}}}}}"
         ) in style.css
-        assert (f'.{style.name}:is(:root[data-theme="dark"] *){{display:{shown}}}') in style.css
+        assert f".{style.name}:is(:root{THEME_DARK} *){{display:{shown}}}" in style.css
 
 
 def test_a_logo_with_an_address_is_a_link_named_by_its_alt_alone() -> None:

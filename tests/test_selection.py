@@ -53,13 +53,13 @@ def test_a_table_with_a_selection_has_a_checkbox_for_every_row_and_one_for_all()
     assert "name=" not in found[0]
     assert "checked" not in found[0]
     # the row sends its key to the form of the bar, by the form attribute
-    assert 'id="bar-a" name="selected" value="a" form="bar" aria-label="Select"' in found[1]
+    assert 'id="bar-row-a" name="selected" value="a" form="bar" aria-label="Select"' in found[1]
     assert "checked" not in found[1]
     assert 'value="b"' in found[2]
     assert "checked" in found[2]
     # "Select" and the name of the row: the checkbox itself, then the first cell
-    assert 'aria-labelledby="bar-a bar-a-cell"' in found[1]
-    assert '<th id="bar-a-cell" scope="row">Task a</th>' in html
+    assert 'aria-labelledby="bar-row-a bar-cell-a"' in found[1]
+    assert '<th id="bar-cell-a" scope="row">Task a</th>' in html
     # the box of the head is first, ahead of the columns
     assert html.index('data-selection="all"') < html.index("Task</th>")
 
@@ -68,7 +68,24 @@ def test_every_row_selected_checks_the_box_of_the_head() -> None:
     selection = Selection(form=FORM, selected={"a", "b"})
     html = render(ui.table(HEAD, rows("a", "b"), label="T", selection=selection))
     assert "checked" in inputs_of(html)[0]
-    assert '<td id="bar-a-cell">Task a</td>' in html
+    assert '<td id="bar-cell-a">Task a</td>' in html
+
+
+def test_the_ids_of_the_checkbox_and_of_the_cell_of_a_key_never_meet_those_of_another() -> None:
+    # "x-cell" would be the cell of "x" and the checkbox of "x-cell" under one infix
+    html = render(
+        ui.table(HEAD, rows("x", "x-cell", "row-x"), label="T", selection=Selection(form=FORM))
+    )
+    ids = re.findall(r' id="([^"]+)"', html)
+    assert len(ids) == len(set(ids)) == 6
+    assert {"bar-row-x", "bar-cell-x", "bar-row-x-cell", "bar-cell-x-cell"} <= set(ids)
+
+
+def test_the_selected_keys_are_checked_as_the_key_of_a_row_is() -> None:
+    assert Selection(form=FORM, selected={"a-1", "b_2"}).selected == {"a-1", "b_2"}
+    for key in ("a b", "", 'a"b', "a/b"):
+        with pytest.raises(ValidationError, match="selected key"):
+            Selection(form=FORM, selected={key})
 
 
 def test_the_keys_with_no_row_shown_are_hidden_inputs_of_the_same_form() -> None:
@@ -197,9 +214,15 @@ def test_the_bar_refuses_no_action_and_a_status_which_cannot_be_formatted() -> N
         ui.bulk_actions([], selection=selection)
 
     action = BulkAction(label="Go", action=Action(endpoint="/x", method="post"))
-    for status in ("{number}", "{count[0]}", "{"):
-        with pytest.raises(MarkupError, match="count"):
+    # the client fills the count by its plain name only: a specification or a conversion would be
+    # formatted by the server and left as it is by the script. A text is refused exactly as the
+    # field of ``Texts`` is
+    for status in ("{number}", "{count[0]}", "{count:d}", "{count!r}", "{}", "{"):
+        with pytest.raises(MarkupError, match=r"count|formatted"):
             ui.bulk_actions([action], selection=selection, status=status)
+
+        with pytest.raises(ValidationError):
+            Texts(bulk_actions_status=status)
 
 
 @pytest.mark.asyncio

@@ -6,6 +6,9 @@ const ORIGIN = `http://127.0.0.1:${PORT}`;
 // The showcase keeps its tasks in memory: one worker, specs in sequence, and each spec asserts
 // only on the data it created.
 export default defineConfig({
+  // a test which passed only on a retry is a failure, though the run goes on: retries keep a flaky
+  // test from hiding a red build, not from being fixed
+  failOnFlakyTests: Boolean(process.env.CI),
   forbidOnly: Boolean(process.env.CI),
   fullyParallel: false,
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

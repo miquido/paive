@@ -120,8 +120,7 @@ def shell(
                 src=f"{base}{LOGO_PATH}",
                 alt="Paive showcase",
                 dark_src=f"{base}{LOGO_DARK_PATH}",
-                width=120,
-                height=32,
+                size=(120, 32),
             ),
         )
     ):
@@ -267,6 +266,16 @@ def task_row(base: str, task: Task, /) -> Row:
     )
 
 
+def refusal(text: str, status_code: int) -> Response:
+    """The answer to a request which was refused and has no place in the page to say so.
+
+    htmx 4 swaps an error response like any other, so an empty body would wipe the target (the
+    table of a bulk action, the form being typed in): the refusal is a toast, and nothing is
+    swapped.
+    """
+    return htmx.respond(ui.toast(text, tone="error"), status_code=status_code, reswap="none")
+
+
 def tasks_view(
     base: str,
     query: Query,
@@ -386,6 +395,24 @@ def title_field(base: str, title: str, error: str | None) -> Node:
 TITLE_FIELD = ui.field_target("pv-title")  # the wrapper which every answer about the title replaces
 
 
+def chosen(value: str, known: Sequence[str], /) -> str | None:
+    """What a refused form echoes into a field of choices: the value if it is one of ``known``."""
+    return value if value in known else None
+
+
+def team_field(base: str, team: str, error: str | None, /) -> Node:
+    """The team, checked live: the page, the refused form and the answer are the same markup."""
+    return ui.combobox(
+        "Team",
+        name="team",
+        options=TEAMS,
+        value=chosen(team, TEAMS),
+        error=error,
+        placeholder="Any team",
+        validate=f"{base}tasks/validate-team",
+    )
+
+
 def task_form(
     base: str,
     task: Task | None,
@@ -423,17 +450,12 @@ def task_form(
                 # the first two are offered at once, the rest by the server as the user types
                 options=ASSIGNEES[:2],
                 suggestions=Suggestions(endpoint=f"{base}tasks/assignees"),
-                value=sent("assignee", ASSIGNEES[0]),
+                # what was sent may be none of the people: the field echoes only the ones it knows
+                value=chosen(sent("assignee", ASSIGNEES[0]), ASSIGNEES),
                 error=errors.get("assignee"),
                 hint="Type to search the team",
             ),
-            ui.combobox(
-                "Team",
-                name="team",
-                options=TEAMS,
-                value=sent("team") or None,
-                placeholder="Any team",
-            ),
+            team_field(base, sent("team"), errors.get("team")),
             ui.fieldset(
                 "Planning",
                 ui.radio_group(
@@ -467,8 +489,9 @@ def task_form(
                 "Labels",
                 name="labels",
                 options=LABELS,
-                values=values.get("labels", ()),
+                values=[label for label in values.get("labels", ()) if label.strip()],
                 custom=True,
+                error=errors.get("labels"),
                 hint="Enter adds a label which is not listed",
             ),
             ui.switch("Notify me about changes", name="notify", checked="notify" in values),

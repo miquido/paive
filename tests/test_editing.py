@@ -321,7 +321,7 @@ def test_pagination_refuses_a_status_it_cannot_format() -> None:
         "{number[0]}",
         "{number.nope}",
     ):
-        with pytest.raises(MarkupError, match="Pagination status"):
+        with pytest.raises(MarkupError, match="can only use"):
             pagination(
                 Paging(total=25, per_page=10, number=2), endpoint="items", target=BOX, status=status
             )

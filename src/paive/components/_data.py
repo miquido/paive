@@ -11,7 +11,7 @@ from paive.components._buttons import action_attributes, button_styles
 from paive.components._icons import icon
 from paive.components._layout import MUTED
 from paive.markup import Child, HxAttributes, JsonValue, MarkupError, Node, Style, Styles, htmx
-from paive.texts import Texts
+from paive.texts import Texts, checked_text
 
 type SortOrder = Literal["ascending", "descending", "none"]
 type SelectionScope = Literal["shown", "all"]
@@ -26,7 +26,7 @@ COPY_CODE: Final = "copy-code"
 # the part it plays - ``row`` (the checkbox of a row), ``all`` (the select-all checkbox), ``kept``
 # (a hidden input of a selected key whose row is not shown); on the clear button it is ``clear``.
 # The form also carries the scope in ``data-selection-scope``. The client script reads the same
-# names, test_data.py keeps them equal
+# names, test_selection.py keeps them equal
 SELECTION: Final = "selection"
 SELECTION_SCOPE: Final = "selection-scope"
 
@@ -328,6 +328,18 @@ def _verified_selection_name(value: str) -> str:
     return value
 
 
+def _verified_selected_keys(value: Set[str]) -> Set[str]:
+    # the same rule as ``Row.key``: a key which no row could have is a mistake of the caller
+    for key in value:
+        try:
+            selectable_key(key, what="Selected key")
+
+        except MarkupError as exc:
+            raise ValueError(f"Invalid selected key: {exc}") from exc
+
+    return value
+
+
 class Selection(State):
     """The selection of the rows of a ``table``, for the bulk actions of a ``bulk_actions`` bar.
 
@@ -343,7 +355,8 @@ class Selection(State):
     name : str
         The name under which each selected key is sent.
     selected : Set[str]
-        The keys selected as the page is rendered. A key with no row shown is written as a hidden
+        The keys selected as the page is rendered, each a valid ``Row.key`` (letters, digits, ``-``
+        and ``_``). A key with no row shown is written as a hidden
         input of the same form, so a selection which reaches beyond the rows shown (another page,
         a filter) is kept by the server alone, without a script.
     scope : SelectionScope
@@ -354,7 +367,7 @@ class Selection(State):
 
     form: Target
     name: Annotated[str, Verifier(_verified_selection_name)] = "selected"
-    selected: Set[str] = frozenset()
+    selected: Annotated[Set[str], Verifier(_verified_selected_keys)] = frozenset()
     scope: SelectionScope = "shown"
 
 
@@ -429,7 +442,7 @@ def _shown_rows(
 
 
 def _selection_cell_id(selection: Selection, key: str, /) -> str:
-    return f"{selection.form.id}-{key}-cell"
+    return f"{selection.form.id}-cell-{key}"
 
 
 def _row_node(
@@ -456,7 +469,7 @@ def _row_node(
     )
     box: Node = None
     if selection is not None and row.key is not None:
-        own: str = f"{selection.form.id}-{row.key}"
+        own: str = f"{selection.form.id}-row-{row.key}"
         box = htmx.td(
             htmx.input(
                 type="checkbox",
@@ -714,18 +727,15 @@ def bulk_actions(
     included. The count and the buttons follow the checkboxes as they change, and start from the
     keys of ``selection.selected``. After a request of the bar which succeeded the selection is not
     put back on what the server answered: that page is what stands, so answer a bulk action with
-    the table again, without the keys which were acted on.
+    the table again, without the keys which were acted on. A bar which the answer did not replace
+    (it is outside the swapped table) has its kept inputs removed and its rows unchecked, so the
+    keys which were acted on are not sent again.
     """
     texts: Texts = state_of(Texts)
     label = texts.bulk_actions_label if label is None else label
     status = texts.bulk_actions_status if status is None else status
     clear_label = texts.bulk_actions_clear_label if clear_label is None else clear_label
-    try:
-        status.format(count=0)
-
-    # "{count[0]}" and "{count.nope}" fail with a TypeError and an AttributeError
-    except (KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
-        raise MarkupError(f"Bulk actions status {status!r} can only use {{count}}") from exc
+    checked_text(status, frozenset({"count"}))
 
     if not actions:
         raise MarkupError("The bulk actions need at least one action")
@@ -985,12 +995,7 @@ def json_view(
     if more is None:
         more = state_of(Texts).json_view_more
 
-    try:
-        more.format(count=0)
-
-    # "{count[0]}" and "{count.nope}" fail with a TypeError and an AttributeError
-    except (KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
-        raise MarkupError(f"The text of a JSON view {more!r} can only use {{count}}") from exc
+    checked_text(more, frozenset({"count"}))
 
     return htmx.div(
         _json_node(

@@ -267,10 +267,67 @@ test("a bar outside the table follows it when it is replaced; keys without a row
 
   // a table of two rows: the key of a row which is gone is dropped (scope "shown"), and the bar,
   // which the answer does not replace, shows it
-  await page.getByRole("button", { name: "Only two" }).click();
+  await page.getByRole("button", { exact: true, name: "Only two" }).click();
   await expect(box("Linus Torvalds")).toHaveCount(0);
   await expect(box("Ada Lovelace")).toBeChecked();
   await expect(people.getByRole("status")).toHaveText("Selected: 1");
+});
+
+test("a table of scope shown never drops a key which the server wrote in its answer", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const people = page.getByRole("form", { name: "People" });
+  await page.getByRole("checkbox", { name: "Select Margaret Hamilton" }).check();
+  await expect(people.getByRole("status")).toHaveText("Selected: 1");
+
+  // the answer shows two rows, none of them Margaret, and writes her key as a kept input itself
+  await page.getByRole("button", { name: "Only two, keeping Margaret" }).click();
+  await expect(page.getByRole("checkbox", { name: "Select Margaret Hamilton" })).toHaveCount(0);
+  const sent = await page.evaluate(() =>
+    new FormData(document.getElementById("lab-people-bar")).getAll("people"),
+  );
+  expect(sent).toEqual(["margaret"]);
+  await expect(people.getByRole("status")).toHaveText("Selected: 1");
+});
+
+test("a bar outside the table which was answered is cleared, the keys of other pages too", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const scientists = page.getByRole("form", { name: "Scientists" });
+  const box = (name) => page.getByRole("checkbox", { name: `Select ${name}` });
+  const dismiss = scientists.getByRole("button", { name: "Dismiss" });
+  const posts = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") {
+      posts.push(request.postData());
+    }
+  });
+
+  // one key on each of two pages: the one of the first is kept by the bar, with no row
+  await box("Katherine Johnson").check();
+  await page.getByRole("button", { name: "Second page" }).click();
+  await expect(box("Katherine Johnson")).toHaveCount(0);
+  await box("Annie Easley").check();
+  await expect(scientists.getByRole("status")).toHaveText("Selected: 2");
+
+  await dismiss.click();
+  // the answer is a table of the first page, which the bar does not belong to: it is cleared
+  await expect(box("Dorothy Vaughan")).toBeVisible();
+  await expect(box("Katherine Johnson")).toHaveCount(0);
+  await expect(scientists.getByRole("status")).toHaveText("Selected: 0");
+  expect(posts).toHaveLength(1);
+  expect(posts[0]?.split("&").toSorted()).toEqual(["scientists=annie", "scientists=katherine"]);
+  const sent = await page.evaluate(() =>
+    new FormData(document.getElementById("lab-pages-bar")).getAll("scientists"),
+  );
+  expect(sent).toEqual([]);
+  await expect(dismiss).toHaveAttribute("aria-disabled", "true");
+
+  // nothing is selected, so nothing is sent again
+  await dismiss.click({ force: true });
+  expect(posts).toHaveLength(1);
 });
 
 test("a key is never sent twice: a kept input of a row which is shown is the row's", async ({
@@ -324,7 +381,9 @@ test("rows added to a table come unchecked, and the box of the head is partly ch
 }) => {
   await page.goto("/lab");
   const people = page.getByRole("form", { name: "People" });
-  const all = page.getByRole("checkbox", { name: "Select all shown rows" });
+  const all = page
+    .getByRole("region", { exact: true, name: "Team" })
+    .getByRole("checkbox", { name: "Select all shown rows" });
   await all.check();
   await expect(people.getByRole("status")).toHaveText("Selected: 4");
   await page.getByRole("button", { name: "Add the rest" }).click();

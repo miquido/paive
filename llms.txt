@@ -212,8 +212,8 @@ Branding(
 - An unknown token name or an invalid value raises `ValidationError` when the `Branding` is made.
 - `Branding(icon="/favicon.svg?v=...")` is the favicon of every page which gives no `PageMeta.icon`
     (that wins; with neither the empty icon stays). `Branding(logo=Logo(src=, alt=, dark_src=None,
-    width=None, height=None))` is what `ui.logo` shows: `alt` (the application's name) required and
-    not blank, `width` and `height` together and positive, addresses https or relative. Serve the
+    size=None))` is what `ui.logo` shows: `alt` (the application's name) required and
+    not blank, `size=(width, height)`, both positive, addresses https or relative. Serve the
     files with `static_route` and link them with `static_version`, absolute below
     `mount_base(request)`; where that is known per request only, make the `Branding` there with
     `ctx.state(Branding).updating(icon=, logo=)` inside `ctx.updating(...)`.
@@ -610,7 +610,7 @@ Layout and content:
     action takes at most that many rows. The client script puts the selection back on a table which
     was sorted, filtered or paged (keys without a row: hidden inputs for `scope="all"`, dropped
     for `"shown"`), but not after a request of the bar which succeeded - answer it with the table
-    again, nothing selected. `ui.table_rows(head, rows, *, row_headers=False, selection=None,
+    again, nothing selected (a bar outside the swapped table is cleared by the script). `ui.table_rows(head, rows, *, row_headers=False, selection=None,
   select_label=None)` is the `tr` rows alone, for an answer which adds rows (`load_more` with
     `container="tr"`).
     `ui.code_block(text, *, label=, language=, copy_label=None, copied_label=None)` (a copy

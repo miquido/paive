@@ -13,6 +13,8 @@ from typing import Annotated
 
 from haiway import State, Verifier, Verifying
 
+from paive.markup import MarkupError
+
 __all__ = (
     "BindingText",
     "ChartText",
@@ -27,7 +29,9 @@ def _checked_template(template: str, allowed: Set[str], /) -> str:
         parsed = tuple(Formatter().parse(template))
 
     except ValueError as exc:
-        raise ValueError(f"The text {template!r} cannot be formatted") from exc
+        raise ValueError(
+            f"The text {template!r} cannot be formatted, it can only use {names}"
+        ) from exc
 
     if any(
         field is not None and (field not in allowed or spec or conversion)
@@ -36,6 +40,23 @@ def _checked_template(template: str, allowed: Set[str], /) -> str:
         raise ValueError(f"The text {template!r} can only use {names}")
 
     return template
+
+
+def checked_text(template: str, allowed: Set[str], /) -> str:
+    """``template`` as the template of a text given to a component, checked exactly as the field of
+    ``Texts`` is (``_checked_template``, the one owner of the rule): only the plain placeholders
+    ``allowed``.
+
+    Raises
+    ------
+    MarkupError
+        When it uses anything else.
+    """
+    try:
+        return _checked_template(template, allowed)
+
+    except ValueError as exc:
+        raise MarkupError(str(exc)) from exc
 
 
 def _template(*allowed: str) -> Verifying[str]:
@@ -77,13 +98,15 @@ def reason_template(invalid: str, /) -> str:
     """
     probe: str = "\x00"
     try:
+        # the plain {reason}, as the fields of Texts are checked; "{{" and "}}" stay literal braces
+        _checked_template(invalid, frozenset({"reason"}))
         template: str = invalid.format(reason="{reason}")
         formatted: str = invalid.format(reason=probe)
 
-    # "{reason.nope}" and "{0}" fail with an AttributeError and an IndexError
-    except (KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
+    except ValueError as exc:
         raise ValueError(f"The invalid text {invalid!r} can only use {{reason}}") from exc
 
+    # a literal "{{reason}}" would be filled by the client as the reason, which formatting does not
     if template.replace("{reason}", probe) != formatted:
         raise ValueError(f"The invalid text {invalid!r} can only use {{reason}}")
 
@@ -163,7 +186,8 @@ class BindingText(State):
     """The messages ``bind_form`` shows for a field when nothing says better - by what went wrong.
 
     A message a verifier of the field raises as a ``FieldError``, and one given as ``messages`` of
-    ``bind_form`` for the field, come first; these are the rest. None of them has a placeholder.
+    ``bind_form`` for the field, come first; these are the rest. None of them has a placeholder, and
+    none is blank.
 
     Parameters
     ----------
@@ -179,15 +203,15 @@ class BindingText(State):
         A value which is not one of the options.
     """
 
-    missing: Annotated[str, Verifier(_template())] = "Enter a value"
-    missing_choice: Annotated[str, Verifier(_template())] = "Choose an option"
-    invalid: Annotated[str, Verifier(_template())] = "Enter a valid value"
-    invalid_int: Annotated[str, Verifier(_template())] = "Enter a whole number"
-    invalid_float: Annotated[str, Verifier(_template())] = "Enter a number"
-    invalid_date: Annotated[str, Verifier(_template())] = "Enter a date"
-    invalid_datetime: Annotated[str, Verifier(_template())] = "Enter a date and time"
-    invalid_time: Annotated[str, Verifier(_template())] = "Enter a time"
-    invalid_choice: Annotated[str, Verifier(_template())] = "Choose one of the options"
+    missing: Annotated[str, Verifier(_filled_template())] = "Enter a value"
+    missing_choice: Annotated[str, Verifier(_filled_template())] = "Choose an option"
+    invalid: Annotated[str, Verifier(_filled_template())] = "Enter a valid value"
+    invalid_int: Annotated[str, Verifier(_filled_template())] = "Enter a whole number"
+    invalid_float: Annotated[str, Verifier(_filled_template())] = "Enter a number"
+    invalid_date: Annotated[str, Verifier(_filled_template())] = "Enter a date"
+    invalid_datetime: Annotated[str, Verifier(_filled_template())] = "Enter a date and time"
+    invalid_time: Annotated[str, Verifier(_filled_template())] = "Enter a time"
+    invalid_choice: Annotated[str, Verifier(_filled_template())] = "Choose one of the options"
 
 
 class Texts(State):
@@ -206,6 +230,10 @@ class Texts(State):
     (``ui.table(empty=...)`` is ``table_empty``). Outside a context, and where the context holds
     no ``Texts``, these English defaults apply. A text parameter in which ``None`` means "none"
     (``copy_label`` of ``code_block``) has no field.
+
+    A text which names a control or is a message (every ``*_label``, the ``BindingText``
+    messages) is not blank: it is refused when the ``Texts`` is made, as a ``ValidationError``
+    naming the field.
 
     A template has placeholders in braces - the ones named below, no others, no format
     specification, ``{{`` and ``}}`` for literal braces. One which uses another is refused when
@@ -309,16 +337,16 @@ class Texts(State):
     """
 
     table_empty: str = "Nothing to show."
-    table_select_label: str = "Select"
-    table_select_all_label: str = "Select all shown rows"
-    bulk_actions_label: str = "Bulk actions"
+    table_select_label: Annotated[str, Verifier(_filled)] = "Select"
+    table_select_all_label: Annotated[str, Verifier(_filled)] = "Select all shown rows"
+    bulk_actions_label: Annotated[str, Verifier(_filled)] = "Bulk actions"
     bulk_actions_status: Annotated[str, Verifier(_template("count"))] = "Selected: {count}"
-    bulk_actions_clear_label: str = "Clear selection"
+    bulk_actions_clear_label: Annotated[str, Verifier(_filled)] = "Clear selection"
     code_block_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
     json_view_more: Annotated[str, Verifier(_template("count"))] = "… {count} more"
-    editable_edit_label: str = "Edit"
-    edit_form_save_label: str = "Save"
-    edit_form_cancel_label: str = "Cancel"
+    editable_edit_label: Annotated[str, Verifier(_filled)] = "Edit"
+    edit_form_save_label: Annotated[str, Verifier(_filled)] = "Save"
+    edit_form_cancel_label: Annotated[str, Verifier(_filled)] = "Cancel"
     link_new_tab_text: Annotated[str, Verifier(_filled)] = "(opens in a new tab)"
     tag_remove_label: Annotated[str, Verifier(_filled_template("label"))] = "Remove {label}"
     combobox_empty: Annotated[str, Verifier(_filled)] = "No results"
@@ -329,51 +357,51 @@ class Texts(State):
     )
     multi_select_added: Annotated[str, Verifier(_filled_template("label"))] = "{label} added"
     multi_select_removed: Annotated[str, Verifier(_filled_template("label"))] = "{label} removed"
-    toast_dismiss_label: str = "Dismiss"
-    steps_label: str = "Progress"
+    toast_dismiss_label: Annotated[str, Verifier(_filled)] = "Dismiss"
+    steps_label: Annotated[str, Verifier(_filled)] = "Progress"
     steps_done_text: str = "completed"
-    text_diff_old_label: str = "Before"
-    text_diff_new_label: str = "After"
+    text_diff_old_label: Annotated[str, Verifier(_filled)] = "Before"
+    text_diff_new_label: Annotated[str, Verifier(_filled)] = "After"
     text_diff_same: str = "No differences."
     text_diff_folded: Annotated[str, Verifier(_template("count"))] = "{count} unchanged lines"
     text_diff_added: str = "added"
     text_diff_removed: str = "removed"
     text_diff_changed: str = "changed"
     text_diff_gutter: tuple[str, str, str] = ("Line before", "Change", "Line after")
-    chat_composer_label: str = "Message"
-    chat_composer_send_label: str = "Send"
+    chat_composer_label: Annotated[str, Verifier(_filled)] = "Message"
+    chat_composer_send_label: Annotated[str, Verifier(_filled)] = "Send"
     typing_text: str = "Typing…"
-    dialog_close_label: str = "Close"
-    sheet_close_label: str = "Close"
-    confirm_dialog_confirm_label: str = "Confirm"
-    confirm_dialog_cancel_label: str = "Cancel"
-    pagination_previous_label: str = "Previous"
-    pagination_next_label: str = "Next"
-    pagination_label: str = "Pagination"
+    dialog_close_label: Annotated[str, Verifier(_filled)] = "Close"
+    sheet_close_label: Annotated[str, Verifier(_filled)] = "Close"
+    confirm_dialog_confirm_label: Annotated[str, Verifier(_filled)] = "Confirm"
+    confirm_dialog_cancel_label: Annotated[str, Verifier(_filled)] = "Cancel"
+    pagination_previous_label: Annotated[str, Verifier(_filled)] = "Previous"
+    pagination_next_label: Annotated[str, Verifier(_filled)] = "Next"
+    pagination_label: Annotated[str, Verifier(_filled)] = "Pagination"
     pagination_status: Annotated[str, Verifier(_template("number", "count"))] = (
         "Page {number} of {count}"
     )
     tabs_loading: str = "Loading…"
-    breadcrumbs_label: str = "Breadcrumb"
-    load_more_label: str = "Load more"
+    breadcrumbs_label: Annotated[str, Verifier(_filled)] = "Breadcrumb"
+    load_more_label: Annotated[str, Verifier(_filled)] = "Load more"
     error_summary_title: str = "There is a problem"
-    loading_label: str = "Loading…"
-    spinner_label: str = "Loading…"
-    skeleton_label: str = "Loading…"
-    bar_chart_data_label: str = "Show data"
+    loading_label: Annotated[str, Verifier(_filled)] = "Loading…"
+    spinner_label: Annotated[str, Verifier(_filled)] = "Loading…"
+    skeleton_label: Annotated[str, Verifier(_filled)] = "Loading…"
+    bar_chart_data_label: Annotated[str, Verifier(_filled)] = "Show data"
     bar_chart_empty: str = "No data to show."
-    grouped_bar_chart_data_label: str = "Show data"
+    grouped_bar_chart_data_label: Annotated[str, Verifier(_filled)] = "Show data"
     grouped_bar_chart_empty: str = "No data to show."
-    line_chart_data_label: str = "Show data"
+    line_chart_data_label: Annotated[str, Verifier(_filled)] = "Show data"
     line_chart_empty: str = "No data to show."
-    donut_chart_data_label: str = "Show data"
+    donut_chart_data_label: Annotated[str, Verifier(_filled)] = "Show data"
     donut_chart_empty: str = "No data to show."
     json_editor_invalid: Annotated[str, Verifier(_reason)] = "Not valid JSON: {reason}"
-    json_editor_format_label: str = "Format"
-    markdown_editor_write_label: str = "Write"
-    markdown_editor_preview_label: str = "Preview"
+    json_editor_format_label: Annotated[str, Verifier(_filled)] = "Format"
+    markdown_editor_write_label: Annotated[str, Verifier(_filled)] = "Write"
+    markdown_editor_preview_label: Annotated[str, Verifier(_filled)] = "Preview"
     markdown_editor_loading: str = "Loading preview…"
-    page_skip_label: str = "Skip to content"
+    page_skip_label: Annotated[str, Verifier(_filled)] = "Skip to content"
     guard_no_script: Annotated[str, Verifier(_filled)] = "JavaScript is required to use this page."
     chart: ChartText = ChartText()
     binding: BindingText = BindingText()

@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { HTTP, test } from "./fixtures.mjs";
 
+const FADE_MS = 8000; // the default fade of a status toast
 const TOO_LONG_LENGTH = 9000;
 const TOO_LONG = "x".repeat(TOO_LONG_LENGTH); // the chat refuses a message above 8 KB with an alert toast
 
@@ -14,8 +15,19 @@ test("a status toast appears without taking the focus and fades away", async ({ 
   await expect(notify).toBeFocused();
   await expect(toast.getByRole("button")).toHaveCount(0);
 
-  // 8 seconds by default, timed by the script of the page
-  await expect(toast).toHaveCount(0, { timeout: 15_000 });
+  // the fade is a CSS animation of 8 seconds, which the clock of Playwright does not drive: the
+  // animation is finished instead of waited for, and the script of the page removes the toast at
+  // its end, as it does at the end of the 8 seconds
+  const duration = await toast.evaluate(
+    (element) => element.getAnimations()[0]?.effect?.getComputedTiming().duration,
+  );
+  expect(duration).toBe(FADE_MS);
+  await toast.evaluate((element) => {
+    for (const animation of element.getAnimations()) {
+      animation.finish();
+    }
+  });
+  await expect(toast).toHaveCount(0);
   await expect(notify).toBeFocused();
 });
 

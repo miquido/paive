@@ -8,8 +8,8 @@ from haiway import State, Verifier
 from paive._context import state_of
 from paive.components._data import TABLE_WRAP
 from paive.components._layout import MONO, MUTED, VISUALLY_HIDDEN
-from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
-from paive.texts import Texts
+from paive.markup import Child, Node, Style, Styles, htmx
+from paive.texts import Texts, checked_text
 
 _COLUMNS: Final = 5
 _FOLDED_MINIMUM: Final = 2
@@ -510,12 +510,7 @@ def text_diff(
     if context is not None and context < 0:
         raise ValueError("The context of a diff is not negative")
 
-    try:
-        folded.format(count=0)
-
-    # "{count[0]}" and "{count.nope}" fail with a TypeError and an AttributeError
-    except (KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
-        raise MarkupError(f"The text of a fold {folded!r} can only use {{count}}") from exc
+    checked_text(folded, frozenset({"count"}))
 
     rows: Sequence[_Same | _Removed | _Added | _Changed] = _rows(_lines(old), _lines(new))
     if all(isinstance(row, _Same) for row in rows):

@@ -1055,7 +1055,8 @@ async def people(request: Request) -> Response:
 ```
 
 - **Options and values.** `options` are texts, `Option` or `OptionGroup`, as for `select`; the
-    `value` of a `combobox` and the `values` of a `multi_select` are texts or `Option`. A value
+    `value` of a `combobox` and the `values` of a `multi_select` are texts or `Option`; a value
+    given twice to `values` is chosen once, the first counting (as in a `checkbox_group`). A value
     which is none of the options is an error unless the user may pick one - `custom=True` (typed) or
     `suggestions` (sent by the server) - and then it is added to the `select` as a selected option,
     with the label of the `Option` which carries it (`Option(value="u-7", label="Ada")`, what the
@@ -1259,9 +1260,10 @@ ui.table_rows(["Order", "Total"], [Row(key="9", cells=["#9", "3.20"])], selectio
     (letters, digits, `-` and `_`, unique in the table; a row without one, a bare sequence of cells
     or a repeated key is a `MarkupError`) - the checkbox sends it as `name=<key>` to the form of the
     bar (`Selection.form`, by the `form` attribute, wherever the bar is in the page), and its id is
-    `<form id>-<key>`. The first cell of the row has the id `<form id>-<key>-cell`. The table stays
-    a table, not a grid: the keyboard is Tab and Space, and Shift with Space or a click selects the
-    range since the last row. `select_label` and `select_all_label` word the checkboxes
+    `<form id>-row-<key>`. The first cell of the row has the id `<form id>-cell-<key>` (the infixes
+    keep the keys `x` and `x-cell` apart). The table stays a table, not a grid: the keyboard is Tab
+    and Space, and Shift with Space or a click selects the range since the last row. `select_label`
+    and `select_all_label` word the checkboxes
 - `Selection.selected` are the keys selected as the page is rendered. A key with no row shown is
     written as a hidden input of the same form, inside the region of the table: a selection which
     reaches beyond the rows shown (another page, a filter) is kept by the server alone, without a
@@ -1286,7 +1288,11 @@ ui.table_rows(["Order", "Total"], [Row(key="9", cells=["#9", "3.20"])], selectio
     `selected` they are given), and the box of the head turns partly checked
 - A request of the bar which succeeded is not followed by the selection it had: the answer of the
     server is what stands. Answer a bulk action with the table again, without the keys acted on -
-    nothing is selected then. A request which swaps nothing leaves the selection as it is
+    nothing is selected then. A bar which the answer did not replace (it is outside the swapped
+    table) has its kept inputs removed and its rows unchecked by the script, so the keys acted on
+    are not sent again. A request which swaps nothing leaves the selection as it is. With the scope
+    `"shown"` the script drops only the keys it restored itself: a hidden input the server wrote in
+    its answer stays
 - `table_rows` is the rows of `table` alone (`tr` elements, the same `head` and options), for the
     answer of a request which places them at the end of the `tbody`
 

@@ -311,6 +311,57 @@ def test_a_template_with_another_placeholder_is_refused_when_the_texts_are_made(
     assert Texts(pagination_status="{{{number}}}/{count}")
 
 
+def test_a_text_which_names_a_control_or_is_a_message_is_not_blank() -> None:
+    names = (
+        "table_select_label",
+        "table_select_all_label",
+        "bulk_actions_label",
+        "bulk_actions_clear_label",
+        "dialog_close_label",
+        "sheet_close_label",
+        "pagination_label",
+        "breadcrumbs_label",
+        "pagination_previous_label",
+        "load_more_label",
+        "page_skip_label",
+        "toast_dismiss_label",
+    )
+    for field in names:
+        with pytest.raises(ValidationError, match=field):
+            Texts(**{field: " "})
+
+    for field in (
+        "missing",
+        "missing_choice",
+        "invalid",
+        "invalid_int",
+        "invalid_float",
+        "invalid_date",
+        "invalid_datetime",
+        "invalid_time",
+        "invalid_choice",
+    ):
+        with pytest.raises(ValidationError, match=field):
+            BindingText(**{field: " "})
+
+    assert Texts(table_select_label="Wybierz").table_select_label == "Wybierz"
+
+
+def test_a_template_given_to_a_call_is_checked_as_the_field_of_texts_is() -> None:
+    action = Action(endpoint="t", method="post")
+    for call, bad in (
+        (lambda text: ui.tag("x", remove=action, remove_label=text), "{label:>3}"),
+        (lambda text: ui.json_view({"a": 1}, more=text), "{count!r}"),
+        (lambda text: ui.json_view({"a": 1}, more=text), "{count:d}"),
+        (lambda text: ui.text_diff("a", "b", folded=text), "{count[0]}"),
+        (lambda text: ui.json_editor("J", name="j", invalid=text), "{{reason}}"),
+        (lambda text: ui.multi_select("M", name="m", added=text), "{count}"),
+        (lambda text: ui.multi_select("M", name="m", removed=text), "{label:>2}"),
+    ):
+        with pytest.raises(MarkupError):
+            call(bad)
+
+
 def test_the_texts_of_a_tag_say_where_its_text_stands() -> None:
     action = Action(endpoint="t", method="post")
     assert 'aria-label="Remove python"' in render(ui.tag("python", remove=action))

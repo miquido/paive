@@ -280,7 +280,7 @@ delete = ui.button(
     Shift range, and puts the selection back on a replaced table: keys without a row are kept as
     hidden inputs for `scope="all"`, dropped for `"shown"`. Answer a bulk action with the table
     again and nothing selected - the selection of a request of the bar which succeeded is not
-    restored. `Row.current` marks the current row (`aria-current`); it was `Row.selected`.
+    restored, and a bar outside the swapped table is cleared (kept inputs removed, rows unchecked). `Row.current` marks the current row (`aria-current`); it was `Row.selected`.
 
 - `ui.markdown`: raw HTML is shown as text, links are checked as any URL (text where refused,
     `rel="nofollow noopener noreferrer"`), images only with `images=True` (from `https` or the

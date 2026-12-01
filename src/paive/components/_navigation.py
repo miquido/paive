@@ -10,7 +10,7 @@ from paive.components._base import Action, Target, element_id, selectable_id, se
 from paive.components._buttons import button, button_styles
 from paive.components._feedback import loading as loading_placeholder
 from paive.markup import Child, MarkupError, Node, Styles, htmx
-from paive.texts import Texts
+from paive.texts import Texts, checked_text
 
 # the query parameter which carries the page number - the links of the pagination and the routes
 # which read it
@@ -332,14 +332,8 @@ def pagination(
     except ValueError as exc:
         raise MarkupError(f"Pagination endpoint {endpoint!r} is not an address") from exc
 
-    try:
-        status_text: str = status.format(number=page.number, count=page.count)
-
-    # "{number[0]}" and "{number.nope}" fail with a TypeError and an AttributeError
-    except (KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
-        raise MarkupError(
-            f"Pagination status {status!r} can only use {{number}} and {{count}}"
-        ) from exc
+    checked_text(status, frozenset({"number", "count"}))
+    status_text: str = status.format(number=page.number, count=page.count)
 
     def address_of(number: int) -> str:
         # the query is the part before the fragment, whatever the endpoint holds

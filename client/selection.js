@@ -7,7 +7,10 @@
 // the head, the range selected with Shift. When the table is replaced (sorted, filtered, paged)
 // the keys selected before are put back on the rows which are still there; those with no row are
 // kept as hidden inputs of the bar when the scope of the selection is "all", dropped when it is
-// "shown". A request of the bar which succeeded leaves the page to the server instead.
+// "shown" (and only a key restored here is ever dropped: what the server wrote in its answer stays).
+// A request of the bar which succeeded leaves the page to the server instead: the bar which the
+// answer replaces shows what the server wrote, and a bar which the answer leaves in place - outside
+// the swapped table - has its kept inputs removed and its rows unchecked, as the keys were acted on.
 const ROW = "input[data-selection=row]";
 const KEPT = "input[data-selection=kept]";
 const ALL = "input[data-selection=all]";
@@ -86,15 +89,20 @@ const onClick = (event) => {
   const clear = target.closest("button[data-selection=clear]");
   const form = clear?.closest(BAR);
   if (form) {
-    for (const row of inputs(form, ROW)) {
-      row.checked = false;
-    }
-    for (const kept of inputs(form, KEPT)) {
-      kept.remove();
-    }
-    anchor = null;
-    refresh(form);
+    clearSelection(form);
   }
+};
+
+// nothing is selected: the rows are unchecked and the kept keys, which no row shows, are dropped
+const clearSelection = (form) => {
+  for (const row of inputs(form, ROW)) {
+    row.checked = false;
+  }
+  for (const kept of inputs(form, KEPT)) {
+    kept.remove();
+  }
+  anchor = null;
+  refresh(form);
 };
 
 const selectRange = (row) => {
@@ -149,8 +157,10 @@ const onBeforeSwap = (event) => {
       ));
   ctx.pvSelection = [...document.querySelectorAll(BAR)]
     .filter((form) => touched(form))
-    .filter((form) => !(answered && source instanceof Element && form.contains(source)))
     .map((form) => ({
+      // the keys were acted on: nothing is put back, and a bar which stays is cleared
+      acted: answered && source instanceof Element && form.contains(source),
+      element: form,
       id: form.id,
       keys: keysOf(form),
       name: nameOf(form),
@@ -165,24 +175,34 @@ const keep = (form, name, key) => {
   kept.value = key;
   kept.setAttribute("form", form.id);
   kept.setAttribute("data-selection", "kept");
+  // restored here, not written by the server: only such an input is ever dropped by this module
+  kept.setAttribute("data-selection-restored", "");
   form.append(kept);
 };
 
-const restore = (form, { keys, name, scope }) => {
+// a key with no row: kept as an input of the bar ("all"), or dropped ("shown") - one this module
+// restored; what the server wrote stays
+const restoreKey = (form, { name, scope }, key) => {
+  const held = inputs(form, KEPT).filter((kept) => kept.value === key);
+  if (scope === "all") {
+    if (name && held.length === 0) {
+      keep(form, name, key);
+    }
+  } else {
+    for (const kept of held.filter((item) => item.hasAttribute("data-selection-restored"))) {
+      kept.remove();
+    }
+  }
+};
+
+const restore = (form, record) => {
   const rows = new Map(inputs(form, ROW).map((row) => [row.value, row]));
-  for (const key of keys) {
+  for (const key of record.keys) {
     const row = rows.get(key);
     if (row) {
       row.checked = true;
-      continue;
-    }
-    const held = inputs(form, KEPT).filter((kept) => kept.value === key);
-    if (scope === "all" && name && held.length === 0) {
-      keep(form, name, key);
-    } else if (scope !== "all") {
-      for (const kept of held) {
-        kept.remove();
-      }
+    } else {
+      restoreKey(form, record, key);
     }
   }
 };
@@ -190,8 +210,11 @@ const restore = (form, { keys, name, scope }) => {
 const onAfterSwap = (event) => {
   for (const record of event.detail.ctx?.pvSelection ?? []) {
     const form = document.getElementById(record.id);
-    if (form?.matches(BAR)) {
+    if (form?.matches(BAR) && !record.acted) {
       restore(form, record);
+    } else if (form?.matches(BAR) && form === record.element) {
+      // the bar which sent the request is still the one of the page: the answer did not replace it
+      clearSelection(form);
     }
   }
   refreshAll();

@@ -131,7 +131,7 @@ def test_the_base_font_size_is_relative_to_the_one_of_the_browser() -> None:
 
 def test_a_logo_needs_its_name_and_an_address_of_an_image() -> None:
     logo = Logo(src="/logo.svg", alt="Acme", dark_src="https://cdn.example/dark.svg")
-    assert (logo.width, logo.height) == (None, None)
+    assert logo.size is None
     for alt in ("", "   "):
         with pytest.raises(ValidationError, match="alt of a logo"):
             Logo(src="/logo.svg", alt=alt)
@@ -145,15 +145,17 @@ def test_a_logo_needs_its_name_and_an_address_of_an_image() -> None:
             Logo(src="/logo.svg", alt="Acme", dark_src=src)
 
 
-def test_the_size_of_a_logo_is_both_sides_or_neither_and_positive() -> None:
-    assert Logo(src="/l.svg", alt="A", width=120, height=32).height == 32
-    for sides in ({"width": 120}, {"height": 32}):
-        with pytest.raises(ValueError, match="both width and height"):
-            Logo(src="/l.svg", alt="A", **sides)
+def test_the_size_of_a_logo_is_a_positive_width_and_height_or_none() -> None:
+    logo = Logo(src="/l.svg", alt="A", size=(120, 32))
+    assert logo.size == (120, 32)
+    # one side alone cannot be said, also by updating a logo
+    assert logo.updating(size=(10, 20)).size == (10, 20)
+    for size in ((0, 32), (120, -1), (0, 0)):
+        with pytest.raises(ValidationError, match="positive width and height"):
+            Logo(src="/l.svg", alt="A", size=size)
 
-    for sides in ({"width": 0, "height": 32}, {"width": 120, "height": -1}):
-        with pytest.raises(ValidationError, match="must be positive"):
-            Logo(src="/l.svg", alt="A", **sides)
+        with pytest.raises(ValidationError, match="positive width and height"):
+            logo.updating(size=size)
 
 
 def test_branding_checks_the_icon_as_the_icon_of_a_page_is() -> None:

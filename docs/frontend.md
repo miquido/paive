@@ -95,8 +95,7 @@ def branding_of(request: Request) -> Branding:
             src=f"{base}logo.svg?v={static_version(LOGO)}",
             dark_src=f"{base}logo-dark.svg?v={static_version(LOGO_DARK)}",
             alt="Acme",
-            width=120,
-            height=32,
+            size=(120, 32),
         ),
     )
 

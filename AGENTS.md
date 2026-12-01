@@ -54,7 +54,7 @@ Code lives under `src/paive/`, tests under `tests/`.
 - `make venv` prepares the environment (uv, `.env`, `npm ci`); `make sync` and `make update` synchronize and update dependencies
 - `make format` and `make lint` for Python and JavaScript; `make frontend-format` and `make frontend-lint` for JavaScript only
 - `make test` runs the tests with coverage; it also runs the Python blocks of the documentation (`tests/test_docs_examples.py`) and drives the example applications (`tests/test_examples.py`)
-- `make e2e` runs the browser tests (needs `npm ci` and `npx playwright install chromium`); `make examples` runs the showcase on <http://127.0.0.1:8000>
+- `make e2e` runs the browser tests (needs `npm ci` and `npx playwright install chromium`)
 - `make examples` runs the showcase application (`examples/showcase`) with uvicorn on `http://127.0.0.1:8000`, reloading on change; `make docs-examples` checks the Python blocks of the documentation with pyright (basic), each block on its own
 - `make markup` regenerates the markup tables from `tools/`; `make assets` rebuilds `src/paive/paive.min.js`; `make fonts` re-fetches the bundled fonts into `src/paive/fonts/`, pinned by version and sha256
 - `make docs`, `make docs-server`, `make docs-lint` and `make docs-format` for the documentation and `README.md`

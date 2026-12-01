@@ -566,6 +566,7 @@ const onConfig = (event) => {
 
 // an answer of the endpoint is the content of the list: it opens while the user is typing
 const onSwap = (event) => {
+  restoreIds();
   const list = event.detail.ctx?.target;
   const root = list instanceof Element && list.matches(`[${PART}=list]`) ? rootOf(list) : null;
   if (root) {
@@ -574,6 +575,31 @@ const onSwap = (event) => {
     if (document.activeElement === input && typed.has(input)) {
       open(root);
     }
+  }
+};
+
+// htmx copies the attributes of an element with an id onto the one of the same id which replaces
+// it, the "style" one too - set as an attribute, which a style-src without 'unsafe-inline'
+// refuses. The list is placed by CSSOM, which leaves a style attribute, so the lists in what is
+// swapped (a live check of the combobox, an answer which replaces the form) give their id up until
+// the swap is done: nothing of theirs is copied, and the new list has its own. A list which the
+// swap did not replace gets its id back.
+const HELD_ID = "data-combobox-held-id";
+
+const onBeforeSwap = (event) => {
+  const { target } = event.detail.ctx;
+  if (target instanceof Element) {
+    for (const list of target.querySelectorAll(`[${PART}=list]`)) {
+      list.setAttribute(HELD_ID, list.id);
+      list.removeAttribute("id");
+    }
+  }
+};
+
+const restoreIds = () => {
+  for (const list of document.querySelectorAll(`[${PART}=list][${HELD_ID}]`)) {
+    list.id = list.getAttribute(HELD_ID);
+    list.removeAttribute(HELD_ID);
   }
 };
 
@@ -613,6 +639,15 @@ const enhance = (root) => {
     input.id = id;
     native.hidden = true;
     widget.hidden = false;
+    // what the user hears about the field belongs to the control they use, not the hidden one: a
+    // refused form must not send the focus to the native control, nor read its error twice
+    for (const name of ["aria-invalid", "aria-describedby"]) {
+      const value = native.getAttribute(name);
+      if (value !== null) {
+        input.setAttribute(name, value);
+        native.removeAttribute(name);
+      }
+    }
     if (focused) {
       input.focus();
     }
@@ -655,6 +690,7 @@ export const install = () => {
   document.addEventListener("mousedown", onMouseDown);
   document.addEventListener("focusout", onFocusOut);
   document.addEventListener("htmx:config:request", onConfig);
+  document.addEventListener("htmx:before:swap", onBeforeSwap);
   document.addEventListener("htmx:after:swap", onSwap);
   document.addEventListener("htmx:after:settle", onSettle);
   afterReset.push(onReset);

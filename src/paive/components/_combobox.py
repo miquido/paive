@@ -1,4 +1,4 @@
-from collections.abc import Mapping, MutableMapping, MutableSequence, MutableSet, Sequence, Set
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence, Set
 from string import Formatter
 from typing import Annotated, Final, Literal
 
@@ -25,7 +25,7 @@ from paive.components._icons import icon
 from paive.components._inputs import MAX_DELAY
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import HxAttributes, MarkupError, Node, Styles, htmx
-from paive.texts import Texts
+from paive.texts import Texts, checked_text
 
 # the ``data-`` attribute (without its prefix) of the wrapper of a combobox or a multi-select,
 # which the client script enhances; its value is the kind - ``select`` (a ``select`` and the widget
@@ -178,6 +178,16 @@ def _single(entry: str | Option, /) -> Option:
     return resolved_options((entry,))[0]
 
 
+def _first_of_each(values: Sequence[str | Option], /) -> Sequence[Option]:
+    # a value given twice is chosen once - the first one, with its label - as for a checkbox group
+    first: MutableMapping[str, Option] = {}
+    for entry in values:
+        option: Option = _single(entry)
+        first.setdefault(option.value, option)
+
+    return tuple(first.values())
+
+
 def _chosen(
     options: Sequence[str | Option | OptionGroup],
     chosen: Sequence[str | Option],
@@ -190,14 +200,9 @@ def _chosen(
     # suggests - and then it carries its own label
     known: Sequence[Option] = resolved_options(options)
     by_value: Mapping[str, Option] = {option.value: option for option in known}
-    seen: MutableSet[str] = set()
     outside: MutableSequence[Option] = []
     for entry in chosen:
         option: Option = _single(entry)
-        if option.value in seen:
-            raise MarkupError(f"{what} {option.value!r} is given twice")
-
-        seen.add(option.value)
         found: Option | None = by_value.get(option.value)
         if found is not None:
             if found.disabled:
@@ -248,23 +253,14 @@ def _verified_text(value: str | None, name: str, /) -> str | None:
 def _client_template(template: str, /) -> str:
     # a template of ``Texts`` as the client script fills it: ``{label}`` stays where it is written,
     # and a text which has no place for it is followed by the label, as the one of a ``tag`` is.
-    # Any other placeholder, or a format specification, is refused
+    # It is checked as the fields of ``Texts`` are: only the plain ``{label}``
     parts: MutableSequence[str] = []
     placed: bool = False
-    try:
-        for literal, field, spec, conversion in Formatter().parse(template):
-            parts.append(literal)
-            if field is None:
-                continue
-
-            if field != "label" or spec or conversion:
-                raise ValueError(template)
-
+    for literal, field, _, _ in Formatter().parse(checked_text(template, frozenset({"label"}))):
+        parts.append(literal)
+        if field is not None:
             placed = True
             parts.append("{label}")
-
-    except ValueError as exc:
-        raise MarkupError(f"The text {template!r} can only use {{label}}") from exc
 
     text: str = "".join(parts).strip()
     return text if placed else f"{text} {{label}}"
@@ -587,9 +583,9 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
 
     ``suggestions``, ``values``, ``required``, ``id`` and ``hint`` are as for a ``combobox``; each
     of ``values`` is a text or an ``Option`` which carries the label of a value which is none of
-    the ``options`` (allowed with ``custom`` or ``suggestions``), and the ones of the same value
-    twice are an error. The chosen values which are none of the options are added to the ``select``
-    as selected options.
+    the ``options`` (allowed with ``custom`` or ``suggestions``); a value given twice is chosen
+    once, the first one counting, as in a ``checkbox_group``. The chosen values which are none of
+    the options are added to the ``select`` as selected options.
 
     The texts: ``remove_label`` names the button of a chip, ``added`` and ``removed`` are what the
     status says - ``{label}`` stands for the text of the chip (``Remove python``, ``python
@@ -602,10 +598,11 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
 
     texts: Texts = state_of(Texts)
     control_id: str = field_id(id, name)
+    distinct: Sequence[Option] = _first_of_each(values)
     _, outside = _chosen(
-        options, values, open_set=custom or suggestions is not None, what="Chosen value"
+        options, distinct, open_set=custom or suggestions is not None, what="Chosen value"
     )
-    selected: Set[str] = frozenset(_single(value).value for value in values)
+    selected: Set[str] = frozenset(option.value for option in distinct)
     given: str | None = _verified_text(remove_label, "remove label")
     remove: str = _client_template(texts.multi_select_remove_label if given is None else given)
     announced_added: str = _client_template(texts.multi_select_added if added is None else added)

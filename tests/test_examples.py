@@ -258,6 +258,103 @@ async def test_the_labels_and_the_team_of_the_form_are_read_as_sent(showcase: St
 
 
 @pytest.mark.asyncio
+async def test_a_choice_which_is_none_of_the_options_is_a_field_error_never_a_500(
+    showcase: Starlette,
+) -> None:
+    for field, value, said in (
+        ("team", "Nope", "Choose one of the teams"),
+        ("assignee", "Nobody", "Choose one of the people"),
+        ("labels", ["bug", "x" * 41], "Use labels of 1 to 40 characters"),
+    ):
+        headers, body = multipart_of({**VALID, field: value})
+        status, _, answer = await request(showcase, "POST", "/tasks", headers=headers, body=body)
+        assert status == 422, field
+        assert said in answer, field
+        assert "<form" in answer, field
+        # what is none of the options is not echoed into the control, and nothing is kept
+        assert "Nope" not in answer
+        assert len(data.TASKS) == 26
+
+
+@pytest.mark.asyncio
+async def test_a_label_chosen_twice_is_kept_once(showcase: Starlette) -> None:
+    headers, body = multipart_of({**VALID, "labels": ["bug", "bug", "docs", "bug"]})
+    status, _, _ = await request(showcase, "POST", "/tasks", headers=headers, body=body)
+    assert status == 200
+    assert data.TASKS[27].labels == ("bug", "docs")
+    # the form refused for another reason echoes them once as well
+    headers, body = multipart_of({**VALID, "title": " ", "labels": ["bug", "bug"]})
+    status, _, answer = await request(showcase, "POST", "/tasks", headers=headers, body=body)
+    assert status == 422
+    assert answer.count('<option value="bug" selected>') == 1
+
+
+@pytest.mark.asyncio
+async def test_the_team_is_checked_live(showcase: Starlette) -> None:
+    status, _, answer = await request(
+        showcase, "POST", "/tasks/validate-team", headers=FORM, body=form_of(team="Design")
+    )
+    assert status == 200
+    assert '<option value="Design" selected>' in answer
+    assert 'aria-invalid="true"' not in answer
+    status, _, answer = await request(
+        showcase, "POST", "/tasks/validate-team", headers=FORM, body=form_of(team="Nope")
+    )
+    assert status == 200
+    assert "Choose one of the teams" in answer
+    assert 'aria-invalid="true"' in answer
+    assert "Nope" not in answer.replace("Choose one of the teams", "")
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_which_htmx_would_swap_in_says_so_and_swaps_nothing(
+    showcase: Starlette,
+) -> None:
+    # htmx 4 swaps an error response: an empty body would wipe the table, the form or the field
+    big = b"selected=1&" * 7_000
+    for method, target, body in (
+        ("POST", "/tasks/bulk/done", big),
+        ("DELETE", "/tasks/bulk", big),
+        ("POST", "/tasks/validate-title", big),
+        ("POST", "/tasks/validate-team", big),
+        ("POST", "/tasks/preview", big),
+        ("PUT", "/tasks/1/title", big),
+        ("DELETE", "/lab/people/chosen", big * 10),
+        ("POST", "/tasks/999/done", b""),
+        ("DELETE", "/tasks/999", b""),
+        ("POST", "/tasks/999/delete", b""),
+        ("PUT", "/tasks/999/title", form_of(title="x")),
+        ("GET", "/tasks/999/details", b""),
+        ("GET", "/tasks/999/history", b""),
+        ("GET", "/tasks/999/title/edit", b""),
+        ("GET", "/tasks/999/title", b""),
+        ("GET", "/tasks/list?page=99", b""),
+        ("GET", "/activity/more?after=x", b""),
+    ):
+        status, headers, answer = await request(showcase, method, target, headers=FORM, body=body)
+        assert status >= 400, (method, target, status)
+        assert headers.get("hx-reswap") == "none", (method, target, status)
+        assert 'role="alert"' in answer, (method, target)
+
+
+@pytest.mark.asyncio
+async def test_a_bulk_action_which_empties_the_last_page_answers_the_page_before(
+    showcase: Starlette,
+) -> None:
+    # tasks 25 and 26 are the whole of page 4
+    status, _, answer = await request(
+        showcase,
+        "DELETE",
+        "/tasks/bulk?page=4",
+        headers=FORM,
+        body=form_of(selected=["25", "26"]),
+    )
+    assert status == 200
+    assert "Deleted: 2." in answer
+    assert 25 not in data.TASKS
+
+
+@pytest.mark.asyncio
 async def test_an_invalid_form_is_answered_with_422_summary_and_form(showcase: Starlette) -> None:
     headers, body = multipart_of({**VALID, "title": " ", "estimate": "99", "metadata": "{"})
     status, _, answer = await request(showcase, "POST", "/tasks", headers=headers, body=body)

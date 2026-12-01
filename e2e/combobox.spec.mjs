@@ -14,6 +14,7 @@ const SUGGEST = "/tasks/assignees";
 const TITLE_FIELD = /^Title/u;
 const NEEDS_VALUE = /Enter a value/u;
 const SAVED_TITLE = "Compare the keys";
+const ANY_VALUE = /./u;
 
 const asText = ([name, value]) => `${name}=${value}`;
 const byText = (first, second) => asText(first).localeCompare(asText(second));
@@ -29,6 +30,17 @@ const chosenAll = (page, id) =>
     .locator(`#${id}-native`)
     .evaluate((select) => [...select.selectedOptions].map((option) => option.value));
 const status = (page, id) => page.locator(`#${id}-list ~ [role=status]`);
+const VALIDATE_TEAM = "/tasks/validate-team";
+
+/** Chooses a team by the pointer and waits for the live check which replaces the field. */
+const chooseTeam = async (page, name) => {
+  await team(page).click();
+  await Promise.all([
+    page.waitForResponse((response) => response.url().includes(VALIDATE_TEAM)),
+    options(page, "Team").filter({ hasText: name }).click(),
+  ]);
+  await expect(team(page)).toHaveValue(name);
+};
 
 test("a combobox is the WAI-ARIA combobox: the keys open, move, choose and clear", async ({
   page,
@@ -61,8 +73,13 @@ test("a combobox is the WAI-ARIA combobox: the keys open, move, choose and clear
   await expect(options(page, "Team").last()).toHaveAttribute("data-active", "");
   await expect(input).toBeFocused();
 
-  await page.keyboard.press("Enter");
+  // the team is checked live: the answer replaces the field, and the next key goes to the new one
+  await Promise.all([
+    page.waitForResponse((response) => response.url().includes(VALIDATE_TEAM)),
+    page.keyboard.press("Enter"),
+  ]);
   await expect(input).toHaveValue("Docs");
+  await expect(input).toBeFocused();
   await expect(input).toHaveAttribute("aria-expanded", "false");
   expect(await chosen(page, "pv-team")).toBe("Docs");
   // the form was not sent by that Enter
@@ -132,7 +149,11 @@ test("a click chooses, and a click away closes the list and puts the value back"
   const input = team(page);
   await input.click();
   await expect(options(page, "Team")).toHaveCount(TEAMS);
-  await options(page, "Team").filter({ hasText: "Design" }).click();
+  // the team is checked live: the answer replaces the field, whose new input has the focus
+  await Promise.all([
+    page.waitForResponse((response) => response.url().includes(VALIDATE_TEAM)),
+    options(page, "Team").filter({ hasText: "Design" }).click(),
+  ]);
   await expect(input).toHaveValue("Design");
   await expect(input).toBeFocused();
   expect(await chosen(page, "pv-team")).toBe("Design");
@@ -265,8 +286,7 @@ test("a combobox which takes any text keeps what is typed and offers the options
 
 test("a form reset puts the widgets back to what the server wrote", async ({ page }) => {
   await page.goto(FORM);
-  await team(page).click();
-  await options(page, "Team").filter({ hasText: "Design" }).click();
+  await chooseTeam(page, "Design");
   await labels(page).click();
   await options(page, "Labels").filter({ hasText: "bug" }).click();
   await labels(page).pressSequentially("temporary");
@@ -276,10 +296,12 @@ test("a form reset puts the widgets back to what the server wrote", async ({ pag
 
   await page.getByRole("form", { name: "Task" }).evaluate((form) => form.reset());
   await expect(chips(page)).toHaveCount(0);
-  await expect(team(page)).toHaveValue("");
+  // the team was checked live, and the field which the server answered holds it: that is what the
+  // reset goes back to
+  await expect(team(page)).toHaveValue("Design");
   await expect(assignee(page)).toHaveValue("Ada Lovelace");
   await expect(labels(page)).toHaveValue("");
-  expect(await chosen(page, "pv-team")).toBe("");
+  expect(await chosen(page, "pv-team")).toBe("Design");
   expect(await chosen(page, "pv-assignee")).toBe("Ada Lovelace");
   expect(await chosenAll(page, "pv-labels")).toEqual([]);
   await expect(page.locator("#pv-labels-native option[value='temporary']")).toHaveCount(0);
@@ -303,6 +325,91 @@ test("the error summary leads to the visible control, which the refused form enh
   await expect(assignee(page)).toHaveAccessibleDescription(NEEDS_VALUE);
   await expect(page.locator("#pv-assignee-native")).toBeHidden();
   await expect(team(page)).toHaveAttribute("aria-controls", "pv-team-list");
+});
+
+// the summary of the errors of an answer, which a form of the showcase always has
+const SUMMARY = /<div id="pv-error-summary".*?<\/ul><\/div>/su;
+
+test("a refused form without an error summary focuses the visible input of a combobox", async ({
+  page,
+}) => {
+  page.tolerate(HTTP.unprocessable);
+  await page.route("**/tasks", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    await route.fulfill({ body: (await response.text()).replace(SUMMARY, ""), response });
+  });
+  await page.goto(FORM);
+  await page.getByRole("textbox", { name: TITLE_FIELD }).fill("A title");
+  await assignee(page).fill("");
+  const [refused] = await Promise.all([
+    page.waitForResponse((response) => response.status() === HTTP.unprocessable),
+    page.getByRole("button", { name: "Save" }).click(),
+  ]);
+  expect(await refused.text()).not.toContain("pv-error-summary");
+
+  // the first invalid control in the document is the hidden native one no more
+  await expect(assignee(page)).toBeFocused();
+  await expect(assignee(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#pv-assignee-native")).toBeHidden();
+  await expect(page.locator("#pv-assignee-native")).not.toHaveAttribute("aria-invalid", ANY_VALUE);
+  await expect(page.locator("#pv-assignee-native")).not.toHaveAttribute(
+    "aria-describedby",
+    ANY_VALUE,
+  );
+});
+
+const duplicateIds = (page) =>
+  page.evaluate(() => {
+    const seen = new Set();
+    const repeated = [];
+    for (const { id } of document.querySelectorAll("[id]")) {
+      if (seen.has(id)) {
+        repeated.push(id);
+      }
+      seen.add(id);
+    }
+    return repeated;
+  });
+
+test("a combobox checked live keeps the focus on its input, and its label, once the answer swaps it", async ({
+  page,
+}) => {
+  await page.goto(FORM);
+  await team(page).focus();
+  await page.keyboard.press("ArrowDown");
+  const [answer] = await Promise.all([
+    page.waitForResponse((response) => response.url().includes("/tasks/validate-team")),
+    page.keyboard.press("Enter"),
+  ]);
+  expect(await answer.text()).not.toContain("aria-invalid");
+
+  // the field was replaced: the widget of the new one has the id, the focus and the label
+  await expect(team(page)).toBeFocused();
+  await expect(team(page)).toHaveValue("Platform");
+  await expect(team(page)).toHaveAttribute("id", "pv-team");
+  await expect(page.locator("label[for=pv-team]")).toHaveCount(1);
+  await expect(page.locator("#pv-team")).toHaveCount(1);
+  await expect(page.locator("#pv-team-native")).toBeHidden();
+  await expect(team(page)).not.toHaveAttribute("aria-invalid", ANY_VALUE);
+  expect(await duplicateIds(page)).toEqual([]);
+
+  // an answer which says the team is none of them: the same, with the error read from the input
+  await page.locator("#pv-team-native").evaluate((select) => {
+    select.add(new Option("Nope", "Nope"));
+    select.value = "Nope";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(team(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(team(page)).toHaveAccessibleDescription("Choose one of the teams");
+  await expect(team(page)).toBeFocused();
+  await expect(team(page)).toHaveAttribute("id", "pv-team");
+  await expect(page.locator("label[for=pv-team]")).toHaveCount(1);
+  await expect(page.locator("#pv-team-native")).not.toHaveAttribute("aria-invalid", ANY_VALUE);
+  expect(await duplicateIds(page)).toEqual([]);
 });
 
 test("a form is sent by the keys it is sent by without the script", async ({ browser, page }) => {

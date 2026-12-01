@@ -1,7 +1,7 @@
 from collections.abc import Mapping, MutableMapping
 from functools import cache
 from importlib.resources import files
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Final, Literal
 
 from haiway import State, Verifier, Verifying
 
@@ -89,6 +89,16 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
 }
 _NAMES: Final = frozenset(TOKENS)
 
+# Which colour scheme is active - the one owner of the rule, which ``stylesheet()`` writes the
+# tokens by and every component with a rule of its own per scheme (``ui.logo``) derives its
+# selectors from: the system preference (``DARK_MEDIA``) decides unless ``data-theme`` forces the
+# light scheme (``THEME_LIGHT``) or the dark one (``THEME_DARK``) on the root element
+DARK_MEDIA: Final = "(prefers-color-scheme: dark)"
+THEME_LIGHT: Final = '[data-theme="light"]'
+THEME_DARK: Final = '[data-theme="dark"]'
+SYSTEM_DARK_ROOT: Final = f":root:not({THEME_LIGHT})"
+FORCED_DARK_ROOT: Final = f":root{THEME_DARK}"
+
 
 @cache
 def asset_text(package: str, name: str) -> str:
@@ -155,14 +165,13 @@ def _verified_alt(value: str) -> str:
     return value
 
 
-def _verified_size(what: str, /) -> Verifying[int | None]:
-    def verify(value: int | None) -> int | None:
-        if value is not None and value <= 0:
-            raise ValueError(f"The {what} of a logo must be positive: {value!r}")
+def _verified_size(value: tuple[int, int] | None) -> tuple[int, int] | None:
+    if value is not None and (
+        isinstance(value[0], bool) or isinstance(value[1], bool) or min(value) <= 0
+    ):
+        raise ValueError(f"The size of a logo is a positive width and height: {value!r}")
 
-        return value
-
-    return verify
+    return value
 
 
 class Logo(State):
@@ -177,33 +186,15 @@ class Logo(State):
         The name of the application as assistive technology reads it; required, not blank.
     dark_src : str | None
         Address of the image for the dark scheme. Without it ``src`` is shown in both.
-    width : int | None
-        Intrinsic width in CSS pixels, so the page reserves the space and does not shift when the
-        image loads. Given together with ``height``.
-    height : int | None
-        Intrinsic height in CSS pixels.
+    size : tuple[int, int] | None
+        The intrinsic ``(width, height)`` in CSS pixels, both positive, so the page reserves the
+        space and does not shift when the image loads. One of them alone cannot be given.
     """
 
     src: Annotated[str, Verifier(_verified_url("image", "Logo address"))]
     alt: Annotated[str, Verifier(_verified_alt)]
     dark_src: Annotated[str | None, Verifier(_verified_url("image", "Dark logo address"))] = None
-    width: Annotated[int | None, Verifier(_verified_size("width"))] = None
-    height: Annotated[int | None, Verifier(_verified_size("height"))] = None
-
-    def __init__(self, **values: Any) -> None:
-        """Make the logo from its fields, by keyword.
-
-        Raises
-        ------
-        ValidationError
-            When an address is not allowed, ``alt`` is blank, or a size is not positive.
-        ValueError
-            When only one of ``width`` and ``height`` is given.
-        """
-        super().__init__(**values)
-        # the fields are verified one by one - how they stand to each other is checked here
-        if (self.width is None) != (self.height is None):
-            raise ValueError("A logo takes both width and height, or neither")
+    size: Annotated[tuple[int, int] | None, Verifier(_verified_size)] = None
 
 
 class Branding(State):
@@ -255,8 +246,8 @@ class Branding(State):
 
         return (
             _block(":root", light, "light")
-            + "\n@media (prefers-color-scheme: dark) {\n"
-            + _block(':root:not([data-theme="light"])', dark, "dark")
+            + f"\n@media {DARK_MEDIA} {{\n"
+            + _block(SYSTEM_DARK_ROOT, dark, "dark")
             + "}\n\n"
-            + _block(':root[data-theme="dark"]', dark, "dark")
+            + _block(FORCED_DARK_ROOT, dark, "dark")
         )

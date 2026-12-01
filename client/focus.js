@@ -7,11 +7,11 @@
 // the body never moves it, and neither does a poll or a background load, as the focus was not
 // in their source. Where there is no swapped element to look into, the focus goes to the main, and
 // where what was swapped in has no control, to the source of the request while it is in the page,
-// else the swap target (or what replaced it). Only a focus which was in the source or the target
-// when the swap began is looked after.
+// else the swap target (or what replaced it). A control which is hidden is never given the focus.
+// Only a focus which was in the source or the target when the swap began is looked after.
 // This module alone writes that record; the button which loads more (load_more.js) has its own
 // rule for the focus, so it is left out here.
-import { FOCUSABLE, focusMain } from "./dom.js";
+import { FOCUSABLE, focusMain, isHidden } from "./dom.js";
 
 const onBefore = (event) => {
   const { ctx } = event.detail;
@@ -56,9 +56,15 @@ const onSettle = (event) => {
   }
 };
 
+// the first element of what was swapped in which the selector finds and the user can see: a
+// control which is hidden (the native one of a combobox, which the widget replaced) cannot take
+// the focus, and the one which stands for it is next in the document
 const within = (swapped, selector) => {
   for (const node of swapped) {
-    const found = node.matches(selector) ? node : node.querySelector(selector);
+    const found = [
+      ...(node.matches(selector) ? [node] : []),
+      ...node.querySelectorAll(selector),
+    ].find((element) => !isHidden(element));
     if (found) {
       return found;
     }
@@ -74,6 +80,7 @@ const focusTarget = (ctx, swapped) => {
   const usable = (node) =>
     node instanceof Element &&
     node.isConnected &&
+    !isHidden(node) &&
     !node.matches(":disabled") &&
     node.getAttribute("aria-disabled") !== "true";
   const element = [ctx.sourceElement, ctx.target, ...swapped].find(usable);
@@ -91,7 +98,9 @@ const focusTarget = (ctx, swapped) => {
 // with the focus on it) cannot take the focus back: it goes to the first enabled control beside it
 const beside = (ctx) => {
   const same = ctx.pvSourceId ? document.getElementById(ctx.pvSourceId) : null;
-  return same?.matches(":disabled") ? same.parentElement?.querySelector(FOCUSABLE) : null;
+  return same?.matches(":disabled")
+    ? ([...same.parentElement.querySelectorAll(FOCUSABLE)].find((node) => !isHidden(node)) ?? null)
+    : null;
 };
 
 const onAfterSwap = (event) => {

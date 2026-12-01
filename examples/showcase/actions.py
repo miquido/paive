@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from urllib.parse import urlencode
 
 from haiway import State
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -25,8 +26,8 @@ from paive.pages import changed
 
 from . import data
 from .data import Task, TaskForm, suggest_people
-from .pages import query_of, task_of
-from .views import task_form, tasks_view, title_edit, title_field, title_view
+from .pages import parsed_query, task_of
+from .views import refusal, task_form, tasks_view, team_field, title_edit, title_field, title_view
 
 UPLOAD_LIMIT = 5_000_000  # bytes of a whole form, files included
 TEXT_LIMIT = 65_536
@@ -38,13 +39,11 @@ async def save_task(request: Request) -> Response:
     base = mount_base(request)
     task = task_of(request) if "task_id" in request.path_params else None
     if "task_id" in request.path_params and task is None:
-        return fragment_response(ui.message("No such task.", tone="error"), status_code=404)
+        return refusal("No such task.", 404)
 
     form = await read_multipart(request, limit=UPLOAD_LIMIT)
     if form is None:
-        return fragment_response(
-            ui.message("The form is too large.", tone="error"), status_code=413
-        )
+        return refusal("The form is too large.", 413)
 
     match bind_form(TaskForm, form.fields, messages={"title": "Enter a title"}):
         case FormErrors() as refused:
@@ -79,20 +78,31 @@ async def validate_title(request: Request) -> Response:
     base = mount_base(request)
     values = await read_form(request, limit=4_096)
     if values is None:
-        return Response(status_code=413)
+        return refusal("The title is too long.", 413)
 
     title = values.get("title", "")
     return fragment_response(title_field(base, title, data.title_error(title)))
 
 
+async def validate_team(request: Request) -> Response:
+    """The live check of the team: the whole field again, with what was sent."""
+    base = mount_base(request)
+    values = await read_form(request, limit=4_096)
+    if values is None:
+        return refusal("The team is too long.", 413)
+
+    team = values.get("team", "")
+    return fragment_response(team_field(base, team, data.team_error(team)))
+
+
 async def preview(request: Request) -> Response:
     values = await read_form(request, limit=TEXT_LIMIT)
     if values is None:
-        return Response(status_code=413)
+        return refusal("Too long to preview.", 413)
 
     text = values.get("description", "")
     if len(text) > data.DESCRIPTION_MAX:  # the form refuses it too; ui.markdown takes much more
-        return fragment_response(ui.message("Too long to preview.", tone="error"), status_code=422)
+        return refusal("Too long to preview.", 422)
 
     return fragment_response(ui.markdown(text))
 
@@ -100,7 +110,7 @@ async def preview(request: Request) -> Response:
 async def mark_done(request: Request) -> Response:
     task = task_of(request)
     if task is None:
-        return Response(status_code=404)
+        return refusal("No such task.", 404)
 
     data.save(task.updating(status="done"))
     # only the notice is answered; the views of the tasks refresh on the event
@@ -113,7 +123,7 @@ async def delete_task(request: Request) -> Response:
     """The row is removed by the swap of the request; the answer is the notice alone."""
     task = task_of(request)
     if task is None:
-        return Response(status_code=404)
+        return refusal("No such task.", 404)
 
     del data.TASKS[task.id]
     return htmx.respond(ui.toast("Task deleted.", tone="success"), trigger=changed("tasks"))
@@ -148,9 +158,14 @@ async def selected_tasks(request: Request) -> Sequence[Task] | None:
 async def bulk_answer(request: Request, notice: str) -> Response:
     """The list again, as the bar of the bulk actions left it - no row is selected any more."""
     base = mount_base(request)
-    query = query_of(request)
+    try:
+        # not ``query_of``: the page the bar was on may be gone with the tasks deleted from it
+        query = parsed_query(request)
+
+    except HTTPException:
+        return refusal("The list cannot be shown.", 400)
+
     found = data.find(query)
-    # the page which the deleted tasks were on may be gone
     paging = Paging(total=len(found), per_page=data.PER_PAGE, number=1)
     shown = query.updating(page=min(query.page, paging.count))
     return fragment_response(tasks_view(base, shown, found, notice=notice))
@@ -159,7 +174,7 @@ async def bulk_answer(request: Request, notice: str) -> Response:
 async def bulk_done(request: Request) -> Response:
     tasks = await selected_tasks(request)
     if tasks is None:
-        return Response(status_code=413)
+        return refusal("Too many tasks selected.", 413)
 
     for task in tasks:
         data.save(task.updating(status="done"))
@@ -170,7 +185,7 @@ async def bulk_done(request: Request) -> Response:
 async def bulk_delete(request: Request) -> Response:
     tasks = await selected_tasks(request)
     if tasks is None:
-        return Response(status_code=413)
+        return refusal("Too many tasks selected.", 413)
 
     for task in tasks:
         del data.TASKS[task.id]
@@ -183,7 +198,7 @@ async def delete_and_leave(request: Request) -> Response:
     base = mount_base(request)
     task = task_of(request)
     if task is None:
-        return Response(status_code=404)
+        return refusal("No such task.", 404)
 
     del data.TASKS[task.id]
     return htmx.respond(htmx.fragment(), navigate=Redirect(url=f"{base}tasks"))
@@ -194,11 +209,11 @@ async def rename(request: Request) -> Response:
     base = mount_base(request)
     task = task_of(request)
     if task is None:
-        return Response(status_code=404)
+        return refusal("No such task.", 404)
 
     values = await read_form(request, limit=4_096)
     if values is None:
-        return Response(status_code=413)
+        return refusal("The title is too long.", 413)
 
     title = values.get("title", "")
     if (error := data.title_error(title)) is not None:

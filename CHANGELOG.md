@@ -26,7 +26,10 @@
     New texts: `combobox_empty`, `multi_select_empty`, `suggested_empty` ("No results"),
     `multi_select_remove_label` ("Remove {label}"), `multi_select_added` and
     `multi_select_removed` ("{label} added", "{label} removed"); new constants `COMBOBOX` and
-    `QUERY_PARAM`, new value `Suggestions`.
+    `QUERY_PARAM`, new value `Suggestions`. A value given twice to `multi_select(values=)` is chosen
+    once, the first counting, as in a `checkbox_group`. The script moves `aria-invalid` and
+    `aria-describedby` from the hidden native control to the input of the widget, and the focus
+    after a refused form skips hidden controls, so it never lands on the native one.
 - Row selection with bulk actions for `ui.table`. `Selection(form=, name="selected", selected=,
     scope="shown"|"all")` makes the table's first column checkboxes (a select-all box in the head,
     one per row, named "Select" and the text of the row's first cell), each sending `name=<key>` to
@@ -42,15 +45,21 @@
     box (partly checked), Shift ranges (click and Shift+Space) and puts the selection back on a
     table which was sorted, filtered or paged. A form holds at most 1000 fields, so a bulk action
     takes at most that many rows. `ui.table_rows(...)` writes the rows alone, for a fragment which
-    adds rows to a table. New texts: `table_select_label`, `table_select_all_label`,
+    adds rows to a table. The checkbox of a row has the id `<form id>-row-<key>` and its first cell
+    `<form id>-cell-<key>`, so the keys `x` and `x-cell` never meet. The keys of
+    `Selection.selected` are checked as `Row.key` is. After a request of the bar which succeeded,
+    a bar which the answer did not replace (outside the swapped table) has its kept inputs removed
+    and its rows unchecked, so the keys acted on are not sent again; with the scope `shown` the
+    script drops only the keys it restored itself, never a kept input the server wrote. New texts: `table_select_label`, `table_select_all_label`,
     `bulk_actions_label`, `bulk_actions_status` and `bulk_actions_clear_label`; new constants
-    `SELECTION` and `SELECTION_SCOPE`.
+    `SELECTION` and `SELECTION_SCOPE`, new type `SelectionScope` (`"shown"` or `"all"`, exported by
+    `paive.components`).
 - `Branding` gets an `icon` and a `logo`, which the library uses. `Branding(icon=)` is the address
     of the favicon, written as `<link rel="icon">` by every page which gives no `PageMeta.icon` of
     its own (which still wins; with neither, the empty icon stays). `Branding(logo=Logo(src=, alt=,
-    dark_src=None, width=None, height=None))` - `Logo` is exported by `paive` and `paive.branding`
+    dark_src=None, size=None))` - `Logo` is exported by `paive` and `paive.branding`
     - describes the logo of the application: `alt`, its name for assistive technology, is required
-    and not blank, `width` and `height` are given together and positive, the addresses follow the
+    and not blank, `size` is the `(width, height)` of the image, both positive, the addresses follow the
     policy of images (https or relative). The new `ui.logo(*, href=None, size="medium", id=None)`
     renders it as an image loaded at once (never lazily) with the size reserved, `small`, `medium`
     or `large` being a height of `1.5`, `2` or `3rem`; with a `dark_src` there are two images and a
@@ -62,6 +71,29 @@
     (`<id>-previous` and `<id>-next`) instead of from the `target`, so two paginations of one
     target (above and below a list) render. Without an `id` nothing changes, including the refusal
     of repeated ids.
+
+- `paive.formatting.percent(fraction)`: a whole percentage, halves rounded up, finite values only.
+- `paive.formatting.Formats` (also `paive.Formats`): the conventions numbers, dates and moments are
+    written in - `time_zone` (an IANA key, checked when made; `UTC` needs no time zone database,
+    another zone needs `tzdata` on Windows), `decimal_mark`, `group_mark`, `date_order`,
+    `date_mark`, `clock` (`24h`/`12h`) and `zone_shown` (the zone as `UTC` or `UTC+01:00`). Equal
+    decimal and group marks are refused. It is read from the context (`ctx.scope(..., Formats(...))`),
+    the default being today's output exactly (`2026-01-31 08:05 UTC`, `1 234.5`), and a
+    `formats=` of a call wins. There are no named locales and no names of months or weekdays:
+    they need CLDR data, a dependency paive does not have.
+- `number`, `decimal`, `moment` and `time_of` take `formats=`; `decimal` takes `grouped=` as well;
+    `paive.formatting.day(date)` writes a date by `date_order` and `date_mark`. The `datetime` of
+    `time_of` stays UTC whatever the formats are. `percent` has no decimals and takes none.
+- `ui.progress`, `ui.meter`, the default value format and the shares of the charts and the time of
+    `ui.chat_message` follow the `Formats` of the context. The numbers of an SVG path never do.
+- `paive.texts.Texts` (also `paive.Texts`): every default text the components, `page`, `Guard` and
+    `bind_form` write, one field each, named `<component>_<parameter>` (`table_empty`,
+    `dialog_close_label`, `pagination_status`...), with `chart` (a `ChartText`) and `binding` (a new
+    `BindingText`, also `paive.BindingText`: `missing`, `missing_choice`, `invalid`, `invalid_int`,
+    `invalid_float`, `invalid_date`, `invalid_datetime`, `invalid_time` and `invalid_choice`). Put
+    one in the context (`ctx.scope(..., Texts(...))`), per request or for a server, to write the
+    library in another language. A template (`{count}`, `{number}`, `{label}`, `{reason}`) is checked
+    when the `Texts` is made: only the placeholders its field documents, no format specification.
 
 ### Changed
 
@@ -122,32 +154,19 @@
 - **Breaking:** a template of `ChartText` which uses another placeholder than its own, and an empty
     head, are refused when the `ChartText` is made - a `ValidationError` naming the field - not when
     a chart is drawn (a `MarkupError`).
+- **Breaking:** `Guard().no_script` is `None` (the text of `guard_no_script` of `Texts` where the
+    page is rendered) - it was the English text, so a `Guard` compared with or read for it differs.
+- The fields of `Texts` which name a control or are a message (every `*_label` which names a
+    control, among them `table_select_label`, `table_select_all_label`, `dialog_close_label`,
+    `sheet_close_label`, `pagination_label` and `breadcrumbs_label`, and every `BindingText`
+    message) refuse a blank text, a `ValidationError` naming the field.
+- **Breaking:** a template given to a call (`bulk_actions(status=)`, `json_view(more=)`, `text_diff(folded=)`,
+    `pagination(status=)`, the `remove_label` of `ui.tag`, the texts of `multi_select`, the
+    `invalid` of `json_editor`) is checked exactly as the field of `Texts` is, by one function: only
+    the plain `{name}` placeholders, no specification or conversion (`{count:d}` is refused, where
+    `bulk_actions(status=)` accepted it and the script left it unfilled). The `MarkupError` words
+    it as the `ValidationError` of `Texts` does.
 - `ChartText` is defined in `paive.texts`; `from paive.components import ChartText` still works.
-
-### Added
-
-- `paive.formatting.percent(fraction)`: a whole percentage, halves rounded up, finite values only.
-- `paive.formatting.Formats` (also `paive.Formats`): the conventions numbers, dates and moments are
-    written in - `time_zone` (an IANA key, checked when made; `UTC` needs no time zone database,
-    another zone needs `tzdata` on Windows), `decimal_mark`, `group_mark`, `date_order`,
-    `date_mark`, `clock` (`24h`/`12h`) and `zone_shown` (the zone as `UTC` or `UTC+01:00`). Equal
-    decimal and group marks are refused. It is read from the context (`ctx.scope(..., Formats(...))`),
-    the default being today's output exactly (`2026-01-31 08:05 UTC`, `1 234.5`), and a
-    `formats=` of a call wins. There are no named locales and no names of months or weekdays:
-    they need CLDR data, a dependency paive does not have.
-- `number`, `decimal`, `moment` and `time_of` take `formats=`; `decimal` takes `grouped=` as well;
-    `paive.formatting.day(date)` writes a date by `date_order` and `date_mark`. The `datetime` of
-    `time_of` stays UTC whatever the formats are. `percent` has no decimals and takes none.
-- `ui.progress`, `ui.meter`, the default value format and the shares of the charts and the time of
-    `ui.chat_message` follow the `Formats` of the context. The numbers of an SVG path never do.
-- `paive.texts.Texts` (also `paive.Texts`): every default text the components, `page`, `Guard` and
-    `bind_form` write, one field each, named `<component>_<parameter>` (`table_empty`,
-    `dialog_close_label`, `pagination_status`...), with `chart` (a `ChartText`) and `binding` (a new
-    `BindingText`, also `paive.BindingText`: `missing`, `missing_choice`, `invalid`, `invalid_int`,
-    `invalid_float`, `invalid_date`, `invalid_datetime`, `invalid_time` and `invalid_choice`). Put
-    one in the context (`ctx.scope(..., Texts(...))`), per request or for a server, to write the
-    library in another language. A template (`{count}`, `{number}`, `{label}`, `{reason}`) is checked
-    when the `Texts` is made: only the placeholders its field documents, no format specification.
 
 ### Fixed
 

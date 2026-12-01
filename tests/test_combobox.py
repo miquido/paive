@@ -51,6 +51,18 @@ def test_a_combobox_without_a_value_has_the_empty_option_selected() -> None:
     assert '<option value="" selected>' not in chosen
 
 
+def test_an_empty_value_is_no_value_so_a_refused_form_can_echo_what_it_was_sent() -> None:
+    # a form sent with nothing chosen holds ""; it is no value, also where a value outside the
+    # options would be refused (or, for a custom one, written)
+    for extra in ({}, {"custom": True}, {"suggestions": Suggestions(endpoint="/s")}):
+        echoed = render(ui.combobox("A", name="a", options=["x"], value="", **extra))  # pyright: ignore[reportArgumentType]
+        assert echoed == render(ui.combobox("A", name="a", options=["x"], **extra))  # pyright: ignore[reportArgumentType]
+
+    html = render(ui.combobox("A", name="a", options=["x"], value=""))
+    assert '<option value="" selected></option>' in html
+    assert "selected>x" not in html
+
+
 def test_a_combobox_takes_option_groups_and_disabled_options() -> None:
     html = render(
         ui.combobox(
@@ -150,8 +162,25 @@ def test_the_values_are_checked_like_those_of_a_select() -> None:
     with pytest.raises(MarkupError, match="enabled options"):
         ui.combobox("C", name="c", options=[Option(value="a", disabled=True)], value="a")
 
-    with pytest.raises(MarkupError, match="given twice"):
-        ui.multi_select("M", name="m", options=["a"], values=["a", Option(value="a", label="A")])
+    # a value given twice is chosen once, the first counting - the repeats do not raise
+    twice = render(
+        ui.multi_select(
+            "M", name="m", options=["a", "b"], values=["a", Option(value="a"), "b", "a"]
+        )
+    )
+    assert twice.count("selected") == 2
+    assert twice == render(ui.multi_select("M", name="m", options=["a", "b"], values=["a", "b"]))
+    outside = render(
+        ui.multi_select(
+            "M",
+            name="m",
+            values=[Option(value="x", label="First"), Option(value="x", label="Second")],
+            custom=True,
+        )
+    )
+    assert outside.count('value="x"') == 1
+    assert "First" in outside
+    assert "Second" not in outside
 
     with pytest.raises(MarkupError, match="one of them is given twice"):
         ui.combobox("C", name="c", options=["a", "a"])
