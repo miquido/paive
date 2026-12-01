@@ -10,4 +10,5 @@ Design tokens and `Branding`.
         - TOAST_FADE
         - TOKENS
         - Branding
+        - Logo
         - Token

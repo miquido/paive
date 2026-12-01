@@ -133,9 +133,18 @@ css = BRANDING.stylesheet()
 | ---------------- | ----------------------------------------------------------- |
 | `variables`      | Overrides of tokens in every scheme                         |
 | `dark_variables` | Overrides in the dark scheme only, winning over `variables` |
+| `icon`           | Address of the favicon, for pages which give no `PageMeta.icon` |
+| `logo`           | A `Logo(src=, alt=, dark_src=None, width=None, height=None)` for `ui.logo`  |
 
 - An unknown token name or an invalid value raises haiway's `ValidationError` when the value is
     made.
+- `icon` is written as `<link rel="icon">` (no `type`) by every page without its own
+    `PageMeta.icon`, which wins; with neither the empty icon stays. `Logo.alt` (the application's
+    name) is required and not blank, `width` and `height` come together and positive, addresses are
+    https or relative. Serve the files with `static_route`, link with `static_version`, absolute
+    below `mount_base(request)` - known per request, so build the `Branding` there with
+    `ctx.state(Branding).updating(icon=, logo=)` inside `ctx.updating(...)`. Neither changes
+    `assets/paive.css`.
 - `shared_routes()` serves `Branding.stylesheet()` in `assets/paive.css`, after the `@font-face`
     rules of the bundled fonts and before `base.css`, the component styles and your `Styles`: the
     light scheme, the dark one for `prefers-color-scheme: dark` and for `data-theme="dark"`

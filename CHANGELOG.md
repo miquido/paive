@@ -22,6 +22,23 @@
     adds rows to a table. New texts: `table_select_label`, `table_select_all_label`,
     `bulk_actions_label`, `bulk_actions_status` and `bulk_actions_clear_label`; new constants
     `SELECTION` and `SELECTION_SCOPE`.
+- `Branding` gets an `icon` and a `logo`, which the library uses. `Branding(icon=)` is the address
+    of the favicon, written as `<link rel="icon">` by every page which gives no `PageMeta.icon` of
+    its own (which still wins; with neither, the empty icon stays). `Branding(logo=Logo(src=, alt=,
+    dark_src=None, width=None, height=None))` - `Logo` is exported by `paive` and `paive.branding`
+    - describes the logo of the application: `alt`, its name for assistive technology, is required
+    and not blank, `width` and `height` are given together and positive, the addresses follow the
+    policy of images (https or relative). The new `ui.logo(*, href=None, size="medium", id=None)`
+    renders it as an image loaded at once (never lazily) with the size reserved, `small`, `medium`
+    or `large` being a height of `1.5`, `2` or `3rem`; with a `dark_src` there are two images and a
+    stylesheet rule shows one per scheme, by the same rules as the tokens (the system preference
+    unless `data-theme` forces a scheme), the other being `display: none`, so only one `alt` is
+    read; with `href` it is a link named by the `alt`; without a logo in the branding it renders
+    nothing. New type `LogoSize`. Neither changes `assets/paive.css`.
+- `ui.pagination` takes an `id`: written on its `nav`, with the ids of its buttons derived from it
+    (`<id>-previous` and `<id>-next`) instead of from the `target`, so two paginations of one
+    target (above and below a list) render. Without an `id` nothing changes, including the refusal
+    of repeated ids.
 
 ### Changed
 
@@ -33,7 +50,7 @@
     focus goes to the enabled one beside it. They had no ids, and the focus moved to the first
     control of the list. A page with two paginations of the same `target` (one above the list, one
     below) now repeats the ids, which rendering refuses with a `MarkupError`; a `target` selector
-    which is not `#<id>` derives none.
+    which is not `#<id>` derives none; an `id` of the pagination (see Added) is the way to have two.
 - Rendering refuses a document or fragment in which an `id` occurs twice, with a `MarkupError` which
     names the id, both elements and where they are - and, for an id derived from a field name
     (`pv-<name>`), that two fields share a name. It applies to `render`, `page`,

@@ -2,8 +2,9 @@ from collections.abc import Mapping
 from typing import get_args
 
 import pytest
+from haiway import ValidationError
 
-from paive import Branding
+from paive import Branding, Logo
 from paive.branding import TOKENS, Token
 
 
@@ -126,3 +127,45 @@ def test_neighbouring_chart_colours_differ_in_luminance_for_grayscale(scheme: in
 def test_the_base_font_size_is_relative_to_the_one_of_the_browser() -> None:
     # a length in px would ignore the font size a user chose in their browser
     assert TOKENS["--pv-size"][0] == "93.75%"
+
+
+def test_a_logo_needs_its_name_and_an_address_of_an_image() -> None:
+    logo = Logo(src="/logo.svg", alt="Acme", dark_src="https://cdn.example/dark.svg")
+    assert (logo.width, logo.height) == (None, None)
+    for alt in ("", "   "):
+        with pytest.raises(ValidationError, match="alt of a logo"):
+            Logo(src="/logo.svg", alt=alt)
+
+    # the policy of images: https and relative, no http, no script
+    for src in ("http://example.com/a.png", "javascript:alert(1)", "//example.com/a.png", "a b"):
+        with pytest.raises(ValidationError):
+            Logo(src=src, alt="Acme")
+
+        with pytest.raises(ValidationError):
+            Logo(src="/logo.svg", alt="Acme", dark_src=src)
+
+
+def test_the_size_of_a_logo_is_both_sides_or_neither_and_positive() -> None:
+    assert Logo(src="/l.svg", alt="A", width=120, height=32).height == 32
+    for sides in ({"width": 120}, {"height": 32}):
+        with pytest.raises(ValueError, match="both width and height"):
+            Logo(src="/l.svg", alt="A", **sides)
+
+    for sides in ({"width": 0, "height": 32}, {"width": 120, "height": -1}):
+        with pytest.raises(ValidationError, match="must be positive"):
+            Logo(src="/l.svg", alt="A", **sides)
+
+
+def test_branding_checks_the_icon_as_the_icon_of_a_page_is() -> None:
+    assert Branding(icon="/favicon.svg").icon == "/favicon.svg"
+    assert Branding(icon="http://example.com/i.ico").icon == "http://example.com/i.ico"
+    assert Branding().icon is None
+    assert Branding().logo is None
+    for icon in ("javascript:alert(1)", "//example.com/i.ico", "/a b"):
+        with pytest.raises(ValidationError):
+            Branding(icon=icon)
+
+
+def test_the_logo_and_the_icon_are_no_part_of_the_stylesheet() -> None:
+    plain = Branding().stylesheet()
+    assert Branding(icon="/i.svg", logo=Logo(src="/l.svg", alt="A")).stylesheet() == plain

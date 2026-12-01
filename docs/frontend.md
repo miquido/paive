@@ -10,7 +10,8 @@ streams under a strict content security policy, with their telemetry. Everything
 
 Applications adjust the look in two ways, and only these:
 
-- `Branding`: overrides of the design tokens, for every scheme and for the dark one
+- `Branding`: overrides of the design tokens, for every scheme and for the dark one, and the icon
+    and the logo of the application
 - their own `Styles`: the rules of the application's own `Style` values, appended to the stylesheet
     after the library's and applied with `css=` on the application's elements
 
@@ -32,6 +33,8 @@ Branding(variables={"--pv-accent": "#0a7"}, dark_variables={"--pv-accent": "#6cf
 | ---------------- | -------------------------------------------- | ------- |
 | `variables`      | Overrides of design tokens, every scheme     | none    |
 | `dark_variables` | Overrides of design tokens, dark scheme only | none    |
+| `icon`           | Address of the favicon                       | none    |
+| `logo`           | The `Logo` which `ui.logo` shows             | none    |
 
 An application which overrides `--pv-accent` or any other colour gives a dark value in
 `dark_variables` too, and keeps a contrast of at least 4.5:1 between text and its background in both
@@ -40,6 +43,73 @@ schemes: a colour chosen for the light scheme is not readable on the dark one by
 Invalid variable names or values are rejected when the value is created. `Branding.stylesheet()`
 renders the stylesheet of the tokens, which follows the font faces in `assets/paive.css`. The base
 and component styles are not customizable.
+
+### Icon and logo
+
+`Branding.icon` is the favicon: every page writes it as `<link rel="icon">`, unless the page gives
+its own `PageMeta.icon`, which wins. With neither, the page declares the empty icon, so browsers do
+not request `/favicon.ico`. No `type` is written - browsers read the type of an icon from its
+response - and the address is checked as the icon of a page is (relative, `http` or `https`).
+
+`Branding.logo` is a `Logo` (`paive` and `paive.branding`), which `ui.logo` renders (see
+[Components](components.md#typography-and-media)):
+
+| Field      | Meaning                                                                          | Default  |
+| ---------- | -------------------------------------------------------------------------------- | -------- |
+| `src`      | Address of the image for the light scheme: `https` or relative, as for any image | required |
+| `alt`      | The name of the application, as assistive technology reads it; not blank         | required |
+| `dark_src` | Address of the image for the dark scheme                                         | none     |
+| `width`    | Intrinsic width in CSS pixels, to reserve the space; given with `height`         | none     |
+| `height`   | Intrinsic height in CSS pixels                                                   | none     |
+
+A `Logo` which breaks a rule (a blank `alt`, a size which is not positive, an address the policy of
+images refuses) raises haiway's `ValidationError`, and one with only one of `width` and `height` a
+`ValueError`, when it is made.
+
+Both are addresses of files which the application serves itself, with `static_route` and linked with
+`static_version`, so a browser keeps them for good until they change. The addresses are absolute
+below `mount_base(request)`, which is known only per request; an application mounted under a prefix
+gives the `Branding` of its pages there, with `ctx.updating(branding)`, taken from the one of its
+context so the token overrides stay:
+
+```python
+from haiway import ctx
+from starlette.requests import Request
+
+from paive import Branding, Logo, mount_base, static_route, static_version
+
+# the content of the files of the application, read from where it keeps them
+LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 1"><rect width="4" height="1"/></svg>'
+LOGO_DARK = LOGO.replace("<rect", '<rect fill="#fff"')
+ROUTES = (
+    static_route("/logo.svg", LOGO, "image/svg+xml"),
+    static_route("/logo-dark.svg", LOGO_DARK, "image/svg+xml"),
+)
+
+
+def branding_of(request: Request) -> Branding:
+    base = mount_base(request)
+    return ctx.state(Branding).updating(
+        icon=f"{base}logo.svg?v={static_version(LOGO)}",
+        logo=Logo(
+            src=f"{base}logo.svg?v={static_version(LOGO)}",
+            dark_src=f"{base}logo-dark.svg?v={static_version(LOGO_DARK)}",
+            alt="Acme",
+            width=120,
+            height=32,
+        ),
+    )
+
+
+# in the view which builds a page:
+#     with ctx.updating(branding_of(request)):
+#         return page(request, "Title", ui.header_bar("Title", leading=ui.logo(href=mount_base(request))))
+```
+
+An application served at the root gives the `Branding` once, in its context, with its token
+overrides. The dark image is shown by the stylesheet of the component, with the rules of the tokens:
+the system preference, unless `data-theme` forces a scheme. A logo of a single image is shown in
+both.
 
 `htmx.inline_style` and `htmx.inline_script` are no third way to adjust the look: they write the
 page's own style or script into one page, allowed by its hash, for the application's own elements.
@@ -332,22 +402,24 @@ the page itself is the `lang` of `page`.
 - `page_head(title, *, base, script=None, guard=None, htmx_config=HtmxLoading(), meta=PageMeta())`
     is the `head` alone, for a document of another shape which is built with `htmx.document` and
     sent with `page_response`: `meta charset`, `meta viewport`, `title`, the tags of `meta`,
-    `link rel="icon" href="data:,"` unless `meta` gives an icon (no favicon request), the link to
-    `assets/paive.css`, the `htmx-config` meta, the blocking script `assets/paive.js` and the page's
-    `script`. `base` is `mount_base(request)`: the assets are linked by absolute paths below it, so
-    the addresses are the same from a page at any depth and under any mount point. The script is
-    loaded blocking, neither deferred nor async, so the inline scripts of the page find htmx ready.
-    `page_head(guard=Guard())` unhides a guarded page without scripting, for the notice
+    `link rel="icon"` with the icon of `meta`, else the `icon` of the `Branding` of the context,
+    else `data:,` (no favicon request), the link to `assets/paive.css`, the `htmx-config` meta, the
+    blocking script `assets/paive.js` and the page's `script`. `base` is `mount_base(request)`: the
+    assets are linked by absolute paths below it, so the addresses are the same from a page at any
+    depth and under any mount point. The script is loaded blocking, neither deferred nor async, so
+    the inline scripts of the page find htmx ready. `page_head(guard=Guard())` unhides a guarded
+    page without scripting, for the notice
 - `PageMeta(...)` (`paive` and `paive.pages`), given as `meta=` to `page` or `page_head`, is what a
     page tells browsers, search engines and link previews: `description`
-    (`<meta name="description">` and `og:description`), `icon` (the address of the favicon; the
-    default stays the empty `data:,` icon), `canonical` (an absolute `http` or `https` address:
-    `<link rel="canonical">` and `og:url`), `image` (an absolute `https` address: `og:image` and
-    `twitter:image`, read by the services which show a link preview, never by the page), `site_name`
-    (`og:site_name`) and `indexed` (`False` writes `noindex, nofollow`). The OpenGraph tags (with
-    `og:type` and `og:title` of the title, and a Twitter card) are written when any of
-    `description`, `canonical`, `image` or `site_name` is given. A text or address which the checks
-    refuse is haiway's `ValidationError`, raised when the `PageMeta` is made
+    (`<meta name="description">` and `og:description`), `icon` (the address of the favicon; it wins
+    over `Branding.icon`, and without either the icon is the empty `data:,` one), `canonical` (an
+    absolute `http` or `https` address: `<link rel="canonical">` and `og:url`), `image` (an absolute
+    `https` address: `og:image` and `twitter:image`, read by the services which show a link preview,
+    never by the page), `site_name` (`og:site_name`) and `indexed` (`False` writes
+    `noindex, nofollow`). The OpenGraph tags (with `og:type` and `og:title` of the title, and a
+    Twitter card) are written when any of `description`, `canonical`, `image` or `site_name` is
+    given. A text or address which the checks refuse is haiway's `ValidationError`, raised when the
+    `PageMeta` is made
 - `HtmxLoading(config=...)`, given as `htmx_config=`, sets how htmx is configured, see
     [Content Security Policy](#content-security-policy)
 - `no_script_notice(text=...)` is the notice a browser without JavaScript sees

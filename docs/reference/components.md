@@ -67,6 +67,7 @@ they use. The components are described by area in [Components](../components.md)
         - Layout
         - LayoutElement
         - LazyTab
+        - LogoSize
         - MenuAction
         - MenuLink
         - Method

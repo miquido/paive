@@ -5,7 +5,9 @@ from collections.abc import Iterable, Mapping, MutableSet, Sequence
 from typing import cast
 
 import pytest
+from haiway import ctx
 
+from paive import Branding, Logo
 from paive.branding import TOKENS
 from paive.components import _text
 from paive.components._base import Action, Tone
@@ -18,6 +20,7 @@ from paive.components._text import (
     image,
     initials,
     link,
+    logo,
     tag,
     text,
 )
@@ -493,3 +496,99 @@ def test_a_removable_tag_names_its_action() -> None:
 
     html = render(tag("x", remove=Action(endpoint="/t", method="delete")))
     assert 'hx-delete="/t"' in html
+
+
+# logo
+
+_LOGO = Logo(src="/logo.svg", alt="Acme", width=120, height=32)
+_LOGO_WITH_DARK = Logo(src="/logo.svg", alt="Acme", dark_src="/logo-dark.svg", width=120, height=32)
+
+
+def _logo_html(branding: Branding, /, **options: object) -> str:
+    with ctx.updating(branding):
+        return render(logo(**options))  # pyright: ignore[reportArgumentType]
+
+
+def test_a_logo_renders_nothing_where_the_branding_has_none() -> None:
+    assert _logo_html(Branding()) == ""
+    assert _logo_html(Branding(), href="/", size="large", id="brand") == ""
+
+
+def test_a_logo_is_an_image_with_its_alt_and_size_loaded_at_once() -> None:
+    html = _logo_html(Branding(logo=_LOGO))
+    assert html.count("<img") == 1
+    assert 'src="/logo.svg" alt="Acme" width="120" height="32" decoding="async"' in html
+    assert "loading=" not in html
+    assert "<a " not in html
+    # without a size the image carries none, the page reserves nothing
+    bare = _logo_html(Branding(logo=Logo(src="/l.svg", alt="A")))
+    assert "width=" not in bare
+    assert "height=" not in bare
+
+
+def test_a_logo_of_one_image_is_shown_in_every_scheme() -> None:
+    html = _logo_html(Branding(logo=_LOGO))
+    only = next(
+        style for style in _text.STYLES.styles if style.name in html and "block" in style.css
+    )
+    assert "none" not in only.css
+
+
+def test_a_logo_with_a_dark_image_shows_one_per_scheme_by_the_rules_of_the_tokens() -> None:
+    html = _logo_html(Branding(logo=_LOGO_WITH_DARK))
+    assert html.count("<img") == 2
+    assert html.count('alt="Acme"') == 2
+    assert 'src="/logo.svg"' in html
+    assert 'src="/logo-dark.svg"' in html
+    light, dark = (
+        style
+        for style in _text.STYLES.styles
+        if style in (_text._LOGO_LIGHT, _text._LOGO_DARK)  # pyright: ignore[reportPrivateUsage]
+    )
+    # the hidden one is display: none - assistive technology skips it
+    assert light.css.startswith(f".{light.name}{{display:block;")
+    assert dark.css.startswith(f".{dark.name}{{display:none;")
+    # the selectors of the stylesheet of the tokens: system preference unless light is forced,
+    # and dark forced
+    assert ":root:not([data-theme" in Branding().stylesheet()
+    for style, shown in ((light, "none"), (dark, "block")):
+        assert (
+            f'@media (prefers-color-scheme: dark){{.{style.name}:not(:root[data-theme="light"] *)'
+            f"{{display:{shown}}}}}"
+        ) in style.css
+        assert (f'.{style.name}:is(:root[data-theme="dark"] *){{display:{shown}}}') in style.css
+
+
+def test_a_logo_with_an_address_is_a_link_named_by_its_alt_alone() -> None:
+    for branding in (Branding(logo=_LOGO), Branding(logo=_LOGO_WITH_DARK)):
+        html = _logo_html(branding, href="/home")
+        assert html.startswith('<a href="/home" class="')
+        assert html.endswith("</a>")
+        assert html.count("<a ") == 1
+        # the link holds images and no text, so its name is the alt
+        assert re.sub(r"<[^>]*>", "", html) == ""
+
+
+def test_a_logo_takes_an_id_on_its_outermost_element() -> None:
+    assert ' id="brand"' in _logo_html(Branding(logo=_LOGO), id="brand")
+    assert _logo_html(Branding(logo=_LOGO), id="brand").count("id=") == 1
+    assert _logo_html(Branding(logo=_LOGO_WITH_DARK), id="brand").startswith('<span id="brand"')
+    assert _logo_html(Branding(logo=_LOGO), href="/", id="brand").startswith(
+        '<a href="/" id="brand"'
+    )
+    with pytest.raises(MarkupError, match="Id"):
+        _logo_html(Branding(logo=_LOGO), id="a b")
+
+
+def test_a_logo_has_the_size_it_is_asked_for_and_refuses_another() -> None:
+    sizes = {
+        size: _logo_html(Branding(logo=_LOGO), size=size) for size in ("small", "medium", "large")
+    }
+    assert len(set(sizes.values())) == 3
+    with pytest.raises(MarkupError, match="logo size"):
+        _logo_html(Branding(logo=_LOGO), size="huge")
+
+
+def test_the_logo_is_refused_a_link_which_is_not_one() -> None:
+    with pytest.raises(MarkupError):
+        _logo_html(Branding(logo=_LOGO), href="javascript:alert(1)")

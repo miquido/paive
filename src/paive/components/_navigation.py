@@ -290,6 +290,7 @@ def pagination(
     *,
     endpoint: str,
     target: str | Target,
+    id: str | Target | None = None,  # noqa: A002
     param: str = PAGE_PARAM,
     previous_label: str | None = None,
     next_label: str | None = None,
@@ -312,6 +313,10 @@ def pagination(
     was loaded. At the end of the pages the button which was used is replaced by a disabled one,
     which cannot take the focus: the client script gives it to the enabled button beside it - the
     other of the two.
+
+    Two paginations of one ``target`` (above and below a list) would repeat those ids, which the
+    page refuses: give each its own ``id``, written on its ``nav``, and the ids of its buttons are
+    derived from it instead - ``<id>-previous`` and ``<id>-next``, whatever the ``target`` is.
     """
     texts: Texts = state_of(Texts)
     previous_label = texts.pagination_previous_label if previous_label is None else previous_label
@@ -343,7 +348,8 @@ def pagination(
             address._replace(query=f"{address.query}&{query}" if address.query else query)
         )
 
-    target_id: str | None = _pagination_id(target)
+    own_id: str | None = None if id is None else element_id(id)
+    target_id: str | None = _pagination_id(target) if own_id is None else own_id
 
     def step(text: str, number: int | None, suffix: str) -> Node:
         step_id: str | None = None if target_id is None else f"{target_id}-{suffix}"
@@ -372,6 +378,7 @@ def pagination(
         step(previous_label, page.previous, "previous"),
         htmx.span(status_text),
         step(next_label, page.next, "next"),
+        id=own_id,
         aria_label=label,
         css=_PAGINATION,
     )

@@ -210,6 +210,13 @@ Branding(
 - When you override `--pv-accent` or any other colour, give a dark value in `dark_variables` too and
     keep a contrast of at least 4.5:1 between text and its background in both schemes.
 - An unknown token name or an invalid value raises `ValidationError` when the `Branding` is made.
+- `Branding(icon="/favicon.svg?v=...")` is the favicon of every page which gives no `PageMeta.icon`
+    (that wins; with neither the empty icon stays). `Branding(logo=Logo(src=, alt=, dark_src=None,
+    width=None, height=None))` is what `ui.logo` shows: `alt` (the application's name) required and
+    not blank, `width` and `height` together and positive, addresses https or relative. Serve the
+    files with `static_route` and link them with `static_version`, absolute below
+    `mount_base(request)`; where that is known per request only, make the `Branding` there with
+    `ctx.state(Branding).updating(icon=, logo=)` inside `ctx.updating(...)`.
 
 ## Pages and Fragments
 
@@ -556,7 +563,10 @@ Layout and content:
     tint come from the name),
     `ui.image(src, alt, *, width=, height=, ratio="auto"|"square"|"video"|"wide",
   fit="cover"|"contain", rounded=False, lazy=True)`
-    (`alt` required; give `width` and `height`).
+    (`alt` required; give `width` and `height`),
+    `ui.logo(*, href=None, size="small"|"medium"|"large", id=None)` (the `Logo` of the `Branding`;
+    not lazy; with a `dark_src` one image per scheme, by the rules of the tokens, the other
+    `display: none`; with `href` a link named by the `alt`; nothing without a logo).
 - `ui.icon(name, *, label=None, size="medium")`: one of 45 original stroke icons (`ICON_NAMES`, type
     `IconName`); decoration (hidden from assistive technology) unless given a `label`.
 - Lists: `ui.list_view(*rows, label=None, divided=True, inset=False)` of
@@ -637,10 +647,11 @@ Navigation, overlays and updates:
 - `ui.breadcrumbs([Crumb(label="Home", href="/"), Crumb(label="Here")], label=)`.
 - `Paging(total=, per_page=, number=1)`: `count`, `slice(items)`, `previous`, `next`; a page beyond
     the last raises (answer `404`).
-    `ui.pagination(paging, *, endpoint, target, param="page", previous_label=, next_label=,
+    `ui.pagination(paging, *, endpoint, target, id=None, param="page", previous_label=, next_label=,
   label=, status=None)`; its buttons have the ids `<id>-previous` and `<id>-next` (the id of a
     `Target`, or of a `#id` selector) so the focus stays on the one used - on the last page, on
-    Previous; two paginations of one target repeat the ids, which rendering refuses.
+    Previous; two paginations of one target repeat the ids, which rendering refuses - give each its
+    own `id` (on its `nav`) and the ids of the buttons come from it.
 - `ui.load_more(*, endpoint, label=None, auto=True, container="div"|"li"|"tr", columns=1)`:
     the endpoint answers the next items **and a new `load_more`** (items alone at the end); the
     answer replaces the wrapper. `container="li"` as the last child of a `ul`.

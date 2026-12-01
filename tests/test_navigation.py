@@ -314,8 +314,8 @@ def test_two_paginations_of_one_target_share_ids_and_the_page_refuses_them() -> 
         ui.pagination(paging, endpoint="items", target=Target(id="list")),
         ui.pagination(paging, endpoint="items", target=Target(id="list")),
     )
-    # the ids are derived from the target, so a second pagination of it repeats them: a selector
-    # which is not an id derives none, and is the way to have two
+    # the ids are derived from the target, so a second pagination of it repeats them: an own id,
+    # or a selector which is not an id, is the way to have two
     with pytest.raises(MarkupError, match="list-previous"):
         render(both)
 
@@ -324,6 +324,38 @@ def test_two_paginations_of_one_target_share_ids_and_the_page_refuses_them() -> 
         ui.pagination(paging, endpoint="items", target="closest div"),
     )
     assert render(other).count('id="list-next"') == 1
+
+
+def test_two_paginations_of_one_target_render_with_ids_of_their_own() -> None:
+    from paive.components import Paging
+    from paive.markup import htmx
+
+    paging = Paging(total=30, per_page=10, number=2)
+    html = render(
+        htmx.fragment(
+            ui.pagination(paging, endpoint="items", target=Target(id="list"), id="pages-above"),
+            ui.pagination(paging, endpoint="items", target="#list", id=Target(id="pages-below")),
+        )
+    )
+    for own in ("pages-above", "pages-below"):
+        assert html.count(f'id="{own}"') == 1
+        assert html.count(f'id="{own}-previous"') == 1
+        assert html.count(f'id="{own}-next"') == 1
+
+    assert html.count('hx-target="#list"') == 4
+    assert 'id="list-' not in html
+    assert '<nav id="pages-above" aria-label="Pagination"' in html
+
+
+def test_the_own_id_of_a_pagination_names_its_buttons_whatever_the_target_is() -> None:
+    from paive.components import Paging
+
+    paging = Paging(total=30, per_page=10, number=1)
+    html = render(ui.pagination(paging, endpoint="items", target=".list", id="pager"))
+    assert '<button id="pager-previous" type="button" disabled' in html
+    assert 'id="pager-next"' in html
+    with pytest.raises(MarkupError, match="Id"):
+        ui.pagination(paging, endpoint="items", target="#list", id="a b")
 
 
 def test_the_stubs_of_paging_are_documented() -> None:

@@ -1,14 +1,18 @@
 """Views shared by the pages: the shell around every page, the task list and the task form."""
 
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from urllib.parse import urlencode
 
+from haiway import ctx
 from starlette.requests import Request
 from starlette.responses import Response
 
 from paive import (
     Action,
+    Branding,
     Guard,
+    Logo,
     PageMeta,
     Paging,
     Target,
@@ -63,6 +67,11 @@ FAVICON = (
     '<path d="M4 8.5l3 3 5-6" fill="none" stroke="#fff" stroke-width="2"/></svg>'
 )
 FAVICON_PATH = f"favicon.svg?v={static_version(FAVICON)}"  # below the base, like every address
+# The logo, a light and a dark image: files next to the code, served like the favicon
+LOGO = (Path(__file__).parent / "logo.svg").read_text(encoding="utf-8")
+LOGO_DARK = (Path(__file__).parent / "logo-dark.svg").read_text(encoding="utf-8")
+LOGO_PATH = f"logo.svg?v={static_version(LOGO)}"
+LOGO_DARK_PATH = f"logo-dark.svg?v={static_version(LOGO_DARK)}"
 
 TASKS = Target(id="tasks")  # the list of tasks: what filters, tabs, sorting and paging replace
 BULK = Target(id="tasks-bulk")  # the form of the bulk actions, which the row checkboxes join
@@ -100,6 +109,38 @@ def shell(
     depth, and the application mounted anywhere.
     """
     base = mount_base(request)
+    # The favicon and the logo are the Branding's: their addresses hold the mount base, known only
+    # per request, so the Branding of the application (its colours) gets them here, once
+    with ctx.updating(
+        ctx.state(Branding).updating(
+            icon=f"{base}{FAVICON_PATH}",
+            logo=Logo(
+                src=f"{base}{LOGO_PATH}",
+                alt="Paive showcase",
+                dark_src=f"{base}{LOGO_DARK_PATH}",
+                width=120,
+                height=32,
+            ),
+        )
+    ):
+        return _page(
+            request, base, title, content, current, crumbs, actions, status_code, guard, script
+        )
+
+
+def _page(
+    request: Request,
+    base: str,
+    title: str,
+    content: Sequence[Node],
+    current: str,
+    crumbs: Sequence[Crumb],
+    actions: Node,
+    status_code: int,
+    guard: Guard | None,
+    script: InlineScript | None,
+    /,
+) -> Response:
     here = request.url.path
 
     def theme_link(theme: Theme) -> str:
@@ -145,7 +186,7 @@ def shell(
                     label="Theme",
                 ),
             ),
-            ui.header_bar(title, actions=actions),
+            ui.header_bar(title, leading=ui.logo(href=base, size="small"), actions=actions),
             ui.breadcrumbs(crumbs) if crumbs else None,
             *content,
             label="Navigation",
@@ -154,9 +195,7 @@ def shell(
         theme=theme_of(request),
         guard=guard,
         script=script,
-        meta=PageMeta(
-            description="A small tasks admin built with paive", icon=f"{base}{FAVICON_PATH}"
-        ),
+        meta=PageMeta(description="A small tasks admin built with paive"),
         status_code=status_code,
     )
 

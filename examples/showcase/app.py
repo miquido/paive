@@ -12,7 +12,7 @@ from starlette.routing import BaseRoute, Route
 from paive import Branding, shared_routes, static_route
 
 from . import actions, lab, pages
-from .views import FAVICON, STYLES
+from .views import FAVICON, LOGO, LOGO_DARK, STYLES
 
 
 def create_app() -> Starlette:
@@ -71,6 +71,8 @@ def routes() -> Sequence[BaseRoute]:
         Route("/guarded", lab.guarded),
         Route("/lab/notice", lab.notice, methods=["POST", "DELETE"]),
         static_route("/favicon.svg", FAVICON, "image/svg+xml"),
+        static_route("/logo.svg", LOGO, "image/svg+xml"),
+        static_route("/logo-dark.svg", LOGO_DARK, "image/svg+xml"),
         *shared_routes(),
     )
 

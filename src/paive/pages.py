@@ -8,6 +8,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from paive._context import state_of
+from paive.branding import Branding
 from paive.components._base import picked
 from paive.components._containers import PAGE_WIDTHS, PageWidth
 from paive.components._feedback import message
@@ -160,7 +161,8 @@ class PageMeta(State):
         Summary of the page: ``<meta name="description">`` and ``og:description``.
     icon : str | None
         Address of the icon of the page, an ``<link rel="icon">``. Without it the page declares
-        the empty icon, so browsers do not request a favicon.
+        the ``icon`` of the ``Branding`` of the context, and without that the empty icon, so
+        browsers do not request a favicon.
     canonical : str | None
         Absolute http or https address the page is canonically known by:
         ``<link rel="canonical">`` and ``og:url``.
@@ -188,6 +190,15 @@ class PageMeta(State):
     indexed: bool = True
 
 
+def _icon_of(meta: PageMeta, /) -> str:
+    # the page's own icon wins, then the one of the branding, then the empty icon
+    if meta.icon is not None:
+        return meta.icon
+
+    branding_icon: str | None = state_of(Branding).icon
+    return branding_icon if branding_icon is not None else "data:,"
+
+
 def _meta_head(title: str, meta: PageMeta, /) -> Sequence[Node]:
     # in the order of the head: description and robots, icon and canonical, then OpenGraph
     og: Sequence[tuple[str, str | None]] = (
@@ -201,7 +212,7 @@ def _meta_head(title: str, meta: PageMeta, /) -> Sequence[Node]:
         if meta.description is not None
         else None,
         htmx.meta(name="robots", content="noindex, nofollow") if not meta.indexed else None,
-        htmx.link(rel="icon", href=meta.icon if meta.icon is not None else "data:,"),
+        htmx.link(rel="icon", href=_icon_of(meta)),
         htmx.link(rel="canonical", href=meta.canonical) if meta.canonical is not None else None,
         *(
             (

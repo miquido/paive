@@ -180,12 +180,13 @@ Accessibility:
 | `tag(text, *, tone="info", remove=None, remove_label=None)`                                                | A chip for a filter, a category or a value, which may be removed                     |
 | `avatar(name, *, image=None, size="medium", decorative=False)`                                             | A round picture of a person: an image, or initials on a tint                         |
 | `image(src, alt, *, width=None, height=None, ratio="auto", fit="cover", rounded=False, lazy=True)`         | A picture, never wider than its container                                            |
+| `logo(*, href=None, size="medium", id=None)`                                                               | The logo of the `Branding`, a link when given an `href`; nothing without a logo      |
 
 `HeadingSize` is `small`, `medium`, `large` or `xlarge`; `TextSize` `small`, `normal` or `large`;
 `TextTone` `default`, `muted`, `accent` or a `Tone` (`info`, `success`, `warning`, `error`);
 `TextWeight` `normal`, `medium` or `bold`; `AvatarSize` `small`, `medium` or `large`; `ImageRatio`
-`auto`, `square`, `video` or `wide`; `ImageFit` `cover` or `contain`. All are exported by
-`paive.components`.
+`auto`, `square`, `video` or `wide`; `ImageFit` `cover` or `contain`; `LogoSize` `small`, `medium`
+or `large`. All are exported by `paive.components`.
 
 ```python
 from paive import Action, ui
@@ -200,6 +201,7 @@ ui.flow(
 )
 ui.avatar("Ada Lovelace")
 ui.image("/static/team.jpg", "The team at the office", width=640, height=360, ratio="video", rounded=True)
+ui.header_bar("Orders", leading=ui.logo(href="/", size="small"))
 ```
 
 Accessibility:
@@ -224,6 +226,14 @@ Accessibility:
     whatever the tokens are. An `image` is checked by the URL policy
 - `image` needs an `alt`; an empty one says the picture is decoration. Give `width` and `height`
     both, so the page reserves the space; `lazy=False` for the picture seen first
+- `logo` shows the `Logo` of the `Branding` in the context ([Branding](frontend.md#icon-and-logo)):
+    its `alt` is the name of the application, and with an `href` the link has no other text, so that
+    is its name. The image is not lazy, it is seen first, and `size` is its height - `1.5`, `2` or
+    `3rem` - the width following the image. With a `dark_src` there are two images and the
+    stylesheet shows the one of the scheme of the page, by the rules of the tokens (the system
+    preference unless `data-theme` forces a scheme); the other is `display: none`, so assistive
+    technology reads one `alt`. Without a logo in the branding it renders nothing, so a layout can
+    always include it. `id` is the id of the outermost element
 
 ## Icons
 
@@ -553,13 +563,13 @@ Accessibility:
 
 ## Navigation
 
-| Component                                                                                            | Purpose                                                |
-| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `tabs(items, *, label, id, selected=None, loading=None)`                                             | A tab widget which switches panels in the browser      |
-| `nav_tabs(items, *, current, target, label)`                                                         | Tabs as navigation: each loads its panel into `target` |
-| `breadcrumbs(items, *, label=None)`                                                                  | The path to the current page                           |
-| `pagination(page, *, endpoint, target, param="page", previous_label=, next_label=, label=, status=)` | Previous and next buttons around `Page n of m`         |
-| `load_more(*, endpoint, label=None, auto=True, container="div", columns=1)`                          | A button which loads the next items of a list          |
+| Component                                                                                         | Purpose                                                |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `tabs(items, *, label, id, selected=None, loading=None)`                                          | A tab widget which switches panels in the browser      |
+| `nav_tabs(items, *, current, target, label)`                                                      | Tabs as navigation: each loads its panel into `target` |
+| `breadcrumbs(items, *, label=None)`                                                               | The path to the current page                           |
+| `pagination(page, *, endpoint, target, id=None, param="page", previous_label=, next_label=, ...)` | Previous and next buttons around `Page n of m`         |
+| `load_more(*, endpoint, label=None, auto=True, container="div", columns=1)`                       | A button which loads the next items of a list          |
 
 ```python
 from paive import Target, ui
@@ -619,9 +629,11 @@ ui.nav_tabs(
     buttons have the ids `<id>-previous` and `<id>-next`, `<id>` being the id of `target` (a
     `Target`, or a selector `#<id>`; any other selector has none to derive them from), so the focus
     stays on the button which was used - two paginations of one target repeat them, which rendering
-    refuses. The end of the pages is a disabled button: it cannot take the focus, so the client
-    script gives it to the enabled button beside it - on the last page, Previous. The labels, the
-    name of the navigation and the `status` template (`number`, `count`) are yours
+    refuses. Give each its own `id` (above and below a list): it is written on the `nav` and the
+    buttons are `<id>-previous` and `<id>-next` instead, whatever the `target` is. The end of the
+    pages is a disabled button: it cannot take the focus, so the client script gives it to the
+    enabled button beside it - on the last page, Previous. The labels, the name of the navigation
+    and the `status` template (`number`, `count`) are yours
 - A number beyond the last page is an error of `Paging`, so an address which points nowhere is
     answered by the application, as a `404`:
 

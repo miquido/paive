@@ -1,11 +1,12 @@
 from collections.abc import Mapping, MutableMapping
 from functools import cache
 from importlib.resources import files
-from typing import Annotated, Final, Literal
+from typing import Annotated, Any, Final, Literal
 
-from haiway import State, Verifier
+from haiway import State, Verifier, Verifying
 
 from paive.markup import MarkupError, check_declaration
+from paive.markup._urls import UrlPolicy, check_url
 
 __all__ = (
     "PULSE",
@@ -13,6 +14,7 @@ __all__ = (
     "TOAST_FADE",
     "TOKENS",
     "Branding",
+    "Logo",
     "Token",
 )
 
@@ -139,6 +141,71 @@ SPIN: Final = "pv-spin"
 PULSE: Final = "pv-pulse"
 
 
+def _verified_url(policy: UrlPolicy, what: str, /) -> Verifying[str | None]:
+    def verify(value: str | None) -> str | None:
+        return None if value is None else check_url(value, policy, what=what)
+
+    return verify
+
+
+def _verified_alt(value: str) -> str:
+    if not value.strip():
+        raise ValueError("The alt of a logo cannot be blank - it names the application")
+
+    return value
+
+
+def _verified_size(what: str, /) -> Verifying[int | None]:
+    def verify(value: int | None) -> int | None:
+        if value is not None and value <= 0:
+            raise ValueError(f"The {what} of a logo must be positive: {value!r}")
+
+        return value
+
+    return verify
+
+
+class Logo(State):
+    """The logo of an application, as ``ui.logo`` shows it.
+
+    Parameters
+    ----------
+    src : str
+        Address of the image for the light scheme - https or relative to the site, as for any
+        image of a page (the policy of the pages allows no other).
+    alt : str
+        The name of the application as assistive technology reads it; required, not blank.
+    dark_src : str | None
+        Address of the image for the dark scheme. Without it ``src`` is shown in both.
+    width : int | None
+        Intrinsic width in CSS pixels, so the page reserves the space and does not shift when the
+        image loads. Given together with ``height``.
+    height : int | None
+        Intrinsic height in CSS pixels.
+    """
+
+    src: Annotated[str, Verifier(_verified_url("image", "Logo address"))]
+    alt: Annotated[str, Verifier(_verified_alt)]
+    dark_src: Annotated[str | None, Verifier(_verified_url("image", "Dark logo address"))] = None
+    width: Annotated[int | None, Verifier(_verified_size("width"))] = None
+    height: Annotated[int | None, Verifier(_verified_size("height"))] = None
+
+    def __init__(self, **values: Any) -> None:
+        """Make the logo from its fields, by keyword.
+
+        Raises
+        ------
+        ValidationError
+            When an address is not allowed, ``alt`` is blank, or a size is not positive.
+        ValueError
+            When only one of ``width`` and ``height`` is given.
+        """
+        super().__init__(**values)
+        # the fields are verified one by one - how they stand to each other is checked here
+        if (self.width is None) != (self.height is None):
+            raise ValueError("A logo takes both width and height, or neither")
+
+
 class Branding(State):
     """Branding of the pages.
 
@@ -151,10 +218,18 @@ class Branding(State):
         Overrides of the tokens in every color scheme, e.g. ``{"--pv-accent": "#0a7"}``.
     dark_variables : Mapping[Token, str]
         Overrides of the tokens in the dark scheme only, winning over ``variables``.
+    icon : str | None
+        Address of the favicon, written as ``<link rel="icon">`` by every page which does not
+        give its own (``PageMeta.icon``). No ``type`` is written - browsers read it from the
+        response. The address is checked as the icon of a page is.
+    logo : Logo | None
+        The logo ``ui.logo`` shows; where there is none it shows nothing.
     """
 
     variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = {}
     dark_variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = {}
+    icon: Annotated[str | None, Verifier(_verified_url("icon", "Icon"))] = None
+    logo: Logo | None = None
 
     def stylesheet(self) -> str:
         """Render the token blocks - the tokens of ``TOKENS`` with the overrides applied.

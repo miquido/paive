@@ -5,6 +5,7 @@ from typing import Final, Literal
 from zlib import crc32
 
 from paive._context import state_of
+from paive.branding import Branding
 from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
@@ -19,7 +20,7 @@ from paive.components._base import (
 )
 from paive.components._buttons import action_attributes
 from paive.components._layout import MONO, VISUALLY_HIDDEN
-from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+from paive.markup import Child, MarkupError, Node, Rule, Style, Styles, htmx
 from paive.texts import Texts
 
 type HeadingSize = Literal["small", "medium", "large", "xlarge"]
@@ -27,6 +28,7 @@ type TextSize = Literal["small", "normal", "large"]
 type TextTone = Literal["default", "muted", "accent"] | Tone
 type TextWeight = Literal["normal", "medium", "bold"]
 type AvatarSize = Literal["small", "medium", "large"]
+type LogoSize = Literal["small", "medium", "large"]
 type ImageRatio = Literal["auto", "square", "video", "wide"]
 type ImageFit = Literal["cover", "contain"]
 
@@ -184,6 +186,58 @@ _IMAGE_FITS: Final[Mapping[ImageFit, Style]] = {
 }
 _IMAGE_ROUNDED: Final = htmx.style(border_radius="var(--pv-radius)")
 
+# The logo shows exactly one of its images per scheme, by the rules of ``Branding.stylesheet()``:
+# the system preference unless ``data-theme="light"`` forces the light scheme, and
+# ``data-theme="dark"`` forcing the dark. A hidden image is ``display: none``, so assistive
+# technology skips it. The selectors reach the root through ``:is`` and ``:not`` - what the grammar
+# of a style allows.
+_LOGO_SYSTEM_DARK: Final = ':not(:root[data-theme="light"] *)'
+_LOGO_FORCED_DARK: Final = ':is(:root[data-theme="dark"] *)'
+_LOGO_DARK_MEDIA: Final = "(prefers-color-scheme: dark)"
+
+
+def _logo_image(dark: bool | None, /) -> Style:
+    # a logo of one image shows it always. Of two, the one of the dark scheme starts hidden and the
+    # light one shown, and the dark scheme swaps them
+    if dark is None:
+        return htmx.style(display="block", width="auto", max_width="100%")
+
+    in_dark: str = "block" if dark else "none"
+    return Style(
+        rules=(
+            Rule(
+                declarations=(
+                    ("display", "none" if dark else "block"),
+                    ("width", "auto"),
+                    ("max-width", "100%"),
+                )
+            ),
+            Rule(
+                declarations=(("display", in_dark),),
+                suffix=_LOGO_SYSTEM_DARK,
+                condition=_LOGO_DARK_MEDIA,
+            ),
+            Rule(declarations=(("display", in_dark),), suffix=_LOGO_FORCED_DARK),
+        )
+    )
+
+
+_LOGO_ONLY: Final = _logo_image(None)
+_LOGO_LIGHT: Final = _logo_image(False)
+_LOGO_DARK: Final = _logo_image(True)
+_LOGO_LINK: Final = htmx.style(
+    display="inline-flex",
+    align_items="center",
+    flex="none",
+    max_width="100%",
+    border_radius="var(--pv-radius)",
+)
+_LOGO_HEIGHTS: Final[Mapping[LogoSize, Style]] = {
+    "small": htmx.style(height="1.5rem"),
+    "medium": htmx.style(height="2rem"),
+    "large": htmx.style(height="3rem"),
+}
+
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     (style for style in _HEADING_SIZES.values()),
@@ -206,6 +260,11 @@ STYLES: Final = Styles.of(
     (style for style in _IMAGE_RATIOS.values() if style is not None),
     _IMAGE_FITS.values(),
     _IMAGE_ROUNDED,
+    _LOGO_ONLY,
+    _LOGO_LIGHT,
+    _LOGO_DARK,
+    _LOGO_LINK,
+    _LOGO_HEIGHTS.values(),
     # the shape of the avatar and of the image are of the styles above only
 )
 
@@ -538,3 +597,70 @@ def image(
             *([_IMAGE_ROUNDED] if rounded else []),
         ],
     )
+
+
+def logo(
+    *,
+    href: str | None = None,
+    size: LogoSize = "medium",
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """The logo of the ``Branding`` in the context; nothing where the branding has none.
+
+    The image is loaded at once, not lazily - it is seen first. With a ``dark_src`` there are two
+    images, of which the stylesheet shows one by the scheme of the page - the system preference
+    unless ``data-theme`` forces one, as the design tokens do - and the other is ``display: none``,
+    so assistive technology reads the one ``alt`` only. The ``width`` and ``height`` of the logo,
+    when given, keep its place from the first paint.
+
+    Parameters
+    ----------
+    href : str | None
+        Make the logo a link there, e.g. to the home page. The link is named by the ``alt`` of the
+        logo, there is no other text; checked as any link.
+    size : Literal["small", "medium", "large"]
+        Height of ``1.5rem``, ``2rem`` or ``3rem``, the width follows the image.
+    id : str | Target | None
+        Id of the outermost element - the link, or the image where there is no link and no second
+        image.
+
+    Returns
+    -------
+    Node
+        The logo, or an empty fragment, so a layout can always include it.
+    """
+    if size not in _LOGO_HEIGHTS:
+        raise MarkupError(f"Unknown logo size: {size!r}")
+
+    own_id: str | None = None if id is None else element_id(id)
+    branding_logo = state_of(Branding).logo
+    if branding_logo is None:
+        return htmx.fragment()
+
+    dark_src: str | None = branding_logo.dark_src
+
+    def picture(src: str, style: Style, picture_id: str | None = None) -> Node:
+        return htmx.img(
+            src=src,
+            alt=branding_logo.alt,
+            width=branding_logo.width,
+            height=branding_logo.height,
+            decoding="async",
+            id=picture_id,
+            css=[style, _LOGO_HEIGHTS[size]],
+        )
+
+    if dark_src is None:
+        if href is None:
+            return picture(branding_logo.src, _LOGO_ONLY, own_id)
+
+        return htmx.a(picture(branding_logo.src, _LOGO_ONLY), href=href, id=own_id, css=_LOGO_LINK)
+
+    images: Sequence[Node] = (
+        picture(branding_logo.src, _LOGO_LIGHT),
+        picture(dark_src, _LOGO_DARK),
+    )
+    if href is None:
+        return htmx.span(*images, id=own_id, css=_LOGO_LINK)
+
+    return htmx.a(*images, href=href, id=own_id, css=_LOGO_LINK)

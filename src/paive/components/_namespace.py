@@ -87,7 +87,7 @@ from paive.components._overlays import (
     sheet,
     tooltip,
 )
-from paive.components._text import avatar, divider, heading, image, link, tag, text
+from paive.components._text import avatar, divider, heading, image, link, logo, tag, text
 from paive.components._toasts import toast, toast_region
 
 
@@ -159,6 +159,7 @@ class ui:
     list_view = staticmethod(list_view)
     load_more = staticmethod(load_more)
     loading = staticmethod(loading)
+    logo = staticmethod(logo)
     markdown = staticmethod(markdown)
     markdown_editor = staticmethod(markdown_editor)
     menu = staticmethod(menu)

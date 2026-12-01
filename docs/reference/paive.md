@@ -16,6 +16,7 @@ The root package re-exports the names applications use most.
         - FormErrors
         - Formats
         - Guard
+        - Logo
         - MultipartForm
         - PageMeta
         - Paging

@@ -1,5 +1,5 @@
 from paive.binding import FieldError, FormErrors, bind_form
-from paive.branding import Branding
+from paive.branding import Branding, Logo
 from paive.components import TOASTS, Action, Paging, Target, ui
 from paive.formatting import Formats
 from paive.pages import Guard, PageMeta, Theme, page
@@ -41,6 +41,7 @@ __all__ = (
     "FormErrors",
     "Formats",
     "Guard",
+    "Logo",
     "MultipartForm",
     "PageMeta",
     "Paging",
