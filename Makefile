@@ -151,7 +151,7 @@ docs-server:
 examples:
 	@uv run --frozen uvicorn examples.showcase.app:app --reload
 
-# Run the browser tests (Playwright, Chromium) against the showcase; needs `npm ci` and `npx playwright install chromium` once.
+# Run the browser tests (Playwright, Chromium and WebKit) against the showcase; needs `npm ci` and `npx playwright install chromium webkit` once.
 e2e:
 	@npx --no-install playwright test
 

@@ -59,10 +59,10 @@ colour schemes). From the root of the repository, once:
 
 ```bash
 npm ci
-npx playwright install chromium
+npx playwright install chromium webkit
 ```
 
 and then `make e2e`, which starts the showcase on port 8765 itself (or reuses one already running
-there, outside CI) and runs Chromium against it. The tasks are kept in memory, so the tests run one
+there, outside CI) and runs Chromium and WebKit against it. The tasks are kept in memory, so the tests run one
 at a time and each asserts only on the tasks it made. CI runs them in the `browser` job and keeps
 `playwright-report/` and `test-results/` as artifacts.

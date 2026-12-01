@@ -26,6 +26,8 @@ import { install as installTooltip } from "./tooltip.js";
 installReady();
 installBusy();
 installForms();
+// before installSelection(): the focus module focuses a clicked control in a capture listener which
+// has to run before the one of the selection module, which stops the click of an aria-disabled one
 installFocus();
 installToasts();
 installTabs();

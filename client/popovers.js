@@ -67,8 +67,8 @@ const focusInto = (panel) => {
 };
 
 // a closed panel gives the focus back to its button where the focus was left nowhere (the body)
-// or in the panel: WebKit does not focus a button on a click, so the browser has no element to
-// restore the focus to. A focus moved elsewhere (a click on another control) is kept
+// or in the panel, as after a dismiss by a click outside it. A focus moved elsewhere (a click on
+// another control) is kept
 const giveBack = (panel, invoker) => {
   const active = document.activeElement;
   if (invoker && (active === null || active === document.body || panel.contains(active))) {
