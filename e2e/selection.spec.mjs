@@ -125,7 +125,6 @@ test("the selection survives sorting and paging, rows which are not shown includ
 
   // sorted the other way: the last title is the first row now, and it is still selected
   await page.getByRole("button", { name: "Title" }).click();
-  await page.getByRole("button", { name: "Title" }).click();
   await expect(page.getByRole("columnheader", { name: "Title" })).toHaveAttribute(
     "aria-sort",
     "descending",
@@ -241,13 +240,14 @@ test("clear selection unselects every row, the ones not shown too", async ({ pag
   await expect(count(page)).toHaveText("Selected: 0");
 });
 
-test("the keyboard alone selects rows and runs an action", async ({ page }) => {
+test("the keyboard alone selects rows and runs an action", async ({ browserName, page }) => {
   const { titles } = await open(page, 3);
   const box = row(page, titles[FIRST]);
   await box.focus();
   await page.keyboard.press("Space");
   await expect(box).toBeChecked();
-  await page.keyboard.press("Tab");
+  // WebKit's Tab skips links and buttons, unless with Option
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
   await expect(page.getByRole("link", { name: titles[FIRST] })).toBeFocused();
   await expect(count(page)).toHaveText("Selected: 1");
   await bar(page).getByRole("button", { name: "Mark done" }).focus();

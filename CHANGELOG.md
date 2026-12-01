@@ -186,6 +186,10 @@
 
 ### Fixed
 
+- In Safari (WebKit) a mouse click did not focus the control, so the focus was not moved after a
+    swap (edit in place, an invalid field after a save, paging), and a dialog which was closed did
+    not give the focus back to its opener. The page script now focuses the clicked control where the
+    browser does not, so every browser behaves alike.
 - `ui.markdown_editor` hid every `label` in its panels, so the task list items of a preview
     vanished, and its visible label could not be clicked. The label is now one real `label` above
     the tabs, for the text area, and no style hides anything.

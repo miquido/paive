@@ -95,7 +95,7 @@ jobs:
         run: uv sync --all-groups --frozen
 
       - name: Install the browser
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Browser tests
         run: make e2e

@@ -11,7 +11,24 @@
 // Only a focus which was in the source or the target when the swap began is looked after.
 // This module alone writes that record; the button which loads more (load_more.js) has its own
 // rule for the focus, so it is left out here.
+// WebKit (Safari) does not focus a control on a mouse click, so the focus would be on the body when
+// the request begins, and neither this module nor a closing dialog or popover (which gives the focus
+// back to what had it) would find anything to work with. So a click of the user on a control which
+// is not focused moves the focus to it by script, as the other browsers do; it shows no ring, as
+// :focus-visible stays false after a pointer click. A click by script is left alone.
 import { FOCUSABLE, focusMain, isHidden } from "./dom.js";
+
+// registered first by install(): it runs before the capture listener of selection.js, which stops
+// the click of a control which is aria-disabled, so install() of this module precedes it in index.js
+const onClick = (event) => {
+  if (!(event.isTrusted && event.target instanceof Element)) {
+    return;
+  }
+  const control = event.target.closest(FOCUSABLE);
+  if (control && !control.contains(document.activeElement)) {
+    control.focus({ preventScroll: true });
+  }
+};
 
 const onBefore = (event) => {
   const { ctx } = event.detail;
@@ -136,6 +153,7 @@ const onAfterSwap = (event) => {
 };
 
 export const install = () => {
+  document.addEventListener("click", onClick, true);
   document.addEventListener("htmx:before:request", onBefore);
   document.addEventListener("htmx:before:swap", onBeforeSwap);
   document.addEventListener("htmx:after:settle", onSettle);

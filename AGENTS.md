@@ -11,7 +11,7 @@ paive - an opinionated library for server-rendered frontends: pages and fragment
 - JavaScript and CSS (`client/*.js`, `src/paive/base.css`, `tools/*.mjs`): Biome in its strictest setup (`biome.json`, pinned in `package.json`), installed with `npm ci` (done by `make venv`); `make format` formats, `make lint` checks. The vendored `htmx.min.js` and the generated `paive.min.js` are excluded. esbuild (pinned in `package.json`) bundles and minifies `client/` for `make assets`; users of the library need no Node or JS tooling, as the built `paive.min.js` is committed and shipped
 - Docs: MkDocs Material under `docs/` - `make docs-server`, `make docs`, `make docs-lint`, `make docs-format`. Keep `docs/` in step with the public API; `docs/reference/` is the API reference rendered from the docstrings by mkdocstrings, so public names need numpy-style docstrings
 - Tests: pytest, run via `make test` or targeted `pytest tests/test_...::test_...`
-- Browser tests: Playwright (`@playwright/test`, Chromium) with `@axe-core/playwright`, pinned in `package.json`; specs in `e2e/*.spec.mjs` and `playwright.config.mjs` drive `examples/showcase` (started by the config's `webServer` with the pinned `uvicorn`) and are linted by Biome with the rest. `e2e/fixtures.mjs` fails a test on a page error, a console error or a content security policy violation. The showcase keeps its data in memory: one worker, and a spec asserts only on what it created. Run `make e2e` (after `npx playwright install chromium` once); CI runs it in its own `browser` job
+- Browser tests: Playwright (`@playwright/test`, Chromium and WebKit) with `@axe-core/playwright`, pinned in `package.json`; specs in `e2e/*.spec.mjs` and `playwright.config.mjs` drive `examples/showcase` (started by the config's `webServer` with the pinned `uvicorn`) and are linted by Biome with the rest. `e2e/fixtures.mjs` fails a test on a page error, a console error or a content security policy violation. The showcase keeps its data in memory: one worker, and a spec asserts only on what it created. Run `make e2e` (after `npx playwright install chromium webkit` once); CI runs it in its own `browser` job
 
 ## Rules
 
@@ -54,7 +54,7 @@ Code lives under `src/paive/`, tests under `tests/`.
 - `make venv` prepares the environment (uv, `.env`, `npm ci`); `make sync` and `make update` synchronize and update dependencies
 - `make format` and `make lint` for Python and JavaScript; `make frontend-format` and `make frontend-lint` for JavaScript only
 - `make test` runs the tests with coverage; it also runs the Python blocks of the documentation (`tests/test_docs_examples.py`) and drives the example applications (`tests/test_examples.py`)
-- `make e2e` runs the browser tests (needs `npm ci` and `npx playwright install chromium`)
+- `make e2e` runs the browser tests (needs `npm ci` and `npx playwright install chromium webkit`)
 - `make examples` runs the showcase application (`examples/showcase`) with uvicorn on `http://127.0.0.1:8000`, reloading on change; `make docs-examples` checks the Python blocks of the documentation with pyright (basic), each block on its own
 - `make markup` regenerates the markup tables from `tools/`; `make assets` rebuilds `src/paive/paive.min.js`; `make fonts` re-fetches the bundled fonts into `src/paive/fonts/`, pinned by version and sha256
 - `make docs`, `make docs-server`, `make docs-lint` and `make docs-format` for the documentation and `README.md`
