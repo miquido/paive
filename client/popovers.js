@@ -4,12 +4,15 @@
 // buttons, which Chromium does not derive from "popovertarget", and the focus: a panel is a
 // dialog, so on opening the focus moves into it. "toggle" and "beforetoggle" do not bubble, so
 // they are listened to while they travel down. Unlike a menu, the panel is not a list of entries
-// and has no keys of its own.
+// and has no keys of its own. The side column of a page (paive.pages.page, side=) is a popover
+// too and gets the same "aria-expanded" and focus, but no placement: base.css lays it out.
 
 import { invokersOf, reset, settle } from "./anchor.js";
 import { FOCUSABLE } from "./dom.js";
 
 const PANEL = "[data-popover]";
+const SIDE = "[data-page-side]";
+const PANELS = `${PANEL}, ${SIDE}`;
 
 const expanded = (invokers, open) => {
   for (const invoker of invokers) {
@@ -35,11 +38,14 @@ const invokersById = () => {
 
 const onBeforeToggle = (event) => {
   const panel = event.target;
-  if (!panel.matches?.(PANEL)) {
+  if (!panel.matches?.(PANELS)) {
     return;
   }
   const open = event.newState === "open";
   expanded(invokersOf(panel), open);
+  if (panel.matches(SIDE)) {
+    return;
+  }
   // a placement of an earlier opening is not the one of this, and a closed panel keeps none
   reset(panel);
 };
@@ -60,19 +66,30 @@ const focusInto = (panel) => {
   panel.focus();
 };
 
+// a closed panel gives the focus back to its button where the focus was left nowhere (the body)
+// or in the panel: WebKit does not focus a button on a click, so the browser has no element to
+// restore the focus to. A focus moved elsewhere (a click on another control) is kept
+const giveBack = (panel, invoker) => {
+  const active = document.activeElement;
+  if (invoker && (active === null || active === document.body || panel.contains(active))) {
+    invoker.focus();
+  }
+};
+
 const onToggle = (event) => {
   const panel = event.target;
-  if (!panel.matches?.(PANEL)) {
+  if (!panel.matches?.(PANELS)) {
     return;
   }
   const open = event.newState === "open";
   const invokers = invokersOf(panel);
   expanded(invokers, open);
+  const [invoker] = invokers;
   if (!open) {
+    giveBack(panel, invoker);
     return;
   }
-  const [invoker] = invokers;
-  if (invoker) {
+  if (invoker && panel.matches(PANEL)) {
     settle(panel, invoker, panel.dataset.popover);
   }
   focusInto(panel);
@@ -80,8 +97,8 @@ const onToggle = (event) => {
 
 // the panels which are in the page before any toggle, and those a swap brings in, are closed
 const sync = (root) => {
-  const panels = [...(root.querySelectorAll?.(PANEL) ?? [])];
-  if (root.matches?.(PANEL)) {
+  const panels = [...(root.querySelectorAll?.(PANELS) ?? [])];
+  if (root.matches?.(PANELS)) {
     panels.push(root);
   }
   if (panels.length === 0) {

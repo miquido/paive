@@ -315,13 +315,16 @@ def _verified_menu_label(value: str | None) -> str | None:
 class PageSide(State):
     """The side column of a page: the place for its main navigation.
 
-    Given to ``page`` as ``side``. It is written before the ``main``, outside it, in a ``div`` with
-    the id ``side`` (so that id, like ``main``, is taken by the page). From 900px it is a sticky
-    column of 16rem beside the ``main``, as tall as the window and scrolling by itself; under 900px
-    it is hidden behind a Menu button which opens it as a drawer from the start edge - a native
-    popover, so Escape and a click outside close it, with no script. The links of the side are
-    meant to be full or boosted navigations: a boosted swap of the body replaces the side and so
-    closes the drawer, while a link which swaps only a part of the page leaves an open drawer open.
+    Given to ``page`` as ``side``. It is written before the ``main``, outside it, in a ``header``
+    (the banner landmark, so site-wide content beside the navigation, a site search or a theme
+    switch, is in a landmark) with the id ``side`` (so that id, like ``main``, is taken by the
+    page). From 900px it is a sticky column of 16rem beside the ``main``, as tall as the window and
+    scrolling by itself; under 900px it is hidden behind a Menu button which opens it as a drawer
+    from the start edge - a native popover, so Escape and a click outside close it; the page script
+    keeps ``aria-expanded`` of the button and moves the focus into the drawer on opening. The links
+    of the side are meant to be full or boosted navigations: a boosted swap of the body replaces
+    the side and so closes the drawer, while a link which swaps only a part of the page leaves an
+    open drawer open.
 
     Parameters
     ----------
@@ -433,17 +436,19 @@ def _document(
                 data={"skip-link": ""},
             ),
             # the side column is before the main in the DOM order, as it is on the screen; under
-            # 900px it is a popover, opened by the Menu button (base.css)
+            # 900px it is a popover, opened by the Menu button (base.css); a top-level header is the
+            # banner landmark, so what is outside the nav (a site search, a theme switch) is in one
             htmx.button(
                 icon("menu"),
                 state_of(Texts).page_menu_label if side.menu_label is None else side.menu_label,
                 type="button",
                 popovertarget=_SIDE_ID,
+                aria_controls=_SIDE_ID,
                 data={"page-menu": ""},
             )
             if side is not None
             else None,
-            htmx.div(side.content, id=_SIDE_ID, popover="auto", data={"page-side": ""})
+            htmx.header(side.content, id=_SIDE_ID, popover="auto", data={"page-side": ""})
             if side is not None
             else None,
             htmx.main(*content, id=_MAIN_ID, css=picked(PAGE_WIDTHS, width, "page width")),

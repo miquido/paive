@@ -401,17 +401,18 @@ the page itself is the `lang` of `page`.
     of the body, which leads to `main#main` and shows only while it has the focus; `skip_label` is
     its text, in the language of the page. `side=PageSide(content=..., menu_label=None)` is the side
     column of the page, the place for the main navigation: written before the `main`, outside it, in
-    a `div#side` (so the ids `main` and `side` are taken by the page), where a `ui.nav_list` is the
-    `nav` landmark itself. From 900px it is a sticky column of 16rem beside the `main`; under 900px
-    it is hidden behind a Menu button (the text is `menu_label`, `page_menu_label` of `Texts` by
-    default), written after the skip link, which opens it as a drawer from the start edge - a native
-    popover, so Escape and a click outside close it, with no script. `PageSide` (exported by `paive`
-    and `paive.pages`) refuses empty `content` (`None`, a blank text, a fragment or sequence of
-    such) and an empty `menu_label`. The links of the side are meant to be full or boosted
-    navigations: a boosted swap of the body replaces the side and so closes the drawer, while a link
-    which swaps only a part of the page leaves an open drawer open. Any `width` works with a side:
-    the `main` fills the column beside it, up to that width. Without `side` the page has neither.
-    `ui.split_view` is for a side pane within the content
+    a `header#side`, the banner landmark (so the ids `main` and `side` are taken by the page), where
+    a `ui.nav_list` is the `nav` landmark itself. From 900px it is a sticky column of 16rem beside
+    the `main`; under 900px it is hidden behind a Menu button (the text is `menu_label`,
+    `page_menu_label` of `Texts` by default), written after the skip link, which opens it as a
+    drawer from the start edge - a native popover, so Escape and a click outside close it, with
+    `aria-expanded` and the focus handled by the page script. `PageSide` (exported by `paive` and
+    `paive.pages`) refuses empty `content` (`None`, a blank text, a fragment or sequence of such)
+    and an empty `menu_label`. The links of the side are meant to be full or boosted navigations: a
+    boosted swap of the body replaces the side and so closes the drawer, while a link which swaps
+    only a part of the page leaves an open drawer open. Any `width` works with a side: the `main`
+    fills the column beside it, up to that width. Without `side` the page has neither the side column
+    nor the Menu button. `ui.split_view` is for a side pane within the content
 - `page_head(title, *, base, script=None, guard=None, htmx_config=HtmxLoading(), meta=PageMeta())`
     is the `head` alone, for a document of another shape which is built with `htmx.document` and
     sent with `page_response`: `meta charset`, `meta viewport`, `title`, the tags of `meta`,

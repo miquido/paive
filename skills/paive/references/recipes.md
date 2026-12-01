@@ -988,10 +988,10 @@ with `columns=` and answer `tr` rows.
 
 ## An app screen: navigation, header, list and a confirmed delete
 
-A screen is a `page` with `side=PageSide(content=...)` holding a `nav_list` (the main navigation, a column beside the
-`main`, behind a Menu button under 900px; any `width` works, the `main` fills the column; its links should be
-full or boosted navigations, so the drawer closes), and in the `main` a `header_bar` (the page's `h1`) and a
-`section` of a `list_view`. A `sheet` or a
+A screen is a `page` with `side=PageSide(content=...)` holding a `nav_list` (the main navigation, a
+column beside the `main`, behind a Menu button under 900px; any `width` works, the `main` fills the
+column; its links should be full or boosted navigations, so the drawer closes), and in the `main` a
+`header_bar` (the page's `h1`) and a `section` of a `list_view`. A `sheet` or a
 `confirm_dialog` is opened by `open_dialog` and its answer goes into the target of the page; a
 delete removes its target with `swap="delete"` and answers with the toast alone (the default swap
 would leave the row). Give each repeated button a name which says whose row it is (the extra words

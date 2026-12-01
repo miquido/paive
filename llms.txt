@@ -93,12 +93,14 @@ app = application(
     script inside a fragment is refused: the policy is hashes only). `theme` is `"system"` (follows
     the user's system), `"light"` or `"dark"` (written as `data-theme` on `<html>`). `guard` is
     `Guard(no_script=...)` (`paive`, `paive.pages`) for a guarded page, `no_script` being the text
-    it shows without JavaScript (not blank). `side=PageSide(content=, menu_label=None)` is the side column for the main navigation (a
-    `ui.nav_list` in it is the `nav` landmark): a `div#side` before the `main`, outside it (the ids
-    `main` and `side` are taken by the page); a 16rem sticky column from 900px, a drawer (native
-    popover, no script) behind a Menu button (`menu_label`, default `page_menu_label` of `Texts`)
-    under 900px; its links are meant to be full or boosted navigations (a link swapping only part
-    of the page leaves an open drawer open), and any `width` works with a side. Put the main navigation there, not in a `split_view`. There is no stylesheet
+    it shows without JavaScript (not blank). `side=PageSide(content=, menu_label=None)` is the side
+    column for the main navigation (a `ui.nav_list` in it is the `nav` landmark): a `header#side`
+    (the banner landmark)
+    before the `main`, outside it (the ids `main` and `side` are taken by the page); a 16rem sticky
+    column from 900px, a drawer (native popover) behind a Menu button (`menu_label`,
+    default `page_menu_label` of `Texts`) under 900px; its links are meant to be full or boosted
+    navigations (a link swapping only part of the page leaves an open drawer open), and any `width`
+    works with a side. Put the main navigation there, not in a `split_view`. There is no stylesheet
     parameter.
 - Declare only your own styles; `paive.components.STYLES` needs no declaring.
 - **Customizing the look**: only through `Branding` (token overrides, light and dark) and your own
@@ -626,7 +628,8 @@ Layout and content:
     `ui.json_view(value, *, label=, expanded=1, max_items=200, max_depth=32)`,
     `ui.json_block(value)`, `ui.key_values(items, *, layout="rows"|"columns")`;
     `ui.markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200_000)` (a safe
-    CommonMark subset: raw HTML is text, links checked, images opt-in; refused above `max_length`).
+    CommonMark subset: raw HTML is text, links checked, images opt-in; refused above `max_length`;
+    a table in it scrolls sideways with the same edge fade as `ui.table`).
 - `ui.text_diff(old, new, *, label=None, old_label=None, new_label=None, context=3,
       same=..., folded=None, added=..., removed=..., changed=...,
       gutter=None)`:
@@ -636,7 +639,8 @@ Layout and content:
     fold around `context` lines (`None` shows all) and open without JavaScript. Equal texts show
     `same`; texts which differ only in line endings or a final newline are equal. `gutter` is the
     three visually hidden headings of the old-number, marker and new-number columns. `folded` takes
-    `{count}` only (else `MarkupError`); a negative `context` is a `ValueError`.
+    `{count}` only (else `MarkupError`); a negative `context` is a `ValueError`. It scrolls sideways
+    with the same edge fade as `ui.table`.
 - `ui.message(text, *, tone="info")`, `ui.badge(text, *, tone=)`: tones `info`, `success`,
     `warning`, `error`; errors and warnings are alerts. `ui.loading()`, `ui.spinner()`,
     `ui.skeleton(lines=3)`, `ui.progress(label, *, value=None, max=1.0, show_value=True)`,
@@ -795,11 +799,12 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `ui.dialog(close_label=)`, `pagination_status`, `toast_dismiss_label`, `tag_remove_label`
 (`"Remove {label}"`), `combobox_empty`, `multi_select_empty`, `suggested_empty`,
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added` (`"{label} added"`),
-`multi_select_removed`, `page_skip_label` (`page(skip_label=)`), `page_menu_label` (`PageSide(menu_label=)`) and `guard_no_script` (`Guard`,
-`no_script_notice`). `chart` is a `ChartText` (what `text=` of a chart takes; import it from
-`paive.components`) and `binding` a `BindingText` (`missing`, `missing_choice`, `invalid`,
-`invalid_int`, `invalid_float`, `invalid_date`, `invalid_datetime`, `invalid_time`,
-`invalid_choice`: the messages of `bind_form`, after the `FieldError` of a verifier and `messages=`).
+`multi_select_removed`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
+(`PageSide(menu_label=)`) and `guard_no_script` (`Guard`, `no_script_notice`). `chart` is a
+`ChartText` (what `text=` of a chart takes; import it from `paive.components`) and `binding` a
+`BindingText` (`missing`, `missing_choice`, `invalid`, `invalid_int`, `invalid_float`,
+`invalid_date`, `invalid_datetime`, `invalid_time`, `invalid_choice`: the messages of `bind_form`,
+after the `FieldError` of a verifier and `messages=`).
 A text parameter of a component is `str | None`; `None` is the field, a given text always wins, and
 without a `Texts` in the context the English defaults apply. A parameter whose `None` means none
 (`copy_label`) has no field. Set the language per request:

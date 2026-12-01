@@ -412,13 +412,15 @@ def test_a_side_is_a_popover_column_before_the_main_with_a_menu_button_after_the
 ):
     body = _body_of(htmx.p("x"), side=htmx.nav(htmx.a("Home", href="/"), aria_label="Main"))
     skip = body.index("data-skip-link")
-    button = body.index('<button type="button" popovertarget="side" data-page-menu=""')
-    side = body.index('<div id="side" popover="auto" data-page-side="">')
+    button = body.index(
+        '<button type="button" popovertarget="side" aria-controls="side" data-page-menu=""'
+    )
+    side = body.index('<header id="side" popover="auto" data-page-side="">')
     main = body.index("<main")
     assert skip < button < side < main < body.index("</main>") < body.index("</body>")
     assert body[button:side].endswith("Menu</button>")
     assert 'aria-hidden="true"' in body[button:side]
-    assert '<nav aria-label="Main"><a href="/">Home</a></nav></div>' in body
+    assert '<nav aria-label="Main"><a href="/">Home</a></nav></header>' in body
     assert '<main id="main">' in body
 
 

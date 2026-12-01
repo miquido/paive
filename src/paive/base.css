@@ -115,7 +115,7 @@ body > main {
   display: inline-flex;
   gap: 0.4rem;
   align-items: center;
-  min-height: 2.75rem;
+  min-height: max(2.75rem, 44px);
   padding: 0 0.9rem;
   margin: var(--pv-gap) var(--pv-gap) 0;
   color: var(--pv-text);
@@ -133,6 +133,8 @@ body > main {
 /* narrow only: a popover opened here stays in the top layer when the window is widened, where
    the column rules below take over */
 @media (max-width: 899.98px) {
+  /* biome-ignore lint/suspicious/useBaseline: the side is a popover by design; without :popover-open
+     support there is no popover to open */
   [data-page-side]:popover-open {
     position: fixed;
     inset-block: 0;
@@ -200,6 +202,7 @@ body > main {
   /* a popover opened under 900px stays in the top layer when the window is widened, where sticky
      would become absolute: it is fixed over the place of the column, which looks the same; a click
      outside closes it and the column is back in the flow */
+  /* biome-ignore lint/suspicious/useBaseline: as above, the side is a popover by design */
   body:not([hidden]) > [data-page-side][popover]:popover-open {
     position: fixed;
     inset-block: 0;
@@ -293,12 +296,15 @@ body > main {
    masked; a browser without scroll-driven animations keeps the plain region. The properties are
    internal, not design tokens */
 @supports (animation-timeline: scroll()) {
+  /* biome-ignore lint/suspicious/useBaseline: inside @supports, which every browser with scroll-driven
+     animations passes, and each of them has @property */
   @property --scroll-fade-start {
     syntax: "<length>";
     inherits: false;
     initial-value: 0px;
   }
 
+  /* biome-ignore lint/suspicious/useBaseline: as above */
   @property --scroll-fade-end {
     syntax: "<length>";
     inherits: false;
@@ -331,8 +337,8 @@ body > main {
     mask-image: linear-gradient(
       to right,
       transparent 0,
-      #000 var(--scroll-fade-start),
-      #000 calc(100% - var(--scroll-fade-end)),
+      black var(--scroll-fade-start),
+      black calc(100% - var(--scroll-fade-end)),
       transparent 100%
     );
   }
@@ -342,8 +348,8 @@ body > main {
     mask-image: linear-gradient(
       to left,
       transparent 0,
-      #000 var(--scroll-fade-start),
-      #000 calc(100% - var(--scroll-fade-end)),
+      black var(--scroll-fade-start),
+      black calc(100% - var(--scroll-fade-end)),
       transparent 100%
     );
   }

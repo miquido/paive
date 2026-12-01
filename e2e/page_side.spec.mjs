@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import { PAGES, test } from "./fixtures.mjs";
 
 const TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
+const BEST_PRACTICE_TAGS = [...TAGS, "best-practice"];
 const PHONE = { height: 812, width: 375 };
 const DESKTOP = { height: 800, width: 1280 };
 const HEADING_LIMIT = 150;
@@ -11,8 +12,8 @@ const ACTIVITY = /\/activity$/u;
 const menuButton = (page) => page.locator("[data-page-menu]");
 const side = (page) => page.locator("[data-page-side]");
 
-const violationsOf = async (page) => {
-  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+const violationsOf = async (page, tags = TAGS) => {
+  const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
   return violations.map(({ id, nodes }) => ({
     id,
     targets: nodes.map((node) => node.target.join(" ")),
@@ -61,6 +62,38 @@ test.describe("the side column on a phone", () => {
   });
 });
 
+test.describe("the Menu button and the landmarks of the side on a phone", () => {
+  test.use({ viewport: PHONE });
+
+  test("exposes the expanded state and moves the focus into the drawer", async ({ page }) => {
+    await page.goto("/");
+    await expect(menuButton(page)).toHaveAttribute("aria-controls", "side");
+    await expect(menuButton(page)).toHaveAttribute("aria-expanded", "false");
+    await menuButton(page).click();
+    await expect(menuButton(page)).toHaveAttribute("aria-expanded", "true");
+    await expect(side(page).getByRole("link").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menuButton(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(menuButton(page)).toBeFocused();
+  });
+
+  test("keeps all of its content in landmarks, the drawer open", async ({ page }) => {
+    for (const path of ["/", "/tasks"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await menuButton(page).click();
+      await expect(side(page)).toBeVisible();
+      expect(await violationsOf(page, BEST_PRACTICE_TAGS)).toEqual([]);
+    }
+  });
+
+  test("has a Menu button of at least 44px", async ({ page }) => {
+    await page.goto("/");
+    const box = await menuButton(page).boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  });
+});
+
 test.describe("the side column on a desktop", () => {
   test.use({ viewport: DESKTOP });
 
@@ -91,6 +124,14 @@ test.describe("the side column on a desktop", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(await violationsOf(page)).toEqual([]);
+  });
+
+  test("keeps all of its content in landmarks", async ({ page }) => {
+    for (const path of ["/", "/tasks"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect(await violationsOf(page, BEST_PRACTICE_TAGS)).toEqual([]);
+    }
   });
 });
 
@@ -124,7 +165,9 @@ test.describe("a drawer opened on a phone, then the window widened", () => {
     const inside = await page.evaluate(() => {
       const main = document.querySelector("main");
       const { height, width, x, y } = main.getBoundingClientRect();
-      return main.contains(document.elementFromPoint(x + width / 2, y + Math.min(height, 400) / 2));
+      return main.contains(
+        document.elementFromPoint(x + width / 2, y + Math.min(height, window.innerHeight) / 2),
+      );
     });
     expect(inside).toBe(true);
   });
