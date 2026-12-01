@@ -92,7 +92,7 @@ ui.vstack(
 Accessibility:
 
 - `scroll_area` is a focusable, named region, as a region which scrolls has to take the focus for
-    the keyboard to scroll it (WCAG 2.1.1). It needs a `label`, and has a border and padding, so
+    the keyboard to scroll it (WCAG 2.1.1). It needs a `label`, and has a border and padding,
     clipped content does not run into the next block
 - `vstack` with `element="ul"` or `"ol"` gives the children as they are: the application supplies
     the `li`
@@ -160,8 +160,8 @@ Accessibility:
     tab order
 - `header_bar` has a heading of the level `heading_level`, the page's `h1` by default. Inside the
     `main` of a page it is no banner landmark. A `sticky` bar stays at the top while the page
-    scrolls: give the content `scroll-margin-top` of its height where the keyboard reaches it, so
-    the bar does not cover what has the focus. It sticks only within its parent, so make it a direct
+    scrolls: give the content `scroll-margin-top` of its height where the keyboard reaches it, the
+    bar does not cover what has the focus. It sticks only within its parent, so make it a direct
     child of the page's `main` (or of a container as tall as the content), not of a short section
 - `split_view` puts the side pane in an `aside` named by `label` (a complementary landmark), with
     `width` of 14, 18 or 24rem (`small`, `medium`, `large`). The DOM order is the visual one: the
@@ -357,7 +357,7 @@ Accessibility:
 | `menu(label, *, id, items, variant="secondary", size="normal", align="start")`                                       | A button which opens a list of actions                                                          |
 | `toast_region(*, id=TOASTS)`, `toast(text, *, tone="info", region=TOASTS, dismiss_label=None, duration=None)`        | Notices in a corner of the page                                                                 |
 
-A `Target` is made once and gives both the `id` of an element and the selector of a request, so
+A `Target` is made once and gives both the `id` of an element and the selector of a request,
 renaming it renames both sides.
 
 ```python
@@ -554,8 +554,8 @@ Accessibility:
     a `current` which no item has, or more than one does, is a `MarkupError`. The `icon` of a
     `NavItem` is hidden from assistive technology, so the label is the name of the link. A
     `NavSection` is a group named by its title, plain text: a heading would put the entries of a
-    menu into the outline of the page. The sections are named through `<id>-section-<index>`, so
-    `id` is required with a section and is unique in the page
+    menu into the outline of the page. The sections are named through `<id>-section-<index>`, `id`
+    is required with a section and is unique in the page
 - `steps` marks the `current` step (an index from 0) with `aria-current="step"` and a bold label;
     steps before it are done and show a check mark, and say `done_text` in text for assistive
     technology, so no state is told by colour alone. A `current` outside the steps is a
@@ -696,17 +696,20 @@ htmx.ul(*(htmx.li(item) for item in FIRST_ITEMS), ui.load_more(endpoint="items?a
 
 Fields:
 
-| Component                                                                  | Purpose                                                              |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `field(label, *, name, type="text", ...)`                                  | A labelled input; see below for its type and options                 |
-| `text_area(label, *, name, rows=4, monospace=False, autogrow=False, ...)`  | Multi-line text                                                      |
-| `select(label, *, name, options, value=None, placeholder="", ...)`         | One of the `options`                                                 |
-| `checkbox(label, *, name, checked=False, value="true", ...)`               | Sends `value` only while checked                                     |
-| `switch(label, *, name, checked=False, value="true", ...)`                 | A checkbox with `role="switch"`, for a setting which applies at once |
-| `checkbox_group(legend, *, name, options, values=(), ..., layout="stack")` | A choice of any number of options                                    |
-| `radio_group(legend, *, name, options, value=None, ..., layout="stack")`   | A choice of one option                                               |
-| `slider(label, *, name, min, max, step=None, value=None, ...)`             | A range input with its value shown beside the label                  |
-| `file_field(label, *, name, accept=None, multiple=False, ...)`             | A file input                                                         |
+| Component                                                                                  | Purpose                                                              |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| `field(label, *, name, type="text", ...)`                                                  | A labelled input; see below for its type and options                 |
+| `text_area(label, *, name, rows=4, monospace=False, autogrow=False, ...)`                  | Multi-line text                                                      |
+| `select(label, *, name, options, value=None, placeholder="", ...)`                         | One of the `options`                                                 |
+| `checkbox(label, *, name, checked=False, value="true", ...)`                               | Sends `value` only while checked                                     |
+| `switch(label, *, name, checked=False, value="true", ...)`                                 | A checkbox with `role="switch"`, for a setting which applies at once |
+| `checkbox_group(legend, *, name, options, values=(), ..., layout="stack")`                 | A choice of any number of options                                    |
+| `radio_group(legend, *, name, options, value=None, ..., layout="stack")`                   | A choice of one option                                               |
+| `combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, ...)`    | One of many options, searched by typing                              |
+| `multi_select(label, *, name, options=(), suggestions=None, values=(), custom=False, ...)` | Any number of many options, shown as chips                           |
+| `suggested(options, *, empty=None)`                                                        | The answer of an endpoint of `Suggestions`                           |
+| `slider(label, *, name, min, max, step=None, value=None, ...)`                             | A range input with its value shown beside the label                  |
+| `file_field(label, *, name, accept=None, multiple=False, ...)`                             | A file input                                                         |
 
 Every labelled field takes `id`, `hint` and `error`, and most `required`, `disabled`, `value`; the
 table above names what each adds. `field` takes `type` (`text`, `password`, `email`, `search`,
@@ -1004,6 +1007,97 @@ ui.segmented(
     The group has the id `pv-<name>`, its options `pv-<name>-0`, `pv-<name>-1`... `value` has to be
     an enabled option. With an `action` a change sends it with the choice, the newest replacing one
     still running: a `GET` sends the choice alone, any other method also the form around it
+
+### Choosing from many
+
+`combobox` and `multi_select` are for a choice which is too long for a `select` or a group of
+checkboxes: the user types to narrow the options. They are an enhancement of a native control, which
+always owns the value and is what the form sends: a `select`, for a `combobox` an input with a
+`datalist` when `custom=True` (any text may be the value), and for a `multi_select` a
+`select multiple`, which sends its values as a key which repeats (`read_form_values`, a `Sequence`
+field of `bind_form`). Without the script - or where it failed - the native control works as it is.
+With it, a text input and a list of the options stand in for it (the WAI-ARIA combobox with a
+listbox popup), the chosen values of a `multi_select` are a list of chips with a button each, and
+choosing writes into the native control, so a form, a reset and `validate` see what they always saw.
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import fragment_response, ui
+from paive.components import QUERY_PARAM, Suggestions
+from paive.markup import Node
+
+PEOPLE = ("Ada Lovelace", "Grace Hopper", "Linus Torvalds", "Margaret Hamilton")
+
+
+def assignment_form() -> Node:
+    return ui.form(
+        ui.combobox(
+            "Assignee",
+            name="assignee",
+            options=PEOPLE[:2],  # offered before anything is typed
+            suggestions=Suggestions(endpoint="people"),  # and the rest by the server
+            value="Ada Lovelace",
+        ),
+        ui.multi_select(
+            "Labels", name="labels", options=["bug", "docs"], values=["bug"], custom=True
+        ),
+        ui.form_actions(ui.button("Save", "submit")),
+        endpoint="assign",
+        label="Assignment",
+    )
+
+
+async def people(request: Request) -> Response:
+    text = request.query_params.get(QUERY_PARAM, "").lower()
+    return fragment_response(ui.suggested([name for name in PEOPLE if text in name.lower()]))
+```
+
+- **Options and values.** `options` are texts, `Option` or `OptionGroup`, as for `select`; the
+    `value` of a `combobox` and the `values` of a `multi_select` are texts or `Option`. A value
+    which is none of the options is an error unless the user may pick one - `custom=True` (typed) or
+    `suggestions` (sent by the server) - and then it is added to the `select` as a selected option,
+    with the label of the `Option` which carries it (`Option(value="u-7", label="Ada")`, what the
+    server sent earlier). An empty `value` of a `combobox` is no value, so a refused form can echo
+    what was sent. A `combobox` has the empty option of a `select` (worded `placeholder`) and the
+    text only filters the options: the value is the option chosen, and leaving the input puts the
+    chosen one back. With `custom=True` the text is the value.
+- **Suggestions.** `Suggestions(endpoint=, delay=0.3)` makes the text input ask the endpoint with
+    `GET` once the typing pauses for `delay` seconds (0 to 5; a newer request replaces a running
+    one), the text in the query parameter `QUERY_PARAM` (`?query=ada`) and nothing else - the form
+    around the input is not sent. The endpoint answers `ui.suggested(options, empty=None)`, which is
+    the content of the list: options with a `value` and a `label`, or the text of no results. The
+    `options` of the page are what is offered before anything is typed, and what the text filters
+    locally without `suggestions`. The filter input is unnamed and never sent. A `custom` combobox
+    takes either `suggestions` or `validate`, not both, as each is a request of its one input.
+- **`required`** writes the mark and `aria-required` only. A native `required` on a control which
+    the script hides would stop the form without a word, so the server checks it and answers with an
+    `error`, as for a `checkbox_group`.
+- **Keys.** `ArrowDown` and `ArrowUp` open the list and move through it (and wrap), `Enter` chooses
+    the option reached and never sends the form while a list is open, `Escape` closes the list and,
+    once it is closed, clears the text (and the choice of a `combobox`), `Home` and `End` move in
+    the text, `Tab` leaves it. In a `multi_select` `Backspace` in the empty input removes the last
+    chip; with `custom=True` `Enter` adds the text typed when it is none of the options (the same
+    text as an option, in any case, chooses that option), and a chosen option is not offered again.
+    The focus never leaves the input: the option reached is named by `aria-activedescendant`.
+- **Accessibility.** The input has `role="combobox"`, `aria-expanded`, `aria-controls` and
+    `aria-autocomplete="list"`, the list is a `listbox` named by the label; the chips are a list,
+    each with a remove button named by `remove_label`; additions, removals and an empty list are
+    told in a polite status. The attributes of a combobox are written by the server on the input
+    which is hidden until the script is there (and added by the script to the input of a `custom`
+    combobox), so none is false without it. The label belongs to the control the user sees - the
+    native one without the script, the input with it (the script moves the `id` of the field to the
+    input), so the error summary finds it either way. A form reset and a swap which brings a new
+    field are followed by the widget.
+- **Texts.** `empty` (`combobox_empty`, `multi_select_empty`, `suggested_empty`: "No results"),
+    `remove_label` (`multi_select_remove_label`: "Remove {label}"), `added` and `removed`
+    (`multi_select_added`, `multi_select_removed`: "{label} added", "{label} removed") - `None` is
+    the field of `Texts`, a given text wins. `{label}` is the text of the chip; a text without it is
+    followed by the label.
+- The ids: the control is `pv-<name>` or `id` as for every field, the input of the widget
+    `<id>-input` until the script gives it the id of the field, the list `<id>-list` and the
+    datalist `<id>-options`. The wrapper has the hook `COMBOBOX` (`data-combobox`).
 
 ## Data and Content
 
@@ -1400,7 +1494,7 @@ Value types, made with keyword arguments only:
 | `Action(*, endpoint, method, target=None, swap=None, confirm=None, include=None, disable=None, push_url=None, trigger=None)`      | `button`, `icon_button`, `tag(remove=)`, `segmented(action=)`, `tooltip`, `open_dialog(load=)`, `confirm_dialog(action=)`, `MenuAction.action`, `ColumnSort.action` and what asks the server for a fragment. `method` is required: `get`, `post`, `put`, `patch` or `delete`; `target` a selector or a `Target`; `include` adds the values of more elements; `disable` is what is disabled while it runs (nothing when left out); `push_url` is history. `attributes()` is its `HxAttributes` |
 | `Target(id=)`                                                                                                                     | `.id` for the element, `.selector` (`#id`) for the request; taken wherever a `target=` or an `id=` of a component which is a target is                                                                                                                                                                                                                                                                                                                                                        |
 | `Paging(total=, per_page=, number=1)`                                                                                             | Which page of how many; `count`, `slice(items)`, `previous` and `next` derive from it                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Option(value=, label=None, disabled=False)`, `OptionGroup(label=, options=)`                                                     | `select`, `checkbox_group`, `radio_group`, `segmented`; a text stands for an option of that value and label                                                                                                                                                                                                                                                                                                                                                                                   |
+| `Option(value=, label=None, disabled=False)`, `OptionGroup(label=, options=)`                                                     | `select`, `combobox`, `multi_select`, `checkbox_group`, `radio_group`, `segmented`; a text stands for an option of that value and label                                                                                                                                                                                                                                                                                                                                                       |
 | `Column(name=, numeric=False, sort=None)`, `ColumnSort(action=, order="none")`, `Row(cells=, current=False, data=None, key=None)` | `table`, `table_rows`                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `Selection(form=, name="selected", selected=frozenset(), scope="shown")`, `BulkAction(label=, action=, variant="secondary")`      | `table`, `table_rows`, `bulk_actions`                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `Tab(key=, label=, content=)`, `LazyTab(key=, label=, load=, placeholder=)`                                                       | `tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -1410,15 +1504,16 @@ Value types, made with keyword arguments only:
 | `AccordionItem(title=, content=, open=False)`                                                                                     | `accordion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `ChatStatus(text=, tone="info")`                                                                                                  | `chat_message(status=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                                     | `nav_list`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `Suggestions(endpoint=, delay=0.3)`                                                                                               | `combobox`, `multi_select`; `QUERY_PARAM` is the parameter of the text typed (`query`)                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `Datum(label=, value=)`, `Series(name=, values=)`, `ChartText(...)`                                                               | The charts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 `Paging` raises for a page beyond the last one in every way of making one - the constructor,
 `updating`, `copy.replace`, `validate`, `from_mapping`, `from_json` - with a `ValueError`, so an
 address which points nowhere is the caller's to answer. A bad field (a `per_page` below 1, a
 negative `total`) raises haiway's `ValidationError` in the same ways (`from_json` wraps either in a
-`ValueError`). `PAGE_PARAM` is the name of the query parameter of the page number (`page`). `TOASTS`
-is the `Target` of the toast region, `Target(id="toasts")`: the default of `toast_region` and of the
-`region` of `toast`.
+`ValueError`). `PAGE_PARAM` is the name of the query parameter of the page number (`page`),
+`QUERY_PARAM` the one of the text typed in a `combobox` (`query`). `TOASTS` is the `Target` of the
+toast region, `Target(id="toasts")`: the default of `toast_region` and of the `region` of `toast`.
 
 Literal types of arguments: `Method` (the five request methods), `FormMethod` (`post`, `put`,
 `patch`, `delete`), `EditMethod` (`put`, `patch`, `post`), `Size` (`normal`, `small`), `Tone`

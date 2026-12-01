@@ -19,6 +19,7 @@ STATUSES: Sequence[Status] = ("open", "in progress", "done")
 PRIORITIES: Sequence[Priority] = ("low", "medium", "high")
 ASSIGNEES: Sequence[str] = ("Ada Lovelace", "Grace Hopper", "Linus Torvalds", "Margaret Hamilton")
 LABELS: Sequence[str] = ("bug", "feature", "docs", "chore")
+TEAMS: Sequence[str] = ("Platform", "Design", "Support", "Docs")
 PER_PAGE = 8
 TITLE_MAX = 80
 DESCRIPTION_MAX = 20_000  # what the form takes, and so what the preview renders
@@ -31,6 +32,7 @@ class Task(State):
     status: Status = "open"
     priority: Priority = "medium"
     assignee: str = ASSIGNEES[0]
+    team: str = ""
     estimate: int = 1
     labels: Sequence[str] = ()
     notify: bool = False
@@ -86,6 +88,7 @@ class TaskForm(State):
 
     title: Annotated[str, Verifier(_title)]
     assignee: str
+    team: str = ""
     status: Status = "open"
     priority: Priority = "medium"
     estimate: Annotated[int, Verifier(_estimate)] = 1
@@ -227,6 +230,11 @@ def find(query: Query, /) -> Sequence[Task]:
         ),
         reverse=query.order == "descending",
     )
+
+
+def suggest_people(text: str, /) -> Sequence[str]:
+    """The people whose name holds the text - what the field of the assignee is offered."""
+    return [name for name in ASSIGNEES if text.strip().lower() in name.lower()]
 
 
 def counts(field: Literal["status", "assignee"], /) -> Mapping[str, int]:

@@ -507,6 +507,18 @@ Forms and fields:
     `ui.text_area(label, *, name, rows=4, monospace=, autogrow=, validate=, ...)`, `ui.checkbox`,
     `ui.switch` (`value="true"`, sent only while checked),
     `ui.checkbox_group(legend, *, name, options, values=())` (repeated `name`),
+    `ui.combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, id=,
+    required=, placeholder=, disabled=, hint=, error=, validate=, empty=)` and
+    `ui.multi_select(label, *, name, options=(), suggestions=None, values=(), custom=False, id=,
+    required=, disabled=, hint=, error=, empty=, remove_label=, added=, removed=)`: a choice from
+    many options, searched by typing, an enhancement of a native control (`select`, an input with a
+    `datalist` for a `custom` combobox, `select multiple`) which owns the value, so without script
+    it works as is and a `multi_select` sends a repeated `name` (`read_form_values`). With script: a
+    text input, a listbox popup and (multi) chips. `value`/`values` are texts or `Option` (the label
+    of a value which is none of the options, allowed with `custom=True` or `suggestions`).
+    `Suggestions(endpoint=, delay=0.3)` asks the endpoint with `GET`, the text in `QUERY_PARAM`
+    (`"query"`), which answers `ui.suggested(options, empty=None)`; `required` is the mark and
+    `aria-required` only, the server checks it,
     `ui.radio_group(legend, *, name, options, value=)`, `ui.slider(label, *, name, min, max, ...)`,
     `ui.file_field(label, *, name, accept=, multiple=)`, `ui.hidden(*, name, value)`.
 - **Control ids**: the id is `id` or `pv-<name>` (other characters of the name become `-`). Give an
@@ -631,7 +643,8 @@ Layout and content:
     `EditMethod`, `ActionsAlign`, `AvatarSize`, `ImageRatio`, `ImageFit`, `IconName` (`ICON_NAMES`),
     `IconSize`, `SheetSide`, `SortOrder`, `Separator`, `TooltipPlacement` and `Orientation`. The
     `data-` markers the client script reads (`TABS`, `MENU`, `TOAST`, `TOOLTIP`, `POPOVER`,
-    `SEARCH`...) are listed in the hooks table of docs/frontend.md; `PAGE_PARAM` is `"page"`,
+    `SEARCH`, `COMBOBOX`...) are listed in the hooks table of docs/frontend.md; `QUERY_PARAM` is
+    `"query"`; `PAGE_PARAM` is `"page"`,
     `STYLES` the styles of every component, and `MONO`, `LIST`, `PANEL`, `MUTED`, `VISUALLY_HIDDEN`,
     `PROSE` are shared `Style`s.
 
@@ -772,7 +785,9 @@ no month or weekday names (no CLDR without a dependency): build the convention f
 Every default text of the library is a field of `Texts` (`from paive import Texts`), in English,
 named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_select_label`, `bulk_actions_status` (`{count}`), `dialog_close_label` is
 `ui.dialog(close_label=)`, `pagination_status`, `toast_dismiss_label`, `tag_remove_label`
-(`"Remove {label}"`), `page_skip_label` (`page(skip_label=)`) and `guard_no_script` (`Guard`,
+(`"Remove {label}"`), `combobox_empty`, `multi_select_empty`, `suggested_empty`,
+`multi_select_remove_label` (`"Remove {label}"`), `multi_select_added` (`"{label} added"`),
+`multi_select_removed`, `page_skip_label` (`page(skip_label=)`) and `guard_no_script` (`Guard`,
 `no_script_notice`). `chart` is a `ChartText` (what `text=` of a chart takes; import it from
 `paive.components`) and `binding` a `BindingText` (`missing`, `missing_choice`, `invalid`,
 `invalid_int`, `invalid_float`, `invalid_date`, `invalid_datetime`, `invalid_time`,

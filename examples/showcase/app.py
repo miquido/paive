@@ -42,6 +42,7 @@ def routes() -> Sequence[BaseRoute]:
         Route("/tasks/list", pages.tasks_list),
         Route("/tasks/new", pages.new_task),
         Route("/tasks/preview", actions.preview, methods=["POST"]),
+        Route("/tasks/assignees", actions.suggest_assignee),
         Route("/tasks/suggest-title", actions.suggest_title),
         Route("/tasks/validate-title", actions.validate_title, methods=["POST"]),
         Route("/tasks/{task_id:int}", pages.task_page),

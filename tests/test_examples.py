@@ -155,6 +155,9 @@ async def test_hello_serves_its_page_the_fragment_and_the_assets() -> None:
         "/lab",
         "/guarded",
         "/tasks/suggest-title",
+        "/tasks/assignees",
+        "/tasks/assignees?query=lin",
+        "/tasks/assignees?query=zzz",
         "/lab/view?view=grid",
         "/lab/view",
         "/favicon.svg",
@@ -227,6 +230,31 @@ async def test_a_valid_form_creates_a_task_and_navigates_to_it(showcase: Starlet
     assert created.title == "Plan the launch"
     assert created.attachments == ("notes.txt",)
     assert (await request(showcase, "GET", "/tasks/27"))[0] == 200
+
+
+@pytest.mark.asyncio
+async def test_the_assignees_are_suggested_for_the_text_typed(showcase: Starlette) -> None:
+    _, _, all_of_them = await request(showcase, "GET", "/tasks/assignees")
+    assert all_of_them.count('role="option"') == 4
+    _, _, found = await request(showcase, "GET", "/tasks/assignees?query=LIN")
+    assert found.count('role="option"') == 1
+    assert 'data-value="Linus Torvalds"' in found
+    _, _, none = await request(showcase, "GET", "/tasks/assignees?query=zzz")
+    assert none == '<li role="option" aria-disabled="true" data-empty="">No results</li>'
+
+
+@pytest.mark.asyncio
+async def test_the_labels_and_the_team_of_the_form_are_read_as_sent(showcase: Starlette) -> None:
+    # a label which is none of the listed ones and a repeated key: what the multi-select sends
+    sent = {**VALID, "labels": ["docs", "a label of my own"], "team": "Platform"}
+    headers, body = multipart_of(sent)
+    status, _, _ = await request(showcase, "POST", "/tasks", headers=headers, body=body)
+    assert status == 200
+    assert data.TASKS[27].labels == ("docs", "a label of my own")
+    assert data.TASKS[27].team == "Platform"
+    _, _, page = await request(showcase, "GET", "/tasks/27/edit")
+    assert '<option value="a label of my own" selected>a label of my own</option>' in page
+    assert '<option value="Platform" selected>Platform</option>' in page
 
 
 @pytest.mark.asyncio

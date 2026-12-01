@@ -237,6 +237,15 @@ class Texts(State):
     tag_remove_label : str
         ``ui.tag``: the name of the button which removes it - ``{label}`` is the text of the tag.
         A text without it is followed by the text of the tag.
+    combobox_empty, multi_select_empty, suggested_empty : str
+        ``ui.combobox``, ``ui.multi_select`` and ``ui.suggested``: what a list without an option
+        says; not empty.
+    multi_select_remove_label : str
+        ``ui.multi_select``: the name of the button which removes a chip - ``{label}`` is the text
+        of the chip, as for ``tag_remove_label``.
+    multi_select_added, multi_select_removed : str
+        ``ui.multi_select``: said in its status when a chip is added or removed - ``{label}`` is
+        its text; a text without it is followed by the text.
     toast_dismiss_label : str
         ``ui.toast``: the dismiss button.
     steps_label : str
@@ -312,6 +321,14 @@ class Texts(State):
     edit_form_cancel_label: str = "Cancel"
     link_new_tab_text: Annotated[str, Verifier(_filled)] = "(opens in a new tab)"
     tag_remove_label: Annotated[str, Verifier(_filled_template("label"))] = "Remove {label}"
+    combobox_empty: Annotated[str, Verifier(_filled)] = "No results"
+    multi_select_empty: Annotated[str, Verifier(_filled)] = "No results"
+    suggested_empty: Annotated[str, Verifier(_filled)] = "No results"
+    multi_select_remove_label: Annotated[str, Verifier(_filled_template("label"))] = (
+        "Remove {label}"
+    )
+    multi_select_added: Annotated[str, Verifier(_filled_template("label"))] = "{label} added"
+    multi_select_removed: Annotated[str, Verifier(_filled_template("label"))] = "{label} removed"
     toast_dismiss_label: str = "Dismiss"
     steps_label: str = "Progress"
     steps_done_text: str = "completed"

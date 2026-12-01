@@ -700,6 +700,97 @@ def dashboard() -> Node:
 The charts draw with `paive.markup.svg`, run no JavaScript, and put their data in a table under
 "Show data". A card around a chart needs no title of its own: the chart has a caption.
 
+## Choosing from many
+
+A `select` is too long past a dozen options and a group of checkboxes past a handful.
+`ui.combobox` (one) and `ui.multi_select` (any number, shown as chips) are native controls the
+client script enhances, so the form is the same with or without it: the `select` owns the value and
+a `multi_select` sends a repeated key. The options of the page are offered at once; with
+`Suggestions` the rest comes from the server as the user types, in `?query=` (`QUERY_PARAM`), and
+the endpoint answers `ui.suggested`. A value the user types (`custom=True`) or one the server
+suggested is added to the `select` as a selected option, so what the form sends is only ever the
+native control.
+
+```python
+from collections.abc import Sequence
+
+from haiway import State
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import FormErrors, bind_form, fragment_response, read_form_values, ui
+from paive.components import QUERY_PARAM, Option, Suggestions
+from paive.markup import Node
+
+PEOPLE = ("Ada Lovelace", "Grace Hopper", "Linus Torvalds", "Margaret Hamilton")
+
+
+class Assignment(State):
+    assignee: str
+    labels: Sequence[str] = ()
+
+
+def assignment_form(
+    assignee: str | Option = PEOPLE[0], labels: Sequence[str] = (), error: str | None = None
+) -> Node:
+    return ui.form(
+        ui.combobox(
+            "Assignee",
+            name="assignee",
+            options=PEOPLE[:2],  # offered before anything is typed
+            suggestions=Suggestions(endpoint="assignees"),  # everyone else, by the server
+            value=assignee,
+            required=True,  # the mark only: the server checks it
+            error=error,
+        ),
+        ui.multi_select(
+            "Labels",
+            name="labels",
+            options=["bug", "docs"],
+            values=labels,
+            custom=True,  # Enter adds a label which is not listed
+        ),
+        ui.form_actions(ui.button("Save", "submit")),
+        endpoint="assignment",
+        label="Assignment",
+        native_validation=False,
+    )
+
+
+async def assignees(request: Request) -> Response:
+    text = request.query_params.get(QUERY_PARAM, "").casefold()
+    return fragment_response(ui.suggested([name for name in PEOPLE if text in name.casefold()]))
+
+
+async def save(request: Request) -> Response:
+    values = await read_form_values(request, limit=65_536)
+    if values is None:
+        return Response(status_code=413)
+
+    match bind_form(Assignment, values):
+        case FormErrors() as refused:
+            # echo what was sent: a value which is none of the options is fine here, the user
+            # may have picked it from the suggestions
+            return fragment_response(
+                assignment_form(
+                    values.get("assignee", ("",))[0],
+                    values.get("labels", ()),
+                    refused.fields.get("assignee"),
+                ),
+                status_code=422,
+            )
+
+        case Assignment():
+            return fragment_response(ui.message("Saved.", tone="success"))
+```
+
+Keep the text input in view of the user's words: `placeholder`, `empty`, `remove_label`, `added`
+and `removed` (or the `Texts` fields `combobox_empty`, `multi_select_empty`, `suggested_empty`,
+`multi_select_remove_label`, `multi_select_added`, `multi_select_removed`) are the words of the
+widget. An `Option(value="u-7", label="Ada")` carries the label of a value which is none of the
+options. The enhancement keeps the focus in the input; do not move it from the answer of the
+suggestions.
+
 ## Bulk actions on a table
 
 A `Selection` gives the table checkboxes; `ui.bulk_actions` is the form they belong to. A `POST`

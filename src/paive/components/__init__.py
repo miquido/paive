@@ -4,6 +4,7 @@ from paive.components import (
     _buttons,
     _charts,
     _chat,
+    _combobox,
     _containers,
     _data,
     _diff,
@@ -35,6 +36,7 @@ from paive.components._base import (
 )
 from paive.components._charts import Datum, Series
 from paive.components._chat import CHAT_COMPOSER, CHAT_LOG, ChatStatus, Side
+from paive.components._combobox import COMBOBOX, QUERY_PARAM, Suggestions
 from paive.components._containers import (
     AccordionItem,
     PageWidth,
@@ -117,6 +119,7 @@ from paive.texts import ChartText
 __all__ = (
     "CHAT_COMPOSER",
     "CHAT_LOG",
+    "COMBOBOX",
     "COPY_CODE",
     "EDIT_CANCEL",
     "EDIT_FORM",
@@ -135,6 +138,7 @@ __all__ = (
     "PANEL",
     "POPOVER",
     "PROSE",
+    "QUERY_PARAM",
     "SEARCH",
     "SELECTION",
     "SELECTION_SCOPE",
@@ -199,6 +203,7 @@ __all__ = (
     "SplitPosition",
     "SplitWidth",
     "StepState",
+    "Suggestions",
     "Tab",
     "Target",
     "TextSize",
@@ -224,6 +229,7 @@ STYLES: Final[Styles] = _layout.STYLES.merged(
     _chat.STYLES,
     _forms.STYLES,
     _fields.STYLES,
+    _combobox.STYLES,
     _feedback.STYLES,
     _data.STYLES,
     _diff.STYLES,

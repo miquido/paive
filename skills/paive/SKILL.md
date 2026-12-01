@@ -194,7 +194,7 @@ Read the one that matches the task; each is self-contained.
 - `references/recipes.md` - preferred solutions with code: an application, a form with errors, a
     validated form with live checks and an error summary, a table with filters and paging, a chat, a
     markdown editor with a preview, a dashboard of stats and charts, an app screen with a side
-    navigation, a list and a confirmed delete, row menus, bulk actions on a table, an infinite list, live refresh, page
+    navigation, a list and a confirmed delete, row menus, bulk actions on a table, choosing from many, an infinite list, live refresh, page
     scripts, testing.
 - `references/overlooked.md` - "instead of X use Y" table. Read it before writing any helper.
 - Runnable applications written with paive (the quick start and a showcase using every component):

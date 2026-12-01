@@ -4,6 +4,29 @@
 
 ### Added
 
+- Accessible combobox and multi-select, as progressive enhancement of native controls.
+    `ui.combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, ...)` is
+    one of many options and `ui.multi_select(label, *, name, options=(), suggestions=None,
+    values=(), custom=False, ...)` any number of them, shown as chips. The native control owns the
+    value and is what a form sends (a `select`; an input with a `datalist` for a `custom`
+    combobox; a `select multiple`, which sends a repeated key for `read_form_values` and `bind_form`
+    `Sequence` fields), so without the script it works as it is. With the new client module
+    `combobox.js` a text input and a listbox popup (the WAI-ARIA combobox: `role="combobox"`,
+    `aria-expanded`, `aria-controls`, `aria-activedescendant`; the focus stays in the input;
+    `ArrowDown` and `ArrowUp` open and move, `Enter` chooses, `Escape` closes then clears,
+    `Backspace` in an empty multi-select removes the last chip) stand in for it, and a form reset
+    puts the widget back. `value` and `values` are texts or `Option`, which carries the label of a
+    value which is none of the options - allowed with `custom=True` (typed) or `suggestions`,
+    otherwise a `MarkupError` - and such a value is added to the `select` as a selected option.
+    `Suggestions(endpoint=, delay=0.3)` makes the input ask an endpoint with `GET` as the typing
+    pauses, the text in the parameter `QUERY_PARAM` (`"query"`), and the endpoint answers
+    `ui.suggested(options, *, empty=None)`. `required` writes the mark and `aria-required` only (a
+    hidden native `required` would stop the form silently), so the server checks it. The label
+    belongs to the control the user sees: the script gives the widget input the `id` of the field.
+    New texts: `combobox_empty`, `multi_select_empty`, `suggested_empty` ("No results"),
+    `multi_select_remove_label` ("Remove {label}"), `multi_select_added` and
+    `multi_select_removed` ("{label} added", "{label} removed"); new constants `COMBOBOX` and
+    `QUERY_PARAM`, new value `Suggestions`.
 - Row selection with bulk actions for `ui.table`. `Selection(form=, name="selected", selected=,
     scope="shown"|"all")` makes the table's first column checkboxes (a select-all box in the head,
     one per row, named "Select" and the text of the row's first cell), each sending `name=<key>` to

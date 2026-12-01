@@ -58,6 +58,8 @@ TARGETS: Sequence[str] = (
     "/lab",
     "/guarded",
     "/tasks/suggest-title",
+    "/tasks/assignees?query=lin",
+    "/tasks/assignees?query=zzzz",
     "/lab/view?view=grid",
     "/lab/view",
 )
@@ -97,11 +99,20 @@ def selections() -> Mapping[str, str]:
     }
 
 
+def choices() -> Mapping[str, str]:
+    """What the controls which are searched by typing write with every default text of theirs."""
+    return {
+        "combobox": render(ui.combobox("C", name="c", options=["a"])),
+        "multi_select": render(ui.multi_select("M", name="m", options=["a"])),
+        "suggested empty": render(ui.suggested([])),
+    }
+
+
 def components() -> Mapping[str, str]:
     """What the components write with every default text of theirs."""
     written: MutableMapping[str, str] = {}
     written["table"] = render(ui.table(["a"], [], label="T"))
-    written.update(selections())
+    written.update({**selections(), **choices()})
     written["code_block"] = render(ui.code_block("x", copy_label="Copy"))
     written["json_view more"] = render(ui.json_view([1, 2, 3, 4], max_items=1))
     written["json_view truncated"] = render(ui.json_view({"a": {"b": {"c": 1}}}, max_depth=1))

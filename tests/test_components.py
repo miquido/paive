@@ -596,6 +596,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "checkbox_group",
         "code_block",
         "columns",
+        "combobox",
         "confirm_dialog",
         "dialog",
         "dialog_body",
@@ -640,6 +641,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "menu",
         "message",
         "meter",
+        "multi_select",
         "nav_list",
         "nav_tabs",
         "open_dialog",
@@ -662,6 +664,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "stat",
         "stats",
         "steps",
+        "suggested",
         "switch",
         "table",
         "table_rows",
@@ -716,7 +719,7 @@ def test_styles_of_the_components_hold_the_styles_of_every_module() -> None:
             found += 1
             assert {style.name for style in own.styles} <= declared, info.name
 
-    assert found == 21
+    assert found == 22
 
 
 def test_filters_and_nav_tabs_keep_the_behaviour_of_toolbar_and_tabs() -> None:

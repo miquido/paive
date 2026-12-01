@@ -9,6 +9,7 @@ from paive.components._charts import (
     sparkline,
 )
 from paive.components._chat import chat_composer, chat_log, chat_message, typing
+from paive.components._combobox import combobox, multi_select, suggested
 from paive.components._containers import (
     accordion,
     disclosure,
@@ -121,6 +122,7 @@ class ui:
     checkbox_group = staticmethod(checkbox_group)
     code_block = staticmethod(code_block)
     columns = staticmethod(columns)
+    combobox = staticmethod(combobox)
     confirm_dialog = staticmethod(confirm_dialog)
     dialog = staticmethod(dialog)
     dialog_body = staticmethod(dialog_body)
@@ -165,6 +167,7 @@ class ui:
     menu = staticmethod(menu)
     message = staticmethod(message)
     meter = staticmethod(meter)
+    multi_select = staticmethod(multi_select)
     nav_list = staticmethod(nav_list)
     nav_tabs = staticmethod(nav_tabs)
     open_dialog = staticmethod(open_dialog)
@@ -187,6 +190,7 @@ class ui:
     stat = staticmethod(stat)
     stats = staticmethod(stats)
     steps = staticmethod(steps)
+    suggested = staticmethod(suggested)
     switch = staticmethod(switch)
     table = staticmethod(table)
     table_rows = staticmethod(table_rows)

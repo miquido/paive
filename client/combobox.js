@@ -1,0 +1,666 @@
+// a combobox and a multi-select (COMBOBOX in components/_combobox.py): the native control - a
+// select, a select multiple or an input with a datalist - owns the value and is what the form
+// sends; this module puts a widget in its place once the script is there, the WAI-ARIA combobox
+// with a listbox popup: a text input which keeps the focus, a list of options which the arrow
+// keys move through by "aria-activedescendant", and, for a multi-select, the chosen values as a
+// list of chips. Choosing writes into the native control. A control which is not enhanced - no
+// script, a script which failed - stays what it is.
+//
+// The wrapper "[data-combobox]" holds the kind ("select", "multiple" or "input") and the parts
+// are "[data-combobox-part]". The list is made here from the options of the native control, and
+// by the endpoint of the suggestions (ui.suggested) once the text is typed, which is the "hx-get"
+// of the text input: the text is its query, written in "htmx:config:request".
+import { place, reset } from "./anchor.js";
+import { afterReset } from "./forms.js";
+
+const ROOT = "[data-combobox]";
+const PART = "data-combobox-part";
+// the query parameter of the endpoint of the suggestions (QUERY_PARAM in components/_combobox.py)
+const QUERY_PARAM = "query";
+const GAP = 2;
+const ANNOUNCE_DELAY = 50;
+
+const enhanced = new WeakSet();
+// what the user did to the text since the list was last built: the text filters the options only
+// once it was typed, not while it only shows the value chosen
+const typed = new WeakSet();
+// the datalist of an input which the script took the "list" from
+const datalists = new WeakMap();
+let counter = 0;
+
+const part = (root, name) => root.querySelector(`[${PART}=${name}]`);
+
+const partsOf = (root) => ({
+  chips: part(root, "chips"),
+  input: part(root, "input"),
+  kind: root.getAttribute("data-combobox"),
+  list: part(root, "list"),
+  native: part(root, "native"),
+  status: part(root, "status"),
+  template: part(root, "chip"),
+});
+
+const rootOf = (node) => node?.closest?.(ROOT) ?? null;
+
+const hasSuggestions = (input) => input.hasAttribute("hx-get");
+
+// the text with its "{label}" filled
+const filled = (template, label) => template.split("{label}").join(label);
+
+// ---- what the native control holds --------------------------------------------------------
+
+// every option of the native control - the choices, not the empty option of a select - with the
+// group it is in; those of a datalist are read the same way
+const entriesOf = (root) => {
+  const { kind, native, input } = partsOf(root);
+  const source = kind === "input" ? datalists.get(input) : native;
+  const entries = [];
+  const add = (option, group) => {
+    if (option.value !== "") {
+      entries.push({
+        disabled: option.disabled,
+        group,
+        label: option.textContent || option.value,
+        value: option.value,
+      });
+    }
+  };
+  for (const child of source?.children ?? []) {
+    if (child.tagName === "OPTGROUP") {
+      for (const option of child.children) {
+        add(option, child.label);
+      }
+    } else {
+      add(child, null);
+    }
+  }
+  return entries;
+};
+
+const chosenOptions = (native) =>
+  [...native.options].filter((option) => option.selected && option.value !== "");
+
+const chosenValues = (root) => {
+  const { kind, native, input } = partsOf(root);
+  return kind === "input"
+    ? new Set([input.value])
+    : new Set(chosenOptions(native).map((o) => o.value));
+};
+
+const changed = (control) => {
+  control.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
+// ---- the list -----------------------------------------------------------------------------
+
+const optionOf = (entry) => {
+  const item = document.createElement("li");
+  item.setAttribute("role", "option");
+  item.dataset.value = entry.value;
+  item.textContent = entry.label;
+  if (entry.disabled) {
+    item.setAttribute("aria-disabled", "true");
+  }
+  return item;
+};
+
+const groupOf = (list, label, items) => {
+  counter += 1;
+  const item = document.createElement("li");
+  item.setAttribute("role", "presentation");
+  item.setAttribute("data-combobox-group", "");
+  const name = document.createElement("span");
+  name.id = `${list.id}-group-${counter}`;
+  name.textContent = label;
+  const group = document.createElement("ul");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-labelledby", name.id);
+  group.append(...items);
+  item.append(name, group);
+  return item;
+};
+
+const optionsOf = (list) => [...list.querySelectorAll("[role=option]:not([data-empty])")];
+
+// the options which the keys reach: shown and enabled
+const reachable = (list) =>
+  optionsOf(list).filter((item) => !item.hidden && item.getAttribute("aria-disabled") !== "true");
+
+const isOpen = (list) => list.matches(":popover-open");
+
+const setActive = (root, item) => {
+  const { input, list } = partsOf(root);
+  for (const old of list.querySelectorAll("[data-active]")) {
+    old.removeAttribute("data-active");
+  }
+  if (item) {
+    item.setAttribute("data-active", "");
+    input.setAttribute("aria-activedescendant", item.id);
+    item.scrollIntoView({ block: "nearest" });
+  } else {
+    input.removeAttribute("aria-activedescendant");
+  }
+};
+
+// the list from the options of the native control
+const build = (root) => {
+  const { list } = partsOf(root);
+  const nodes = [];
+  const groups = new Map();
+  for (const entry of entriesOf(root)) {
+    if (entry.group === null) {
+      nodes.push(optionOf(entry));
+    } else {
+      if (!groups.has(entry.group)) {
+        groups.set(entry.group, []);
+        nodes.push(entry.group);
+      }
+      groups.get(entry.group).push(optionOf(entry));
+    }
+  }
+  list.replaceChildren(
+    ...nodes.map((node) =>
+      typeof node === "string" ? groupOf(list, node, groups.get(node)) : node,
+    ),
+  );
+};
+
+const announce = (root, text) => {
+  const { status } = partsOf(root);
+  status.textContent = "";
+  setTimeout(() => {
+    if (status.isConnected) {
+      status.textContent = text;
+    }
+  }, ANNOUNCE_DELAY);
+};
+
+// the options shown: those the text matches - where the options are the page's own; what an
+// endpoint answers is already what the text asks for - and, in a multi-select, not the ones
+// already chosen. The ids the keys need are given here, and the list says when it is empty
+const refresh = (root) => {
+  const { input, kind, list } = partsOf(root);
+  const query = typed.has(input) && !hasSuggestions(input) ? input.value.trim().toLowerCase() : "";
+  const chosen = chosenValues(root);
+  for (const item of list.querySelectorAll("[data-empty=client]")) {
+    item.remove();
+  }
+  for (const item of optionsOf(list)) {
+    counter += 1;
+    item.id ||= `${list.id}-option-${counter}`;
+    const isChosen = chosen.has(item.dataset.value);
+    item.setAttribute("aria-selected", String(isChosen));
+    item.hidden =
+      (kind === "multiple" && isChosen) || !item.textContent.toLowerCase().includes(query);
+  }
+  for (const group of list.querySelectorAll("[data-combobox-group]")) {
+    group.hidden = !group.querySelector("[role=option]:not([hidden])");
+  }
+  // what the endpoint says for no options is there already; otherwise the list says it. It is an
+  // option which is disabled: a list holds nothing else, and the keys skip it
+  if (!(list.querySelector("[data-empty]") || optionsOf(list).some((item) => !item.hidden))) {
+    const empty = document.createElement("li");
+    empty.setAttribute("role", "option");
+    empty.setAttribute("aria-disabled", "true");
+    empty.setAttribute("data-empty", "client");
+    empty.textContent = root.getAttribute("data-combobox-empty");
+    list.append(empty);
+  }
+  setActive(root, null);
+};
+
+const position = (root) => {
+  const { input, kind, list, chips } = partsOf(root);
+  const anchor = kind === "multiple" ? chips.parentElement : input;
+  reset(list);
+  list.style.minWidth = `${anchor.getBoundingClientRect().width}px`;
+  place(list, anchor, { gap: GAP });
+};
+
+const open = (root) => {
+  const { input, list } = partsOf(root);
+  if (input.disabled) {
+    return;
+  }
+  refresh(root);
+  if (!isOpen(list)) {
+    list.showPopover();
+  }
+  position(root);
+  // the list is fixed in the top layer: it follows the input while the page moves under it
+  window.addEventListener("resize", onScroll, { passive: true });
+  window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  input.setAttribute("aria-expanded", "true");
+  const empty = list.querySelector("[data-empty]");
+  if (empty && !optionsOf(list).some((item) => !item.hidden)) {
+    announce(root, empty.textContent);
+  }
+};
+
+const close = (root) => {
+  const { input, list } = partsOf(root);
+  if (isOpen(list)) {
+    list.hidePopover();
+  }
+  if (!document.querySelector(`[${PART}=list]:popover-open`)) {
+    window.removeEventListener("resize", onScroll);
+    window.removeEventListener("scroll", onScroll, { capture: true });
+  }
+  input.setAttribute("aria-expanded", "false");
+  setActive(root, null);
+};
+
+// ---- the chosen values --------------------------------------------------------------------
+
+const labelOf = (option) => option.textContent || option.value;
+
+const renderChips = (root) => {
+  const { chips, native, template } = partsOf(root);
+  chips.replaceChildren(
+    ...chosenOptions(native).map((option) => {
+      const chip = template.content.firstElementChild.cloneNode(true);
+      chip.dataset.value = option.value;
+      part(chip, "chip-text").textContent = labelOf(option);
+      const remove = part(chip, "remove");
+      for (const name of ["aria-label", "title"]) {
+        remove.setAttribute(name, filled(remove.getAttribute(name), labelOf(option)));
+      }
+      remove.disabled = native.disabled;
+      return chip;
+    }),
+  );
+};
+
+// what the text input shows once nothing is being typed: the value chosen, none in a multi-select
+const showValue = (root) => {
+  const { input, kind, native } = partsOf(root);
+  typed.delete(input);
+  if (kind === "select") {
+    const [chosen] = chosenOptions(native);
+    input.value = chosen ? labelOf(chosen) : "";
+  } else if (kind === "multiple") {
+    input.value = "";
+  }
+};
+
+// the list, the chips and the text as the native control has them
+const sync = (root) => {
+  const { kind } = partsOf(root);
+  for (const added of root.querySelectorAll("option[data-combobox-added]")) {
+    if (!added.selected) {
+      added.remove();
+    }
+  }
+  showValue(root);
+  if (kind === "multiple") {
+    renderChips(root);
+  }
+  build(root);
+  refresh(root);
+};
+
+// the option of the native control with the value, which the user typed or the server suggested
+// where there is none
+const optionFor = (native, value, label) => {
+  let option = [...native.options].find((item) => item.value === value);
+  if (!option) {
+    option = new Option(label, value, false, false);
+    option.setAttribute("data-combobox-added", "");
+    native.append(option);
+  }
+  return option;
+};
+
+const choose = (root, value, label) => {
+  const { input, kind, native } = partsOf(root);
+  if (kind === "input") {
+    input.value = value;
+    typed.delete(input);
+    changed(input);
+    close(root);
+    return;
+  }
+  const option = optionFor(native, value, label);
+  const before = chosenOptions(native)
+    .map((item) => item.value)
+    .join("\n");
+  option.selected = true;
+  if (kind === "multiple") {
+    announce(root, filled(root.getAttribute("data-combobox-added"), label));
+  }
+  if (
+    before !==
+    chosenOptions(native)
+      .map((item) => item.value)
+      .join("\n")
+  ) {
+    changed(native);
+  }
+  sync(root);
+  close(root);
+};
+
+const unchoose = (root, value) => {
+  const { native } = partsOf(root);
+  const option = [...native.options].find((item) => item.value === value);
+  if (!option) {
+    return;
+  }
+  const label = labelOf(option);
+  if (option.hasAttribute("data-combobox-added")) {
+    option.remove();
+  } else {
+    option.selected = false;
+  }
+  announce(root, filled(root.getAttribute("data-combobox-removed"), label));
+  changed(native);
+  sync(root);
+};
+
+// Enter in a multi-select which takes any text: the text is a choice of its own when it is none
+// of the options
+const addTyped = (root) => {
+  const { input } = partsOf(root);
+  const text = input.value.trim();
+  if (text === "") {
+    return false;
+  }
+  const known = entriesOf(root).find(
+    (entry) => entry.value === text || entry.label.toLowerCase() === text.toLowerCase(),
+  );
+  if (known?.disabled) {
+    return true;
+  }
+  choose(root, known ? known.value : text, known ? known.label : text);
+  return true;
+};
+
+const clear = (root) => {
+  const { input, kind, native } = partsOf(root);
+  input.value = "";
+  if (kind === "select") {
+    const before = native.value;
+    native.value = "";
+    if (before !== "") {
+      changed(native);
+    }
+  } else if (kind === "input") {
+    changed(input);
+  }
+  sync(root);
+};
+
+// ---- the keys -----------------------------------------------------------------------------
+
+const move = (root, key) => {
+  const { input, list } = partsOf(root);
+  const items = reachable(list);
+  if (items.length === 0) {
+    return;
+  }
+  const index = items.findIndex((item) => item.id === input.getAttribute("aria-activedescendant"));
+  const down = key === "ArrowDown";
+  const next = down ? (index + 1) % items.length : (index - 1 + items.length) % items.length;
+  setActive(root, items[index === -1 && !down ? items.length - 1 : next]);
+};
+
+const activeItem = (root) => {
+  const { input, list } = partsOf(root);
+  const id = input.getAttribute("aria-activedescendant");
+  return id ? list.querySelector(`[id="${CSS.escape(id)}"]`) : null;
+};
+
+const onArrow = (event, root) => {
+  const { list } = partsOf(root);
+  event.preventDefault();
+  if (isOpen(list)) {
+    move(root, event.key);
+  } else {
+    open(root);
+    move(root, event.key);
+  }
+};
+
+const onEnter = (event, root) => {
+  const { kind, list } = partsOf(root);
+  const item = isOpen(list) ? activeItem(root) : null;
+  if (item) {
+    event.preventDefault();
+    choose(root, item.dataset.value, item.textContent);
+  } else if (kind === "multiple" && root.hasAttribute("data-combobox-custom")) {
+    if (addTyped(root)) {
+      event.preventDefault();
+    }
+  } else if (isOpen(list)) {
+    // an open list with nothing reached: Enter only closes it, it does not send the form
+    event.preventDefault();
+    close(root);
+  }
+};
+
+const onEscape = (event, root) => {
+  const { input, kind, list } = partsOf(root);
+  if (isOpen(list)) {
+    event.preventDefault();
+    event.stopPropagation();
+    close(root);
+  } else if (input.value !== "" || (kind === "select" && chosenValues(root).size > 0)) {
+    event.preventDefault();
+    event.stopPropagation();
+    clear(root);
+  }
+};
+
+const onBackspace = (root) => {
+  const { input, kind, native } = partsOf(root);
+  if (kind === "multiple" && input.value === "") {
+    const last = chosenOptions(native).at(-1);
+    if (last) {
+      unchoose(root, last.value);
+    }
+  }
+};
+
+const onKeyDown = (event) => {
+  const input = event.target;
+  if (!(input instanceof Element && input.matches(`[${PART}=input]`)) || event.isComposing) {
+    return;
+  }
+  const root = rootOf(input);
+  if (!root || event.altKey || event.ctrlKey || event.metaKey) {
+    return;
+  }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    onArrow(event, root);
+  } else if (event.key === "Enter") {
+    onEnter(event, root);
+  } else if (event.key === "Escape") {
+    onEscape(event, root);
+  } else if (event.key === "Backspace") {
+    onBackspace(root);
+  }
+};
+
+// ---- the pointer and the text -------------------------------------------------------------
+
+const onInput = (event) => {
+  const input = event.target;
+  if (!(input instanceof Element && input.matches(`[${PART}=input]`))) {
+    return;
+  }
+  const root = rootOf(input);
+  if (!root) {
+    return;
+  }
+  typed.add(input);
+  const { kind, native } = partsOf(root);
+  // a text which is gone is a choice which is gone
+  if (kind === "select" && input.value === "" && native.value !== "") {
+    native.value = "";
+    changed(native);
+  }
+  // what an endpoint suggests opens the list once it answers
+  if (!hasSuggestions(input)) {
+    open(root);
+  }
+};
+
+const onClick = (event) => {
+  const { target } = event;
+  if (!(target instanceof Element)) {
+    return;
+  }
+  const item = target.closest("[role=option]");
+  const root = rootOf(item ?? target);
+  if (!root) {
+    return;
+  }
+  const { input, list } = partsOf(root);
+  if (item && list.contains(item)) {
+    if (item.getAttribute("aria-disabled") !== "true") {
+      choose(root, item.dataset.value, item.textContent);
+    }
+    input.focus();
+    return;
+  }
+  const remove = target.closest(`[${PART}=remove]`);
+  if (remove) {
+    unchoose(root, remove.closest("li").dataset.value);
+    input.focus();
+    return;
+  }
+  // the list opens on a click in the text, and in the box around it in a multi-select
+  if (target === input || target === partsOf(root).chips?.parentElement) {
+    input.focus();
+    open(root);
+  }
+};
+
+// the list is no place for the focus: pressing on it leaves it in the text
+const onMouseDown = (event) => {
+  if (event.target instanceof Element && event.target.closest(`[${PART}=list]`)) {
+    event.preventDefault();
+  }
+};
+
+const onFocusOut = (event) => {
+  const root = rootOf(event.target);
+  if (!(root && event.target.matches?.(`[${PART}=input]`))) {
+    return;
+  }
+  if (!(event.relatedTarget instanceof Node && root.contains(event.relatedTarget))) {
+    close(root);
+    if (partsOf(root).kind !== "input") {
+      showValue(root);
+    }
+  }
+};
+
+// the endpoint of the suggestions is asked with the text, as the query
+const onConfig = (event) => {
+  const source = event.detail.ctx.sourceElement;
+  if (source instanceof Element && source.matches(`[${PART}=input][hx-get]`)) {
+    event.detail.ctx.request.body.set(QUERY_PARAM, source.value);
+  }
+};
+
+// an answer of the endpoint is the content of the list: it opens while the user is typing
+const onSwap = (event) => {
+  const list = event.detail.ctx?.target;
+  const root = list instanceof Element && list.matches(`[${PART}=list]`) ? rootOf(list) : null;
+  if (root) {
+    const { input } = partsOf(root);
+    refresh(root);
+    if (document.activeElement === input && typed.has(input)) {
+      open(root);
+    }
+  }
+};
+
+const onScroll = () => {
+  for (const list of document.querySelectorAll(`[${PART}=list]:popover-open`)) {
+    const root = rootOf(list);
+    if (root) {
+      position(root);
+    }
+  }
+};
+
+// ---- the enhancement ----------------------------------------------------------------------
+
+const enhance = (root) => {
+  if (enhanced.has(root)) {
+    return;
+  }
+  const { input, kind, list, native, widget } = { ...partsOf(root), widget: part(root, "widget") };
+  if (!(input && list)) {
+    return;
+  }
+  enhanced.add(root);
+  if (kind === "input") {
+    datalists.set(input, document.getElementById(input.getAttribute("list")));
+    // the browser's own list would be a second one
+    input.removeAttribute("list");
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-expanded", "false");
+    input.setAttribute("aria-controls", list.id);
+  } else if (native) {
+    // the one control which is labelled and found by the error summary is the one the user sees
+    const focused = document.activeElement === native;
+    const { id } = native;
+    native.id = `${id}-native`;
+    input.id = id;
+    native.hidden = true;
+    widget.hidden = false;
+    if (focused) {
+      input.focus();
+    }
+  }
+  sync(root);
+};
+
+const enhanceAll = (scope) => {
+  const roots = [...(scope.querySelectorAll?.(ROOT) ?? [])];
+  if (scope.matches?.(ROOT)) {
+    roots.push(scope);
+  }
+  for (const root of roots) {
+    enhance(root);
+  }
+};
+
+const onSettle = (event) => {
+  for (const node of event.detail.newContent ?? []) {
+    if (node instanceof Element) {
+      enhanceAll(node);
+    }
+  }
+};
+
+// the native control is back at what the server wrote: the widget follows it
+const onReset = (form) => {
+  for (const root of form.querySelectorAll(ROOT)) {
+    if (enhanced.has(root)) {
+      close(root);
+      sync(root);
+    }
+  }
+};
+
+export const install = () => {
+  document.addEventListener("keydown", onKeyDown);
+  document.addEventListener("input", onInput);
+  document.addEventListener("click", onClick);
+  document.addEventListener("mousedown", onMouseDown);
+  document.addEventListener("focusout", onFocusOut);
+  document.addEventListener("htmx:config:request", onConfig);
+  document.addEventListener("htmx:after:swap", onSwap);
+  document.addEventListener("htmx:after:settle", onSettle);
+  afterReset.push(onReset);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => enhanceAll(document), { once: true });
+  } else {
+    enhanceAll(document);
+  }
+};

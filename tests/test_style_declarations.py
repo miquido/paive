@@ -16,6 +16,7 @@ MODULES = (
     "paive.components._buttons",
     "paive.components._charts",
     "paive.components._chat",
+    "paive.components._combobox",
     "paive.components._containers",
     "paive.components._data",
     "paive.components._diff",

@@ -36,6 +36,7 @@ from paive.components import (
     Option,
     Row,
     Selection,
+    Suggestions,
     Tone,
 )
 from paive.markup import InlineScript, Node, Styles, htmx
@@ -48,6 +49,7 @@ from .data import (
     PER_PAGE,
     PRIORITIES,
     STATUSES,
+    TEAMS,
     TITLE_MAX,
     Order,
     Query,
@@ -415,12 +417,22 @@ def task_form(
                 variant="ghost",
                 size="small",
             ),
-            ui.select(
+            ui.combobox(
                 "Assignee",
                 name="assignee",
-                options=ASSIGNEES,
+                # the first two are offered at once, the rest by the server as the user types
+                options=ASSIGNEES[:2],
+                suggestions=Suggestions(endpoint=f"{base}tasks/assignees"),
                 value=sent("assignee", ASSIGNEES[0]),
                 error=errors.get("assignee"),
+                hint="Type to search the team",
+            ),
+            ui.combobox(
+                "Team",
+                name="team",
+                options=TEAMS,
+                value=sent("team") or None,
+                placeholder="Any team",
             ),
             ui.fieldset(
                 "Planning",
@@ -451,12 +463,13 @@ def task_form(
                 ),
                 id="planning",
             ),
-            ui.checkbox_group(
+            ui.multi_select(
                 "Labels",
                 name="labels",
                 options=LABELS,
                 values=values.get("labels", ()),
-                layout="inline",
+                custom=True,
+                hint="Enter adds a label which is not listed",
             ),
             ui.switch("Notify me about changes", name="notify", checked="notify" in values),
             ui.checkbox("Urgent", name="urgent", checked="urgent" in values),
@@ -499,6 +512,7 @@ def form_values(task: Task, /) -> Mapping[str, Sequence[str]]:
     return {
         "title": [task.title],
         "assignee": [task.assignee],
+        "team": [task.team],
         "status": [task.status],
         "priority": [task.priority],
         "estimate": [str(task.estimate)],

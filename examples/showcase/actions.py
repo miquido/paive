@@ -19,12 +19,12 @@ from paive import (
     read_multipart,
     ui,
 )
-from paive.components import ChatStatus
+from paive.components import QUERY_PARAM, ChatStatus
 from paive.markup import Redirect, htmx
 from paive.pages import changed
 
 from . import data
-from .data import Task, TaskForm
+from .data import Task, TaskForm, suggest_people
 from .pages import query_of, task_of
 from .views import task_form, tasks_view, title_edit, title_field, title_view
 
@@ -65,6 +65,13 @@ async def suggest_title(request: Request) -> Response:
     """The field again with a title of the server's: it replaces the wrapper of the field."""
     base = mount_base(request)
     return fragment_response(title_field(base, "Untitled task", None))
+
+
+async def suggest_assignee(request: Request) -> Response:
+    """The options of the assignee field for what was typed: the content of its list."""
+    return fragment_response(
+        ui.suggested(suggest_people(request.query_params.get(QUERY_PARAM, "")))
+    )
 
 
 async def validate_title(request: Request) -> Response:

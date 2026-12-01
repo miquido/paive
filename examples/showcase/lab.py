@@ -164,6 +164,23 @@ def sections(base: str) -> Node:
             title="Views",
         ),
         ui.section(
+            ui.checkbox_group(
+                "Notify me by",
+                name="channels",
+                options=["Email", "Chat", "SMS"],
+                values=["Email"],
+                layout="inline",
+            ),
+            ui.combobox(
+                "Fruit",
+                name="fruit",
+                options=["Apple", "Banana", "Cherry"],
+                custom=True,
+                hint="Any fruit may be typed",
+            ),
+            title="Choices",
+        ),
+        ui.section(
             ui.toolbar(
                 ui.button(
                     "Only two",

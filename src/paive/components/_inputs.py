@@ -14,7 +14,7 @@ from paive.markup import HxAttributes, MarkupError, Node, Styles, htmx
 SEARCH: Final = "live-search"
 # how long a search waits for the user to stop typing, in seconds - above it the results would
 # seem not to follow the typing at all
-_MAX_DELAY: Final = 5.0
+MAX_DELAY: Final = 5.0
 
 _SEARCH: Final = htmx.style(margin=0)
 # the search icon sits inside the field, at its start edge, and the text is padded past it; the
@@ -131,8 +131,8 @@ def search(
     label; the field shows a decorative search icon at its start. The input has the id ``pv-<name>``
     and sends ``name``.
     """
-    if isinstance(delay, bool) or not 0 <= delay <= _MAX_DELAY:
-        raise MarkupError(f"The delay of a search is between 0 and {_MAX_DELAY:g} seconds")
+    if isinstance(delay, bool) or not 0 <= delay <= MAX_DELAY:
+        raise MarkupError(f"The delay of a search is between 0 and {MAX_DELAY:g} seconds")
 
     control_id: str = field_id(None, name)
     sent: HxAttributes = live_attributes(
