@@ -111,6 +111,9 @@ Save it as `app.py` and run it with `uvicorn app:app`.
     [Components](https://miquido.github.io/paive/components/); `Action` says what a button or form
     asks the server for, and `Target` names where the answer goes - here the `section` with the id
     `greeting`, which the answer of `/greet` replaces whole (`swap="outerHTML"`)
+- `middleware=[routing()]` lets a route handler stand for its address: `Action(endpoint=greet)`
+    resolves the address of `Route("/greet", greet)` from the request, under any mount point, and
+    infers the method when the route takes exactly one
 - `page(request, title, *content)` answers with a whole page: the head, a `main` holding the
     content, then a toast region, under the content security policy derived from it.
     `fragment_response` sends what htmx places into it

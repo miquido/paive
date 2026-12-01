@@ -83,6 +83,9 @@ app = application(
 )
 ```
 
+- `routing()` is the middleware which lets a route handler stand for its address: give it as
+    `middleware=[routing()]` to `application(...)`. Then `Action(endpoint=greet, ...)` resolves the
+    address of `Route("/greet", greet)` from the request and infers the method, see Addresses.
 - `shared_routes()` serves the two assets every page loads: `assets/paive.css` (the `@font-face`
     rules of the bundled fonts, the `Branding` tokens, `base.css` (with the htmx indicator styles),
     the styles of every component, then the `Styles` of the context, last) and `assets/paive.js`
@@ -237,7 +240,7 @@ Branding(
 ## Pages and Fragments
 
 ```python
-from paive import fragment_response, mount_base, page
+from paive import address, fragment_response, page
 from paive.markup import Location, htmx
 from paive.pages import changed, on_changed
 from starlette.requests import Request
@@ -266,7 +269,7 @@ async def create_steered(request: Request) -> Response:
 
 
 async def done(request: Request) -> Response:
-    return htmx.respond(htmx.fragment(), navigate=Location(url=f"{mount_base(request)}items"))
+    return htmx.respond(htmx.fragment(), navigate=Location(url=address(items)))
 ```
 
 - `htmx.respond(node, *, status_code=200, headers=None, navigate=None, retarget=None,
@@ -323,6 +326,21 @@ async def done(request: Request) -> Response:
     link it as `f"{path}?v={static_version(content)}"` to have it kept for a year.
 - `no_store(response)`: uncacheable and not sniffable.
 - `mount_base(request)`, `mount_base_of(scope)`: path prefix of a mounted router, trailing slash.
+    For static assets (`static_route`, the `src` of `ui.image`, `Branding`, `Logo`), which stay text.
+- Addresses: with `middleware=[routing()]` on the application, wherever paive takes an address (type
+    `Address = str | Handler | Endpoint`: every `endpoint`, `href`, `validate`, `load`, `current`)
+    pass the route handler, or `Endpoint(handler, task_id=7, query={"tab": "history"})` for path
+    parameters and a query (values: text, number, or a sequence for a repeated key). It is resolved
+    from the current request to the root-absolute address (root path, current mount, route path), so
+    no `mount_base` prefix is needed. Text addresses still work; a relative one resolves against
+    the page URL (`tasks` from `/tasks/3` is `/tasks/tasks`).
+- `address(target)`: the address as text, for what stays text: `Redirect`, `Location`, `PushUrl`,
+    `ReplaceUrl` and raw `htmx.*` attributes (`hx_get=address(handler)`). Static assets and the URLs
+    of `PageMeta` stay text.
+- Not resolvable (`MarkupError` naming why): a handler without a route, a handler wrapped when
+    routed (`Route("/x", guard(h))`), `static_route`, a parametrised mount (`Mount("/{tenant}")`), a
+    `Host` route, an ambiguous match; a path parameter named `query`, `handler` or `params` cannot
+    be given; a missing `routing()` raises, naming the fix.
 - `read_body(request, *, limit)`: body bytes, `None` above the limit (never held whole).
 - `read_form(request, *, limit, keep_blank_values=...)`: urlencoded form as a mapping, `None` above
     the limit.
@@ -487,9 +505,11 @@ Buttons and menus:
   data=None, disabled=False)`:
     an icon alone, `label` (required) is its name. `icon=` is a decorative icon before the label.
     `ui.button_group(*buttons, label=)`.
-- `Action(*, endpoint, method, target=None, swap=None, confirm=None, include=None,
+- `Action(*, endpoint, method=None, target=None, swap=None, confirm=None, include=None,
       disable=None, push_url=None, trigger=None)`:
-    what an element asks the server for; `method` is required: `get|post|put|patch|delete`. Nothing
+    what an element asks the server for; `endpoint` is an `Address`. `method` is
+    `get|post|put|patch|delete`: inferred from the route of a handler when it takes exactly one
+    (`HEAD` ignored), required for a text `endpoint`. Nothing
     is disabled while it runs; `disable=` asks for it. `attributes()` sets no `hx_sync`:
     `ui.button`, `ui.form`, `ui.menu` and the action of `ui.open_dialog` drop a repeat while one
     runs, an element of your own with `**action.attributes()` adds `hx_sync` itself.

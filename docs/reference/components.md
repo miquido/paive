@@ -45,6 +45,7 @@ they use. The components are described by area in [Components](../components.md)
         - AccordionItem
         - Action
         - ActionsAlign
+        - Address
         - Align
         - Anchor
         - AvatarSize
@@ -56,8 +57,10 @@ they use. The components are described by area in [Components](../components.md)
         - Crumb
         - Datum
         - EditMethod
+        - Endpoint
         - FormMethod
         - Gap
+        - Handler
         - Heading
         - HeadingSize
         - IconName

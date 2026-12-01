@@ -67,10 +67,10 @@ images refuses) raises haiway's `ValidationError`, and one with only one of `wid
 `ValueError`, when it is made.
 
 Both are addresses of files which the application serves itself, with `static_route` and linked with
-`static_version`, so a browser keeps them for good until they change. The addresses are absolute
-below `mount_base(request)`, which is known only per request; an application mounted under a prefix
-gives the `Branding` of its pages there, with `ctx.updating(branding)`, taken from the one of its
-context so the token overrides stay:
+`static_version`, so a browser keeps them for good until they change. They stay text, as static
+assets do ([Addresses](#addresses)): absolute below `mount_base(request)`, which is known only per
+request; an application mounted under a prefix gives the `Branding` of its pages there, with
+`ctx.updating(branding)`, taken from the one of its context so the token overrides stay:
 
 ```python
 from haiway import ctx
@@ -100,9 +100,9 @@ def branding_of(request: Request) -> Branding:
     )
 
 
-# in the view which builds a page:
+# in the view which builds a page, `home` being the handler of the route of the first page:
 #     with ctx.updating(branding_of(request)):
-#         return page(request, "Title", ui.header_bar("Title", leading=ui.logo(href=mount_base(request))))
+#         return page(request, "Title", ui.header_bar("Title", leading=ui.logo(href=home)))
 ```
 
 An application served at the root gives the `Branding` once, in its context, with its token
@@ -554,15 +554,77 @@ in a fragment too, with a `MarkupError`.
 
 ### Addresses
 
-A relative address (`hx_get="items"`, `Action(endpoint="items", method="get")`, `href="items"`)
-resolves against the URL of the page, so it points at the same place only from pages at the same
-depth: `tasks` from `/tasks/3` is `/tasks/tasks`, from `/tasks` it is `/tasks`. Addresses between
-the same level of pages are fine as relative ones. A link or an endpoint on a page at another depth
-is built from the mount base, `f"{mount_base(request)}tasks/{id}"`, which keeps the application
-working under any mount point (`/app/tasks/3`, not `/tasks/3`). A root-absolute address (`/tasks`)
-is right only for an application which is never mounted anywhere but the root; the examples of this
-documentation write `/...` addresses for brevity, and an application which may be mounted builds
-them with `mount_base`.
+Add `middleware=[routing()]` to `haiway.starlette.application(...)`, and anywhere paive takes an
+address (the `Address` type, `str | Handler | Endpoint`) you may pass the handler of a route instead
+of text. paive resolves it from the current request to the root-absolute address of its route: the
+root path, the mount the request came through and the path of the route, so it is right from a page
+at any depth and under any mount point. A route with path parameters or a query is given as an
+`Endpoint`: the handler, a keyword for each path parameter, and `query` (values are a text, a number
+or a sequence of them for a repeated key).
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+
+from paive import Action, Endpoint, address, fragment_response, ui
+from paive.markup import Location, htmx
+
+
+async def tasks(request: Request) -> Response:
+    return fragment_response(htmx.div("Tasks"))
+
+
+async def task_detail(request: Request) -> Response:
+    return fragment_response(htmx.div("Task"))
+
+
+ROUTES = (Route("/tasks", tasks), Route("/tasks/{task_id}", task_detail))
+
+
+async def overview(request: Request) -> Response:
+    history = Endpoint(task_detail, task_id=7, query={"tab": "history"})  # /tasks/7?tab=history
+    return fragment_response(
+        htmx.div(
+            ui.link("All tasks", href=tasks),
+            ui.button("History", Action(endpoint=history, target="#detail")),
+            htmx.div(hx_get=address(history)),
+        )
+    )
+
+
+async def done(request: Request) -> Response:
+    return htmx.respond(htmx.fragment(), navigate=Location(url=address(tasks)))
+```
+
+- `Action(endpoint=handler)` takes the method of the route when it takes exactly one (`HEAD` is
+    ignored); a method the route does not take is refused. With a text `endpoint` the `method` is
+    required
+- `address(target)` returns the address as text, for the places which stay text: `Redirect`,
+    `Location`, `PushUrl`, `ReplaceUrl` and the raw attributes of `htmx.*` elements
+    (`hx_get=address(handler)`). It returns a text as it is
+- The `current` of `ui.nav_list` and `ui.nav_tabs` may be a handler: it is compared with the `href`s
+    after both are resolved, so a handler and its path as text match each other
+- Static assets stay text: the `src` of `ui.image`, the sources of `Branding` and `Logo`, the
+    favicon, and the absolute URLs of `PageMeta`. Build them below the mount base,
+    `f"{mount_base(request)}logo.svg"`, as in [Icon and logo](#icon-and-logo)
+
+Some routes are not addresses, and `address` and the components raise a `MarkupError` which names
+why: a handler without a route; a handler wrapped when it was routed
+(`Route("/x", guard(handler))`); `static_route`, which is a text address; a route below a `Mount`
+with path parameters (`Mount("/{tenant}")`) or a `Host`; a handler with several matching routes. A
+path parameter named `query`, `handler` or `params` cannot be given to an `Endpoint`: rename it.
+Without `routing()` in the application, a handler as an address raises a `MarkupError` which says
+so.
+
+An address as text still works, and then the rules of the URL apply. A relative address
+(`hx_get="items"`, `href="items"`) resolves against the URL of the page, so it points at the same
+place only from pages at the same depth: `tasks` from `/tasks/3` is `/tasks/tasks`, from `/tasks` it
+is `/tasks`. A text address to a page at another depth is built from the mount base,
+`f"{mount_base(request)}tasks/{id}"`, which keeps the application working under any mount point
+(`/app/tasks/3`, not `/tasks/3`). A root-absolute address (`/tasks`) is right only for an
+application which is never mounted anywhere but the root; the examples of this documentation write
+`/...` addresses for brevity. Prefer handlers, which have none of these limits.
 
 Mounting a haiway application inside another Starlette application: `Mount` does not run the
 lifespan of the mounted application, and haiway needs its `ServerContext` lifespan, so pass it on -

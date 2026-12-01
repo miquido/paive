@@ -32,12 +32,14 @@ one behind.
 it. A `target` given as text is always a CSS selector (`"#list"`, `"closest li"`), a `Target` always
 the id of an element.
 
-`Action(*, endpoint, method, target=None, swap=None, confirm=None, include=None, disable=None,
+`Action(*, endpoint, method=None, target=None, swap=None, confirm=None, include=None, disable=None,
 push_url=None, trigger=None)`
 is what an element asks the server for, keyword arguments only:
 
-- `endpoint` relative to the page (validated like any URL attribute); `method` is required: `get`,
-    `post`, `put`, `patch` or `delete`.
+- `endpoint` is an `Address`: a route handler, an `Endpoint(handler, task_id=7, query=...)` (with
+    `routing()` on the application) or a text relative to the page (validated like any URL
+    attribute). `method` is `get`, `post`, `put`, `patch` or `delete`: inferred from the route of a
+    handler when it takes exactly one (`HEAD` ignored), required for a text `endpoint`.
 - `target` is a `Target` or a selector (`"#list"`, `"this"`, `"closest li"`); left out, the element
     itself receives the answer. `swap` is a swap style or `htmx.swap(...)`, `innerHTML` by default.
 - `confirm` asks first; `include` is a selector of more elements whose values are sent; `push_url`
