@@ -12,10 +12,12 @@ from paive.branding import Branding
 from paive.components._base import picked
 from paive.components._containers import PAGE_WIDTHS, PageWidth
 from paive.components._feedback import message
+from paive.components._icons import icon
 from paive.components._toasts import toast_region
 from paive.markup import (
     Child,
     Document,
+    Fragment,
     Head,
     InlineScript,
     MarkupError,
@@ -36,6 +38,7 @@ __all__ = (
     "HtmxLoading",
     "HtmxSettings",
     "PageMeta",
+    "PageSide",
     "Theme",
     "changed",
     "no_script_notice",
@@ -248,6 +251,9 @@ _UNHIDE_WITHOUT_SCRIPT: Final = (
 # the id of the ``main`` of a page, which the skip link leads to
 _MAIN_ID: Final = "main"
 
+# the id of the side column of a page, which the Menu button opens on narrow screens
+_SIDE_ID: Final = "side"
+
 
 def _verified_notice(value: str | None) -> str | None:
     if value is not None and not value.strip():
@@ -270,6 +276,69 @@ class Guard(State):
     """
 
     no_script: Annotated[str | None, Verifier(_verified_notice)] = None
+
+
+def _is_empty(content: Child, /) -> bool:
+    # nothing a reader would see: None, a blank text, a fragment or a sequence of such. Another
+    # iterable (a generator) is not walked, it could be consumed only once
+    match content:
+        case None:
+            return True
+
+        case str():
+            return not content.strip()
+
+        case Fragment():
+            return all(_is_empty(child) for child in content.children)
+
+        case Sequence():
+            return all(_is_empty(child) for child in content)
+
+        case _:
+            return False
+
+
+def _verified_side_content(value: Child) -> Child:
+    if _is_empty(value):
+        raise ValueError("The side of a page cannot be empty")
+
+    return value
+
+
+def _verified_menu_label(value: str | None) -> str | None:
+    if value is not None and not value.strip():
+        raise ValueError("The menu label of a page cannot be empty")
+
+    return value
+
+
+class PageSide(State):
+    """The side column of a page: the place for its main navigation.
+
+    Given to ``page`` as ``side``. It is written before the ``main``, outside it, in a ``header``
+    (the banner landmark, so site-wide content beside the navigation, a site search or a theme
+    switch, is in a landmark) with the id ``side`` (so that id, like ``main``, is taken by the
+    page). From 900px it is a sticky column of 16rem beside the ``main``, as tall as the window and
+    scrolling by itself; under 900px it is hidden behind a Menu button which opens it as a drawer
+    from the start edge - a native popover, so Escape and a click outside close it; the page script
+    keeps ``aria-expanded`` of the button and moves the focus into the drawer on opening. The links
+    of the side are meant to be full or boosted navigations: a boosted swap of the body replaces
+    the side and so closes the drawer, while a link which swaps only a part of the page leaves an
+    open drawer open.
+
+    Parameters
+    ----------
+    content : Child
+        What the column holds, usually a ``ui.nav_list`` (which is the ``nav`` landmark itself);
+        not empty - ``None``, a blank text or a fragment or a sequence of such is refused. A
+        generator is not checked.
+    menu_label : str | None
+        The text of the Menu button, in the language of the page; not empty. ``None`` is
+        ``page_menu_label`` of ``Texts`` where the page is rendered.
+    """
+
+    content: Annotated[Child, Verifier(_verified_side_content)]
+    menu_label: Annotated[str | None, Verifier(_verified_menu_label)] = None
 
 
 def no_script_notice(text: str | None = None) -> Node:
@@ -354,6 +423,7 @@ def _document(
     width: PageWidth,
     theme: Theme,
     skip_label: str | None,
+    side: PageSide | None,
 ) -> Document:
     return htmx.document(
         head,
@@ -365,6 +435,22 @@ def _document(
                 href=f"#{_MAIN_ID}",
                 data={"skip-link": ""},
             ),
+            # the side column is before the main in the DOM order, as it is on the screen; under
+            # 900px it is a popover, opened by the Menu button (base.css); a top-level header is the
+            # banner landmark, so what is outside the nav (a site search, a theme switch) is in one
+            htmx.button(
+                icon("menu"),
+                state_of(Texts).page_menu_label if side.menu_label is None else side.menu_label,
+                type="button",
+                popovertarget=_SIDE_ID,
+                aria_controls=_SIDE_ID,
+                data={"page-menu": ""},
+            )
+            if side is not None
+            else None,
+            htmx.header(side.content, id=_SIDE_ID, popover="auto", data={"page-side": ""})
+            if side is not None
+            else None,
             htmx.main(*content, id=_MAIN_ID, css=picked(PAGE_WIDTHS, width, "page width")),
             # after the content in the DOM order, so a keyboard user reaches the page first; it
             # stays in the corner by its fixed position
@@ -391,6 +477,7 @@ def page(
     width: PageWidth = "normal",
     theme: Theme = "system",
     skip_label: str | None = None,
+    side: PageSide | None = None,
 ) -> Response:
     """Answer with a whole page: the head of ``page_head``, ``content`` and a toast region after it.
 
@@ -405,10 +492,16 @@ def page(
     ``no_script_notice(guard.no_script)``. Use ``page_head`` and ``page_response`` for a
     document of another shape.
 
+    ``side`` is the side column of the page, see ``PageSide``: the place for the main navigation,
+    outside the ``main``, a column beside it from 900px and a drawer behind a Menu button under
+    900px. Without it the page has neither the column nor the button. ``ui.split_view`` is for a
+    side pane within the content.
+
     ``width`` is the widest the ``main`` grows: ``"normal"`` 72rem, ``"wide"`` 96rem, ``"full"``
-    the whole window - for a page of a ``split_view``. The styles of the two wider ones are
-    declared with the components. ``meta`` is what the page tells about itself, see ``PageMeta``.
-    ``htmx_config`` configures htmx, see ``HtmxLoading``.
+    the whole window - for a page of a ``split_view``. With a ``side`` any ``width`` works: the
+    ``main`` fills the column beside the side, up to that width. The styles of the two wider ones
+    are declared with the components. ``meta`` is what the page tells about itself, see
+    ``PageMeta``. ``htmx_config`` configures htmx, see ``HtmxLoading``.
 
     ``theme`` is the colour scheme: ``"system"`` follows the preference of the user's system,
     ``"light"`` and ``"dark"`` force one (``data-theme`` on the ``html`` element, which the
@@ -434,6 +527,7 @@ def page(
             width,
             theme,
             skip_label,
+            side,
         ),
         status_code=status_code,
     )

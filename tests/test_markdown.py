@@ -128,32 +128,36 @@ GOLDEN = {
     ),
     "table": (
         "| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 | 3 |",
-        '<div><table><thead><tr><th scope="col">a</th><th data-align="center" scope="col">b</th>'
+        '<div data-scroll-cue=""><table><thead><tr><th scope="col">a</th>'
+        '<th data-align="center" scope="col">b</th>'
         '<th data-align="right" scope="col">c</th></tr></thead><tbody><tr><td>1</td>'
         '<td data-align="center">2</td><td data-align="right">3</td></tr></tbody></table></div>',
     ),
     "table rows are cut and not padded": (
         "a|b\n-|-\n1\n1|2|3",
-        '<div><table><thead><tr><th scope="col">a</th><th scope="col">b</th></tr></thead>'
+        '<div data-scroll-cue=""><table><thead><tr><th scope="col">a</th><th scope="col">b</th>'
+        "</tr></thead>"
         "<tbody><tr><td>1</td></tr><tr><td>1</td><td>2</td></tr></tbody></table></div>",
     ),
     "table without rows": (
         "| a |\n| - |",
-        '<div><table><thead><tr><th scope="col">a</th></tr></thead></table></div>',
+        '<div data-scroll-cue=""><table><thead><tr><th scope="col">a</th></tr></thead>'
+        "</table></div>",
     ),
     "escaped pipe": (
         "| a |\n|---|\n| x \\| y |",
-        '<div><table><thead><tr><th scope="col">a</th></tr></thead>'
+        '<div data-scroll-cue=""><table><thead><tr><th scope="col">a</th></tr></thead>'
         "<tbody><tr><td>x | y</td></tr></tbody></table></div>",
     ),
     "table ends at a blank line": (
         "| a |\n|---|\n| 1 |\n\nafter",
-        '<div><table><thead><tr><th scope="col">a</th></tr></thead>'
+        '<div data-scroll-cue=""><table><thead><tr><th scope="col">a</th></tr></thead>'
         "<tbody><tr><td>1</td></tr></tbody></table></div><p>after</p>",
     ),
     "table interrupts a paragraph": (
         "text\n| a |\n|---|",
-        '<p>text</p><div><table><thead><tr><th scope="col">a</th></tr></thead></table></div>',
+        '<p>text</p><div data-scroll-cue=""><table><thead><tr><th scope="col">a</th></tr>'
+        "</thead></table></div>",
     ),
     "a pipe line is text without a delimiter row": ("a | b\nc | d", "<p>a | b\nc | d</p>"),
     "tabs and line ends": ("- a\r\n\t- b\r\n", "<ul><li>a<ul><li>b</li></ul></li></ul>"),
@@ -265,7 +269,7 @@ ALLOWED_TAGS = {
 }  # fmt: skip
 ALLOWED_ATTRIBUTES = {
     "class", "href", "src", "alt", "title", "loading", "rel", "start", "type", "checked",
-    "disabled", "scope", "data-align", "data-task", "data-language",
+    "disabled", "scope", "data-align", "data-task", "data-language", "data-scroll-cue",
 }  # fmt: skip
 HOSTILE = (
     "[x](javascript:alert(1))",

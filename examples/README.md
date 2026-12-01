@@ -20,7 +20,8 @@ With paive installed from PyPI (`pip install paive uvicorn`), copy the file as `
 A small admin of tasks, kept in memory, which uses every component of the `ui` namespace at least
 once and the main features of the library:
 
-- navigation: `nav_list`, `breadcrumbs`, `nav_tabs`, a side `search`
+- navigation: `nav_list` in the side column of the page (`page(side=PageSide(...))`, collapsed
+    behind a Menu button on narrow screens), `breadcrumbs`, `nav_tabs`, a side `search`
 - a list with `filters`, a sortable `table`, `pagination`, and `load_more` in a list of activity
 - a form answered with a `422` of a summary and the form (`bind_form`), a field checked live
     (`validate`), files (`read_multipart`), a title edited in place (`editable`, `edit_form`)

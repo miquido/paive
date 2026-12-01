@@ -216,7 +216,9 @@ delete = ui.button(
 | `ui.split_view(side_content, *content, label, ...)`   | `width="medium"` (`small`, `medium`, `large`: 14, 18, 24rem), `position="start"` or `"end"`, `collapse="narrow"` (one above another under 900px) or `"never"`. The side pane is an `aside` named `label`, first in the DOM only at `start`   |
 
 `page(request, title, *content, width="normal")` takes `"normal"` (72rem), `"wide"` (96rem) or
-`"full"` (the whole window): use `"full"` with a `split_view`.
+`"full"` (the whole window): use `"full"` with a `split_view`. A `split_view` is a side pane within
+the content; the main navigation of an application goes to `page(side=)`, which keeps it outside the
+`main` and behind a Menu button on narrow screens.
 
 ## Text, media and icons
 

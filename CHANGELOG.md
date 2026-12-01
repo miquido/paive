@@ -4,6 +4,17 @@
 
 ### Added
 
+- A page-level side column for the main navigation: `page(side=PageSide(...))` and `PageSide`
+    (exported by `paive` and `paive.pages`; `content`, `menu_label`). Applications had to put
+    their main navigation in the side pane of a `ui.split_view`, which is inside `<main>`, so the
+    `nav` landmark was nested in `main`, and on a phone hundreds of pixels of links came before the
+    content. `side` is now written before the `main`, outside it, in a `header#side`, the banner landmark (the id `side` is
+    taken by the page, as `main` is); from 900px it is a sticky 16rem column beside the `main`,
+    under 900px it is collapsed behind a Menu button, written after the skip link, which opens it as
+    a drawer (a native popover; the page script only keeps `aria-expanded` of the button and moves the focus into the drawer). `PageSide.menu_label` is the text of the
+    button, the new `page_menu_label` of `Texts` (`"Menu"`) by default; empty content and an empty
+    label are refused. The links of the side are meant to be full or boosted navigations. Without
+    `side` a page is written as before. `ui.split_view` stays for a side pane within the content.
 - Accessible combobox and multi-select, as progressive enhancement of native controls.
     `ui.combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, ...)` is
     one of many options and `ui.multi_select(label, *, name, options=(), suggestions=None,
@@ -97,6 +108,11 @@
 
 ### Changed
 
+- A table (`ui.table`, a Markdown table, `ui.text_diff`) which scrolls sideways fades at an edge
+    with more content beyond it, so on a phone the columns past the edge no longer look cut off. A
+    mask on the scrolling region driven by a scroll-driven animation (`base.css`, the
+    `data-scroll-cue` attribute): no script, and a browser without scroll-driven animations keeps
+    the plain region.
 - **Breaking:** `Row.selected` is `Row.current` - it marked the current row (`aria-current`), not a
     selected one; "selected" now means the row selection above.
 - **Breaking:** `ui.pagination`'s buttons have ids derived from the `target` (`<id>-previous` and
@@ -178,6 +194,8 @@
     for an editor which has left the page.
 - Positioned panels (tooltips, menus, popovers, combobox lists) no longer trip the content security
     policy or lose their place when htmx swaps the region around them.
+- A popover closed by Escape gives the focus back to its button in WebKit too, which does not
+    focus a button on a click and so had no element to restore the focus to.
 
 
 ## 0.1.0

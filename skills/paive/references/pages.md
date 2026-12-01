@@ -24,16 +24,26 @@ async def orders(request: Request) -> Response:
 ```
 
 `page(request, title, *content, script=None, guard=None, lang="en", htmx_config=HtmxLoading(),
-meta=PageMeta(), status_code=200, width="normal", theme="system", skip_label=None)`
+meta=PageMeta(), status_code=200, width="normal", theme="system", skip_label=None, side=None)`
 answers with a whole page: the head of `page_head`, a skip link, a `main` holding `content` (the
 base styles lay it out; `width` is the widest it grows: `"normal"` 72rem, `"wide"` 96rem, `"full"`
-the window, for a `ui.split_view`), then a toast region, sent under the content security policy
+the window, for a `ui.split_view`; with a `side` any `width` works: the `main` fills the column
+beside it, up to that width), then a toast region, sent under the content security policy
 derived from it. The Starlette `request` comes first: the addresses of the assets are made from its
 mount base. It is the way to write a page.
 
 - Every page starts with a skip link, the first focusable element of the body, which leads to
     `main#main` and is shown only while it has the focus; `skip_label` is its text, in the language
     of the page.
+- `side=PageSide(content=, menu_label=None)` (`PageSide` is in `paive` and `paive.pages`; it
+    refuses empty content and an empty label) is the side column for the main navigation, outside
+    the `main`: a `header#side` (the banner landmark) written before it (the ids `main` and `side` are taken by the page), in
+    which a `ui.nav_list` is the `nav` landmark. From 900px it is a sticky 16rem column beside the
+    `main`; under 900px it is hidden behind a Menu button (after the skip link; `menu_label`,
+    default `page_menu_label` of `Texts`) which opens it as a drawer - a native popover.
+    Its links are meant to be full or boosted navigations (a boosted body swap replaces the side and
+    closes the drawer; a link which swaps only part of the page leaves an open drawer open). Put the
+    main navigation there, not in a `ui.split_view`, which is for a side pane within the content.
 - `theme` is `"system"` (follows the preference of the user's system), `"light"` or `"dark"`; the
     last two write `data-theme` on `<html>`.
 - `script` is an `htmx.inline_script(text, data=...)`, written after the library's. There is no

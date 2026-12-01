@@ -328,6 +328,8 @@ class Texts(State):
         ``ui.markdown_editor``: its two tabs and the panel of the preview until it is loaded.
     page_skip_label : str
         ``page``: the skip link.
+    page_menu_label : str
+        ``page``: the button which opens the side column on a narrow screen; not empty.
     guard_no_script : str
         ``Guard``, ``no_script_notice``: what a browser without JavaScript is told; not empty.
     chart : ChartText
@@ -402,6 +404,7 @@ class Texts(State):
     markdown_editor_preview_label: Annotated[str, Verifier(_filled)] = "Preview"
     markdown_editor_loading: str = "Loading preview…"
     page_skip_label: Annotated[str, Verifier(_filled)] = "Skip to content"
+    page_menu_label: Annotated[str, Verifier(_filled)] = "Menu"
     guard_no_script: Annotated[str, Verifier(_filled)] = "JavaScript is required to use this page."
     chart: ChartText = ChartText()
     binding: BindingText = BindingText()

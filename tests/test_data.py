@@ -4,6 +4,7 @@ from collections.abc import MutableMapping, MutableSequence
 import pytest
 from haiway import ValidationError
 
+from paive.branding import asset_text
 from paive.components import (
     STYLES,
     Action,
@@ -300,3 +301,14 @@ def test_the_sort_button_is_a_target_of_at_least_24px() -> None:
 
 def test_the_rows_of_a_json_view_which_open_are_targets_of_at_least_24px() -> None:
     assert "min-block-size:24px" in _data.STYLES.stylesheet().replace(": ", ":")
+
+
+def test_table_region_carries_the_scroll_cue_and_the_stylesheet_draws_it() -> None:
+    written = render(table(["A"], [["x"]], label="Things"))
+    assert written.startswith(f'<div data-{_data.SCROLL_CUE}="" ')
+    base = asset_text("paive", "base.css")
+    assert "@supports (animation-timeline: scroll())" in base
+    assert "[data-scroll-cue] {" in base
+    assert "mask-image: linear-gradient(" in base
+    assert "@property --scroll-fade-start" in base
+    assert "@keyframes pv-scroll-cue " in base

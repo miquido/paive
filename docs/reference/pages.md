@@ -12,6 +12,7 @@ Pages, page metadata and the events of the client script.
         - HtmxLoading
         - HtmxSettings
         - PageMeta
+        - PageSide
         - Theme
         - changed
         - no_script_notice

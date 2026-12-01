@@ -43,7 +43,7 @@ def _same(text: str, old_no: int, new_no: int) -> str:
 
 def _table(*bodies: str) -> str:
     written = "".join(f"<tbody>{body}</tbody>" for body in bodies)
-    return f"<div><table>{_HEAD}{written}</table></div>"
+    return f'<div data-scroll-cue=""><table>{_HEAD}{written}</table></div>'
 
 
 def _fold(count: int) -> str:

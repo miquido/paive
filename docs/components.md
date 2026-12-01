@@ -5,7 +5,8 @@ styles defined in code. Their styles are always in `assets/paive.css`: nothing i
 
 The components are building blocks for whole app screens: layout stacks and containers, text and
 icons, lists and navigation, forms and fields, overlays, feedback, data, charts and chat. A screen
-is made of them, with the page as the frame (`page(..., width="full")` for a screen with a side
+is made of them, with the page as the frame (the main navigation of an app screen goes in
+`page(side=PageSide(...))`, outside `main`; `page(..., width="full")` is for a `split_view` side
 pane), and needs no styles of its own for the common cases.
 
 Every component is a function of the `ui` namespace, which `paive` and `paive.components` both
@@ -167,7 +168,10 @@ Accessibility:
     `width` of 14, 18 or 24rem (`small`, `medium`, `large`). The DOM order is the visual one: the
     side pane comes first only at `position="start"`. With `collapse="narrow"` the panes are one
     above another under 900px, in the same order. Use `page(..., width="full")` for it; `columns`
-    stays the simple way to put a narrow column next to the rest
+    stays the simple way to put a narrow column next to the rest. It is for a side pane within the
+    content (filters beside a list): the main navigation of an application belongs to `page(side=)`,
+    a column before the `main` which collapses behind a Menu button on narrow screens, see
+    [Pages](frontend.md#pages)
 
 ## Typography and Media
 
@@ -1144,7 +1148,8 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
 - `table`: a `Column(name=, numeric=True)` aligns numbers to the right;
     `Row(cells=, current=, data=, key=)` marks the current row with `aria-current` and a bar besides
     colour. Every row has a cell for every column. Every table sits in a region which scrolls
-    sideways when it is too wide and takes the focus, so the keyboard can scroll it; the required
+    sideways when it is too wide (fading at an edge with more columns beyond it, in browsers with
+    scroll-driven animations) and takes the focus, so the keyboard can scroll it; the required
     `label` names that region (and the table is not named a second time). With `row_headers=True`
     the first cell of every row is a `th scope="row"`, which names the row for a screen reader
     reading the others. A table renders every row it is given, on the event loop: page a long one
@@ -1174,7 +1179,7 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     authors you trust. `heading_offset=1` makes a `#` an `h2`, so the page's own `h1` stays the only
     one; `breaks=True` writes a soft line break as `br`, as chat messages are. Control characters
     are replaced; a longer text than `max_length` is a `MarkupError`. The result is a container
-    styled by `PROSE`
+    styled by `PROSE`; a table in it scrolls sideways with the same edge fade as `table`
 - `markdown` supports: ATX headings, paragraphs with soft and hard line breaks, emphasis, strong
     emphasis, `~~strikethrough~~`, code spans, fenced code (the first word of the info string is the
     `data-language`), block quotes, bullet and ordered lists (nested by indentation, task list items
@@ -1192,7 +1197,8 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     `new_label`, `same`, `folded` (`{count}` its only placeholder, any other is a `MarkupError`),
     `added`, `removed`, `changed` and `gutter` are the texts, for translation; `gutter` is a tuple
     of three strings, the visually hidden headings of the old-number, marker and new-number columns
-    (default `("Line before", "Change", "Line after")`). A negative `context` is a `ValueError`
+    (default `("Line before", "Change", "Line after")`). A negative `context` is a `ValueError`. It
+    scrolls sideways with the same edge fade as `table`
 - `editable` and `edit_form`: a value with an Edit button, and the form which replaces it, both with
     the same `id`, which is the whole element. Endpoint contract: Edit sends a `GET` of the
     `endpoint` of `editable`, answered with `edit_form`; Save sends a `PUT` (or `method=`: `put`,
