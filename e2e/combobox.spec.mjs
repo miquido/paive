@@ -42,11 +42,8 @@ const chooseTeam = async (page, name) => {
   await expect(team(page)).toHaveValue(name);
 };
 
-test("a combobox is the WAI-ARIA combobox: the keys open, move, choose and clear", async ({
-  page,
-}) => {
-  await page.goto(FORM);
-  const input = team(page);
+/** Opens the team list from the keyboard and walks it, the focus staying in the input. */
+const walkTeams = async (page, input) => {
   await expect(input).toHaveAttribute("aria-expanded", "false");
   await expect(input).toHaveAttribute("aria-autocomplete", "list");
   await expect(input).toHaveAttribute("aria-controls", "pv-team-list");
@@ -72,6 +69,14 @@ test("a combobox is the WAI-ARIA combobox: the keys open, move, choose and clear
   // the keys wrap
   await expect(options(page, "Team").last()).toHaveAttribute("data-active", "");
   await expect(input).toBeFocused();
+};
+
+test("a combobox is the WAI-ARIA combobox: the keys open, move, choose and clear", async ({
+  page,
+}) => {
+  await page.goto(FORM);
+  const input = team(page);
+  await walkTeams(page, input);
 
   // the team is checked live: the answer replaces the field, and the next key goes to the new one
   await Promise.all([
