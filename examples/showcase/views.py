@@ -20,6 +20,7 @@ from paive import (
 )
 from paive.components import (
     VISUALLY_HIDDEN,
+    BulkAction,
     Column,
     ColumnSort,
     Crumb,
@@ -30,6 +31,7 @@ from paive.components import (
     NavTab,
     Option,
     Row,
+    Selection,
     Tone,
 )
 from paive.markup import InlineScript, Node, Styles, htmx
@@ -63,6 +65,7 @@ FAVICON = (
 FAVICON_PATH = f"favicon.svg?v={static_version(FAVICON)}"  # below the base, like every address
 
 TASKS = Target(id="tasks")  # the list of tasks: what filters, tabs, sorting and paging replace
+BULK = Target(id="tasks-bulk")  # the form of the bulk actions, which the row checkboxes join
 FOUND = Target(id="found")  # the answer of the search of the side menu
 TONES: Mapping[str, Tone] = {"open": "info", "in progress": "warning", "done": "success"}
 PRIORITY_TONES: Mapping[str, Tone] = {"low": "info", "medium": "warning", "high": "error"}
@@ -181,6 +184,7 @@ def sort_of(base: str, query: Query, name: str, key: SortKey, /) -> Column:
 
 def task_row(base: str, task: Task, /) -> Row:
     return Row(
+        key=str(task.id),
         cells=[
             ui.link(task.title, href=f"{base}tasks/{task.id}"),
             ui.hstack(ui.avatar(task.assignee, size="small", decorative=True), task.assignee),
@@ -222,10 +226,24 @@ def task_row(base: str, task: Task, /) -> Row:
     )
 
 
-def tasks_view(base: str, query: Query, found: Sequence[Task], /) -> Node:
-    """The content of the list: every request of its controls is answered with all of it."""
+def tasks_view(
+    base: str,
+    query: Query,
+    found: Sequence[Task],
+    /,
+    *,
+    notice: str | None = None,
+) -> Node:
+    """The content of the list: every request of its controls is answered with all of it.
+
+    The selection of the rows is kept by the client script while the list is sorted, filtered and
+    paged - ``all`` keeps the keys of the rows which are not shown. A bulk action answers with the
+    list again and a ``notice``, with nothing selected.
+    """
     paging = Paging(total=len(found), per_page=PER_PAGE, number=query.page)
+    selection = Selection(form=BULK, scope="all")
     return htmx.fragment(
+        ui.message(notice, tone="success") if notice else None,
         ui.nav_tabs(
             [
                 NavTab(label=status.capitalize(), href=query.url(base, status=status))
@@ -256,6 +274,29 @@ def tasks_view(base: str, query: Query, found: Sequence[Task], /) -> Node:
             target=TASKS,
             label="Filter tasks",
         ),
+        ui.bulk_actions(
+            [
+                BulkAction(
+                    label="Mark done",
+                    action=Action(
+                        endpoint=query.url(base, page=query.page, path="tasks/bulk/done"),
+                        method="post",
+                        target=TASKS,
+                    ),
+                ),
+                BulkAction(
+                    label="Delete",
+                    action=Action(
+                        endpoint=query.url(base, page=query.page, path="tasks/bulk"),
+                        method="delete",
+                        target=TASKS,
+                        confirm="Delete the selected tasks?",
+                    ),
+                    variant="danger",
+                ),
+            ],
+            selection=selection,
+        ),
         ui.table(
             [
                 sort_of(base, query, "Title", "title"),
@@ -268,6 +309,7 @@ def tasks_view(base: str, query: Query, found: Sequence[Task], /) -> Node:
             label="Tasks",
             empty="No task matches.",
             row_headers=True,
+            selection=selection,
         ),
         ui.pagination(paging, endpoint=query.url(base), target=TASKS),
         # The list refreshes itself whenever a response announces that the tasks changed

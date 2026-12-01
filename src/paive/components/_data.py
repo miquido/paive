@@ -1,24 +1,34 @@
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, MutableSet, Sequence, Set
 from itertools import islice
 from typing import Annotated, Final, Literal, cast
 
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._base import Action
+from paive.components._base import Action, Target, Variant, selectable_key
 from paive.components._buttons import action_attributes, button_styles
 from paive.components._icons import icon
 from paive.components._layout import MUTED
-from paive.markup import Child, JsonValue, MarkupError, Node, Style, Styles, htmx
+from paive.markup import Child, HxAttributes, JsonValue, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts
 
 type SortOrder = Literal["ascending", "descending", "none"]
+type SelectionScope = Literal["shown", "all"]
 
 # the ``data-`` attribute (without its prefix) which marks the copy button of a ``code_block``; its
 # value is what is announced once the text was copied. The client script reads the same name,
 # test_feedback.py keeps them equal
 COPY_CODE: Final = "copy-code"
+
+# the ``data-`` attribute (without its prefix) of the parts of a table's row selection. On the
+# ``bulk_actions`` form its value is the text of the count (with ``{count}``); on an input it is
+# the part it plays - ``row`` (the checkbox of a row), ``all`` (the select-all checkbox), ``kept``
+# (a hidden input of a selected key whose row is not shown); on the clear button it is ``clear``.
+# The form also carries the scope in ``data-selection-scope``. The client script reads the same
+# names, test_data.py keeps them equal
+SELECTION: Final = "selection"
+SELECTION_SCOPE: Final = "selection-scope"
 
 # a region which scrolls is also the containing block of what is positioned inside it (the visually
 # hidden texts of the cells): an absolutely positioned child of a scrolled-out cell would otherwise
@@ -60,6 +70,42 @@ TABLE: Final = htmx.style(
         # not by colour alone: a bar at the start of the row
         ' tr[aria-current="true"] > :first-child': {"box-shadow": "inset 3px 0 0 var(--pv-accent)"},
     },
+)
+# a table with a selection: a row selected for the bulk actions - the checked box tells it, the
+# color only helps
+_SELECTABLE: Final = htmx.style(
+    when={
+        ' tbody tr:has(input[data-selection="row"]:checked)': {
+            "background": "var(--pv-accent-soft)"
+        },
+    },
+)
+# the cell of the checkboxes of a selection: as narrow as the box
+_SELECT_CELL: Final = htmx.style(width="1%")
+# a checkbox of a selection, at least 24px whatever the root size (WCAG 2.5.8)
+_SELECT_INPUT: Final = htmx.style(
+    display="block",
+    width="max(1.5rem, 24px)",
+    height="max(1.5rem, 24px)",
+    margin=0,
+    accent_color="var(--pv-accent)",
+    when={":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"}},
+)
+# the bar of the bulk actions: the count, the buttons, the clear button. A button without a
+# selection is dimmed by aria-disabled - it keeps the focus, and the client script drops its request
+_BULK: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    align_items="center",
+    gap="0.5rem",
+    padding_block="0.5rem",
+    when={
+        ' button[aria-disabled="true"]': {"cursor": "not-allowed", "opacity": 0.6},
+        ' button[aria-disabled="true"]:hover': {"filter": "none"},
+    },
+)
+_BULK_COUNT: Final = htmx.style(
+    margin=0, margin_inline_end="0.5rem", font_size="0.875rem", color="var(--pv-muted)"
 )
 _NUMERIC: Final = htmx.style(text_align="right", font_variant_numeric="tabular-nums")
 # the button of a sortable column head: it looks like the head, with the focus ring and a target of
@@ -171,6 +217,11 @@ STYLES: Final = Styles.of(
     TABLE_WRAP,
     TABLE,
     _NUMERIC,
+    _SELECTABLE,
+    _SELECT_CELL,
+    _SELECT_INPUT,
+    _BULK,
+    _BULK_COUNT,
     _SORT,
     _CODE,
     _CODE_COPYABLE,
@@ -236,22 +287,95 @@ class Column(State):
     sort: ColumnSort | None = None
 
 
+def _verified_row_key(value: str | None) -> str | None:
+    if value is None:
+        return None
+
+    try:
+        return selectable_key(value, what="Row key")
+
+    except MarkupError as exc:
+        raise ValueError(f"Invalid row key: {exc}") from exc
+
+
 class Row(State):
-    """A row of ``table`` - its cells, and whether it is the selected one.
+    """A row of ``table`` - its cells, and whether it is the current one.
 
     Parameters
     ----------
     cells : Sequence[Child]
         One child per column.
-    selected : bool
-        Marked as the selected one - ``aria-current``, and a bar at its start besides the color.
+    current : bool
+        Marked as the current one - ``aria-current``, and a bar at its start besides the color.
     data : Mapping[str, str] | None
         ``data-*`` attributes of the row.
+    key : str | None
+        Identifies the row for the selection of the table - what its checkbox sends, and a part of
+        the ids of the checkbox and of the first cell. Required where the table has a
+        ``Selection``; unique in the table; only letters, digits, ``-`` and ``_``.
     """
 
     cells: Annotated[Sequence[Child], Verifier(_verified_cells)]
-    selected: bool = False
+    current: bool = False
     data: Mapping[str, str] | None = None
+    key: Annotated[str | None, Verifier(_verified_row_key)] = None
+
+
+def _verified_selection_name(value: str) -> str:
+    if not value.strip():
+        raise ValueError("The name of a selection must not be empty")
+
+    return value
+
+
+class Selection(State):
+    """The selection of the rows of a ``table``, for the bulk actions of a ``bulk_actions`` bar.
+
+    Every selected row is sent as ``name=<key>``: a repeated key, which ``read_form_values`` reads
+    as a sequence and ``bind_form`` as a ``Sequence[str]`` field. A form of the server reads at
+    most 1000 fields, so a bulk action refuses more keys than that.
+
+    Parameters
+    ----------
+    form : Target
+        The ``id`` of the ``bulk_actions`` form: the checkboxes belong to it by their ``form``
+        attribute, wherever they are in the page.
+    name : str
+        The name under which each selected key is sent.
+    selected : Set[str]
+        The keys selected as the page is rendered. A key with no row shown is written as a hidden
+        input of the same form, so a selection which reaches beyond the rows shown (another page,
+        a filter) is kept by the server alone, without a script.
+    scope : SelectionScope
+        What the client script does with the selected keys whose rows are gone when the table is
+        replaced (sorted, filtered, paged): ``shown`` drops them, ``all`` keeps them as hidden
+        inputs.
+    """
+
+    form: Target
+    name: Annotated[str, Verifier(_verified_selection_name)] = "selected"
+    selected: Set[str] = frozenset()
+    scope: SelectionScope = "shown"
+
+
+class BulkAction(State):
+    """A button of ``bulk_actions``: what it says, and the request it sends with the selection.
+
+    Parameters
+    ----------
+    label : str
+        What the button says.
+    action : Action
+        The request. ``POST``, ``PUT`` and ``PATCH`` send the whole form of the bar, which holds
+        every selected key; ``GET`` and ``DELETE`` do not send a form, so the ``include`` of the
+        action gets the selected keys added.
+    variant : Variant
+        Look of the button.
+    """
+
+    label: str
+    action: Action
+    variant: Variant = "secondary"
 
 
 _SORT_ICONS: Final[Mapping[SortOrder, Literal["chevron-up", "chevron-down"] | None]] = {
@@ -273,9 +397,141 @@ def _sort_button(name: str, sort: ColumnSort, /) -> Node:
     )
 
 
-def _row_header(cell: Child, columns: Sequence[Column], index: int, /) -> Node:
+def _row_header(cell: Child, columns: Sequence[Column], index: int, id: str | None, /) -> Node:  # noqa: A002
     numeric: bool = index < len(columns) and columns[index].numeric
-    return htmx.th(cell, scope="row", data={"numeric": ""} if numeric else None)
+    return htmx.th(cell, id=id, scope="row", data={"numeric": ""} if numeric else None)
+
+
+def _shown_rows(
+    rows: Iterable[Row | Sequence[Child]], columns: Sequence[Column], selection: Selection | None, /
+) -> Sequence[Row]:
+    shown: Sequence[Row] = tuple(row if isinstance(row, Row) else Row(cells=row) for row in rows)
+    if columns and any(len(row.cells) != len(columns) for row in shown):
+        raise MarkupError(f"Every row of the table needs {len(columns)} cells")
+
+    if selection is None:
+        return shown
+
+    keys: MutableSet[str] = set()
+    for position, row in enumerate(shown, start=1):
+        if row.key is None:
+            raise MarkupError(
+                f"Row {position} of a table with a selection has no key - every row needs a "
+                "Row(key=...), a bare sequence of cells has none"
+            )
+
+        if row.key in keys:
+            raise MarkupError(f"Two rows of the table have the key {row.key!r}")
+
+        keys.add(row.key)
+
+    return shown
+
+
+def _selection_cell_id(selection: Selection, key: str, /) -> str:
+    return f"{selection.form.id}-{key}-cell"
+
+
+def _row_node(
+    row: Row,
+    numeric: Sequence[Style | None],
+    columns: Sequence[Column],
+    *,
+    row_headers: bool,
+    selection: Selection | None,
+    select_label: str,
+) -> Node:
+    first_id: str | None = (
+        None if selection is None or row.key is None else _selection_cell_id(selection, row.key)
+    )
+    cells: Sequence[Node] = tuple(
+        _row_header(cell, columns, index, first_id if index == 0 else None)
+        if row_headers and index == 0
+        else htmx.td(
+            cell,
+            id=first_id if index == 0 else None,
+            css=numeric[index] if index < len(numeric) else None,
+        )
+        for index, cell in enumerate(row.cells)
+    )
+    box: Node = None
+    if selection is not None and row.key is not None:
+        own: str = f"{selection.form.id}-{row.key}"
+        box = htmx.td(
+            htmx.input(
+                type="checkbox",
+                id=own,
+                name=selection.name,
+                value=row.key,
+                form=selection.form.id,
+                checked=row.key in selection.selected,
+                # "Select" and then the name of the row: the first cell, which the checkbox is
+                # not in
+                aria_label=select_label,
+                aria_labelledby=f"{own} {first_id}" if row.cells else None,
+                data={SELECTION: "row"},
+                css=_SELECT_INPUT,
+            ),
+            css=_SELECT_CELL,
+        )
+
+    return htmx.tr(
+        box,
+        cells,
+        aria_current="true" if row.current else None,
+        data=row.data,
+    )
+
+
+def _body_rows(
+    columns: Sequence[Column],
+    shown: Sequence[Row],
+    *,
+    row_headers: bool,
+    selection: Selection | None,
+    select_label: str | None,
+) -> Sequence[Node]:
+    label: str = state_of(Texts).table_select_label if select_label is None else select_label
+    numeric: Sequence[Style | None] = tuple(
+        _NUMERIC if column.numeric else None for column in columns
+    )
+    return tuple(
+        _row_node(
+            row,
+            numeric,
+            columns,
+            row_headers=row_headers,
+            selection=selection,
+            select_label=label,
+        )
+        for row in shown
+    )
+
+
+def _kept_inputs(selection: Selection, shown: Sequence[Row], /) -> Node:
+    # the keys selected whose rows are not here: the same form gets them from hidden inputs
+    here: Set[str] = {row.key for row in shown if row.key is not None}
+    kept: Sequence[str] = sorted(selection.selected - here)
+    if not kept:
+        return None
+
+    return htmx.div(
+        (
+            htmx.input(
+                type="hidden",
+                name=selection.name,
+                value=key,
+                form=selection.form.id,
+                data={SELECTION: "kept"},
+            )
+            for key in kept
+        ),
+        hidden=True,
+    )
+
+
+def _columns_of(head: Sequence[str | Column], /) -> Sequence[Column]:
+    return tuple(column if isinstance(column, Column) else Column(name=column) for column in head)
 
 
 def table(
@@ -285,6 +541,9 @@ def table(
     label: str,
     empty: str | None = None,
     row_headers: bool = False,
+    selection: Selection | None = None,
+    select_label: str | None = None,
+    select_all_label: str | None = None,
 ) -> Node:
     """A table of ``rows`` under the columns ``head`` - scrolling sideways when too wide.
 
@@ -298,59 +557,87 @@ def table(
     for a screen reader reading the other cells - for a table whose first column identifies what
     the row is about.
 
+    With a ``selection`` the table has a first column of checkboxes: the head holds one which
+    selects every row shown (``select_all_label``, ``None``: the text of ``Texts``; checked when
+    all are, partly checked while some are), each row one which is named by ``select_label``
+    (``None``: the text of ``Texts``) and the first cell of the row - "Select Fix login bug" - and
+    which sends the ``key`` of the row under the name of the selection to the form of the
+    ``bulk_actions`` bar. The rows have to be ``Row`` items with a ``key``, unique in the table;
+    otherwise it is a ``MarkupError``. The keys of ``Selection.selected`` with no row here are
+    written as hidden inputs of the same form, within the region of the table. Without rows the
+    ``empty`` text is all that is shown, and those inputs. The table stays a table - a grid it
+    is not, the keyboard is the one of the checkboxes: Tab and Space, Shift with Space or a click
+    selecting the range since the last one.
+
     The table is always within a region which scrolls sideways where it is wider than its place,
     so the page never does, and which takes the focus for the keyboard to scroll it. The ``label``
     names that region (``role="region"``), so it is announced once - the table inside has no name
     of its own. It is required: a focusable region without a name is announced as nothing.
     """
-    columns_: Sequence[Column] = tuple(
-        column if isinstance(column, Column) else Column(name=column) for column in head
-    )
-    shown: Sequence[Row] = tuple(row if isinstance(row, Row) else Row(cells=row) for row in rows)
-    if columns_ and any(len(row.cells) != len(columns_) for row in shown):
-        raise MarkupError(f"Every row of the table needs {len(columns_)} cells")
+    columns_: Sequence[Column] = _columns_of(head)
+    shown: Sequence[Row] = _shown_rows(rows, columns_, selection)
+    if selection is not None and not columns_:
+        raise MarkupError("A table with a selection needs a head, which holds its select-all box")
 
     if not shown:
-        return htmx.p(state_of(Texts).table_empty if empty is None else empty, css=MUTED)
+        message: Node = htmx.p(state_of(Texts).table_empty if empty is None else empty, css=MUTED)
+        kept: Node = None if selection is None else _kept_inputs(selection, shown)
+        return message if kept is None else htmx.fragment(message, kept)
 
     numeric: Sequence[Style | None] = tuple(
         _NUMERIC if column.numeric else None for column in columns_
+    )
+    select_all: str = (
+        state_of(Texts).table_select_all_label if select_all_label is None else select_all_label
     )
     return htmx.div(
         htmx.table(
             htmx.thead(
                 htmx.tr(
-                    htmx.th(
-                        column.name
-                        if column.sort is None
-                        else _sort_button(column.name, column.sort),
+                    None
+                    if selection is None
+                    else htmx.th(
+                        htmx.input(
+                            type="checkbox",
+                            form=selection.form.id,
+                            checked=all(row.key in selection.selected for row in shown),
+                            aria_label=select_all,
+                            data={SELECTION: "all"},
+                            css=_SELECT_INPUT,
+                        ),
                         scope="col",
-                        aria_sort=None
-                        if column.sort is None or column.sort.order == "none"
-                        else column.sort.order,
-                        css=numeric[index],
-                        data={"numeric": ""} if column.numeric else None,
-                    )
-                    for index, column in enumerate(columns_)
+                        css=_SELECT_CELL,
+                    ),
+                    (
+                        htmx.th(
+                            column.name
+                            if column.sort is None
+                            else _sort_button(column.name, column.sort),
+                            scope="col",
+                            aria_sort=None
+                            if column.sort is None or column.sort.order == "none"
+                            else column.sort.order,
+                            css=numeric[index],
+                            data={"numeric": ""} if column.numeric else None,
+                        )
+                        for index, column in enumerate(columns_)
+                    ),
                 )
             )
             if columns_
             else None,
             htmx.tbody(
-                htmx.tr(
-                    (
-                        _row_header(cell, columns_, index)
-                        if row_headers and index == 0
-                        else htmx.td(cell, css=numeric[index] if index < len(numeric) else None)
-                        for index, cell in enumerate(row.cells)
-                    ),
-                    aria_current="true" if row.selected else None,
-                    data=row.data,
+                _body_rows(
+                    columns_,
+                    shown,
+                    row_headers=row_headers,
+                    selection=selection,
+                    select_label=select_label,
                 )
-                for row in shown
             ),
-            css=TABLE,
+            css=TABLE if selection is None else [TABLE, _SELECTABLE],
         ),
+        None if selection is None else _kept_inputs(selection, shown),
         css=TABLE_WRAP,
         # a region which scrolls is reached by keyboard only when it takes the focus (so always,
         # the table may be wider than the screen), and one without a name is announced as nothing -
@@ -359,6 +646,117 @@ def table(
         role="region",
         aria_label=label,
         tabindex=0,
+    )
+
+
+def table_rows(
+    head: Sequence[str | Column],
+    rows: Iterable[Row | Sequence[Child]],
+    *,
+    row_headers: bool = False,
+    selection: Selection | None = None,
+    select_label: str | None = None,
+) -> Node:
+    """The rows of a ``table`` alone (``tr`` elements), for an answer which adds rows to it.
+
+    For a fragment which ``load_more`` (``container="tr"``) or another request places at the end
+    of the ``tbody`` of a table: the same ``head`` and options as ``table`` give the same cells
+    and the same checkboxes. The checkbox of a row is checked where its key is in
+    ``Selection.selected``, so rows which arrive for a selection which is meant to take them are
+    given it; the select-all box of the table turns partly checked by itself. Every row has a
+    cell for every column, and with a ``selection`` a ``Row`` with a unique ``key``, as for
+    ``table``; the keys of the rows already in the table are not known here. ``select_label``
+    ``None`` is the text of ``Texts`` of ``table`` (``table_select_label``).
+    """
+    columns_: Sequence[Column] = _columns_of(head)
+    shown: Sequence[Row] = _shown_rows(rows, columns_, selection)
+    return htmx.fragment(
+        _body_rows(
+            columns_, shown, row_headers=row_headers, selection=selection, select_label=select_label
+        )
+    )
+
+
+def _bulk_action_attributes(action: BulkAction, form: str, /) -> HxAttributes:
+    sent: Action = action.action
+    # a form is sent by every method but these: the selected keys are then asked for by name
+    if sent.method in ("get", "delete"):
+        selector: str = f'[form="{form}"]'
+        sent = sent.updating(
+            include=selector if sent.include is None else f"{selector}, {sent.include}"
+        )
+
+    return action_attributes(sent)
+
+
+def bulk_actions(
+    actions: Sequence[BulkAction],
+    *,
+    selection: Selection,
+    label: str | None = None,
+    status: str | None = None,
+    clear_label: str | None = None,
+) -> Node:
+    """The bar of the bulk actions of a ``table`` with a ``selection``: a count and the buttons.
+
+    It is the form whose ``id`` is ``selection.form.id``, to which the checkboxes of the table
+    belong. The ``status`` (``None``: the text of ``Texts``) is formatted with the ``count`` of
+    the keys selected, and written in a polite status which is there from the start - word it so
+    that it reads right for one and for many ("Selected: 3"). Every ``BulkAction`` sends its
+    request with the keys as a repeated ``selection.name``: a ``POST``, ``PUT`` or ``PATCH`` sends
+    the form, a ``GET`` or ``DELETE`` has the checkboxes added to its ``include``. A form of the
+    server holds at most 1000 fields - ``read_form_values`` refuses more, so one action takes at
+    most that many rows.
+
+    While nothing is selected the buttons are ``aria-disabled`` - not ``disabled``, so they keep
+    the focus and the bar its size - and the client script drops their requests. A clear button
+    (``clear_label``, ``None``: the text of ``Texts``) unselects every row, the ones not shown
+    included. The count and the buttons follow the checkboxes as they change, and start from the
+    keys of ``selection.selected``. After a request of the bar which succeeded the selection is not
+    put back on what the server answered: that page is what stands, so answer a bulk action with
+    the table again, without the keys which were acted on.
+    """
+    texts: Texts = state_of(Texts)
+    label = texts.bulk_actions_label if label is None else label
+    status = texts.bulk_actions_status if status is None else status
+    clear_label = texts.bulk_actions_clear_label if clear_label is None else clear_label
+    try:
+        status.format(count=0)
+
+    # "{count[0]}" and "{count.nope}" fail with a TypeError and an AttributeError
+    except (KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
+        raise MarkupError(f"Bulk actions status {status!r} can only use {{count}}") from exc
+
+    if not actions:
+        raise MarkupError("The bulk actions need at least one action")
+
+    count: int = len(selection.selected)
+    idle: bool | None = True if count == 0 else None
+    form: str = selection.form.id
+    buttons: Sequence[Node] = tuple(
+        htmx.button(
+            item.label,
+            type="button",
+            aria_disabled=idle,
+            css=button_styles(item.variant, "small", False),
+            **_bulk_action_attributes(item, form),
+        )
+        for item in actions
+    )
+    return htmx.form(
+        htmx.p(status.format(count=count), role="status", css=_BULK_COUNT),
+        buttons,
+        htmx.button(
+            clear_label,
+            type="button",
+            aria_disabled=idle,
+            css=button_styles("ghost", "small", False),
+            data={SELECTION: "clear"},
+        ),
+        id=form,
+        aria_label=label,
+        data={SELECTION: status, SELECTION_SCOPE: selection.scope},
+        css=_BULK,
     )
 
 

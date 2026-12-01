@@ -1,10 +1,20 @@
 """The components page: what the other pages have no use for, each in a small realistic piece."""
 
+from collections.abc import Sequence
+
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Action, Guard, Target, fragment_response, mount_base, ui
-from paive.components import AccordionItem, Option
+from paive import (
+    Action,
+    Guard,
+    Target,
+    fragment_response,
+    mount_base,
+    read_form_values,
+    ui,
+)
+from paive.components import AccordionItem, BulkAction, Option, Row, Selection
 from paive.markup import Node, htmx
 from paive.pages import RELEASE
 
@@ -13,6 +23,60 @@ from .views import FAVICON_PATH, MUTED_NOTE, shell
 
 NOTICES = Target(id="lab-notices")  # a toast region of its own, besides the one of the page
 VIEW = Target(id="lab-view")
+PEOPLE = Target(id="lab-people")  # the table: what the buttons above it replace, not the bar
+PEOPLE_BAR = Target(id="lab-people-bar")
+CHOSEN = Target(id="lab-chosen")  # what the actions of the bar answer
+# the people of the table: the first ones are shown, the rest is added by a request
+TEAM: Sequence[tuple[str, str]] = (
+    ("ada", "Ada Lovelace"),
+    ("grace", "Grace Hopper"),
+    ("linus", "Linus Torvalds"),
+    ("margaret", "Margaret Hamilton"),
+    ("alan", "Alan Turing"),
+    ("barbara", "Barbara Liskov"),
+)
+TEAM_SHOWN = 4
+LIMIT = 4_096  # bytes of the keys of an action
+
+PEOPLE_HEAD = ("Person", "Key")
+
+
+def team_rows(people: Sequence[tuple[str, str]], /) -> Sequence[Row]:
+    return [Row(key=key, cells=[name, key]) for key, name in people]
+
+
+def people_selection() -> Selection:
+    return Selection(form=PEOPLE_BAR, name="people", scope="shown")
+
+
+def people_bar(base: str) -> Node:
+    """The bar of the bulk actions, outside of the table it acts on: a replaced table keeps it."""
+    return ui.bulk_actions(
+        [
+            BulkAction(
+                label="Choose",
+                action=Action(endpoint=f"{base}lab/people/chosen", method="get", target=CHOSEN),
+            ),
+            BulkAction(
+                label="Remove",
+                action=Action(endpoint=f"{base}lab/people/chosen", method="delete", target=CHOSEN),
+                variant="danger",
+            ),
+        ],
+        selection=people_selection(),
+        label="People",
+    )
+
+
+def people_table(people: Sequence[tuple[str, str]], /) -> Node:
+    """The table of the selection: ``shown`` drops the keys of rows which a new table lacks."""
+    return ui.table(
+        PEOPLE_HEAD,
+        team_rows(people),
+        label="Team",
+        row_headers=True,
+        selection=people_selection(),
+    )
 
 
 def sections(base: str) -> Node:
@@ -99,7 +163,62 @@ def sections(base: str) -> Node:
             htmx.div(ui.vstack(ui.text("People appear here."), gap="small"), id=VIEW.id),
             title="Views",
         ),
+        ui.section(
+            ui.toolbar(
+                ui.button(
+                    "Only two",
+                    Action(endpoint=f"{base}lab/people?only=2", method="get", target=PEOPLE),
+                    variant="ghost",
+                ),
+                ui.button(
+                    "Add the rest",
+                    Action(
+                        endpoint=f"{base}lab/people/more",
+                        method="get",
+                        target="#lab-people tbody",
+                        swap="beforeend",
+                        trigger="click once",
+                    ),
+                    variant="ghost",
+                ),
+                label="The table",
+            ),
+            people_bar(base),
+            htmx.div(people_table(TEAM[:TEAM_SHOWN]), id=PEOPLE.id),
+            htmx.div(id=CHOSEN.id, aria_live="polite"),
+            title="Selection",
+            description="Choose rows, then act on them",
+        ),
     )
+
+
+async def people(request: Request) -> Response:
+    only = request.query_params.get("only", "")
+    shown = TEAM[: int(only)] if only.isdigit() else TEAM[:TEAM_SHOWN]
+    return fragment_response(people_table(shown))
+
+
+async def more_people(request: Request) -> Response:
+    """The rows after the ones shown, for the end of the table: they come unchecked."""
+    return fragment_response(
+        ui.table_rows(
+            PEOPLE_HEAD,
+            team_rows(TEAM[TEAM_SHOWN:]),
+            row_headers=True,
+            selection=people_selection(),
+        )
+    )
+
+
+async def chosen(request: Request) -> Response:
+    """What a ``GET`` or a ``DELETE`` of the bar was sent: the keys, in the address or the form."""
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return Response(status_code=413)
+
+    keys = [*values.get("people", ()), *request.query_params.getlist("people")]
+    verb = "Removed" if request.method == "DELETE" else "Chosen"
+    return fragment_response(ui.message(f"{verb}: {', '.join(keys) or 'nobody'}", tone="info"))
 
 
 async def notice(request: Request) -> Response:

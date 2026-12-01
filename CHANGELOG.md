@@ -2,8 +2,38 @@
 
 ## Unreleased
 
+### Added
+
+- Row selection with bulk actions for `ui.table`. `Selection(form=, name="selected", selected=,
+    scope="shown"|"all")` makes the table's first column checkboxes (a select-all box in the head,
+    one per row, named "Select" and the text of the row's first cell), each sending `name=<key>` to
+    the form of the new `ui.bulk_actions(actions, *, selection, label=, status=, clear_label=)` by
+    its `form` attribute; `BulkAction(label=, action=, variant=)` is a button of the bar. `Row`
+    gets a `key`, required with a selection (a row without one, a bare sequence of cells or a
+    repeated key is a `MarkupError`). The keys of `Selection.selected` with no row shown are hidden
+    inputs of the same form, so a server can keep a selection across pages without a script. A
+    `POST`, `PUT` or `PATCH` button sends the keys as a repeated field (`read_form_values`,
+    `bind_form` as a `Sequence[str]`); a `GET` or `DELETE` button gets `[form="<id>"]` in its
+    `include`. Nothing selected makes the buttons `aria-disabled` and the client script drops their
+    requests. The new client module `selection.js` keeps the count (a polite status), the select-all
+    box (partly checked), Shift ranges (click and Shift+Space) and puts the selection back on a
+    table which was sorted, filtered or paged. A form holds at most 1000 fields, so a bulk action
+    takes at most that many rows. `ui.table_rows(...)` writes the rows alone, for a fragment which
+    adds rows to a table. New texts: `table_select_label`, `table_select_all_label`,
+    `bulk_actions_label`, `bulk_actions_status` and `bulk_actions_clear_label`; new constants
+    `SELECTION` and `SELECTION_SCOPE`.
+
 ### Changed
 
+- **Breaking:** `Row.selected` is `Row.current` - it marked the current row (`aria-current`), not a
+    selected one; "selected" now means the row selection above.
+- **Breaking:** `ui.pagination`'s buttons have ids derived from the `target` (`<id>-previous` and
+    `<id>-next`, where `target` is a `Target` or a `#id` selector), so the focus stays on the button
+    which was used after the page is swapped; where the end of the pages disables the button, the
+    focus goes to the enabled one beside it. They had no ids, and the focus moved to the first
+    control of the list. A page with two paginations of the same `target` (one above the list, one
+    below) now repeats the ids, which rendering refuses with a `MarkupError`; a `target` selector
+    which is not `#<id>` derives none.
 - Rendering refuses a document or fragment in which an `id` occurs twice, with a `MarkupError` which
     names the id, both elements and where they are - and, for an id derived from a field name
     (`pv-<name>`), that two fields share a name. It applies to `render`, `page`,

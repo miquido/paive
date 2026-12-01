@@ -303,9 +303,10 @@ def test_pagination_on_first_page_disables_previous() -> None:
     assert "hx-push-url" not in html
 
 
-def test_pagination_buttons_have_no_ids_so_two_paginations_do_not_clash() -> None:
+def test_pagination_buttons_have_ids_of_their_target_so_the_focus_stays_on_the_one_used() -> None:
     html = render(pagination(Paging(total=25, per_page=10, number=2), endpoint="items", target=BOX))
-    assert "id=" not in html
+    assert f'id="{BOX.id}-previous"' in html
+    assert f'id="{BOX.id}-next"' in html
     assert 'hx-sync="this:drop"' in html
     assert "hx-disable" not in html
 

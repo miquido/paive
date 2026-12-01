@@ -16,6 +16,8 @@ import { FOCUSABLE, focusMain } from "./dom.js";
 const onBefore = (event) => {
   const { ctx } = event.detail;
   const source = ctx.sourceElement;
+  // after the swap the source of the request is the target, when the source was swapped away
+  ctx.pvSourceId = source instanceof Element ? source.id : "";
   ctx.pvSourceHadFocus =
     source instanceof Element &&
     source !== document.body &&
@@ -85,6 +87,13 @@ const focusTarget = (ctx, swapped) => {
   element.focus();
 };
 
+// a control which was replaced by a disabled one of its own id (the Next button on the last page,
+// with the focus on it) cannot take the focus back: it goes to the first enabled control beside it
+const beside = (ctx) => {
+  const same = ctx.pvSourceId ? document.getElementById(ctx.pvSourceId) : null;
+  return same?.matches(":disabled") ? same.parentElement?.querySelector(FOCUSABLE) : null;
+};
+
 const onAfterSwap = (event) => {
   const { ctx } = event.detail;
   const active = document.activeElement;
@@ -102,8 +111,13 @@ const onAfterSwap = (event) => {
     }
     return;
   }
-  // what asks for it first, then a field the answer marks invalid, then the first control
-  (within(swapped, "[autofocus]") ?? within(swapped, "[aria-invalid=true]"))?.focus();
+  // what asks for it first, then a field the answer marks invalid, then what is enabled beside a
+  // disabled control which took the place of the source, then the first control
+  (
+    within(swapped, "[autofocus]") ??
+    within(swapped, "[aria-invalid=true]") ??
+    beside(ctx)
+  )?.focus();
   if (document.activeElement === document.body || !document.activeElement) {
     within(swapped, FOCUSABLE)?.focus();
   }

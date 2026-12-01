@@ -17,7 +17,15 @@ from paive.components._containers import (
     split_view,
     toolbar,
 )
-from paive.components._data import code_block, json_block, json_view, key_values, table
+from paive.components._data import (
+    bulk_actions,
+    code_block,
+    json_block,
+    json_view,
+    key_values,
+    table,
+    table_rows,
+)
 from paive.components._diff import text_diff
 from paive.components._editing import edit_form, editable
 from paive.components._editors import json_editor, markdown_editor
@@ -102,6 +110,7 @@ class ui:
     badge = staticmethod(badge)
     bar_chart = staticmethod(bar_chart)
     breadcrumbs = staticmethod(breadcrumbs)
+    bulk_actions = staticmethod(bulk_actions)
     button = staticmethod(button)
     button_group = staticmethod(button_group)
     card = staticmethod(card)
@@ -179,6 +188,7 @@ class ui:
     steps = staticmethod(steps)
     switch = staticmethod(switch)
     table = staticmethod(table)
+    table_rows = staticmethod(table_rows)
     tabs = staticmethod(tabs)
     tag = staticmethod(tag)
     text = staticmethod(text)

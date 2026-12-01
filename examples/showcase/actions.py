@@ -1,17 +1,21 @@
 """What changes the data: forms, deletions, the title, the Markdown preview and the chat."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from urllib.parse import urlencode
 
+from haiway import State
 from starlette.requests import Request
 from starlette.responses import Response
 
 from paive import (
     FormErrors,
+    Paging,
     bind_form,
     fragment_response,
     mount_base,
     read_form,
+    read_form_values,
     read_multipart,
     ui,
 )
@@ -20,12 +24,13 @@ from paive.markup import Redirect, htmx
 from paive.pages import changed
 
 from . import data
-from .data import TaskForm
-from .pages import task_of
-from .views import task_form, title_edit, title_field, title_view
+from .data import Task, TaskForm
+from .pages import query_of, task_of
+from .views import task_form, tasks_view, title_edit, title_field, title_view
 
 UPLOAD_LIMIT = 5_000_000  # bytes of a whole form, files included
 TEXT_LIMIT = 65_536
+BULK_LIMIT = 65_536  # bytes of the keys of a bulk action
 
 
 async def save_task(request: Request) -> Response:
@@ -105,6 +110,65 @@ async def delete_task(request: Request) -> Response:
 
     del data.TASKS[task.id]
     return htmx.respond(ui.toast("Task deleted.", tone="success"), trigger=changed("tasks"))
+
+
+class BulkForm(State):
+    """What a bulk action of the list sends: the keys of the selected tasks, as a repeated field."""
+
+    selected: Sequence[str] = ()
+
+
+async def selected_tasks(request: Request) -> Sequence[Task] | None:
+    """The tasks of the selected keys, ``None`` for a form which is too large.
+
+    A ``POST`` sends the keys in its body; a ``DELETE`` may as well send them in its address.
+    Keys of tasks which are gone are skipped: a row may have been deleted since it was selected.
+    """
+    values = await read_form_values(request, limit=BULK_LIMIT)
+    if values is None:
+        return None
+
+    keys = [*values.get("selected", ()), *request.query_params.getlist("selected")]
+    match bind_form(BulkForm, {"selected": keys}):
+        case FormErrors():
+            return []
+
+        case BulkForm(selected=chosen):
+            found = (data.TASKS.get(int(key)) for key in chosen if key.isdigit())
+            return [task for task in found if task is not None]
+
+
+async def bulk_answer(request: Request, notice: str) -> Response:
+    """The list again, as the bar of the bulk actions left it - no row is selected any more."""
+    base = mount_base(request)
+    query = query_of(request)
+    found = data.find(query)
+    # the page which the deleted tasks were on may be gone
+    paging = Paging(total=len(found), per_page=data.PER_PAGE, number=1)
+    shown = query.updating(page=min(query.page, paging.count))
+    return fragment_response(tasks_view(base, shown, found, notice=notice))
+
+
+async def bulk_done(request: Request) -> Response:
+    tasks = await selected_tasks(request)
+    if tasks is None:
+        return Response(status_code=413)
+
+    for task in tasks:
+        data.save(task.updating(status="done"))
+
+    return await bulk_answer(request, f"Marked done: {len(tasks)}.")
+
+
+async def bulk_delete(request: Request) -> Response:
+    tasks = await selected_tasks(request)
+    if tasks is None:
+        return Response(status_code=413)
+
+    for task in tasks:
+        del data.TASKS[task.id]
+
+    return await bulk_answer(request, f"Deleted: {len(tasks)}.")
 
 
 async def delete_and_leave(request: Request) -> Response:

@@ -700,6 +700,89 @@ def dashboard() -> Node:
 The charts draw with `paive.markup.svg`, run no JavaScript, and put their data in a table under
 "Show data". A card around a chart needs no title of its own: the chart has a caption.
 
+## Bulk actions on a table
+
+A `Selection` gives the table checkboxes; `ui.bulk_actions` is the form they belong to. A `POST`
+sends the keys as a repeated field, which `bind_form` reads as a `Sequence[str]`. A `GET` or
+`DELETE` has `[form="<id>"]` added to its `include`, so its keys arrive in the address or the body.
+Answer the action with the table again and nothing selected. A form of the server holds at most
+1000 fields: one bulk action takes at most that many rows.
+
+```python
+from collections.abc import MutableMapping, Sequence
+
+from haiway import State
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, FormErrors, Target, bind_form, fragment_response, read_form_values, ui
+from paive.components import BulkAction, Row, Selection
+from paive.markup import Node, htmx
+
+ORDERS = Target(id="orders")  # what the actions replace
+BAR = Target(id="orders-bar")  # the form of the bar, which the checkboxes join
+TOTALS: MutableMapping[str, str] = {"7": "12.50", "8": "8.00", "9": "3.20"}
+
+
+class Chosen(State):
+    order: Sequence[str] = ()
+
+
+def orders_view(notice: str | None = None) -> Node:
+    selection = Selection(form=BAR, name="order", scope="all")
+    return htmx.fragment(
+        ui.message(notice, tone="success") if notice else None,
+        ui.bulk_actions(
+            [
+                BulkAction(
+                    label="Delete",
+                    action=Action(
+                        endpoint="orders/delete",
+                        method="post",
+                        target=ORDERS,
+                        confirm="Delete the selected orders?",
+                    ),
+                    variant="danger",
+                )
+            ],
+            selection=selection,
+        ),
+        ui.table(
+            ["Order", "Total"],
+            (Row(key=key, cells=[f"#{key}", total]) for key, total in TOTALS.items()),
+            label="Orders",
+            row_headers=True,
+            selection=selection,
+        ),
+    )
+
+
+async def delete_orders(request: Request) -> Response:
+    values = await read_form_values(request, limit=65_536)
+    if values is None:
+        return Response(status_code=413)
+
+    match bind_form(Chosen, values):
+        case FormErrors():
+            chosen: Sequence[str] = ()
+
+        case Chosen(order=chosen):
+            pass
+
+    for key in chosen:
+        TOTALS.pop(key, None)  # a key of a row which is gone is skipped
+
+    return fragment_response(orders_view(f"Deleted: {len(chosen)}."))
+
+
+def orders_panel() -> Node:
+    return htmx.div(orders_view(), id=ORDERS.id)
+```
+
+`scope="all"` keeps the keys of rows which are not shown (another page, a filter) as hidden inputs
+while the client script replaces the table; `"shown"` drops them. Rows which a request adds to the
+end of the table are `ui.table_rows(head, rows, selection=selection)`.
+
 ## A menu of actions for each row of a table
 
 A menu needs an `id` of its own and, repeated in rows, a label that says whose row it is (the extra

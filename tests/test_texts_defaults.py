@@ -14,7 +14,19 @@ from starlette.applications import Starlette
 from examples.showcase import data, pages
 from examples.showcase.app import create_app
 from paive import bind_form, ui
-from paive.components import Action, Crumb, Datum, LazyTab, Paging, Series, Tab, Target
+from paive.components import (
+    Action,
+    BulkAction,
+    Crumb,
+    Datum,
+    LazyTab,
+    Paging,
+    Row,
+    Selection,
+    Series,
+    Tab,
+    Target,
+)
 from paive.markup import render
 from paive.pages import no_script_notice
 from tests._asgi import call
@@ -73,10 +85,23 @@ class Probe(State):
     other: Colour
 
 
+def selections() -> Mapping[str, str]:
+    """What the components of the selection of a table write with every default text of theirs."""
+    selection = Selection(form=Target(id="bar"))
+    rows = [Row(cells=["x"], key="x")]
+    action = BulkAction(label="Go", action=Action(endpoint="/t", method="post"))
+    return {
+        "table selection": render(ui.table(["a"], rows, label="T", selection=selection)),
+        "table_rows selection": render(ui.table_rows(["a"], rows, selection=selection)),
+        "bulk_actions": render(ui.bulk_actions([action], selection=selection)),
+    }
+
+
 def components() -> Mapping[str, str]:
     """What the components write with every default text of theirs."""
     written: MutableMapping[str, str] = {}
     written["table"] = render(ui.table(["a"], [], label="T"))
+    written.update(selections())
     written["code_block"] = render(ui.code_block("x", copy_label="Copy"))
     written["json_view more"] = render(ui.json_view([1, 2, 3, 4], max_items=1))
     written["json_view truncated"] = render(ui.json_view({"a": {"b": {"c": 1}}}, max_depth=1))

@@ -569,11 +569,28 @@ Layout and content:
     `MarkupError`; a `NavSection` needs the `id`),
     `ui.steps(*labels, current=<index from 0>, label=None, done_text=None)`.
 - `ui.table(head, rows, *, label, empty=..., row_headers=False)` with
-    `Column(name=, numeric=False, sort=None)` and `Row(cells=, selected=False, data=None)`;
+    `Column(name=, numeric=False, sort=None)` and `Row(cells=, current=False, data=None, key=None)`;
     `row_headers=True` makes the first cell of a row a `th scope="row"`. A table sits in a region
     which scrolls sideways when too wide; the required `label` names that region, which is focusable. A sortable column has
     `sort=ColumnSort(action=Action(...), order="ascending"|"descending"|"none")`: its head is a
     button sending the action, with `aria-sort`; the server answers with the table sorted.
+    `ui.table(..., selection=Selection(form=Target(id=), name="selected", selected=frozenset(),
+  scope="shown"|"all"), select_label=None, select_all_label=None)` adds a first column of
+    checkboxes (select-all in the head, `Row(key=)` required, unique; else `MarkupError`), each one
+    sending `name=<key>` to the form `selection.form.id` by its `form` attribute; keys of
+    `selected` with no row shown become hidden inputs of that form.
+    `ui.bulk_actions([BulkAction(label=, action=Action(...), variant="secondary")], *, selection,
+  label=None, status=None, clear_label=None)` is that form: a polite count (`status` takes
+    `{count}`), the buttons (`aria-disabled`, never `disabled`, with nothing selected; their
+    requests are dropped) and a clear button. A `POST`, `PUT` or `PATCH` sends the form - the keys
+    are a repeated field (`read_form_values`, `bind_form` field `Sequence[str]`); a `GET` or `DELETE`
+    gets `[form="<id>"]` in its `include`. A form of the server holds at most 1000 fields, so a bulk
+    action takes at most that many rows. The client script puts the selection back on a table which
+    was sorted, filtered or paged (keys without a row: hidden inputs for `scope="all"`, dropped
+    for `"shown"`), but not after a request of the bar which succeeded - answer it with the table
+    again, nothing selected. `ui.table_rows(head, rows, *, row_headers=False, selection=None,
+  select_label=None)` is the `tr` rows alone, for an answer which adds rows (`load_more` with
+    `container="tr"`).
     `ui.code_block(text, *, label=, language=, copy_label=None, copied_label=None)` (a copy
     button only with `copy_label`);
     `ui.json_view(value, *, label=, expanded=1, max_items=200, max_depth=32)`,
@@ -621,7 +638,9 @@ Navigation, overlays and updates:
 - `Paging(total=, per_page=, number=1)`: `count`, `slice(items)`, `previous`, `next`; a page beyond
     the last raises (answer `404`).
     `ui.pagination(paging, *, endpoint, target, param="page", previous_label=, next_label=,
-  label=, status=None)`.
+  label=, status=None)`; its buttons have the ids `<id>-previous` and `<id>-next` (the id of a
+    `Target`, or of a `#id` selector) so the focus stays on the one used - on the last page, on
+    Previous; two paginations of one target repeat the ids, which rendering refuses.
 - `ui.load_more(*, endpoint, label=None, auto=True, container="div"|"li"|"tr", columns=1)`:
     the endpoint answers the next items **and a new `load_more`** (items alone at the end); the
     answer replaces the wrapper. `container="li"` as the last child of a `ul`.
@@ -740,7 +759,7 @@ no month or weekday names (no CLDR without a dependency): build the convention f
 ### Texts and translation
 
 Every default text of the library is a field of `Texts` (`from paive import Texts`), in English,
-named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `dialog_close_label` is
+named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_select_label`, `bulk_actions_status` (`{count}`), `dialog_close_label` is
 `ui.dialog(close_label=)`, `pagination_status`, `toast_dismiss_label`, `tag_remove_label`
 (`"Remove {label}"`), `page_skip_label` (`page(skip_label=)`) and `guard_no_script` (`Guard`,
 `no_script_notice`). `chart` is a `ChartText` (what `text=` of a chart takes; import it from

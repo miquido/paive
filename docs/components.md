@@ -615,9 +615,13 @@ ui.nav_tabs(
 
 - Endpoint contract: a `GET` of `endpoint` with the page number as `param` (after the query the
     endpoint already holds), placed in `target`. The server reads the number, builds a `Paging` and
-    answers the page, with its own `pagination` (the buttons are replaced with the page, and the
-    focus moves into it). The end of the pages is a disabled button. The labels, the name of the
-    navigation and the `status` template (`number`, `count`) are yours
+    answers the page, with its own `pagination` (the buttons are replaced with the page). The
+    buttons have the ids `<id>-previous` and `<id>-next`, `<id>` being the id of `target` (a
+    `Target`, or a selector `#<id>`; any other selector has none to derive them from), so the focus
+    stays on the button which was used - two paginations of one target repeat them, which rendering
+    refuses. The end of the pages is a disabled button: it cannot take the focus, so the client
+    script gives it to the enabled button beside it - on the last page, Previous. The labels, the
+    name of the navigation and the `status` template (`number`, `count`) are yours
 - A number beyond the last page is an error of `Paging`, so an address which points nowhere is
     answered by the application, as a `404`:
 
@@ -993,7 +997,9 @@ ui.segmented(
 
 | Component                                                                                                                     | Purpose                                         |
 | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `table(head, rows, *, label, empty=None, row_headers=False)`                                                                  | A table, scrolling sideways when too wide       |
+| `table(head, rows, *, label, empty=None, row_headers=False, selection=None, ...)`                                             | A table, scrolling sideways when too wide       |
+| `table_rows(head, rows, *, row_headers=False, selection=None, select_label=None)`                                             | The rows of a table alone, to add to it         |
+| `bulk_actions(actions, *, selection, label=None, status=None, clear_label=None)`                                              | The bar of actions on the rows selected         |
 | `key_values(items, *, layout="rows")`                                                                                         | Names and their values as a description list    |
 | `code_block(text, *, label=None, language=None, copy_label=None, copied_label=None)`                                          | Preformatted text, with an optional copy button |
 | `json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, ...)`                                               | A read-only tree of a JSON value                |
@@ -1017,7 +1023,7 @@ ui.table(
         ),
         Column(name="Total", numeric=True),
     ],
-    [Row(cells=["#7", "12.50"], selected=True), ["#8", "8.00"]],
+    [Row(cells=["#7", "12.50"], current=True), ["#8", "8.00"]],
     label="Orders",
     row_headers=True,
 )
@@ -1029,13 +1035,15 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
 ```
 
 - `table`: a `Column(name=, numeric=True)` aligns numbers to the right;
-    `Row(cells=, selected=, data=)` marks the selected row with `aria-current` and a bar besides
+    `Row(cells=, current=, data=, key=)` marks the current row with `aria-current` and a bar besides
     colour. Every row has a cell for every column. Every table sits in a region which scrolls
     sideways when it is too wide and takes the focus, so the keyboard can scroll it; the required
     `label` names that region (and the table is not named a second time). With `row_headers=True`
     the first cell of every row is a `th scope="row"`, which names the row for a screen reader
     reading the others. A table renders every row it is given, on the event loop: page a long one
     with `pagination` or `load_more`, see [Serving](frontend.md#serving)
+- With a `Selection` the table has a first column of checkboxes and `table_rows` and `bulk_actions`
+    complete it, see [Bulk actions on a table](#bulk-actions-on-a-table)
 - A `Column(sort=ColumnSort(action=, order=))` is sortable: its head is a button which sends the
     `action`, and the server answers with the table sorted the other way (usually into an element
     around it). `order` is how the rows are sorted by that column now: `ascending` or `descending`
@@ -1098,6 +1106,95 @@ ui.edit_form(
     cancel_endpoint="profile/name",
     save_label="Save",
 )
+```
+
+### Bulk actions on a table
+
+```python
+from paive import Action, ui
+from paive.components import BulkAction, Row, Selection, Target
+
+ORDERS = Target(id="orders")  # the list: what sorting, paging and the actions replace
+BAR = Target(id="orders-bar")  # the form of the bulk actions, which the checkboxes join
+selection = Selection(form=BAR, name="order", selected={"7"}, scope="all")
+
+ui.bulk_actions(
+    [
+        BulkAction(
+            label="Archive",
+            action=Action(endpoint="orders/archive", method="post", target=ORDERS),
+        ),
+        BulkAction(
+            label="Delete",
+            action=Action(
+                endpoint="orders",
+                method="delete",
+                target=ORDERS,
+                confirm="Delete the selected orders?",
+            ),
+            variant="danger",
+        ),
+    ],
+    selection=selection,
+)
+ui.table(
+    ["Order", "Total"],
+    [Row(key="7", cells=["#7", "12.50"]), Row(key="8", cells=["#8", "8.00"])],
+    label="Orders",
+    row_headers=True,
+    selection=selection,
+)
+# the rows which a request adds to the end of the table
+ui.table_rows(["Order", "Total"], [Row(key="9", cells=["#9", "3.20"])], selection=selection)
+```
+
+- A table with a `selection` shows the checkboxes: the head has one which selects every row shown,
+    each row one named "Select" and the text of its first cell. Every row is a `Row` with a `key`
+    (letters, digits, `-` and `_`, unique in the table; a row without one, a bare sequence of cells
+    or a repeated key is a `MarkupError`) - the checkbox sends it as `name=<key>` to the form of the
+    bar (`Selection.form`, by the `form` attribute, wherever the bar is in the page), and its id is
+    `<form id>-<key>`. The first cell of the row has the id `<form id>-<key>-cell`. The table stays
+    a table, not a grid: the keyboard is Tab and Space, and Shift with Space or a click selects the
+    range since the last row. `select_label` and `select_all_label` word the checkboxes
+- `Selection.selected` are the keys selected as the page is rendered. A key with no row shown is
+    written as a hidden input of the same form, inside the region of the table: a selection which
+    reaches beyond the rows shown (another page, a filter) is kept by the server alone, without a
+    script, by sending the keys with the request which changes the table and rendering them again
+- `bulk_actions` is the form `Selection.form.id`: a count in a polite `role="status"` which is there
+    from the start (`status` is formatted with the `count` - word it for one and for many,
+    "Selected: 3"), a button for each `BulkAction`, and a button which clears the selection. A
+    `POST`, `PUT` or `PATCH` sends the form of the bar, so the keys arrive as a repeated field,
+    which `read_form_values` reads and `bind_form` binds to a `Sequence[str]`; a `GET` or `DELETE`
+    sends no form, so `[form="<id>"]` is added to the `include` of the action (the keys then arrive
+    in the address or the body, as htmx puts them). A form of the server holds at most 1000 fields:
+    `read_form_values` refuses more with a 400, so one bulk action takes at most that many rows, or
+    fewer where it has other fields - keep a selection under it
+- While nothing is selected the buttons are `aria-disabled`, not `disabled`: they keep the focus and
+    the bar keeps its size, and the client script drops their requests (and with them a confirmation
+    which would ask about nothing)
+- The client script keeps the count, the buttons, the box of the head (partly checked while some
+    rows are) and the range in step with the checkboxes. When the table is replaced (sorted,
+    filtered, paged) it puts the keys selected before back on the rows which are still there; those
+    with no row become hidden inputs of the bar when `Selection.scope` is `"all"` and are dropped
+    when it is `"shown"`. Rows added by `table_rows` arrive unchecked (unless their key is in the
+    `selected` they are given), and the box of the head turns partly checked
+- A request of the bar which succeeded is not followed by the selection it had: the answer of the
+    server is what stands. Answer a bulk action with the table again, without the keys acted on -
+    nothing is selected then. A request which swaps nothing leaves the selection as it is
+- `table_rows` is the rows of `table` alone (`tr` elements, the same `head` and options), for the
+    answer of a request which places them at the end of the `tbody`
+
+```python
+from paive import read_form_values
+from starlette.responses import Response
+
+
+async def archive(request):
+    values = await read_form_values(request, limit=65_536)
+    if values is None:
+        return Response(status_code=413)
+
+    keys = values.get("order", ())  # every selected key, in the order they were sent
 ```
 
 ## Editors
@@ -1286,21 +1383,22 @@ Accessibility:
 
 Value types, made with keyword arguments only:
 
-| Value                                                                                                                        | Used by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Action(*, endpoint, method, target=None, swap=None, confirm=None, include=None, disable=None, push_url=None, trigger=None)` | `button`, `icon_button`, `tag(remove=)`, `segmented(action=)`, `tooltip`, `open_dialog(load=)`, `confirm_dialog(action=)`, `MenuAction.action`, `ColumnSort.action` and what asks the server for a fragment. `method` is required: `get`, `post`, `put`, `patch` or `delete`; `target` a selector or a `Target`; `include` adds the values of more elements; `disable` is what is disabled while it runs (nothing when left out); `push_url` is history. `attributes()` is its `HxAttributes` |
-| `Target(id=)`                                                                                                                | `.id` for the element, `.selector` (`#id`) for the request; taken wherever a `target=` or an `id=` of a component which is a target is                                                                                                                                                                                                                                                                                                                                                        |
-| `Paging(total=, per_page=, number=1)`                                                                                        | Which page of how many; `count`, `slice(items)`, `previous` and `next` derive from it                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Option(value=, label=None, disabled=False)`, `OptionGroup(label=, options=)`                                                | `select`, `checkbox_group`, `radio_group`, `segmented`; a text stands for an option of that value and label                                                                                                                                                                                                                                                                                                                                                                                   |
-| `Column(name=, numeric=False, sort=None)`, `ColumnSort(action=, order="none")`, `Row(cells=, selected=False, data=None)`     | `table`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `Tab(key=, label=, content=)`, `LazyTab(key=, label=, load=, placeholder=)`                                                  | `tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `NavTab(label=, href=)`                                                                                                      | `nav_tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `Crumb(label=, href=None)`                                                                                                   | `breadcrumbs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `MenuAction(label=, action=, danger=False, disabled=False)`, `MenuLink(label=, href=, danger=False, disabled=False)`         | `menu`, with the text `"separator"` between groups                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `AccordionItem(title=, content=, open=False)`                                                                                | `accordion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `ChatStatus(text=, tone="info")`                                                                                             | `chat_message(status=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                                | `nav_list`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `Datum(label=, value=)`, `Series(name=, values=)`, `ChartText(...)`                                                          | The charts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Value                                                                                                                             | Used by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Action(*, endpoint, method, target=None, swap=None, confirm=None, include=None, disable=None, push_url=None, trigger=None)`      | `button`, `icon_button`, `tag(remove=)`, `segmented(action=)`, `tooltip`, `open_dialog(load=)`, `confirm_dialog(action=)`, `MenuAction.action`, `ColumnSort.action` and what asks the server for a fragment. `method` is required: `get`, `post`, `put`, `patch` or `delete`; `target` a selector or a `Target`; `include` adds the values of more elements; `disable` is what is disabled while it runs (nothing when left out); `push_url` is history. `attributes()` is its `HxAttributes` |
+| `Target(id=)`                                                                                                                     | `.id` for the element, `.selector` (`#id`) for the request; taken wherever a `target=` or an `id=` of a component which is a target is                                                                                                                                                                                                                                                                                                                                                        |
+| `Paging(total=, per_page=, number=1)`                                                                                             | Which page of how many; `count`, `slice(items)`, `previous` and `next` derive from it                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `Option(value=, label=None, disabled=False)`, `OptionGroup(label=, options=)`                                                     | `select`, `checkbox_group`, `radio_group`, `segmented`; a text stands for an option of that value and label                                                                                                                                                                                                                                                                                                                                                                                   |
+| `Column(name=, numeric=False, sort=None)`, `ColumnSort(action=, order="none")`, `Row(cells=, current=False, data=None, key=None)` | `table`, `table_rows`                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `Selection(form=, name="selected", selected=frozenset(), scope="shown")`, `BulkAction(label=, action=, variant="secondary")`      | `table`, `table_rows`, `bulk_actions`                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `Tab(key=, label=, content=)`, `LazyTab(key=, label=, load=, placeholder=)`                                                       | `tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `NavTab(label=, href=)`                                                                                                           | `nav_tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `Crumb(label=, href=None)`                                                                                                        | `breadcrumbs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `MenuAction(label=, action=, danger=False, disabled=False)`, `MenuLink(label=, href=, danger=False, disabled=False)`              | `menu`, with the text `"separator"` between groups                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `AccordionItem(title=, content=, open=False)`                                                                                     | `accordion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `ChatStatus(text=, tone="info")`                                                                                                  | `chat_message(status=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                                     | `nav_list`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `Datum(label=, value=)`, `Series(name=, values=)`, `ChartText(...)`                                                               | The charts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 `Paging` raises for a page beyond the last one in every way of making one - the constructor,
 `updating`, `copy.replace`, `validate`, `from_mapping`, `from_json` - with a `ValueError`, so an

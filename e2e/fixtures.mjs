@@ -96,4 +96,22 @@ const createTask = async (page, title) => {
   return response.headers()["hx-redirect"];
 };
 
-export { createTask, HTTP, PAGES, test, uniqueTitle };
+const PAD = 2;
+
+/**
+ * Creates `count` tasks which share a unique title and differ by a number, and returns the common
+ * part and the titles in the order of the list sorted by title.
+ */
+const createTasks = async (page, prefix, count) => {
+  const common = uniqueTitle(prefix);
+  const titles = [];
+  for (let number = 1; number <= count; number += 1) {
+    titles.push(`${common} #${String(number).padStart(PAD, "0")}`);
+  }
+  for (const title of titles) {
+    await createTask(page, title);
+  }
+  return { common, titles };
+};
+
+export { createTask, createTasks, HTTP, PAGES, test, uniqueTitle };

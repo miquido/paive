@@ -6,7 +6,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._base import Action, Target, element_id, selectable_key
+from paive.components._base import Action, Target, element_id, selectable_id, selectable_key
 from paive.components._buttons import button, button_styles
 from paive.components._feedback import loading as loading_placeholder
 from paive.markup import Child, MarkupError, Node, Styles, htmx
@@ -270,6 +270,21 @@ class Paging(State):
         return self.number + 1 if self.number < self.count else None
 
 
+def _pagination_id(target: str | Target, /) -> str | None:
+    # the id of the element the pages are loaded into, when the target names it
+    if isinstance(target, Target):
+        return target.id
+
+    if not target.startswith("#"):
+        return None
+
+    try:
+        return selectable_id(target[1:])
+
+    except MarkupError:
+        return None
+
+
 def pagination(
     page: Paging,
     *,
@@ -288,8 +303,15 @@ def pagination(
     ``previous_label`` and ``next_label`` are the texts of the buttons, ``label`` names the
     navigation and
     ``status`` is formatted with ``number`` and ``count``; a ``status`` which cannot be formatted
-    with them is refused. The buttons have no ids - the page loaded into ``target`` replaces them,
-    and the focus moves into it.
+    with them is refused.
+
+    The page loaded into ``target`` replaces the buttons, so they have stable ids for the focus
+    to stay on the one which was used: ``<id>-previous`` and ``<id>-next``, ``<id>`` being the id
+    of ``target`` (a ``Target``, or a selector of the form ``#<id>``). Where ``target`` is any other
+    selector there is no id to derive them from, and the focus goes to the first control of what
+    was loaded. At the end of the pages the button which was used is replaced by a disabled one,
+    which cannot take the focus: the client script gives it to the enabled button beside it - the
+    other of the two.
     """
     texts: Texts = state_of(Texts)
     previous_label = texts.pagination_previous_label if previous_label is None else previous_label
@@ -321,10 +343,14 @@ def pagination(
             address._replace(query=f"{address.query}&{query}" if address.query else query)
         )
 
-    def step(text: str, number: int | None) -> Node:
+    target_id: str | None = _pagination_id(target)
+
+    def step(text: str, number: int | None, suffix: str) -> Node:
+        step_id: str | None = None if target_id is None else f"{target_id}-{suffix}"
         if number is None:
             return htmx.button(
                 text,
+                id=step_id,
                 type="button",
                 disabled=True,
                 css=button_styles("ghost", "small", False),
@@ -339,12 +365,13 @@ def pagination(
             ),
             variant="ghost",
             size="small",
+            id=step_id,
         )
 
     return htmx.nav(
-        step(previous_label, page.previous),
+        step(previous_label, page.previous, "previous"),
         htmx.span(status_text),
-        step(next_label, page.next),
+        step(next_label, page.next, "next"),
         aria_label=label,
         css=_PAGINATION,
     )

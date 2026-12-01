@@ -1,8 +1,12 @@
 import { expect } from "@playwright/test";
-import { createTask, HTTP, test, uniqueTitle } from "./fixtures.mjs";
+import { createTask, createTasks, HTTP, test, uniqueTitle } from "./fixtures.mjs";
 
 const LOAD_MORE = /load more/iu;
+const FIRST_PAGE = /^Page 1 of/u;
 const SECOND_PAGE = /^Page 2 of/u;
+const LAST_PAGE = /^Page 2 of 2/u;
+// more than a page of the list (8 rows)
+const TWO_PAGES = 9;
 
 test("load more moves the focus to the first new item", async ({ page }) => {
   // a short window keeps the button below the fold, so only the focus decides what is loaded
@@ -60,16 +64,30 @@ test("Escape in the title form cancels it and returns the focus to Edit", async 
   await expect(page.getByRole("button", { exact: true, name: "Edit" })).toBeFocused();
 });
 
-test("paging keeps the focus within the controls of the list", async ({ page }) => {
+test("paging keeps the focus on the button which was used", async ({ page }) => {
   await page.goto("/tasks");
-  const list = page.locator("#tasks");
-  await page
-    .getByRole("navigation", { name: "Pagination" })
-    .getByRole("button", {
-      name: "Next",
-    })
-    .click();
+  const pagination = page.getByRole("navigation", { name: "Pagination" });
+  await pagination.getByRole("button", { name: "Next" }).click();
   await expect(page.getByText(SECOND_PAGE)).toBeVisible();
-  await expect(list.locator(":focus")).toHaveCount(1);
-  await expect(page.locator("body")).not.toBeFocused();
+  await expect(pagination.getByRole("button", { name: "Next" })).toBeFocused();
+
+  await pagination.getByRole("button", { name: "Previous" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(FIRST_PAGE)).toBeVisible();
+  // the first page has no previous page: the button which was used is disabled now
+  await expect(pagination.getByRole("button", { name: "Previous" })).toBeDisabled();
+  await expect(pagination.getByRole("button", { name: "Next" })).toBeFocused();
+});
+
+test("paging to the last page moves the focus to Previous, as Next is disabled there", async ({
+  page,
+}) => {
+  const { common } = await createTasks(page, "Paged", TWO_PAGES);
+  await page.goto(`/tasks?q=${encodeURIComponent(common)}`);
+  const pagination = page.getByRole("navigation", { name: "Pagination" });
+  await pagination.getByRole("button", { name: "Next" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(LAST_PAGE)).toBeVisible();
+  await expect(pagination.getByRole("button", { name: "Next" })).toBeDisabled();
+  await expect(pagination.getByRole("button", { name: "Previous" })).toBeFocused();
 });

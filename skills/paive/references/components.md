@@ -250,7 +250,9 @@ delete = ui.button(
 
 | Component                                                                                              | Purpose                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ui.table(head, rows, *, label, empty=None, row_headers=False)`                         | `head` is names or `Column(name=, numeric=False, sort=None)`; `rows` are `Row(cells=, selected=False, data=None)` or sequences of cells, one per column (else `MarkupError`). Scrolls sideways, in a focusable `role="region"` which the required `label` names (the table has no name of its own); `row_headers=True` makes the first cell of each row a `th scope="row"` |
+| `ui.table(head, rows, *, label, empty=None, row_headers=False, selection=None, ...)`                         | `head` is names or `Column(name=, numeric=False, sort=None)`; `rows` are `Row(cells=, current=False, data=None, key=None)` or sequences of cells, one per column (else `MarkupError`). Scrolls sideways, in a focusable `role="region"` which the required `label` names (the table has no name of its own); `row_headers=True` makes the first cell of each row a `th scope="row"` |
+| `ui.table_rows(head, rows, *, row_headers=False, selection=None, select_label=None)` | The `tr` rows of a table alone, for an answer which adds rows to its `tbody` (`load_more(container="tr")`); the same cells and checkboxes as `ui.table` |
+| `ui.bulk_actions(actions, *, selection, label=None, status=None, clear_label=None)` | The bar of actions on the selected rows of a table: the form `selection.form.id`, with a polite count and a button for each `BulkAction(label=, action=, variant="secondary")`; see below |
 | `ui.code_block(text, *, label=None, language=None, copy_label=None, copied_label=None)`            | Preformatted text; a long one scrolls, with a `label` it is a focusable region; `copy_label` is the label of a button which copies the text (none without it), `copied_label` is announced politely                                                                                                                      |
 | `ui.json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, more=..., truncated="…")` | A read-only tree of a JSON value (`more` takes `{count}` only)                                                                                                                                                                                                                                                           |
 | `ui.json_block(value, *, label=None)`                                                                  | Indented JSON in a `code_block`                                                                                                                                                                                                                                                                                          |
@@ -258,6 +260,23 @@ delete = ui.button(
 | `ui.markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200_000)`               | Renders a safe subset of CommonMark and GFM from a string you give it (`PROSE` style, declared with `STYLES`)                                                                                                                                                                                                            |
 | `ui.text_diff(old, new, *, label=None, context=3, ...)`                                                | Two texts side by side with a line-number gutter; added, removed and changed lines marked; unchanged runs fold                                                                                                                                                                                                           |
 | `ui.badge(text, *, tone="info")`                                                                       | A short status label                                                                                                                                                                                                                                                                                                     |
+
+- `Selection(form=Target, name="selected", selected=frozenset(), scope="shown"|"all")` gives a
+    `ui.table` a first column of checkboxes (a select-all box in the head, one per row, named
+    "Select" and the text of the first cell). Every row is then a `Row(key=...)`: a row without a
+    key, a bare sequence or a repeated key is a `MarkupError`. The checkbox sends `name=<key>` to the
+    form `selection.form.id` (by `form=`), which `ui.bulk_actions` is. Keys in `selected` with no
+    row shown are hidden inputs of the same form, so the server alone can keep a selection across
+    pages. A `POST`, `PUT` or `PATCH` button sends the form (the keys are a repeated field:
+    `read_form_values`, `bind_form` field `Sequence[str]`); a `GET` or `DELETE` button gets
+    `[form="<id>"]` added to its `include`. A form of the server holds at most 1000 fields
+    (`read_form_values` refuses more): one bulk action takes at most that many rows. With nothing
+    selected the buttons are `aria-disabled` (not `disabled`) and the client script drops their
+    requests. The client script also keeps the count, the select-all box (partly checked), the
+    Shift range, and puts the selection back on a replaced table: keys without a row are kept as
+    hidden inputs for `scope="all"`, dropped for `"shown"`. Answer a bulk action with the table
+    again and nothing selected - the selection of a request of the bar which succeeded is not
+    restored. `Row.current` marks the current row (`aria-current`); it was `Row.selected`.
 
 - `ui.markdown`: raw HTML is shown as text, links are checked as any URL (text where refused,
     `rel="nofollow noopener noreferrer"`), images only with `images=True` (from `https` or the
@@ -346,7 +365,10 @@ def saved() -> Node:
     `previous`, `next`; it raises for a page beyond the last one (`ValidationError` for a bad field,
     `ValueError` for a number beyond `count`): answer `404`. `pagination` sends a `GET` of
     `endpoint` with the page as `param` (after the query the endpoint already holds) into `target`;
-    the end is a disabled button; `status` takes `number` and `count` only.
+    the end is a disabled button; `status` takes `number` and `count` only. Its buttons have the ids
+    `<id>-previous` and `<id>-next` (`<id>` the id of a `Target`, or of a `#id` selector, as `target`)
+    so the focus stays on the one used - on the last page, which disables Next, it goes to Previous.
+    Two paginations of one target repeat the ids, which rendering refuses.
 
 ```python
 from collections.abc import Sequence

@@ -42,7 +42,18 @@ from paive.components._containers import (
     SplitWidth,
     TitleHeading,
 )
-from paive.components._data import COPY_CODE, Column, ColumnSort, Row, SortOrder
+from paive.components._data import (
+    COPY_CODE,
+    SELECTION,
+    SELECTION_SCOPE,
+    BulkAction,
+    Column,
+    ColumnSort,
+    Row,
+    Selection,
+    SelectionScope,
+    SortOrder,
+)
 from paive.components._editing import EDIT_CANCEL, EDIT_FORM, EditMethod
 from paive.components._editors import JSON_EDITOR, JSON_FORMAT, JSON_INVALID, parse_json_field
 from paive.components._fields import (
@@ -124,6 +135,8 @@ __all__ = (
     "POPOVER",
     "PROSE",
     "SEARCH",
+    "SELECTION",
+    "SELECTION_SCOPE",
     "SHOW",
     "SLIDER_OUTPUT",
     "STYLES",
@@ -139,6 +152,7 @@ __all__ = (
     "Align",
     "Anchor",
     "AvatarSize",
+    "BulkAction",
     "ChartText",
     "ChatStatus",
     "Column",
@@ -172,6 +186,8 @@ __all__ = (
     "Paging",
     "RangedType",
     "Row",
+    "Selection",
+    "SelectionScope",
     "Separator",
     "Series",
     "SheetSide",

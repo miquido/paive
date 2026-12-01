@@ -215,6 +215,15 @@ class Texts(State):
     ----------
     table_empty : str
         ``ui.table`` without rows.
+    table_select_label, table_select_all_label : str
+        ``ui.table`` and ``ui.table_rows`` with a ``Selection``: the name of the checkbox of a row,
+        which is followed by the text of the row ("Select Fix login bug"), and of the one which
+        selects every row shown.
+    bulk_actions_label, bulk_actions_clear_label : str
+        ``ui.bulk_actions``: the name of the bar and its clear button.
+    bulk_actions_status : str
+        ``ui.bulk_actions``: the count of the keys selected - ``{count}``; a text which reads right
+        for one and for many.
     code_block_copied_label : str
         ``ui.code_block``: announced once its text was copied.
     json_view_more : str
@@ -291,6 +300,11 @@ class Texts(State):
     """
 
     table_empty: str = "Nothing to show."
+    table_select_label: str = "Select"
+    table_select_all_label: str = "Select all shown rows"
+    bulk_actions_label: str = "Bulk actions"
+    bulk_actions_status: Annotated[str, Verifier(_template("count"))] = "Selected: {count}"
+    bulk_actions_clear_label: str = "Clear selection"
     code_block_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
     json_view_more: Annotated[str, Verifier(_template("count"))] = "… {count} more"
     editable_edit_label: str = "Edit"

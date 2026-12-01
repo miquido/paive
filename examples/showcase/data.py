@@ -190,8 +190,9 @@ class Query(State):
         sort: SortKey | None = None,
         order: Order | None = None,
         page: int = 1,
+        path: str = "tasks/list",
     ) -> str:
-        """The address of the list below ``base`` with some parameters changed."""
+        """The address of ``path`` (the list) below ``base`` with some parameters changed."""
         wanted = {
             "q": self.q,
             "status": status or self.status,
@@ -206,7 +207,7 @@ class Query(State):
         }
         if page > 1:
             params[PAGE_PARAM] = page
-        return f"{base}tasks/list?{urlencode(params)}" if params else f"{base}tasks/list"
+        return f"{base}{path}?{urlencode(params)}" if params else f"{base}{path}"
 
 
 def find(query: Query, /) -> Sequence[Task]:
@@ -237,5 +238,7 @@ def counts(field: Literal["status", "assignee"], /) -> Mapping[str, int]:
     return totals
 
 
-# for the activity page, newest first
-ACTIVITY: Sequence[str] = tuple(f"{ASSIGNEES[n % 4]} changed task #{26 - n}" for n in range(40))
+# for the activity page, newest first; the sample tasks are 1 to 26, and the list goes round
+ACTIVITY: Sequence[str] = tuple(
+    f"{ASSIGNEES[n % 4]} changed task #{26 - n % 26}" for n in range(40)
+)

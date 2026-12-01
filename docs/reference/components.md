@@ -29,6 +29,8 @@ they use. The components are described by area in [Components](../components.md)
         - POPOVER
         - PROSE
         - SEARCH
+        - SELECTION
+        - SELECTION_SCOPE
         - SHOW
         - SLIDER_OUTPUT
         - STYLES
@@ -44,6 +46,7 @@ they use. The components are described by area in [Components](../components.md)
         - Align
         - Anchor
         - AvatarSize
+        - BulkAction
         - ChartText
         - ChatStatus
         - Column
@@ -77,6 +80,8 @@ they use. The components are described by area in [Components](../components.md)
         - Paging
         - RangedType
         - Row
+        - Selection
+        - SelectionScope
         - Separator
         - Series
         - SheetSide
