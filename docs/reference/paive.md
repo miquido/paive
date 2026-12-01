@@ -19,6 +19,7 @@ The root package re-exports the names applications use most.
         - Logo
         - MultipartForm
         - PageMeta
+        - PageSide
         - Paging
         - ServerEvent
         - Target

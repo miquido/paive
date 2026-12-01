@@ -14,6 +14,7 @@ from paive import (
     Guard,
     Logo,
     PageMeta,
+    PageSide,
     Paging,
     Target,
     Theme,
@@ -151,8 +152,11 @@ def _page(
     return page(
         request,
         f"{title} - Tasks",
-        ui.split_view(
-            ui.vstack(
+        ui.header_bar(title, leading=ui.logo(href=base, size="small"), actions=actions),
+        ui.breadcrumbs(crumbs) if crumbs else None,
+        *content,
+        side=PageSide(
+            content=ui.vstack(
                 ui.nav_list(
                     NavItem(label="Dashboard", href=base, icon=ui.icon("home")),
                     NavSection(
@@ -186,11 +190,7 @@ def _page(
                     ui.link("Dark", href=theme_link("dark")),
                     label="Theme",
                 ),
-            ),
-            ui.header_bar(title, leading=ui.logo(href=base, size="small"), actions=actions),
-            ui.breadcrumbs(crumbs) if crumbs else None,
-            *content,
-            label="Navigation",
+            )
         ),
         width="full",
         theme=theme_of(request),

@@ -85,7 +85,7 @@ app = application(
     mount base, so the routes can be mounted anywhere.
 - `page(request, title, *content, script=None, guard=None, lang="en",
       htmx_config=HtmxLoading(), meta=PageMeta(), status_code=200, width="normal",
-      theme="system", skip_label=None)`
+      theme="system", skip_label=None, side=None)`
     answers with a whole page: the head, a skip link (the first focusable element) to the `main`
     (`main#main`) holding the content (at most `width` wide: `"normal"` 72rem, `"wide"` 96rem,
     `"full"` the window), then a toast region, under the CSP. The Starlette `request` comes first:
@@ -93,7 +93,13 @@ app = application(
     script inside a fragment is refused: the policy is hashes only). `theme` is `"system"` (follows
     the user's system), `"light"` or `"dark"` (written as `data-theme` on `<html>`). `guard` is
     `Guard(no_script=...)` (`paive`, `paive.pages`) for a guarded page, `no_script` being the text
-    it shows without JavaScript (not blank). There is no stylesheet parameter.
+    it shows without JavaScript (not blank). `side=PageSide(content=, menu_label=None)` is the side column for the main navigation (a
+    `ui.nav_list` in it is the `nav` landmark): a `div#side` before the `main`, outside it (the ids
+    `main` and `side` are taken by the page); a 16rem sticky column from 900px, a drawer (native
+    popover, no script) behind a Menu button (`menu_label`, default `page_menu_label` of `Texts`)
+    under 900px; its links are meant to be full or boosted navigations (a link swapping only part
+    of the page leaves an open drawer open), and any `width` works with a side. Put the main navigation there, not in a `split_view`. There is no stylesheet
+    parameter.
 - Declare only your own styles; `paive.components.STYLES` needs no declaring.
 - **Customizing the look**: only through `Branding` (token overrides, light and dark) and your own
     `Styles` (class rules appended after the library's, applied with `css=` on your elements). The
@@ -560,7 +566,8 @@ Layout and content:
     (`sticky` holds only within its parent: a direct child of `main`),
     `ui.split_view(side_content, *content, label=, width="small"|"medium"|"large",
   position="start"|"end", collapse="never"|"narrow")`
-    (the side pane is an `aside` named `label`; pair it with `page(..., width="full")`;
+    (the side pane is an `aside` named `label`, for a side pane within the content - the main
+    navigation goes to `page(side=)`; pair it with `page(..., width="full")`;
     `page(width=)` is `"normal"` 72rem, `"wide"` 96rem or `"full"`).
 - Text and media: `ui.heading(text, *, level=2, size=None, id=None)` (level of the outline apart
     from `size` `small|medium|large|xlarge`),
@@ -593,7 +600,8 @@ Layout and content:
 - `ui.table(head, rows, *, label, empty=..., row_headers=False)` with
     `Column(name=, numeric=False, sort=None)` and `Row(cells=, current=False, data=None, key=None)`;
     `row_headers=True` makes the first cell of a row a `th scope="row"`. A table sits in a region
-    which scrolls sideways when too wide; the required `label` names that region, which is focusable. A sortable column has
+    which scrolls sideways when too wide (with a fade at an edge with more columns beyond it); the
+    required `label` names that region, which is focusable. A sortable column has
     `sort=ColumnSort(action=Action(...), order="ascending"|"descending"|"none")`: its head is a
     button sending the action, with `aria-sort`; the server answers with the table sorted.
     `ui.table(..., selection=Selection(form=Target(id=), name="selected", selected=frozenset(),
@@ -787,7 +795,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `ui.dialog(close_label=)`, `pagination_status`, `toast_dismiss_label`, `tag_remove_label`
 (`"Remove {label}"`), `combobox_empty`, `multi_select_empty`, `suggested_empty`,
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added` (`"{label} added"`),
-`multi_select_removed`, `page_skip_label` (`page(skip_label=)`) and `guard_no_script` (`Guard`,
+`multi_select_removed`, `page_skip_label` (`page(skip_label=)`), `page_menu_label` (`PageSide(menu_label=)`) and `guard_no_script` (`Guard`,
 `no_script_notice`). `chart` is a `ChartText` (what `text=` of a chart takes; import it from
 `paive.components`) and `binding` a `BindingText` (`missing`, `missing_choice`, `invalid`,
 `invalid_int`, `invalid_float`, `invalid_date`, `invalid_datetime`, `invalid_time`,

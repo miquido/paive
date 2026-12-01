@@ -59,7 +59,7 @@ NOT_ON_A_PAGE = {
     "binding.invalid_choice",
 }
 # the fields of ``Texts`` which are not the text of a parameter of a component of ``ui``
-OUTSIDE_UI = {"page_skip_label", "guard_no_script", "chart", "binding"}
+OUTSIDE_UI = {"page_skip_label", "page_menu_label", "guard_no_script", "chart", "binding"}
 
 
 def flat(texts: type[State], /) -> Sequence[str]:

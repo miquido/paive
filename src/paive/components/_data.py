@@ -30,6 +30,11 @@ COPY_CODE: Final = "copy-code"
 SELECTION: Final = "selection"
 SELECTION_SCOPE: Final = "selection-scope"
 
+# the ``data-`` attribute (without its prefix) of a region which scrolls sideways and shows a fade
+# at an edge with more content beyond it; base.css holds the rules (the markup library has no
+# ``@property`` or ``@keyframes``)
+SCROLL_CUE: Final = "scroll-cue"
+
 # a region which scrolls is also the containing block of what is positioned inside it (the visually
 # hidden texts of the cells): an absolutely positioned child of a scrolled-out cell would otherwise
 # reach beyond the region and widen the scroll of the whole page
@@ -583,9 +588,10 @@ def table(
     selecting the range since the last one.
 
     The table is always within a region which scrolls sideways where it is wider than its place,
-    so the page never does, and which takes the focus for the keyboard to scroll it. The ``label``
-    names that region (``role="region"``), so it is announced once - the table inside has no name
-    of its own. It is required: a focusable region without a name is announced as nothing.
+    so the page never does (in a browser with scroll-driven animations the region fades at an edge
+    with more columns beyond it), and which takes the focus for the keyboard to scroll it. The
+    ``label`` names that region (``role="region"``), so it is announced once - the table inside has
+    no name of its own. It is required: a focusable region without a name is announced as nothing.
     """
     columns_: Sequence[Column] = _columns_of(head)
     shown: Sequence[Row] = _shown_rows(rows, columns_, selection)
@@ -652,6 +658,7 @@ def table(
         ),
         None if selection is None else _kept_inputs(selection, shown),
         css=TABLE_WRAP,
+        data={SCROLL_CUE: ""},
         # a region which scrolls is reached by keyboard only when it takes the focus (so always,
         # the table may be wider than the screen), and one without a name is announced as nothing -
         # so it is always a named region. The name is on the region only: on the table too it

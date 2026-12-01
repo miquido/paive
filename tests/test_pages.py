@@ -4,7 +4,7 @@ import pytest
 from haiway import ValidationError, ctx
 from starlette.requests import Request
 
-from paive import Branding
+from paive import Branding, Texts
 from paive.branding import asset_text
 from paive.components._containers import (
     PAGE_WIDTHS,
@@ -13,7 +13,7 @@ from paive.components._containers import (
 from paive.components._containers import (
     STYLES as CONTAINER_STYLES,
 )
-from paive.markup import MarkupError, Styles, htmx, render
+from paive.markup import Child, MarkupError, Styles, htmx, render
 from paive.markup._htmx_values import check_settings
 from paive.pages import (
     _DEFAULT_HTMX_CONFIG,  # pyright: ignore[reportPrivateUsage]
@@ -25,6 +25,7 @@ from paive.pages import (
     HtmxLoading,
     HtmxSettings,
     PageMeta,
+    PageSide,
     changed,
     no_script_notice,
     on_changed,
@@ -374,6 +375,98 @@ def test_a_page_starts_with_a_skip_link_to_its_main() -> None:
         in bytes(page(request_of(), "T", skip_label="Przejdź do treści").body).decode()
     )
     assert "a[data-skip-link]:not(:focus)" in asset_text("paive", "base.css")
+
+
+def _body_of(
+    *content: Child,
+    side: Child = None,
+    menu_label: str | None = None,
+    guard: Guard | None = None,
+) -> str:
+    response = page(
+        request_of(),
+        "T",
+        *content,
+        side=None if side is None else PageSide(content=side, menu_label=menu_label),
+        guard=guard,
+    )
+    return bytes(response.body).decode()
+
+
+def test_a_page_without_a_side_has_no_menu_and_no_column() -> None:
+    body = _body_of(htmx.p("x"))
+    assert "popover" not in body
+    assert "data-page-side" not in body
+    assert "data-page-menu" not in body
+    # the output of a page without a side, as before the side existed
+    assert body[body.index("<body") :].startswith(
+        '<body><a href="#main" data-skip-link="">Skip to content</a>'
+        '<main id="main"><p>x</p></main>'
+        '<div id="toasts" aria-live="polite" class="pv-'
+    )
+    assert body.endswith('"></div></body></html>')
+
+
+def test_a_side_is_a_popover_column_before_the_main_with_a_menu_button_after_the_skip_link() -> (
+    None
+):
+    body = _body_of(htmx.p("x"), side=htmx.nav(htmx.a("Home", href="/"), aria_label="Main"))
+    skip = body.index("data-skip-link")
+    button = body.index('<button type="button" popovertarget="side" data-page-menu=""')
+    side = body.index('<div id="side" popover="auto" data-page-side="">')
+    main = body.index("<main")
+    assert skip < button < side < main < body.index("</main>") < body.index("</body>")
+    assert body[button:side].endswith("Menu</button>")
+    assert 'aria-hidden="true"' in body[button:side]
+    assert '<nav aria-label="Main"><a href="/">Home</a></nav></div>' in body
+    assert '<main id="main">' in body
+
+
+@pytest.mark.asyncio
+async def test_the_menu_button_takes_its_text_from_the_texts_or_the_page() -> None:
+    assert "Menu</button>" in _body_of(side=htmx.p("s"))
+    assert "Menü</button>" in _body_of(side=htmx.p("s"), menu_label="Menü")
+    async with ctx.scope("test", Texts(page_menu_label="Navigation")):
+        assert "Navigation</button>" in _body_of(side=htmx.p("s"))
+        assert "Menü</button>" in _body_of(side=htmx.p("s"), menu_label="Menü")
+
+
+def test_a_guarded_page_with_a_side_is_hidden_as_a_whole() -> None:
+    body = _body_of(side=htmx.p("s"), guard=Guard())
+    assert body.startswith("<!doctype html>") and "<body hidden>" in body
+    assert body.index("data-page-side") < body.rindex("<noscript>")
+
+
+def test_a_side_refuses_empty_content_and_an_empty_menu_label() -> None:
+    for empty in (None, "", "  ", (), [None, ""], htmx.fragment(None, " ")):
+        with pytest.raises(ValidationError):
+            PageSide(content=empty)
+
+    with pytest.raises(ValidationError):
+        PageSide(content=htmx.p("s"), menu_label=" ")
+
+    assert PageSide(content=htmx.p("s")).menu_label is None
+    assert PageSide(content=[None, "x"]).content == (None, "x")
+    assert PageSide(content=(item for item in ("x",))).menu_label is None
+
+
+def test_the_ids_of_the_side_and_the_main_are_taken_by_the_page() -> None:
+    with pytest.raises(MarkupError, match='Duplicate id "side"'):
+        _body_of(htmx.div(id="side"), side=htmx.p("s"))
+    with pytest.raises(MarkupError, match='Duplicate id "main"'):
+        _body_of(htmx.div(id="main"), side=htmx.p("s"))
+
+
+def test_the_stylesheet_lays_the_side_out_as_a_drawer_and_a_column() -> None:
+    css = asset_text("paive", "base.css")
+    for part in (
+        "[data-page-menu]",
+        "[data-page-side]:popover-open",
+        "[data-page-side]::backdrop",
+        "body:not([hidden]):has(> [data-page-side])",
+        "body:not([hidden]) > [data-page-side][popover]",
+    ):
+        assert part in css
 
 
 def test_a_no_script_text_belongs_to_the_guard_and_a_page_without_one_has_none() -> None:

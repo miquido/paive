@@ -199,6 +199,12 @@ def sections(base: str) -> Node:
                 name="help",
             ),
             ui.scroll_area(htmx.pre("a long\nlog\n" * 20), label="Log", height="small"),
+            ui.split_view(
+                htmx.p("Filters beside the content.", css=MUTED_NOTE),
+                htmx.p("The content takes the rest."),
+                label="Filters",
+                width="small",
+            ),
             title="Containers",
         ),
         ui.section(

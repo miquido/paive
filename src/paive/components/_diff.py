@@ -6,7 +6,7 @@ from typing import Annotated, Final, assert_never
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._data import TABLE_WRAP
+from paive.components._data import SCROLL_CUE, TABLE_WRAP
 from paive.components._layout import MONO, MUTED, VISUALLY_HIDDEN
 from paive.markup import Child, Node, Style, Styles, htmx
 from paive.texts import Texts, checked_text
@@ -567,6 +567,7 @@ def text_diff(
             css=_DIFF,
         ),
         css=TABLE_WRAP,
+        data={SCROLL_CUE: ""},
         role="region" if label else None,
         aria_label=label,
         tabindex=0 if label else None,

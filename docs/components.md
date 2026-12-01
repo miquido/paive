@@ -167,7 +167,10 @@ Accessibility:
     `width` of 14, 18 or 24rem (`small`, `medium`, `large`). The DOM order is the visual one: the
     side pane comes first only at `position="start"`. With `collapse="narrow"` the panes are one
     above another under 900px, in the same order. Use `page(..., width="full")` for it; `columns`
-    stays the simple way to put a narrow column next to the rest
+    stays the simple way to put a narrow column next to the rest. It is for a side pane within the
+    content (filters beside a list): the main navigation of an application belongs to `page(side=)`,
+    a column before the `main` which collapses behind a Menu button on narrow screens, see
+    [Pages](frontend.md#pages)
 
 ## Typography and Media
 
@@ -1144,7 +1147,8 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
 - `table`: a `Column(name=, numeric=True)` aligns numbers to the right;
     `Row(cells=, current=, data=, key=)` marks the current row with `aria-current` and a bar besides
     colour. Every row has a cell for every column. Every table sits in a region which scrolls
-    sideways when it is too wide and takes the focus, so the keyboard can scroll it; the required
+    sideways when it is too wide (fading at an edge with more columns beyond it, in browsers with
+    scroll-driven animations) and takes the focus, so the keyboard can scroll it; the required
     `label` names that region (and the table is not named a second time). With `row_headers=True`
     the first cell of every row is a `th scope="row"`, which names the row for a screen reader
     reading the others. A table renders every row it is given, on the event loop: page a long one

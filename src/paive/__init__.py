@@ -2,7 +2,7 @@ from paive.binding import FieldError, FormErrors, bind_form
 from paive.branding import Branding, Logo
 from paive.components import TOASTS, Action, Paging, Target, ui
 from paive.formatting import Formats
-from paive.pages import Guard, PageMeta, Theme, page
+from paive.pages import Guard, PageMeta, PageSide, Theme, page
 from paive.serving import (
     CSS,
     JS,
@@ -44,6 +44,7 @@ __all__ = (
     "Logo",
     "MultipartForm",
     "PageMeta",
+    "PageSide",
     "Paging",
     "ServerEvent",
     "Target",

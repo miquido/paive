@@ -5,7 +5,7 @@ from bisect import bisect_left
 from collections.abc import Callable, MutableMapping, MutableSequence, Sequence
 from typing import Final, NamedTuple
 
-from paive.components._data import TABLE, TABLE_WRAP, code_block
+from paive.components._data import SCROLL_CUE, TABLE, TABLE_WRAP, code_block
 from paive.markup import Child, MarkupError, Node, Styles, check_url, htmx
 
 # the look of rendered Markdown: a flowing text with the rhythm of a document. Lists, quotes,
@@ -969,7 +969,7 @@ class _Document:
             else None,
             css=TABLE,
         )
-        return htmx.div(table, css=TABLE_WRAP), index
+        return htmx.div(table, css=TABLE_WRAP, data={SCROLL_CUE: ""}), index
 
     def _ends_table(self, line: str) -> bool:
         return (

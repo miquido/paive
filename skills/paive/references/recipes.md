@@ -988,8 +988,10 @@ with `columns=` and answer `tr` rows.
 
 ## An app screen: navigation, header, list and a confirmed delete
 
-A screen is `page(width="full")` around a `split_view`: a `nav_list` in the side pane, and in the
-main pane a `header_bar` (the page's `h1`) and a `section` of a `list_view`. A `sheet` or a
+A screen is a `page` with `side=PageSide(content=...)` holding a `nav_list` (the main navigation, a column beside the
+`main`, behind a Menu button under 900px; any `width` works, the `main` fills the column; its links should be
+full or boosted navigations, so the drawer closes), and in the `main` a `header_bar` (the page's `h1`) and a
+`section` of a `list_view`. A `sheet` or a
 `confirm_dialog` is opened by `open_dialog` and its answer goes into the target of the page; a
 delete removes its target with `swap="delete"` and answers with the toast alone (the default swap
 would leave the row). Give each repeated button a name which says whose row it is (the extra words
@@ -1001,7 +1003,7 @@ from collections.abc import Mapping, MutableMapping
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Action, Target, fragment_response, page, ui
+from paive import Action, PageSide, Target, fragment_response, page, ui
 from paive.components import VISUALLY_HIDDEN, NavItem, NavSection, Option
 from paive.markup import Node, htmx
 
@@ -1050,8 +1052,38 @@ async def people(request: Request) -> Response:
     return page(
         request,
         "People",
-        ui.split_view(
-            ui.nav_list(
+        ui.header_bar(
+            "People",
+            subtitle="Everyone on the team",
+            actions=ui.hstack(
+                ui.icon_button(
+                    "refresh",
+                    "Reload the list",
+                    Action(endpoint="people/list", method="get", target=PEOPLE),
+                ),
+                ui.open_dialog("Filter", target=FILTERS, variant="secondary"),
+            ),
+        ),
+        ui.section(
+            htmx.div(people_list(NAMES), id=PEOPLE.id),
+            title="Team",
+            id="team",
+            description="Open a person to see their assignments",
+        ),
+        ui.sheet(
+            ui.filters(
+                ui.select(
+                    "Status", name="status", options=[Option(value="active", label="Active")]
+                ),
+                endpoint="people/list",
+                target=PEOPLE,
+                label="Filter people",
+            ),
+            id=FILTERS,
+            title="Filter people",
+        ),
+        side=PageSide(
+            content=ui.nav_list(
                 NavItem(label="Home", href=".", icon=ui.icon("home")),
                 NavSection(
                     title="Team",
@@ -1061,39 +1093,7 @@ async def people(request: Request) -> Response:
                 id="main-nav",
                 current="people",
             ),
-            ui.header_bar(
-                "People",
-                subtitle="Everyone on the team",
-                actions=ui.hstack(
-                    ui.icon_button(
-                        "refresh",
-                        "Reload the list",
-                        Action(endpoint="people/list", method="get", target=PEOPLE),
-                    ),
-                    ui.open_dialog("Filter", target=FILTERS, variant="secondary"),
-                ),
-            ),
-            ui.section(
-                htmx.div(people_list(NAMES), id=PEOPLE.id),
-                title="Team",
-                id="team",
-                description="Open a person to see their assignments",
-            ),
-            ui.sheet(
-                ui.filters(
-                    ui.select(
-                        "Status", name="status", options=[Option(value="active", label="Active")]
-                    ),
-                    endpoint="people/list",
-                    target=PEOPLE,
-                    label="Filter people",
-                ),
-                id=FILTERS,
-                title="Filter people",
-            ),
-            label="Navigation",
         ),
-        width="full",
     )
 
 

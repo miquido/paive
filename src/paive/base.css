@@ -108,9 +108,115 @@ body > main {
   margin-inline: auto;
 }
 
+/* the side column of a page (paive.pages.page, side=): under 900px a drawer from the inline-start
+   edge, a popover opened by the Menu button; closed, the user agent hides it
+   ([popover]:not(:popover-open) is display: none) */
+[data-page-menu] {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  margin: var(--pv-gap) var(--pv-gap) 0;
+  color: var(--pv-text);
+  cursor: pointer;
+  background: var(--pv-surface);
+  border: 1px solid var(--pv-border);
+  border-radius: var(--pv-radius);
+}
+
+[data-page-menu]:focus-visible {
+  outline: 2px solid var(--pv-accent);
+  outline-offset: 2px;
+}
+
+/* narrow only: a popover opened here stays in the top layer when the window is widened, where
+   the column rules below take over */
+@media (max-width: 899.98px) {
+  [data-page-side]:popover-open {
+    position: fixed;
+    inset-block: 0;
+    inset-inline: 0 auto;
+    width: min(20rem, 85vw);
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    padding: var(--pv-gap);
+    margin: 0;
+    overflow: auto;
+    color: var(--pv-text);
+    background: var(--pv-surface);
+    border: 0;
+    border-inline-end: 1px solid var(--pv-border);
+    box-shadow: var(--pv-shadow);
+  }
+
+  [data-page-side]::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+  }
+}
+
 @media (min-width: 900px) {
   body > main {
     padding: calc(var(--pv-gap) * 2);
+  }
+
+  /* the side column is a column beside the main: sticky and as tall as the window. The rules of
+     [popover] of the user agent are taken back, closed and open. A guarded page without scripting
+     shows nothing but its notice (and a guarded page is hidden until released), so the grid waits for
+     the body to be shown */
+  [data-page-menu] {
+    display: none;
+  }
+
+  body:not([hidden]):has(> [data-page-side]) {
+    /* the one width of the column: the track and the open popover (below) */
+    --side-width: 16rem;
+    display: grid;
+
+    grid-template-columns: var(--side-width) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  body:not([hidden]) > [data-page-side][popover] {
+    position: sticky;
+    inset: 0 auto auto;
+    display: block;
+    grid-row: 1;
+    grid-column: 1;
+    width: auto;
+    max-width: none;
+    height: 100dvh;
+    padding: var(--pv-gap);
+    margin: 0;
+    overflow: auto;
+    color: inherit;
+    background: var(--pv-surface);
+    border: 0;
+    border-inline-end: 1px solid var(--pv-border);
+    box-shadow: none;
+  }
+
+  /* a popover opened under 900px stays in the top layer when the window is widened, where sticky
+     would become absolute: it is fixed over the place of the column, which looks the same; a click
+     outside closes it and the column is back in the flow */
+  body:not([hidden]) > [data-page-side][popover]:popover-open {
+    position: fixed;
+    inset-block: 0;
+    inset-inline: 0 auto;
+    width: var(--side-width);
+    height: 100dvh;
+  }
+
+  body:not([hidden]) > [data-page-side][popover]::backdrop {
+    background: transparent;
+  }
+
+  /* width: 100% - the auto margins of the main would size it to its content as a grid item */
+  body:has(> [data-page-side]) > main {
+    grid-row: 1;
+    grid-column: 2;
+    width: 100%;
   }
 }
 
@@ -178,5 +284,73 @@ body > main {
 
   tr[aria-current="true"] > :first-child {
     border-inline-start: 4px solid Highlight;
+  }
+}
+
+/* a region which scrolls sideways (a table, a diff) fades at an edge with more content beyond it:
+   a mask on the region, its two widths driven by the scroll position (a scroll-driven animation,
+   so no script). Without overflow the timeline is inactive and the widths stay 0, nothing is
+   masked; a browser without scroll-driven animations keeps the plain region. The properties are
+   internal, not design tokens */
+@supports (animation-timeline: scroll()) {
+  @property --scroll-fade-start {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+  }
+
+  @property --scroll-fade-end {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+  }
+
+  @keyframes pv-scroll-cue {
+    0% {
+      --scroll-fade-start: 0px;
+      --scroll-fade-end: 1.5rem;
+    }
+
+    3% {
+      --scroll-fade-start: 1.5rem;
+    }
+
+    97% {
+      --scroll-fade-end: 1.5rem;
+    }
+
+    100% {
+      --scroll-fade-start: 1.5rem;
+      --scroll-fade-end: 0px;
+    }
+  }
+
+  [data-scroll-cue] {
+    animation: pv-scroll-cue linear both;
+    animation-timeline: scroll(self inline);
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 var(--scroll-fade-start),
+      #000 calc(100% - var(--scroll-fade-end)),
+      transparent 100%
+    );
+  }
+
+  /* the scroll starts on the right */
+  [data-scroll-cue]:dir(rtl) {
+    mask-image: linear-gradient(
+      to left,
+      transparent 0,
+      #000 var(--scroll-fade-start),
+      #000 calc(100% - var(--scroll-fade-end)),
+      transparent 100%
+    );
+  }
+
+  /* the mask would clip an outline around the region: it sits inside */
+  [data-scroll-cue]:focus-visible {
+    outline: 2px solid var(--pv-accent);
+    outline-offset: -2px;
   }
 }
