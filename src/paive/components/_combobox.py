@@ -5,6 +5,7 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._routing import Address
 from paive.components._base import ANCHORED_PANEL, Action, Target
 from paive.components._buttons import live_attributes
 from paive.components._fields import (
@@ -160,13 +161,15 @@ class Suggestions(State):
 
     Parameters
     ----------
-    endpoint : str
-        The address of the endpoint, relative to the page so it works under any mount point.
+    endpoint : Address
+        The address of the endpoint: text, relative to the page so it works under any mount point,
+        or the route handler (or an ``Endpoint``), which is resolved when the control is written,
+        see ``Action``. It is asked with ``GET``, whatever else its route takes.
     delay : float
         Seconds to wait for the user to stop typing, 0 to 5.
     """
 
-    endpoint: str
+    endpoint: Address
     delay: Annotated[float, Verifier(_verified_delay)] = 0.3
 
 

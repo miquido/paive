@@ -1,3 +1,4 @@
+from paive._routing import Address, Endpoint, Handler, address, routing
 from paive.binding import FieldError, FormErrors, bind_form
 from paive.branding import Branding, Logo
 from paive.components import TOASTS, Action, Paging, Target, ui
@@ -35,12 +36,15 @@ __all__ = (
     "STREAM_END",
     "TOASTS",
     "Action",
+    "Address",
     "BindingText",
     "Branding",
+    "Endpoint",
     "FieldError",
     "FormErrors",
     "Formats",
     "Guard",
+    "Handler",
     "Logo",
     "MultipartForm",
     "PageMeta",
@@ -51,6 +55,7 @@ __all__ = (
     "Texts",
     "Theme",
     "UploadedFile",
+    "address",
     "bind_form",
     "event_stream_response",
     "fragment_response",
@@ -66,6 +71,7 @@ __all__ = (
     "read_form",
     "read_form_values",
     "read_multipart",
+    "routing",
     "shared_routes",
     "static_route",
     "static_version",

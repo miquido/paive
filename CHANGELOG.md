@@ -4,6 +4,21 @@
 
 ### Added
 
+- Route handlers as addresses. Where paive takes an address, an application may pass the handler
+    of a route instead of text: `Action(endpoint=greet)` for `Route("/greet", greet)`, or
+    `Endpoint(task_detail, task_id=7, query={"tab": "history"})` for
+    `Route("/tasks/{task_id}", task_detail)`. The new `routing()` middleware (given to
+    `application(..., middleware=[routing()])`, below the context middleware of haiway) keeps the
+    routes of the request in its context, and `address(target)` resolves a handler or an `Endpoint`
+    to the path of its route - below the mount prefix and the root path - with the query encoded,
+    refusing with a `MarkupError` a handler without a route (a wrapped one, for instance), routed
+    more than once with the same path parameters, mounted with path parameters, or an application
+    without `routing()`. Exported: `Endpoint`, `Address` (`str | Handler | Endpoint`, the type of
+    every address parameter), `Handler`, `address` and `routing`. `Action` and `Suggestions` take
+    an `Address` as `endpoint`; the `method` of an `Action` is inferred from the route of a
+    handler or an `Endpoint` when it takes exactly one (`HEAD` apart), and is still required for an
+    address as text - now refused by a `MarkupError` where it was a `ValidationError`. Addresses as
+    text work as before.
 - A page-level side column for the main navigation: `page(side=PageSide(...))` and `PageSide`
     (exported by `paive` and `paive.pages`; `content`, `menu_label`). Applications had to put
     their main navigation in the side pane of a `ui.split_view`, which is inside `<main>`, so the

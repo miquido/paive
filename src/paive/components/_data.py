@@ -700,7 +700,7 @@ def table_rows(
 def _bulk_action_attributes(action: BulkAction, form: str, /) -> HxAttributes:
     sent: Action = action.action
     # a form is sent by every method but these: the selected keys are then asked for by name
-    if sent.method in ("get", "delete"):
+    if sent.request()[1] in ("get", "delete"):
         selector: str = f'[form="{form}"]'
         sent = sent.updating(
             include=selector if sent.include is None else f"{selector}, {sent.include}"

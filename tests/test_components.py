@@ -774,9 +774,9 @@ def test_a_form_takes_data_attributes_beside_its_reset_marker() -> None:
     assert 'data-mine=""' in render(form(endpoint="x", data={"mine": ""}))
 
 
-def test_an_action_always_names_its_method() -> None:
-    with pytest.raises(ValidationError):
-        Action(endpoint="go")  # pyright: ignore[reportCallIssue]
+def test_an_action_to_a_text_always_names_its_method() -> None:
+    with pytest.raises(MarkupError):
+        Action(endpoint="go")
 
     assert 'hx-delete="go"' in render(button("x", Action(endpoint="go", method="delete")))
 

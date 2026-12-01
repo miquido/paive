@@ -1,5 +1,6 @@
 from typing import Final
 
+from paive._routing import Address, Endpoint, Handler
 from paive.components import (
     _buttons,
     _charts,
@@ -154,6 +155,7 @@ __all__ = (
     "AccordionItem",
     "Action",
     "ActionsAlign",
+    "Address",
     "Align",
     "Anchor",
     "AvatarSize",
@@ -165,8 +167,10 @@ __all__ = (
     "Crumb",
     "Datum",
     "EditMethod",
+    "Endpoint",
     "FormMethod",
     "Gap",
+    "Handler",
     "Heading",
     "HeadingSize",
     "IconName",

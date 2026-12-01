@@ -4,6 +4,7 @@ from typing import Annotated, Final, Literal, assert_never
 
 from haiway import State, Verifier
 
+from paive._routing import Address, resolve
 from paive.markup import (
     HxAttributes,
     MarkupError,
@@ -198,6 +199,16 @@ def target_selector(target: str | Target | None, /) -> str | None:
     return target.selector if isinstance(target, Target) else target
 
 
+def _method_named(name: str, /) -> Method:
+    # the methods a route takes which a request of htmx can be sent with
+    match name:
+        case "get" | "post" | "put" | "patch" | "delete":
+            return name
+
+        case _:
+            raise MarkupError(f"The method {name!r} of the route cannot be sent by htmx")
+
+
 class Action(State):
     """What an element asks the server for - and where htmx places the answer.
 
@@ -208,11 +219,18 @@ class Action(State):
 
     Parameters
     ----------
-    endpoint : str
-        Where the request goes, relative to the page so it works under any mount point.
-    method : Method
-        The HTTP method of the request - always given, as nothing is a sensible default for
-        a request which may change data.
+    endpoint : Address
+        Where the request goes: an address as text, relative to the page so it works under any
+        mount point, or the route handler itself (``Action(endpoint=greet)``), or an ``Endpoint``
+        for a route with path parameters. A handler is resolved to the address of its route when
+        the attributes are written, from the current request, which needs the ``routing()``
+        middleware.
+    method : Method | None
+        The HTTP method of the request. Always given for an address as text, as nothing is a
+        sensible default for a request which may change data. For a handler or an ``Endpoint`` it
+        is the one method of its route (``HEAD`` apart) when not given - a route with more
+        methods, or a class based endpoint, asks for it; a method the route does not take is
+        refused.
     target : str | Target | None
         Selector (or ``Target``) of the element which receives the response, the element itself
         when not given.
@@ -236,8 +254,8 @@ class Action(State):
     running one.
     """
 
-    endpoint: str
-    method: Method
+    endpoint: Address
+    method: Method | None = None
     target: str | Target | None = None
     swap: SwapStyle | Swap | None = None
     confirm: str | None = None
@@ -245,6 +263,95 @@ class Action(State):
     disable: str | None = None
     push_url: bool | str | None = None
     trigger: str | Trigger | Poll | None = None
+
+    def __init__(
+        self,
+        *,
+        endpoint: Address,
+        method: Method | None = None,
+        target: str | Target | None = None,
+        swap: SwapStyle | Swap | None = None,
+        confirm: str | None = None,
+        include: str | None = None,
+        disable: str | None = None,
+        push_url: bool | str | None = None,
+        trigger: str | Trigger | Poll | None = None,
+    ) -> None:
+        """Make the value from its fields, by keyword.
+
+        Raises
+        ------
+        ValidationError
+            When a field breaks its rule, as for any ``State``.
+        MarkupError
+            When ``endpoint`` is a text and no ``method`` is given.
+        """
+        super().__init__(
+            endpoint=endpoint,
+            method=method,
+            target=target,
+            swap=swap,
+            confirm=confirm,
+            include=include,
+            disable=disable,
+            push_url=push_url,
+            trigger=trigger,
+        )
+        # the fields are verified one by one - how they stand to each other is checked here
+        if self.method is None and isinstance(self.endpoint, str):
+            raise MarkupError(
+                f"The request to {self.endpoint!r} needs a method: it is inferred only for a "
+                "handler or an Endpoint, from its route"
+            )
+
+    def request(self) -> tuple[str, Method]:
+        """The address and the method of the request.
+
+        A handler or an ``Endpoint`` is resolved here, from the routes of the application serving
+        the current request (see ``address``); a text is returned as it is.
+
+        Returns
+        -------
+        tuple[str, Method]
+            The address and the method.
+
+        Raises
+        ------
+        MarkupError
+            When the handler cannot be resolved, its route takes none of the given method, or the
+            method is not given and the route does not tell exactly one.
+        """
+        if isinstance(self.endpoint, str):
+            # the construction asked for the method of a text
+            if self.method is None:
+                raise MarkupError(f"The request to {self.endpoint!r} needs a method")
+
+            return self.endpoint, self.method
+
+        resolved = resolve(self.endpoint)
+        methods: Sequence[str] | None = resolved.methods
+        if self.method is not None:
+            if methods is not None and self.method not in methods:
+                raise MarkupError(
+                    f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, "
+                    f"not {self.method!r}"
+                )
+
+            return resolved.address, self.method
+
+        if methods is None:
+            raise MarkupError(
+                f"The route {resolved.address!r} does not tell its methods (a class based "
+                "endpoint), so the method has to be given"
+            )
+
+        if len(methods) != 1:
+            raise MarkupError(
+                f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, so "
+                "the method has to be given"
+            )
+
+        return resolved.address, _method_named(methods[0])
 
     def attributes(self) -> HxAttributes:
         """The ``hx_*`` attributes of an element sending this request.
@@ -260,26 +367,27 @@ class Action(State):
         HxAttributes
             Attributes to spread into an element: ``htmx.button(..., **action.attributes())``.
         """
+        endpoint, method = self.request()
         # one case for each method, so the key of the endpoint is one the type checker knows
         attributes: HxAttributes = {}
-        match self.method:
+        match method:
             case "get":
-                attributes["hx_get"] = self.endpoint
+                attributes["hx_get"] = endpoint
 
             case "post":
-                attributes["hx_post"] = self.endpoint
+                attributes["hx_post"] = endpoint
 
             case "put":
-                attributes["hx_put"] = self.endpoint
+                attributes["hx_put"] = endpoint
 
             case "patch":
-                attributes["hx_patch"] = self.endpoint
+                attributes["hx_patch"] = endpoint
 
             case "delete":
-                attributes["hx_delete"] = self.endpoint
+                attributes["hx_delete"] = endpoint
 
             case _:
-                assert_never(self.method)
+                assert_never(method)
 
         attributes["hx_target"] = target_selector(self.target)
         attributes["hx_swap"] = self.swap

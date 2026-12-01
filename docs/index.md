@@ -51,7 +51,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, Target, fragment_response, page, shared_routes, ui
+from paive import Action, Branding, Target, fragment_response, page, routing, shared_routes, ui
 from paive.markup import Child, Node
 
 GREETING = Target(id="greeting")
@@ -70,7 +70,7 @@ async def home(request: Request) -> Response:
             greeting(ui.text("Nothing loaded yet.", tone="muted")),
             ui.button(
                 "Greet",
-                Action(endpoint="greet", method="get", target=GREETING, swap="outerHTML"),
+                Action(endpoint=greet, target=GREETING, swap="outerHTML"),
             ),
         ),
     )
@@ -83,6 +83,7 @@ async def greet(request: Request) -> Response:
 app = application(
     ServerContext(Branding(variables={"--pv-accent": "#0a7"})),
     routes=(Route("/", home), Route("/greet", greet), *shared_routes()),
+    middleware=[routing()],
 )
 ```
 
