@@ -221,10 +221,11 @@ is relative (`--pv-size` is a percentage), so the font size of the browser is re
 
 `paive.formatting` formats what views show alike: `number(value)` separates the thousands of a whole
 number with spaces (`1 234 567`), `decimal(value, places=3)` writes a number with up to `places`
-decimals, trailing zeros dropped (`1 234.5`, `0.25`, `-3`), `moment(at)` writes a moment as
-`2026-11-24 09:30 UTC` and `time_of(at)` a `time` element holding `moment(at)`, its `datetime`
-attribute written to whole seconds with the offset (`2026-11-24T09:30:00+00:00`). A `datetime`
-without a time zone is taken as UTC by both.
+decimals, trailing zeros dropped (`1 234.5`, `0.25`, `-3`), `percent(fraction)` a whole percentage
+with halves rounded up (`0.125` is `13%`, the rule of `ui.progress` and `ui.meter`), `moment(at)`
+writes a moment as `2026-11-24 09:30 UTC` and `time_of(at)` a `time` element holding `moment(at)`,
+its `datetime` attribute written to whole seconds with the offset (`2026-11-24T09:30:00+00:00`). A
+`datetime` without a time zone is taken as UTC by both.
 
 ## Pages
 
@@ -402,6 +403,7 @@ lifespan of the mounted application, and haiway needs its `ServerContext` lifesp
 `Starlette(routes=[Mount("/app", app=inner)], lifespan=inner.router.lifespan_context)`. Element ids
 derived from field names (`pv-<name>`) must be unique in a page: two fields named `q` in one page (a
 side search and a filter) give two elements the id `pv-q`; give one another name or an `id`.
+Rendering refuses a repeated id with a `MarkupError` naming both elements.
 
 ### Reading Bodies
 
@@ -410,7 +412,11 @@ answer `None` for a body above it, so choose `limit` for the largest body the ro
 `Content-Length` which is no non-negative number is refused the same way. Each records the refusal,
 see [Telemetry](#telemetry).
 
-- `read_form` and `read_form_values` answer `HTTPException` 400 for more than 1000 fields
+- `read_form` and `read_form_values` answer `HTTPException` 400 for more than 1000 fields and for a
+    body whose `Content-Type` is not `application/x-www-form-urlencoded` (parameters such as
+    `charset` are ignored; no type is accepted for an empty body) -
+    `Malformed form: not urlencoded`, which is what a `form(multipart=True)` sends, so read that
+    with `read_multipart`
 - `read_multipart` answers 400 for more than 1000 parts, a body which is not `multipart/form-data`
     with a boundary, a malformed part or header, a nested multipart, a part with a transfer encoding
     other than `7bit`, `8bit` or `binary`, a filename with control characters and a part without a
@@ -536,12 +542,12 @@ which already holds the route, the status and the duration. paive adds only what
 and opens no scope of its own. Every value is bounded: never a path, a query, a header or anything
 of the user. Outside a context nothing is recorded.
 
-| Where                                                                          | Recorded                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Asset routes (`shared_routes()`, `static_route`), every request                | The attributes `paive.asset.kind` (`stylesheet`, `script`, `font` or `static`), `paive.asset.version` (`current` for the `?v=` of the current content, `stale` for another one - a page linking an old address - `none` without `?v=`), `paive.asset.encoding` (`gzip` or `identity`) and `paive.asset.revalidated` (`true` when answered with a `304`); and the counter `paive.asset.requests`, unit `{request}`, value 1, with the same attributes |
-| Every response the library makes                                               | The attribute `paive.response.kind`, on every page, fragment and event-stream response (an asset response has none): `page` for `page`, `page_response` and `document_response`, `fragment` for `fragment_response`, `html_response` and `htmx.respond`, `event_stream` for `event_stream_response`                                                                                                                                                  |
-| `event_stream_response`, a message which fails to render or holds inline code  | The error event `paive.event_stream.render_failed` with `paive.error.type` (the class name of the exception) and `paive.response.kind`                                                                                                                                                                                                                                                                                                               |
-| `read_body`, `read_form`, `read_form_values`, `read_multipart` refusing a body | The warning event `paive.body.rejected` with `paive.body.reason` - `too_large` (the declared or the read length is above the limit), `invalid_length` (a `Content-Length` which is no non-negative number), `not_multipart` (another content type given to `read_multipart`) or `malformed` (a body which does not parse) - and `paive.body.limit`, the `limit` given in bytes, for `too_large` and `invalid_length` only                            |
+| Where                                                                          | Recorded                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Asset routes (`shared_routes()`, `static_route`), every request                | The attributes `paive.asset.kind` (`stylesheet`, `script`, `font` or `static`), `paive.asset.version` (`current` for the `?v=` of the current content, `stale` for another one - a page linking an old address - `none` without `?v=`), `paive.asset.encoding` (`gzip` or `identity`) and `paive.asset.revalidated` (`true` when answered with a `304`); and the counter `paive.asset.requests`, unit `{request}`, value 1, with the same attributes                                                                                |
+| Every response the library makes                                               | The attribute `paive.response.kind`, on every page, fragment and event-stream response (an asset response has none): `page` for `page`, `page_response` and `document_response`, `fragment` for `fragment_response`, `html_response` and `htmx.respond`, `event_stream` for `event_stream_response`                                                                                                                                                                                                                                 |
+| `event_stream_response`, a message which fails to render or holds inline code  | The error event `paive.event_stream.render_failed` with `paive.error.type` (the class name of the exception) and `paive.response.kind`                                                                                                                                                                                                                                                                                                                                                                                              |
+| `read_body`, `read_form`, `read_form_values`, `read_multipart` refusing a body | The warning event `paive.body.rejected` with `paive.body.reason` - `too_large` (the declared or the read length is above the limit), `invalid_length` (a `Content-Length` which is no non-negative number), `not_multipart` (another content type given to `read_multipart`), `not_urlencoded` (another content type, or none with a body, given to `read_form` or `read_form_values`) or `malformed` (a body which does not parse) - and `paive.body.limit`, the `limit` given in bytes, for `too_large` and `invalid_length` only |
 
 The names are public: a change of one is recorded in the [changelog](changelog.md).
 

@@ -41,7 +41,7 @@ constants are in `paive.components`); verify signatures with `help(...)`.
 | a modal                                                                       | `ui.dialog(..., id=target)` and `ui.open_dialog(label, target=target, load=Action(...))`                                                                                                      |
 | page arithmetic (`ceil`, offsets, previous/next)                              | `Paging(total=, per_page=, number=)`: `count`, `slice(items)`, `previous`, `next`; `ui.pagination(...)` draws it; `ui.load_more(...)` for a list that grows                                   |
 | an edit-in-place swap of a value and a form                                   | `ui.editable(...)` and `ui.edit_form(...)` of one `Target`                                                                                                                                    |
-| `f"{n:,}"`, a timestamp `strftime` in views                                   | `paive.formatting`: `number`, `decimal`, `moment`, `time_of`                                                                                                                                  |
+| `f"{n:,}"`, a timestamp `strftime` in views                                   | `paive.formatting`: `number`, `decimal`, `percent`, `moment`, `time_of`                                                                                                                                  |
 | a flexbox `style=` or a CSS grid for layout                                   | `ui.vstack`, `ui.hstack` (`ui.spacer`), `ui.flow`, `ui.grid`, `ui.scroll_area`, `ui.button_group`                                                                                             |
 | a dropdown of actions, a kebab menu                                           | `ui.menu(label, items=[MenuAction(...), MenuLink(...), "separator"], id=...)`                                                                                                                 |
 | per-field "is this valid" JavaScript                                          | `validate="endpoint"` on `ui.field`/`ui.select`/`ui.text_area` and `ui.error_summary` for a refused submit                                                                                    |
@@ -76,6 +76,7 @@ constants are in `paive.components`); verify signatures with `help(...)`.
 - **Ids are unique in a page**: the same `name` in two fields, two chat composers (`id=`), two menus
     (`id` is required: one per row), two `ui.tabs`, and a figure chart shown twice (`id=`; the
     sparkline has none) - or the labels, hints and descriptions point at the same control.
+    Rendering refuses a repeated id with a `MarkupError` which names both elements.
 - **A toast-only answer needs `swap="none"`** on the request: the answer is then just
     `ui.toast(...)` and nothing is swapped into the target. Otherwise the toast moves out of band
     and the rest of the answer is swapped as usual.

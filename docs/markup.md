@@ -266,6 +266,10 @@ Everything below raises `MarkupError` (a call which Python itself refuses, and a
 refuses most of it before the code runs.
 
 - Unknown elements and attributes, and attributes the element does not take
+- **A repeated id**: a document or fragment in which an `id` occurs twice (inline SVG included; the
+    content of a `template` is not part of the page). The message names the id, both elements and
+    where they are, with a hint when the id is derived from a field name (`pv-<name>`). Every
+    response and each message of an event stream is checked on its own
 - **Inline code** other than `inline_script` and `inline_style`: `on*` handlers, `style`, `srcdoc`,
     `hx-on`, filter expressions in `hx-trigger`, and a `script` element with a body - `htmx.script`
     takes `src` only. The policy of `page_policy` would block them anyway. Inline scripts and styles

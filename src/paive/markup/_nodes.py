@@ -1,7 +1,15 @@
 import json
 import re
 from base64 import b64encode
-from collections.abc import Iterable, Iterator, Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import (
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    MutableSequence,
+    MutableSet,
+    Sequence,
+)
 from collections.abc import Set as AbstractSet
 from functools import lru_cache
 from hashlib import sha256
@@ -562,6 +570,112 @@ def _scalar(current: object, /) -> str:
     raise MarkupError(f"{type(current).__name__} cannot be rendered")
 
 
+# what tells an element apart from the others of its kind, shown when an id is repeated
+_IDENTIFYING: Final = ("name", "type", "role", "aria-label")
+# elements worth naming in the path of an element which has no id
+_LANDMARKS: Final = frozenset(
+    {"main", "nav", "aside", "header", "footer", "section", "article", "form", "dialog"}
+)
+_PATH_LENGTH: Final = 3
+_SHOWN_LENGTH: Final = 40
+
+
+def _shown(value: str, /) -> str:
+    text: str = " ".join(value.split())
+    if len(text) > _SHOWN_LENGTH:
+        text = f"{text[: _SHOWN_LENGTH - 1]}\u2026"
+
+    return f'"{text}"'
+
+
+def _described(tag: str, attributes: Mapping[str, str | bool], names: Sequence[str], /) -> str:
+    shown: str = "".join(
+        f" {name}={_shown(value)}"
+        for name in names
+        if isinstance(value := attributes.get(name), str)
+    )
+    return f"<{tag}{shown}>"
+
+
+def _duplicate_message(  # noqa: C901, PLR0912
+    node: Node | Document, identifier: str, /
+) -> str:
+    # found again, only now that it is known there is one: the pass which writes the page keeps
+    # no more than the ids it has seen
+    found: MutableSequence[tuple[str, str]] = []
+    start: Node = node.root if isinstance(node, Document) else node
+    levels: MutableSequence[Iterator[Any]] = [iter((start,))]
+    pushed: MutableSequence[bool] = [False]
+    templates: MutableSequence[bool] = [False]
+    path: MutableSequence[str] = []
+    inside_template: int = 0
+    while levels and len(found) < 2:  # noqa: PLR2004
+        for current in levels[-1]:
+            cls: type[Any] = type(current)  # pyright: ignore[reportUnknownVariableType]
+            kind: int = _KINDS.get(cls) or _kind_of(cls)
+            if kind == _FRAGMENT:
+                levels.append(iter(current.children))
+                pushed.append(False)
+                templates.append(False)
+                break
+
+            if kind not in (_ELEMENT, _SCRIPT, _STYLE, _SVG_ROOT, _SVG_PART):
+                continue
+
+            tag, attributes, children = current.parts()
+            own: object = attributes.get("id")
+            if own == identifier and not inside_template:
+                found.append(
+                    (
+                        _described(tag, attributes, _IDENTIFYING),
+                        " \u203a ".join(path[-_PATH_LENGTH:]),
+                    )
+                )
+
+                if len(found) == 2:  # noqa: PLR2004
+                    break
+
+            shows: bool = isinstance(own, str) or tag in _LANDMARKS
+            if shows:
+                path.append(
+                    _described(tag, attributes, ("id",) if isinstance(own, str) else ()),
+                )
+
+            is_template: bool = tag == "template"
+            inside_template += is_template
+            levels.append(iter(children))
+            pushed.append(shows)
+            templates.append(is_template)
+            break
+
+        else:
+            levels.pop()
+            if pushed.pop():
+                path.pop()
+
+            inside_template -= templates.pop()
+
+    text: str = f"Duplicate id {_shown(identifier)}"
+    if len(found) == 2:  # noqa: PLR2004
+        (first, first_path), (second, second_path) = found
+        text += f": first on {first}"
+        if first_path:
+            text += f" inside {first_path}"
+
+        text += f", again on {second}"
+        if second_path:
+            text += f" inside {second_path}"
+
+    text += "."
+    if identifier.startswith("pv-"):
+        text += (
+            " Ids derived from field names (pv-<name>) collide when two fields share a name - "
+            "give one of them another name or an explicit id."
+        )
+
+    return text
+
+
 def _render(  # noqa: C901, PLR0912, PLR0915
     node: Node | Document,
     max_depth: int,
@@ -590,6 +704,10 @@ def _render(  # noqa: C901, PLR0912, PLR0915
     leading: bool = False  # inside the start of a pre or a textarea, before any content
     # depth of the children of the svg root being written, 0 outside one
     svg_at: int = 0
+    # depth of the children of the template being written, 0 outside one - its content is not part
+    # of the page, and repeats ids with each copy
+    template_at: int = 0
+    ids: MutableSet[str] = set()
     kinds = _KINDS
     piece: str
     while True:
@@ -624,6 +742,18 @@ def _render(  # noqa: C901, PLR0912, PLR0915
                         raise MarkupError("An SVG element belongs inside an svg root")
 
                     tag, attributes, children = current.parts()
+                    if attributes and not template_at:
+                        identifier = attributes.get("id")
+                        if identifier is not None:
+                            # one lookup: an id already there leaves the set as long as it was
+                            known = len(ids)
+                            ids.add(identifier)
+                            if len(ids) == known:
+                                raise MarkupError(_duplicate_message(node, str(identifier)))
+
+                    if tag == "template" and not template_at:
+                        template_at = depth + 1
+
                     piece = f"<{tag}{_attributes_text(attributes)}>" if attributes else f"<{tag}>"
                     leading = False
                     append(piece)
@@ -682,6 +812,9 @@ def _render(  # noqa: C901, PLR0912, PLR0915
                 depth -= 1
                 if depth < svg_at:
                     svg_at = 0
+
+                if depth < template_at:
+                    template_at = 0
 
                 leading = False
                 append(closing)

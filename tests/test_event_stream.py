@@ -204,3 +204,18 @@ async def test_a_message_with_inline_code_ends_the_stream_and_is_recorded() -> N
     assert [
         (level, event, attrs["paive.error.type"]) for level, event, attrs in recorder.events
     ] == [(ObservabilityLevel.ERROR, "paive.event_stream.render_failed", "MarkupError")]
+
+
+@pytest.mark.asyncio
+async def test_a_message_with_a_repeated_id_ends_the_stream_and_is_recorded() -> None:
+    recorder = Recorder()
+    async with ctx.scope("test", observability=recorder.observability()):
+        response = event_stream_response(
+            _source([htmx.p("ok", id="a"), htmx.div(htmx.p(id="b"), htmx.p(id="b")), htmx.p("x")])
+        )
+        chunks = [_text(chunk) async for chunk in response.body_iterator]
+
+    assert chunks == ['data: <p id="a">ok</p>\n\n', _END]
+    assert [
+        (level, event, attrs["paive.error.type"]) for level, event, attrs in recorder.events
+    ] == [(ObservabilityLevel.ERROR, "paive.event_stream.render_failed", "MarkupError")]

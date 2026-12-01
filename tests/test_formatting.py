@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from paive.formatting import decimal, moment, number, time_of
+from paive.formatting import decimal, moment, number, percent, time_of
 from paive.markup import render
 
 
@@ -73,3 +73,18 @@ def test_moment_is_in_utc_to_the_minute() -> None:
 def test_time_of_is_a_machine_readable_time_element() -> None:
     at = datetime(2026, 1, 31, 8, 5, tzinfo=UTC)
     assert render(time_of(at)) == f'<time datetime="{at.isoformat()}">2026-01-31 08:05 UTC</time>'
+
+
+def test_percent_rounds_halves_up() -> None:
+    assert percent(0.125) == "13%"
+    assert percent(0) == "0%"
+    assert percent(0.004) == "0%"
+    assert percent(0.005) == "1%"
+    assert percent(1) == "100%"
+    assert percent(1.5) == "150%"
+
+
+@pytest.mark.parametrize("fraction", [float("nan"), float("inf"), float("-inf")])
+def test_percent_refuses_what_is_not_finite(fraction: float) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        percent(fraction)

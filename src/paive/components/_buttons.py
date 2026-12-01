@@ -108,16 +108,10 @@ def live_attributes(action: Action, /) -> HxAttributes:
     """The ``hx_*`` attributes of a control which asks the server as its value changes.
 
     The counterpart of ``action_attributes`` for a live request: a newer request replaces the one
-    running, whose answer would be stale, so ``hx-sync`` is ``replace`` where a button drops. It is
-    always ``application/x-www-form-urlencoded`` (``hx-encoding`` on the control), also inside a
-    ``form(multipart=True)``.
+    running, whose answer would be stale, so ``hx-sync`` is ``replace`` where a button drops.
     """
     sent: HxAttributes = action.attributes()
     sent["hx_sync"] = SYNC_REPLACE
-    # the values are sent as a plain form, whatever the form around the control sends its own
-    # submit as: a ``multipart`` form would make this request multipart too, which the endpoints
-    # reading a form (``read_form``) do not see
-    sent["hx_encoding"] = "application/x-www-form-urlencoded"
     return sent
 
 

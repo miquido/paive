@@ -169,7 +169,7 @@ def test_markdown_editor_posts_the_text_every_time_the_preview_is_shown() -> Non
     assert panel == "pv-body-editor-panel-preview"
     assert (
         f'<div hx-post="/preview" hx-include="#pv-body" hx-trigger="{SHOW} from:#{panel}" '
-        'hx-sync="this:replace" hx-encoding="application/x-www-form-urlencoded">'
+        'hx-encoding="application/x-www-form-urlencoded" hx-sync="this:replace">'
     ) in html
     # every time - not once
     assert "once" not in html
@@ -268,15 +268,33 @@ def test_the_live_requests_are_urlencoded_whatever_the_form_around_them_sends() 
     assert "hx-encoding" not in render(ui.field("F", name="f"))
 
 
-def test_the_markdown_editor_shows_its_label_first_and_keeps_the_names() -> None:
+def test_the_markdown_editor_has_one_real_label_for_its_text_area() -> None:
     html = render(markdown_editor("Body", name="body", preview_endpoint="/p", required=True))
     assert html.index("Body") < html.index('role="tablist"')
     assert html.startswith("<div")
     assert 'aria-label="Body"' in html
-    assert '<label for="pv-body"' in html
-    visible = html[: html.index('role="tablist"')]
-    assert 'aria-hidden="true"' in visible
-    assert '[role="tabpanel"] label' in _editors.STYLES.stylesheet().replace('"', '"')
+    # exactly one label, the one above the tabs, pointing at the text area
+    assert html.count("<label") == 1
+    assert '<label for="pv-body"' in html[: html.index('role="tablist"')]
+    assert '<textarea id="pv-body"' in html
+    assert 'for="pv-body"' in html and html.count('for="pv-body"') == 1
+    # nothing hides a label of either panel: the preview may hold the labels of task list items
+    assert "tabpanel" not in _editors.STYLES.stylesheet()
+    assert "label" not in _editors.STYLES.stylesheet()
+
+
+def test_a_task_list_label_of_the_preview_is_not_hidden() -> None:
+    from paive.components._layout import VISUALLY_HIDDEN
+
+    preview = render(ui.markdown("- [ ] x"))
+    assert "<label" in preview
+    editor = render(markdown_editor("Body", name="body", preview_endpoint="/p"))
+    # the only styles which could hide it: no rule of the editor reaches a label in a panel
+    assert VISUALLY_HIDDEN.name not in editor
+    assert VISUALLY_HIDDEN.name not in preview
+    assert all(
+        "label" not in rule.suffix for style in _editors.STYLES.styles for rule in style.rules
+    )
 
 
 def test_the_client_script_drops_the_message_of_the_server_on_the_first_edit() -> None:

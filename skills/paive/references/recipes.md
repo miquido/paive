@@ -223,7 +223,7 @@ def users_view(paging: Paging, shown: Sequence[str], query: str) -> Node:
             target=PANEL,
             label="Filter users",
         ),
-        ui.table([Column(name="User")], ([name] for name in shown)),
+        ui.table([Column(name="User")], ([name] for name in shown), label="Users"),
         ui.pagination(paging, endpoint=endpoint, target=PANEL),  # carries the filter along
     )
 

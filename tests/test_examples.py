@@ -521,7 +521,7 @@ async def test_a_page_is_hidden_only_when_its_own_script_releases_it(target: str
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("target", [page for page in PAGES if not page.startswith("/search")])
+@pytest.mark.parametrize("target", PAGES)
 async def test_no_page_holds_one_id_twice(target: str) -> None:
     app = create_app()
     async with app.router.lifespan_context(app):

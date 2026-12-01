@@ -280,7 +280,7 @@ def table(
     head: Sequence[str | Column],
     rows: Iterable[Row | Sequence[Child]],
     *,
-    label: str | None = None,
+    label: str,
     empty: str = "Nothing to show.",
     row_headers: bool = False,
 ) -> Node:
@@ -296,8 +296,9 @@ def table(
     the row is about.
 
     The table is always within a region which scrolls sideways where it is wider than its place,
-    so the page never does, and which takes the focus for the keyboard to scroll it. A ``label``
-    names that region (``role="region"``) and the table.
+    so the page never does, and which takes the focus for the keyboard to scroll it. The ``label``
+    names that region (``role="region"``), so it is announced once - the table inside has no name
+    of its own. It is required: a focusable region without a name is announced as nothing.
     """
     columns_: Sequence[Column] = tuple(
         column if isinstance(column, Column) else Column(name=column) for column in head
@@ -345,14 +346,14 @@ def table(
                 )
                 for row in shown
             ),
-            aria_label=label,
             css=TABLE,
         ),
         css=TABLE_WRAP,
         # a region which scrolls is reached by keyboard only when it takes the focus (so always,
         # the table may be wider than the screen), and one without a name is announced as nothing -
-        # so a label makes it a named region
-        role="region" if label else None,
+        # so it is always a named region. The name is on the region only: on the table too it
+        # would be announced twice
+        role="region",
         aria_label=label,
         tabindex=0,
     )
@@ -378,7 +379,8 @@ def code_block(
     to copy it. ``copy_label=None`` (the default) means no button, and the block is the ``pre``
     alone.
     """
-    # focusable and named only with a label, as in ``table``
+    # focusable and named only with a label: a region which scrolls without a name is announced as
+    # nothing, and a block which fits needs no stop (a ``table`` is always both, its label required)
     block: Node = htmx.pre(
         htmx.code(text, data={"language": language} if language else None),
         css=_CODE,

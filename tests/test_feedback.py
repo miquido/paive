@@ -306,3 +306,20 @@ def test_meter_writes_a_percentage_for_a_fraction_and_the_number_otherwise() -> 
     assert '<span aria-hidden="true">7 of 10</span>' in render(
         meter("L", value=7, min=0, max=10, format=lambda value: f"{value:g} of 10")
     )
+
+
+def test_progress_and_meter_write_the_same_percentage_for_the_same_fraction() -> None:
+    assert '<span aria-hidden="true">13%</span>' in render(meter("L", value=0.125))
+    assert '<span aria-hidden="true">13%</span>' in render(progress("L", value=0.125))
+
+
+def test_progress_and_meter_give_assistive_technology_the_text_which_is_shown() -> None:
+    assert 'aria-valuetext="13%"' in render(progress("L", value=0.125))
+    assert 'aria-valuetext="13%"' in render(meter("L", value=0.125))
+    assert 'aria-valuetext="1 234.5"' in render(meter("L", value=1234.5, max=2000))
+    assert 'aria-valuetext="7 of 10"' in render(
+        meter("L", value=7, max=10, format=lambda value: f"{value:g} of 10")
+    )
+    # nothing is shown, so nothing is said
+    assert "aria-valuetext" not in render(progress("L", value=0.5, show_value=False))
+    assert "aria-valuetext" not in render(progress("L"))

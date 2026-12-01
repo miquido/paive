@@ -251,7 +251,9 @@ class Action(State):
 
         The key of the endpoint is the one of its method (``hx_get``, ``hx_post``...); the options
         which are not given are ``None``, which the element leaves out. Coordination of requests
-        (``hx_sync``) is not part of it - the control adds what suits it.
+        (``hx_sync``) is not part of it - the control adds what suits it. The encoding is always
+        ``application/x-www-form-urlencoded`` (``hx_encoding``), also inside a
+        ``form(multipart=True)``.
 
         Returns
         -------
@@ -286,4 +288,8 @@ class Action(State):
         attributes["hx_disable"] = self.disable
         attributes["hx_push_url"] = self.push_url
         attributes["hx_trigger"] = self.trigger
+        # the values are sent as a plain form, whatever the form around the control sends its own
+        # submit as: a ``multipart`` form would make this request multipart too, which the
+        # endpoints reading a form (``read_form``) refuse
+        attributes["hx_encoding"] = "application/x-www-form-urlencoded"
         return attributes

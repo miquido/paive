@@ -66,7 +66,12 @@ const onInput = (event) => {
     clearTimeout(pending.get(area));
     pending.set(
       area,
-      setTimeout(() => check(area), 300),
+      setTimeout(() => {
+        // the area may have left the page while the typing paused
+        if (area.isConnected) {
+          check(area);
+        }
+      }, 300),
     );
   }
 };
@@ -80,7 +85,7 @@ const onReset = (form) => {
 };
 
 // the Format button rewrites a valid text with an indent of 2 and gives the focus back to the
-// area, with the selection kept as far as the new text reaches
+// area, with the selection kept as far as the new text reaches; a message of the server stays
 const onClick = (event) => {
   const button = event.target.closest?.("[data-json-format]");
   const area = button && document.getElementById(button.getAttribute("data-json-format"));
@@ -95,7 +100,9 @@ const onClick = (event) => {
       Math.min(selectionStart, area.value.length),
       Math.min(selectionEnd, area.value.length),
     );
-    area.dispatchEvent(new Event("input", { bubbles: true }));
+    // not an "input" event: that is a user's edit, which takes the message of the server away,
+    // and formatting resolves nothing it said
+    check(area);
   }
   area.focus();
 };

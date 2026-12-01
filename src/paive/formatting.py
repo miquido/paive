@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from math import floor, isfinite
 
 from paive.markup import Node, htmx
 
@@ -6,6 +7,7 @@ __all__ = (
     "decimal",
     "moment",
     "number",
+    "percent",
     "time_of",
 )
 
@@ -57,6 +59,34 @@ def decimal(value: float, *, places: int = 3) -> str:
         text = text.rstrip("0").rstrip(".")
 
     return "0" if text in {"", "-0"} else text
+
+
+def percent(fraction: float, /) -> str:
+    """A fraction as a whole percentage, halves rounded up - ``0.125`` is ``13%``.
+
+    The one rule of every percentage paive writes (``ui.progress``, ``ui.meter``), so the same
+    value reads the same everywhere. A value outside 0 to 1 is written as it is: ``1.5`` is
+    ``150%``.
+
+    Parameters
+    ----------
+    fraction : float
+        The share, 1 being the whole.
+
+    Returns
+    -------
+    str
+        The percentage with no decimals and a ``%``.
+
+    Raises
+    ------
+    ValueError
+        When ``fraction`` is not finite.
+    """
+    if not isfinite(fraction):
+        raise ValueError(f"A percentage needs a finite fraction, got {fraction!r}")
+
+    return f"{floor(fraction * 100 + 0.5)}%"
 
 
 def _utc(at: datetime) -> datetime:

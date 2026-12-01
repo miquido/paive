@@ -420,7 +420,9 @@ class Element {
 }
 
 const listeners = {};
+const byId = {};
 const document = {
+  getElementById: (id) => byId[id] ?? null,
   activeElement: null,
   readyState: "complete",
   documentElement: { clientWidth: 1000 },
@@ -450,9 +452,76 @@ const result = {};
   const toast = new Element({ sel: ["[data-toast]"], attrs: { "data-toast": "3000" } });
   const other = new Element({ attrs: { "data-toast": "3000" } });
   const broken = new Element({ sel: ["[data-toast]"], attrs: { "data-toast": "soon" } });
-  for (const target of [toast, other, broken]) fire("animationstart", { target });
+  for (const target of [toast, other, broken]) {
+    fire("animationstart", { target, animationName: "pv-toast-fade" });
+  }
   result.toast = [toast.style.animationDuration ?? null, other.style.animationDuration ?? null,
     broken.style.animationDuration ?? null];
+
+  // only the fade of the toast times it and removes it: another animation of it does neither
+  const animated = new Element({ sel: ["[data-toast]"], attrs: { "data-toast": "3000" } });
+  animated.removed = false;
+  animated.remove = () => { animated.removed = true; };
+  fire("animationstart", { target: animated, animationName: "entrance" });
+  fire("animationend", { target: animated, animationName: "entrance" });
+  const otherEnd = animated.removed;
+  fire("animationend", { target: animated, animationName: "pv-toast-fade" });
+  result.toastAnimations = {
+    timedByAnother: animated.style.animationDuration ?? null,
+    removedByAnother: otherEnd,
+    removedByFade: animated.removed,
+  };
+}
+
+// a panel of tabs is a Tab stop only while nothing focusable is in it: when its content is swapped
+{
+  const full = new Element({ sel: ["[role=tabpanel]"], attrs: { tabindex: "0" } });
+  full.focusables = [new Element()];
+  const empty = new Element({ sel: ["[role=tabpanel]"] });
+  const settle = (...panels) => fire("htmx:after:settle", {
+    detail: { task: {}, newContent: panels.map((panel) => new Element({ parent: panel })) },
+  });
+  settle(full, empty);
+  const first = [full.attrs.tabindex ?? null, empty.attrs.tabindex ?? null];
+  full.focusables = [];
+  settle(full);
+  result.tabPanels = { first, emptied: full.attrs.tabindex ?? null };
+}
+
+// a JSON editor: Format keeps the message of the server, an edit takes it away; the timer of an
+// area which left the page does nothing
+{
+  const area = new Element({
+    sel: ["[data-json-editor]"],
+    attrs: {
+      id: "a", "data-json-editor": "m", "aria-invalid": "true", "aria-describedby": "a-error",
+    },
+  });
+  area.value = '{"a":1}';
+  area.setSelectionRange = () => {};
+  const message = new Element({ attrs: { "data-json-invalid": "bad: {reason}" } });
+  message.textContent = "";
+  const error = new Element();
+  error.remove = () => { delete byId["a-error"]; };
+  Object.assign(byId, { a: area, m: message, "a-error": error });
+  const format = new Element({ sel: ["[data-json-format]"], attrs: { "data-json-format": "a" } });
+  fire("click", { target: format });
+  const formatted = area.value;
+  const keptError = "a-error" in byId && area.attrs["aria-invalid"] === "true";
+  fire("input", { target: area });
+  const droppedByEdit = !("a-error" in byId) && !("aria-invalid" in area.attrs);
+  area.value = "{bad";
+  fire("input", { target: area });
+  area.isConnected = false;
+  await sleep(450);
+  const leftAlone = message.textContent === "";
+  area.isConnected = true;
+  fire("input", { target: area });
+  await sleep(450);
+  result.jsonEditor = {
+    formatted, keptError, droppedByEdit, leftAlone,
+    checkedWhenConnected: message.textContent !== "",
+  };
 }
 
 // popovers: the panel is placed by script, on the side the direction of the invoker says
@@ -712,6 +781,36 @@ def _client_behaviour() -> Mapping[str, Any]:
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
 def test_a_toast_is_timed_by_its_own_duration_once_its_animation_begins() -> None:
     assert _client_behaviour()["toast"] == ["3000ms", None, None]
+
+
+def test_the_client_script_names_the_toast_animation_of_the_stylesheet() -> None:
+    # the script reacts to the fade only, by the name of its keyframes
+    assert f'const FADE = "{TOAST_FADE}"' in client_source()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_a_toast_is_timed_and_removed_by_its_fade_only() -> None:
+    assert _client_behaviour()["toastAnimations"] == {
+        "timedByAnother": None,
+        "removedByAnother": False,
+        "removedByFade": True,
+    }
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_a_tab_panel_is_a_tab_stop_only_while_it_holds_nothing_focusable() -> None:
+    assert _client_behaviour()["tabPanels"] == {"first": [None, "0"], "emptied": "0"}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_the_json_editor_format_keeps_the_error_of_the_server_which_only_an_edit_drops() -> None:
+    editor = _client_behaviour()["jsonEditor"]
+    assert editor["formatted"] == '{\n  "a": 1\n}'
+    assert editor["keptError"] is True
+    assert editor["droppedByEdit"] is True
+    # the timer of an area which left the page does not check it, one which is in the page does
+    assert editor["leftAlone"] is True
+    assert editor["checkedWhenConnected"] is True
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")

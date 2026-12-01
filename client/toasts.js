@@ -35,7 +35,7 @@ const moveFocus = (button, notice) => {
   const next = others.find((other) => other !== button);
   if (next) {
     next.focus();
-  } else if (lastOutside && !notice.contains(lastOutside)) {
+  } else if (lastOutside && !notice?.contains(lastOutside)) {
     lastOutside.focus();
   } else {
     focusMain();
@@ -53,20 +53,23 @@ const onClick = (event) => {
 
 // a status toast fades by CSS (TOAST_FADE in branding.py) and is removed once it has
 // gone, so it does not stay invisible in the page; only toasts (TOAST in components/_toasts.py) are
-// removed, any other element which animates stays
+// removed, and only by the end of that animation - another one of the toast (an entrance, a
+// transition added by the application) neither removes it nor re-times it
+const FADE = "pv-toast-fade";
+
 const onAnimationEnd = (event) => {
-  if (event.target.matches("[data-toast]")) {
+  if (event.animationName === FADE && event.target.matches("[data-toast]")) {
     event.target.remove();
   }
 };
 
 // the fade lasts 8 seconds by its style; a toast of another duration (the attribute holds the
-// milliseconds) is timed here, when its animation begins - by CSSOM, which a style-src without
+// milliseconds) is timed here, when the fade begins - by CSSOM, which a style-src without
 // 'unsafe-inline' allows, where a style attribute is refused. A duration set on a running
 // animation re-times it, so it ends (and the toast is removed) when the duration says.
 const onAnimationStart = (event) => {
   const toast = event.target;
-  if (toast instanceof Element && toast.matches("[data-toast]")) {
+  if (event.animationName === FADE && toast instanceof Element && toast.matches("[data-toast]")) {
     const milliseconds = Number(toast.getAttribute("data-toast"));
     if (Number.isFinite(milliseconds) && milliseconds > 0) {
       toast.style.animationDuration = `${milliseconds}ms`;

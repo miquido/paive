@@ -316,7 +316,8 @@ async def done(request: Request) -> Response:
     about 3 times the body in memory for a file part and about 4 times for a text field: choose
     `limit` for the largest upload.
 - `read_form`, `read_form_values` and `read_multipart` answer 400 for more than 1000 fields or
-    parts. In a multipart body `filename*` wins over `filename` when it decodes to a non-empty name, and an empty file input is left out
+    parts, and `read_form` and `read_form_values` for a body which is not
+    `application/x-www-form-urlencoded` (what `form(multipart=True)` sends: use `read_multipart`). In a multipart body `filename*` wins over `filename` when it decodes to a non-empty name, and an empty file input is left out
     of `files`.
 
 ```python
@@ -565,10 +566,10 @@ Layout and content:
     (`current` is the `href` of the current item: none, or exactly one item has it, else
     `MarkupError`; a `NavSection` needs the `id`),
     `ui.steps(*labels, current=<index from 0>, label="Progress", done_text="completed")`.
-- `ui.table(head, rows, *, label=None, empty=..., row_headers=False)` with
+- `ui.table(head, rows, *, label, empty=..., row_headers=False)` with
     `Column(name=, numeric=False, sort=None)` and `Row(cells=, selected=False, data=None)`;
     `row_headers=True` makes the first cell of a row a `th scope="row"`. A table sits in a region
-    which scrolls sideways when too wide; a `label` names that region and makes it focusable. A sortable column has
+    which scrolls sideways when too wide; the required `label` names that region, which is focusable. A sortable column has
     `sort=ColumnSort(action=Action(...), order="ascending"|"descending"|"none")`: its head is a
     button sending the action, with `aria-sort`; the server answers with the table sorted.
     `ui.code_block(text, *, label=, language=, copy_label=None, copied_label="Copied")` (a copy
@@ -677,6 +678,8 @@ Chat and charts:
     `text=ChartText()` and `id=`. A figure is an accessible SVG with a legend (the bar charts only
     with several series) and the data as a table; a chart shown twice in a page needs an `id` each
     (the sparkline has none). Colours are `--pv-chart-1` to `--pv-chart-6`.
+    A chart fills its place up to 520px and shrinks, its text with it (no scrolling; 10px text at
+    300px, 17px at 520px).
 
 ```python
 from paive import Action, Target, ui
@@ -718,7 +721,8 @@ fragment_response(htmx.fragment(htmx.li("saved"), ui.toast("Saved", tone="succes
 ```
 
 `paive.formatting`: `number(1234567)` is `1 234 567`, `decimal(1234.5678)` is `1 234.568`
-(`places=3`, trailing zeros dropped), `moment(at)` is `2026-11-24 09:30 UTC`, `time_of(at)` a `time`
+(`places=3`, trailing zeros dropped), `percent(0.125)` is `13%` (halves up; the rule of `ui.progress`
+and `ui.meter`), `moment(at)` is `2026-11-24 09:30 UTC`, `time_of(at)` a `time`
 element holding it with a machine-readable `datetime`. A `datetime` without a time zone is taken as
 UTC.
 
@@ -766,7 +770,7 @@ UTC.
 - A live `validate=` endpoint which answers a field without `value=` (it comes back empty), with
     another `validate` or id, or with anything but the field.
 - Two fields of one `name`, two composers, two menus or one chart shown twice without distinct
-    `id`s.
+    `id`s; rendering refuses a repeated id with a `MarkupError` naming both elements.
 - A request meant to show only a toast without `swap="none"`: its answer is swapped into the target.
 - Parsing a form into a typed object by hand, one error at a time: `bind_form` collects them all.
 - `read_form` for a `checkbox_group` (it keeps the last value): use `read_form_values`; for a form

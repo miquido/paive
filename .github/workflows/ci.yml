@@ -40,24 +40,30 @@ jobs:
       - name: Install frontend tooling
         run: npm ci --no-audit --no-fund
 
-      - name: Check the built script is up to date
-        run: make assets && git diff --exit-code src/paive/paive.min.js
-
       - name: Install
         run: uv sync --all-groups --frozen
 
       - name: Lint
-        run: uv run bandit -q -r ./src ./tools && uv run ruff check --output-format=github ./src ./tools ./tests
-          && uv run ruff format --check ./src ./tools ./tests
-          && uv run pyright --project ./
-          && npx --no-install biome check
+        run: make lint
+
+      - name: Test
+        env:
+          PYTEST_ADDOPTS: --junitxml=junit/test-results.xml
+        run: make test
 
       - name: Docs lint
         run: make docs-lint
 
-      - name: Test
-        run: uv run pytest --rootdir= ./tests --doctest-modules
-          --junitxml=junit/test-results.xml
+      - name: Docs examples
+        run: make docs-examples
+
+      - name: Docs build
+        env:
+          NO_MKDOCS_2_WARNING: "1"
+        run: make docs
+
+      - name: Check the built script is up to date
+        run: make assets && git diff --exit-code src/paive/paive.min.js
 
       - name: Build
         run: uv build

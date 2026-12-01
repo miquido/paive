@@ -317,10 +317,11 @@ ui.empty_state(
 Accessibility:
 
 - `progress` and `meter` are the native elements, named by `label` (`aria-label`); the written value
-    beside the label is hidden from assistive technology, which reads the element's own. A `value`
-    outside the range, or a range which is empty or reversed, is refused. The value beside the label
-    is `format(value)`; without a `format` it is a percentage (`82%`) for the range 0 to 1 and the
-    number otherwise (`decimal`, up to 3 decimals), never the raw float
+    beside the label is hidden from assistive technology, which is given the same text as the
+    element's value text (`aria-valuetext`). A `value` outside the range, or a range which is empty
+    or reversed, is refused. The value beside the label is `format(value)`; without a `format` it is
+    a percentage (`82%`, `formatting.percent`, halves rounded up as in `progress`) for the range 0
+    to 1 and the number otherwise (`decimal`, up to 3 decimals), never the raw float
 - `skeleton`, `spinner` and `loading` are statuses: the blocks and the ring are decoration and the
     `label` is read. One which is on the page before its text is known to the reader is announced; a
     fragment swapped in with one may not be
@@ -776,13 +777,17 @@ Validation:
     value to that endpoint once it is committed (`change`, never while typing, so a screen reader is
     not interrupted). The control is sent with the form around it, as for any request of a control,
     as a `POST` which is always `application/x-www-form-urlencoded`, also inside a
-    `form(multipart=True)`, so `read_form` reads it. The wrapper of the field has the id
-    `<control id>-field` (`ui.field_target(id)` is its `Target`) and the answer replaces the whole
-    of it (`outerHTML`): the endpoint answers **the same field built the same way, with or without
-    an `error`, and echoes the submitted `value`**, or the field is empty again. The focus is put
-    back by the id. The error of such a field is a `role="alert"`, the only error which is: a live
-    region on a wrapper which is replaced would be new every time, which is not announced reliably,
-    while an alert inserted is
+    `form(multipart=True)`, so `read_form` reads it. That is **the whole enclosing form**, not the
+    one control: a file input is sent as its name only, never its bytes, and the endpoint reads only
+    the fields it needs (a live preview of an editor is sent the same way). The same holds for every
+    request of a control built with an `Action` - a button, a menu entry, a chip's remove - which is
+    urlencoded where the form around it is multipart, and `read_form` and `read_form_values` refuse
+    any other body with a `400`. The wrapper of the field has the id `<control id>-field`
+    (`ui.field_target(id)` is its `Target`) and the answer replaces the whole of it (`outerHTML`):
+    the endpoint answers **the same field built the same way, with or without an `error`, and echoes
+    the submitted `value`**, or the field is empty again. The focus is put back by the id. The error
+    of such a field is a `role="alert"`, the only error which is: a live region on a wrapper which
+    is replaced would be new every time, which is not announced reliably, while an alert inserted is
 
 ```python
 from paive import fragment_response, read_form, ui
@@ -986,7 +991,7 @@ ui.segmented(
 
 | Component                                                                                                                       | Purpose                                         |
 | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `table(head, rows, *, label=None, empty="Nothing to show.", row_headers=False)`                                                 | A table, scrolling sideways when too wide       |
+| `table(head, rows, *, label, empty="Nothing to show.", row_headers=False)`                                                      | A table, scrolling sideways when too wide       |
 | `key_values(items, *, layout="rows")`                                                                                           | Names and their values as a description list    |
 | `code_block(text, *, label=None, language=None, copy_label=None, copied_label="Copied")`                                        | Preformatted text, with an optional copy button |
 | `json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, ...)`                                                 | A read-only tree of a JSON value                |
@@ -1024,10 +1029,11 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
 - `table`: a `Column(name=, numeric=True)` aligns numbers to the right;
     `Row(cells=, selected=, data=)` marks the selected row with `aria-current` and a bar besides
     colour. Every row has a cell for every column. Every table sits in a region which scrolls
-    sideways when it is too wide; given a `label`, that region is named and reachable by keyboard.
-    With `row_headers=True` the first cell of every row is a `th scope="row"`, which names the row
-    for a screen reader reading the others. A table renders every row it is given, on the event
-    loop: page a long one with `pagination` or `load_more`, see [Serving](frontend.md#serving)
+    sideways when it is too wide and takes the focus, so the keyboard can scroll it; the required
+    `label` names that region (and the table is not named a second time). With `row_headers=True`
+    the first cell of every row is a `th scope="row"`, which names the row for a screen reader
+    reading the others. A table renders every row it is given, on the event loop: page a long one
+    with `pagination` or `load_more`, see [Serving](frontend.md#serving)
 - A `Column(sort=ColumnSort(action=, order=))` is sortable: its head is a button which sends the
     `action`, and the server answers with the table sorted the other way (usually into an element
     around it). `order` is how the rows are sorted by that column now: `ascending` or `descending`
@@ -1137,14 +1143,16 @@ async def preview(request):
 - The browser's check is a help, the server is the authority: `parse_json_field` raises `ValueError`
     for a text which is not JSON (and for an empty one, `NaN` and the infinities), with a message
     which is English and which is the `error` to show
-- `markdown_editor`: a Write tab holding a `text_area` (`label`, `id`, `hint` and `error` as for it)
-    and a Preview tab, whose panel posts to `preview_endpoint` every time it is shown, always
-    urlencoded, also inside a `form(multipart=True)`. The `label` is shown above the tabs. The text
-    is sent as `name` along with the other fields of the form it is in, and the answer replaces the
-    previous one. The endpoint renders the text itself, usually with `ui.markdown`: the library does
-    not guess what is Markdown. The tabs are those of `tabs`: arrow keys, `Home` and `End`, and a
-    newer request replaces the one still running. A `required` text area cannot be reported while
-    its tab is hidden, so a form sent from Preview is refused without the message of the field
+- `markdown_editor`: a Write tab holding the text area (`id`, `hint` and `error` as for a
+    `text_area`) and a Preview tab, whose panel posts to `preview_endpoint` every time it is shown,
+    always urlencoded, also inside a `form(multipart=True)`. The `label` is the one label of the
+    editor, shown above the tabs, which focuses the text area when clicked and names the tab list.
+    The text is sent as `name` along with the other fields of the form it is in, and the answer
+    replaces the previous one. The endpoint renders the text itself, usually with `ui.markdown`: the
+    library does not guess what is Markdown. The tabs are those of `tabs`: arrow keys, `Home` and
+    `End`, and a newer request replaces the one still running. A `required` text area cannot be
+    reported while its tab is hidden, so a form sent from Preview is refused without the message of
+    the field
 
 ## Chat
 
@@ -1248,8 +1256,8 @@ Accessibility:
 - Each chart is a figure: the drawing, named by the `title` and described by the `summary` (the
     generated one says the highest and lowest value, the span, or the largest part), and the data as
     a table folded under `data_label`, so every value is available without the drawing. The drawing
-    keeps the size of its text (about 11 to 13px): in a narrower place it scrolls sideways, in a
-    region named by the title
+    fills its place up to 520px and shrinks, its text with it, where the place is narrower (its text
+    is 17px at 520px and 10px at 300px); nothing scrolls
 - Colour is never the only carrier: series and slices differ by a dash pattern of their own, lines
     by marker shapes too (a line carries markers by default only up to 12 points, `markers=`
     overrides). The colours are the tokens `--pv-chart-1` to `--pv-chart-6`
