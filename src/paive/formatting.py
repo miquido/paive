@@ -1,9 +1,17 @@
-from datetime import UTC, datetime
+from collections.abc import Mapping
+from datetime import UTC, date, datetime, tzinfo
 from math import floor, isfinite
+from typing import Annotated, Any, Literal, Self
+from zoneinfo import ZoneInfo
 
+from haiway import State, Verifier
+
+from paive._context import state_of
 from paive.markup import Node, htmx
 
 __all__ = (
+    "Formats",
+    "day",
     "decimal",
     "moment",
     "number",
@@ -11,28 +19,133 @@ __all__ = (
     "time_of",
 )
 
+# the zone "UTC" is `datetime.UTC`, never a ZoneInfo - it needs no time zone database, which
+# Windows does not have; any other key is read from it
+_UTC: str = "UTC"
+_HALF_DAY: int = 12
 
-def number(value: int) -> str:
-    """A whole number with its thousands separated by spaces - ``1 234 567``.
+
+def _zone_of(key: str, /) -> tzinfo:
+    return UTC if key == _UTC else ZoneInfo(key)
+
+
+def _verified_time_zone(value: str) -> str:
+    try:
+        _zone_of(value)
+
+    except (KeyError, ValueError, OSError) as exc:
+        # a key which is not there is a KeyError, a malformed one a ValueError
+        raise ValueError(f"{value!r} is not a time zone the system knows") from exc
+
+    return value
+
+
+class Formats(State):
+    """How numbers, dates and moments are written - the conventions of the people who read them.
+
+    Put one into the context (``ctx.scope(..., Formats(...))``) and every ``paive.formatting``
+    function, with the components which use them (``ui.progress``, ``ui.meter``, the default
+    value format of the charts, the time of ``ui.chat_message``), follows it; a ``formats=``
+    given to a call wins over the context. Outside a context ``Formats()`` is the default.
+
+    There are no named locales, no names of months or weekdays: they need the CLDR data, which
+    paive does not depend on. An application writes the convention it wants out of these fields,
+    from a preference of the user, and words which are not digits stay in its own language.
+
+    Every way of making one checks it: the constructor, ``updating``, ``copy.replace``,
+    ``validate``, ``from_mapping`` and ``from_json``.
+
+    Parameters
+    ----------
+    time_zone : str
+        The IANA key of the zone moments are written in (``Europe/Warsaw``), which has to load
+        when the value is made. ``UTC`` needs no time zone database; any other key does - on
+        Windows the application installs ``tzdata`` itself, paive depends on nothing for it.
+    decimal_mark : str
+        ``.`` or ``,``.
+    group_mark : str
+        What separates the thousands: a space, a no-break space (``\u00a0``), a narrow no-break
+        space (``\u202f``), ``,``, ``.``, ``'`` or nothing. The default is a space. It is never
+        the same as ``decimal_mark``.
+    date_order : str
+        ``ymd`` (``2026-01-31``), ``dmy`` (``31-01-2026``) or ``mdy`` (``01-31-2026``).
+    date_mark : str
+        What stands between the parts of a date: ``-``, ``.`` or ``/``.
+    clock : str
+        ``24h`` (``08:05``, ``17:30``) or ``12h`` (``8:05 AM``, ``5:30 PM``).
+    zone_shown : bool
+        Whether a moment is followed by its zone: ``UTC`` for UTC, otherwise the offset as
+        ``UTC+01:00`` - never an abbreviation (``CET``, ``IST``), which the time zone database does
+        not keep unambiguous nor always spell.
+    """
+
+    time_zone: Annotated[str, Verifier(_verified_time_zone)] = _UTC
+    decimal_mark: Literal[".", ","] = "."
+    group_mark: Literal[" ", "\u00a0", "\u202f", ",", ".", "'", ""] = " "
+    date_order: Literal["ymd", "dmy", "mdy"] = "ymd"
+    date_mark: Literal["-", ".", "/"] = "-"
+    clock: Literal["24h", "12h"] = "24h"
+    zone_shown: bool = True
+
+    def __init__(self, **values: Any) -> None:
+        """Make the value from its fields, by keyword.
+
+        Raises
+        ------
+        ValidationError
+            When a field breaks its rule, as for any ``State``: a ``time_zone`` the system does
+            not know, or a mark which is not one of the listed.
+        ValueError
+            When ``decimal_mark`` and ``group_mark`` are the same.
+        """
+        super().__init__(**values)
+        # the fields are verified one by one - how they stand to each other is checked here
+        if self.decimal_mark == self.group_mark:
+            raise ValueError(f"The decimal mark and the group mark are both {self.group_mark!r}")
+
+    def updating(self, **values: Any) -> Self:
+        """A copy with ``values`` replaced - made again, so the marks are checked."""
+        return type(self)(**{**self.to_mapping(), **values})
+
+    def __replace__(self, **values: Any) -> Self:
+        return self.updating(**values)
+
+
+def _formats_of(formats: Formats | None, /) -> Formats:
+    return formats if formats is not None else state_of(Formats)
+
+
+def number(value: int, *, formats: Formats | None = None) -> str:
+    """A whole number with its thousands separated - ``1 234 567`` by default.
 
     Parameters
     ----------
     value : int
         The number to write.
+    formats : Formats | None
+        The conventions to write it in; the ``Formats`` of the context when ``None``.
 
     Returns
     -------
     str
-        The number with a space between each group of three digits.
+        The number with the ``group_mark`` between each group of three digits.
     """
-    return f"{value:,}".replace(",", " ")
+    marks: Formats = _formats_of(formats)
+    return f"{value:,}".replace(",", marks.group_mark)
 
 
-def decimal(value: float, *, places: int = 3) -> str:
-    """A number with up to ``places`` decimals - thousands separated by spaces, trailing zeros
-    dropped, no ``-0``: ``1 234.5``, ``0.25``, ``-3``, ``0``.
+def decimal(
+    value: float,
+    *,
+    places: int = 3,
+    grouped: bool = True,
+    formats: Formats | None = None,
+) -> str:
+    """A number with up to ``places`` decimals - thousands separated, trailing zeros dropped, no
+    ``-0``: ``1 234.5``, ``0.25``, ``-3``, ``0`` by default.
 
-    There is no locale and no exponent; a value which is not finite is written as Python writes it.
+    There is no named locale and no exponent; a value which is not finite is written as Python
+    writes it.
 
     Parameters
     ----------
@@ -40,6 +153,10 @@ def decimal(value: float, *, places: int = 3) -> str:
         The number to write.
     places : int
         The most decimals kept, not negative.
+    grouped : bool
+        Whether the thousands are separated by the ``group_mark``.
+    formats : Formats | None
+        The conventions to write it in; the ``Formats`` of the context when ``None``.
 
     Returns
     -------
@@ -54,19 +171,24 @@ def decimal(value: float, *, places: int = 3) -> str:
     if places < 0:
         raise ValueError("The places of a decimal are not negative")
 
-    text: str = f"{value:,.{places}f}".replace(",", " ")
+    marks: Formats = _formats_of(formats)
+    text: str = f"{value:,.{places}f}" if grouped else f"{value:.{places}f}"
     if "." in text:
         text = text.rstrip("0").rstrip(".")
 
-    return "0" if text in {"", "-0"} else text
+    if text in {"", "-0"}:
+        return "0"
+
+    # both marks at once - one is the other's character
+    return text.translate({ord(","): marks.group_mark, ord("."): marks.decimal_mark})
 
 
 def percent(fraction: float, /) -> str:
     """A fraction as a whole percentage, halves rounded up - ``0.125`` is ``13%``.
 
     The one rule of every percentage paive writes (``ui.progress``, ``ui.meter``), so the same
-    value reads the same everywhere. A value outside 0 to 1 is written as it is: ``1.5`` is
-    ``150%``.
+    value reads the same everywhere. It has no decimals, so no ``Formats`` applies to it. A value
+    outside 0 to 1 is written as it is: ``1.5`` is ``150%``.
 
     Parameters
     ----------
@@ -94,34 +216,96 @@ def _utc(at: datetime) -> datetime:
     return at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
 
 
-def moment(at: datetime) -> str:
-    """A moment in UTC to the minute - ``2026-01-31 08:05 UTC``.
+def _local(at: datetime, marks: Formats, /) -> datetime:
+    return _utc(at).astimezone(_zone_of(marks.time_zone))
 
-    A datetime without a time zone is taken as UTC; one with a time zone is converted to UTC.
+
+def _offset(at: datetime, /) -> str:
+    offset = at.utcoffset()
+    minutes: int = round(offset.total_seconds() / 60) if offset is not None else 0
+    sign: str = "-" if minutes < 0 else "+"
+    hours, rest = divmod(abs(minutes), 60)
+    return f"UTC{sign}{hours:02d}:{rest:02d}"
+
+
+def day(value: date, *, formats: Formats | None = None) -> str:
+    """A date in the order and with the marks of ``Formats`` - ``2026-01-31`` by default.
+
+    The date as it is: a ``datetime`` is not moved to a time zone (``moment`` does that), only
+    its date is written.
 
     Parameters
     ----------
-    at : datetime
-        The moment to write.
+    value : date
+        The date to write.
+    formats : Formats | None
+        The conventions to write it in; the ``Formats`` of the context when ``None``.
 
     Returns
     -------
     str
-        The moment as ``YYYY-MM-DD HH:MM UTC``, seconds dropped.
+        The date as ``2026-01-31``, ``31.01.2026`` or ``01/31/2026``, by ``date_order`` and
+        ``date_mark``, every part padded.
     """
-    return _utc(at).strftime("%Y-%m-%d %H:%M UTC")
+    marks: Formats = _formats_of(formats)
+    parts: Mapping[str, str] = {
+        "y": f"{value.year:04d}",
+        "m": f"{value.month:02d}",
+        "d": f"{value.day:02d}",
+    }
+    return marks.date_mark.join(parts[part] for part in marks.date_order)
 
 
-def time_of(at: datetime) -> Node:
-    """A ``time`` element of ``moment``, machine readable by its ``datetime``.
+def _clock(at: datetime, marks: Formats, /) -> str:
+    if marks.clock == "24h":
+        return f"{at.hour:02d}:{at.minute:02d}"
 
-    A datetime without a time zone is taken as UTC; the ``datetime`` attribute carries the
-    moment converted to UTC (``+00:00``), so it agrees with the text.
+    afternoon, hour = divmod(at.hour, _HALF_DAY)
+    return f"{hour or _HALF_DAY}:{at.minute:02d} {'PM' if afternoon else 'AM'}"
+
+
+def moment(at: datetime, *, formats: Formats | None = None) -> str:
+    """A moment in the time zone of ``Formats`` to the minute - ``2026-01-31 08:05 UTC`` by default.
+
+    A datetime without a time zone is taken as UTC; one with a time zone is converted to the
+    ``time_zone`` of the formats, with the offset of that moment (so either side of a change of
+    summer time is right). With ``zone_shown`` the zone follows: ``UTC``, or the offset as
+    ``UTC+01:00``.
 
     Parameters
     ----------
     at : datetime
         The moment to write.
+    formats : Formats | None
+        The conventions to write it in; the ``Formats`` of the context when ``None``.
+
+    Returns
+    -------
+    str
+        The date (``day``), the time of day to the minute, seconds dropped, and the zone.
+    """
+    marks: Formats = _formats_of(formats)
+    local: datetime = _local(at, marks)
+    text: str = f"{day(local, formats=marks)} {_clock(local, marks)}"
+    if not marks.zone_shown:
+        return text
+
+    return f"{text} {'UTC' if marks.time_zone == _UTC else _offset(local)}"
+
+
+def time_of(at: datetime, *, formats: Formats | None = None) -> Node:
+    """A ``time`` element of ``moment``, machine readable by its ``datetime``.
+
+    A datetime without a time zone is taken as UTC; the ``datetime`` attribute carries the
+    moment converted to UTC (``+00:00``) whatever the formats are, so it agrees with the text and
+    a script reads one value everywhere.
+
+    Parameters
+    ----------
+    at : datetime
+        The moment to write.
+    formats : Formats | None
+        The conventions to write it in; the ``Formats`` of the context when ``None``.
 
     Returns
     -------
@@ -129,4 +313,7 @@ def time_of(at: datetime) -> Node:
         A ``time`` element holding ``moment(at)``.
     """
     normalised: datetime = _utc(at)
-    return htmx.time(moment(normalised), datetime=normalised.isoformat(timespec="seconds"))
+    return htmx.time(
+        moment(normalised, formats=formats),
+        datetime=normalised.isoformat(timespec="seconds"),
+    )

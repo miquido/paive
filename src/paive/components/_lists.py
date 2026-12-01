@@ -3,9 +3,11 @@ from typing import Final, Literal
 
 from haiway import State
 
+from paive._context import state_of
 from paive.components._base import Target, element_id, picked
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+from paive.texts import Texts
 
 type Orientation = Literal["vertical", "horizontal"]
 type StepState = Literal["done", "current", "upcoming"]
@@ -389,8 +391,8 @@ def nav_list(
 def steps(
     *labels: str,
     current: int,
-    label: str = "Progress",
-    done_text: str = "completed",
+    label: str | None = None,
+    done_text: str | None = None,
 ) -> Node:
     """The progress of a process of several steps, one after another - a wizard, a checkout.
 
@@ -400,13 +402,16 @@ def steps(
     state is told by colour alone. The steps are in a row which wraps, in a column on narrow
     screens. ``label`` names the list.
     """
+    texts: Texts = state_of(Texts)
+    label = texts.steps_label if label is None else label
+    done_text = texts.steps_done_text if done_text is None else done_text
     if not labels:
         raise MarkupError("Steps need at least one step")
 
     if not 0 <= current < len(labels):
         raise MarkupError(f"The current step {current} is not one of the {len(labels)} steps")
 
-    def state_of(index: int) -> StepState:
+    def state_at(index: int) -> StepState:
         if index < current:
             return "done"
 
@@ -421,7 +426,7 @@ def steps(
                 css=[_STEP, *picked(_STEP_STATES, state, "step state")],
             )
             for index, text in enumerate(labels)
-            for state in (state_of(index),)
+            for state in (state_at(index),)
         ),
         role="list",
         aria_label=label,

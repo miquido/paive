@@ -2,11 +2,13 @@ from collections.abc import Callable, Mapping, Sequence
 from math import isfinite
 from typing import Final
 
+from paive._context import state_of
 from paive.branding import PULSE, SPIN
 from paive.components._base import HEADINGS, TONES, Heading, Tone, styled, tone_role
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.formatting import decimal, percent
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+from paive.texts import Texts
 
 _MESSAGE: Final = htmx.style(
     padding="0.5rem 0.75rem",
@@ -140,16 +142,18 @@ def badge(text: Child, *, tone: Tone = "info") -> Node:
     return htmx.span(text, css=styled(_BADGE, _BADGE_TONES, tone, "tone"))
 
 
-def loading(label: str = "Loading…") -> Node:
+def loading(label: str | None = None) -> Node:
     """The placeholder of a fragment which loads when it appears: a muted ``status`` line.
 
     Parameters
     ----------
-    label : str
-        What it says, in the language of the page, ``Loading…`` when not given. It is a
+    label : str | None
+        What it says, in the language of the page - the text of ``Texts`` when not given. It is a
         ``role="status"``, read by assistive technology as it appears - a fragment swapped in with
         it may not be announced, as for ``spinner``.
     """
+    texts: Texts = state_of(Texts)
+    label = texts.loading_label if label is None else label
     return htmx.p(label, role="status", css=MUTED)
 
 
@@ -286,13 +290,15 @@ def meter(
     )
 
 
-def spinner(label: str = "Loading…") -> Node:
+def spinner(label: str | None = None) -> Node:
     """A turning ring with its ``label`` beside it, a status for assistive technology.
 
     The ring is decoration, the label is the content. With ``prefers-reduced-motion`` it stands
     still. Like ``loading``, it is read as a status when it is on the page before its text is
     known to the reader - a fragment swapped in with it may not be announced.
     """
+    texts: Texts = state_of(Texts)
+    label = texts.spinner_label if label is None else label
     return htmx.span(
         htmx.span(aria_hidden=True, css=_SPINNER_RING),
         htmx.span(label),
@@ -320,12 +326,14 @@ def empty_state(
     )
 
 
-def skeleton(lines: int = 3, label: str = "Loading…") -> Node:
+def skeleton(lines: int = 3, label: str | None = None) -> Node:
     """Grey blocks standing for text which is on its way - a status, so it is not silent.
 
     The blocks are hidden from assistive technology and ``label`` is read in their place, visually
     hidden. The last block is shorter. With ``prefers-reduced-motion`` they do not pulse.
     """
+    texts: Texts = state_of(Texts)
+    label = texts.skeleton_label if label is None else label
     if not 1 <= lines <= _MAX_SKELETON_LINES:
         raise MarkupError(f"A skeleton has 1 to {_MAX_SKELETON_LINES} lines, got {lines!r}")
 

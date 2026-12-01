@@ -1,14 +1,18 @@
 """Views shared by the pages: the shell around every page, the task list and the task form."""
 
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from urllib.parse import urlencode
 
+from haiway import ctx
 from starlette.requests import Request
 from starlette.responses import Response
 
 from paive import (
     Action,
+    Branding,
     Guard,
+    Logo,
     PageMeta,
     Paging,
     Target,
@@ -20,6 +24,7 @@ from paive import (
 )
 from paive.components import (
     VISUALLY_HIDDEN,
+    BulkAction,
     Column,
     ColumnSort,
     Crumb,
@@ -30,6 +35,8 @@ from paive.components import (
     NavTab,
     Option,
     Row,
+    Selection,
+    Suggestions,
     Tone,
 )
 from paive.markup import InlineScript, Node, Styles, htmx
@@ -42,6 +49,7 @@ from .data import (
     PER_PAGE,
     PRIORITIES,
     STATUSES,
+    TEAMS,
     TITLE_MAX,
     Order,
     Query,
@@ -61,8 +69,14 @@ FAVICON = (
     '<path d="M4 8.5l3 3 5-6" fill="none" stroke="#fff" stroke-width="2"/></svg>'
 )
 FAVICON_PATH = f"favicon.svg?v={static_version(FAVICON)}"  # below the base, like every address
+# The logo, a light and a dark image: files next to the code, served like the favicon
+LOGO = (Path(__file__).parent / "logo.svg").read_text(encoding="utf-8")
+LOGO_DARK = (Path(__file__).parent / "logo-dark.svg").read_text(encoding="utf-8")
+LOGO_PATH = f"logo.svg?v={static_version(LOGO)}"
+LOGO_DARK_PATH = f"logo-dark.svg?v={static_version(LOGO_DARK)}"
 
 TASKS = Target(id="tasks")  # the list of tasks: what filters, tabs, sorting and paging replace
+BULK = Target(id="tasks-bulk")  # the form of the bulk actions, which the row checkboxes join
 FOUND = Target(id="found")  # the answer of the search of the side menu
 TONES: Mapping[str, Tone] = {"open": "info", "in progress": "warning", "done": "success"}
 PRIORITY_TONES: Mapping[str, Tone] = {"low": "info", "medium": "warning", "high": "error"}
@@ -97,6 +111,37 @@ def shell(
     depth, and the application mounted anywhere.
     """
     base = mount_base(request)
+    # The favicon and the logo are the Branding's: their addresses hold the mount base, known only
+    # per request, so the Branding of the application (its colours) gets them here, once
+    with ctx.updating(
+        ctx.state(Branding).updating(
+            icon=f"{base}{FAVICON_PATH}",
+            logo=Logo(
+                src=f"{base}{LOGO_PATH}",
+                alt="Paive showcase",
+                dark_src=f"{base}{LOGO_DARK_PATH}",
+                size=(120, 32),
+            ),
+        )
+    ):
+        return _page(
+            request, base, title, content, current, crumbs, actions, status_code, guard, script
+        )
+
+
+def _page(
+    request: Request,
+    base: str,
+    title: str,
+    content: Sequence[Node],
+    current: str,
+    crumbs: Sequence[Crumb],
+    actions: Node,
+    status_code: int,
+    guard: Guard | None,
+    script: InlineScript | None,
+    /,
+) -> Response:
     here = request.url.path
 
     def theme_link(theme: Theme) -> str:
@@ -142,7 +187,7 @@ def shell(
                     label="Theme",
                 ),
             ),
-            ui.header_bar(title, actions=actions),
+            ui.header_bar(title, leading=ui.logo(href=base, size="small"), actions=actions),
             ui.breadcrumbs(crumbs) if crumbs else None,
             *content,
             label="Navigation",
@@ -151,9 +196,7 @@ def shell(
         theme=theme_of(request),
         guard=guard,
         script=script,
-        meta=PageMeta(
-            description="A small tasks admin built with paive", icon=f"{base}{FAVICON_PATH}"
-        ),
+        meta=PageMeta(description="A small tasks admin built with paive"),
         status_code=status_code,
     )
 
@@ -181,6 +224,7 @@ def sort_of(base: str, query: Query, name: str, key: SortKey, /) -> Column:
 
 def task_row(base: str, task: Task, /) -> Row:
     return Row(
+        key=str(task.id),
         cells=[
             ui.link(task.title, href=f"{base}tasks/{task.id}"),
             ui.hstack(ui.avatar(task.assignee, size="small", decorative=True), task.assignee),
@@ -222,10 +266,34 @@ def task_row(base: str, task: Task, /) -> Row:
     )
 
 
-def tasks_view(base: str, query: Query, found: Sequence[Task], /) -> Node:
-    """The content of the list: every request of its controls is answered with all of it."""
+def refusal(text: str, status_code: int) -> Response:
+    """The answer to a request which was refused and has no place in the page to say so.
+
+    htmx 4 swaps an error response like any other, so an empty body would wipe the target (the
+    table of a bulk action, the form being typed in): the refusal is a toast, and nothing is
+    swapped.
+    """
+    return htmx.respond(ui.toast(text, tone="error"), status_code=status_code, reswap="none")
+
+
+def tasks_view(
+    base: str,
+    query: Query,
+    found: Sequence[Task],
+    /,
+    *,
+    notice: str | None = None,
+) -> Node:
+    """The content of the list: every request of its controls is answered with all of it.
+
+    The selection of the rows is kept by the client script while the list is sorted, filtered and
+    paged - ``all`` keeps the keys of the rows which are not shown. A bulk action answers with the
+    list again and a ``notice``, with nothing selected.
+    """
     paging = Paging(total=len(found), per_page=PER_PAGE, number=query.page)
+    selection = Selection(form=BULK, scope="all")
     return htmx.fragment(
+        ui.message(notice, tone="success") if notice else None,
         ui.nav_tabs(
             [
                 NavTab(label=status.capitalize(), href=query.url(base, status=status))
@@ -256,6 +324,29 @@ def tasks_view(base: str, query: Query, found: Sequence[Task], /) -> Node:
             target=TASKS,
             label="Filter tasks",
         ),
+        ui.bulk_actions(
+            [
+                BulkAction(
+                    label="Mark done",
+                    action=Action(
+                        endpoint=query.url(base, page=query.page, path="tasks/bulk/done"),
+                        method="post",
+                        target=TASKS,
+                    ),
+                ),
+                BulkAction(
+                    label="Delete",
+                    action=Action(
+                        endpoint=query.url(base, page=query.page, path="tasks/bulk"),
+                        method="delete",
+                        target=TASKS,
+                        confirm="Delete the selected tasks?",
+                    ),
+                    variant="danger",
+                ),
+            ],
+            selection=selection,
+        ),
         ui.table(
             [
                 sort_of(base, query, "Title", "title"),
@@ -268,6 +359,7 @@ def tasks_view(base: str, query: Query, found: Sequence[Task], /) -> Node:
             label="Tasks",
             empty="No task matches.",
             row_headers=True,
+            selection=selection,
         ),
         ui.pagination(paging, endpoint=query.url(base), target=TASKS),
         # The list refreshes itself whenever a response announces that the tasks changed
@@ -303,6 +395,24 @@ def title_field(base: str, title: str, error: str | None) -> Node:
 TITLE_FIELD = ui.field_target("pv-title")  # the wrapper which every answer about the title replaces
 
 
+def chosen(value: str, known: Sequence[str], /) -> str | None:
+    """What a refused form echoes into a field of choices: the value if it is one of ``known``."""
+    return value if value in known else None
+
+
+def team_field(base: str, team: str, error: str | None, /) -> Node:
+    """The team, checked live: the page, the refused form and the answer are the same markup."""
+    return ui.combobox(
+        "Team",
+        name="team",
+        options=TEAMS,
+        value=chosen(team, TEAMS),
+        error=error,
+        placeholder="Any team",
+        validate=f"{base}tasks/validate-team",
+    )
+
+
 def task_form(
     base: str,
     task: Task | None,
@@ -334,13 +444,18 @@ def task_form(
                 variant="ghost",
                 size="small",
             ),
-            ui.select(
+            ui.combobox(
                 "Assignee",
                 name="assignee",
-                options=ASSIGNEES,
-                value=sent("assignee", ASSIGNEES[0]),
+                # the first two are offered at once, the rest by the server as the user types
+                options=ASSIGNEES[:2],
+                suggestions=Suggestions(endpoint=f"{base}tasks/assignees"),
+                # what was sent may be none of the people: the field echoes only the ones it knows
+                value=chosen(sent("assignee", ASSIGNEES[0]), ASSIGNEES),
                 error=errors.get("assignee"),
+                hint="Type to search the team",
             ),
+            team_field(base, sent("team"), errors.get("team")),
             ui.fieldset(
                 "Planning",
                 ui.radio_group(
@@ -370,12 +485,14 @@ def task_form(
                 ),
                 id="planning",
             ),
-            ui.checkbox_group(
+            ui.multi_select(
                 "Labels",
                 name="labels",
                 options=LABELS,
-                values=values.get("labels", ()),
-                layout="inline",
+                values=[label for label in values.get("labels", ()) if label.strip()],
+                custom=True,
+                error=errors.get("labels"),
+                hint="Enter adds a label which is not listed",
             ),
             ui.switch("Notify me about changes", name="notify", checked="notify" in values),
             ui.checkbox("Urgent", name="urgent", checked="urgent" in values),
@@ -418,6 +535,7 @@ def form_values(task: Task, /) -> Mapping[str, Sequence[str]]:
     return {
         "title": [task.title],
         "assignee": [task.assignee],
+        "team": [task.team],
         "status": [task.status],
         "priority": [task.priority],
         "estimate": [str(task.estimate)],

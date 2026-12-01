@@ -18,6 +18,8 @@
     "ignoreUnknown": false,
     "includes": [
       "client/*.js",
+      "e2e/*.mjs",
+      "playwright.config.mjs",
       "src/paive/*.css",
       "tools/*.mjs",
       "!**/htmx.min.js",
@@ -89,6 +91,51 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["e2e/*.mjs"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noAwaitInLoops": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["playwright.config.mjs"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noNodejsModules": "off",
+            "noProcessGlobal": "off"
+          },
+          "style": {
+            "noDefaultExport": "off",
+            "noProcessEnv": "off",
+            "useNamingConvention": {
+              "level": "error",
+              "options": {
+                "conventions": [
+                  {
+                    "formats": ["camelCase", "CONSTANT_CASE"],
+                    "selector": {
+                      "kind": "variable"
+                    }
+                  },
+                  {
+                    "formats": ["camelCase", "PascalCase", "snake_case"],
+                    "selector": {
+                      "kind": "objectLiteralProperty"
+                    }
+                  }
+                ],
+                "strictCase": false
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "includes": ["tools/*.mjs"],
       "linter": {

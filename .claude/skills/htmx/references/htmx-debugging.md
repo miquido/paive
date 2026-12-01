@@ -195,6 +195,15 @@ Quick compatibility fixes:
 - Look for `htmx-request` class during active requests
 - Look for `htmx-swapping` / `htmx-settling` classes during swaps
 
+### Attributes copied on settle
+- In htmx 4 the settle step copies the `class`, `style`, `width` and `height` attributes of the old
+  element onto the new element of the same `id` with `setAttribute`, and restores the attributes
+  of the server about a millisecond later. Under a `style-src` without `'unsafe-inline'` that
+  copy of `style` is a `style-src-attr` violation, and a `style` written meanwhile is removed
+- paive therefore keeps the placement of positioned panels (tooltips, menus, popovers, combobox
+  lists; `client/anchor.js`) out of `style` attributes: it is a rule `#id { ... }` of one
+  constructed stylesheet, which no swap touches
+
 ### Console
 - `htmx.config.logAll = true` -- log every event (errors and warnings already on by default)
 - `htmx.version` -- confirm which major version is loaded

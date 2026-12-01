@@ -38,6 +38,7 @@ from .views import (
     PRIORITY_TONES,
     TASK_FORM,
     form_values,
+    refusal,
     shell,
     status_badge,
     task_form,
@@ -51,10 +52,19 @@ PAUSE = 0.5  # seconds between the entries of the live feed
 CHAT_LOG = Target(id="chat-log")
 
 
+def parsed_query(request: Request, /) -> Query:
+    """The query of the list as the address says it; one which is not understood is a 404."""
+    try:
+        return Query.of(request.query_params)
+
+    except ValueError, ValidationError:
+        raise HTTPException(404) from None
+
+
 def query_of(request: Request, /) -> Query:
     """The query of the list; one the list cannot show, a page beyond the last, is a 404."""
+    query = parsed_query(request)
     try:
-        query = Query.of(request.query_params)
         Paging(total=len(data.find(query)), per_page=data.PER_PAGE, number=query.page)
         return query
 
@@ -203,7 +213,13 @@ async def tasks(request: Request) -> Response:
 
 async def tasks_list(request: Request) -> Response:
     base = mount_base(request)
-    query = query_of(request)
+    try:
+        query = query_of(request)
+
+    except HTTPException:
+        # an answer to a request of htmx is swapped in: a refusal which says nothing there
+        return refusal("The list has no such page.", 404)
+
     return fragment_response(tasks_view(base, query, data.find(query)))
 
 
@@ -389,7 +405,7 @@ async def task_page(request: Request) -> Response:
 async def task_details(request: Request) -> Response:
     task = task_of(request)
     if task is None:
-        raise HTTPException(404)
+        return refusal("No such task.", 404)
 
     return fragment_response(
         ui.key_values({"Number": str(task.id), "Priority": task.priority}, layout="columns")
@@ -399,7 +415,7 @@ async def task_details(request: Request) -> Response:
 async def task_history(request: Request) -> Response:
     task = task_of(request)
     if task is None:
-        raise HTTPException(404)
+        return refusal("No such task.", 404)
 
     return fragment_response(
         ui.list_view(
@@ -414,7 +430,7 @@ async def task_title_edit(request: Request) -> Response:
     base = mount_base(request)
     task = task_of(request)
     if task is None:
-        raise HTTPException(404)
+        return refusal("No such task.", 404)
 
     return fragment_response(title_edit(base, task, task.title, None))
 
@@ -424,7 +440,7 @@ async def task_title(request: Request) -> Response:
     base = mount_base(request)
     task = task_of(request)
     if task is None:
-        raise HTTPException(404)
+        return refusal("No such task.", 404)
 
     return fragment_response(title_view(base, task))
 
@@ -462,7 +478,7 @@ async def activity_more(request: Request) -> Response:
         after = int(request.query_params.get("after", 0))
 
     except ValueError:
-        raise HTTPException(404) from None
+        return refusal("There is nothing after that.", 404)
 
     chunk = ACTIVITY[after : after + 10]
     more = (ui.load_more(endpoint=f"{base}activity/more?after={after + 10}", container="li"),)

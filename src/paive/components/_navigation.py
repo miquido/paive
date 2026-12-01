@@ -5,10 +5,12 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from haiway import State, Verifier
 
-from paive.components._base import Action, Target, element_id, selectable_key
+from paive._context import state_of
+from paive.components._base import Action, Target, element_id, selectable_id, selectable_key
 from paive.components._buttons import button, button_styles
 from paive.components._feedback import loading as loading_placeholder
 from paive.markup import Child, MarkupError, Node, Styles, htmx
+from paive.texts import Texts, checked_text
 
 # the query parameter which carries the page number - the links of the pagination and the routes
 # which read it
@@ -268,16 +270,32 @@ class Paging(State):
         return self.number + 1 if self.number < self.count else None
 
 
+def _pagination_id(target: str | Target, /) -> str | None:
+    # the id of the element the pages are loaded into, when the target names it
+    if isinstance(target, Target):
+        return target.id
+
+    if not target.startswith("#"):
+        return None
+
+    try:
+        return selectable_id(target[1:])
+
+    except MarkupError:
+        return None
+
+
 def pagination(
     page: Paging,
     *,
     endpoint: str,
     target: str | Target,
+    id: str | Target | None = None,  # noqa: A002
     param: str = PAGE_PARAM,
-    previous_label: str = "Previous",
-    next_label: str = "Next",
-    label: str = "Pagination",
-    status: str = "Page {number} of {count}",
+    previous_label: str | None = None,
+    next_label: str | None = None,
+    label: str | None = None,
+    status: str | None = None,
 ) -> Node:
     """Previous and next buttons around ``Page n of m`` - each loads its page into ``target``.
 
@@ -286,9 +304,25 @@ def pagination(
     ``previous_label`` and ``next_label`` are the texts of the buttons, ``label`` names the
     navigation and
     ``status`` is formatted with ``number`` and ``count``; a ``status`` which cannot be formatted
-    with them is refused. The buttons have no ids - the page loaded into ``target`` replaces them,
-    and the focus moves into it.
+    with them is refused.
+
+    The page loaded into ``target`` replaces the buttons, so they have stable ids for the focus
+    to stay on the one which was used: ``<id>-previous`` and ``<id>-next``, ``<id>`` being the id
+    of ``target`` (a ``Target``, or a selector of the form ``#<id>``). Where ``target`` is any other
+    selector there is no id to derive them from, and the focus goes to the first control of what
+    was loaded. At the end of the pages the button which was used is replaced by a disabled one,
+    which cannot take the focus: the client script gives it to the enabled button beside it - the
+    other of the two.
+
+    Two paginations of one ``target`` (above and below a list) would repeat those ids, which the
+    page refuses: give each its own ``id``, written on its ``nav``, and the ids of its buttons are
+    derived from it instead - ``<id>-previous`` and ``<id>-next``, whatever the ``target`` is.
     """
+    texts: Texts = state_of(Texts)
+    previous_label = texts.pagination_previous_label if previous_label is None else previous_label
+    next_label = texts.pagination_next_label if next_label is None else next_label
+    label = texts.pagination_label if label is None else label
+    status = texts.pagination_status if status is None else status
     if not param:
         raise MarkupError("Pagination needs a name of the page parameter")
 
@@ -298,14 +332,8 @@ def pagination(
     except ValueError as exc:
         raise MarkupError(f"Pagination endpoint {endpoint!r} is not an address") from exc
 
-    try:
-        status_text: str = status.format(number=page.number, count=page.count)
-
-    # "{number[0]}" and "{number.nope}" fail with a TypeError and an AttributeError
-    except (KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
-        raise MarkupError(
-            f"Pagination status {status!r} can only use {{number}} and {{count}}"
-        ) from exc
+    checked_text(status, frozenset({"number", "count"}))
+    status_text: str = status.format(number=page.number, count=page.count)
 
     def address_of(number: int) -> str:
         # the query is the part before the fragment, whatever the endpoint holds
@@ -314,10 +342,15 @@ def pagination(
             address._replace(query=f"{address.query}&{query}" if address.query else query)
         )
 
-    def step(text: str, number: int | None) -> Node:
+    own_id: str | None = None if id is None else element_id(id)
+    target_id: str | None = _pagination_id(target) if own_id is None else own_id
+
+    def step(text: str, number: int | None, suffix: str) -> Node:
+        step_id: str | None = None if target_id is None else f"{target_id}-{suffix}"
         if number is None:
             return htmx.button(
                 text,
+                id=step_id,
                 type="button",
                 disabled=True,
                 css=button_styles("ghost", "small", False),
@@ -332,12 +365,14 @@ def pagination(
             ),
             variant="ghost",
             size="small",
+            id=step_id,
         )
 
     return htmx.nav(
-        step(previous_label, page.previous),
+        step(previous_label, page.previous, "previous"),
         htmx.span(status_text),
-        step(next_label, page.next),
+        step(next_label, page.next, "next"),
+        id=own_id,
         aria_label=label,
         css=_PAGINATION,
     )
@@ -418,7 +453,7 @@ def tabs(
     label: str,
     id: str | Target,  # noqa: A002
     selected: str | None = None,
-    loading: str = "Loading…",
+    loading: str | None = None,
 ) -> Node:
     """A tab widget which switches between panels of the page without asking the server.
 
@@ -435,6 +470,8 @@ def tabs(
     the widget and ``selected`` the key of the tab shown first, the first tab when not given.
     ``loading`` is the text of the placeholder of a ``LazyTab`` which gave no ``placeholder``.
     """
+    texts: Texts = state_of(Texts)
+    loading = texts.tabs_loading if loading is None else loading
     tabs_id: str = element_id(id, what="Tabs id")
     if not items:
         raise MarkupError("Tabs need at least one tab")
@@ -519,7 +556,7 @@ class Crumb(State):
 def breadcrumbs(
     items: Sequence[Crumb],
     *,
-    label: str = "Breadcrumb",
+    label: str | None = None,
 ) -> Node:
     """The path to the current page: links and the page itself last.
 
@@ -530,9 +567,11 @@ def breadcrumbs(
     ----------
     items : Sequence[Crumb]
         The steps, from the top of the site to the current page; at least one.
-    label : str
+    label : str | None
         Names the navigation for assistive technology.
     """
+    texts: Texts = state_of(Texts)
+    label = texts.breadcrumbs_label if label is None else label
     if not items:
         raise MarkupError("Breadcrumbs need at least one item")
 
@@ -553,7 +592,7 @@ def breadcrumbs(
 def load_more(
     *,
     endpoint: str,
-    label: str = "Load more",
+    label: str | None = None,
     auto: bool = True,
     container: Literal["div", "li", "tr"] = "div",
     columns: int = 1,
@@ -575,6 +614,8 @@ def load_more(
     answer - the item itself when it has no control of its own - or to the main content when the
     answer holds none. A load by scrolling, or one while the focus is elsewhere, never moves the
     focus."""
+    texts: Texts = state_of(Texts)
+    label = texts.load_more_label if label is None else label
     if container not in ("div", "li", "tr"):
         raise MarkupError(f"Unknown load_more container: {container!r}")
 

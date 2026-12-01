@@ -312,7 +312,7 @@ def field_target(control_id: str, /) -> Target:
     return Target(id=f"{control_id}-field")
 
 
-def _live(validate: str | None, control_id: str) -> HxAttributes:
+def live_validation(validate: str | None, control_id: str) -> HxAttributes:
     # the control asks the server once its value is committed (``change``: on leaving a text
     # control, at once for a select) and never while typing, so a screen reader is not
     # interrupted. The answer replaces the whole field, which keeps the id of the control, so
@@ -332,7 +332,7 @@ def _live(validate: str | None, control_id: str) -> HxAttributes:
     )
 
 
-def _wrapper_id(validate: str | None, control_id: str) -> str | None:
+def wrapper_id(validate: str | None, control_id: str) -> str | None:
     return field_target(control_id).id if validate is not None else None
 
 
@@ -473,7 +473,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
             aria_describedby=described(control_id, hint=hint, error=error),
             aria_invalid=True if error else None,
             css=FIELD_INPUT,
-            **_live(validate, control_id),
+            **live_validation(validate, control_id),
         ),
         htmx.datalist(
             (htmx.option(value=suggestion) for suggestion in suggestions),
@@ -482,7 +482,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
         if suggestions
         else None,
         field_notes(control_id, hint=hint, error=error, live=validate is not None),
-        id=_wrapper_id(validate, control_id),
+        id=wrapper_id(validate, control_id),
         css=FIELD,
     )
 
@@ -680,10 +680,10 @@ def select(
             aria_describedby=described(control_id, hint=hint, error=error),
             aria_invalid=True if error else None,
             css=FIELD_INPUT,
-            **_live(validate, control_id),
+            **live_validation(validate, control_id),
         ),
         field_notes(control_id, hint=hint, error=error, live=validate is not None),
-        id=_wrapper_id(validate, control_id),
+        id=wrapper_id(validate, control_id),
         css=FIELD,
     )
 
@@ -783,10 +783,10 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
                 *([FIELD_MONOSPACE] if monospace else []),
                 *([_FIELD_AUTOGROW] if autogrow else []),
             ],
-            **_live(validate, control_id),
+            **live_validation(validate, control_id),
         ),
         field_notes(control_id, hint=hint, error=error, live=validate is not None),
-        id=_wrapper_id(validate, control_id),
+        id=wrapper_id(validate, control_id),
         css=FIELD,
     )
 

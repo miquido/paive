@@ -1,10 +1,12 @@
 # `paive.formatting`
 
-Formatting of numbers and moments.
+Formatting of numbers, dates and moments, by the conventions of `Formats`.
 
 ::: paive.formatting
     options:
       members:
+        - Formats
+        - day
         - decimal
         - moment
         - number

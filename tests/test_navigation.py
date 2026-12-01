@@ -3,7 +3,7 @@ from collections.abc import Sequence
 import pytest
 from haiway import ValidationError
 
-from paive.components import LOAD_MORE, SHOW, STYLES, TABS, Crumb, LazyTab, Tab, ui
+from paive.components import LOAD_MORE, SHOW, STYLES, TABS, Crumb, LazyTab, Tab, Target, ui
 from paive.components._layout import button_group, scroll_area
 from paive.components._navigation import breadcrumbs, load_more, tabs
 from paive.markup import MarkupError, render
@@ -284,6 +284,78 @@ def test_the_buttons_of_the_pagination_are_named_by_labels() -> None:
     assert ">Dalej<" in html
     with pytest.raises(TypeError):
         ui.pagination(Paging(total=25, per_page=10), endpoint="i", target="#l", previous="x")  # pyright: ignore[reportCallIssue]
+
+
+def test_the_buttons_of_the_pagination_have_ids_derived_from_the_target() -> None:
+    from paive.components import Paging
+
+    def shown(number: int, target: str | Target) -> str:
+        paging = Paging(total=30, per_page=10, number=number)
+        return render(ui.pagination(paging, endpoint="items", target=target))
+
+    middle = shown(2, Target(id="list"))
+    assert middle.count('id="list-previous"') == 1
+    assert middle.count('id="list-next"') == 1
+    # a selector of an id says the same; the disabled button of the end keeps its id, so the page
+    # which replaces the one used has the same two
+    assert shown(1, "#list").count('id="list-previous"') == 1
+    assert '<button id="list-next" type="button" disabled' in shown(3, "#list")
+    # another selector names no id to derive them from
+    for target in (".list", "#a b", "closest div"):
+        assert " id=" not in shown(2, target)
+
+
+def test_two_paginations_of_one_target_share_ids_and_the_page_refuses_them() -> None:
+    from paive.components import Paging
+    from paive.markup import htmx
+
+    paging = Paging(total=30, per_page=10, number=2)
+    both = htmx.fragment(
+        ui.pagination(paging, endpoint="items", target=Target(id="list")),
+        ui.pagination(paging, endpoint="items", target=Target(id="list")),
+    )
+    # the ids are derived from the target, so a second pagination of it repeats them: an own id,
+    # or a selector which is not an id, is the way to have two
+    with pytest.raises(MarkupError, match="list-previous"):
+        render(both)
+
+    other = htmx.fragment(
+        ui.pagination(paging, endpoint="items", target=Target(id="list")),
+        ui.pagination(paging, endpoint="items", target="closest div"),
+    )
+    assert render(other).count('id="list-next"') == 1
+
+
+def test_two_paginations_of_one_target_render_with_ids_of_their_own() -> None:
+    from paive.components import Paging
+    from paive.markup import htmx
+
+    paging = Paging(total=30, per_page=10, number=2)
+    html = render(
+        htmx.fragment(
+            ui.pagination(paging, endpoint="items", target=Target(id="list"), id="pages-above"),
+            ui.pagination(paging, endpoint="items", target="#list", id=Target(id="pages-below")),
+        )
+    )
+    for own in ("pages-above", "pages-below"):
+        assert html.count(f'id="{own}"') == 1
+        assert html.count(f'id="{own}-previous"') == 1
+        assert html.count(f'id="{own}-next"') == 1
+
+    assert html.count('hx-target="#list"') == 4
+    assert 'id="list-' not in html
+    assert '<nav id="pages-above" aria-label="Pagination"' in html
+
+
+def test_the_own_id_of_a_pagination_names_its_buttons_whatever_the_target_is() -> None:
+    from paive.components import Paging
+
+    paging = Paging(total=30, per_page=10, number=1)
+    html = render(ui.pagination(paging, endpoint="items", target=".list", id="pager"))
+    assert '<button id="pager-previous" type="button" disabled' in html
+    assert 'id="pager-next"' in html
+    with pytest.raises(MarkupError, match="Id"):
+        ui.pagination(paging, endpoint="items", target="#list", id="a b")
 
 
 def test_the_stubs_of_paging_are_documented() -> None:

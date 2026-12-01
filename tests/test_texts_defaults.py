@@ -1,0 +1,243 @@
+import json
+import re
+from collections.abc import AsyncIterator, Mapping, MutableMapping, Sequence
+from datetime import date, datetime, time
+from enum import Enum
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+import pytest_asyncio
+from haiway import State
+from starlette.applications import Starlette
+
+from examples.showcase import data, pages
+from examples.showcase.app import create_app
+from paive import bind_form, ui
+from paive.components import (
+    Action,
+    BulkAction,
+    Crumb,
+    Datum,
+    LazyTab,
+    Paging,
+    Row,
+    Selection,
+    Series,
+    Tab,
+    Target,
+)
+from paive.markup import render
+from paive.pages import no_script_notice
+from tests._asgi import call
+from tests.test_examples import VALID, multipart_of
+
+BASELINE = Path(__file__).with_name("texts_baseline.json")
+
+TARGETS: Sequence[str] = (
+    "/",
+    "/tasks",
+    "/tasks?status=open&sort=priority&order=descending&page=2",
+    "/tasks/list?q=fix&priority=high&assignee=Ada+Lovelace",
+    "/tasks/list?q=nothing-matches",
+    "/tasks/new",
+    "/tasks/1",
+    "/tasks/1/edit",
+    "/tasks/1/details",
+    "/tasks/1/history",
+    "/tasks/1/title",
+    "/tasks/1/title/edit",
+    "/tasks/9999",
+    "/search?find=release",
+    "/search?find=zzzz",
+    "/search",
+    "/activity",
+    "/activity/more?after=10",
+    "/chat",
+    "/chat/reply?to=hello",
+    "/lab",
+    "/guarded",
+    "/tasks/suggest-title",
+    "/tasks/assignees?query=lin",
+    "/tasks/assignees?query=zzzz",
+    "/lab/view?view=grid",
+    "/lab/view",
+)
+
+# the moment a page was made at is not part of what it says
+MOMENT = re.compile(r"<time datetime=\"[^\"]*\">[^<]*</time>")
+
+FORM = {"content-type": "application/x-www-form-urlencoded"}
+
+
+class Colour(Enum):
+    RED = "red"
+    BLUE = "blue"
+
+
+class Probe(State):
+    name: str
+    number: int
+    ratio: float
+    day: date
+    moment: datetime
+    clock: time
+    identity: UUID
+    colour: Colour
+    other: Colour
+
+
+def selections() -> Mapping[str, str]:
+    """What the components of the selection of a table write with every default text of theirs."""
+    selection = Selection(form=Target(id="bar"))
+    rows = [Row(cells=["x"], key="x")]
+    action = BulkAction(label="Go", action=Action(endpoint="/t", method="post"))
+    return {
+        "table selection": render(ui.table(["a"], rows, label="T", selection=selection)),
+        "table_rows selection": render(ui.table_rows(["a"], rows, selection=selection)),
+        "bulk_actions": render(ui.bulk_actions([action], selection=selection)),
+    }
+
+
+def choices() -> Mapping[str, str]:
+    """What the controls which are searched by typing write with every default text of theirs."""
+    return {
+        "combobox": render(ui.combobox("C", name="c", options=["a"])),
+        "multi_select": render(ui.multi_select("M", name="m", options=["a"])),
+        "suggested empty": render(ui.suggested([])),
+    }
+
+
+def components() -> Mapping[str, str]:
+    """What the components write with every default text of theirs."""
+    written: MutableMapping[str, str] = {}
+    written["table"] = render(ui.table(["a"], [], label="T"))
+    written.update({**selections(), **choices()})
+    written["code_block"] = render(ui.code_block("x", copy_label="Copy"))
+    written["json_view more"] = render(ui.json_view([1, 2, 3, 4], max_items=1))
+    written["json_view truncated"] = render(ui.json_view({"a": {"b": {"c": 1}}}, max_depth=1))
+    written["editable"] = render(ui.editable("x", id="e", endpoint="/e"))
+    written["edit_form"] = render(
+        ui.edit_form(ui.text("x"), id="e", endpoint="/e", cancel_endpoint="/c"),
+    )
+    written["link external"] = render(ui.link("x", href="https://example.com", external=True))
+    action = Action(endpoint="/t", method="post")
+    sent = Action(endpoint="/t", method="post", target=Target(id="t"))
+    written["tag removable"] = render(ui.tag("python", remove=action))
+    written["tag removable node"] = render(ui.tag(ui.text("x", inline=True), remove=action))
+    written["toast"] = render(ui.toast("x"))
+    written["steps"] = render(ui.steps("A", "B", "C", current=2))
+    old, new = "a\nb\nc\nd\ne\nf\ng\nh\n", "a\nB\nc\nd\ne\nf\ng\nh\ni\n"
+    written["text_diff"] = render(ui.text_diff(old, new, context=1))
+    written["text_diff removed"] = render(ui.text_diff("a\nb\nc\n", "a\nc\n"))
+    written["text_diff same"] = render(ui.text_diff("a", "a"))
+    written["chat_composer"] = render(ui.chat_composer(endpoint="/c", target="log"))
+    written["typing"] = render(ui.typing())
+    written["dialog"] = render(ui.dialog("x", id="d", title="T"))
+    written["sheet"] = render(ui.sheet("x", id="s", title="T"))
+    written["confirm_dialog"] = render(
+        ui.confirm_dialog(id="c", title="T", message="M", action=sent)
+    )
+    written["pagination"] = render(
+        ui.pagination(
+            Paging(total=50, per_page=10, number=2), endpoint="/p", target="t", param="page"
+        )
+    )
+    written["tabs lazy"] = render(
+        ui.tabs(
+            [Tab(key="a", label="A", content="x"), LazyTab(key="b", label="B", load="/b")],
+            label="L",
+            id="tabs",
+        )
+    )
+    written["breadcrumbs"] = render(
+        ui.breadcrumbs([Crumb(label="Home", href="/"), Crumb(label="Here")])
+    )
+    written["load_more"] = render(ui.load_more(endpoint="/m"))
+    written["error_summary"] = render(ui.error_summary({"a": "Wrong"}))
+    written["loading"] = render(ui.loading())
+    written["spinner"] = render(ui.spinner())
+    written["skeleton"] = render(ui.skeleton())
+    data_ = (Datum(label="a", value=1), Datum(label="b", value=3))
+    series = (Series(name="x", values=(1, 2)), Series(name="y", values=(3, 4)))
+    written["bar"] = render(ui.bar_chart("B", data=data_))
+    written["bar one"] = render(ui.bar_chart("B", data=data_[:1]))
+    written["bar empty"] = render(ui.bar_chart("B", data=[]))
+    written["grouped"] = render(ui.grouped_bar_chart("G", labels=["p", "q"], series=series))
+    written["grouped empty"] = render(ui.grouped_bar_chart("G", labels=[], series=[]))
+    written["line"] = render(ui.line_chart("L", labels=["p", "q"], series=series))
+    written["line empty"] = render(ui.line_chart("L", labels=[], series=[]))
+    written["donut"] = render(ui.donut_chart("D", data=data_))
+    written["donut empty"] = render(ui.donut_chart("D", data=[]))
+    written["donut zeros"] = render(ui.donut_chart("D", data=[Datum(label="a", value=0)]))
+    written["sparkline"] = render(ui.sparkline([1, 3], label="S"))
+    written["sparkline empty"] = render(ui.sparkline([], label="S"))
+    written["json_editor"] = render(ui.json_editor("J", name="j"))
+    written["markdown_editor"] = render(
+        ui.markdown_editor("M", name="m", preview_endpoint="/preview")
+    )
+    written["no_script_notice"] = render(no_script_notice())
+    return written
+
+
+def bound() -> Mapping[str, str]:
+    """The messages of a form which is bound with what its fields refuse, by default."""
+    values: Mapping[str, str] = {
+        "number": "x",
+        "ratio": "x",
+        "day": "x",
+        "moment": "x",
+        "clock": "x",
+        "identity": "x",
+        "colour": "green",
+    }
+    result = bind_form(Probe, values)
+    return {} if isinstance(result, Probe) else dict(result.fields)
+
+
+async def pages_of(app: Starlette) -> Mapping[str, str]:
+    """Every page and fragment of the showcase, and the answers to the forms it refuses."""
+    written: MutableMapping[str, str] = {}
+    async with app.router.lifespan_context(app):
+        for target in TARGETS:
+            status, _, content = await call(app, "GET", target)
+            written[f"GET {target}"] = f"{status} {MOMENT.sub('<time>', content.decode())}"
+
+        headers, body = multipart_of({**VALID, "title": " ", "estimate": "99", "metadata": "{"})
+        status, _, content = await call(app, "POST", "/tasks", headers=headers, body=body)
+        written["POST /tasks refused"] = f"{status} {content.decode()}"
+        # a field left out and a number which is none
+        refused = {k: v for k, v in VALID.items() if k != "assignee"} | {"estimate": "x"}
+        headers, body = multipart_of(refused)
+        status, _, content = await call(app, "POST", "/tasks", headers=headers, body=body)
+        written["POST /tasks refused by kind"] = f"{status} {content.decode()}"
+        status, _, content = await call(app, "POST", "/chat/send", headers=FORM, body=b"message=")
+        written["POST /chat/send empty"] = f"{status} {content.decode()}"
+    return written
+
+
+async def samples(app: Starlette) -> Mapping[str, str]:
+    data.reset()
+    shown = pages.PAUSE
+    pages.PAUSE = 0
+    try:
+        written: MutableMapping[str, str] = {
+            **{f"ui {name}": text for name, text in components().items()},
+            **{f"bound {name}": text for name, text in bound().items()},
+            **await pages_of(app),
+        }
+    finally:
+        pages.PAUSE = shown
+        data.reset()
+
+    return written
+
+
+@pytest_asyncio.fixture
+async def app() -> AsyncIterator[Starlette]:
+    yield create_app()
+
+
+@pytest.mark.asyncio
+async def test_defaults_write_what_they_always_did(app: Starlette) -> None:
+    assert await samples(app) == json.loads(BASELINE.read_text(encoding="utf-8"))

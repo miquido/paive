@@ -40,9 +40,8 @@ const onBeforeToggle = (event) => {
   }
   const open = event.newState === "open";
   expanded(invokersOf(panel), open);
-  if (open) {
-    reset(panel);
-  }
+  // a placement of an earlier opening is not the one of this, and a closed panel keeps none
+  reset(panel);
 };
 
 // the first control of the panel, or the panel itself when it has none, which a script may focus

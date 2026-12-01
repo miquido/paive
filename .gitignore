@@ -91,3 +91,8 @@ local_cache/
 junit/
 site/
 node_modules/
+
+## Browser tests
+playwright-report/
+test-results/
+blob-report/

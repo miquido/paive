@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Final, Literal
 
+from paive._context import state_of
 from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
@@ -24,6 +25,7 @@ from paive.markup import (
     Styles,
     htmx,
 )
+from paive.texts import Texts
 
 # the ``data-`` attribute (without its prefix) which marks the wrapper of a ``tooltip``; its value
 # is the side of the wrapper the tip is placed on. The tip is a manual popover which the client
@@ -206,7 +208,7 @@ def dialog(
     *content: Child,
     id: str | Target,  # noqa: A002
     title: str,
-    close_label: str = "Close",
+    close_label: str | None = None,
     heading_level: Heading = 2,
 ) -> Node:
     """A modal dialog, opened by ``open_dialog`` and closed by its button or Escape.
@@ -222,11 +224,13 @@ def dialog(
         The identifier of the dialog - what ``open_dialog(target=...)`` points at.
     title : str
         The heading of the dialog, which it is labelled by.
-    close_label : str
+    close_label : str | None
         The text of the button which closes the dialog.
     heading_level : Heading
         The level of the heading of the ``title``, from 2 to 6.
     """
+    texts: Texts = state_of(Texts)
+    close_label = texts.dialog_close_label if close_label is None else close_label
     return _modal(
         element_id(id, what="Dialog id"),
         *content,
@@ -242,7 +246,7 @@ def sheet(
     id: str | Target,  # noqa: A002
     title: str,
     side: SheetSide = "end",
-    close_label: str = "Close",
+    close_label: str | None = None,
     heading_level: Heading = 2,
 ) -> Node:
     """A modal dialog docked to an edge of the page: a side panel or a sheet from the bottom.
@@ -254,6 +258,8 @@ def sheet(
     edges follow the direction of the text. It appears without a transition: the style library has
     no ``@starting-style``.
     """
+    texts: Texts = state_of(Texts)
+    close_label = texts.sheet_close_label if close_label is None else close_label
     return _modal(
         element_id(id, what="Sheet id"),
         *content,
@@ -270,8 +276,8 @@ def confirm_dialog(
     title: str,
     message: Child,
     action: Action,
-    confirm_label: str = "Confirm",
-    cancel_label: str = "Cancel",
+    confirm_label: str | None = None,
+    cancel_label: str | None = None,
     danger: bool = True,
     heading_level: Heading = 2,
 ) -> Node:
@@ -300,9 +306,9 @@ def confirm_dialog(
         What is asked, which describes the dialog.
     action : Action
         What the confirm button sends.
-    confirm_label : str
+    confirm_label : str | None
         The text of the confirm button.
-    cancel_label : str
+    cancel_label : str | None
         The text of the cancel button.
     danger : bool
         The action is destructive: the confirm button is the danger variant and the focus starts
@@ -310,6 +316,9 @@ def confirm_dialog(
     heading_level : Heading
         The level of the heading of the ``title``, from 2 to 6.
     """
+    texts: Texts = state_of(Texts)
+    confirm_label = texts.confirm_dialog_confirm_label if confirm_label is None else confirm_label
+    cancel_label = texts.confirm_dialog_cancel_label if cancel_label is None else cancel_label
     if action.confirm is not None:
         raise MarkupError("The action of a confirm dialog asks for confirmation by the dialog")
 

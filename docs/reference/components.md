@@ -10,6 +10,7 @@ they use. The components are described by area in [Components](../components.md)
       members:
         - CHAT_COMPOSER
         - CHAT_LOG
+        - COMBOBOX
         - COPY_CODE
         - EDIT_CANCEL
         - EDIT_FORM
@@ -28,7 +29,10 @@ they use. The components are described by area in [Components](../components.md)
         - PANEL
         - POPOVER
         - PROSE
+        - QUERY_PARAM
         - SEARCH
+        - SELECTION
+        - SELECTION_SCOPE
         - SHOW
         - SLIDER_OUTPUT
         - STYLES
@@ -44,6 +48,7 @@ they use. The components are described by area in [Components](../components.md)
         - Align
         - Anchor
         - AvatarSize
+        - BulkAction
         - ChartText
         - ChatStatus
         - Column
@@ -64,6 +69,7 @@ they use. The components are described by area in [Components](../components.md)
         - Layout
         - LayoutElement
         - LazyTab
+        - LogoSize
         - MenuAction
         - MenuLink
         - Method
@@ -77,6 +83,8 @@ they use. The components are described by area in [Components](../components.md)
         - Paging
         - RangedType
         - Row
+        - Selection
+        - SelectionScope
         - Separator
         - Series
         - SheetSide
@@ -86,6 +94,7 @@ they use. The components are described by area in [Components](../components.md)
         - SplitPosition
         - SplitWidth
         - StepState
+        - Suggestions
         - Tab
         - Target
         - TextSize
@@ -175,6 +184,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._layout.columns
     options:
       heading: ui.columns
+      show_root_full_path: false
+
+::: paive.components._combobox.combobox
+    options:
+      heading: ui.combobox
       show_root_full_path: false
 
 ::: paive.components._overlays.confirm_dialog
@@ -392,6 +406,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
       heading: ui.meter
       show_root_full_path: false
 
+::: paive.components._combobox.multi_select
+    options:
+      heading: ui.multi_select
+      show_root_full_path: false
+
 ::: paive.components._lists.nav_list
     options:
       heading: ui.nav_list
@@ -500,6 +519,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._lists.steps
     options:
       heading: ui.steps
+      show_root_full_path: false
+
+::: paive.components._combobox.suggested
+    options:
+      heading: ui.suggested
       show_root_full_path: false
 
 ::: paive.components._fields.switch

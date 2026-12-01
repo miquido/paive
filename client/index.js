@@ -5,6 +5,7 @@
 // of forms.js is filled in this order.
 import { install as installBusy } from "./busy.js";
 import { install as installChat } from "./chat.js";
+import { install as installCombobox } from "./combobox.js";
 import { install as installCopy } from "./copy.js";
 import { install as installEditing } from "./editing.js";
 import { install as installErrorSummary } from "./error_summary.js";
@@ -16,6 +17,7 @@ import { install as installMenus } from "./menus.js";
 import { install as installPopovers } from "./popovers.js";
 import { install as installReady } from "./ready.js";
 import { install as installSearch } from "./search.js";
+import { install as installSelection } from "./selection.js";
 import { install as installSlider } from "./slider.js";
 import { install as installTabs } from "./tabs.js";
 import { install as installToasts } from "./toasts.js";
@@ -29,7 +31,9 @@ installToasts();
 installTabs();
 installMenus();
 installLoadMore();
+installSelection();
 installSearch();
+installCombobox();
 installSlider();
 installErrorSummary();
 installJsonEditor();

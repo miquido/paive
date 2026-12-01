@@ -2,8 +2,110 @@
 
 ## Unreleased
 
+### Added
+
+- Accessible combobox and multi-select, as progressive enhancement of native controls.
+    `ui.combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, ...)` is
+    one of many options and `ui.multi_select(label, *, name, options=(), suggestions=None,
+    values=(), custom=False, ...)` any number of them, shown as chips. The native control owns the
+    value and is what a form sends (a `select`; an input with a `datalist` for a `custom`
+    combobox; a `select multiple`, which sends a repeated key for `read_form_values` and `bind_form`
+    `Sequence` fields), so without the script it works as it is. With the new client module
+    `combobox.js` a text input and a listbox popup (the WAI-ARIA combobox: `role="combobox"`,
+    `aria-expanded`, `aria-controls`, `aria-activedescendant`; the focus stays in the input;
+    `ArrowDown` and `ArrowUp` open and move, `Enter` chooses, `Escape` closes then clears,
+    `Backspace` in an empty multi-select removes the last chip) stand in for it, and a form reset
+    puts the widget back. `value` and `values` are texts or `Option`, which carries the label of a
+    value which is none of the options - allowed with `custom=True` (typed) or `suggestions`,
+    otherwise a `MarkupError` - and such a value is added to the `select` as a selected option.
+    `Suggestions(endpoint=, delay=0.3)` makes the input ask an endpoint with `GET` as the typing
+    pauses, the text in the parameter `QUERY_PARAM` (`"query"`), and the endpoint answers
+    `ui.suggested(options, *, empty=None)`. `required` writes the mark and `aria-required` only (a
+    hidden native `required` would stop the form silently), so the server checks it. The label
+    belongs to the control the user sees: the script gives the widget input the `id` of the field.
+    New texts: `combobox_empty`, `multi_select_empty`, `suggested_empty` ("No results"),
+    `multi_select_remove_label` ("Remove {label}"), `multi_select_added` and
+    `multi_select_removed` ("{label} added", "{label} removed"); new constants `COMBOBOX` and
+    `QUERY_PARAM`, new value `Suggestions`. A value given twice to `multi_select(values=)` is chosen
+    once, the first counting, as in a `checkbox_group`. The script moves `aria-invalid` and
+    `aria-describedby` from the hidden native control to the input of the widget, and the focus
+    after a refused form skips hidden controls, so it never lands on the native one.
+- Row selection with bulk actions for `ui.table`. `Selection(form=, name="selected", selected=,
+    scope="shown"|"all")` makes the table's first column checkboxes (a select-all box in the head,
+    one per row, named "Select" and the text of the row's first cell), each sending `name=<key>` to
+    the form of the new `ui.bulk_actions(actions, *, selection, label=, status=, clear_label=)` by
+    its `form` attribute; `BulkAction(label=, action=, variant=)` is a button of the bar. `Row`
+    gets a `key`, required with a selection (a row without one, a bare sequence of cells or a
+    repeated key is a `MarkupError`). The keys of `Selection.selected` with no row shown are hidden
+    inputs of the same form, so a server can keep a selection across pages without a script. A
+    `POST`, `PUT` or `PATCH` button sends the keys as a repeated field (`read_form_values`,
+    `bind_form` as a `Sequence[str]`); a `GET` or `DELETE` button gets `[form="<id>"]` in its
+    `include`. Nothing selected makes the buttons `aria-disabled` and the client script drops their
+    requests. The new client module `selection.js` keeps the count (a polite status), the select-all
+    box (partly checked), Shift ranges (click and Shift+Space) and puts the selection back on a
+    table which was sorted, filtered or paged. A form holds at most 1000 fields, so a bulk action
+    takes at most that many rows. `ui.table_rows(...)` writes the rows alone, for a fragment which
+    adds rows to a table. The checkbox of a row has the id `<form id>-row-<key>` and its first cell
+    `<form id>-cell-<key>`, so the keys `x` and `x-cell` never meet. The keys of
+    `Selection.selected` are checked as `Row.key` is. After a request of the bar which succeeded,
+    a bar which the answer did not replace (outside the swapped table) has its kept inputs removed
+    and its rows unchecked, so the keys acted on are not sent again; with the scope `shown` the
+    script drops only the keys it restored itself, never a kept input the server wrote. New texts: `table_select_label`, `table_select_all_label`,
+    `bulk_actions_label`, `bulk_actions_status` and `bulk_actions_clear_label`; new constants
+    `SELECTION` and `SELECTION_SCOPE`, new type `SelectionScope` (`"shown"` or `"all"`, exported by
+    `paive.components`).
+- `Branding` gets an `icon` and a `logo`, which the library uses. `Branding(icon=)` is the address
+    of the favicon, written as `<link rel="icon">` by every page which gives no `PageMeta.icon` of
+    its own (which still wins; with neither, the empty icon stays). `Branding(logo=Logo(src=, alt=,
+    dark_src=None, size=None))` - `Logo` is exported by `paive` and `paive.branding`
+    - describes the logo of the application: `alt`, its name for assistive technology, is required
+    and not blank, `size` is the `(width, height)` of the image, both positive, the addresses follow the
+    policy of images (https or relative). The new `ui.logo(*, href=None, size="medium", id=None)`
+    renders it as an image loaded at once (never lazily) with the size reserved, `small`, `medium`
+    or `large` being a height of `1.5`, `2` or `3rem`; with a `dark_src` there are two images and a
+    stylesheet rule shows one per scheme, by the same rules as the tokens (the system preference
+    unless `data-theme` forces a scheme), the other being `display: none`, so only one `alt` is
+    read; with `href` it is a link named by the `alt`; without a logo in the branding it renders
+    nothing. New type `LogoSize`. Neither changes `assets/paive.css`.
+- `ui.pagination` takes an `id`: written on its `nav`, with the ids of its buttons derived from it
+    (`<id>-previous` and `<id>-next`) instead of from the `target`, so two paginations of one
+    target (above and below a list) render. Without an `id` nothing changes, including the refusal
+    of repeated ids.
+
+- `paive.formatting.percent(fraction)`: a whole percentage, halves rounded up, finite values only.
+- `paive.formatting.Formats` (also `paive.Formats`): the conventions numbers, dates and moments are
+    written in - `time_zone` (an IANA key, checked when made; `UTC` needs no time zone database,
+    another zone needs `tzdata` on Windows), `decimal_mark`, `group_mark`, `date_order`,
+    `date_mark`, `clock` (`24h`/`12h`) and `zone_shown` (the zone as `UTC` or `UTC+01:00`). Equal
+    decimal and group marks are refused. It is read from the context (`ctx.scope(..., Formats(...))`),
+    the default being today's output exactly (`2026-01-31 08:05 UTC`, `1 234.5`), and a
+    `formats=` of a call wins. There are no named locales and no names of months or weekdays:
+    they need CLDR data, a dependency paive does not have.
+- `number`, `decimal`, `moment` and `time_of` take `formats=`; `decimal` takes `grouped=` as well;
+    `paive.formatting.day(date)` writes a date by `date_order` and `date_mark`. The `datetime` of
+    `time_of` stays UTC whatever the formats are. `percent` has no decimals and takes none.
+- `ui.progress`, `ui.meter`, the default value format and the shares of the charts and the time of
+    `ui.chat_message` follow the `Formats` of the context. The numbers of an SVG path never do.
+- `paive.texts.Texts` (also `paive.Texts`): every default text the components, `page`, `Guard` and
+    `bind_form` write, one field each, named `<component>_<parameter>` (`table_empty`,
+    `dialog_close_label`, `pagination_status`...), with `chart` (a `ChartText`) and `binding` (a new
+    `BindingText`, also `paive.BindingText`: `missing`, `missing_choice`, `invalid`, `invalid_int`,
+    `invalid_float`, `invalid_date`, `invalid_datetime`, `invalid_time` and `invalid_choice`). Put
+    one in the context (`ctx.scope(..., Texts(...))`), per request or for a server, to write the
+    library in another language. A template (`{count}`, `{number}`, `{label}`, `{reason}`) is checked
+    when the `Texts` is made: only the placeholders its field documents, no format specification.
+
 ### Changed
 
+- **Breaking:** `Row.selected` is `Row.current` - it marked the current row (`aria-current`), not a
+    selected one; "selected" now means the row selection above.
+- **Breaking:** `ui.pagination`'s buttons have ids derived from the `target` (`<id>-previous` and
+    `<id>-next`, where `target` is a `Target` or a `#id` selector), so the focus stays on the button
+    which was used after the page is swapped; where the end of the pages disables the button, the
+    focus goes to the enabled one beside it. They had no ids, and the focus moved to the first
+    control of the list. A page with two paginations of the same `target` (one above the list, one
+    below) now repeats the ids, which rendering refuses with a `MarkupError`; a `target` selector
+    which is not `#<id>` derives none; an `id` of the pagination (see Added) is the way to have two.
 - Rendering refuses a document or fragment in which an `id` occurs twice, with a `MarkupError` which
     names the id, both elements and where they are - and, for an id derived from a field name
     (`pv-<name>`), that two fields share a name. It applies to `render`, `page`,
@@ -33,10 +135,38 @@
     removes its `tabindex` once it holds a focusable element (also after a `LazyTab` loaded it).
 - The client script removes a toast, and times it by its `data-toast`, only at the end and the
     start of its fade (`pv-toast-fade`), not of any animation of the toast.
-
-### Added
-
-- `paive.formatting.percent(fraction)`: a whole percentage, halves rounded up, finite values only.
+- Every text parameter of the components with an English default is `str | None = None`, and
+    `None` means the text of `Texts` in the context (English where there is none) - the written
+    defaults are byte for byte what they were. A text given to a call still wins. It covers the
+    `label`, `empty`, `loading`, `title`, `status`, `more`, `invalid`... parameters of `table`,
+    `code_block`, `json_view`, `json_editor`, `markdown_editor`, `editable`, `edit_form`, `link`,
+    `tag`, `toast`, `steps`, `text_diff`, `chat_composer`, `typing`, `dialog`, `sheet`,
+    `confirm_dialog`, `pagination`, `tabs`, `breadcrumbs`, `load_more`, `error_summary`, `loading`,
+    `spinner`, `skeleton` and the four charts (`data_label`, `empty`, `text`, which is
+    `ChartText | None` and takes `Texts.chart`), and `page(skip_label=)`, `Guard.no_script` and
+    `no_script_notice(text=)`. The default of a parameter is no longer in its signature.
+- `bind_form` words a failing field, when no `FieldError` and no `messages=` entry does, with
+    `Texts.binding` (a `BindingText`) by what went wrong, instead of fixed English texts.
+- **Breaking:** the `remove_label` of `ui.tag` is a template in which `{label}` stands for the text
+    of the tag (`Remove {label}`; a name without `{label}` is followed by the text as before). A
+    name with other braces must double them (`{{`, `}}`), and one with another placeholder is a
+    `MarkupError`.
+- **Breaking:** a template of `ChartText` which uses another placeholder than its own, and an empty
+    head, are refused when the `ChartText` is made - a `ValidationError` naming the field - not when
+    a chart is drawn (a `MarkupError`).
+- **Breaking:** `Guard().no_script` is `None` (the text of `guard_no_script` of `Texts` where the
+    page is rendered) - it was the English text, so a `Guard` compared with or read for it differs.
+- The fields of `Texts` which name a control or are a message (every `*_label` which names a
+    control, among them `table_select_label`, `table_select_all_label`, `dialog_close_label`,
+    `sheet_close_label`, `pagination_label` and `breadcrumbs_label`, and every `BindingText`
+    message) refuse a blank text, a `ValidationError` naming the field.
+- **Breaking:** a template given to a call (`bulk_actions(status=)`, `json_view(more=)`, `text_diff(folded=)`,
+    `pagination(status=)`, the `remove_label` of `ui.tag`, the texts of `multi_select`, the
+    `invalid` of `json_editor`) is checked exactly as the field of `Texts` is, by one function: only
+    the plain `{name}` placeholders, no specification or conversion (`{count:d}` is refused, where
+    `bulk_actions(status=)` accepted it and the script left it unfilled). The `MarkupError` words
+    it as the `ValidationError` of `Texts` does.
+- `ChartText` is defined in `paive.texts`; `from paive.components import ChartText` still works.
 
 ### Fixed
 
@@ -46,6 +176,8 @@
 - The Format button of `ui.json_editor` no longer drops an error of the server which formatting did
     not resolve (only an edit of the text does), and the check which follows the typing does not run
     for an editor which has left the page.
+- Positioned panels (tooltips, menus, popovers, combobox lists) no longer trip the content security
+    policy or lose their place when htmx swaps the region around them.
 
 
 ## 0.1.0

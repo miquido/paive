@@ -12,7 +12,7 @@ from starlette.routing import BaseRoute, Route
 from paive import Branding, shared_routes, static_route
 
 from . import actions, lab, pages
-from .views import FAVICON, STYLES
+from .views import FAVICON, LOGO, LOGO_DARK, STYLES
 
 
 def create_app() -> Starlette:
@@ -37,11 +37,15 @@ def routes() -> Sequence[BaseRoute]:
         Route("/", pages.dashboard),
         Route("/tasks", pages.tasks),
         Route("/tasks", actions.save_task, methods=["POST"]),
+        Route("/tasks/bulk", actions.bulk_delete, methods=["DELETE"]),
+        Route("/tasks/bulk/done", actions.bulk_done, methods=["POST"]),
         Route("/tasks/list", pages.tasks_list),
         Route("/tasks/new", pages.new_task),
         Route("/tasks/preview", actions.preview, methods=["POST"]),
+        Route("/tasks/assignees", actions.suggest_assignee),
         Route("/tasks/suggest-title", actions.suggest_title),
         Route("/tasks/validate-title", actions.validate_title, methods=["POST"]),
+        Route("/tasks/validate-team", actions.validate_team, methods=["POST"]),
         Route("/tasks/{task_id:int}", pages.task_page),
         Route("/tasks/{task_id:int}", actions.save_task, methods=["PUT"]),
         Route("/tasks/{task_id:int}", actions.delete_task, methods=["DELETE"]),
@@ -63,9 +67,16 @@ def routes() -> Sequence[BaseRoute]:
         Route("/chat/events", pages.chat_events),
         Route("/lab", lab.lab),
         Route("/lab/view", lab.view),
+        Route("/lab/people", lab.people),
+        Route("/lab/people/more", lab.more_people),
+        Route("/lab/pages", lab.pages),
+        Route("/lab/pages/dismiss", lab.dismiss, methods=["POST"]),
+        Route("/lab/people/chosen", lab.chosen, methods=["GET", "DELETE"]),
         Route("/guarded", lab.guarded),
         Route("/lab/notice", lab.notice, methods=["POST", "DELETE"]),
         static_route("/favicon.svg", FAVICON, "image/svg+xml"),
+        static_route("/logo.svg", LOGO, "image/svg+xml"),
+        static_route("/logo-dark.svg", LOGO_DARK, "image/svg+xml"),
         *shared_routes(),
     )
 

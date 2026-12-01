@@ -19,6 +19,7 @@ STATUSES: Sequence[Status] = ("open", "in progress", "done")
 PRIORITIES: Sequence[Priority] = ("low", "medium", "high")
 ASSIGNEES: Sequence[str] = ("Ada Lovelace", "Grace Hopper", "Linus Torvalds", "Margaret Hamilton")
 LABELS: Sequence[str] = ("bug", "feature", "docs", "chore")
+TEAMS: Sequence[str] = ("Platform", "Design", "Support", "Docs")
 PER_PAGE = 8
 TITLE_MAX = 80
 DESCRIPTION_MAX = 20_000  # what the form takes, and so what the preview renders
@@ -31,6 +32,7 @@ class Task(State):
     status: Status = "open"
     priority: Priority = "medium"
     assignee: str = ASSIGNEES[0]
+    team: str = ""
     estimate: int = 1
     labels: Sequence[str] = ()
     notify: bool = False
@@ -71,6 +73,38 @@ def _estimate(value: int) -> int:
     return value
 
 
+def _assignee(value: str) -> str:
+    # what the combobox of the assignee offers is the team: no other name is kept
+    if value not in ASSIGNEES:
+        raise FieldError("Choose one of the people")
+
+    return value
+
+
+def team_error(value: str, /) -> str | None:
+    """What is wrong with a team, if anything: none is fine, any other must be one of the teams."""
+    return "Choose one of the teams" if value and value not in TEAMS else None
+
+
+def _team(value: str) -> str:
+    if (error := team_error(value)) is not None:
+        raise FieldError(error)
+
+    return value
+
+
+LABEL_MAX = 40
+
+
+def _labels(value: Sequence[str]) -> Sequence[str]:
+    # the labels are any text (the field takes one of its own), but not a blank one or a long one;
+    # one chosen twice is kept once
+    if any(not item.strip() or len(item) > LABEL_MAX for item in value):
+        raise FieldError(f"Use labels of 1 to {LABEL_MAX} characters")
+
+    return tuple(dict.fromkeys(value))
+
+
 def _metadata(value: str) -> str:
     try:
         parse_json_field(value)
@@ -85,11 +119,12 @@ class TaskForm(State):
     """What the form of a task sends; ``bind_form`` reads it and says what is wrong."""
 
     title: Annotated[str, Verifier(_title)]
-    assignee: str
+    assignee: Annotated[str, Verifier(_assignee)]
+    team: Annotated[str, Verifier(_team)] = ""
     status: Status = "open"
     priority: Priority = "medium"
     estimate: Annotated[int, Verifier(_estimate)] = 1
-    labels: Sequence[str] = ()
+    labels: Annotated[Sequence[str], Verifier(_labels)] = ()
     notify: bool = False
     urgent: bool = False
     notes: str = ""
@@ -190,8 +225,9 @@ class Query(State):
         sort: SortKey | None = None,
         order: Order | None = None,
         page: int = 1,
+        path: str = "tasks/list",
     ) -> str:
-        """The address of the list below ``base`` with some parameters changed."""
+        """The address of ``path`` (the list) below ``base`` with some parameters changed."""
         wanted = {
             "q": self.q,
             "status": status or self.status,
@@ -206,7 +242,7 @@ class Query(State):
         }
         if page > 1:
             params[PAGE_PARAM] = page
-        return f"{base}tasks/list?{urlencode(params)}" if params else f"{base}tasks/list"
+        return f"{base}{path}?{urlencode(params)}" if params else f"{base}{path}"
 
 
 def find(query: Query, /) -> Sequence[Task]:
@@ -228,6 +264,11 @@ def find(query: Query, /) -> Sequence[Task]:
     )
 
 
+def suggest_people(text: str, /) -> Sequence[str]:
+    """The people whose name holds the text - what the field of the assignee is offered."""
+    return [name for name in ASSIGNEES if text.strip().lower() in name.lower()]
+
+
 def counts(field: Literal["status", "assignee"], /) -> Mapping[str, int]:
     totals: MutableMapping[str, int] = {}
     for task in TASKS.values():
@@ -237,5 +278,7 @@ def counts(field: Literal["status", "assignee"], /) -> Mapping[str, int]:
     return totals
 
 
-# for the activity page, newest first
-ACTIVITY: Sequence[str] = tuple(f"{ASSIGNEES[n % 4]} changed task #{26 - n}" for n in range(40))
+# for the activity page, newest first; the sample tasks are 1 to 26, and the list goes round
+ACTIVITY: Sequence[str] = tuple(
+    f"{ASSIGNEES[n % 4]} changed task #{26 - n % 26}" for n in range(40)
+)

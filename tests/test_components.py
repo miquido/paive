@@ -252,11 +252,11 @@ def test_the_small_button_keeps_a_target_of_24_pixels() -> None:
     assert "min-height:24px" in small.css.replace(" ", "")
 
 
-def test_table_aligns_numbers_and_marks_the_selected_row() -> None:
+def test_table_aligns_numbers_and_marks_the_current_row() -> None:
     html = render(
         table(
             ("Name", Column(name="Count", numeric=True)),
-            (("a", 1), Row(cells=(HOSTILE, 2), selected=True, data={"row": "b"})),
+            (("a", 1), Row(cells=(HOSTILE, 2), current=True, data={"row": "b"})),
             label="Things",
         )
     )
@@ -585,6 +585,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "badge",
         "bar_chart",
         "breadcrumbs",
+        "bulk_actions",
         "button",
         "button_group",
         "card",
@@ -595,6 +596,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "checkbox_group",
         "code_block",
         "columns",
+        "combobox",
         "confirm_dialog",
         "dialog",
         "dialog_body",
@@ -633,11 +635,13 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "list_view",
         "load_more",
         "loading",
+        "logo",
         "markdown",
         "markdown_editor",
         "menu",
         "message",
         "meter",
+        "multi_select",
         "nav_list",
         "nav_tabs",
         "open_dialog",
@@ -660,8 +664,10 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "stat",
         "stats",
         "steps",
+        "suggested",
         "switch",
         "table",
+        "table_rows",
         "tabs",
         "tag",
         "text",
@@ -713,7 +719,7 @@ def test_styles_of_the_components_hold_the_styles_of_every_module() -> None:
             found += 1
             assert {style.name for style in own.styles} <= declared, info.name
 
-    assert found == 21
+    assert found == 22
 
 
 def test_filters_and_nav_tabs_keep_the_behaviour_of_toolbar_and_tabs() -> None:

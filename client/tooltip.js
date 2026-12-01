@@ -7,7 +7,7 @@
 // Escape hides it without moving the focus, until the pointer and the focus have both left; the
 // key is taken only when a tip was open, so a dialog or a popover around the tooltip stays open
 // on this Escape, and is not swallowed otherwise.
-import { place, reset } from "./anchor.js";
+import { perFrame, place, reset } from "./anchor.js";
 
 // the key code of a key which an input method editor takes while it composes
 const IME_KEY_CODE = 229;
@@ -27,7 +27,6 @@ const isOpen = (tip) => tip?.matches(":popover-open") ?? false;
 const wanted = (wrapper) => hovered.has(wrapper) || wrapper.contains(document.activeElement);
 
 const position = (wrapper, tip) => {
-  reset(tip);
   const side = wrapper.getAttribute("data-tooltip") === "bottom" ? "bottom" : "top";
   place(tip, wrapper, { gap: GAP, side });
 };
@@ -57,6 +56,9 @@ const hide = (wrapper) => {
   const tip = tipOf(wrapper);
   if (isOpen(tip)) {
     tip.hidePopover();
+  }
+  if (tip) {
+    reset(tip);
   }
   opened.delete(wrapper);
 };
@@ -140,7 +142,7 @@ const onKeyDown = (event) => {
 };
 
 // a tip in the top layer is fixed to the viewport, so it is placed again when the page scrolls
-const follow = () => {
+const follow = perFrame(() => {
   for (const wrapper of opened) {
     const tip = tipOf(wrapper);
     if (wrapper.isConnected && isOpen(tip)) {
@@ -149,7 +151,7 @@ const follow = () => {
       opened.delete(wrapper);
     }
   }
-};
+});
 
 export const install = () => {
   // in the capture phase, ahead of the handlers of a dialog or a popover around the tooltip

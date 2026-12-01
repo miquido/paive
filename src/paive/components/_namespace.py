@@ -9,6 +9,7 @@ from paive.components._charts import (
     sparkline,
 )
 from paive.components._chat import chat_composer, chat_log, chat_message, typing
+from paive.components._combobox import combobox, multi_select, suggested
 from paive.components._containers import (
     accordion,
     disclosure,
@@ -17,7 +18,15 @@ from paive.components._containers import (
     split_view,
     toolbar,
 )
-from paive.components._data import code_block, json_block, json_view, key_values, table
+from paive.components._data import (
+    bulk_actions,
+    code_block,
+    json_block,
+    json_view,
+    key_values,
+    table,
+    table_rows,
+)
 from paive.components._diff import text_diff
 from paive.components._editing import edit_form, editable
 from paive.components._editors import json_editor, markdown_editor
@@ -79,7 +88,7 @@ from paive.components._overlays import (
     sheet,
     tooltip,
 )
-from paive.components._text import avatar, divider, heading, image, link, tag, text
+from paive.components._text import avatar, divider, heading, image, link, logo, tag, text
 from paive.components._toasts import toast, toast_region
 
 
@@ -90,6 +99,11 @@ class ui:
     Each one is a function returning a ``Node``, for example ``ui.button("Save", "submit")`` or
     ``ui.card(ui.stat("open", value="3"), title="Tickets")``. They are the shared look of the
     application, written with the elements of ``htmx`` and styled by ``STYLES``.
+
+    A text parameter which says what it names - a label, an empty state, a close button - is
+    ``str | None``: given, it is what is written; ``None`` is the text of ``Texts`` in the context,
+    English where there is none. A text parameter in which ``None`` means none (``copy_label``)
+    has no such text.
     """
 
     accordion = staticmethod(accordion)
@@ -97,6 +111,7 @@ class ui:
     badge = staticmethod(badge)
     bar_chart = staticmethod(bar_chart)
     breadcrumbs = staticmethod(breadcrumbs)
+    bulk_actions = staticmethod(bulk_actions)
     button = staticmethod(button)
     button_group = staticmethod(button_group)
     card = staticmethod(card)
@@ -107,6 +122,7 @@ class ui:
     checkbox_group = staticmethod(checkbox_group)
     code_block = staticmethod(code_block)
     columns = staticmethod(columns)
+    combobox = staticmethod(combobox)
     confirm_dialog = staticmethod(confirm_dialog)
     dialog = staticmethod(dialog)
     dialog_body = staticmethod(dialog_body)
@@ -145,11 +161,13 @@ class ui:
     list_view = staticmethod(list_view)
     load_more = staticmethod(load_more)
     loading = staticmethod(loading)
+    logo = staticmethod(logo)
     markdown = staticmethod(markdown)
     markdown_editor = staticmethod(markdown_editor)
     menu = staticmethod(menu)
     message = staticmethod(message)
     meter = staticmethod(meter)
+    multi_select = staticmethod(multi_select)
     nav_list = staticmethod(nav_list)
     nav_tabs = staticmethod(nav_tabs)
     open_dialog = staticmethod(open_dialog)
@@ -172,8 +190,10 @@ class ui:
     stat = staticmethod(stat)
     stats = staticmethod(stats)
     steps = staticmethod(steps)
+    suggested = staticmethod(suggested)
     switch = staticmethod(switch)
     table = staticmethod(table)
+    table_rows = staticmethod(table_rows)
     tabs = staticmethod(tabs)
     tag = staticmethod(tag)
     text = staticmethod(text)

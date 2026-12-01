@@ -1,0 +1,76 @@
+import { expect } from "@playwright/test";
+import { HTTP, test } from "./fixtures.mjs";
+
+const FADE_MS = 8000; // the default fade of a status toast
+const TOO_LONG_LENGTH = 9000;
+const TOO_LONG = "x".repeat(TOO_LONG_LENGTH); // the chat refuses a message above 8 KB with an alert toast
+
+test("a status toast appears without taking the focus and fades away", async ({ page }) => {
+  await page.goto("/lab");
+  const notify = page.getByRole("button", { name: "Notify" });
+  await notify.click();
+
+  const toast = page.locator("#lab-notices").getByText("Done.");
+  await expect(toast).toBeVisible();
+  await expect(notify).toBeFocused();
+  await expect(toast.getByRole("button")).toHaveCount(0);
+
+  // the fade is a CSS animation of 8 seconds, which the clock of Playwright does not drive: the
+  // animation is finished instead of waited for, and the script of the page removes the toast at
+  // its end, as it does at the end of the 8 seconds
+  const duration = await toast.evaluate(
+    (element) => element.getAnimations()[0]?.effect?.getComputedTiming().duration,
+  );
+  expect(duration).toBe(FADE_MS);
+  await toast.evaluate((element) => {
+    for (const animation of element.getAnimations()) {
+      animation.finish();
+    }
+  });
+  await expect(toast).toHaveCount(0);
+  await expect(notify).toBeFocused();
+});
+
+const alertToast = async (page) => {
+  page.tolerate(HTTP.tooLarge);
+  await page.goto("/chat");
+  const composer = page.getByRole("textbox", { name: "Your message" });
+  await composer.fill(TOO_LONG);
+  await composer.press("Enter");
+  return composer;
+};
+
+test("an alert toast stays, is dismissed by keyboard and gives the focus back", async ({
+  page,
+}) => {
+  const composer = await alertToast(page);
+  const toast = page.getByRole("alert").filter({ hasText: "The message is too long." });
+  await expect(toast).toBeVisible();
+  await expect(composer).toBeFocused();
+
+  const dismiss = toast.getByRole("button", { name: "Dismiss" });
+  await dismiss.focus();
+  await page.keyboard.press("Enter");
+  await expect(toast).toHaveCount(0);
+  // back to the element focused before the toast appeared
+  await expect(composer).toBeFocused();
+});
+
+test("dismissing one of two alerts moves the focus to the Dismiss of the other", async ({
+  page,
+}) => {
+  const composer = await alertToast(page);
+  const toasts = page.getByRole("alert").filter({ hasText: "The message is too long." });
+  await expect(toasts).toHaveCount(1);
+  await composer.press("Enter");
+  await expect(toasts).toHaveCount(2);
+
+  await toasts.first().getByRole("button", { name: "Dismiss" }).focus();
+  await page.keyboard.press("Space");
+  await expect(toasts).toHaveCount(1);
+  await expect(toasts.getByRole("button", { name: "Dismiss" })).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(toasts).toHaveCount(0);
+  await expect(composer).toBeFocused();
+});

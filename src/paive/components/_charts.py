@@ -1,16 +1,17 @@
 import math
-from collections.abc import Callable, Mapping, MutableSequence, Sequence, Set
+from collections.abc import Callable, MutableSequence, Sequence
 from hashlib import sha256
-from string import Formatter
 from typing import Annotated, Final, Literal, NamedTuple
 
 from haiway import State, Verifier
 
+from paive._context import state_of
 from paive.components._base import Target, element_id
 from paive.components._data import Column, table
 from paive.components._layout import MUTED
-from paive.formatting import decimal
+from paive.formatting import Formats, decimal
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx, svg
+from paive.texts import ChartText, Texts
 
 # What every chart is: a figure holding the title, the drawing (an SVG named and described for
 # assistive technology), its legend and the very data as a table. The drawing is never the only
@@ -331,108 +332,24 @@ def _plain(value: float, /) -> str:
     )
 
 
+# the formats of the numbers in the drawing: never those of the context, SVG reads a point and a
+# no-space number whatever the page is written in
+_DRAWING: Final[Formats] = Formats()
+
+
 def _n(value: float, /) -> str:
     """A coordinate for path data - two decimals at most, no exponent, no ``-0``, no spaces."""
-    return decimal(value, places=2).replace(" ", "")
+    return decimal(value, places=2, grouped=False, formats=_DRAWING)
 
 
 def _percent(value: float, /) -> str:
-    return f"{_n(round(value, 1))}%"
-
-
-class ChartText(State):
-    """The words of the charts which are not their data - to be written in the language of the page.
-
-    Every field has an English default. The ``*_summary`` and ``sparkline`` fields are templates
-    for the description of a drawing, formatted with the placeholders named below and no others
-    (``{{`` and ``}}`` are literal braces); a chart refuses a template which uses another one.
-    The values in the placeholders are written by the ``format`` of the chart.
-
-    Parameters
-    ----------
-    category_head, value_head, total_head, share_head : str
-        The heads of the columns of the table under a chart.
-    categories : str
-        The number of categories - ``{count}``.
-    one_category : str
-        The same for one category, with no placeholder.
-    bar_summary : str
-        A bar chart of one series - ``{categories}`` (the text of the number of them),
-        ``{high_label}``, ``{high}``, ``{low_label}``, ``{low}``.
-    bars_summary : str
-        A bar chart of several series - ``{series}`` (their number), ``{names}``,
-        ``{categories}``, ``{low}``, ``{high}``.
-    line_summary : str
-        A line chart - ``{series}``, ``{names}``, ``{points}``, ``{first}`` and ``{last}`` (the
-        first and the last label), ``{low}``, ``{high}``.
-    donut_summary : str
-        A donut chart - ``{parts}``, ``{total}``, ``{label}`` and ``{share}`` of the largest part.
-    donut_zero_summary : str
-        A donut chart of zeros - ``{parts}``, ``{total}``.
-    sparkline : str
-        The accessible name of a sparkline - ``{label}``, ``{count}``, ``{first}``, ``{last}``,
-        ``{low}``, ``{high}``.
-    """
-
-    category_head: str = "Category"
-    value_head: str = "Value"
-    total_head: str = "Total"
-    share_head: str = "Share"
-    categories: str = "{count} categories"
-    one_category: str = "1 category"
-    bar_summary: str = (
-        "Bar chart of {categories}. Highest: {high_label}, {high}. Lowest: {low_label}, {low}."
-    )
-    bars_summary: str = (
-        "Bar chart of {series} series ({names}) in {categories}, values from {low} to {high}."
-    )
-    line_summary: str = (
-        "Line chart of {series} series ({names}) over {points} points, from {first} to {last}; "
-        "values from {low} to {high}."
-    )
-    donut_summary: str = "Donut chart of {parts} parts, total {total}. Largest: {label}, {share}."
-    donut_zero_summary: str = "Donut chart of {parts} parts, total {total}. All values are zero."
-    sparkline: str = (
-        "{label}: {count} values, first {first}, last {last}, lowest {low}, highest {high}"
-    )
-
-
-# the placeholders each template of a ChartText may use
-_PLACEHOLDERS: Final[Mapping[str, Set[str]]] = {
-    "categories": frozenset({"count"}),
-    "one_category": frozenset(),
-    "bar_summary": frozenset({"categories", "high_label", "high", "low_label", "low"}),
-    "bars_summary": frozenset({"series", "names", "categories", "low", "high"}),
-    "line_summary": frozenset({"series", "names", "points", "first", "last", "low", "high"}),
-    "donut_summary": frozenset({"parts", "total", "label", "share"}),
-    "donut_zero_summary": frozenset({"parts", "total"}),
-    "sparkline": frozenset({"label", "count", "first", "last", "low", "high"}),
-}
+    # a text the reader sees, so it follows the formats; at most 100, nothing to group
+    return f"{decimal(round(value, 1), places=1)}%"
 
 
 def _checked_text(text: ChartText, /) -> ChartText:
     if not isinstance(text, ChartText):  # pyright: ignore[reportUnnecessaryIsInstance]
         raise MarkupError("The text of a chart is a ChartText")
-
-    for name in ("category_head", "value_head", "total_head", "share_head"):
-        if not getattr(text, name).strip():
-            raise MarkupError(f"The {name} of a chart text is not empty")
-
-    for name, allowed in _PLACEHOLDERS.items():
-        template: str = getattr(text, name)
-        names: str = ", ".join(f"{{{item}}}" for item in sorted(allowed)) or "no placeholder"
-        try:
-            parsed = tuple(Formatter().parse(template))
-
-        except ValueError as exc:
-            raise MarkupError(f"The chart text {name} {template!r} cannot be formatted") from exc
-
-        # only plain names - not "{count[0]}", "{count.real}", "{count!r}" or "{count:>5}"
-        if any(
-            field is not None and (field not in allowed or spec or conversion)
-            for _, field, spec, conversion in parsed
-        ):
-            raise MarkupError(f"The chart text {name} {template!r} can only use {names}")
 
     return text
 
@@ -1048,9 +965,9 @@ def bar_chart(
     orientation: Literal["vertical", "horizontal"] = "vertical",
     summary: str | None = None,
     format: Callable[[float], str] = _plain,  # noqa: A002
-    data_label: str = "Show data",
-    empty: str = "No data to show.",
-    text: ChartText = ChartText(),  # noqa: B008
+    data_label: str | None = None,
+    empty: str | None = None,
+    text: ChartText | None = None,
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """A bar chart of one series as a figure: the drawing and the data as a table.
@@ -1071,11 +988,14 @@ def bar_chart(
 
     The ids of the drawing's name and description are made from ``id``; without it they come from
     the title and the summary - so a page which shows the same chart twice gives each an ``id``.
-    More than 200 categories, a label which is empty, a template of ``text`` with a placeholder it
-    does not know, and values which are not finite numbers are a ``MarkupError``.
+    More than 200 categories, a label which is empty and values which are not finite numbers are a
+    ``MarkupError``; ``text`` is a ``ChartText``, ``Texts.chart`` of the context when not given.
     """
     heading: str = _checked_title(title)
-    words: ChartText = _checked_text(text)
+    texts: Texts = state_of(Texts)
+    words: ChartText = _checked_text(texts.chart if text is None else text)
+    data_label = texts.bar_chart_data_label if data_label is None else data_label
+    empty = texts.bar_chart_empty if empty is None else empty
     ident: str | None = _checked_id(id)
     categories, values = _pairs_input(data)
     return _bar_figure(
@@ -1102,9 +1022,9 @@ def grouped_bar_chart(
     orientation: Literal["vertical", "horizontal"] = "vertical",
     summary: str | None = None,
     format: Callable[[float], str] = _plain,  # noqa: A002
-    data_label: str = "Show data",
-    empty: str = "No data to show.",
-    text: ChartText = ChartText(),  # noqa: B008
+    data_label: str | None = None,
+    empty: str | None = None,
+    text: ChartText | None = None,
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """A bar chart of several ``Series`` over the category ``labels``, side by side or ``stacked``.
@@ -1117,7 +1037,10 @@ def grouped_bar_chart(
     ``MarkupError``.
     """
     heading: str = _checked_title(title)
-    words: ChartText = _checked_text(text)
+    texts: Texts = state_of(Texts)
+    words: ChartText = _checked_text(texts.chart if text is None else text)
+    data_label = texts.grouped_bar_chart_data_label if data_label is None else data_label
+    empty = texts.grouped_bar_chart_empty if empty is None else empty
     ident: str | None = _checked_id(id)
     categories, groups = _grouped_input(labels, series)
     return _bar_figure(
@@ -1245,9 +1168,9 @@ def line_chart(
     markers: bool | None = None,
     summary: str | None = None,
     format: Callable[[float], str] = _plain,  # noqa: A002
-    data_label: str = "Show data",
-    empty: str = "No data to show.",
-    text: ChartText = ChartText(),  # noqa: B008
+    data_label: str | None = None,
+    empty: str | None = None,
+    text: ChartText | None = None,
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """A line chart as a figure: the drawing, a legend, and the data as a table.
@@ -1266,7 +1189,10 @@ def line_chart(
     ``MarkupError``.
     """
     heading: str = _checked_title(title)
-    words: ChartText = _checked_text(text)
+    texts: Texts = state_of(Texts)
+    words: ChartText = _checked_text(texts.chart if text is None else text)
+    data_label = texts.line_chart_data_label if data_label is None else data_label
+    empty = texts.line_chart_empty if empty is None else empty
     ident: str | None = _checked_id(id)
     names: Sequence[str] = _checked_labels(labels)
     lines: Sequence[Series] = _checked_series(series)
@@ -1494,9 +1420,9 @@ def donut_chart(
     center: str | None = None,
     summary: str | None = None,
     format: Callable[[float], str] = _plain,  # noqa: A002
-    data_label: str = "Show data",
-    empty: str = "No data to show.",
-    text: ChartText = ChartText(),  # noqa: B008
+    data_label: str | None = None,
+    empty: str | None = None,
+    text: ChartText | None = None,
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """A donut chart as a figure: the ring, a legend with the share of each part, and a table.
@@ -1518,7 +1444,10 @@ def donut_chart(
     are a ``MarkupError``.
     """
     heading: str = _checked_title(title)
-    words: ChartText = _checked_text(text)
+    texts: Texts = state_of(Texts)
+    words: ChartText = _checked_text(texts.chart if text is None else text)
+    data_label = texts.donut_chart_data_label if data_label is None else data_label
+    empty = texts.donut_chart_empty if empty is None else empty
     ident: str | None = _checked_id(id)
     if isinstance(data, str):
         raise MarkupError("Data is a sequence of Datum")
@@ -1604,7 +1533,7 @@ def sparkline(
     label: str,
     format: Callable[[float], str] = _plain,  # noqa: A002
     empty: str = "-",
-    text: ChartText = ChartText(),  # noqa: B008
+    text: ChartText | None = None,
 ) -> Node:
     """A small line of ``values`` for the flow of a text - no axes, no table.
 
@@ -1615,7 +1544,7 @@ def sparkline(
     numbers, or more than 2000, are a ``MarkupError``.
     """
     name: str = _checked_title(label, what="label")
-    words: ChartText = _checked_text(text)
+    words: ChartText = _checked_text(state_of(Texts).chart if text is None else text)
     if isinstance(values, str):
         raise MarkupError("Values are a sequence of numbers")
 

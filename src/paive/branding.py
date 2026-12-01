@@ -3,9 +3,10 @@ from functools import cache
 from importlib.resources import files
 from typing import Annotated, Final, Literal
 
-from haiway import State, Verifier
+from haiway import State, Verifier, Verifying
 
 from paive.markup import MarkupError, check_declaration
+from paive.markup._urls import UrlPolicy, check_url
 
 __all__ = (
     "PULSE",
@@ -13,6 +14,7 @@ __all__ = (
     "TOAST_FADE",
     "TOKENS",
     "Branding",
+    "Logo",
     "Token",
 )
 
@@ -87,6 +89,16 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
 }
 _NAMES: Final = frozenset(TOKENS)
 
+# Which colour scheme is active - the one owner of the rule, which ``stylesheet()`` writes the
+# tokens by and every component with a rule of its own per scheme (``ui.logo``) derives its
+# selectors from: the system preference (``DARK_MEDIA``) decides unless ``data-theme`` forces the
+# light scheme (``THEME_LIGHT``) or the dark one (``THEME_DARK``) on the root element
+DARK_MEDIA: Final = "(prefers-color-scheme: dark)"
+THEME_LIGHT: Final = '[data-theme="light"]'
+THEME_DARK: Final = '[data-theme="dark"]'
+SYSTEM_DARK_ROOT: Final = f":root:not({THEME_LIGHT})"
+FORCED_DARK_ROOT: Final = f":root{THEME_DARK}"
+
 
 @cache
 def asset_text(package: str, name: str) -> str:
@@ -139,6 +151,52 @@ SPIN: Final = "pv-spin"
 PULSE: Final = "pv-pulse"
 
 
+def _verified_url(policy: UrlPolicy, what: str, /) -> Verifying[str | None]:
+    def verify(value: str | None) -> str | None:
+        return None if value is None else check_url(value, policy, what=what)
+
+    return verify
+
+
+def _verified_alt(value: str) -> str:
+    if not value.strip():
+        raise ValueError("The alt of a logo cannot be blank - it names the application")
+
+    return value
+
+
+def _verified_size(value: tuple[int, int] | None) -> tuple[int, int] | None:
+    if value is not None and (
+        isinstance(value[0], bool) or isinstance(value[1], bool) or min(value) <= 0
+    ):
+        raise ValueError(f"The size of a logo is a positive width and height: {value!r}")
+
+    return value
+
+
+class Logo(State):
+    """The logo of an application, as ``ui.logo`` shows it.
+
+    Parameters
+    ----------
+    src : str
+        Address of the image for the light scheme - https or relative to the site, as for any
+        image of a page (the policy of the pages allows no other).
+    alt : str
+        The name of the application as assistive technology reads it; required, not blank.
+    dark_src : str | None
+        Address of the image for the dark scheme. Without it ``src`` is shown in both.
+    size : tuple[int, int] | None
+        The intrinsic ``(width, height)`` in CSS pixels, both positive, so the page reserves the
+        space and does not shift when the image loads. One of them alone cannot be given.
+    """
+
+    src: Annotated[str, Verifier(_verified_url("image", "Logo address"))]
+    alt: Annotated[str, Verifier(_verified_alt)]
+    dark_src: Annotated[str | None, Verifier(_verified_url("image", "Dark logo address"))] = None
+    size: Annotated[tuple[int, int] | None, Verifier(_verified_size)] = None
+
+
 class Branding(State):
     """Branding of the pages.
 
@@ -151,10 +209,18 @@ class Branding(State):
         Overrides of the tokens in every color scheme, e.g. ``{"--pv-accent": "#0a7"}``.
     dark_variables : Mapping[Token, str]
         Overrides of the tokens in the dark scheme only, winning over ``variables``.
+    icon : str | None
+        Address of the favicon, written as ``<link rel="icon">`` by every page which does not
+        give its own (``PageMeta.icon``). No ``type`` is written - browsers read it from the
+        response. The address is checked as the icon of a page is.
+    logo : Logo | None
+        The logo ``ui.logo`` shows; where there is none it shows nothing.
     """
 
     variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = {}
     dark_variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = {}
+    icon: Annotated[str | None, Verifier(_verified_url("icon", "Icon"))] = None
+    logo: Logo | None = None
 
     def stylesheet(self) -> str:
         """Render the token blocks - the tokens of ``TOKENS`` with the overrides applied.
@@ -180,8 +246,8 @@ class Branding(State):
 
         return (
             _block(":root", light, "light")
-            + "\n@media (prefers-color-scheme: dark) {\n"
-            + _block(':root:not([data-theme="light"])', dark, "dark")
+            + f"\n@media {DARK_MEDIA} {{\n"
+            + _block(SYSTEM_DARK_ROOT, dark, "dark")
             + "}\n\n"
-            + _block(':root[data-theme="dark"]', dark, "dark")
+            + _block(FORCED_DARK_ROOT, dark, "dark")
         )

@@ -85,7 +85,7 @@ app = application(
     mount base, so the routes can be mounted anywhere.
 - `page(request, title, *content, script=None, guard=None, lang="en",
       htmx_config=HtmxLoading(), meta=PageMeta(), status_code=200, width="normal",
-      theme="system", skip_label="Skip to content")`
+      theme="system", skip_label=None)`
     answers with a whole page: the head, a skip link (the first focusable element) to the `main`
     (`main#main`) holding the content (at most `width` wide: `"normal"` 72rem, `"wide"` 96rem,
     `"full"` the window), then a toast region, under the CSP. The Starlette `request` comes first:
@@ -210,6 +210,13 @@ Branding(
 - When you override `--pv-accent` or any other colour, give a dark value in `dark_variables` too and
     keep a contrast of at least 4.5:1 between text and its background in both schemes.
 - An unknown token name or an invalid value raises `ValidationError` when the `Branding` is made.
+- `Branding(icon="/favicon.svg?v=...")` is the favicon of every page which gives no `PageMeta.icon`
+    (that wins; with neither the empty icon stays). `Branding(logo=Logo(src=, alt=, dark_src=None,
+    size=None))` is what `ui.logo` shows: `alt` (the application's name) required and
+    not blank, `size=(width, height)`, both positive, addresses https or relative. Serve the
+    files with `static_route` and link them with `static_version`, absolute below
+    `mount_base(request)`; where that is known per request only, make the `Branding` there with
+    `ctx.state(Branding).updating(icon=, logo=)` inside `ctx.updating(...)`.
 
 ## Pages and Fragments
 
@@ -438,7 +445,9 @@ The rules the policy and the components give you:
 - **Options are `Literal`s** (`variant`, `tone`, `gap`, `align`, `layout`...): a value outside is a
     type error and a `MarkupError`.
 - **Every text a reader sees is yours to give**, in the language of the page: labels, hints, errors,
-    button words, `empty`, `loading`, `ChartText`.
+    button words, `empty`, `loading`, `ChartText`. The library's own default texts are English and
+    the fields of `Texts`: put your `Texts` in the context and every text parameter you leave out
+    (`None`) says that (see "Texts and translation").
 - **Accessibility is partly yours.** Give a `label` wherever one is required (`scroll_area`,
     `button_group`, `chat_log`, `filters`, `nav_tabs`, `nav_list`, `search`, `segmented`, `toolbar`,
     `split_view`, `tabs`) and, where it is optional, to a `table`, `json_view` or `code_block` which
@@ -498,6 +507,18 @@ Forms and fields:
     `ui.text_area(label, *, name, rows=4, monospace=, autogrow=, validate=, ...)`, `ui.checkbox`,
     `ui.switch` (`value="true"`, sent only while checked),
     `ui.checkbox_group(legend, *, name, options, values=())` (repeated `name`),
+    `ui.combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, id=,
+    required=, placeholder=, disabled=, hint=, error=, validate=, empty=)` and
+    `ui.multi_select(label, *, name, options=(), suggestions=None, values=(), custom=False, id=,
+    required=, disabled=, hint=, error=, empty=, remove_label=, added=, removed=)`: a choice from
+    many options, searched by typing, an enhancement of a native control (`select`, an input with a
+    `datalist` for a `custom` combobox, `select multiple`) which owns the value, so without script
+    it works as is and a `multi_select` sends a repeated `name` (`read_form_values`). With script: a
+    text input, a listbox popup and (multi) chips. `value`/`values` are texts or `Option` (the label
+    of a value which is none of the options, allowed with `custom=True` or `suggestions`).
+    `Suggestions(endpoint=, delay=0.3)` asks the endpoint with `GET`, the text in `QUERY_PARAM`
+    (`"query"`), which answers `ui.suggested(options, empty=None)`; `required` is the mark and
+    `aria-required` only, the server checks it,
     `ui.radio_group(legend, *, name, options, value=)`, `ui.slider(label, *, name, min, max, ...)`,
     `ui.file_field(label, *, name, accept=, multiple=)`, `ui.hidden(*, name, value)`.
 - **Control ids**: the id is `id` or `pv-<name>` (other characters of the name become `-`). Give an
@@ -547,14 +568,17 @@ Layout and content:
   tone="default"|"muted"|"accent"|"info"|"success"|"warning"|"error", weight=, mono=False,
   inline=False, truncate=False)`
     (`inline=True` is a `span`), `ui.link(label, *, href, external=False, new_tab_text=)`,
-    `ui.divider(label=None)`, `ui.tag(text, *, tone="info", remove=None, remove_label="Remove")`
+    `ui.divider(label=None)`, `ui.tag(text, *, tone="info", remove=None, remove_label=None)`
     (`remove` is an `Action`; to remove an element make its `target` that element with
     `swap="delete"` and answer with a toast),
     `ui.avatar(name, *, image=None, size="small"|"medium"|"large", decorative=False)` (initials and
     tint come from the name),
     `ui.image(src, alt, *, width=, height=, ratio="auto"|"square"|"video"|"wide",
   fit="cover"|"contain", rounded=False, lazy=True)`
-    (`alt` required; give `width` and `height`).
+    (`alt` required; give `width` and `height`),
+    `ui.logo(*, href=None, size="small"|"medium"|"large", id=None)` (the `Logo` of the `Branding`;
+    not lazy; with a `dark_src` one image per scheme, by the rules of the tokens, the other
+    `display: none`; with `href` a link named by the `alt`; nothing without a logo).
 - `ui.icon(name, *, label=None, size="medium")`: one of 45 original stroke icons (`ICON_NAMES`, type
     `IconName`); decoration (hidden from assistive technology) unless given a `label`.
 - Lists: `ui.list_view(*rows, label=None, divided=True, inset=False)` of
@@ -565,22 +589,39 @@ Layout and content:
   label=, current=None, orientation="vertical"|"horizontal", id=None)`
     (`current` is the `href` of the current item: none, or exactly one item has it, else
     `MarkupError`; a `NavSection` needs the `id`),
-    `ui.steps(*labels, current=<index from 0>, label="Progress", done_text="completed")`.
+    `ui.steps(*labels, current=<index from 0>, label=None, done_text=None)`.
 - `ui.table(head, rows, *, label, empty=..., row_headers=False)` with
-    `Column(name=, numeric=False, sort=None)` and `Row(cells=, selected=False, data=None)`;
+    `Column(name=, numeric=False, sort=None)` and `Row(cells=, current=False, data=None, key=None)`;
     `row_headers=True` makes the first cell of a row a `th scope="row"`. A table sits in a region
     which scrolls sideways when too wide; the required `label` names that region, which is focusable. A sortable column has
     `sort=ColumnSort(action=Action(...), order="ascending"|"descending"|"none")`: its head is a
     button sending the action, with `aria-sort`; the server answers with the table sorted.
-    `ui.code_block(text, *, label=, language=, copy_label=None, copied_label="Copied")` (a copy
+    `ui.table(..., selection=Selection(form=Target(id=), name="selected", selected=frozenset(),
+  scope="shown"|"all"), select_label=None, select_all_label=None)` adds a first column of
+    checkboxes (select-all in the head, `Row(key=)` required, unique; else `MarkupError`), each one
+    sending `name=<key>` to the form `selection.form.id` by its `form` attribute; keys of
+    `selected` with no row shown become hidden inputs of that form.
+    `ui.bulk_actions([BulkAction(label=, action=Action(...), variant="secondary")], *, selection,
+  label=None, status=None, clear_label=None)` is that form: a polite count (`status` takes
+    `{count}`), the buttons (`aria-disabled`, never `disabled`, with nothing selected; their
+    requests are dropped) and a clear button. A `POST`, `PUT` or `PATCH` sends the form - the keys
+    are a repeated field (`read_form_values`, `bind_form` field `Sequence[str]`); a `GET` or `DELETE`
+    gets `[form="<id>"]` in its `include`. A form of the server holds at most 1000 fields, so a bulk
+    action takes at most that many rows. The client script puts the selection back on a table which
+    was sorted, filtered or paged (keys without a row: hidden inputs for `scope="all"`, dropped
+    for `"shown"`), but not after a request of the bar which succeeded - answer it with the table
+    again, nothing selected (a bar outside the swapped table is cleared by the script). `ui.table_rows(head, rows, *, row_headers=False, selection=None,
+  select_label=None)` is the `tr` rows alone, for an answer which adds rows (`load_more` with
+    `container="tr"`).
+    `ui.code_block(text, *, label=, language=, copy_label=None, copied_label=None)` (a copy
     button only with `copy_label`);
     `ui.json_view(value, *, label=, expanded=1, max_items=200, max_depth=32)`,
     `ui.json_block(value)`, `ui.key_values(items, *, layout="rows"|"columns")`;
     `ui.markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200_000)` (a safe
     CommonMark subset: raw HTML is text, links checked, images opt-in; refused above `max_length`).
-- `ui.text_diff(old, new, *, label=None, old_label="Before", new_label="After", context=3,
-      same=..., folded="{count} unchanged lines", added=..., removed=..., changed=...,
-      gutter=("Line before", "Change", "Line after"))`:
+- `ui.text_diff(old, new, *, label=None, old_label=None, new_label=None, context=3,
+      same=..., folded=None, added=..., removed=..., changed=...,
+      gutter=None)`:
     two texts side by side as a table (old text, line numbers and a marker, new text); added,
     removed and changed lines are marked, changed words in a line as `del` and `ins` (a pair of
     lines which is mostly different, or longer than 500 tokens, is marked whole); unchanged runs
@@ -602,7 +643,8 @@ Layout and content:
     `EditMethod`, `ActionsAlign`, `AvatarSize`, `ImageRatio`, `ImageFit`, `IconName` (`ICON_NAMES`),
     `IconSize`, `SheetSide`, `SortOrder`, `Separator`, `TooltipPlacement` and `Orientation`. The
     `data-` markers the client script reads (`TABS`, `MENU`, `TOAST`, `TOOLTIP`, `POPOVER`,
-    `SEARCH`...) are listed in the hooks table of docs/frontend.md; `PAGE_PARAM` is `"page"`,
+    `SEARCH`, `COMBOBOX`...) are listed in the hooks table of docs/frontend.md; `QUERY_PARAM` is
+    `"query"`; `PAGE_PARAM` is `"page"`,
     `STYLES` the styles of every component, and `MONO`, `LIST`, `PANEL`, `MUTED`, `VISUALLY_HIDDEN`,
     `PROSE` are shared `Style`s.
 
@@ -618,12 +660,15 @@ Navigation, overlays and updates:
 - `ui.breadcrumbs([Crumb(label="Home", href="/"), Crumb(label="Here")], label=)`.
 - `Paging(total=, per_page=, number=1)`: `count`, `slice(items)`, `previous`, `next`; a page beyond
     the last raises (answer `404`).
-    `ui.pagination(paging, *, endpoint, target, param="page", previous_label=, next_label=,
-  label=, status="Page {number} of {count}")`.
-- `ui.load_more(*, endpoint, label="Load more", auto=True, container="div"|"li"|"tr", columns=1)`:
+    `ui.pagination(paging, *, endpoint, target, id=None, param="page", previous_label=, next_label=,
+  label=, status=None)`; its buttons have the ids `<id>-previous` and `<id>-next` (the id of a
+    `Target`, or of a `#id` selector) so the focus stays on the one used - on the last page, on
+    Previous; two paginations of one target repeat the ids, which rendering refuses - give each its
+    own `id` (on its `nav`) and the ids of the buttons come from it.
+- `ui.load_more(*, endpoint, label=None, auto=True, container="div"|"li"|"tr", columns=1)`:
     the endpoint answers the next items **and a new `load_more`** (items alone at the end); the
     answer replaces the wrapper. `container="li"` as the last child of a `ul`.
-- `ui.toast(text, *, tone="info", region=TOASTS, dismiss_label="Dismiss", duration=None)` in any
+- `ui.toast(text, *, tone="info", region=TOASTS, dismiss_label=None, duration=None)` in any
     htmx response moves into the region out of band (`ui.toast_region()` is part of every
     `page(...)`, write it only in a hand-built document). `duration=None` is the default of the
     tone: a status toast (`info`, `success`) fades after 8 seconds and carries no role (the polite
@@ -633,13 +678,13 @@ Navigation, overlays and updates:
     Dismiss button). A toast-only answer needs the request `swap="none"`; to remove an element and
     say so, make the request target it with `swap="delete"` and answer with the toast alone (the
     default swap leaves the target when only an out-of-band toast comes back).
-- `ui.dialog(*content, id, title=, close_label="Close", heading_level=2)` and
+- `ui.dialog(*content, id, title=, close_label=None, heading_level=2)` and
     `ui.open_dialog(label, *, target, load=None, variant="primary")`: with `load=Action(...)` the action must target
     `ui.dialog_body(id)`.
     `ui.sheet(*content, id, title=, side="end"|"start"|"bottom", close_label=, heading_level=)` is a
     dialog docked to an edge (a side panel fills a narrow screen), opened the same way.
-    `ui.confirm_dialog(*, id, title=, message=, action=Action, confirm_label="Confirm",
-  cancel_label="Cancel", danger=True, heading_level=2)`:
+    `ui.confirm_dialog(*, id, title=, message=, action=Action, confirm_label=None,
+  cancel_label=None, danger=True, heading_level=2)`:
     confirm sends `action` and closes (an `action` without a `target`, or with `confirm` or
     `disable`, raises `MarkupError`; to remove an element target it with `swap="delete"` and answer
     with a toast); with `danger` the focus starts on Cancel.
@@ -654,7 +699,7 @@ Navigation, overlays and updates:
     `ui.segmented(label, *, name, options, value=None, action=None)`: a choice of one option (`str`
     or `Option`, as for `select`) as joined buttons (radios), sending `name`; an `action` is sent on
     change.
-- `ui.editable(display, *, id, endpoint, edit_label="Edit")` and
+- `ui.editable(display, *, id, endpoint, edit_label=None)` and
     `ui.edit_form(*fields, id, endpoint, cancel_endpoint, method="put", ...)`: answer `endpoint` of
     `editable` with the form, `endpoint` and `cancel_endpoint` of the form with `editable` again (or
     the form with errors).
@@ -668,14 +713,14 @@ Chat and charts:
   id=None)`
     (`target` is a CSS selector such as `"#chat"`, or the `Target` of the log; Enter sends, Shift+Enter a new line; the answer is the new messages, put at the end of the
     log; the text area is cleared as soon as the request is built and put back only if the answer is
-    not 2xx while the area is still empty), `ui.typing(text="Typing…")`.
+    not 2xx while the area is still empty), `ui.typing(text=None)`.
 - `ui.bar_chart(title, *, data=[Datum(label=, value=)], ...)`,
     `ui.grouped_bar_chart(title, *, labels=, series=[Series(name=, values=)], stacked=False, ...)`,
     `ui.line_chart(title, *, labels=, series=, area=False, ...)`,
     `ui.donut_chart(title, *, data=, center=None, ...)` (at most 6 parts),
     `ui.sparkline(values, *, label, format=, empty=, text=)`. The four figure charts share
-    `summary=`, `data_label=`, `empty="No data to show."`, `format=` (a function),
-    `text=ChartText()` and `id=`. A figure is an accessible SVG with a legend (the bar charts only
+    `summary=`, `data_label=`, `empty=None`, `format=` (a function),
+    `text=None` (a `ChartText`; `Texts.chart` when not given) and `id=`. A figure is an accessible SVG with a legend (the bar charts only
     with several series) and the data as a table; a chart shown twice in a page needs an `id` each
     (the sparkline has none). Colours are `--pv-chart-1` to `--pv-chart-6`.
     A chart fills its place up to 520px and shrinks, its text with it (no scrolling; 10px text at
@@ -721,10 +766,38 @@ fragment_response(htmx.fragment(htmx.li("saved"), ui.toast("Saved", tone="succes
 ```
 
 `paive.formatting`: `number(1234567)` is `1 234 567`, `decimal(1234.5678)` is `1 234.568`
-(`places=3`, trailing zeros dropped), `percent(0.125)` is `13%` (halves up; the rule of `ui.progress`
-and `ui.meter`), `moment(at)` is `2026-11-24 09:30 UTC`, `time_of(at)` a `time`
-element holding it with a machine-readable `datetime`. A `datetime` without a time zone is taken as
-UTC.
+(`places=3`, trailing zeros dropped; `grouped=False` leaves the thousands together),
+`percent(0.125)` is `13%` (halves up; the rule of `ui.progress` and `ui.meter`), `day(date)` is
+`2026-11-24`, `moment(at)` is `2026-11-24 09:30 UTC`, `time_of(at)` a `time` element holding it with
+a machine-readable `datetime` (always UTC). A `datetime` without a time zone is taken as UTC.
+
+The conventions are `Formats` (`from paive import Formats`): `time_zone` (IANA key, default `UTC`;
+another zone needs `tzdata` on Windows), `decimal_mark` (`.`/`,`), `group_mark` (space, no-break
+space, narrow no-break space, `,`, `.`, `'`, nothing; never equal to `decimal_mark`), `date_order`
+(`ymd`/`dmy`/`mdy`), `date_mark` (`-`/`.`/`/`), `clock` (`24h`/`12h`) and `zone_shown` (`UTC` or
+`UTC+01:00` after a moment). Put one in the context (`ctx.scope("request", Formats(...))`) and the
+functions, `ui.progress`, `ui.meter`, the charts' value format and `ui.chat_message` follow it; a
+`formats=` argument of a call wins; the default is the output above. There are no named locales and
+no month or weekday names (no CLDR without a dependency): build the convention from the fields.
+
+### Texts and translation
+
+Every default text of the library is a field of `Texts` (`from paive import Texts`), in English,
+named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_select_label`, `bulk_actions_status` (`{count}`), `dialog_close_label` is
+`ui.dialog(close_label=)`, `pagination_status`, `toast_dismiss_label`, `tag_remove_label`
+(`"Remove {label}"`), `combobox_empty`, `multi_select_empty`, `suggested_empty`,
+`multi_select_remove_label` (`"Remove {label}"`), `multi_select_added` (`"{label} added"`),
+`multi_select_removed`, `page_skip_label` (`page(skip_label=)`) and `guard_no_script` (`Guard`,
+`no_script_notice`). `chart` is a `ChartText` (what `text=` of a chart takes; import it from
+`paive.components`) and `binding` a `BindingText` (`missing`, `missing_choice`, `invalid`,
+`invalid_int`, `invalid_float`, `invalid_date`, `invalid_datetime`, `invalid_time`,
+`invalid_choice`: the messages of `bind_form`, after the `FieldError` of a verifier and `messages=`).
+A text parameter of a component is `str | None`; `None` is the field, a given text always wins, and
+without a `Texts` in the context the English defaults apply. A parameter whose `None` means none
+(`copy_label`) has no field. Set the language per request:
+`async with ctx.scope("request", Texts(table_empty="Brak danych.", dialog_close_label="Zamknij")):`.
+A template (`{count}`, `{number}`, `{label}`, `{reason}`) may use only the placeholders its field
+documents; another is a `ValidationError` naming the field when the `Texts` is made.
 
 ## htmx Usage
 

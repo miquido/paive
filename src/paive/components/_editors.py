@@ -2,6 +2,7 @@ import json
 from collections.abc import Sequence
 from typing import Final, NoReturn
 
+from paive._context import state_of
 from paive.components._base import Action, Target
 from paive.components._buttons import button_styles, live_attributes
 from paive.components._feedback import loading as loading_placeholder
@@ -20,6 +21,7 @@ from paive.components._fields import (
 )
 from paive.components._navigation import SHOW, Tab, tab_panel_id, tabs
 from paive.markup import JsonValue, MarkupError, Node, Styles, htmx
+from paive.texts import Texts, reason_template
 
 # the ``data-`` attributes (without their prefix) of the JSON editor which the client script reads,
 # kept equal to it by test_editors.py: on the text area, the id of the element its message is
@@ -78,22 +80,12 @@ def _editor_text(value: str | JsonValue, /) -> str | None:
 
 
 def _invalid_template(invalid: str, /) -> str:
-    # the text goes to the client with the place of the reason left in it, which the client fills.
-    # Filling the template has to give what formatting does - a text which uses the reason in any
-    # other way ("{reason[0]}", a literal "{{reason}}") would be filled differently
-    probe: str = "\x00"
+    # the text goes to the client with the place of the reason left in it, which the client fills
     try:
-        template: str = invalid.format(reason="{reason}")
-        formatted: str = invalid.format(reason=probe)
+        return reason_template(invalid)
 
-    # "{reason.nope}" and "{0}" fail with an AttributeError and an IndexError
-    except (KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
-        raise MarkupError(f"The invalid text {invalid!r} can only use {{reason}}") from exc
-
-    if template.replace("{reason}", probe) != formatted:
-        raise MarkupError(f"The invalid text {invalid!r} can only use {{reason}}")
-
-    return template
+    except ValueError as exc:
+        raise MarkupError(str(exc)) from exc
 
 
 def json_editor(
@@ -106,8 +98,8 @@ def json_editor(
     required: bool = False,
     hint: str | None = None,
     error: str | None = None,
-    invalid: str = "Not valid JSON: {reason}",
-    format_label: str = "Format",
+    invalid: str | None = None,
+    format_label: str | None = None,
 ) -> Node:
     """A monospace text area for JSON which says while it is typed in whether it parses.
 
@@ -132,6 +124,9 @@ def json_editor(
         except ValueError as exc:
             return ui.json_editor("Payload", name="payload", value=form["payload"], error=str(exc))
     """
+    texts: Texts = state_of(Texts)
+    invalid = texts.json_editor_invalid if invalid is None else invalid
+    format_label = texts.json_editor_format_label if format_label is None else format_label
     control_id: str = field_id(id, name)
     template: str = _invalid_template(invalid)
     message_id: str = f"{control_id}-json"
@@ -186,9 +181,9 @@ def markdown_editor(
     required: bool = False,
     hint: str | None = None,
     error: str | None = None,
-    write_label: str = "Write",
-    preview_label: str = "Preview",
-    loading: str = "Loading preview…",
+    write_label: str | None = None,
+    preview_label: str | None = None,
+    loading: str | None = None,
 ) -> Node:
     """A text area for Markdown with a preview tab, rendered by the server.
 
@@ -211,6 +206,10 @@ def markdown_editor(
     A ``required`` text area cannot be reported while its tab is hidden: the browser has no field
     to focus, so a form sent from ``Preview`` is refused without the message of the field.
     """
+    texts: Texts = state_of(Texts)
+    write_label = texts.markdown_editor_write_label if write_label is None else write_label
+    preview_label = texts.markdown_editor_preview_label if preview_label is None else preview_label
+    loading = texts.markdown_editor_loading if loading is None else loading
     control_id: str = field_id(id, name)
     editor_id: str = f"{control_id}-editor"
     # a request replaces the one still running: its text is stale

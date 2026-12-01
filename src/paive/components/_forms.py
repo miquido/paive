@@ -1,6 +1,7 @@
 from collections.abc import Mapping, MutableSequence, Sequence
 from typing import Final, Literal, get_args
 
+from paive._context import state_of
 from paive.components._base import (
     HEADINGS,
     SYNC_REPLACE,
@@ -27,6 +28,7 @@ from paive.markup import (
     htmx,
 )
 from paive.markup._nodes import flatten
+from paive.texts import Texts
 
 # the ``data-`` attribute (without its prefix) which marks a form to be cleared once its request
 # succeeded; the client script reads the same name, test_components.py keeps them equal
@@ -236,7 +238,7 @@ def form_actions(*children: Child, align: ActionsAlign = "start") -> Node:
 def error_summary(
     errors: Mapping[str, str],
     *,
-    title: str = "There is a problem",
+    title: str | None = None,
     heading_level: Heading = 2,
     ids: Mapping[str, str] | None = None,
 ) -> Node:
@@ -251,6 +253,8 @@ def error_summary(
     in a page. Without ``errors`` it renders nothing, so the answer of a form can always pass what
     it found.
     """
+    texts: Texts = state_of(Texts)
+    title = texts.error_summary_title if title is None else title
     if not errors:
         return None
 

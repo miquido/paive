@@ -700,6 +700,180 @@ def dashboard() -> Node:
 The charts draw with `paive.markup.svg`, run no JavaScript, and put their data in a table under
 "Show data". A card around a chart needs no title of its own: the chart has a caption.
 
+## Choosing from many
+
+A `select` is too long past a dozen options and a group of checkboxes past a handful.
+`ui.combobox` (one) and `ui.multi_select` (any number, shown as chips) are native controls the
+client script enhances, so the form is the same with or without it: the `select` owns the value and
+a `multi_select` sends a repeated key. The options of the page are offered at once; with
+`Suggestions` the rest comes from the server as the user types, in `?query=` (`QUERY_PARAM`), and
+the endpoint answers `ui.suggested`. A value the user types (`custom=True`) or one the server
+suggested is added to the `select` as a selected option, so what the form sends is only ever the
+native control.
+
+```python
+from collections.abc import Sequence
+
+from haiway import State
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import FormErrors, bind_form, fragment_response, read_form_values, ui
+from paive.components import QUERY_PARAM, Option, Suggestions
+from paive.markup import Node
+
+PEOPLE = ("Ada Lovelace", "Grace Hopper", "Linus Torvalds", "Margaret Hamilton")
+
+
+class Assignment(State):
+    assignee: str
+    labels: Sequence[str] = ()
+
+
+def assignment_form(
+    assignee: str | Option = PEOPLE[0], labels: Sequence[str] = (), error: str | None = None
+) -> Node:
+    return ui.form(
+        ui.combobox(
+            "Assignee",
+            name="assignee",
+            options=PEOPLE[:2],  # offered before anything is typed
+            suggestions=Suggestions(endpoint="assignees"),  # everyone else, by the server
+            value=assignee,
+            required=True,  # the mark only: the server checks it
+            error=error,
+        ),
+        ui.multi_select(
+            "Labels",
+            name="labels",
+            options=["bug", "docs"],
+            values=labels,
+            custom=True,  # Enter adds a label which is not listed
+        ),
+        ui.form_actions(ui.button("Save", "submit")),
+        endpoint="assignment",
+        label="Assignment",
+        native_validation=False,
+    )
+
+
+async def assignees(request: Request) -> Response:
+    text = request.query_params.get(QUERY_PARAM, "").casefold()
+    return fragment_response(ui.suggested([name for name in PEOPLE if text in name.casefold()]))
+
+
+async def save(request: Request) -> Response:
+    values = await read_form_values(request, limit=65_536)
+    if values is None:
+        return Response(status_code=413)
+
+    match bind_form(Assignment, values):
+        case FormErrors() as refused:
+            # echo what was sent: a value which is none of the options is fine here, the user
+            # may have picked it from the suggestions
+            return fragment_response(
+                assignment_form(
+                    values.get("assignee", ("",))[0],
+                    values.get("labels", ()),
+                    refused.fields.get("assignee"),
+                ),
+                status_code=422,
+            )
+
+        case Assignment():
+            return fragment_response(ui.message("Saved.", tone="success"))
+```
+
+Keep the text input in view of the user's words: `placeholder`, `empty`, `remove_label`, `added`
+and `removed` (or the `Texts` fields `combobox_empty`, `multi_select_empty`, `suggested_empty`,
+`multi_select_remove_label`, `multi_select_added`, `multi_select_removed`) are the words of the
+widget. An `Option(value="u-7", label="Ada")` carries the label of a value which is none of the
+options. The enhancement keeps the focus in the input; do not move it from the answer of the
+suggestions.
+
+## Bulk actions on a table
+
+A `Selection` gives the table checkboxes; `ui.bulk_actions` is the form they belong to. A `POST`
+sends the keys as a repeated field, which `bind_form` reads as a `Sequence[str]`. A `GET` or
+`DELETE` has `[form="<id>"]` added to its `include`, so its keys arrive in the address or the body.
+Answer the action with the table again and nothing selected. A form of the server holds at most
+1000 fields: one bulk action takes at most that many rows.
+
+```python
+from collections.abc import MutableMapping, Sequence
+
+from haiway import State
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, FormErrors, Target, bind_form, fragment_response, read_form_values, ui
+from paive.components import BulkAction, Row, Selection
+from paive.markup import Node, htmx
+
+ORDERS = Target(id="orders")  # what the actions replace
+BAR = Target(id="orders-bar")  # the form of the bar, which the checkboxes join
+TOTALS: MutableMapping[str, str] = {"7": "12.50", "8": "8.00", "9": "3.20"}
+
+
+class Chosen(State):
+    order: Sequence[str] = ()
+
+
+def orders_view(notice: str | None = None) -> Node:
+    selection = Selection(form=BAR, name="order", scope="all")
+    return htmx.fragment(
+        ui.message(notice, tone="success") if notice else None,
+        ui.bulk_actions(
+            [
+                BulkAction(
+                    label="Delete",
+                    action=Action(
+                        endpoint="orders/delete",
+                        method="post",
+                        target=ORDERS,
+                        confirm="Delete the selected orders?",
+                    ),
+                    variant="danger",
+                )
+            ],
+            selection=selection,
+        ),
+        ui.table(
+            ["Order", "Total"],
+            (Row(key=key, cells=[f"#{key}", total]) for key, total in TOTALS.items()),
+            label="Orders",
+            row_headers=True,
+            selection=selection,
+        ),
+    )
+
+
+async def delete_orders(request: Request) -> Response:
+    values = await read_form_values(request, limit=65_536)
+    if values is None:
+        return Response(status_code=413)
+
+    match bind_form(Chosen, values):
+        case FormErrors():
+            chosen: Sequence[str] = ()
+
+        case Chosen(order=chosen):
+            pass
+
+    for key in chosen:
+        TOTALS.pop(key, None)  # a key of a row which is gone is skipped
+
+    return fragment_response(orders_view(f"Deleted: {len(chosen)}."))
+
+
+def orders_panel() -> Node:
+    return htmx.div(orders_view(), id=ORDERS.id)
+```
+
+`scope="all"` keeps the keys of rows which are not shown (another page, a filter) as hidden inputs
+while the client script replaces the table; `"shown"` drops them. Rows which a request adds to the
+end of the table are `ui.table_rows(head, rows, selection=selection)`.
+
 ## A menu of actions for each row of a table
 
 A menu needs an `id` of its own and, repeated in rows, a label that says whose row it is (the extra
@@ -947,6 +1121,108 @@ def done() -> Response:
 
 Not a `303`: htmx sends with `fetch`, which follows a redirect on its own and places the page it
 lands on into the target.
+
+## Conventions of a user: time zone, number and date formats
+
+`paive.formatting` writes by a `Formats` read from the context - `Formats()` is `UTC`, `1 234.5`,
+`2026-01-31 08:05 UTC`. Set one per request from the preference of the user and every number,
+date and time the request renders follows it, in the library's components too. There are no named
+locales (no CLDR without a dependency): the convention is spelled out from its fields.
+
+```python
+from datetime import UTC, datetime
+
+from haiway import ctx
+
+from paive import Formats, ui
+from paive.formatting import day, decimal, moment
+from paive.markup import render
+
+EUROPEAN = Formats(
+    time_zone="Europe/Warsaw",
+    decimal_mark=",",
+    group_mark=" ",
+    date_order="dmy",
+    date_mark=".",
+)
+
+
+def formats_of(preference: str | None) -> Formats:
+    # the preference is the application's own - a setting, a cookie; here it is a name
+    return EUROPEAN if preference == "europe" else Formats()
+
+
+async def report(preference: str | None) -> str:
+    at = datetime(2026, 7, 1, 8, 5, tzinfo=UTC)
+    async with ctx.scope("request", formats_of(preference)):
+        return render(
+            ui.vstack(
+                decimal(1234.5),  # 1 234,5
+                moment(at),  # 01.07.2026 10:05 UTC+02:00
+                ui.meter("Disk", value=1234.5, min=0, max=5000),
+            )
+        )
+```
+
+A `formats=` given to one call wins over the context (`moment(at, formats=Formats())`). The
+`datetime` attribute of `time_of` stays UTC. A zone other than `UTC` is read from the time zone
+database - on Windows, install the `tzdata` package. Equal decimal and group marks and an unknown
+zone are refused when the `Formats` is made, so a bad preference fails where it is read, not in
+the middle of a page.
+
+## Another language
+
+Every default text of the library is a field of `Texts` - `Nothing to show.`, `Close`, `Page 2 of 5`,
+the skip link of a page, the messages of `bind_form` - and is English. Put a `Texts` of the language
+in the context, per request, and every text you did not give to a component yourself follows it. A
+field is named by the component and the parameter (`ui.table(empty=)` is `table_empty`); the texts
+of the charts are the `chart` field (a `ChartText`) and those of the form binding the `binding`
+field (a `BindingText`). Only the fields you give change; the others stay English.
+
+```python
+from haiway import ctx
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import BindingText, Texts, page, ui
+from paive.components import ChartText
+
+POLISH = Texts(
+    table_empty="Brak danych.",
+    dialog_close_label="Zamknij",
+    toast_dismiss_label="Odrzuć",
+    pagination_previous_label="Poprzednia",
+    pagination_next_label="Następna",
+    pagination_status="Strona {number} z {count}",
+    tag_remove_label="Usuń {label}",
+    page_skip_label="Przejdź do treści",
+    chart=ChartText(category_head="Kategoria", value_head="Wartość", categories="{count} kategorii"),
+    binding=BindingText(missing="Podaj wartość", invalid_int="Podaj liczbę całkowitą"),
+)
+
+
+def texts_of(language: str) -> Texts:
+    # the language is the application's own - a header, a setting; here it is a name
+    return POLISH if language == "pl" else Texts()
+
+
+async def tasks(request: Request) -> Response:
+    async with ctx.scope("request", texts_of(request.query_params.get("lang", "en"))):
+        return page(
+            request,
+            "Zadania",
+            ui.table(["Zadanie"], [], label="Zadania"),  # Brak danych.
+            lang="pl",
+        )
+```
+
+A text given to one call wins over the context (`ui.table(..., empty="Pusto.")`), and the context
+wins over the default; where there is no `Texts` the English ones apply. A text with placeholders
+(`{count}`, `{number}`, `{label}`, `{reason}`) may use only those its field documents - another is
+refused when the `Texts` is made, so a bad translation fails where it is loaded, not in the middle
+of a page. For a whole server, put the `Texts` in the `ServerContext` next to `Branding`. `lang` of
+`page` is the language of the document itself, which the browser reads. The details of the `HTTP`
+errors the readers of a body raise are not part of a page and stay English.
 
 ## Testing
 

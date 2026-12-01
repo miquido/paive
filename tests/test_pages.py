@@ -400,3 +400,22 @@ def test_a_guard_refuses_a_blank_notice() -> None:
     for blank in ("", "  "):
         with pytest.raises(ValidationError):
             Guard(no_script=blank)
+
+
+@pytest.mark.parametrize(
+    ("branding", "meta", "expected"),
+    [
+        (Branding(icon="/brand.svg"), PageMeta(icon="/page.svg"), "/page.svg"),
+        (Branding(icon="/brand.svg"), PageMeta(), "/brand.svg"),
+        (Branding(), PageMeta(icon="/page.svg"), "/page.svg"),
+        (Branding(), PageMeta(), "data:,"),
+    ],
+)
+def test_the_icon_of_the_page_wins_over_the_one_of_the_branding(
+    branding: Branding, meta: PageMeta | None, expected: str
+) -> None:
+    with ctx.updating(branding):
+        head = render(page_head("T", base="/", meta=meta))
+
+    assert head.count('rel="icon"') == 1
+    assert f'<link rel="icon" href="{expected}">' in head

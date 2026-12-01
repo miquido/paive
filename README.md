@@ -18,7 +18,7 @@ content security policy of every page is derived from the page itself.
     are allowed only by the hash of their body).
 - **Styles in code**: `htmx.style(...)` defines CSS in Python, becomes a generated `pv-<hash>` class
     and is served in the one stylesheet of the library. Design tokens are `--pv-*` variables set
-    through `Branding`.
+    through `Branding`, which also holds the favicon and the logo (`ui.logo`).
 - **Hash-based CSP**: inline scripts and styles are allowed by the hash of their body, never by
     `'unsafe-inline'`.
 - **htmx 4, vendored and typed**: htmx ships inside the package and its attributes, triggers and

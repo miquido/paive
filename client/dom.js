@@ -26,4 +26,9 @@ const FOCUSABLE = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
 
-export { FOCUSABLE, focusMain };
+// an element the user cannot see, so cannot take the focus: in or under a "[hidden]" or not
+// rendered (the native control which a combobox put its widget in place of)
+const isHidden = (element) =>
+  element.closest("[hidden]") !== null || element.checkVisibility?.() === false;
+
+export { FOCUSABLE, focusMain, isHidden };

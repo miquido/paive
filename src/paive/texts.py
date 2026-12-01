@@ -1,0 +1,407 @@
+"""The words of the library, in the language of the application: ``Texts``.
+
+Every text a component, a page or a form binding writes by itself - the label of a close button,
+"Nothing to show.", "Enter a value" - has an English default and is one field here. An application
+which is not in English puts its own ``Texts`` in the context (``ctx.scope(..., Texts(...))``,
+per request or for the whole server), and every component which is given no text of its own writes
+those. A text given to a component always wins.
+"""
+
+from collections.abc import Set
+from string import Formatter
+from typing import Annotated
+
+from haiway import State, Verifier, Verifying
+
+from paive.markup import MarkupError
+
+__all__ = (
+    "BindingText",
+    "ChartText",
+    "Texts",
+)
+
+
+def _checked_template(template: str, allowed: Set[str], /) -> str:
+    # only plain names - not "{count[0]}", "{count.real}", "{count!r}" or "{count:>5}"
+    names: str = ", ".join(f"{{{item}}}" for item in sorted(allowed)) or "no placeholder"
+    try:
+        parsed = tuple(Formatter().parse(template))
+
+    except ValueError as exc:
+        raise ValueError(
+            f"The text {template!r} cannot be formatted, it can only use {names}"
+        ) from exc
+
+    if any(
+        field is not None and (field not in allowed or spec or conversion)
+        for _, field, spec, conversion in parsed
+    ):
+        raise ValueError(f"The text {template!r} can only use {names}")
+
+    return template
+
+
+def checked_text(template: str, allowed: Set[str], /) -> str:
+    """``template`` as the template of a text given to a component, checked exactly as the field of
+    ``Texts`` is (``_checked_template``, the one owner of the rule): only the plain placeholders
+    ``allowed``.
+
+    Raises
+    ------
+    MarkupError
+        When it uses anything else.
+    """
+    try:
+        return _checked_template(template, allowed)
+
+    except ValueError as exc:
+        raise MarkupError(str(exc)) from exc
+
+
+def _template(*allowed: str) -> Verifying[str]:
+    names: Set[str] = frozenset(allowed)
+
+    def verify(value: str) -> str:
+        return _checked_template(value, names)
+
+    return verify
+
+
+def _filled(value: str) -> str:
+    if not value.strip():
+        raise ValueError("The text must not be empty")
+
+    return value
+
+
+def _filled_template(*allowed: str) -> Verifying[str]:
+    names: Set[str] = frozenset(allowed)
+
+    def verify(value: str) -> str:
+        return _checked_template(_filled(value), names)
+
+    return verify
+
+
+def reason_template(invalid: str, /) -> str:
+    """The template of the text of ``json_editor`` which says why a text is not JSON, with the place
+    of the reason left in it, for the client script to fill.
+
+    Filling it has to give what formatting does - a text which uses the reason in any other way
+    (``{reason[0]}``, a literal ``{{reason}}``) would be filled differently, so it is refused.
+
+    Raises
+    ------
+    ValueError
+        When ``invalid`` uses anything but the plain ``{reason}``.
+    """
+    probe: str = "\x00"
+    try:
+        # the plain {reason}, as the fields of Texts are checked; "{{" and "}}" stay literal braces
+        _checked_template(invalid, frozenset({"reason"}))
+        template: str = invalid.format(reason="{reason}")
+        formatted: str = invalid.format(reason=probe)
+
+    except ValueError as exc:
+        raise ValueError(f"The invalid text {invalid!r} can only use {{reason}}") from exc
+
+    # a literal "{{reason}}" would be filled by the client as the reason, which formatting does not
+    if template.replace("{reason}", probe) != formatted:
+        raise ValueError(f"The invalid text {invalid!r} can only use {{reason}}")
+
+    return template
+
+
+def _reason(value: str) -> str:
+    reason_template(value)
+    return value
+
+
+class ChartText(State):
+    """The words of the charts which are not their data - to be written in the language of the page.
+
+    Every field has an English default. The ``*_summary`` and ``sparkline`` fields are templates
+    for the description of a drawing, formatted with the placeholders named below and no others
+    (``{{`` and ``}}`` are literal braces); a template which uses another one is refused when the
+    ``ChartText`` is made, as a ``ValidationError`` naming the field. The values in the
+    placeholders are written by the ``format`` of the chart.
+
+    Parameters
+    ----------
+    category_head, value_head, total_head, share_head : str
+        The heads of the columns of the table under a chart; not empty.
+    categories : str
+        The number of categories - ``{count}``.
+    one_category : str
+        The same for one category, with no placeholder.
+    bar_summary : str
+        A bar chart of one series - ``{categories}`` (the text of the number of them),
+        ``{high_label}``, ``{high}``, ``{low_label}``, ``{low}``.
+    bars_summary : str
+        A bar chart of several series - ``{series}`` (their number), ``{names}``,
+        ``{categories}``, ``{low}``, ``{high}``.
+    line_summary : str
+        A line chart - ``{series}``, ``{names}``, ``{points}``, ``{first}`` and ``{last}`` (the
+        first and the last label), ``{low}``, ``{high}``.
+    donut_summary : str
+        A donut chart - ``{parts}``, ``{total}``, ``{label}`` and ``{share}`` of the largest part.
+    donut_zero_summary : str
+        A donut chart of zeros - ``{parts}``, ``{total}``.
+    sparkline : str
+        The accessible name of a sparkline - ``{label}``, ``{count}``, ``{first}``, ``{last}``,
+        ``{low}``, ``{high}``.
+    """
+
+    category_head: Annotated[str, Verifier(_filled)] = "Category"
+    value_head: Annotated[str, Verifier(_filled)] = "Value"
+    total_head: Annotated[str, Verifier(_filled)] = "Total"
+    share_head: Annotated[str, Verifier(_filled)] = "Share"
+    categories: Annotated[str, Verifier(_template("count"))] = "{count} categories"
+    one_category: Annotated[str, Verifier(_template())] = "1 category"
+    bar_summary: Annotated[
+        str, Verifier(_template("categories", "high_label", "high", "low_label", "low"))
+    ] = "Bar chart of {categories}. Highest: {high_label}, {high}. Lowest: {low_label}, {low}."
+    bars_summary: Annotated[
+        str, Verifier(_template("series", "names", "categories", "low", "high"))
+    ] = "Bar chart of {series} series ({names}) in {categories}, values from {low} to {high}."
+    line_summary: Annotated[
+        str, Verifier(_template("series", "names", "points", "first", "last", "low", "high"))
+    ] = (
+        "Line chart of {series} series ({names}) over {points} points, from {first} to {last}; "
+        "values from {low} to {high}."
+    )
+    donut_summary: Annotated[str, Verifier(_template("parts", "total", "label", "share"))] = (
+        "Donut chart of {parts} parts, total {total}. Largest: {label}, {share}."
+    )
+    donut_zero_summary: Annotated[str, Verifier(_template("parts", "total"))] = (
+        "Donut chart of {parts} parts, total {total}. All values are zero."
+    )
+    sparkline: Annotated[
+        str, Verifier(_template("label", "count", "first", "last", "low", "high"))
+    ] = "{label}: {count} values, first {first}, last {last}, lowest {low}, highest {high}"
+
+
+class BindingText(State):
+    """The messages ``bind_form`` shows for a field when nothing says better - by what went wrong.
+
+    A message a verifier of the field raises as a ``FieldError``, and one given as ``messages`` of
+    ``bind_form`` for the field, come first; these are the rest. None of them has a placeholder, and
+    none is blank.
+
+    Parameters
+    ----------
+    missing : str
+        A required field which is absent or blank.
+    missing_choice : str
+        The same for a field of options (an enumeration or a ``Literal``).
+    invalid : str
+        A value of a field which has no message of its own kind - text, ``UUID``, a flag.
+    invalid_int, invalid_float, invalid_date, invalid_datetime, invalid_time : str
+        A value which is not a whole number, a number, a date, a date and time, a time.
+    invalid_choice : str
+        A value which is not one of the options.
+    """
+
+    missing: Annotated[str, Verifier(_filled_template())] = "Enter a value"
+    missing_choice: Annotated[str, Verifier(_filled_template())] = "Choose an option"
+    invalid: Annotated[str, Verifier(_filled_template())] = "Enter a valid value"
+    invalid_int: Annotated[str, Verifier(_filled_template())] = "Enter a whole number"
+    invalid_float: Annotated[str, Verifier(_filled_template())] = "Enter a number"
+    invalid_date: Annotated[str, Verifier(_filled_template())] = "Enter a date"
+    invalid_datetime: Annotated[str, Verifier(_filled_template())] = "Enter a date and time"
+    invalid_time: Annotated[str, Verifier(_filled_template())] = "Enter a time"
+    invalid_choice: Annotated[str, Verifier(_filled_template())] = "Choose one of the options"
+
+
+class Texts(State):
+    """Every default text of the library - what a text parameter of a component says when it is
+    not given, and the texts of ``page`` and ``Guard``.
+
+    Put one in the context to write the library in another language, per request or for the
+    whole server::
+
+        texts_pl = Texts(table_empty="Brak danych.", dialog_close_label="Zamknij")
+        with ctx.scope("request", texts_pl):
+            ...
+
+    A text parameter of a component is ``str | None``: given, it is what is written; ``None`` is
+    the field of this class which is named after the component and the parameter
+    (``ui.table(empty=...)`` is ``table_empty``). Outside a context, and where the context holds
+    no ``Texts``, these English defaults apply. A text parameter in which ``None`` means "none"
+    (``copy_label`` of ``code_block``) has no field.
+
+    A text which names a control or is a message (every ``*_label``, the ``BindingText``
+    messages) is not blank: it is refused when the ``Texts`` is made, as a ``ValidationError``
+    naming the field.
+
+    A template has placeholders in braces - the ones named below, no others, no format
+    specification, ``{{`` and ``}}`` for literal braces. One which uses another is refused when
+    the ``Texts`` is made, as a ``ValidationError`` naming the field.
+
+    Parameters
+    ----------
+    table_empty : str
+        ``ui.table`` without rows.
+    table_select_label, table_select_all_label : str
+        ``ui.table`` and ``ui.table_rows`` with a ``Selection``: the name of the checkbox of a row,
+        which is followed by the text of the row ("Select Fix login bug"), and of the one which
+        selects every row shown.
+    bulk_actions_label, bulk_actions_clear_label : str
+        ``ui.bulk_actions``: the name of the bar and its clear button.
+    bulk_actions_status : str
+        ``ui.bulk_actions``: the count of the keys selected - ``{count}``; a text which reads right
+        for one and for many.
+    code_block_copied_label : str
+        ``ui.code_block``: announced once its text was copied.
+    json_view_more : str
+        ``ui.json_view``: the members left out - ``{count}``.
+    editable_edit_label : str
+        ``ui.editable``: the Edit button.
+    edit_form_save_label, edit_form_cancel_label : str
+        ``ui.edit_form``: its two buttons.
+    link_new_tab_text : str
+        ``ui.link``: said to assistive technology of a link which opens a new tab.
+    tag_remove_label : str
+        ``ui.tag``: the name of the button which removes it - ``{label}`` is the text of the tag.
+        A text without it is followed by the text of the tag.
+    combobox_empty, multi_select_empty, suggested_empty : str
+        ``ui.combobox``, ``ui.multi_select`` and ``ui.suggested``: what a list without an option
+        says; not empty.
+    multi_select_remove_label : str
+        ``ui.multi_select``: the name of the button which removes a chip - ``{label}`` is the text
+        of the chip, as for ``tag_remove_label``.
+    multi_select_added, multi_select_removed : str
+        ``ui.multi_select``: said in its status when a chip is added or removed - ``{label}`` is
+        its text; a text without it is followed by the text.
+    toast_dismiss_label : str
+        ``ui.toast``: the dismiss button.
+    steps_label : str
+        ``ui.steps``: the name of the list.
+    steps_done_text : str
+        ``ui.steps``: said to assistive technology of a step which is done.
+    text_diff_old_label, text_diff_new_label : str
+        ``ui.text_diff``: the names of the two sides.
+    text_diff_same : str
+        ``ui.text_diff``: two texts which do not differ.
+    text_diff_folded : str
+        ``ui.text_diff``: lines of no change which are folded - ``{count}``.
+    text_diff_added, text_diff_removed, text_diff_changed : str
+        ``ui.text_diff``: said to assistive technology of a line which was added, removed,
+        changed.
+    text_diff_gutter : tuple[str, str, str]
+        ``ui.text_diff``: the names of the columns of the line number before, the kind of change
+        and the line number after.
+    chat_composer_label, chat_composer_send_label : str
+        ``ui.chat_composer``: the name of the text area and the send button.
+    typing_text : str
+        ``ui.typing``.
+    dialog_close_label, sheet_close_label : str
+        ``ui.dialog``, ``ui.sheet``: the close button.
+    confirm_dialog_confirm_label, confirm_dialog_cancel_label : str
+        ``ui.confirm_dialog``: its two buttons.
+    pagination_previous_label, pagination_next_label, pagination_label : str
+        ``ui.pagination``: its two buttons and the name of the navigation.
+    pagination_status : str
+        ``ui.pagination``: where the reader is - ``{number}`` and ``{count}``.
+    tabs_loading : str
+        ``ui.tabs``: a panel of a ``LazyTab`` until it is loaded.
+    breadcrumbs_label, load_more_label : str
+        ``ui.breadcrumbs`` (the name of the navigation) and ``ui.load_more`` (its button).
+    error_summary_title : str
+        ``ui.error_summary``.
+    loading_label, spinner_label, skeleton_label : str
+        ``ui.loading``, ``ui.spinner``, ``ui.skeleton``.
+    bar_chart_data_label, grouped_bar_chart_data_label, line_chart_data_label : str
+        The summary of the table under a chart - ``ui.bar_chart``, ``ui.grouped_bar_chart``,
+        ``ui.line_chart``.
+    donut_chart_data_label : str
+        The same for ``ui.donut_chart``.
+    bar_chart_empty, grouped_bar_chart_empty, line_chart_empty, donut_chart_empty : str
+        What a chart without data says.
+    json_editor_invalid : str
+        ``ui.json_editor``: said while the text is not JSON - ``{reason}``, the message of the
+        browser.
+    json_editor_format_label : str
+        ``ui.json_editor``: its Format button.
+    markdown_editor_write_label, markdown_editor_preview_label, markdown_editor_loading : str
+        ``ui.markdown_editor``: its two tabs and the panel of the preview until it is loaded.
+    page_skip_label : str
+        ``page``: the skip link.
+    guard_no_script : str
+        ``Guard``, ``no_script_notice``: what a browser without JavaScript is told; not empty.
+    chart : ChartText
+        The words of the charts which are not their data.
+    binding : BindingText
+        The messages of ``bind_form``.
+    """
+
+    table_empty: str = "Nothing to show."
+    table_select_label: Annotated[str, Verifier(_filled)] = "Select"
+    table_select_all_label: Annotated[str, Verifier(_filled)] = "Select all shown rows"
+    bulk_actions_label: Annotated[str, Verifier(_filled)] = "Bulk actions"
+    bulk_actions_status: Annotated[str, Verifier(_template("count"))] = "Selected: {count}"
+    bulk_actions_clear_label: Annotated[str, Verifier(_filled)] = "Clear selection"
+    code_block_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
+    json_view_more: Annotated[str, Verifier(_template("count"))] = "… {count} more"
+    editable_edit_label: Annotated[str, Verifier(_filled)] = "Edit"
+    edit_form_save_label: Annotated[str, Verifier(_filled)] = "Save"
+    edit_form_cancel_label: Annotated[str, Verifier(_filled)] = "Cancel"
+    link_new_tab_text: Annotated[str, Verifier(_filled)] = "(opens in a new tab)"
+    tag_remove_label: Annotated[str, Verifier(_filled_template("label"))] = "Remove {label}"
+    combobox_empty: Annotated[str, Verifier(_filled)] = "No results"
+    multi_select_empty: Annotated[str, Verifier(_filled)] = "No results"
+    suggested_empty: Annotated[str, Verifier(_filled)] = "No results"
+    multi_select_remove_label: Annotated[str, Verifier(_filled_template("label"))] = (
+        "Remove {label}"
+    )
+    multi_select_added: Annotated[str, Verifier(_filled_template("label"))] = "{label} added"
+    multi_select_removed: Annotated[str, Verifier(_filled_template("label"))] = "{label} removed"
+    toast_dismiss_label: Annotated[str, Verifier(_filled)] = "Dismiss"
+    steps_label: Annotated[str, Verifier(_filled)] = "Progress"
+    steps_done_text: str = "completed"
+    text_diff_old_label: Annotated[str, Verifier(_filled)] = "Before"
+    text_diff_new_label: Annotated[str, Verifier(_filled)] = "After"
+    text_diff_same: str = "No differences."
+    text_diff_folded: Annotated[str, Verifier(_template("count"))] = "{count} unchanged lines"
+    text_diff_added: str = "added"
+    text_diff_removed: str = "removed"
+    text_diff_changed: str = "changed"
+    text_diff_gutter: tuple[str, str, str] = ("Line before", "Change", "Line after")
+    chat_composer_label: Annotated[str, Verifier(_filled)] = "Message"
+    chat_composer_send_label: Annotated[str, Verifier(_filled)] = "Send"
+    typing_text: str = "Typing…"
+    dialog_close_label: Annotated[str, Verifier(_filled)] = "Close"
+    sheet_close_label: Annotated[str, Verifier(_filled)] = "Close"
+    confirm_dialog_confirm_label: Annotated[str, Verifier(_filled)] = "Confirm"
+    confirm_dialog_cancel_label: Annotated[str, Verifier(_filled)] = "Cancel"
+    pagination_previous_label: Annotated[str, Verifier(_filled)] = "Previous"
+    pagination_next_label: Annotated[str, Verifier(_filled)] = "Next"
+    pagination_label: Annotated[str, Verifier(_filled)] = "Pagination"
+    pagination_status: Annotated[str, Verifier(_template("number", "count"))] = (
+        "Page {number} of {count}"
+    )
+    tabs_loading: str = "Loading…"
+    breadcrumbs_label: Annotated[str, Verifier(_filled)] = "Breadcrumb"
+    load_more_label: Annotated[str, Verifier(_filled)] = "Load more"
+    error_summary_title: str = "There is a problem"
+    loading_label: Annotated[str, Verifier(_filled)] = "Loading…"
+    spinner_label: Annotated[str, Verifier(_filled)] = "Loading…"
+    skeleton_label: Annotated[str, Verifier(_filled)] = "Loading…"
+    bar_chart_data_label: Annotated[str, Verifier(_filled)] = "Show data"
+    bar_chart_empty: str = "No data to show."
+    grouped_bar_chart_data_label: Annotated[str, Verifier(_filled)] = "Show data"
+    grouped_bar_chart_empty: str = "No data to show."
+    line_chart_data_label: Annotated[str, Verifier(_filled)] = "Show data"
+    line_chart_empty: str = "No data to show."
+    donut_chart_data_label: Annotated[str, Verifier(_filled)] = "Show data"
+    donut_chart_empty: str = "No data to show."
+    json_editor_invalid: Annotated[str, Verifier(_reason)] = "Not valid JSON: {reason}"
+    json_editor_format_label: Annotated[str, Verifier(_filled)] = "Format"
+    markdown_editor_write_label: Annotated[str, Verifier(_filled)] = "Write"
+    markdown_editor_preview_label: Annotated[str, Verifier(_filled)] = "Preview"
+    markdown_editor_loading: str = "Loading preview…"
+    page_skip_label: Annotated[str, Verifier(_filled)] = "Skip to content"
+    guard_no_script: Annotated[str, Verifier(_filled)] = "JavaScript is required to use this page."
+    chart: ChartText = ChartText()
+    binding: BindingText = BindingText()

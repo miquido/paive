@@ -1,8 +1,11 @@
 import unicodedata
 from collections.abc import Mapping, Sequence
+from string import Formatter
 from typing import Final, Literal
 from zlib import crc32
 
+from paive._context import state_of
+from paive.branding import DARK_MEDIA, THEME_DARK, THEME_LIGHT, Branding
 from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
@@ -17,13 +20,15 @@ from paive.components._base import (
 )
 from paive.components._buttons import action_attributes
 from paive.components._layout import MONO, VISUALLY_HIDDEN
-from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+from paive.markup import Child, MarkupError, Node, Rule, Style, Styles, htmx
+from paive.texts import Texts, checked_text
 
 type HeadingSize = Literal["small", "medium", "large", "xlarge"]
 type TextSize = Literal["small", "normal", "large"]
 type TextTone = Literal["default", "muted", "accent"] | Tone
 type TextWeight = Literal["normal", "medium", "bold"]
 type AvatarSize = Literal["small", "medium", "large"]
+type LogoSize = Literal["small", "medium", "large"]
 type ImageRatio = Literal["auto", "square", "video", "wide"]
 type ImageFit = Literal["cover", "contain"]
 
@@ -181,6 +186,57 @@ _IMAGE_FITS: Final[Mapping[ImageFit, Style]] = {
 }
 _IMAGE_ROUNDED: Final = htmx.style(border_radius="var(--pv-radius)")
 
+# The logo shows exactly one of its images per scheme, by the rules of ``Branding.stylesheet()``:
+# the system preference unless ``data-theme="light"`` forces the light scheme, and
+# ``data-theme="dark"`` forcing the dark. A hidden image is ``display: none``, so assistive
+# technology skips it. The selectors are those of the stylesheet (``branding.py`` owns them), which
+# reach the root through ``:is`` and ``:not`` - what the grammar of a style allows.
+_LOGO_SYSTEM_DARK: Final = f":not(:root{THEME_LIGHT} *)"
+_LOGO_FORCED_DARK: Final = f":is(:root{THEME_DARK} *)"
+
+
+def _logo_image(dark: bool | None, /) -> Style:
+    # a logo of one image shows it always. Of two, the one of the dark scheme starts hidden and the
+    # light one shown, and the dark scheme swaps them
+    if dark is None:
+        return htmx.style(display="block", width="auto", max_width="100%")
+
+    in_dark: str = "block" if dark else "none"
+    return Style(
+        rules=(
+            Rule(
+                declarations=(
+                    ("display", "none" if dark else "block"),
+                    ("width", "auto"),
+                    ("max-width", "100%"),
+                )
+            ),
+            Rule(
+                declarations=(("display", in_dark),),
+                suffix=_LOGO_SYSTEM_DARK,
+                condition=DARK_MEDIA,
+            ),
+            Rule(declarations=(("display", in_dark),), suffix=_LOGO_FORCED_DARK),
+        )
+    )
+
+
+_LOGO_ONLY: Final = _logo_image(None)
+_LOGO_LIGHT: Final = _logo_image(False)
+_LOGO_DARK: Final = _logo_image(True)
+_LOGO_LINK: Final = htmx.style(
+    display="inline-flex",
+    align_items="center",
+    flex="none",
+    max_width="100%",
+    border_radius="var(--pv-radius)",
+)
+_LOGO_HEIGHTS: Final[Mapping[LogoSize, Style]] = {
+    "small": htmx.style(height="1.5rem"),
+    "medium": htmx.style(height="2rem"),
+    "large": htmx.style(height="3rem"),
+}
+
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     (style for style in _HEADING_SIZES.values()),
@@ -203,6 +259,11 @@ STYLES: Final = Styles.of(
     (style for style in _IMAGE_RATIOS.values() if style is not None),
     _IMAGE_FITS.values(),
     _IMAGE_ROUNDED,
+    _LOGO_ONLY,
+    _LOGO_LIGHT,
+    _LOGO_DARK,
+    _LOGO_LINK,
+    _LOGO_HEIGHTS.values(),
     # the shape of the avatar and of the image are of the styles above only
 )
 
@@ -283,7 +344,7 @@ def link(
     *,
     href: str,
     external: bool = False,
-    new_tab_text: str = "(opens in a new tab)",
+    new_tab_text: str | None = None,
 ) -> Node:
     """A link, for leaving the page - a request of htmx is a ``button``.
 
@@ -296,12 +357,13 @@ def link(
     external : bool
         Open the address in a new tab (``noopener noreferrer``), say so in a text for assistive
         technology and with a small icon.
-    new_tab_text : str
-        That text - give it in the language of the page.
+    new_tab_text : str | None
+        That text - give it in the language of the page; ``None`` is the text of ``Texts``.
     """
     if not external:
         return htmx.a(label, href=href)
 
+    new_tab_text = state_of(Texts).link_new_tab_text if new_tab_text is None else new_tab_text
     if not new_tab_text.strip():
         raise MarkupError("The text of a link which opens a new tab must not be empty")
 
@@ -335,7 +397,7 @@ def tag(
     *,
     tone: Tone = "info",
     remove: Action | None = None,
-    remove_label: str = "Remove",
+    remove_label: str | None = None,
 ) -> Node:
     """A chip: a short label for a filter, a category or a value, which may be removed.
 
@@ -351,18 +413,21 @@ def tag(
         the tag by a selector such as ``closest span``) and ``swap="delete"``, and answer with a
         ``toast`` if there is something to say - htmx deletes the target whatever the response
         holds. With the default swap a response of an out-of-band ``toast`` alone leaves it.
-    remove_label : str
-        The accessible name of that button. When ``text`` is a string, the name is the label
-        followed by it ("Remove python"); otherwise it is the label alone, so give a name which
-        says what is removed.
+    remove_label : str | None
+        The accessible name of that button, ``None`` being ``tag_remove_label`` of ``Texts``
+        (``Remove {label}``). ``{label}`` stands for ``text`` where it is a string ("Remove
+        python"); a name without it is followed by ``text`` ("Usuń python"). When ``text`` is
+        another child the name is the template without its place, or the name alone - give one
+        which says what is removed.
     """
     if remove is None:
         return htmx.span(text, css=styled(_TAG, _TAG_TONES, tone, "tone"))
 
+    remove_label = state_of(Texts).tag_remove_label if remove_label is None else remove_label
     if not remove_label.strip():
         raise MarkupError("The label of the remove button of a tag must not be empty")
 
-    name = f"{remove_label} {text}" if isinstance(text, str) else remove_label
+    name = _remove_name(remove_label, text)
     return htmx.span(
         text,
         htmx.button(
@@ -375,6 +440,14 @@ def tag(
         ),
         css=[*styled(_TAG, _TAG_TONES, tone, "tone"), _TAG_REMOVABLE],
     )
+
+
+def _remove_name(template: str, text: Child, /) -> str:
+    # checked as the fields of ``Texts`` are: only the plain ``{label}``
+    checked: str = checked_text(template, frozenset({"label"}))
+    placed: bool = any(field == "label" for _, field, _, _ in Formatter().parse(checked))
+    shown: str = text if isinstance(text, str) else ""
+    return checked.format(label=shown).strip() if placed else f"{checked} {shown}".strip()
 
 
 def _initial(word: str, /) -> str:
@@ -511,3 +584,70 @@ def image(
             *([_IMAGE_ROUNDED] if rounded else []),
         ],
     )
+
+
+def logo(
+    *,
+    href: str | None = None,
+    size: LogoSize = "medium",
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """The logo of the ``Branding`` in the context; nothing where the branding has none.
+
+    The image is loaded at once, not lazily - it is seen first. With a ``dark_src`` there are two
+    images, of which the stylesheet shows one by the scheme of the page - the system preference
+    unless ``data-theme`` forces one, as the design tokens do - and the other is ``display: none``,
+    so assistive technology reads the one ``alt`` only. The ``size`` of the logo,
+    when given, keeps its place from the first paint.
+
+    Parameters
+    ----------
+    href : str | None
+        Make the logo a link there, e.g. to the home page. The link is named by the ``alt`` of the
+        logo, there is no other text; checked as any link.
+    size : Literal["small", "medium", "large"]
+        Height of ``1.5rem``, ``2rem`` or ``3rem``, the width follows the image.
+    id : str | Target | None
+        Id of the outermost element - the link, or the image where there is no link and no second
+        image.
+
+    Returns
+    -------
+    Node
+        The logo, or an empty fragment, so a layout can always include it.
+    """
+    if size not in _LOGO_HEIGHTS:
+        raise MarkupError(f"Unknown logo size: {size!r}")
+
+    own_id: str | None = None if id is None else element_id(id)
+    branding_logo = state_of(Branding).logo
+    if branding_logo is None:
+        return htmx.fragment()
+
+    dark_src: str | None = branding_logo.dark_src
+
+    def picture(src: str, style: Style, picture_id: str | None = None) -> Node:
+        return htmx.img(
+            src=src,
+            alt=branding_logo.alt,
+            width=None if branding_logo.size is None else branding_logo.size[0],
+            height=None if branding_logo.size is None else branding_logo.size[1],
+            decoding="async",
+            id=picture_id,
+            css=[style, _LOGO_HEIGHTS[size]],
+        )
+
+    if dark_src is None:
+        if href is None:
+            return picture(branding_logo.src, _LOGO_ONLY, own_id)
+
+        return htmx.a(picture(branding_logo.src, _LOGO_ONLY), href=href, id=own_id, css=_LOGO_LINK)
+
+    images: Sequence[Node] = (
+        picture(branding_logo.src, _LOGO_LIGHT),
+        picture(dark_src, _LOGO_DARK),
+    )
+    if href is None:
+        return htmx.span(*images, id=own_id, css=_LOGO_LINK)
+
+    return htmx.a(*images, href=href, id=own_id, css=_LOGO_LINK)

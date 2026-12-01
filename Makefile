@@ -18,7 +18,7 @@ ifndef UV_VERSION
 	UV_VERSION := 0.13.10
 endif
 
-.PHONY: uv_check venv sync update format lint test markup assets fonts frontend-format frontend-lint docs docs-server docs-format docs-lint docs-examples examples release
+.PHONY: uv_check venv sync update format lint test markup assets fonts frontend-format frontend-lint docs docs-server docs-format docs-lint docs-examples examples e2e release
 
 
 # Check installed UV version and install the pinned one if needed
@@ -149,7 +149,11 @@ docs-server:
 
 # Run the showcase application on http://127.0.0.1:8000 (reloads on change).
 examples:
-	@uv run --frozen --with uvicorn uvicorn examples.showcase.app:app --reload
+	@uv run --frozen uvicorn examples.showcase.app:app --reload
+
+# Run the browser tests (Playwright, Chromium) against the showcase; needs `npm ci` and `npx playwright install chromium` once.
+e2e:
+	@npx --no-install playwright test
 
 # Build and publish the package (releases normally go through the publish workflow).
 release: lint test

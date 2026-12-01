@@ -106,4 +106,5 @@ nav:
       - paive.branding: reference/branding.md
       - paive.binding: reference/binding.md
       - paive.formatting: reference/formatting.md
+      - paive.texts: reference/texts.md
   - Changelog: changelog.md

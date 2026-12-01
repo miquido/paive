@@ -829,19 +829,16 @@ def test_every_visible_word_of_every_chart_is_the_callers() -> None:
     "template", ["{nope}", "{0}", "{", "{count[0]}", "{count.real}", "{count!r}"]
 )
 def test_a_template_with_an_unknown_placeholder_is_refused(field: str, template: str) -> None:
-    text = ChartText(**{field: template})
-    with pytest.raises(MarkupError, match=field):
-        ui.bar_chart("T", data=[Datum(label="A", value=1)], text=text)
+    with pytest.raises(ValidationError, match=field):
+        ChartText(**{field: template})
 
 
 def test_a_known_placeholder_with_a_format_spec_is_refused() -> None:
-    with pytest.raises(MarkupError, match="sparkline"):
-        ui.sparkline([1], label="L", text=ChartText(sparkline="{label:>5}"))
+    with pytest.raises(ValidationError, match="sparkline"):
+        ChartText(sparkline="{label:>5}")
 
-    with pytest.raises(MarkupError, match="donut_summary"):
-        ui.donut_chart(
-            "T", data=[Datum(label="a", value=1)], text=ChartText(donut_summary="{total} {parts!r}")
-        )
+    with pytest.raises(ValidationError, match="donut_summary"):
+        ChartText(donut_summary="{total} {parts!r}")
 
 
 def test_literal_braces_are_written_with_doubling() -> None:
@@ -856,8 +853,8 @@ def test_literal_braces_are_written_with_doubling() -> None:
 
 
 def test_the_heads_of_the_table_are_not_empty() -> None:
-    with pytest.raises(MarkupError, match="category_head"):
-        ui.bar_chart("T", data=[Datum(label="A", value=1)], text=ChartText(category_head=" "))
+    with pytest.raises(ValidationError, match="category_head"):
+        ChartText(category_head=" ")
 
 
 def test_the_text_has_to_be_a_chart_text() -> None:
