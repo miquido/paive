@@ -4,18 +4,22 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from paive import Action, Branding, Target, fragment_response, page, shared_routes, ui
-from paive.markup import htmx
+from paive.markup import Child, Node
 
 GREETING = Target(id="greeting")
+
+
+def greeting(*content: Child) -> Node:
+    return ui.section(*content, title="Greeting", id=GREETING)
 
 
 async def home(request: Request) -> Response:
     return page(
         request,
         "Hello",
-        htmx.h1("Hello"),
+        ui.header_bar("Hello", subtitle="A page and a fragment, written in Python"),
         ui.card(
-            htmx.p("Nothing loaded yet.", id=GREETING.id),
+            greeting(ui.text("Nothing loaded yet.", tone="muted")),
             ui.button(
                 "Greet",
                 Action(endpoint="greet", method="get", target=GREETING, swap="outerHTML"),
@@ -25,7 +29,7 @@ async def home(request: Request) -> Response:
 
 
 async def greet(request: Request) -> Response:
-    return fragment_response(htmx.p("Hello from the server.", id=GREETING.id))
+    return fragment_response(greeting(ui.message("Hello from the server.", tone="success")))
 
 
 app = application(

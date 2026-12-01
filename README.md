@@ -62,18 +62,22 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from paive import Action, Branding, Target, fragment_response, page, shared_routes, ui
-from paive.markup import htmx
+from paive.markup import Child, Node
 
 GREETING = Target(id="greeting")
+
+
+def greeting(*content: Child) -> Node:
+    return ui.section(*content, title="Greeting", id=GREETING)
 
 
 async def home(request: Request) -> Response:
     return page(
         request,
         "Hello",
-        htmx.h1("Hello"),
+        ui.header_bar("Hello", subtitle="A page and a fragment, written in Python"),
         ui.card(
-            htmx.p("Nothing loaded yet.", id=GREETING.id),
+            greeting(ui.text("Nothing loaded yet.", tone="muted")),
             ui.button(
                 "Greet",
                 Action(endpoint="greet", method="get", target=GREETING, swap="outerHTML"),
@@ -83,7 +87,7 @@ async def home(request: Request) -> Response:
 
 
 async def greet(request: Request) -> Response:
-    return fragment_response(htmx.p("Hello from the server.", id=GREETING.id))
+    return fragment_response(greeting(ui.message("Hello from the server.", tone="success")))
 
 
 app = application(
@@ -94,6 +98,8 @@ app = application(
 
 Save it as `app.py` and run it with `uvicorn app:app`.
 
+![The quick start page after a click on Greet](https://raw.githubusercontent.com/miquido/paive/main/docs/assets/quick-start.png)
+
 - `Branding` and `Styles` are state of the context, and both are optional: `Branding` overrides
     design tokens, `Styles` holds the application's own styles. `shared_routes()` serves the two
     assets every page loads under `assets/`: `paive.css` (font faces, tokens, base styles, the
@@ -102,7 +108,8 @@ Save it as `app.py` and run it with `uvicorn app:app`.
     the bundled Fira Sans and Fira Code fonts
 - `ui` is the namespace of every component (`ui.card`, `ui.button`, `ui.field`...), see
     [Components](https://miquido.github.io/paive/components/); `Action` says what a button or form
-    asks the server for, and `Target` names where the answer goes
+    asks the server for, and `Target` names where the answer goes - here the `section` with the id
+    `greeting`, which the answer of `/greet` replaces whole (`swap="outerHTML"`)
 - `page(request, title, *content)` answers with a whole page: the head, a `main` holding the
     content, then a toast region, under the content security policy derived from it.
     `fragment_response` sends what htmx places into it
