@@ -92,9 +92,11 @@ timeout = 60
 target-version = "py315"
 line-length = 100
 extend-exclude = [".venv", ".git", ".cache"]
-lint.select = ["E", "F", "A", "I", "B", "PL", "W", "C", "RUF", "UP"]
+lint.select = ["E", "F", "A", "I", "B", "PL", "W", "C", "RUF", "UP", "TID"]
 lint.ignore = ["A005", "PLC0415"]
 lint.pydocstyle.convention = "numpy"
+# absolute imports everywhere, the examples included
+lint.flake8-tidy-imports.ban-relative-imports = "all"
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401", "E402"]

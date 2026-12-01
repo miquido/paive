@@ -5,6 +5,9 @@ from collections.abc import Sequence, Set
 from starlette.requests import Request
 from starlette.responses import Response
 
+from examples.showcase import views
+from examples.showcase.common import FAVICON_PATH, MUTED_NOTE, refusal
+from examples.showcase.data import ASSIGNEES
 from paive import (
     Action,
     Endpoint,
@@ -18,10 +21,6 @@ from paive import (
 from paive.components import AccordionItem, BulkAction, Option, Row, Selection
 from paive.markup import Node, htmx
 from paive.pages import RELEASE
-
-from . import views
-from .common import FAVICON_PATH, MUTED_NOTE, refusal
-from .data import ASSIGNEES
 
 NOTICES = Target(id="lab-notices")  # a toast region of its own, besides the one of the page
 VIEW = Target(id="lab-view")

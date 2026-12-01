@@ -9,6 +9,9 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import Response
 
+from examples.showcase import actions, data, views
+from examples.showcase.common import MUTED_NOTE, refusal
+from examples.showcase.data import ACTIVITY, ASSIGNEES, STATUSES, Query, Task
 from paive import (
     STREAM_END,
     Action,
@@ -31,10 +34,6 @@ from paive.components import (
 )
 from paive.markup import Node, htmx
 from paive.pages import ON_READY
-
-from . import actions, data, views
-from .common import MUTED_NOTE, refusal
-from .data import ACTIVITY, ASSIGNEES, STATUSES, Query, Task
 
 PAUSE = 0.5  # seconds between the entries of the live feed
 CHAT_LOG = Target(id="chat-log")

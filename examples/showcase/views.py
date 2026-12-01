@@ -8,6 +8,22 @@ from haiway import ctx
 from starlette.requests import Request
 from starlette.responses import Response
 
+from examples.showcase import actions, lab, pages
+from examples.showcase.common import FAVICON_PATH, MUTED_NOTE
+from examples.showcase.data import (
+    ASSIGNEES,
+    ESTIMATE_MAX,
+    LABELS,
+    PER_PAGE,
+    PRIORITIES,
+    STATUSES,
+    TEAMS,
+    TITLE_MAX,
+    Order,
+    Query,
+    SortKey,
+    Task,
+)
 from paive import (
     Action,
     Address,
@@ -45,23 +61,6 @@ from paive.components import (
 )
 from paive.markup import InlineScript, Node, Styles, htmx
 from paive.pages import on_changed
-
-from . import actions, lab, pages
-from .common import FAVICON_PATH, MUTED_NOTE
-from .data import (
-    ASSIGNEES,
-    ESTIMATE_MAX,
-    LABELS,
-    PER_PAGE,
-    PRIORITIES,
-    STATUSES,
-    TEAMS,
-    TITLE_MAX,
-    Order,
-    Query,
-    SortKey,
-    Task,
-)
 
 # The application's own styles: declared once in `Styles`, applied with `css=`.
 ROW_ACTIONS = htmx.style(display="flex", gap="0.5rem", justify_content="flex-end")

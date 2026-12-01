@@ -8,6 +8,9 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import Response
 
+from examples.showcase import data, pages, views
+from examples.showcase.common import refusal
+from examples.showcase.data import Task, TaskForm, suggest_people
 from paive import (
     Endpoint,
     FormErrors,
@@ -23,10 +26,6 @@ from paive import (
 from paive.components import QUERY_PARAM, ChatStatus
 from paive.markup import Redirect, htmx
 from paive.pages import changed
-
-from . import data, pages, views
-from .common import refusal
-from .data import Task, TaskForm, suggest_people
 
 UPLOAD_LIMIT = 5_000_000  # bytes of a whole form, files included
 TEXT_LIMIT = 65_536
