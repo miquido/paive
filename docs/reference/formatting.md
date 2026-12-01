@@ -8,4 +8,5 @@ Formatting of numbers and moments.
         - decimal
         - moment
         - number
+        - percent
         - time_of

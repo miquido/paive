@@ -269,14 +269,14 @@ def test_table_aligns_numbers_and_marks_the_selected_row() -> None:
     assert "aria-selected" not in html
     assert HOSTILE not in html
     assert 'aria-label="Things"' in html
-    assert "Nothing here." in render(table(("Name",), (), empty="Nothing here."))
+    assert "Nothing here." in render(table(("Name",), (), label="T", empty="Nothing here."))
 
 
 def test_table_refuses_rows_not_matching_the_columns() -> None:
     with pytest.raises(MarkupError):
-        table(("Name", "Count"), (("a",),))
+        table(("Name", "Count"), (("a",),), label="T")
     with pytest.raises(MarkupError):
-        table(("Name",), (("a", 1),))
+        table(("Name",), (("a", 1),), label="T")
 
 
 def test_row_refuses_a_text_for_cells() -> None:
@@ -505,15 +505,16 @@ def test_nav_tabs_replace_a_running_request_with_the_newer_click() -> None:
     assert html.count('hx-sync="closest nav:replace"') == 2
 
 
-def test_a_table_is_always_in_a_focusable_scrolling_region_which_a_label_names() -> None:
+def test_a_table_is_always_in_a_named_focusable_scrolling_region() -> None:
     wrapped = render(table(("A",), [("x",)], label="Runs"))
+    assert wrapped.startswith("<div")
     assert 'role="region"' in wrapped
-    assert 'aria-label="Runs"' in wrapped
     assert 'tabindex="0"' in wrapped
-    plain = render(table(("A",), [("x",)]))
-    assert 'tabindex="0"' in plain
-    assert 'role="region"' not in plain
-    assert "aria-label" not in plain
+    # the name is on the region alone: on the table too it would be announced twice
+    assert wrapped.count('aria-label="Runs"') == 1
+    assert wrapped.index('aria-label="Runs"') < wrapped.index("<table")
+    with pytest.raises(TypeError):
+        table(("A",), [("x",)])  # pyright: ignore[reportCallIssue]
 
     code = render(code_block("x", label="Payload"))
     assert 'role="region"' in code

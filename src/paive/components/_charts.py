@@ -25,16 +25,16 @@ _MAX_CATEGORIES: Final = 200
 # values of a chart stay far from what makes arithmetic overflow
 _LIMIT: Final = 1e15
 
-_WIDTH: Final = 640
+_WIDTH: Final = 480
 _HEIGHT: Final = 300
-_TOP: Final = 20
-_RIGHT: Final = 14
-_BOTTOM: Final = 30
-# a character of the 12px text of the drawing, about
-_CHAR: Final = 6.6
-_CATEGORY_MARGIN: Final = 124
+_TOP: Final = 24
+_RIGHT: Final = 16
+_BOTTOM: Final = 38
+# a character of the 16px text of the drawing, about
+_CHAR: Final = 8.8
+_CATEGORY_MARGIN: Final = 150
 # the room a label of a category takes along an axis, in units of the drawing
-_LABEL_SPACE: Final = 56
+_LABEL_SPACE: Final = 75
 _FEW_BARS: Final = 12
 # the share of the span of values which the axis adds below, for the labels of negative bars
 _LABEL_ROOM: Final = 0.15
@@ -71,29 +71,15 @@ _CAPTION: Final = htmx.style(font_weight=600)
 _PLOT: Final = htmx.style(
     display="flex", flex_wrap="wrap", align_items="center", gap="1rem 1.5rem", min_width=0
 )
-# The text of a drawing is 12 units of a viewBox 640 wide, so it is as big on the screen as the
-# drawing is scaled. The drawing is never narrower than 590px and never wider than 700px: its text
-# is 12 * 590 / 640 = 11.1px to 12 * 700 / 640 = 13.1px at any screen from 320 to 1440px, close to
-# the body text (a drawing scaled to the width of a phone would have 6.5px, one filling a desktop
-# 18px). Where the room is narrower than 590px the drawing keeps its size and the region around it
-# scrolls sideways - a focusable, labelled region, so the keyboard reaches what is out of sight.
-_DRAWING_MIN: Final = "590px"
-_DRAWING_MAX: Final = "700px"
-_REGION: Final = htmx.style(
-    position="relative",
-    flex="1 1 20rem",
-    min_width=0,
-    max_width=_DRAWING_MAX,
-    overflow_x="auto",
-    when={":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"}},
+# The text of a drawing is 16 units of a viewBox 480 wide, so it is as big on the screen as the
+# drawing is scaled: the drawing fills the room it has, up to 520px (17.3px text), and shrinks
+# with its text where the room is narrower (10px at 300px) - nothing scrolls, nothing starts out of
+# sight.
+_DRAWING_MAX: Final = "520px"
+_FRAME: Final = htmx.style(
+    position="relative", flex="1 1 20rem", min_width=0, max_width=_DRAWING_MAX
 )
-_BARS: Final = htmx.style(
-    display="block",
-    width="100%",
-    min_width=_DRAWING_MIN,
-    max_width=_DRAWING_MAX,
-    height="auto",
-)
+_BARS: Final = htmx.style(display="block", width="100%", max_width=_DRAWING_MAX, height="auto")
 _DONUT: Final = htmx.style(
     display="block", flex="none", width="14rem", max_width="100%", height="auto"
 )
@@ -132,10 +118,10 @@ _DETAILS: Final = htmx.style(
     }
 )
 _TICK_TEXT: Final = htmx.style(
-    fill="var(--pv-muted)", font_size="12px", font_variant_numeric="tabular-nums"
+    fill="var(--pv-muted)", font_size="16px", font_variant_numeric="tabular-nums"
 )
 _VALUE_TEXT: Final = htmx.style(
-    fill="var(--pv-text)", font_size="12px", font_variant_numeric="tabular-nums"
+    fill="var(--pv-text)", font_size="16px", font_variant_numeric="tabular-nums"
 )
 _CENTER_TEXT: Final = htmx.style(
     fill="var(--pv-text)", font_size="20px", font_weight=600, font_variant_numeric="tabular-nums"
@@ -233,7 +219,7 @@ STYLES: Final = Styles.of(
     _BARS,
     _DONUT,
     _SPARK,
-    _REGION,
+    _FRAME,
     _SPARK_STROKE,
     _LEGEND,
     _LEGEND_MARK,
@@ -584,9 +570,9 @@ def _data_table(
     return htmx.details(htmx.summary(data_label), table(head, rows, label=title), css=_DETAILS)
 
 
-def _region(title: str, drawing: Node, /) -> Node:
-    # where the room is narrower than the drawing, it scrolls here: reached by keyboard, and named
-    return htmx.div(drawing, role="region", aria_label=title, tabindex=0, css=_REGION)
+def _frame(drawing: Node, /) -> Node:
+    # takes the room the plot leaves, up to the widest drawing - the drawing scales to it
+    return htmx.div(drawing, css=_FRAME)
 
 
 def _chart_figure(title: str, *parts: Child) -> Node:
@@ -702,7 +688,7 @@ class _Plane(NamedTuple):
                 css=_TICK_TEXT,
             )
 
-        return svg.text(text, x=position, y=self.bottom + 16, text_anchor="middle", css=_TICK_TEXT)
+        return svg.text(text, x=position, y=self.bottom + 20, text_anchor="middle", css=_TICK_TEXT)
 
     def rect(
         self, low: float, high: float, across: float, thickness: float, style: Style, /
@@ -725,14 +711,14 @@ class _Plane(NamedTuple):
             return svg.text(
                 text,
                 x=middle,
-                y=reach - 5 if positive else reach + 14,
+                y=reach - 6 if positive else reach + 18,
                 text_anchor="middle",
                 css=_VALUE_TEXT,
             )
 
         return svg.text(
             text,
-            x=reach + 5 if positive else reach - 5,
+            x=reach + 6 if positive else reach - 6,
             y=middle,
             text_anchor="start" if positive else "end",
             dominant_baseline="central",
@@ -920,7 +906,7 @@ def _bar_plane(
         )
 
     right: float = _RIGHT + (_CHAR * max(len(text) for text in texts) if labelled else 0)
-    band = max(26.0, 12.0 * drawn + 14)
+    band = max(34.0, 16.0 * drawn + 18)
     height: float = 8 + _BOTTOM + band * count
     axis = _Axis(ticks[0], ticks[-1], _CATEGORY_MARGIN, _WIDTH - right)
     plane: _Plane = _Plane(False, _CATEGORY_MARGIN, 8, _WIDTH - right, height - _BOTTOM, axis)
@@ -932,7 +918,7 @@ def _bar_names(plane: _Plane, band: float, categories: Sequence[str]) -> Sequenc
         return _band_labels(
             categories,
             band,
-            lambda index: (plane.left + band * (index + 0.5), plane.bottom + 16),
+            lambda index: (plane.left + band * (index + 0.5), plane.bottom + 20),
             anchor="middle",
         )
 
@@ -1038,7 +1024,7 @@ def _bar_figure(
     return _chart_figure(
         heading,
         _plot(
-            _region(heading, drawing),
+            _frame(drawing),
             _legend([_swatch_item(index, item.name) for index, item in enumerate(series)])
             if len(series) > 1
             else None,
@@ -1080,8 +1066,8 @@ def bar_chart(
     the lowest, when not given); the table is folded under ``data_label``, so every value is
     available without the drawing. ``format`` writes a value as text. Without data the ``empty``
     text is shown. The other words - table heads and the generated summary - are ``text``. The
-    drawing keeps the size of its text (about 11 to 13px): in a narrower place it scrolls
-    sideways, in a region named by the title.
+    drawing fills its place up to 520px and shrinks with its text where the place is narrower
+    (16px text at 480px, 10px at 300px); nothing scrolls.
 
     The ids of the drawing's name and description are made from ``id``; without it they come from
     the title and the summary - so a page which shows the same chart twice gives each an ``id``.
@@ -1346,14 +1332,14 @@ def line_chart(
         *([plane.grid(0, _BASELINE)] if ticks[0] <= 0 <= ticks[-1] else []),
         *groups,
         *_band_labels(
-            names, spacing, lambda index: (at(index), plane.bottom + 16), anchor="middle"
+            names, spacing, lambda index: (at(index), plane.bottom + 20), anchor="middle"
         ),
         ident=ident,
     )
     return _chart_figure(
         heading,
         _plot(
-            _region(heading, drawing),
+            _frame(drawing),
             _legend(
                 [
                     htmx.li(_line_mark(index, markers=marked), htmx.span(item.name))

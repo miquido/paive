@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from paive.branding import asset_text
@@ -8,6 +10,7 @@ from paive.components._forms import _ACTIONS, error_summary, fieldset, form, for
 from paive.markup import MarkupError, render
 from tests._client import client_source
 
+FORM_ENCODING = "application/x-www-form-urlencoded"
 HOSTILE = '"><script>alert(1)</script>'
 
 
@@ -17,7 +20,39 @@ def test_a_form_sends_multipart_for_files() -> None:
     assert 'hx-encoding="multipart/form-data"' in html
     plain = render(form(endpoint="up"))
     assert "enctype" not in plain
-    assert "hx-encoding" not in plain
+    assert f'hx-encoding="{FORM_ENCODING}"' in plain
+
+
+def test_every_request_of_an_action_is_urlencoded_inside_a_multipart_form() -> None:
+    from paive.components import Action, MenuAction, ui
+
+    action = Action(endpoint="x", method="post")
+    assert Action(endpoint="x", method="get").attributes()["hx_encoding"] == FORM_ENCODING
+    for node in (
+        ui.button("b", action),
+        ui.menu("m", id="m", items=[MenuAction(label="i", action=action)]),
+        ui.search("Find", name="q", endpoint="s", target="#r"),
+    ):
+        assert f'hx-encoding="{FORM_ENCODING}"' in render(node)
+
+    # the form's own submit is the one which is multipart
+    assert 'hx-encoding="multipart/form-data"' in render(form(endpoint="up", multipart=True))
+    assert FORM_ENCODING not in render(form(endpoint="up", multipart=True))
+
+
+def test_htmx_reads_the_encoding_of_an_element_before_the_enctype_of_its_form() -> None:
+    # paive sends the requests of controls as urlencoded by ``hx-encoding`` on the control, also in
+    # a multipart form: that holds while htmx reads the attribute of the element before the
+    # ``enctype`` of the form. An upgrade which changes it breaks every ``read_form`` endpoint
+    source = asset_text("paive", "htmx.min.js")
+    precedence = re.search(
+        r'"multipart/form-data"!==\(this\.#\w+\(\w+,"hx-encoding"\)\?\?\w+\?\.enctype\)',
+        source,
+    )
+    assert precedence, (
+        "htmx no longer reads hx-encoding of the element before the enctype of its form: "
+        "Action requests inside a multipart form would be sent as multipart"
+    )
 
 
 def test_a_form_checks_natively_unless_it_is_told_not_to() -> None:

@@ -142,6 +142,7 @@ lifespan of the mounted application, and haiway needs its `ServerContext` lifesp
 `Starlette(routes=[Mount("/app", app=inner)], lifespan=inner.router.lifespan_context)`. Element ids
 derived from field names (`pv-<name>`) must be unique in a page: two fields named `q` in one page
 (a side search and a filter) give two elements the id `pv-q`; give one another name or an `id`.
+Rendering refuses a repeated id with a `MarkupError` naming both elements.
 
 ## Reading requests
 
@@ -150,7 +151,9 @@ derived from field names (`pv-<name>`) must be unique in a page: two fields name
     wins when a key repeats, fields without a value are dropped unless `keep_blank_values`.
 - `read_form_values(request, limit=...)` is the same with every value of a repeated key
     (`checkbox_group`): `Mapping[str, Sequence[str]]`. `read_form` and `read_form_values` answer 400
-    (`HTTPException`) for more than 1000 fields.
+    (`HTTPException`) for more than 1000 fields and for a body which is not
+    `application/x-www-form-urlencoded` (parameters like `charset` are ignored; a body of
+    `form(multipart=True)` is read with `read_multipart`).
 - `read_multipart(request, limit=...)` reads the body of `form(multipart=True)` with the standard
     library into a `MultipartForm`: `fields` (every value by name) and `files` (`UploadedFile` with
     `name`, `filename`, `content_type`, `data`). `None` when larger than `limit` (which bounds the

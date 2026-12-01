@@ -8,7 +8,7 @@ for them - see `styles.md`.
 ```python
 from paive import ui                      # the namespace (also `from paive.components import ui`)
 from paive.components import Action, Target, Tab, Series   # the types and constants
-from paive.formatting import decimal, number, moment, time_of
+from paive.formatting import decimal, number, percent, moment, time_of
 ```
 
 The package `paive.components` is made of private modules by area; never import
@@ -250,7 +250,7 @@ delete = ui.button(
 
 | Component                                                                                              | Purpose                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ui.table(head, rows, *, label=None, empty="Nothing to show.", row_headers=False)`                     | `head` is names or `Column(name=, numeric=False, sort=None)`; `rows` are `Row(cells=, selected=False, data=None)` or sequences of cells, one per column (else `MarkupError`). Scrolls sideways; with a `label` the region is named and focusable; `row_headers=True` makes the first cell of each row a `th scope="row"` |
+| `ui.table(head, rows, *, label, empty="Nothing to show.", row_headers=False)`                         | `head` is names or `Column(name=, numeric=False, sort=None)`; `rows` are `Row(cells=, selected=False, data=None)` or sequences of cells, one per column (else `MarkupError`). Scrolls sideways, in a focusable `role="region"` which the required `label` names (the table has no name of its own); `row_headers=True` makes the first cell of each row a `th scope="row"` |
 | `ui.code_block(text, *, label=None, language=None, copy_label=None, copied_label="Copied")`            | Preformatted text; a long one scrolls, with a `label` it is a focusable region; `copy_label` is the label of a button which copies the text (none without it), `copied_label` is announced politely                                                                                                                      |
 | `ui.json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, more=..., truncated="…")` | A read-only tree of a JSON value (`more` takes `{count}` only)                                                                                                                                                                                                                                                           |
 | `ui.json_block(value, *, label=None)`                                                                  | Indented JSON in a `code_block`                                                                                                                                                                                                                                                                                          |
@@ -332,7 +332,7 @@ def saved() -> Node:
 | `ui.editable`, `ui.edit_form`                                                         | See Inline editing                                                                                                                                                                                                                                                                                                                   |
 
 - `ui.tabs` switches panels in the page without the server (arrows, `Home`, `End`; only the selected
-    tab is in the tab order). Keys are unique and hold only ASCII letters, digits, `-` and `_`. A `LazyTab`
+    tab is in the tab order; a panel is a Tab stop only while it holds nothing focusable). Keys are unique and hold only ASCII letters, digits, `-` and `_`. A `LazyTab`
     fetches (`GET load`) its panel the first time it is shown and keeps it. Content swapped into a
     panel has missed `pv:ready`. The client script dispatches `pv:show` (`SHOW`, bubbling) on the
     panel it shows: `hx_trigger=f"{SHOW} from:#panel"` runs a request each time.
@@ -376,7 +376,7 @@ async def orders(request: Request) -> Response:
     # `htmx.div(..., id=LIST.id)` around the same content
     return fragment_response(
         htmx.fragment(
-            ui.table(["Order"], ([name] for name in paging.slice(ORDERS))),
+            ui.table(["Order"], ([name] for name in paging.slice(ORDERS)), label="Orders"),
             ui.pagination(paging, endpoint="orders", target=LIST),
         )
     )
@@ -504,13 +504,13 @@ def editing(value: str, error: str | None = None) -> Node:
     twice (a fragment loaded many times, the same chart for two periods) gives each its own `id`.
     The sparkline has no `id` and no table: show the values next to it.
 - Colours are the `--pv-chart-1` to `--pv-chart-6` tokens (override them in `Branding`; they keep
-    3:1 against the surfaces). The text of a drawing stays 11 to 13px and scrolls sideways in a
-    labelled region in a narrow place.
+    3:1 against the surfaces). A drawing fills its place up to 520px and shrinks with its text
+    where the place is narrower (no scrolling; its text is 17px at 520px, 10px at 300px).
 
 ## Formatting
 
 `paive.formatting`: `number(1234567)` is `1 234 567` (spaces), `decimal(1234.5678)` is `1 234.568`
-(`places=3`: up to that many decimals, trailing zeros dropped, no `-0`), `moment(at)` writes a
+(`places=3`: up to that many decimals, trailing zeros dropped, no `-0`), `percent(0.125)` is `13%` (halves up, finite only; also what `ui.progress` and `ui.meter` write), `moment(at)` writes a
 moment in UTC to the minute (`2026-01-31 08:05 UTC`), `time_of(at)` is a `time` element holding
 `moment(at)` with a machine-readable `datetime` to whole seconds (`2026-01-31T08:05:03+00:00`). A
 `datetime` without a time zone is taken as UTC.

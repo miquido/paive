@@ -65,7 +65,7 @@ def test_the_drawing_is_an_image_named_and_described_by_its_own_elements() -> No
     (drawing,) = _tags(html, "svg")
     assert drawing["role"] == "img"
     assert drawing["focusable"] == "false"
-    assert drawing["viewBox"] == "0 0 640 300"
+    assert drawing["viewBox"] == "0 0 480 300"
     (title,) = _tags(html, "title")[:1]
     (desc,) = _tags(html, "desc")
     assert drawing["aria-labelledby"] == title["id"]
@@ -901,24 +901,41 @@ def test_an_id_with_whitespace_or_markup_is_refused(bad: str) -> None:
         ui.bar_chart("T", data=[Datum(label="A", value=1)], id=bad)
 
 
-def test_the_drawing_keeps_its_text_between_11_and_13_px_in_a_labelled_scrolling_region() -> None:
+def _rule_of(markup: str, sheet: str, /) -> str:
+    match = re.search(rf"\.{_tags(markup, 'svg')[0]['class']}\{{([^}}]*)\}}", sheet)
+    assert match
+    return match.group(1)
+
+
+def test_the_drawing_scales_to_its_place_and_nothing_scrolls() -> None:
     sheet = _sheet()
+    for chart in (
+        ui.bar_chart("T", data=[Datum(label="A", value=1)]),
+        ui.grouped_bar_chart("T", labels=["a"], series=_series(1, 1)),
+        ui.line_chart("T", labels=["a"], series=_series(1, 1)),
+        ui.donut_chart("T", data=[Datum(label="A", value=1)]),
+    ):
+        html = render(chart)
+        # the drawing comes before the table of the data, which is a region of its own
+        drawing = html.split("<details")[0]
+        # no region to scroll, no stop of the keyboard which scrolls nothing
+        assert "tabindex" not in drawing
+        assert 'role="region"' not in drawing
+        assert "viewBox" in _tags(html, "svg")[0]
+        rule = _rule_of(html, sheet)
+        assert "min-width" not in rule
+        assert "height:auto" in rule
+        assert "max-width:520px" in rule or "max-width:100%" in rule
+
     for chart in (
         ui.bar_chart("T", data=[Datum(label="A", value=1)]),
         ui.line_chart("T", labels=["a"], series=_series(1, 1)),
     ):
-        html = render(chart)
-        region = html.split("</figcaption>")[1]
-        assert '<div role="region" aria-label="T" tabindex="0"' in region
-        drawing = _tags(html, "svg")[0]
-        rule = re.search(rf"\.{drawing['class']}\{{([^}}]*)\}}", sheet)
-        assert rule
-        assert "min-width:590px" in rule.group(1)
-        assert "max-width:700px" in rule.group(1)
+        assert "width:100%" in _rule_of(render(chart), sheet)
 
-    # 12 units of the text of a drawing 640 wide
-    assert 12 * 590 / 640 > 11
-    assert 12 * 700 / 640 < 14
+    # the text is 16 units of a drawing 480 wide, so it shrinks with the drawing
+    assert 16 * 300 / 480 >= 10
+    assert 16 * 520 / 480 < 18
 
 
 def test_every_series_has_a_dash_pattern_and_the_swatch_of_the_legend_shows_it() -> None:

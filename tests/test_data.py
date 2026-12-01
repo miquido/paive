@@ -243,7 +243,7 @@ def _sort(order: str = "none") -> ColumnSort:
 
 
 def test_a_sortable_column_is_a_button_sending_its_action() -> None:
-    html = render(table([Column(name="Name", sort=_sort())], [["a"]]))
+    html = render(table([Column(name="Name", sort=_sort())], [["a"]], label="T"))
     head = html[html.index("<th") : html.index("</th>")]
     assert "<button" in head
     assert 'type="button"' in head
@@ -257,19 +257,19 @@ def test_a_sortable_column_is_a_button_sending_its_action() -> None:
 
 def test_a_sorted_column_tells_its_direction_by_aria_sort_and_a_decorative_chevron() -> None:
     for order in ("ascending", "descending"):
-        html = render(table([Column(name="Name", sort=_sort(order))], [["a"]]))
+        html = render(table([Column(name="Name", sort=_sort(order))], [["a"]], label="T"))
         head = html[html.index("<th") : html.index("</th>")]
         assert f'aria-sort="{order}"' in head
         assert head.count("<svg") == 1
         assert 'aria-hidden="true"' in head
 
-    asc = render(table([Column(name="N", sort=_sort("ascending"))], [["a"]]))
-    desc = render(table([Column(name="N", sort=_sort("descending"))], [["a"]]))
+    asc = render(table([Column(name="N", sort=_sort("ascending"))], [["a"]], label="T"))
+    desc = render(table([Column(name="N", sort=_sort("descending"))], [["a"]], label="T"))
     assert asc != desc
 
 
 def test_an_unsortable_column_has_no_button_and_no_aria_sort() -> None:
-    html = render(table(["Name", Column(name="N")], [["a", "b"]]))
+    html = render(table(["Name", Column(name="N")], [["a", "b"]], label="T"))
     assert "<button" not in html
     assert "aria-sort" not in html
 
@@ -280,17 +280,17 @@ def test_an_unknown_sort_order_is_refused() -> None:
 
 
 def test_row_headers_make_the_first_cell_of_every_row_a_row_header() -> None:
-    html = render(table(["Name", "Qty"], [["a", "1"], ["b", "2"]], row_headers=True))
+    html = render(table(["Name", "Qty"], [["a", "1"], ["b", "2"]], label="T", row_headers=True))
     body = html[html.index("<tbody") :]
     assert body.count('<th scope="row">') == 2
     assert body.count("<td") == 2
     assert '<th scope="row">a</th><td>1</td>' in body
-    plain = render(table(["Name", "Qty"], [["a", "1"]]))
+    plain = render(table(["Name", "Qty"], [["a", "1"]], label="T"))
     assert 'scope="row"' not in plain
 
 
 def test_a_numeric_first_column_keeps_its_alignment_as_a_row_header() -> None:
-    html = render(table([Column(name="N", numeric=True)], [["1"]], row_headers=True))
+    html = render(table([Column(name="N", numeric=True)], [["1"]], label="T", row_headers=True))
     assert '<th scope="row" data-numeric="">1</th>' in html
 
 

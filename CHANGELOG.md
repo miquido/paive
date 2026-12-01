@@ -1,5 +1,53 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Rendering refuses a document or fragment in which an `id` occurs twice, with a `MarkupError` which
+    names the id, both elements and where they are - and, for an id derived from a field name
+    (`pv-<name>`), that two fields share a name. It applies to `render`, `page`,
+    `document_response`, `html_response`, `htmx.respond`, `fragment_response` and each message of an
+    event stream; ids inside inline SVG count, the content of a `template` does not. A page which
+    repeated an id (and broke its labels and focus) now fails when it is rendered.
+- Charts (`ui.bar_chart`, `ui.grouped_bar_chart`, `ui.line_chart`) scale to the room they have, up
+    to 520px wide, and their text shrinks with the drawing (16 units of a drawing 480 wide: 10px at
+    300px, 17px at 520px) instead of keeping its size and scrolling sideways. The
+    scrolling `role="region"` wrapper with `tabindex="0"` around the drawing is gone; the figure,
+    its text alternative and the "Show data" table stay.
+- **Breaking:** `ui.table` needs a `label` (`label: str`, no longer optional). The scrolling
+    wrapper is always a `role="region"` named by it - the table inside has no name of its own, so
+    it is announced once - and keeps `tabindex="0"`.
+- Every request of a control built with an `Action` (buttons, menu entries, the remove of a chip,
+    overlays, `segmented`, sortable columns) is sent as `application/x-www-form-urlencoded`, also
+    inside a `form(multipart=True)`, whose own submit stays multipart. They were multipart there,
+    which `read_form` read as junk.
+- `read_form` and `read_form_values` refuse a body whose `Content-Type` is not
+    `application/x-www-form-urlencoded` (parameters such as `charset` are ignored; no type is
+    accepted for an empty body) with a 400, `Malformed form: not urlencoded`. The warning event
+    `paive.body.rejected` has the new reason `not_urlencoded`.
+- `ui.progress` and `ui.meter` give the text which is shown as the `aria-valuetext` of the element,
+    and write the same percentage for the same fraction (halves up: `0.125` is `13%`, where
+    `ui.meter` wrote `12%`).
+- A panel of `ui.tabs` is a Tab stop only while it holds nothing focusable: the client script
+    removes its `tabindex` once it holds a focusable element (also after a `LazyTab` loaded it).
+- The client script removes a toast, and times it by its `data-toast`, only at the end and the
+    start of its fade (`pv-toast-fade`), not of any animation of the toast.
+
+### Added
+
+- `paive.formatting.percent(fraction)`: a whole percentage, halves rounded up, finite values only.
+
+### Fixed
+
+- `ui.markdown_editor` hid every `label` in its panels, so the task list items of a preview
+    vanished, and its visible label could not be clicked. The label is now one real `label` above
+    the tabs, for the text area, and no style hides anything.
+- The Format button of `ui.json_editor` no longer drops an error of the server which formatting did
+    not resolve (only an edit of the text does), and the check which follows the typing does not run
+    for an editor which has left the page.
+
+
 ## 0.1.0
 
 First public release.

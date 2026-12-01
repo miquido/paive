@@ -424,9 +424,11 @@ def tabs(
 
     It follows the WAI-ARIA tabs pattern: arrow keys, ``Home`` and ``End`` move between the tabs
     (the selection follows the focus), only the selected tab is in the tab order and a panel is
-    focusable. The client script does the switching and sends ``SHOW`` to the panel it shows;
-    without it the selected panel is shown and the others stay hidden. For tabs which load their
-    panel from the server and mark the current one, see ``nav_tabs``.
+    a tab stop (``tabindex="0"``) while it holds nothing focusable - the client script takes the
+    stop away once it does, also for a ``LazyTab`` after its answer. The client script does the
+    switching and sends ``SHOW`` to the panel it shows; without it the selected panel is shown and
+    the others stay hidden. For tabs which load their panel from the server and mark the current
+    one, see ``nav_tabs``.
 
     A ``LazyTab`` fetches its panel when it is first shown (at once when it is the selected
     one) and keeps what it got. ``label`` names the tab list, ``id`` is the prefix of every id of

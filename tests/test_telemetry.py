@@ -25,7 +25,15 @@ from paive import (
     shared_routes,
 )
 from paive.markup import Node, document_response, html_response, htmx
-from paive.serving import MAIN_CSS, MAIN_JS, read_body, read_form, read_multipart, static_route
+from paive.serving import (
+    MAIN_CSS,
+    MAIN_JS,
+    read_body,
+    read_form,
+    read_form_values,
+    read_multipart,
+    static_route,
+)
 from tests.test_serving import get
 
 
@@ -98,6 +106,9 @@ class Recorder:
             scope_entering=entering,
             scope_exiting=exiting,
         )
+
+
+URLENCODED = {"content-type": "application/x-www-form-urlencoded"}
 
 
 def request_of(
@@ -288,7 +299,7 @@ async def test_a_refused_body_is_recorded_with_its_reason() -> None:
             refused = request_of(body=body, headers={"content-length": length})
             assert await read_body(refused, limit=4) is None
 
-        assert await read_form(request_of(body=b"x" * 10), limit=4) is None
+        assert await read_form(request_of(body=b"x" * 10, headers=URLENCODED), limit=4) is None
         with pytest.raises(HTTPException):
             await read_multipart(request_of(body=b"a=b"), limit=100)
         with pytest.raises(HTTPException):
@@ -297,6 +308,12 @@ async def test_a_refused_body_is_recorded_with_its_reason() -> None:
                 limit=100,
             )
         assert await read_body(request_of(body=b"ok"), limit=4) == b"ok"
+        with pytest.raises(HTTPException):
+            await read_form(
+                request_of(body=b"a=b", headers={"content-type": "multipart/form-data"}), limit=100
+            )
+        with pytest.raises(HTTPException):
+            await read_form_values(request_of(body=b"a=b"), limit=100)
 
     reasons = [(lvl, event, attrs["paive.body.reason"]) for lvl, event, attrs in recorder.events]
     assert reasons == [
@@ -306,13 +323,15 @@ async def test_a_refused_body_is_recorded_with_its_reason() -> None:
         (ObservabilityLevel.WARNING, "paive.body.rejected", "too_large"),
         (ObservabilityLevel.WARNING, "paive.body.rejected", "not_multipart"),
         (ObservabilityLevel.WARNING, "paive.body.rejected", "malformed"),
+        (ObservabilityLevel.WARNING, "paive.body.rejected", "not_urlencoded"),
+        (ObservabilityLevel.WARNING, "paive.body.rejected", "not_urlencoded"),
     ]
     # only the reasons about size carry the limit which was set
     limits = [attrs.get("paive.body.limit") for _, _, attrs in recorder.events]
-    assert limits == [4, 4, 4, 4, None, None]
+    assert limits == [4, 4, 4, 4, None, None, None, None]
     assert [set(attrs) for _, _, attrs in recorder.events] == [
         {"paive.body.reason", "paive.body.limit"}
-    ] * 4 + [{"paive.body.reason"}] * 2
+    ] * 4 + [{"paive.body.reason"}] * 4
 
 
 @pytest.mark.asyncio
@@ -320,7 +339,10 @@ async def test_too_many_fields_of_a_form_are_recorded_as_malformed() -> None:
     recorder = Recorder()
     async with ctx.scope("test", observability=recorder.observability()):
         with pytest.raises(HTTPException) as caught:
-            await read_form(request_of(body=b"&".join(b"a=1" for _ in range(1001))), limit=100_000)
+            await read_form(
+                request_of(body=b"&".join(b"a=1" for _ in range(1001)), headers=URLENCODED),
+                limit=100_000,
+            )
 
     assert caught.value.status_code == 400
     assert recorder.events == [

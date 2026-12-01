@@ -56,6 +56,7 @@ dev = [
   "pytest~=9.2",
   "pytest-asyncio~=1.4",
   "pytest-cov~=7.1",
+  "pytest-timeout~=2.4",
   "ruff~=0.17",
 ]
 docs = [
@@ -83,6 +84,8 @@ pythonpath = ["src", "."]
 # Test isolation relies on a fresh event loop per test. Leaving this unset also makes
 # pytest-asyncio warn, which aborts collection outright under PYTHONWARNINGS=error.
 asyncio_default_fixture_loop_scope = "function"
+# a hung test (a stream which never ends, a loop which never yields) fails after a minute
+timeout = 60
 
 [tool.ruff]
 target-version = "py315"

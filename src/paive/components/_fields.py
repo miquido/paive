@@ -716,9 +716,54 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
     supports ``field-sizing`` (the others keep ``rows``). ``validate`` checks the text live, as
     for a ``field``.
     """
+    return unlabelled_text_area(
+        label,
+        name=name,
+        id=id,
+        value=value,
+        rows=rows,
+        required=required,
+        monospace=monospace,
+        hint=hint,
+        error=error,
+        max_length=max_length,
+        min_length=min_length,
+        placeholder=placeholder,
+        readonly=readonly,
+        disabled=disabled,
+        autogrow=autogrow,
+        validate=validate,
+    )
+
+
+def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each one optional
+    label: str | None,
+    *,
+    name: str,
+    id: str | Target | None = None,  # noqa: A002
+    value: str | None = None,
+    rows: int = 4,
+    required: bool = False,
+    monospace: bool = False,
+    hint: str | None = None,
+    error: str | None = None,
+    max_length: int | None = None,
+    min_length: int | None = None,
+    placeholder: str | None = None,
+    readonly: bool = False,
+    disabled: bool = False,
+    autogrow: bool = False,
+    validate: str | None = None,
+) -> Node:
+    # ``text_area`` itself; ``label=None`` leaves the label out, for a component which writes the
+    # ``label`` of the id of the area elsewhere (the Markdown editor, above its tabs)
     control_id: str = field_id(id, name)
     return htmx.div(
-        htmx.label(label, required_mark(required), for_=control_id, css=FIELD_LABEL),
+        (
+            None
+            if label is None
+            else htmx.label(label, required_mark(required), for_=control_id, css=FIELD_LABEL)
+        ),
         htmx.textarea(
             value,
             id=control_id,

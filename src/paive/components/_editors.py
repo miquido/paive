@@ -16,7 +16,7 @@ from paive.components._fields import (
     field_id,
     field_notes,
     required_mark,
-    text_area,
+    unlabelled_text_area,
 )
 from paive.components._navigation import SHOW, Tab, tab_panel_id, tabs
 from paive.markup import JsonValue, MarkupError, Node, Styles, htmx
@@ -33,26 +33,8 @@ _JSON_ACTIONS: Final = htmx.style(
     display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem"
 )
 
-# the label of a Markdown editor is shown above its tabs; the label of the text area, in the
-# panel of the first tab, stays for assistive technology (and the click) but is not shown twice
-_MARKDOWN_EDITOR: Final = htmx.style(
-    when={
-        ' [role="tabpanel"] label': {
-            "position": "absolute",
-            "width": "1px",
-            "height": "1px",
-            "margin": "-1px",
-            "padding": 0,
-            "border": 0,
-            "overflow": "hidden",
-            "clip-path": "inset(50%)",
-            "white-space": "nowrap",
-        }
-    }
-)
-
 # every style above, for the application to declare them
-STYLES: Final = Styles.of(_JSON_ACTIONS, _MARKDOWN_EDITOR)
+STYLES: Final = Styles.of(_JSON_ACTIONS)
 
 
 def parse_json_field(text: str) -> JsonValue:
@@ -210,7 +192,8 @@ def markdown_editor(
 ) -> Node:
     """A text area for Markdown with a preview tab, rendered by the server.
 
-    ``Write`` holds a ``text_area`` (``label``, ``id``, ``hint`` and ``error`` as for it), and
+    ``Write`` holds the text area (``id``, ``hint`` and ``error`` as for a ``text_area``), named by
+    the ``label`` shown above the tabs - the one label of the editor - and
     ``Preview`` a panel which posts to ``preview_endpoint`` every time it is shown - the text is
     sent as
     ``name``, with every other field of the form the editor is in - and shows the answer, which
@@ -245,8 +228,9 @@ def markdown_editor(
             Tab(
                 key="write",
                 label=write_label,
-                content=text_area(
-                    label,
+                # the label is the one above the tabs: the area is named by it (``for``)
+                content=unlabelled_text_area(
+                    None,
                     name=name,
                     id=control_id,
                     value=value,
@@ -265,10 +249,10 @@ def markdown_editor(
         label=label,
         id=editor_id,
     )
-    # the label first, then the tabs and the panels - the names of the controls are those of
-    # ``tabs`` (the tab list) and the text area, so the shown label is no third name
+    # the label first, a real one for the text area (a click on it focuses the area), then the
+    # tabs and the panels - the tab list is named by the same text
     return htmx.div(
-        htmx.span(label, required_mark(required), aria_hidden=True, css=FIELD_LABEL),
+        htmx.label(label, required_mark(required), for_=control_id, css=FIELD_LABEL),
         editor,
-        css=[FIELD, _MARKDOWN_EDITOR],
+        css=FIELD,
     )

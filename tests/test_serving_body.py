@@ -31,8 +31,16 @@ class Stream:
         return {"type": "http.request", "body": chunk, "more_body": self.taken < len(self._chunks)}
 
 
-def request_of(stream: Stream, *, length: str | None = None) -> Request:
+def request_of(
+    stream: Stream,
+    *,
+    length: str | None = None,
+    content_type: str | None = "application/x-www-form-urlencoded",
+) -> Request:
     headers: MutableSequence[tuple[bytes, bytes]] = []
+    if content_type is not None:
+        headers.append((b"content-type", content_type.encode()))
+
     if length is not None:
         headers.append((b"content-length", length.encode()))
 
@@ -547,3 +555,40 @@ async def test_many_parts_of_ordinary_headers_are_parsed_quickly() -> None:
     )
     assert form is not None
     assert perf_counter() - started < 0.2
+
+
+@pytest.mark.parametrize("read", [read_form, read_form_values])
+@pytest.mark.parametrize(
+    "content_type",
+    ["multipart/form-data; boundary=x", "text/plain", "application/json", "application/x-www-form"],
+)
+async def test_a_form_reader_refuses_a_body_which_is_not_urlencoded(
+    read: Any, content_type: str
+) -> None:
+    stream = Stream([b"a=1"])
+    with pytest.raises(HTTPException) as caught:
+        await read(request_of(stream, content_type=content_type), limit=100)
+
+    assert caught.value.status_code == 400
+    assert caught.value.detail == "Malformed form: not urlencoded"
+    # refused by the header, before the body is read
+    assert stream.taken == 0
+
+
+@pytest.mark.parametrize("read", [read_form, read_form_values])
+async def test_a_form_reader_refuses_a_body_without_a_content_type(read: Any) -> None:
+    with pytest.raises(HTTPException) as caught:
+        await read(request_of(Stream([b"a=1"]), content_type=None), limit=100)
+
+    assert caught.value.detail == "Malformed form: not urlencoded"
+
+
+@pytest.mark.parametrize("read", [read_form, read_form_values])
+async def test_a_form_reader_accepts_parameters_and_an_empty_body_without_a_content_type(
+    read: Any,
+) -> None:
+    typed = request_of(
+        Stream([b"a=1"]), content_type="Application/X-WWW-Form-Urlencoded; charset=UTF-8"
+    )
+    assert await read(typed, limit=100) is not None
+    assert await read(request_of(Stream([]), content_type=None), limit=100) == {}

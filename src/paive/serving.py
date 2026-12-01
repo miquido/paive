@@ -16,7 +16,7 @@ from hashlib import sha256
 from http import HTTPStatus
 from importlib.resources import files
 from json import loads
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, NoReturn
 from urllib.parse import parse_qsl, unquote_to_bytes
 
 from haiway import ContextMissing, State, Verifier, ctx
@@ -94,7 +94,7 @@ type _AssetKind = Literal["stylesheet", "script", "font", "static"]
 type _AssetVersion = Literal["current", "stale", "none"]
 # the reasons which concern the size of a body carry the limit which was set, the others do not
 type _SizeRejection = Literal["too_large", "invalid_length"]
-type _FormRejection = Literal["not_multipart", "malformed"]
+type _FormRejection = Literal["not_multipart", "not_urlencoded", "malformed"]
 _ASSET_REQUESTS: Final = "paive.asset.requests"
 _ASSET_UNIT: Final = "{request}"
 _BODY_REJECTED: Final = "paive.body.rejected"
@@ -344,6 +344,28 @@ def _malformed(reason: str, /) -> HTTPException:
     return HTTPException(status_code=HTTPStatus.BAD_REQUEST, detail=f"Malformed form: {reason}")
 
 
+_URLENCODED: Final = "application/x-www-form-urlencoded"
+
+
+def _refuse_not_urlencoded() -> NoReturn:
+    _rejected_form("not_urlencoded")
+    raise _malformed("not urlencoded")
+
+
+async def _urlencoded_body(request: Request, /, *, limit: int) -> bytes | None:
+    # a body of another type (a multipart form) would be read as urlencoded junk, silently. No type
+    # is accepted for an empty body only: a form with no fields
+    media_type: str = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+    if media_type not in {"", _URLENCODED}:
+        _refuse_not_urlencoded()
+
+    body: bytes | None = await read_body(request, limit=limit)
+    if body and not media_type:
+        _refuse_not_urlencoded()
+
+    return body
+
+
 def _pairs_of(body: bytes, /, *, keep_blank_values: bool) -> Sequence[tuple[str, str]]:
     try:
         return parse_qsl(
@@ -373,10 +395,12 @@ async def read_form(
     Raises
     ------
     HTTPException
-        With status 400 when the form holds more than 1000 fields. Starlette answers it as a
-        ``400`` with the reason.
+        With status 400 when the body is of another content type than
+        ``application/x-www-form-urlencoded`` (parameters such as ``charset`` are ignored; no
+        content type is accepted for an empty body) or the form holds more than 1000 fields.
+        Starlette answers it as a ``400`` with the reason.
     """
-    body: bytes | None = await read_body(request, limit=limit)
+    body: bytes | None = await _urlencoded_body(request, limit=limit)
     if body is None:
         return None
 
@@ -392,11 +416,11 @@ async def read_form_values(
     """Read an urlencoded form of at most ``limit`` bytes, every value of every key.
 
     As ``read_form`` - ``None`` when it is larger, invalid UTF-8 replaced, blank values dropped
-    unless ``keep_blank_values``, ``HTTPException`` with status 400 for more than 1000 fields - but
-    a key which repeats keeps all of its values, in the order they were sent:
-    ``{"tags": ("a", "b")}``.
+    unless ``keep_blank_values``, ``HTTPException`` with status 400 for another content type or more
+    than 1000 fields - but a key which repeats keeps all of its values, in the order they were
+    sent: ``{"tags": ("a", "b")}``.
     """
-    body: bytes | None = await read_body(request, limit=limit)
+    body: bytes | None = await _urlencoded_body(request, limit=limit)
     if body is None:
         return None
 

@@ -1,11 +1,11 @@
 from collections.abc import Callable, Mapping, Sequence
-from math import floor, isfinite
+from math import isfinite
 from typing import Final
 
 from paive.branding import PULSE, SPIN
 from paive.components._base import HEADINGS, TONES, Heading, Tone, styled, tone_role
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
-from paive.formatting import decimal
+from paive.formatting import decimal, percent
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 
 _MESSAGE: Final = htmx.style(
@@ -172,8 +172,9 @@ def progress(
 
     The native ``progress`` element, named by ``label`` (``aria-label``: it has no id to be
     labelled by). ``value`` runs from 0 to ``max``, which is above 0; a value outside of it is
-    refused. With ``show_value`` the percentage is written beside the label - hidden from
-    assistive technology, which reads the element's own. An indeterminate bar has no value to show.
+    refused. With ``show_value`` the percentage (``percent``) is written beside the label - hidden
+    from assistive technology, which is given the same text as the value text of the element. An
+    indeterminate bar has no value to show.
     """
     maximum: float = _number(max, what="The maximum of a progress")
     if maximum <= 0:
@@ -184,19 +185,20 @@ def progress(
         if not 0 <= current <= maximum:
             raise MarkupError(f"The value of a progress is between 0 and {max!r}, got {value!r}")
 
-    show: bool = show_value and value is not None
+    # what is shown is what is read: the visible text is hidden from assistive technology, so the
+    # bar carries it as its value text
+    shown: str | None = percent(value / maximum) if show_value and value is not None else None
     return htmx.div(
         htmx.div(
             htmx.span(label, aria_hidden=True),
-            htmx.span(f"{floor(value / maximum * 100 + 0.5)}%", aria_hidden=True)
-            if show and value is not None
-            else None,
+            htmx.span(shown, aria_hidden=True) if shown is not None else None,
             css=_GAUGE_HEAD,
         ),
         htmx.progress(
             value=value,
             max=maximum,
             aria_label=label,
+            aria_valuetext=shown,
             css=_GAUGE_BAR,
         ),
         css=_GAUGE,
@@ -206,7 +208,7 @@ def progress(
 def _default_format(lowest: float, highest: float, /) -> Callable[[float], str]:
     # a fraction is read as a percentage, any other range as the number it is
     if lowest == 0 and highest == 1:
-        return lambda value: f"{decimal(value * 100, places=0)}%"
+        return percent
 
     return lambda value: decimal(value, places=3)
 
@@ -225,7 +227,8 @@ def meter(
     """A gauge of a measure within a known range - disk used, a score - not of progress.
 
     The native ``meter`` element, named by ``label`` (``aria-label``) with its value written
-    beside it, hidden from assistive technology which reads the element's own. ``low``, ``high``
+    beside it, hidden from assistive technology which is given the same text as the value text of
+    the element. ``low``, ``high``
     and ``optimum`` are as in HTML - the browser colours the bar by where the value falls. A range
     which is empty or reversed, a value or a threshold outside of it, or ``low`` above ``high`` is
     refused.
@@ -260,10 +263,12 @@ def meter(
     write: Callable[[float], str] = (
         format if format is not None else _default_format(lowest, highest)
     )
+    # what is shown is what is read: the visible text is hidden from assistive technology
+    shown: str = write(value)
     return htmx.div(
         htmx.div(
             htmx.span(label, aria_hidden=True),
-            htmx.span(write(value), aria_hidden=True),
+            htmx.span(shown, aria_hidden=True),
             css=_GAUGE_HEAD,
         ),
         htmx.meter(
@@ -274,6 +279,7 @@ def meter(
             high=high,
             optimum=optimum,
             aria_label=label,
+            aria_valuetext=shown,
             css=_GAUGE_BAR,
         ),
         css=_GAUGE,
