@@ -603,8 +603,13 @@ async def done(request: Request) -> Response:
 - `address(target)` returns the address as text, for the places which stay text: `Redirect`,
     `Location`, `PushUrl`, `ReplaceUrl` and the raw attributes of `htmx.*` elements
     (`hx_get=address(handler)`). It returns a text as it is
-- The `current` of `ui.nav_list` and `ui.nav_tabs` may be a handler: it is compared with the `href`s
-    after both are resolved, so a handler and its path as text match each other
+- The `current` of `ui.nav_list` and `ui.nav_tabs` may be a handler: it is compared as text with the
+    `href`s after both are resolved, so a handler matches the same handler or the root-absolute
+    address it resolves to (with mount and root path) - never a relative text address, which the
+    error says when it may be the cause
+- A link (`href`), `ui.filters`, `ui.pagination`, `NavTab` and `LazyTab` request with `GET`: a
+    handler whose route is known not to take it is refused when rendered. A handler is resolved
+    while a request is served, so the `ui` functions are called inside the handler
 - Static assets stay text: the `src` of `ui.image`, the sources of `Branding` and `Logo`, the
     favicon, and the absolute URLs of `PageMeta`. Build them below the mount base,
     `f"{mount_base(request)}logo.svg"`, as in [Icon and logo](#icon-and-logo)
@@ -614,8 +619,9 @@ why: a handler without a route; a handler wrapped when it was routed
 (`Route("/x", guard(handler))`); `static_route`, which is a text address; a route below a `Mount`
 with path parameters (`Mount("/{tenant}")`) or a `Host`; a handler with several matching routes. A
 path parameter named `query`, `handler` or `params` cannot be given to an `Endpoint`: rename it.
-Without `routing()` in the application, a handler as an address raises a `MarkupError` which says
-so.
+Without `routing()` in the application, or outside a request, a handler as an address raises a
+`MarkupError` which says so. A handler routed as a bound method (`Route("/x", obj.handle)`) is found
+as well.
 
 An address as text still works, and then the rules of the URL apply. A relative address
 (`hx_get="items"`, `href="items"`) resolves against the URL of the page, so it points at the same

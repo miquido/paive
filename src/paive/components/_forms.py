@@ -2,7 +2,7 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from typing import Final, Literal, get_args
 
 from paive._context import state_of
-from paive._routing import Address, address
+from paive._routing import Address, address_for
 from paive.components._base import (
     HEADINGS,
     SYNC_REPLACE,
@@ -203,7 +203,7 @@ def filters(
         *children,
         role="search",
         aria_label=label,
-        hx_get=address(endpoint),
+        hx_get=address_for(endpoint, "get"),
         hx_target=target_selector(target),
         hx_trigger=trigger,
         # a newer filter makes an older answer stale - the newest request replaces any running

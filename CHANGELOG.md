@@ -33,12 +33,23 @@
     the `preview_endpoint` of `ui.markdown_editor`, the `validate` of `ui.field`, `ui.select`,
     `ui.text_area`, `ui.combobox` and the other fields, the `href` of `ui.link`, `ui.link_button`,
     `ui.list_row`, `ui.logo`, `NavItem`, `NavTab`, `Crumb` and `MenuLink`, the `load` of `LazyTab`,
-    and the `current` of `ui.nav_list` and `ui.nav_tabs`, which is compared with the `href`s as
-    resolved, so a handler and its path as text match each other. Text works as before; the
+    and the `current` of `ui.nav_list` and `ui.nav_tabs`, which is compared as text with the
+    `href`s as resolved: a handler matches the same handler or the root-absolute address it
+    resolves to (with mount and root path), and never a relative text address such as `"tasks"` -
+    a `current` no item leads to is refused with a hint when that may be the cause. Text works as
+    before; the
     `method` of a `form` is still given. The showcase uses handlers for its addresses. Left as
     text: static assets (`ui.image`'s `src`, the `src` and `icon` of `Branding` and `Logo`), the
     URLs of `Redirect`, `Location`, `PushUrl` and `ReplaceUrl` (`address(...)` writes one from a
     handler), `Action.push_url` and the absolute URLs of `PageMeta`.
+- A handler is checked against the method its request uses: besides `Action`, the `endpoint` of
+    `ui.filters` and `ui.pagination`, the `href` of `NavTab`, the `load` of `LazyTab` and every
+    `href` (`ui.link`, `ui.link_button`, `ui.list_row`, `ui.logo`, `NavItem`, `Crumb`, `MenuLink`)
+    are `GET`s, and a handler whose route is known not to take `GET` (a `POST` only one) is refused
+    with a `MarkupError` when rendered, not answered with `405` at the click. A handler routed as a
+    bound method (`Route("/x", obj.handle)`) is found by `address`. Outside a request a handler
+    says it is resolved only while a request is served; without the `routing()` middleware it
+    names the middleware. `ui.nav_list` resolves each item once.
 - A page-level side column for the main navigation: `page(side=PageSide(...))` and `PageSide`
     (exported by `paive` and `paive.pages`; `content`, `menu_label`). Applications had to put
     their main navigation in the side pane of a `ui.split_view`, which is inside `<main>`, so the

@@ -12,7 +12,8 @@ from starlette.routing import BaseRoute, Route
 from paive import Branding, routing, shared_routes, static_route
 
 from . import actions, lab, pages
-from .views import FAVICON, LOGO, LOGO_DARK, STYLES
+from .common import FAVICON
+from .views import LOGO, LOGO_DARK, STYLES
 
 
 def create_app() -> Starlette:

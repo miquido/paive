@@ -332,7 +332,9 @@ async def done(request: Request) -> Response:
     pass the route handler, or `Endpoint(handler, task_id=7, query={"tab": "history"})` for path
     parameters and a query (values: text, number, or a sequence for a repeated key). It is resolved
     from the current request to the root-absolute address (root path, current mount, route path), so
-    no `mount_base` prefix is needed. Text addresses still work; a relative one resolves against
+    no `mount_base` prefix is needed. A `current` of `nav_list`/`nav_tabs` matches a handler by that
+    root-absolute address, never a relative text one. Links, `filters`, `pagination`, `NavTab` and
+    `LazyTab` use `GET`: a handler whose route lacks it is refused. Text addresses still work; a relative one resolves against
     the page URL (`tasks` from `/tasks/3` is `/tasks/tasks`).
 - `address(target)`: the address as text, for what stays text: `Redirect`, `Location`, `PushUrl`,
     `ReplaceUrl` and raw `htmx.*` attributes (`hx_get=address(handler)`). Static assets and the URLs

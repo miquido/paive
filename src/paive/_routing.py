@@ -2,6 +2,7 @@ import re
 from collections.abc import (
     Awaitable,
     Callable,
+    Hashable,
     Mapping,
     MutableMapping,
     MutableSequence,
@@ -9,7 +10,7 @@ from collections.abc import (
     Sequence,
     Set,
 )
-from types import MappingProxyType
+from types import MappingProxyType, MethodType
 from typing import Any, Final, Self, final
 from urllib.parse import quote, urlencode
 from weakref import WeakKeyDictionary
@@ -127,10 +128,20 @@ class _Entry(State):
 
 @final
 class _Index(State):
-    # the routes of an application by the handler they were made with (its ``id``, as a handler
-    # need not be hashable and the routes keep it alive), found once and not at each resolution
-    top: Sequence[BaseRoute]
-    entries: Mapping[int, Sequence[_Entry]]
+    # the routes of an application by the handler they were made with (see ``_key``), found once
+    # and not at each resolution; ``source`` and ``size`` tell the routes they were found from
+    source: Any
+    size: int
+    entries: Mapping[Hashable, Sequence[_Entry]]
+
+
+def _key(handler: Any, /) -> Hashable:
+    # a handler need not be hashable and the routes keep it alive, so its ``id`` stands for it; a
+    # bound method is made again at each attribute access, so it is the function with the object
+    if isinstance(handler, MethodType):
+        return (id(handler.__self__), id(handler.__func__))
+
+    return id(handler)
 
 
 def _walk(
@@ -138,7 +149,7 @@ def _walk(
     prefix: str,
     parametrised: str | None,
     hosted: str | None,
-    entries: MutableMapping[int, MutableSequence[_Entry]],
+    entries: MutableMapping[Hashable, MutableSequence[_Entry]],
     /,
 ) -> None:
     for route in routes:
@@ -155,15 +166,15 @@ def _walk(
             _walk(route.routes, prefix, parametrised, hosted or route.host, entries)
 
         elif isinstance(route, Route):
-            entries.setdefault(id(route.endpoint), []).append(
+            entries.setdefault(_key(route.endpoint), []).append(
                 _Entry(prefix=prefix, route=route, parametrised=parametrised, hosted=hosted)
             )
 
 
 def _built(routes: Sequence[BaseRoute], /) -> _Index:
-    entries: MutableMapping[int, MutableSequence[_Entry]] = {}
+    entries: MutableMapping[Hashable, MutableSequence[_Entry]] = {}
     _walk(routes, "", None, None, entries)
-    return _Index(top=tuple(routes), entries=entries)
+    return _Index(source=routes, size=len(routes), entries=entries)
 
 
 _INDEXES: Final[MutableMapping[Any, _Index]] = WeakKeyDictionary()
@@ -178,11 +189,9 @@ def _index_of(provider: Any, /) -> _Index:
         # nothing to key the index by (a provider which cannot be weakly referenced)
         return _built(routes)
 
-    if (
-        index is None
-        or len(index.top) != len(routes)
-        or any(known is not current for known, current in zip(index.top, routes, strict=True))
-    ):
+    # the routes are the same list while the application is the same, one added to it is seen by
+    # its length - the check does not look at each route
+    if index is None or index.source is not routes or index.size != len(routes):
         index = _built(routes)
         _INDEXES[provider] = index
 
@@ -429,14 +438,20 @@ def resolve(target: Handler | Endpoint, /) -> Resolved:
     try:
         current: _Routing = ctx.state(_Routing)
 
-    except (ContextMissing, ContextStateMissing) as exc:
+    except ContextMissing as exc:
+        raise MarkupError(
+            f"{_name_of(handler)} cannot be resolved to an address outside a request: a handler is "
+            "resolved only while a request is served; build this inside the handler, or pass text"
+        ) from exc
+
+    except ContextStateMissing as exc:
         raise MarkupError(
             f"{_name_of(handler)} cannot be resolved to an address: the application has no "
             "routing middleware. Add it to the application: "
             "application(context, routes=routes, middleware=[routing()])"
         ) from exc
 
-    entries: Sequence[_Entry] = _index_of(current.provider).entries.get(id(handler), ())
+    entries: Sequence[_Entry] = _index_of(current.provider).entries.get(_key(handler), ())
     searched: _Search = _search(entries, handler, params, current.root)
     found: Mapping[str, Set[str] | None] = searched.found
     if len(found) > 1:
@@ -453,6 +468,36 @@ def resolve(target: Handler | Endpoint, /) -> Resolved:
     raise _refused(handler, params, found, searched)
 
 
+def checked_method(resolved: Resolved, method: str, /) -> None:
+    """Refuse a ``method`` which the route of ``resolved`` is known not to take (internal)."""
+    methods: Sequence[str] | None = resolved.methods
+    if methods is not None and method not in methods:
+        raise MarkupError(
+            f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, "
+            f"not {method!r}"
+        )
+
+
+def address_for(target: Address, method: str, /) -> str:
+    """The address of ``target`` for a request of ``method``, refusing a route without it.
+
+    Internal. As ``address``, and for a handler or an ``Endpoint`` whose route tells its methods,
+    one of them has to be ``method``: a link or a ``hx-get`` of a ``POST`` only route would answer
+    ``405``.
+
+    Raises
+    ------
+    MarkupError
+        As ``address`` does, or when the route takes no ``method``.
+    """
+    if isinstance(target, str):
+        return target
+
+    resolved: Resolved = resolve(target)
+    checked_method(resolved, method)
+    return resolved.address
+
+
 def address(target: Address, /) -> str:
     """The address a request is sent to - for a handler, the address of its route.
 
@@ -467,7 +512,12 @@ def address(target: Address, /) -> str:
     by the names of its path parameters, and by the mount which serves the current request; routed
     under a mount with path parameters of its own or a ``Host``, wrapped when routed, or by
     ``static_route``, it is not found. The routes are read when first needed, and again when the
-    routes of the application itself change.
+    routes of the application itself change. A handler routed as a bound method (``obj.handle``) is
+    found by the object and the method.
+
+    Handlers are resolved while a request is served: the ``ui`` component functions resolve when
+    called, so they are built inside the handler; a ``State`` value such as ``NavItem`` or
+    ``Action`` keeps the handler and resolves it only when a component writes it.
 
     Parameters
     ----------

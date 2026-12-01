@@ -4,8 +4,8 @@ from typing import Final, Literal
 from haiway import State
 
 from paive._context import state_of
-from paive._routing import Address, address
-from paive.components._base import Target, element_id, picked
+from paive._routing import Address, address, address_for
+from paive.components._base import Target, element_id, picked, relative_hint
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts
@@ -260,7 +260,7 @@ def list_row(
     if current and href is None:
         raise MarkupError("A current row needs an href - it is the link which is current")
 
-    link: str | None = None if href is None else address(href)
+    link: str | None = None if href is None else address_for(href, "get")
 
     return htmx.li(
         htmx.div(leading, css=_ROW_SLOT) if leading is not None else None,
@@ -323,8 +323,7 @@ class NavSection(State):
     items: Sequence[NavItem]
 
 
-def _nav_item(item: NavItem, current: str | None) -> Node:
-    link: str = address(item.href)
+def _nav_item(item: NavItem, link: str, current: str | None) -> Node:
     return htmx.li(
         htmx.a(
             htmx.span(item.icon, aria_hidden=True, css=_NAV_ICON)
@@ -349,12 +348,13 @@ def nav_list(
 
     ``current`` is the ``href`` of the item which leads to the page shown, none when not given:
     that item is marked ``aria-current="page"``, by a border and a bold label as well. It is an
-    address, compared with the ``href`` of each item as resolved - a handler matches the same
-    handler, or its path as text. A ``current`` which no item has, or more than one does, is an
-    error. A ``NavSection`` is a group
-    named by its title, which is plain text - a heading would put the entries of a menu into the
-    outline of the page. The group is named through the id of its title, ``<id>-section-<index>``,
-    so ``id`` is needed when there is a section; it has to be unique in the page.
+    address, compared as text with the ``href`` of each item as resolved - a handler matches the
+    same handler, or the root-absolute address it resolves to (with mount and root path), and
+    never a relative text address such as ``"tasks"``. A ``current`` which no item has, or more
+    than one does, is an error. A ``NavSection`` is a group named by its title, which is plain
+    text - a heading would put the entries of a menu into the outline of the page. The group is
+    named through the id of its title, ``<id>-section-<index>``, so ``id`` is needed when there
+    is a section; it has to be unique in the page.
     """
     nav_id: str | None = None if id is None else element_id(id, what="Navigation id")
 
@@ -362,27 +362,46 @@ def nav_list(
     if sections and nav_id is None:
         raise MarkupError("A navigation with sections needs an id, which names them")
 
-    current_address: str | None = None if current is None else address(current)
-    if current_address is not None:
-        matching: int = sum(
-            address(item.href) == current_address
-            for entry in entries
+    # each item is resolved once: the address is compared and then written
+    links: Sequence[Sequence[str]] = [
+        [
+            address_for(item.href, "get")
             for item in (entry.items if isinstance(entry, NavSection) else (entry,))
-        )
+        ]
+        for entry in entries
+    ]
+    current_address: str | None = None if current is None else address(current)
+    if current is not None and current_address is not None:
+        matching: int = sum(link == current_address for group in links for link in group)
         if matching != 1:
+            hint: str = (
+                relative_hint(
+                    current,
+                    [
+                        item.href
+                        for entry in entries
+                        for item in (entry.items if isinstance(entry, NavSection) else (entry,))
+                    ],
+                )
+                if matching == 0
+                else ""
+            )
             raise MarkupError(
-                f"{matching} navigation items lead to the current {current_address!r}, not 1"
+                f"{matching} navigation items lead to the current {current_address!r}, not 1{hint}"
             )
 
     def render(index: int, entry: NavItem | NavSection) -> Node:
         if isinstance(entry, NavItem):
-            return _nav_item(entry, current_address)
+            return _nav_item(entry, links[index][0], current_address)
 
         title_id: str = f"{nav_id}-section-{index}"
         return htmx.li(
             htmx.span(entry.title, id=title_id, css=_NAV_GROUP_TITLE),
             htmx.ul(
-                (_nav_item(item, current_address) for item in entry.items),
+                (
+                    _nav_item(item, link, current_address)
+                    for item, link in zip(entry.items, links[index], strict=True)
+                ),
                 role="list",
                 aria_labelledby=title_id,
             ),

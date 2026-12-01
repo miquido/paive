@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from haiway import State, Verifier
 
-from paive import Endpoint, FieldError, Handler
+from paive import FieldError
 from paive.components import PAGE_PARAM, parse_json_field
 
 Status = Literal["open", "in progress", "done"]
@@ -215,17 +215,15 @@ class Query(State):
             {**params, "page": int(params.get(PAGE_PARAM, 1))}, ignore_extra=True
         )
 
-    def endpoint(
+    def params(
         self,
-        handler: Handler,
-        /,
         *,
         status: str | None = None,
         sort: SortKey | None = None,
         order: Order | None = None,
         page: int = 1,
-    ) -> Endpoint:
-        """The address of ``handler`` with this query, some parameters changed."""
+    ) -> Mapping[str, str | int]:
+        """The query of an address showing this one, some parameters changed - only what is set."""
         wanted = {
             "q": self.q,
             "status": status or self.status,
@@ -240,7 +238,7 @@ class Query(State):
         }
         if page > 1:
             params[PAGE_PARAM] = page
-        return Endpoint(handler, query=params)
+        return params
 
 
 def find(query: Query, /) -> Sequence[Task]:

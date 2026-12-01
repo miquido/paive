@@ -1,5 +1,6 @@
 import re
 from collections.abc import Iterator, Mapping, MutableSequence, MutableSet
+from inspect import isfunction
 from typing import Any, get_type_hints
 
 from haiway import State
@@ -9,7 +10,9 @@ from paive import Address, components
 from paive.components import ui
 
 # the names of the parameters and fields which hold where a request goes or a link leads
-ADDRESS_NAME = re.compile(r"endpoint|.+_endpoint|href|validate|load|current|more")
+ADDRESS_NAME = re.compile(
+    r"endpoint|.+_endpoint|href|validate|load|current|more|.*_url|src|.*_src|icon|canonical|image"
+)
 
 # what is called like an address and is none, by the owner and the name, with the reason: an
 # annotation other than ``Address`` is only allowed here
@@ -19,6 +22,19 @@ OTHERWISE: Mapping[tuple[str, str], str] = {
     ("ui.open_dialog", "load"): "a whole Action, which holds its endpoint as an Address",
     ("ui.json_view", "more"): "the text said of the members which are not listed",
     ("Row", "current"): "whether the row is the current one",
+    ("Action", "push_url"): "the URL of the browser history: write it with ``address()``",
+    ("ui.image", "src"): "a static asset, which is no route of the application",
+    ("Logo", "src"): "a static asset, which is no route of the application",
+    ("Logo", "dark_src"): "a static asset, which is no route of the application",
+    ("Branding", "icon"): "a static asset, which is no route of the application",
+    ("PageMeta", "icon"): "a static asset, which is no route of the application",
+    ("PageMeta", "canonical"): "an absolute URL, which is no address of the application",
+    ("PageMeta", "image"): "an absolute URL, which is no address of the application",
+    ("ui.avatar", "image"): "a static asset, which is no route of the application",
+    ("ui.button", "icon"): "the name of an icon",
+    ("ui.icon_button", "icon"): "the name of an icon",
+    ("ui.link_button", "icon"): "the name of an icon",
+    ("NavItem", "icon"): "an icon shown before the label",
 }
 
 
@@ -31,6 +47,10 @@ def _owners() -> Iterator[tuple[str, Mapping[str, Any]]]:
         for name in module.__all__:
             value = getattr(module, name)
             if isinstance(value, type) and issubclass(value, State):
+                yield name, get_type_hints(value)
+
+            elif module is paive and isfunction(value):
+                # the public functions of the package, such as ``page``
                 yield name, get_type_hints(value)
 
 

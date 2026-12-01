@@ -19,8 +19,9 @@ from paive.components import AccordionItem, BulkAction, Option, Row, Selection
 from paive.markup import Node, htmx
 from paive.pages import RELEASE
 
+from . import views
+from .common import FAVICON_PATH, MUTED_NOTE, refusal
 from .data import ASSIGNEES
-from .views import FAVICON_PATH, MUTED_NOTE, refusal, shell
 
 NOTICES = Target(id="lab-notices")  # a toast region of its own, besides the one of the page
 VIEW = Target(id="lab-view")
@@ -356,7 +357,7 @@ if (document.readyState === "loading") {{
 
 
 async def guarded(request: Request) -> Response:
-    return shell(
+    return views.shell(
         request,
         "A guarded page",
         ui.message("This page was rendered hidden and shown by its script.", tone="info"),
@@ -369,7 +370,7 @@ async def guarded(request: Request) -> Response:
 
 async def lab(request: Request) -> Response:
     base = mount_base(request)
-    return shell(request, "Components", sections(base), current=lab)
+    return views.shell(request, "Components", sections(base), current=lab)
 
 
 async def view(request: Request) -> Response:

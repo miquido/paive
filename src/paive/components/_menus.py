@@ -4,7 +4,7 @@ from typing import Final, Literal
 
 from haiway import State
 
-from paive._routing import Address, address
+from paive._routing import Address, address_for
 from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
@@ -142,7 +142,7 @@ def _item(item: MenuAction | MenuLink) -> Node:
             # placeholder
             return htmx.a(
                 item.label,
-                href=None if item.disabled else address(item.href),
+                href=None if item.disabled else address_for(item.href, "get"),
                 role="menuitem",
                 tabindex=-1,
                 aria_disabled=aria_disabled,

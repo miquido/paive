@@ -5,7 +5,7 @@ from typing import Final, Literal
 from zlib import crc32
 
 from paive._context import state_of
-from paive._routing import Address, address
+from paive._routing import Address, address_for
 from paive.branding import DARK_MEDIA, THEME_DARK, THEME_LIGHT, Branding
 from paive.components import _icons
 from paive.components._base import (
@@ -362,7 +362,7 @@ def link(
     new_tab_text : str | None
         That text - give it in the language of the page; ``None`` is the text of ``Texts``.
     """
-    resolved: str = address(href)
+    resolved: str = address_for(href, "get")
     if not external:
         return htmx.a(label, href=resolved)
 
@@ -624,7 +624,7 @@ def logo(
         raise MarkupError(f"Unknown logo size: {size!r}")
 
     own_id: str | None = None if id is None else element_id(id)
-    link: str | None = None if href is None else address(href)
+    link: str | None = None if href is None else address_for(href, "get")
     branding_logo = state_of(Branding).logo
     if branding_logo is None:
         return htmx.fragment()

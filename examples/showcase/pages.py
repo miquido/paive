@@ -32,22 +32,9 @@ from paive.components import (
 from paive.markup import Node, htmx
 from paive.pages import ON_READY
 
-from . import data
+from . import actions, data, views
+from .common import MUTED_NOTE, refusal
 from .data import ACTIVITY, ASSIGNEES, STATUSES, Query, Task
-from .views import (
-    MUTED_NOTE,
-    PRIORITY_TONES,
-    TASK_FORM,
-    form_values,
-    refusal,
-    shell,
-    status_badge,
-    task_form,
-    tasks_panel,
-    tasks_view,
-    title_edit,
-    title_view,
-)
 
 PAUSE = 0.5  # seconds between the entries of the live feed
 CHAT_LOG = Target(id="chat-log")
@@ -78,7 +65,7 @@ def task_of(request: Request, /) -> Task | None:
 
 
 async def missing(request: Request, /) -> Response:
-    return shell(
+    return views.shell(
         request,
         "Not found",
         ui.empty_state(
@@ -97,7 +84,7 @@ async def dashboard(request: Request) -> Response:
     by_assignee = data.counts("assignee")
     total = len(data.TASKS)
     done = by_status.get("done", 0)
-    return shell(
+    return views.shell(
         request,
         "Dashboard",
         ui.stats(
@@ -182,7 +169,9 @@ async def dashboard(request: Request) -> Response:
                             task.title,
                             subtitle=task.assignee,
                             leading=ui.avatar(task.assignee, decorative=True),
-                            trailing=ui.tag(task.priority, tone=PRIORITY_TONES[task.priority]),
+                            trailing=ui.tag(
+                                task.priority, tone=views.PRIORITY_TONES[task.priority]
+                            ),
                             href=Endpoint(task_page, task_id=task.id),
                         )
                         for task in list(data.TASKS.values())[-4:]
@@ -200,10 +189,10 @@ async def dashboard(request: Request) -> Response:
 
 async def tasks(request: Request) -> Response:
     query = query_of(request)
-    return shell(
+    return views.shell(
         request,
         "Tasks",
-        tasks_panel(query, data.find(query)),
+        views.tasks_panel(query, data.find(query)),
         current=tasks,
         actions=ui.link_button("New task", href=new_task, variant="primary", icon="plus"),
     )
@@ -217,7 +206,7 @@ async def tasks_list(request: Request) -> Response:
         # an answer to a request of htmx is swapped in: a refusal which says nothing there
         return refusal("The list has no such page.", 404)
 
-    return fragment_response(tasks_view(query, data.find(query)))
+    return fragment_response(views.tasks_view(query, data.find(query)))
 
 
 async def search(request: Request) -> Response:
@@ -241,10 +230,10 @@ async def search(request: Request) -> Response:
 
 
 async def new_task(request: Request) -> Response:
-    return shell(
+    return views.shell(
         request,
         "New task",
-        htmx.div(task_form(None, {}, {}), id=TASK_FORM.id),
+        htmx.div(views.task_form(None, {}, {}), id=views.TASK_FORM.id),
         current=tasks,
         crumbs=[Crumb(label="Tasks", href=tasks), Crumb(label="New task")],
     )
@@ -255,10 +244,10 @@ async def edit_task(request: Request) -> Response:
     if task is None:
         return await missing(request)
 
-    return shell(
+    return views.shell(
         request,
         f"Edit {task.title}",
-        htmx.div(task_form(task, form_values(task), {}), id=TASK_FORM.id),
+        htmx.div(views.task_form(task, views.form_values(task), {}), id=views.TASK_FORM.id),
         current=tasks,
         crumbs=[
             Crumb(label="Tasks", href=tasks),
@@ -269,9 +258,6 @@ async def edit_task(request: Request) -> Response:
 
 
 async def task_page(request: Request) -> Response:
-    # the actions use the pages of this module, so they are imported where they are named
-    from . import actions
-
     task = task_of(request)
     if task is None:
         return await missing(request)
@@ -280,12 +266,12 @@ async def task_page(request: Request) -> Response:
     attachments = Target(id="task-attachments")
     removal = Target(id="task-removal")
     metadata = parse_json_field(task.metadata)
-    return shell(
+    return views.shell(
         request,
         task.title,
         ui.columns(
             ui.vstack(
-                title_view(task),
+                views.title_view(task),
                 ui.tabs(
                     [
                         Tab(
@@ -293,7 +279,7 @@ async def task_page(request: Request) -> Response:
                             label="Overview",
                             content=ui.key_values(
                                 {
-                                    "Status": status_badge(task),
+                                    "Status": views.status_badge(task),
                                     "Assignee": task.assignee,
                                     "Estimate": f"{task.estimate} h",
                                     "Labels": ui.flow(*(ui.tag(label) for label in task.labels)),
@@ -431,7 +417,7 @@ async def task_title_edit(request: Request) -> Response:
     if task is None:
         return refusal("No such task.", 404)
 
-    return fragment_response(title_edit(task, task.title, None))
+    return fragment_response(views.title_edit(task, task.title, None))
 
 
 async def task_title(request: Request) -> Response:
@@ -440,11 +426,11 @@ async def task_title(request: Request) -> Response:
     if task is None:
         return refusal("No such task.", 404)
 
-    return fragment_response(title_view(task))
+    return fragment_response(views.title_view(task))
 
 
 async def activity(request: Request) -> Response:
-    return shell(
+    return views.shell(
         request,
         "Activity",
         ui.section(
@@ -510,9 +496,7 @@ async def chat_events(request: Request) -> Response:
 
 
 async def chat(request: Request) -> Response:
-    from . import actions
-
-    return shell(
+    return views.shell(
         request,
         "Chat",
         ui.chat_log(

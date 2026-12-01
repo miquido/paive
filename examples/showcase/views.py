@@ -46,6 +46,8 @@ from paive.components import (
 from paive.markup import InlineScript, Node, Styles, htmx
 from paive.pages import on_changed
 
+from . import actions, lab, pages
+from .common import FAVICON_PATH, MUTED_NOTE
 from .data import (
     ASSIGNEES,
     ESTIMATE_MAX,
@@ -62,17 +64,9 @@ from .data import (
 )
 
 # The application's own styles: declared once in `Styles`, applied with `css=`.
-MUTED_NOTE = htmx.style(color="var(--pv-muted)", font_style="italic")
 ROW_ACTIONS = htmx.style(display="flex", gap="0.5rem", justify_content="flex-end")
 STYLES = Styles.of(MUTED_NOTE, ROW_ACTIONS)
 
-# A fixed asset, served by `static_route` and linked with a version so it is cached for good.
-FAVICON = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
-    '<rect width="16" height="16" rx="3" fill="#2264d7"/>'
-    '<path d="M4 8.5l3 3 5-6" fill="none" stroke="#fff" stroke-width="2"/></svg>'
-)
-FAVICON_PATH = f"favicon.svg?v={static_version(FAVICON)}"  # below the base, like a static file
 # The logo, a light and a dark image: files next to the code, served like the favicon
 LOGO = (Path(__file__).parent / "logo.svg").read_text(encoding="utf-8")
 LOGO_DARK = (Path(__file__).parent / "logo-dark.svg").read_text(encoding="utf-8")
@@ -144,10 +138,6 @@ def _page(
     script: InlineScript | None,
     /,
 ) -> Response:
-    # the handlers are named by the views, and the views are used by the handlers: imported here
-    # they are looked up when a page is built, after every module is loaded
-    from . import lab, pages
-
     here = request.url.path
 
     def theme_link(theme: Theme) -> str:
@@ -209,8 +199,6 @@ def status_badge(task: Task, /) -> Node:
 
 
 def sort_of(query: Query, name: str, key: SortKey, /) -> Column:
-    from . import pages
-
     # a click on the head asks for the other order, or for the ascending one of a new key
     ordered = query.sort == key
     next_order: Order = "descending" if ordered and query.order == "ascending" else "ascending"
@@ -218,7 +206,7 @@ def sort_of(query: Query, name: str, key: SortKey, /) -> Column:
         name=name,
         sort=ColumnSort(
             action=Action(
-                endpoint=query.endpoint(pages.tasks_list, sort=key, order=next_order),
+                endpoint=Endpoint(pages.tasks_list, query=query.params(sort=key, order=next_order)),
                 target=TASKS,
             ),
             order=query.order if ordered else "none",
@@ -227,8 +215,6 @@ def sort_of(query: Query, name: str, key: SortKey, /) -> Column:
 
 
 def task_row(task: Task, /) -> Row:
-    from . import actions, pages
-
     return Row(
         key=str(task.id),
         cells=[
@@ -271,16 +257,6 @@ def task_row(task: Task, /) -> Row:
     )
 
 
-def refusal(text: str, status_code: int) -> Response:
-    """The answer to a request which was refused and has no place in the page to say so.
-
-    htmx 4 swaps an error response like any other, so an empty body would wipe the target (the
-    table of a bulk action, the form being typed in): the refusal is a toast, and nothing is
-    swapped.
-    """
-    return htmx.respond(ui.toast(text, tone="error"), status_code=status_code, reswap="none")
-
-
 def tasks_view(
     query: Query,
     found: Sequence[Task],
@@ -294,8 +270,6 @@ def tasks_view(
     paged - ``all`` keeps the keys of the rows which are not shown. A bulk action answers with the
     list again and a ``notice``, with nothing selected.
     """
-    from . import actions, pages
-
     paging = Paging(total=len(found), per_page=PER_PAGE, number=query.page)
     selection = Selection(form=BULK, scope="all")
     return htmx.fragment(
@@ -304,11 +278,11 @@ def tasks_view(
             [
                 NavTab(
                     label=status.capitalize(),
-                    href=query.endpoint(pages.tasks_list, status=status),
+                    href=Endpoint(pages.tasks_list, query=query.params(status=status)),
                 )
                 for status in ("all", *STATUSES)
             ],
-            current=query.endpoint(pages.tasks_list),
+            current=Endpoint(pages.tasks_list, query=query.params()),
             target=TASKS,
             label="Status",
         ),
@@ -338,14 +312,14 @@ def tasks_view(
                 BulkAction(
                     label="Mark done",
                     action=Action(
-                        endpoint=query.endpoint(actions.bulk_done, page=query.page),
+                        endpoint=Endpoint(actions.bulk_done, query=query.params(page=query.page)),
                         target=TASKS,
                     ),
                 ),
                 BulkAction(
                     label="Delete",
                     action=Action(
-                        endpoint=query.endpoint(actions.bulk_delete, page=query.page),
+                        endpoint=Endpoint(actions.bulk_delete, query=query.params(page=query.page)),
                         target=TASKS,
                         confirm="Delete the selected tasks?",
                     ),
@@ -368,10 +342,12 @@ def tasks_view(
             row_headers=True,
             selection=selection,
         ),
-        ui.pagination(paging, endpoint=query.endpoint(pages.tasks_list), target=TASKS),
+        ui.pagination(
+            paging, endpoint=Endpoint(pages.tasks_list, query=query.params()), target=TASKS
+        ),
         # The list refreshes itself whenever a response announces that the tasks changed
         htmx.div(
-            hx_get=address(query.endpoint(pages.tasks_list, page=query.page)),
+            hx_get=address(Endpoint(pages.tasks_list, query=query.params(page=query.page))),
             hx_trigger=on_changed("tasks"),
             hx_target=f"#{TASKS.id}",
         ),
@@ -386,8 +362,6 @@ TASK_FORM = Target(id="task-form")  # holds the summary of the errors and the fo
 
 
 def title_field(title: str, error: str | None) -> Node:
-    from . import actions
-
     # one function for the page, the live answer and the refused form: the same `validate` and id
     return ui.field(
         "Title",
@@ -411,8 +385,6 @@ def chosen(value: str, known: Sequence[str], /) -> str | None:
 
 def team_field(team: str, error: str | None, /) -> Node:
     """The team, checked live: the page, the refused form and the answer are the same markup."""
-    from . import actions
-
     return ui.combobox(
         "Team",
         name="team",
@@ -435,7 +407,6 @@ def task_form(
     Built from what was sent (or from the task, to start with), so the page, the refused form and
     the live check are the same markup.
     """
-    from . import actions, pages
 
     def sent(name: str, default: str = "") -> str:
         return next(iter(values.get(name, ())), default)
@@ -562,8 +533,6 @@ def form_values(task: Task, /) -> Mapping[str, Sequence[str]]:
 
 def title_view(task: Task, /) -> Node:
     """The title, which turns into a form of its own in place."""
-    from . import pages
-
     return ui.editable(
         htmx.strong(task.title),
         id=title_target(task),
@@ -577,8 +546,6 @@ def title_target(task: Task, /) -> Target:
 
 def title_edit(task: Task, title: str, error: str | None, /) -> Node:
     """The form of the title, with what was typed; Cancel asks for ``title_view`` again."""
-    from . import actions, pages
-
     return ui.edit_form(
         ui.field("Title", name="title", value=title, error=error, required=True),
         id=title_target(task),

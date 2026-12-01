@@ -1,10 +1,11 @@
 import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Annotated, Any, Final, Literal, Self, assert_never, cast, overload
+from urllib.parse import urlsplit
 
 from haiway import State, Verifier
 
-from paive._routing import Address, Endpoint, Handler, Resolved, resolve
+from paive._routing import Address, Endpoint, Handler, Resolved, checked_method, resolve
 from paive.markup import (
     HxAttributes,
     MarkupError,
@@ -395,12 +396,7 @@ def requested(action: Action, /) -> Requested:
     resolved: Resolved = resolve(action.endpoint)
     methods: Sequence[str] | None = resolved.methods
     if action.method is not None:
-        if methods is not None and action.method not in methods:
-            raise MarkupError(
-                f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, "
-                f"not {action.method!r}"
-            )
-
+        checked_method(resolved, action.method)
         return Requested(address=resolved.address, method=action.method)
 
     if methods is None:
@@ -416,6 +412,26 @@ def requested(action: Action, /) -> Requested:
         )
 
     return Requested(address=resolved.address, method=_method_named(methods[0]))
+
+
+def relative_hint(current: Address, hrefs: Sequence[Address], /) -> str:
+    """What to add to the refusal of a ``current`` no item leads to (internal).
+
+    A handler resolves to a root-absolute address, which a relative text address never equals: when
+    a handler is involved and a text address is relative, this says so - else it is empty.
+    """
+    texts: Sequence[str] = [href for href in hrefs if isinstance(href, str)]
+    relative: bool = any(
+        (parts := urlsplit(text)).scheme == "" and not parts.netloc and not text.startswith("/")
+        for text in texts
+    )
+    if not relative or (isinstance(current, str) and len(texts) == len(hrefs)):
+        return ""
+
+    return (
+        ". Relative text addresses never match a handler; pass the handler, or the root-absolute "
+        "address"
+    )
 
 
 def attributes_of(action: Action, sent: Requested, /) -> HxAttributes:

@@ -6,8 +6,15 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive._routing import Address, address
-from paive.components._base import Action, Target, element_id, selectable_id, selectable_key
+from paive._routing import Address, address, address_for
+from paive.components._base import (
+    Action,
+    Target,
+    element_id,
+    relative_hint,
+    selectable_id,
+    selectable_key,
+)
 from paive.components._buttons import button, button_styles
 from paive.components._feedback import loading as loading_placeholder
 from paive.markup import Child, MarkupError, Node, Styles, htmx
@@ -141,7 +148,9 @@ def nav_tabs(
         The tabs, in order.
     current : Address
         The ``href`` of the tab which is current, one of the ``items`` - else a ``MarkupError``.
-        Both are compared as resolved addresses, so a handler matches the same handler or its path.
+        Both are compared as resolved addresses, as text: a handler matches the same handler or
+        the root-absolute address it resolves to (with mount and root path), and never a relative
+        text address.
     target : Target
         The element which receives the panel and the tabs - a ``Target``, as its id names the
         tabs.
@@ -149,9 +158,11 @@ def nav_tabs(
         Names the navigation for assistive technology.
     """
     current_address: str = address(current)
-    links: Sequence[str] = [address(tab.href) for tab in items]
+    links: Sequence[str] = [address_for(tab.href, "get") for tab in items]
     if current_address not in links:
-        raise MarkupError(f"No tab loads {current_address!r}")
+        raise MarkupError(
+            f"No tab loads {current_address!r}{relative_hint(current, [tab.href for tab in items])}"
+        )
 
     target_id: str = target.id
     return htmx.nav(
@@ -332,7 +343,7 @@ def pagination(
     if not param:
         raise MarkupError("Pagination needs a name of the page parameter")
 
-    resolved: str = address(endpoint)
+    resolved: str = address_for(endpoint, "get")
     try:
         parts = urlsplit(resolved)
 
@@ -528,7 +539,7 @@ def tabs(
                 tabindex=0,
                 hidden=None if item.key == selected else True,
                 # the shown panel loads at once, the others when they are first shown
-                hx_get=address(item.load) if isinstance(item, LazyTab) else None,
+                hx_get=address_for(item.load, "get") if isinstance(item, LazyTab) else None,
                 hx_trigger=(
                     None
                     if not isinstance(item, LazyTab)
@@ -590,7 +601,10 @@ def breadcrumbs(
         htmx.ol(
             (
                 htmx.li(
-                    htmx.a(crumb.label, href=None if crumb.href is None else address(crumb.href)),
+                    htmx.a(
+                        crumb.label,
+                        href=None if crumb.href is None else address_for(crumb.href, "get"),
+                    ),
                     css=_BREADCRUMB,
                 )
                 for crumb in path

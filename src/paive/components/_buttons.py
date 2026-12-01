@@ -1,7 +1,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Final, Literal
 
-from paive._routing import Address, address
+from paive._routing import Address, address_for
 from paive.components import _icons
 from paive.components._base import (
     SYNC_DROP,
@@ -253,7 +253,7 @@ def link_button(
     return htmx.a(
         None if icon is None else _icons.icon(icon),
         label,
-        href=address(href),
+        href=address_for(href, "get"),
         class_=class_,
         css=button_styles(variant, size, block),
     )

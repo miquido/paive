@@ -149,7 +149,10 @@ request to the root-absolute address: root path, current mount, route path. That
 page at any depth and under any mount point. `Action(endpoint=handler)` infers the `method` when the
 route takes exactly one (`HEAD` ignored) and refuses one it does not take; with a text `endpoint`
 `method` is required. The `current` of `ui.nav_list` and `ui.nav_tabs` may be a handler: it is
-compared with the `href`s after both are resolved.
+compared as text with the `href`s after both are resolved, so it matches the same handler or the
+root-absolute address (with mount and root path), never a relative text address. Links, `ui.filters`,
+`ui.pagination`, `NavTab` and `LazyTab` send `GET`: a handler whose route lacks it is refused. A
+bound method (`Route("/x", obj.handle)`) is found; resolve while a request is served.
 
 `address(target)` returns the text, for what stays text: `Redirect`, `Location`, `PushUrl`,
 `ReplaceUrl` and raw attributes (`hx_get=address(handler)`). Static assets (`ui.image` `src`,

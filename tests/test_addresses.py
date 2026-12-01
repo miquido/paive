@@ -3,13 +3,15 @@ from contextlib import AsyncExitStack
 
 import pytest
 import pytest_asyncio
+from haiway import ctx
 from haiway.starlette import ServerContext, application
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 
-from paive import Endpoint, Paging, routing
+from paive import Branding, Endpoint, Logo, Paging, address, routing
+from paive._routing import resolve
 from paive.components import (
     Crumb,
     LazyTab,
@@ -47,6 +49,15 @@ async def rename(request: Request) -> Response:
 
 async def validating(request: Request) -> Response:
     return PlainTextResponse("validating")
+
+
+class Handlers:
+    # the routes of a method: found by the object and the method, not by the bound method itself
+    async def handle(self, request: Request) -> Response:
+        return PlainTextResponse("handled")
+
+
+handlers = Handlers()
 
 
 def _build_form() -> Node:
@@ -193,7 +204,76 @@ def _build_nav_tabs_unknown() -> Node:
     )
 
 
+def _build_edit_form() -> Node:
+    return ui.edit_form(
+        ui.field("A", name="a"),
+        id="e",
+        endpoint=Endpoint(rename, task_id=1),
+        cancel_endpoint=Endpoint(item, task_id=8),
+    )
+
+
+def _build_markdown_editor() -> Node:
+    return ui.markdown_editor("Text", name="body", preview_endpoint=create)
+
+
+def _build_select_validate() -> Node:
+    return ui.select("S", name="s", options=["a"], validate=validating)
+
+
+def _build_text_area_validate() -> Node:
+    return ui.text_area("T", name="t", validate=validating)
+
+
+def _build_combobox_validate() -> Node:
+    return ui.combobox("C", name="c", options=["a"], validate=validating)
+
+
+def _build_logo() -> Node:
+    with ctx.updating(Branding(logo=Logo(src="/logo.svg", alt="App"))):
+        return ui.logo(href=plain)
+
+
+def _build_bound_method() -> Node:
+    return ui.link("Go", href=handlers.handle)
+
+
+def _build_posted_logo() -> Node:
+    with ctx.updating(Branding(logo=Logo(src="/logo.svg", alt="App"))):
+        return ui.logo(href=create)
+
+
+# each component with the handler of a POST only route where a GET is sent
+POSTED: Mapping[str, Callable[[], Node]] = {
+    "filters": lambda: ui.filters(
+        ui.field("Q", name="q"), endpoint=create, target=Target(id="out"), label="F"
+    ),
+    "pagination": lambda: ui.pagination(
+        Paging(total=30, per_page=10), endpoint=create, target=Target(id="l")
+    ),
+    "nav_tabs": lambda: ui.nav_tabs(
+        [NavTab(label="One", href=create)], current=create, target=Target(id="panel"), label="Tabs"
+    ),
+    "lazy_tab": lambda: ui.tabs(
+        [LazyTab(key="b", label="B", load=create)], label="Tabs", id="tabs"
+    ),
+    "link": lambda: ui.link("Go", href=create),
+    "link_button": lambda: ui.link_button("Go", href=create),
+    "list_row": lambda: ui.list_row("Row", href=create),
+    "breadcrumbs": lambda: ui.breadcrumbs([Crumb(label="Home", href=create), Crumb(label="Here")]),
+    "menu": lambda: ui.menu("Menu", id="m", items=[MenuLink(label="Open", href=create)]),
+    "nav_list": lambda: ui.nav_list(NavItem(label="Go", href=create), label="Main"),
+    "logo": _build_posted_logo,
+}
+
+
 def _page(case: str) -> Node:
+    if case.startswith("posted_"):
+        return POSTED[case.removeprefix("posted_")]()
+
+    if case.startswith("relative_"):
+        return _build_relative(case.removeprefix("relative_"))
+
     builders: Mapping[str, Callable[[], Node]] = {
         "form": _build_form,
         "form_endpoint": _build_form_endpoint,
@@ -211,6 +291,14 @@ def _page(case: str) -> Node:
         "editable": _build_editable,
         "chat_composer": _build_chat_composer,
         "search": _build_search,
+        "edit_form": _build_edit_form,
+        "edit_form_save": _build_edit_form,
+        "markdown_editor": _build_markdown_editor,
+        "select_validate": _build_select_validate,
+        "text_area_validate": _build_text_area_validate,
+        "combobox_validate": _build_combobox_validate,
+        "logo": _build_logo,
+        "bound_method": _build_bound_method,
         "nav_list": _build_nav_list,
         "nav_list_text_current": _build_nav_list_text_current,
         "nav_list_text_href": _build_nav_list_text_href,
@@ -220,6 +308,32 @@ def _page(case: str) -> Node:
         "nav_tabs_unknown": _build_nav_tabs_unknown,
     }
     return builders[case]()
+
+
+def _build_relative(case: str) -> Node:
+    # a relative text address never equals the root-absolute address of a handler
+    match case:
+        case "nav_list_current":
+            return ui.nav_list(NavItem(label="Plain", href="plain"), label="Main", current=plain)
+
+        case "nav_list_handler_href":
+            return ui.nav_list(
+                NavItem(label="Plain", href=plain),
+                NavItem(label="Other", href="other"),
+                label="Main",
+                current="/other",
+            )
+
+        case "nav_tabs":
+            return ui.nav_tabs(
+                [NavTab(label="One", href="plain")],
+                current=plain,
+                target=Target(id="panel"),
+                label="Tabs",
+            )
+
+        case _:
+            raise AssertionError(case)
 
 
 def item_two() -> Endpoint:
@@ -242,6 +356,7 @@ def _routes() -> Sequence[BaseRoute]:
         Route("/items/{task_id:int}", rename, methods=["PUT"]),
         Route("/search", searched),
         Route("/create", create, methods=["POST"]),
+        Route("/handled", handlers.handle),
         Route("/validating", validating, methods=["POST"]),
     )
 
@@ -292,6 +407,14 @@ EXPECTED: Mapping[str, str] = {
     "editable": 'hx-get="/items/7"',
     "chat_composer": 'hx-post="/create"',
     "search": 'hx-get="/search"',
+    "edit_form": 'hx-get="/items/8"',
+    "edit_form_save": 'hx-put="/items/1"',
+    "markdown_editor": 'hx-post="/create"',
+    "select_validate": 'hx-post="/validating"',
+    "text_area_validate": 'hx-post="/validating"',
+    "combobox_validate": 'hx-post="/validating"',
+    "logo": 'href="/plain"',
+    "bound_method": 'href="/handled"',
 }
 
 
@@ -377,4 +500,74 @@ async def test_a_handler_without_the_middleware_is_named_when_rendered() -> None
         status, _, content = await call(app, "GET", "/page?case=link")
 
     assert status == 500
+    assert "no routing middleware" in content.decode()
     assert "routing()" in content.decode()
+
+
+@pytest.mark.asyncio
+async def test_a_handler_outside_a_request_says_so() -> None:
+    with pytest.raises(MarkupError, match="only while a request is served"):
+        address(plain)
+
+    with pytest.raises(MarkupError, match="only while a request is served"):
+        ui.link("Go", href=plain)
+
+
+@pytest.mark.asyncio
+async def test_a_handler_in_a_context_without_the_middleware_names_it() -> None:
+    async with ctx.scope("test"):
+        with pytest.raises(MarkupError, match="no routing middleware"):
+            address(plain)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", sorted(POSTED))
+async def test_a_get_of_a_handler_which_does_not_take_get_is_refused_when_rendered(
+    serve: Serve, case: str
+) -> None:
+    html = await rendered(await serve(_routes()), f"posted_{case}", status=500)
+    assert "The route '/create' takes post, not 'get'" in html
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("case", ["nav_list_current", "nav_list_handler_href", "nav_tabs"])
+async def test_a_relative_text_address_never_matches_a_handler_and_the_error_says_so(
+    serve: Serve, case: str
+) -> None:
+    html = await rendered(await serve(_routes()), f"relative_{case}", status=500)
+    assert "Relative text addresses never match a handler" in html
+
+
+@pytest.mark.asyncio
+async def test_a_current_without_a_handler_has_no_hint_of_relative_addresses(
+    serve: Serve,
+) -> None:
+    async def only_text(request: Request) -> Response:
+        try:
+            return PlainTextResponse(
+                render(ui.nav_list(NavItem(label="A", href="a"), label="Main", current="/b"))
+            )
+
+        except MarkupError as error:
+            return PlainTextResponse(f"ERROR {error}", status_code=500)
+
+    app = await serve((Route("/page", only_text),))
+    code, _, content = await call(app, "GET", "/page")
+    assert code == 500
+    assert "0 navigation items lead to the current '/b', not 1" in content.decode()
+    assert "Relative" not in content.decode()
+
+
+@pytest.mark.asyncio
+async def test_a_route_added_to_the_application_is_found_and_a_bound_method_by_its_object(
+    serve: Serve,
+) -> None:
+    app = await serve(_routes())
+
+    async def late(request: Request) -> Response:
+        return PlainTextResponse(f"{resolve(late).address} {resolve(handlers.handle).address}")
+
+    app.router.routes.append(Route("/late", late))
+    code, _, content = await call(app, "GET", "/late")
+    assert code == 200
+    assert content.decode() == "/late /handled"

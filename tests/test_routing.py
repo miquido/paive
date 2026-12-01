@@ -543,7 +543,7 @@ async def test_resolution_without_the_middleware_names_it(serve: Serve) -> None:
 
 @pytest.mark.asyncio
 async def test_resolution_outside_of_a_request_names_the_middleware() -> None:
-    with pytest.raises(MarkupError, match=r"routing\(\)"):
+    with pytest.raises(MarkupError, match="only while a request is served"):
         address(plain)
 
     async with ctx.scope("test"):
