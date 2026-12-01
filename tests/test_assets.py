@@ -367,6 +367,29 @@ def test_every_module_of_the_client_script_which_installs_is_installed_by_the_in
 # the client script run against stubs of the parts of the DOM its modules touch: the elements know
 # the selectors they were given and answer the ones the modules ask with
 _BEHAVIOUR_HARNESS = """
+// a style declaration which cssText clears, as the one of an element and of a rule do
+class Style {
+  setProperty(name, value) { this[name] = value; }
+  set cssText(text) {
+    for (const key of Object.keys(this)) delete this[key];
+    for (const [, name, value] of text.matchAll(/([\\w-]+): ([^;]+);/g)) {
+      this.setProperty(name, value);
+    }
+  }
+}
+// the constructed stylesheet the placement of panels with an id is written to
+class CSSStyleSheet {
+  constructor() { this.cssRules = []; }
+  insertRule(text, index) {
+    const selectorText = text.replace(/ \\{\\}$/, "");
+    this.cssRules.splice(index, 0, { selectorText, style: new Style() });
+    return index;
+  }
+  deleteRule(index) { this.cssRules.splice(index, 1); }
+}
+globalThis.CSSStyleSheet = CSSStyleSheet;
+globalThis.requestAnimationFrame = (run) => setTimeout(run, 0);
+
 class Element {
   constructor({ sel = [], attrs = {}, rect = {}, size = [0, 0], parent = null } = {}) {
     this.sel = new Set(sel);
@@ -375,9 +398,7 @@ class Element {
     [this.offsetWidth, this.offsetHeight] = size;
     this.parent = parent;
     this.children = [];
-    this.style = {
-      setProperty(name, value) { this[name] = value; },
-    };
+    this.style = new Style();
     this.dataset = {};
     this.open = false;
     this.isConnected = true;
@@ -405,7 +426,7 @@ class Element {
   setAttribute(name, value) { this.attrs[name] = String(value); }
   removeAttribute(name) {
     delete this.attrs[name];
-    if (name === "style") this.style = { setProperty(n, v) { this[n] = v; } };
+    if (name === "style") this.style = new Style();
   }
   getBoundingClientRect() { return this.rect; }
   querySelector(selector) {
@@ -426,6 +447,7 @@ const document = {
   activeElement: null,
   readyState: "complete",
   documentElement: { clientWidth: 1000 },
+  adoptedStyleSheets: [],
   body: { dispatchEvent: () => true },
   querySelector: () => null,
   querySelectorAll: () => [],
@@ -542,7 +564,9 @@ const popover = (area, dir, { size = [150, 100], rect = BELOW } = {}) => {
   panel.open = false;
   fire("toggle", { target: panel, newState: "closed" });
   document.querySelectorAll = querySelectorAll;
-  return { expandedOnOpening, opened, closed: invoker.attrs["aria-expanded"], style: panel.style,
+  const [sheet] = document.adoptedStyleSheets;
+  const style = { ...sheet.cssRules.find((rule) => rule.selectorText === "#p")?.style };
+  return { expandedOnOpening, opened, closed: invoker.attrs["aria-expanded"], style,
     tabindex: panel.attrs.tabindex ?? null, focused: panel.focused };
 };
 result.popovers = {
@@ -608,6 +632,29 @@ direction = "ltr";
     reshown,
     closedAfterGrace: !tip.open,
   };
+  document.querySelectorAll = () => [];
+}
+
+// a tip with an id is placed by a rule of the constructed stylesheet, not by its style attribute,
+// and the rule goes with the tip
+{
+  const wrapper = new Element({ sel: ["[data-tooltip]"], attrs: { "data-tooltip": "top" },
+    rect: { left: 100, right: 160, top: 300, bottom: 330 } });
+  const tip = new Element({
+    attrs: { role: "tooltip", id: "tip" }, size: [80, 30], parent: wrapper });
+  byId.tip = tip;
+  wrapper.tip = tip;
+  const sheet = document.adoptedStyleSheets[0];
+  const rule = () => sheet.cssRules.find((one) => one.selectorText === "#tip");
+  document.querySelectorAll = (selector) => (selector === "[data-tooltip]" ? [wrapper] : []);
+  fire("pointerover", { target: wrapper });
+  const placed = { ...rule()?.style };
+  const inline = { ...tip.style };
+  fire("pointerout", { target: wrapper, relatedTarget: null });
+  await sleep(400);
+  result.tipRule = { placed, inline, closed: tip.open, kept: rule() !== undefined,
+    sheets: document.adoptedStyleSheets.length };
+  delete byId.tip;
   document.querySelectorAll = () => [];
 }
 
@@ -846,6 +893,18 @@ def test_a_popover_tells_its_buttons_whether_it_is_open_and_takes_the_focus() ->
     assert main["tabindex"] == "-1"
     assert main["focused"] == 1
     assert _client_behaviour()["popoverFocus"] == 1
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_a_tip_with_an_id_is_placed_by_a_rule_which_goes_with_the_tip() -> None:
+    rule = _client_behaviour()["tipRule"]
+    assert rule["placed"]["top"]
+    assert rule["placed"]["position-area"] == "none"
+    assert rule["inline"] == {}
+    assert rule["closed"] is False
+    assert rule["kept"] is False
+    assert rule["sheets"] == 1
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")

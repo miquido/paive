@@ -176,6 +176,8 @@
 - The Format button of `ui.json_editor` no longer drops an error of the server which formatting did
     not resolve (only an edit of the text does), and the check which follows the typing does not run
     for an editor which has left the page.
+- Positioned panels (tooltips, menus, popovers, combobox lists) no longer trip the content security
+    policy or lose their place when htmx swaps the region around them.
 
 
 ## 0.1.0

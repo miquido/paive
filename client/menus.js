@@ -46,6 +46,7 @@ const onBeforeToggle = (event) => {
   // synchronous with the opening, so a key pressed before "toggle" arrives sees it open
   invoker?.setAttribute("aria-expanded", String(event.newState === "open"));
   if (event.newState === "closed") {
+    reset(menu);
     // the focus goes first, so it is not lost with the list
     if (menu.contains(document.activeElement)) {
       invoker?.focus();

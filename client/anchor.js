@@ -39,24 +39,92 @@ const horizontal = (anchor, width, area, invoker) => {
   return Math.max(MARGIN, Math.min(left, viewWidth - width - MARGIN));
 };
 
+// The placement is not written to the panel: htmx copies the "style" attribute (and "class",
+// "width", "height") of an element onto the one of the same id which replaces it, with
+// setAttribute, which a style-src without 'unsafe-inline' refuses, and restores the attributes of
+// the server right after, which removes a "style" written in between. So the placement is a rule
+// of one constructed stylesheet, "#id { ... }", which no swap touches and which an element of the
+// same id picks up. A panel without an id (every panel of paive has one) is placed inline.
+let sheet = null;
+const rules = new Map();
+
+// made on the first placement, and added to the sheets of the page after the ones it has
+const ensureSheet = () => {
+  sheet ??= new CSSStyleSheet();
+  if (!document.adoptedStyleSheets.includes(sheet)) {
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }
+};
+
+const dropRule = (rule) => {
+  const index = Array.prototype.indexOf.call(sheet.cssRules, rule);
+  if (index >= 0) {
+    sheet.deleteRule(index);
+  }
+};
+
+// the rule of a panel; a new one goes last, which an id selector does not need, as it wins on
+// specificity over the classes of the components
+const ruleOf = (id) => {
+  let rule = rules.get(id);
+  if (!rule) {
+    sheet.insertRule(`#${CSS.escape(id)} {}`, sheet.cssRules.length);
+    rule = sheet.cssRules[sheet.cssRules.length - 1];
+    rules.set(id, rule);
+  }
+  return rule;
+};
+
+// the rules of panels which are gone or closed
+const prune = (except) => {
+  for (const [id, rule] of rules) {
+    const panel = document.getElementById(id);
+    if (id !== except && !panel?.matches(":popover-open")) {
+      dropRule(rule);
+      rules.delete(id);
+    }
+  }
+};
+
+// one call of "run" at most for each frame, for what follows the scrolling of the page
+const perFrame = (run) => {
+  let waiting = false;
+  return () => {
+    if (!waiting) {
+      waiting = true;
+      requestAnimationFrame(() => {
+        waiting = false;
+        run();
+      });
+    }
+  };
+};
+
 // the panel is placed on the "side" of the invoker ("bottom" or "top"), "gap" pixels away, and
-// MARGIN away from the edges of the viewport. Layout is read once. The UA style of a popover
-// is "inset: 0", so "right" and "bottom" are given up for the panel not to be over-constrained,
-// and the fallbacks of the component's anchor positioning ("position-try-fallbacks") are turned
-// off with it, so a browser which knows them does not flip the placement made here
-const place = (panel, invoker, { area = "start", side = "bottom", gap = 0 } = {}) => {
+// MARGIN away from the edges of the viewport. The placement of an earlier call is dropped before the
+// panel is measured, "minWidth" (pixels) staying. The UA style of a popover is "inset: 0", so
+// "right" and "bottom" are given up for the panel not to be over-constrained, and the fallbacks of
+// the component's anchor positioning ("position-try-fallbacks") are turned off with it, so a
+// browser which knows them does not flip the placement made here
+const place = (
+  panel,
+  invoker,
+  { area = "start", side = "bottom", gap = 0, minWidth = null } = {},
+) => {
+  const style = panel.id ? (ensureSheet(), prune(panel.id), ruleOf(panel.id).style) : panel.style;
+  style.cssText = minWidth === null ? "" : `min-width: ${minWidth}px;`;
   const anchor = invoker.getBoundingClientRect();
   const { top, limit } = vertical(anchor, panel.offsetHeight, side, gap);
   const left = horizontal(anchor, panel.offsetWidth, area, invoker);
-  panel.style.setProperty("position-area", "none");
-  panel.style.setProperty("position-try-fallbacks", "none");
-  panel.style.margin = "0";
-  panel.style.right = "auto";
-  panel.style.bottom = "auto";
-  panel.style.left = `${left}px`;
-  panel.style.top = `${top}px`;
+  style.setProperty("position-area", "none");
+  style.setProperty("position-try-fallbacks", "none");
+  style.margin = "0";
+  style.right = "auto";
+  style.bottom = "auto";
+  style.left = `${left}px`;
+  style.top = `${top}px`;
   if (limit !== null) {
-    panel.style.maxHeight = `${limit}px`;
+    style.maxHeight = `${limit}px`;
   }
 };
 
@@ -82,10 +150,16 @@ const settle = (panel, invoker, area) => {
   }
 };
 
-// a placement of an earlier opening is not the one of the next: the style attribute holds the
-// placement only (position, margin, the four edges and the height limit), so it goes as a whole
+// a placement of an earlier opening is not the one of the next, and a closed panel keeps none
 const reset = (panel) => {
-  panel.removeAttribute("style");
+  const rule = rules.get(panel.id);
+  if (rule) {
+    dropRule(rule);
+    rules.delete(panel.id);
+  }
+  if (!panel.id) {
+    panel.removeAttribute("style");
+  }
 };
 
 // every button which names the panel, for what is told to all of them
@@ -94,4 +168,4 @@ const invokersOf = (panel) => {
   return document.querySelectorAll(`[commandfor="${id}"], [popovertarget="${id}"]`);
 };
 
-export { invokerOf, invokersOf, place, reset, settle };
+export { invokerOf, invokersOf, perFrame, place, reset, settle };
