@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import MutableSet, Sequence, Set
 from typing import TypeAliasType, get_args, get_type_hints
 
@@ -774,9 +775,24 @@ def test_a_form_takes_data_attributes_beside_its_reset_marker() -> None:
     assert 'data-mine=""' in render(form(endpoint="x", data={"mine": ""}))
 
 
+def test_the_constructor_of_an_action_repeats_its_fields_exactly() -> None:
+    # the constructor is written out for the overloads: it must not drift from them
+    parameters = list(inspect.signature(Action.__init__).parameters.values())[1:]
+    attributes = Action.__FIELDS__
+    names = [attribute.name for attribute in attributes]
+    assert [parameter.name for parameter in parameters] == names
+    for parameter, attribute in zip(parameters, attributes, strict=True):
+        assert parameter.kind is inspect.Parameter.KEYWORD_ONLY, attribute.name
+        if attribute.required:
+            assert parameter.default is inspect.Parameter.empty, attribute.name
+
+        else:
+            assert parameter.default == attribute.default(), attribute.name
+
+
 def test_an_action_to_a_text_always_names_its_method() -> None:
     with pytest.raises(MarkupError):
-        Action(endpoint="go")
+        Action(endpoint="go")  # pyright: ignore[reportArgumentType]
 
     assert 'hx-delete="go"' in render(button("x", Action(endpoint="go", method="delete")))
 

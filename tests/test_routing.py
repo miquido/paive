@@ -1,4 +1,12 @@
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, MutableSequence, Sequence
+import json
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Mapping,
+    MutableSequence,
+    Sequence,
+)
 from contextlib import AsyncExitStack
 from typing import Any
 
@@ -11,12 +19,14 @@ from starlette.applications import Starlette
 from starlette.endpoints import HTTPEndpoint
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
-from starlette.routing import BaseRoute, Mount, Route
-from starlette.types import ASGIApp
+from starlette.routing import BaseRoute, Host, Mount, Route, WebSocketRoute
+from starlette.types import ASGIApp, Message
+from starlette.websockets import WebSocket
 
 from paive import Action, Address, Branding, Endpoint, Target, address, routing
 from paive._routing import _RoutingMiddleware  # pyright: ignore[reportPrivateUsage]
 from paive.components import BulkAction, Selection, Suggestions, ui
+from paive.components._base import Requested, requested  # pyright: ignore[reportPrivateUsage]
 from paive.markup import MarkupError, Trigger, check_url, render
 from tests._asgi import call
 
@@ -73,6 +83,10 @@ async def searched(request: Request) -> Response:
     return PlainTextResponse("searched")
 
 
+def synchronous(request: Request) -> Response:
+    return PlainTextResponse("synchronous")
+
+
 class Classy(HTTPEndpoint):
     async def get(self, request: Request) -> Response:
         return PlainTextResponse("classy")
@@ -97,7 +111,11 @@ CASES: Mapping[str, Address] = {
     "item_none": item,
     "item_wrong": Endpoint(item, other=1),
     "item_extra": Endpoint(item, task_id=1, other=1),
-    "tag": Endpoint(tag, name="a/b?c#d"),
+    "tag": Endpoint(tag, name="a b?c#d%é"),
+    "tag_slash": Endpoint(tag, name="a/b"),
+    "item_repeated": Endpoint(item, task_id=7, query={"tag": ["a", "b"], "n": 1, "e": []}),
+    "item_empty": Endpoint(item, task_id=7, query={"e": []}),
+    "synchronous": synchronous,
     "files": Endpoint(files, path="docs/a b.txt"),
     "twin_one": Endpoint(twin, one="x"),
     "twin_two": Endpoint(twin, one="x", two="y"),
@@ -128,8 +146,8 @@ async def methods(request: Request) -> Response:
     try:
         method: Any = chosen
         action = Action(endpoint=METHOD_CASES[name], method=method)
-        endpoint, verb = action.request()
-        return PlainTextResponse(f"{verb} {endpoint}")
+        sent = requested(action)
+        return PlainTextResponse(f"{sent.method} {sent.address}")
 
     except MarkupError as error:
         return PlainTextResponse(f"ERROR {error}", status_code=500)
@@ -143,6 +161,7 @@ METHOD_CASES: Mapping[str, Address] = {
     "split": split,
     "item": Endpoint(item, task_id=3),
     "unrouted": unrouted,
+    "synchronous": synchronous,
 }
 
 
@@ -169,6 +188,7 @@ def _routes() -> Sequence[BaseRoute]:
         Route("/twin/{one}", twin),
         Route("/twin/{one}/{two}", twin),
         Route("/lone", lone),
+        Route("/sync", synchronous),
         Route("/search", searched),
         Route("/wrapped", guard(wrapped)),
         Route("/clash", clash),
@@ -235,21 +255,83 @@ async def test_a_query_is_appended_in_the_order_given_and_encoded(serve: Serve) 
     app = await serve()
     assert await resolved(app, "item_query") == "/items/7?tab=history&page=2"
     assert await resolved(app, "searched") == "/search?q=a%26b%3Dc"
+    assert await resolved(app, "item_empty") == "/items/7"
+    assert await resolved(app, "item_repeated") == "/items/7?tag=a&tag=b&n=1"
 
 
 @pytest.mark.asyncio
 async def test_path_parameters_are_written_as_path_segments(serve: Serve) -> None:
     app = await serve()
-    assert await resolved(app, "tag") == "/tags/a%2Fb%3Fc%23d"
+    assert await resolved(app, "tag") == "/tags/a%20b%3Fc%23d%25%C3%A9"
     assert await resolved(app, "files") == "/files/docs/a%20b.txt"
+
+
+@pytest.mark.asyncio
+async def test_a_text_parameter_with_a_slash_is_refused(serve: Serve) -> None:
+    # the route would not match it: a server decodes ``%2F`` before the path is matched
+    text = await refused(await serve(), "tag_slash")
+    assert "'a/b'" in text
+    assert "'name'" in text
+    assert "/tags/{name}" in text
+
+
+@pytest.mark.asyncio
+async def test_a_resolved_address_reaches_its_handler_with_the_values_given() -> None:
+    async def echo(request: Request) -> Response:
+        return PlainTextResponse(json.dumps(request.path_params))
+
+    async def text_echo(request: Request) -> Response:
+        return PlainTextResponse(json.dumps(request.path_params))
+
+    async def path_echo(request: Request) -> Response:
+        return PlainTextResponse(json.dumps(request.path_params))
+
+    cases: Mapping[str, tuple[Endpoint, Mapping[str, Any]]] = {
+        "unicode": (Endpoint(text_echo, name="zażółć gęślą"), {"name": "zażółć gęślą"}),
+        "space": (Endpoint(text_echo, name="a b"), {"name": "a b"}),
+        "question": (Endpoint(text_echo, name="a?b=c"), {"name": "a?b=c"}),
+        "hash": (Endpoint(text_echo, name="a#b"), {"name": "a#b"}),
+        "percent": (Endpoint(text_echo, name="100%"), {"name": "100%"}),
+        "encoded": (Endpoint(text_echo, name="%2F"), {"name": "%2F"}),
+        "number": (Endpoint(text_echo, name=12), {"name": "12"}),
+        "path": (Endpoint(path_echo, path="docs/a b/c?.txt"), {"path": "docs/a b/c?.txt"}),
+        "int": (Endpoint(echo, task_id=7), {"task_id": 7}),
+    }
+
+    async def probing(request: Request) -> Response:
+        return PlainTextResponse(address(cases[request.query_params["case"]][0]))
+
+    app = application(
+        ServerContext(),
+        routes=(
+            Route("/probe", probing),
+            Route("/tags/{name}", text_echo),
+            Route("/files/{path:path}", path_echo),
+            Route("/items/{task_id:int}", echo),
+        ),
+        middleware=(routing(),),
+    )
+    async with app.router.lifespan_context(app):
+        for case, (_, expected) in cases.items():
+            _, _, written = await call(app, "GET", f"/probe?case={case}")
+            status, _, content = await call(app, "GET", written.decode(), encoded=True)
+            assert status == 200, (case, written)
+            assert json.loads(content) == expected, case
 
 
 @pytest.mark.asyncio
 async def test_a_value_the_convertor_does_not_take_is_refused(serve: Serve) -> None:
     app = await serve()
     text = await refused(app, "item_negative")
-    assert "path parameters" in text
+    assert "'task_id'" in text
     assert "/items/{task_id:int}" in text
+
+
+@pytest.mark.asyncio
+async def test_a_handler_may_be_a_function_a_thread_runs(serve: Serve) -> None:
+    app = await serve()
+    assert await resolved(app, "synchronous") == "/sync"
+    assert await method_of(app, "synchronous") == "get /sync"
 
 
 @pytest.mark.asyncio
@@ -275,6 +357,8 @@ async def test_a_handler_which_two_routes_take_alike_is_refused(serve: Serve) ->
     assert "/clash" in text
     assert "/also/clash" in text
     assert "more than one address" in text
+    assert "cannot be told apart by path parameters" in text
+    assert "Give the path parameters" not in text
 
 
 @pytest.mark.asyncio
@@ -326,7 +410,89 @@ async def test_a_route_with_a_path_parameter_named_query_is_refused(serve: Serve
     app = await serve(routes=(Route("/probe", local_probe), Route("/by/{query}", by_query)))
     status, _, content = await call(app, "GET", "/probe")
     assert status == 500
-    assert "named 'query'" in content.decode()
+    assert "rename the path parameter" in content.decode()
+
+
+@pytest.mark.asyncio
+async def test_a_handler_is_found_beside_a_route_with_a_path_parameter_named_query(
+    serve: Serve,
+) -> None:
+    async def searching(request: Request) -> Response:
+        return PlainTextResponse(address(searching))
+
+    async def by_query(request: Request) -> Response:
+        return PlainTextResponse(address(Endpoint(searching, query={"q": 1})))
+
+    app = await serve(
+        routes=(
+            Route("/search", searching),
+            Route("/search/{query}", searching),
+            Route("/by", by_query),
+        )
+    )
+    _, _, content = await call(app, "GET", "/search")
+    assert content == b"/search"
+    _, _, content = await call(app, "GET", "/by")
+    assert content == b"/search?q=1"
+
+
+@pytest.mark.asyncio
+async def test_a_route_with_a_path_parameter_named_as_an_endpoint_field_is_refused(
+    serve: Serve,
+) -> None:
+    async def named(request: Request) -> Response:
+        return PlainTextResponse("x")
+
+    async def asking(request: Request) -> Response:
+        try:
+            return PlainTextResponse(address(Endpoint(named)))
+
+        except MarkupError as error:
+            return PlainTextResponse(f"ERROR {error}", status_code=500)
+
+    for parameter in ("handler", "params", "query"):
+        app = await serve(routes=(Route("/ask", asking), Route(f"/by/{{{parameter}}}", named)))
+        status, _, content = await call(app, "GET", "/ask")
+        assert status == 500
+        assert "rename the path parameter" in content.decode()
+
+
+@pytest.mark.asyncio
+async def test_the_same_routes_mounted_twice_resolve_below_the_current_mount(serve: Serve) -> None:
+    def mounted() -> Sequence[BaseRoute]:
+        return [Route("/probe", probe), Route("/lone", lone)]
+
+    app = await serve(
+        routes=(
+            Mount("/x", routes=mounted()),
+            Mount("/y", routes=mounted()),
+            Mount("/z", routes=[Route("/probe", probe)]),
+        )
+    )
+    assert await resolved(app, "lone", prefix="/x") == "/x/lone"
+    assert await resolved(app, "lone", prefix="/y") == "/y/lone"
+    text = await refused(app, "lone", prefix="/z")
+    assert "none of them below the mount '/z/'" in text
+    assert "/x/lone" in text
+    assert "/y/lone" in text
+
+
+@pytest.mark.asyncio
+async def test_routes_below_a_host_are_refused_naming_it(serve: Serve) -> None:
+    inner = Starlette(routes=[Route("/lone", lone)])
+    app = await serve(routes=(Route("/probe", probe), Host("example.com", app=inner)))
+    text = await refused(app, "lone")
+    assert "Host 'example.com'" in text
+    assert "not supported" in text
+
+
+@pytest.mark.asyncio
+async def test_the_routes_are_read_again_when_the_application_adds_one(serve: Serve) -> None:
+    app = await serve()
+    assert await resolved(app, "plain") == "/plain"
+    assert "not the handler of any route" in await refused(app, "unrouted")
+    app.router.routes.append(Route("/late", unrouted))
+    assert await resolved(app, "unrouted") == "/late"
 
 
 @pytest.mark.asyncio
@@ -407,7 +573,48 @@ async def test_the_middleware_runs_within_the_context_middleware_of_haiway(serve
 
 
 @pytest.mark.asyncio
-async def test_a_websocket_or_lifespan_scope_passes_through() -> None:
+async def test_a_websocket_resolves_addresses_like_a_request() -> None:
+    async def socket(connection: WebSocket) -> None:
+        await connection.accept()
+        await connection.send_text(address(Endpoint(item, task_id=4)))
+        await connection.close()
+
+    app = application(
+        ServerContext(),
+        routes=[WebSocketRoute("/ws", socket), Route("/items/{task_id:int}", item)],
+        middleware=[routing()],
+    )
+    sent: MutableSequence[Message] = []
+    incoming: MutableSequence[Message] = [{"type": "websocket.connect"}]
+
+    async def receive() -> Message:
+        return incoming.pop(0) if incoming else {"type": "websocket.disconnect", "code": 1000}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "websocket",
+        "asgi": {"version": "3.0"},
+        "scheme": "ws",
+        "path": "/ws",
+        "raw_path": b"/ws",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [],
+        "subprotocols": [],
+        "server": ("test", 80),
+    }
+    async with app.router.lifespan_context(app):
+        await app(scope, receive, send)
+
+    assert [message.get("text") for message in sent if message["type"] == "websocket.send"] == [
+        "/items/4"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_lifespan_scope_passes_through() -> None:
     seen: MutableSequence[str] = []
 
     async def inner(scope: Any, receive: Any, send: Any) -> None:
@@ -456,23 +663,40 @@ async def test_an_unrouted_handler_makes_an_action_refuse_to_render(serve: Serve
 
 def test_a_text_address_needs_its_method_at_construction() -> None:
     with pytest.raises(MarkupError, match="needs a method"):
-        Action(endpoint="/go")
+        Action(endpoint="/go")  # pyright: ignore[reportArgumentType]
 
-    assert Action(endpoint="/go", method="post").request() == ("/go", "post")
+    assert requested(Action(endpoint="/go", method="post")) == Requested(
+        address="/go", method="post"
+    )
     assert Action(endpoint=plain).method is None
-    # a copy is not made again, so what the construction refuses is refused when it is written
+    # a copy is made through the constructor, so what it refuses is refused at once
     with pytest.raises(MarkupError, match="needs a method"):
-        Action(endpoint="/go", method="get").updating(method=None).request()
+        Action(endpoint="/go", method="get").updating(method=None)
+
+    with pytest.raises(MarkupError, match="needs a method"):
+        Action(endpoint="/go", method="get").__replace__(method=None)
+
+    assert Action(endpoint=plain, method="get").updating(method=None).method is None
 
 
 def test_an_endpoint_is_a_handler_with_parameters_and_a_query() -> None:
     value = Endpoint(item, task_id=7, query={"tab": "x"})
     assert value.handler is item
     assert dict(value.params) == {"task_id": 7}
-    assert dict(value.query or {}) == {"tab": "x"}
-    assert Endpoint(item).query is None
-    assert value.updating(query=None).query is None
+    assert dict(value.query) == {"tab": "x"}
+    assert dict(Endpoint(item).query) == {}
+    assert dict(value.updating(query={}).query) == {}
     assert dict(value.updating(handler=tag).params) == {"task_id": 7}
+
+
+def test_an_endpoint_updated_takes_path_parameters_by_name() -> None:
+    value = Endpoint(tag, name="x", query={"a": 1})
+    assert dict(value.updating(name="y").params) == {"name": "y"}
+    assert dict(value.__replace__(name="y").params) == {"name": "y"}
+    assert dict(value.updating(name="y").query) == {"a": 1}
+    assert dict(value.updating(extra=2).params) == {"name": "x", "extra": 2}
+    assert dict(value.updating(params={"other": 1}).params) == {"other": 1}
+    assert value.updating(name="y").handler is tag
 
 
 @pytest.mark.asyncio

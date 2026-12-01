@@ -6,7 +6,7 @@ from typing import Annotated, Final, Literal, cast
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._base import Action, Target, Variant, selectable_key
+from paive.components._base import Action, Requested, Target, Variant, requested, selectable_key
 from paive.components._buttons import action_attributes, button_styles
 from paive.components._icons import icon
 from paive.components._layout import MUTED
@@ -699,14 +699,16 @@ def table_rows(
 
 def _bulk_action_attributes(action: BulkAction, form: str, /) -> HxAttributes:
     sent: Action = action.action
+    # found once, for the method and for the attributes
+    request: Requested = requested(sent)
     # a form is sent by every method but these: the selected keys are then asked for by name
-    if sent.request()[1] in ("get", "delete"):
+    if request.method in ("get", "delete"):
         selector: str = f'[form="{form}"]'
         sent = sent.updating(
             include=selector if sent.include is None else f"{selector}, {sent.include}"
         )
 
-    return action_attributes(sent)
+    return action_attributes(sent, sent=request)
 
 
 def bulk_actions(

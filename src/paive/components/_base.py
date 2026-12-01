@@ -1,10 +1,10 @@
 import re
 from collections.abc import Callable, Mapping, Sequence
-from typing import Annotated, Final, Literal, assert_never
+from typing import Annotated, Any, Final, Literal, Self, assert_never, cast, overload
 
 from haiway import State, Verifier
 
-from paive._routing import Address, resolve
+from paive._routing import Address, Endpoint, Handler, Resolved, resolve
 from paive.markup import (
     HxAttributes,
     MarkupError,
@@ -209,6 +209,12 @@ def _method_named(name: str, /) -> Method:
             raise MarkupError(f"The method {name!r} of the route cannot be sent by htmx")
 
 
+class Requested(State):
+    # the address and the method an ``Action`` sends its request with, once found (internal)
+    address: str
+    method: Method
+
+
 class Action(State):
     """What an element asks the server for - and where htmx places the answer.
 
@@ -264,6 +270,36 @@ class Action(State):
     push_url: bool | str | None = None
     trigger: str | Trigger | Poll | None = None
 
+    @overload
+    def __init__(
+        self,
+        *,
+        endpoint: str,
+        method: Method,
+        target: str | Target | None = None,
+        swap: SwapStyle | Swap | None = None,
+        confirm: str | None = None,
+        include: str | None = None,
+        disable: str | None = None,
+        push_url: bool | str | None = None,
+        trigger: str | Trigger | Poll | None = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(
+        self,
+        *,
+        endpoint: Handler | Endpoint,
+        method: Method | None = None,
+        target: str | Target | None = None,
+        swap: SwapStyle | Swap | None = None,
+        confirm: str | None = None,
+        include: str | None = None,
+        disable: str | None = None,
+        push_url: bool | str | None = None,
+        trigger: str | Trigger | Poll | None = None,
+    ) -> None: ...
+
     def __init__(
         self,
         *,
@@ -286,6 +322,13 @@ class Action(State):
         MarkupError
             When ``endpoint`` is a text and no ``method`` is given.
         """
+        # the fields are verified one by one - how they stand to each other is checked here
+        if method is None and isinstance(endpoint, str):
+            raise MarkupError(
+                f"The request to {endpoint!r} needs a method: it is inferred only for a "
+                "handler or an Endpoint, from its route"
+            )
+
         super().__init__(
             endpoint=endpoint,
             method=method,
@@ -297,61 +340,24 @@ class Action(State):
             push_url=push_url,
             trigger=trigger,
         )
-        # the fields are verified one by one - how they stand to each other is checked here
-        if self.method is None and isinstance(self.endpoint, str):
-            raise MarkupError(
-                f"The request to {self.endpoint!r} needs a method: it is inferred only for a "
-                "handler or an Endpoint, from its route"
-            )
 
-    def request(self) -> tuple[str, Method]:
-        """The address and the method of the request.
-
-        A handler or an ``Endpoint`` is resolved here, from the routes of the application serving
-        the current request (see ``address``); a text is returned as it is.
-
-        Returns
-        -------
-        tuple[str, Method]
-            The address and the method.
+    def updating(self, **values: Any) -> Self:
+        """A copy with the given fields replaced, made as any other ``Action``.
 
         Raises
         ------
         MarkupError
-            When the handler cannot be resolved, its route takes none of the given method, or the
-            method is not given and the route does not tell exactly one.
+            When the result is a text address without a method.
         """
-        if isinstance(self.endpoint, str):
-            # the construction asked for the method of a text
-            if self.method is None:
-                raise MarkupError(f"The request to {self.endpoint!r} needs a method")
+        # through the constructor, so the rules between the fields hold for the copy; the fields
+        # are read as they are, as the values nested in them are not to be turned into mappings
+        fields: Mapping[str, Any] = {
+            field.name: getattr(self, field.name) for field in type(self).__FIELDS__
+        }
+        return type(self)(**{**fields, **values})
 
-            return self.endpoint, self.method
-
-        resolved = resolve(self.endpoint)
-        methods: Sequence[str] | None = resolved.methods
-        if self.method is not None:
-            if methods is not None and self.method not in methods:
-                raise MarkupError(
-                    f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, "
-                    f"not {self.method!r}"
-                )
-
-            return resolved.address, self.method
-
-        if methods is None:
-            raise MarkupError(
-                f"The route {resolved.address!r} does not tell its methods (a class based "
-                "endpoint), so the method has to be given"
-            )
-
-        if len(methods) != 1:
-            raise MarkupError(
-                f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, so "
-                "the method has to be given"
-            )
-
-        return resolved.address, _method_named(methods[0])
+    def __replace__(self, **values: Any) -> Self:
+        return self.updating(**values)
 
     def attributes(self) -> HxAttributes:
         """The ``hx_*`` attributes of an element sending this request.
@@ -367,37 +373,84 @@ class Action(State):
         HxAttributes
             Attributes to spread into an element: ``htmx.button(..., **action.attributes())``.
         """
-        endpoint, method = self.request()
-        # one case for each method, so the key of the endpoint is one the type checker knows
-        attributes: HxAttributes = {}
-        match method:
-            case "get":
-                attributes["hx_get"] = endpoint
+        return attributes_of(self, requested(self))
 
-            case "post":
-                attributes["hx_post"] = endpoint
 
-            case "put":
-                attributes["hx_put"] = endpoint
+def requested(action: Action, /) -> Requested:
+    """The address and the method of the request of ``action`` (internal).
 
-            case "patch":
-                attributes["hx_patch"] = endpoint
+    A handler or an ``Endpoint`` is resolved here, from the routes of the application serving the
+    current request (see ``address``); a text is taken as it is.
 
-            case "delete":
-                attributes["hx_delete"] = endpoint
+    Raises
+    ------
+    MarkupError
+        When the handler cannot be resolved, its route takes none of the given method, or the
+        method is not given and the route does not tell exactly one.
+    """
+    if isinstance(action.endpoint, str):
+        # the construction asked for the method of a text
+        return Requested(address=action.endpoint, method=cast(Method, action.method))
 
-            case _:
-                assert_never(method)
+    resolved: Resolved = resolve(action.endpoint)
+    methods: Sequence[str] | None = resolved.methods
+    if action.method is not None:
+        if methods is not None and action.method not in methods:
+            raise MarkupError(
+                f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, "
+                f"not {action.method!r}"
+            )
 
-        attributes["hx_target"] = target_selector(self.target)
-        attributes["hx_swap"] = self.swap
-        attributes["hx_confirm"] = self.confirm
-        attributes["hx_include"] = self.include
-        attributes["hx_disable"] = self.disable
-        attributes["hx_push_url"] = self.push_url
-        attributes["hx_trigger"] = self.trigger
-        # the values are sent as a plain form, whatever the form around the control sends its own
-        # submit as: a ``multipart`` form would make this request multipart too, which the
-        # endpoints reading a form (``read_form``) refuse
-        attributes["hx_encoding"] = "application/x-www-form-urlencoded"
-        return attributes
+        return Requested(address=resolved.address, method=action.method)
+
+    if methods is None:
+        raise MarkupError(
+            f"The route {resolved.address!r} does not tell its methods (a class based "
+            "endpoint), so the method has to be given"
+        )
+
+    if len(methods) != 1:
+        raise MarkupError(
+            f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, so "
+            "the method has to be given"
+        )
+
+    return Requested(address=resolved.address, method=_method_named(methods[0]))
+
+
+def attributes_of(action: Action, sent: Requested, /) -> HxAttributes:
+    """The attributes of ``action.attributes()``, for a request already found by ``requested``."""
+    endpoint, method = sent.address, sent.method
+    # one case for each method, so the key of the endpoint is one the type checker knows
+    attributes: HxAttributes = {}
+    match method:
+        case "get":
+            attributes["hx_get"] = endpoint
+
+        case "post":
+            attributes["hx_post"] = endpoint
+
+        case "put":
+            attributes["hx_put"] = endpoint
+
+        case "patch":
+            attributes["hx_patch"] = endpoint
+
+        case "delete":
+            attributes["hx_delete"] = endpoint
+
+        case _:
+            assert_never(method)
+
+    attributes["hx_target"] = target_selector(action.target)
+    attributes["hx_swap"] = action.swap
+    attributes["hx_confirm"] = action.confirm
+    attributes["hx_include"] = action.include
+    attributes["hx_disable"] = action.disable
+    attributes["hx_push_url"] = action.push_url
+    attributes["hx_trigger"] = action.trigger
+    # the values are sent as a plain form, whatever the form around the control sends its own
+    # submit as: a ``multipart`` form would make this request multipart too, which the
+    # endpoints reading a form (``read_form``) refuse
+    attributes["hx_encoding"] = "application/x-www-form-urlencoded"
+    return attributes

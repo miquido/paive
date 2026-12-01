@@ -17,8 +17,15 @@
     every address parameter), `Handler`, `address` and `routing`. `Action` and `Suggestions` take
     an `Address` as `endpoint`; the `method` of an `Action` is inferred from the route of a
     handler or an `Endpoint` when it takes exactly one (`HEAD` apart), and is still required for an
-    address as text - now refused by a `MarkupError` where it was a `ValidationError`. Addresses as
-    text work as before.
+    address as text - now refused by a `MarkupError` where it was a `ValidationError`, and for a
+    text a type checker refuses it as before. Addresses as text work as before. A `Handler` is a
+    coroutine function, a function (which Starlette runs in a thread) or a class based endpoint.
+    The `query` of an `Endpoint` is a mapping, empty for none, whose values are a text, a number
+    or a sequence of them for a repeated key (`{"tag": ["a", "b"]}` is `?tag=a&tag=b`);
+    `Endpoint.updating(name=...)` replaces a path parameter. A path parameter is written as one
+    segment - a text with a `/` is refused - and a route with a path parameter named `handler`,
+    `params` or `query` is not an address. The same handler routed under several mounts is
+    resolved below the mount serving the request; routes below a `Host` are refused.
 - A page-level side column for the main navigation: `page(side=PageSide(...))` and `PageSide`
     (exported by `paive` and `paive.pages`; `content`, `menu_label`). Applications had to put
     their main navigation in the side pane of a `ui.split_view`, which is inside `<main>`, so the

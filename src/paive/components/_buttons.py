@@ -6,11 +6,14 @@ from paive.components._base import (
     SYNC_DROP,
     SYNC_REPLACE,
     Action,
+    Requested,
     Size,
     Target,
     Variant,
+    attributes_of,
     element_id,
     picked,
+    requested,
     styled,
 )
 from paive.components._icons import IconName
@@ -90,18 +93,21 @@ def button_styles(variant: Variant, size: Size, block: bool) -> Sequence[Style]:
     ]
 
 
-def action_attributes(action: Action | Literal["submit"] | None, /) -> HxAttributes:
+def action_attributes(
+    action: Action | Literal["submit"] | None, /, *, sent: Requested | None = None
+) -> HxAttributes:
     """The ``hx_*`` attributes of a control which does what ``action`` says, ``hx-sync`` included.
 
     The one place which decides what a request does to the control which sends it, for ``button``
-    and every other control built the same way.
+    and every other control built the same way. The request of an ``action`` which was found already
+    (``requested``) is given as ``sent``, so it is not resolved again.
     """
-    sent: HxAttributes = {}
+    attributes: HxAttributes = {}
     if isinstance(action, Action):
-        sent = action.attributes()
-        sent["hx_sync"] = SYNC_DROP
+        attributes = attributes_of(action, requested(action) if sent is None else sent)
+        attributes["hx_sync"] = SYNC_DROP
 
-    return sent
+    return attributes
 
 
 def live_attributes(action: Action, /) -> HxAttributes:

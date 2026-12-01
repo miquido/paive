@@ -1,26 +1,28 @@
+import re
 from collections.abc import (
     Awaitable,
     Callable,
-    Iterator,
     Mapping,
     MutableMapping,
+    MutableSequence,
     MutableSet,
     Sequence,
     Set,
 )
-from typing import Any, Final, Self, cast, final
+from types import MappingProxyType
+from typing import Any, Final, Self, final
 from urllib.parse import quote, urlencode
+from weakref import WeakKeyDictionary
 
-from haiway import State, ctx
+from haiway import ContextMissing, ContextStateMissing, State, ctx
 from starlette.convertors import PathConvertor
 from starlette.endpoints import HTTPEndpoint
 from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import Response
-from starlette.routing import BaseRoute, Mount, Route, replace_params
+from starlette.routing import BaseRoute, Host, Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from paive._context import state_of
 from paive.markup import MarkupError
 
 __all__ = (
@@ -33,8 +35,19 @@ __all__ = (
     "routing",
 )
 
-# a route handler of a Starlette application, as given to ``Route``
-type Handler = Callable[[Request], Awaitable[Response]] | type[HTTPEndpoint]
+# a route handler of a Starlette application, as given to ``Route``: a coroutine function, a
+# function (which Starlette runs in a thread) or a class based endpoint
+type Handler = (
+    Callable[[Request], Awaitable[Response]] | Callable[[Request], Response] | type[HTTPEndpoint]
+)
+
+# a value of a query: one, or one for each time the key is repeated
+type QueryValue = str | int | Sequence[str | int]
+
+_NO_QUERY: Final[Mapping[str, QueryValue]] = MappingProxyType({})
+
+# what ``Endpoint`` keeps for itself: a path parameter of these names could not be told from them
+_RESERVED: Final[Set[str]] = frozenset({"handler", "params", "query"})
 
 
 @final
@@ -47,43 +60,46 @@ class Endpoint(State):
     application which handles the current request, see ``address``. A handler of a route without
     path parameters is also an address of its own, without an ``Endpoint``.
 
-    str | ints
+    Parameters
     ----------
     handler : Handler
         The handler a route of the application was made with.
     params : Mapping[str, str | int]
         The path parameters, by name - all of them, and no other.
-    query : Mapping[str, str | int] | None
-        The query of the address, in the order given.
+    query : Mapping[str, str | int | Sequence[str | int]]
+        The query of the address, in the order given; a sequence repeats its key. Empty for none.
 
     Notes
     -----
-    The name ``query`` is the query of the address, so a route with a path parameter named
-    ``query`` cannot be written as an ``Endpoint``: ``address`` refuses it, rename the parameter.
+    The names ``handler``, ``params`` and ``query`` are the ones of the ``Endpoint`` itself, so a
+    route with a path parameter of such a name cannot be written as an ``Endpoint``: ``address``
+    refuses it, rename the path parameter.
     """
 
     handler: Handler
     params: Mapping[str, str | int]
-    query: Mapping[str, str | int] | None
+    query: Mapping[str, str | int | Sequence[str | int]]
 
     def __init__(
         self,
         handler: Handler,
         /,
         *,
-        query: Mapping[str, str | int] | None = None,
+        query: Mapping[str, str | int | Sequence[str | int]] = _NO_QUERY,
         **params: str | int,
     ) -> None:
         super().__init__(handler=handler, params=params, query=query)
 
     def updating(self, **values: Any) -> Self:
-        """A copy with ``handler``, ``params`` or ``query`` replaced."""
-        merged: Mapping[str, Any] = {**self.to_mapping(), **values}
-        return type(self)(
-            merged["handler"],
-            query=merged["query"],
-            **merged["params"],
-        )
+        """A copy with ``handler``, ``params`` or ``query`` replaced.
+
+        A keyword which is none of these is the value of a path parameter, so
+        ``Endpoint(tag, name="x").updating(name="y")`` is the address of ``y``.
+        """
+        handler: Handler = values.pop("handler", self.handler)
+        query: Mapping[str, QueryValue] = values.pop("query", self.query)
+        params: Mapping[str, str | int] = values.pop("params", self.params)
+        return type(self)(handler, query=query, **{**params, **values})
 
     def __replace__(self, **values: Any) -> Self:
         return self.updating(**values)
@@ -100,13 +116,87 @@ def _name_of(handler: Handler, /) -> str:
 
 
 @final
+class _Entry(State):
+    # a route made with a handler, where it is mounted, and what makes it unusable if anything:
+    # the first mount with path parameters of its own, or the host route it is below
+    prefix: str
+    route: Route
+    parametrised: str | None
+    hosted: str | None
+
+
+@final
+class _Index(State):
+    # the routes of an application by the handler they were made with (its ``id``, as a handler
+    # need not be hashable and the routes keep it alive), found once and not at each resolution
+    top: Sequence[BaseRoute]
+    entries: Mapping[int, Sequence[_Entry]]
+
+
+def _walk(
+    routes: Sequence[BaseRoute],
+    prefix: str,
+    parametrised: str | None,
+    hosted: str | None,
+    entries: MutableMapping[int, MutableSequence[_Entry]],
+    /,
+) -> None:
+    for route in routes:
+        if isinstance(route, Mount):
+            _walk(
+                route.routes,
+                prefix + route.path,
+                parametrised or (route.path if set(route.param_convertors) - {"path"} else None),
+                hosted,
+                entries,
+            )
+
+        elif isinstance(route, Host):
+            _walk(route.routes, prefix, parametrised, hosted or route.host, entries)
+
+        elif isinstance(route, Route):
+            entries.setdefault(id(route.endpoint), []).append(
+                _Entry(prefix=prefix, route=route, parametrised=parametrised, hosted=hosted)
+            )
+
+
+def _built(routes: Sequence[BaseRoute], /) -> _Index:
+    entries: MutableMapping[int, MutableSequence[_Entry]] = {}
+    _walk(routes, "", None, None, entries)
+    return _Index(top=tuple(routes), entries=entries)
+
+
+_INDEXES: Final[MutableMapping[Any, _Index]] = WeakKeyDictionary()
+
+
+def _index_of(provider: Any, /) -> _Index:
+    routes: Sequence[BaseRoute] = getattr(provider, "routes", ())
+    try:
+        index: _Index | None = _INDEXES.get(provider)
+
+    except TypeError:
+        # nothing to key the index by (a provider which cannot be weakly referenced)
+        return _built(routes)
+
+    if (
+        index is None
+        or len(index.top) != len(routes)
+        or any(known is not current for known, current in zip(index.top, routes, strict=True))
+    ):
+        index = _built(routes)
+        _INDEXES[provider] = index
+
+    return index
+
+
+@final
 class _Routing(State):
-    # the routes the request is served by, and where they are mounted - what is known when the
-    # request enters the application, as the scope is changed by every mount below
-    routes: Sequence[BaseRoute] = ()
-    root: str = ""
-    here: str = "/"
-    served: bool = False
+    # what the request is served by: the application (or the router of the enclosing one) with the
+    # routes, the root path of the server, and the scope itself - the router changes it in place as
+    # it descends the mounts, so the mount which serves the request is only known when it is read
+    provider: Any
+    root: str
+    scope: Any  # the very dict of the request, not a copy of it
 
 
 @final
@@ -115,18 +205,16 @@ class _RoutingMiddleware:
         self._app: Final[ASGIApp] = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
+        if scope["type"] not in ("http", "websocket"):
             await self._app(scope, receive, send)
             return
 
         # the router of an enclosing application when mounted, the application itself otherwise
         provider: Any = scope.get("router") or scope.get("app")
-        routes: Sequence[BaseRoute] = getattr(provider, "routes", ())
         # the router puts the mount prefixes between the root path and the address, the external
         # root path is the one which stays the same
         root: str = str(scope.get("app_root_path", scope.get("root_path", ""))).rstrip("/")
-        here: str = str(scope.get("root_path", "")).rstrip("/") + "/"
-        with ctx.updating(_Routing(routes=routes, root=root, here=here, served=True)):
+        with ctx.updating(_Routing(provider=provider, root=root, scope=scope)):
             await self._app(scope, receive, send)
 
 
@@ -150,7 +238,7 @@ def routing() -> Middleware:
 class Resolved(State):
     """What a handler resolves to: its address and the methods its route takes.
 
-    str | ints
+    Parameters
     ----------
     address : str
         The address from the root of the site, with the query.
@@ -163,56 +251,33 @@ class Resolved(State):
     methods: Sequence[str] | None
 
 
-def _routes(
-    routes: Sequence[BaseRoute],
-    handler: Handler,
-    prefix: str,
-    parametrised: str | None,
-    /,
-) -> Iterator[tuple[str, Route, str | None]]:
-    # every route made with the handler, with the mount prefix and the first mount with path
-    # parameters it is below
-    for route in routes:
-        if isinstance(route, Mount):
-            yield from _routes(
-                route.routes,
-                handler,
-                prefix + route.path,
-                parametrised or (route.path if set(route.param_convertors) - {"path"} else None),
-            )
-
-        elif isinstance(route, Route) and route.endpoint is handler:
-            yield prefix, route, parametrised
+_PLACEHOLDER: Final = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 
 
-def _path_of(route: Route, params: Mapping[str, str | int], /) -> str | None:
-    if "query" in route.param_convertors:
-        raise MarkupError(
-            f"The route {route.path!r} has a path parameter named 'query', which is the query "
-            "of an Endpoint: rename the path parameter, or write the address as text"
-        )
-
+def _written(route: Route, handler: Handler, params: Mapping[str, str | int], /) -> str | None:
+    # the path of the route with the values in it, ``None`` where it takes other parameters
     if set(route.param_convertors) != set(params):
         return None
 
-    # a value is written as a path segment, so nothing in it can end the path or start a query
-    values: MutableMapping[str, str] = {
-        name: quote(
-            str(value),
-            safe="/" if isinstance(route.param_convertors[name], PathConvertor) else "",
-        )
-        for name, value in params.items()
-    }
-    try:
-        path, _ = replace_params(route.path_format, route.param_convertors, values)
+    segments: MutableMapping[str, str] = {}
+    for name, value in params.items():
+        convertor = route.param_convertors[name]
+        try:
+            # the convertor decides on the value itself (no ``/`` in a text, no sign in an
+            # integer), before it is written as a segment
+            text: str = convertor.to_string(value)
 
-    except (AssertionError, ValueError, TypeError) as exc:
-        raise MarkupError(
-            f"{_name_of(cast(Handler, route.endpoint))} cannot take the path parameters "
-            f"{dict(params)!r} for the route {route.path!r}: {exc or 'not a valid value'}"
-        ) from exc
+        except (AssertionError, ValueError, TypeError) as exc:
+            raise MarkupError(
+                f"{_name_of(handler)} cannot take {value!r} as the path parameter {name!r} of the "
+                f"route {route.path!r}: {exc or 'not a valid value'}"
+            ) from exc
 
-    return path
+        # a character which would end the path or start a query is written escaped - the server
+        # decodes the path before it is matched, so the route sees the value as given
+        segments[name] = quote(text, safe="/" if isinstance(convertor, PathConvertor) else "")
+
+    return _PLACEHOLDER.sub(lambda found: segments[found.group(1)], route.path_format)
 
 
 def _verbs(route: Route, /) -> Set[str] | None:
@@ -226,16 +291,24 @@ def _refused(
     handler: Handler,
     params: Mapping[str, str | int],
     found: Mapping[str, Set[str] | None],
-    named: Set[str],
-    under: str | None,
+    searched: _Search,
     /,
 ) -> MarkupError:
+    named, reserved = searched.named, searched.reserved
+    under, hosted = searched.under, searched.hosted
     given: str = ", ".join(f"{name}={value!r}" for name, value in params.items()) or "none"
     if found:
         return MarkupError(
             f"{_name_of(handler)} is routed at more than one address taking the path parameters "
-            f"({given}): {', '.join(sorted(found))}. Give the path parameters which tell the "
-            "routes apart, or route the handler once"
+            f"({given}): {', '.join(sorted(found))}. The routes cannot be told apart by path "
+            "parameters: route the handler once, or write the address as text"
+        )
+
+    if reserved:
+        return MarkupError(
+            f"The route {sorted(reserved)[0]!r} of {_name_of(handler)} has a path parameter named "
+            "'handler', 'params' or 'query', which are the names of an Endpoint: rename the path "
+            "parameter, or write the address as text"
         )
 
     if under is not None:
@@ -243,6 +316,12 @@ def _refused(
             f"{_name_of(handler)} is routed under the mount {under!r}, which has path parameters "
             "of its own, so no address can be made for it. Mount without path parameters, or "
             "write the address as text"
+        )
+
+    if hosted is not None:
+        return MarkupError(
+            f"{_name_of(handler)} is routed under the Host {hosted!r}: routes below a Host are "
+            "not supported, as their address is on another host. Write the address as text"
         )
 
     if named:
@@ -260,6 +339,75 @@ def _refused(
     )
 
 
+@final
+class _Search(State):
+    # what the routes of a handler came to for the given path parameters
+    found: Mapping[str, Set[str] | None]  # the addresses with the methods taken there
+    named: Set[str]  # the path parameters of every route of the handler
+    reserved: Set[str]  # the routes with a path parameter named as an ``Endpoint`` field
+    under: str | None  # a mount with path parameters of its own
+    hosted: str | None  # a host the routes are below
+
+
+def _search(
+    entries: Sequence[_Entry], handler: Handler, params: Mapping[str, str | int], root: str, /
+) -> _Search:
+    found: MutableMapping[str, Set[str] | None] = {}
+    named: MutableSet[str] = set()
+    reserved: MutableSet[str] = set()
+    under: str | None = None
+    hosted: str | None = None
+    for entry in entries:
+        route: Route = entry.route
+        if _RESERVED & set(route.param_convertors):
+            # no candidate, though another route of the handler may be one
+            reserved.add(route.path)
+            continue
+
+        named.add(", ".join(sorted(route.param_convertors)))
+        path: str | None = _written(route, handler, params)
+        if path is None:
+            continue
+
+        if entry.parametrised is not None:
+            under = entry.parametrised
+            continue
+
+        if entry.hosted is not None:
+            hosted = entry.hosted
+            continue
+
+        full: str = root + entry.prefix + path
+        verbs: Set[str] | None = _verbs(route)
+        if full in found:
+            # one address with more routes, one for each method
+            previous: Set[str] | None = found[full]
+            verbs = None if previous is None or verbs is None else previous | verbs
+
+        found[full] = verbs
+
+    return _Search(found=found, named=named, reserved=reserved, under=under, hosted=hosted)
+
+
+def _below(
+    handler: Handler, found: Mapping[str, Set[str] | None], scope: Scope, /
+) -> Mapping[str, Set[str] | None]:
+    # mounted more than once: the one below the mount which handles the request - the router has
+    # extended the root path of the scope by every mount it went through to the handler
+    here: str = str(scope.get("root_path", "")).rstrip("/") + "/"
+    below: Mapping[str, Set[str] | None] = {
+        path: verbs for path, verbs in found.items() if path.startswith(here)
+    }
+    if not below:
+        raise MarkupError(
+            f"{_name_of(handler)} is routed at more than one address ({', '.join(sorted(found))}), "
+            f"none of them below the mount {here!r} which serves this request. Write the address "
+            "as text"
+        )
+
+    return below
+
+
 def resolve(target: Handler | Endpoint, /) -> Resolved:
     """The address of a handler, and the methods of its route - see ``address``.
 
@@ -270,56 +418,39 @@ def resolve(target: Handler | Endpoint, /) -> Resolved:
     """
     handler: Handler
     params: Mapping[str, str | int]
-    query: Mapping[str, str | int] | None
+    query: Mapping[str, QueryValue]
     match target:
         case Endpoint():
             handler, params, query = target.handler, target.params, target.query
 
         case _:
-            handler, params, query = target, {}, None
+            handler, params, query = target, {}, _NO_QUERY
 
-    current: _Routing = state_of(_Routing)
-    if not current.served:
+    try:
+        current: _Routing = ctx.state(_Routing)
+
+    except (ContextMissing, ContextStateMissing) as exc:
         raise MarkupError(
             f"{_name_of(handler)} cannot be resolved to an address: the application has no "
             "routing middleware. Add it to the application: "
             "application(context, routes=routes, middleware=[routing()])"
-        )
+        ) from exc
 
-    found: MutableMapping[str, Set[str] | None] = {}
-    named: MutableSet[str] = set()
-    under: str | None = None
-    for prefix, route, parametrised in _routes(current.routes, handler, "", None):
-        named.add(", ".join(sorted(route.param_convertors)))
-        path: str | None = _path_of(route, params)
-        if path is None:
-            continue
-
-        if parametrised is not None:
-            under = parametrised
-            continue
-
-        full: str = current.root + prefix + path
-        verbs: Set[str] | None = _verbs(route)
-        if full in found:
-            # one address with more routes, one for each method
-            previous: Set[str] | None = found[full]
-            verbs = None if previous is None or verbs is None else previous | verbs
-
-        found[full] = verbs
-
+    entries: Sequence[_Entry] = _index_of(current.provider).entries.get(id(handler), ())
+    searched: _Search = _search(entries, handler, params, current.root)
+    found: Mapping[str, Set[str] | None] = searched.found
     if len(found) > 1:
-        # mounted more than once: the one under the mount which handles the request
-        found = {path: verbs for path, verbs in found.items() if path.startswith(current.here)}
+        found = _below(handler, found, current.scope)
 
     if len(found) == 1:
         ((path, verbs),) = found.items()
+        encoded: str = urlencode(query, doseq=True)
         return Resolved(
-            address=f"{path}?{urlencode(query)}" if query else path,
+            address=f"{path}?{encoded}" if encoded else path,
             methods=None if verbs is None else tuple(sorted(verbs)),
         )
 
-    raise _refused(handler, params, found, named, under)
+    raise _refused(handler, params, found, searched)
 
 
 def address(target: Address, /) -> str:
@@ -333,10 +464,12 @@ def address(target: Address, /) -> str:
     page. It can be given where an address of text is taken, such as ``Redirect`` or ``href``.
 
     The application must use the ``routing()`` middleware. A handler routed more than once is found
-    by the names of its path parameters; routed under a mount with path parameters of its own,
-    wrapped when routed, or by ``static_route``, it is not found.
+    by the names of its path parameters, and by the mount which serves the current request; routed
+    under a mount with path parameters of its own or a ``Host``, wrapped when routed, or by
+    ``static_route``, it is not found. The routes are read when first needed, and again when the
+    routes of the application itself change.
 
-    str | ints
+    Parameters
     ----------
     target : Address
         The text, the handler or the ``Endpoint``.
