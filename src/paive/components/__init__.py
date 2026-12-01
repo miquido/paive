@@ -33,7 +33,7 @@ from paive.components._base import (
     Tone,
     Variant,
 )
-from paive.components._charts import ChartText, Datum, Series
+from paive.components._charts import Datum, Series
 from paive.components._chat import CHAT_COMPOSER, CHAT_LOG, ChatStatus, Side
 from paive.components._containers import (
     AccordionItem,
@@ -100,6 +100,7 @@ from paive.components._text import (
 )
 from paive.components._toasts import TOAST, TOAST_DISMISS, TOASTS
 from paive.markup import Styles
+from paive.texts import ChartText
 
 __all__ = (
     "CHAT_COMPOSER",

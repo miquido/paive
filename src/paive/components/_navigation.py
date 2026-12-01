@@ -5,10 +5,12 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 
 from haiway import State, Verifier
 
+from paive._context import state_of
 from paive.components._base import Action, Target, element_id, selectable_key
 from paive.components._buttons import button, button_styles
 from paive.components._feedback import loading as loading_placeholder
 from paive.markup import Child, MarkupError, Node, Styles, htmx
+from paive.texts import Texts
 
 # the query parameter which carries the page number - the links of the pagination and the routes
 # which read it
@@ -274,10 +276,10 @@ def pagination(
     endpoint: str,
     target: str | Target,
     param: str = PAGE_PARAM,
-    previous_label: str = "Previous",
-    next_label: str = "Next",
-    label: str = "Pagination",
-    status: str = "Page {number} of {count}",
+    previous_label: str | None = None,
+    next_label: str | None = None,
+    label: str | None = None,
+    status: str | None = None,
 ) -> Node:
     """Previous and next buttons around ``Page n of m`` - each loads its page into ``target``.
 
@@ -289,6 +291,11 @@ def pagination(
     with them is refused. The buttons have no ids - the page loaded into ``target`` replaces them,
     and the focus moves into it.
     """
+    texts: Texts = state_of(Texts)
+    previous_label = texts.pagination_previous_label if previous_label is None else previous_label
+    next_label = texts.pagination_next_label if next_label is None else next_label
+    label = texts.pagination_label if label is None else label
+    status = texts.pagination_status if status is None else status
     if not param:
         raise MarkupError("Pagination needs a name of the page parameter")
 
@@ -418,7 +425,7 @@ def tabs(
     label: str,
     id: str | Target,  # noqa: A002
     selected: str | None = None,
-    loading: str = "Loading…",
+    loading: str | None = None,
 ) -> Node:
     """A tab widget which switches between panels of the page without asking the server.
 
@@ -435,6 +442,8 @@ def tabs(
     the widget and ``selected`` the key of the tab shown first, the first tab when not given.
     ``loading`` is the text of the placeholder of a ``LazyTab`` which gave no ``placeholder``.
     """
+    texts: Texts = state_of(Texts)
+    loading = texts.tabs_loading if loading is None else loading
     tabs_id: str = element_id(id, what="Tabs id")
     if not items:
         raise MarkupError("Tabs need at least one tab")
@@ -519,7 +528,7 @@ class Crumb(State):
 def breadcrumbs(
     items: Sequence[Crumb],
     *,
-    label: str = "Breadcrumb",
+    label: str | None = None,
 ) -> Node:
     """The path to the current page: links and the page itself last.
 
@@ -530,9 +539,11 @@ def breadcrumbs(
     ----------
     items : Sequence[Crumb]
         The steps, from the top of the site to the current page; at least one.
-    label : str
+    label : str | None
         Names the navigation for assistive technology.
     """
+    texts: Texts = state_of(Texts)
+    label = texts.breadcrumbs_label if label is None else label
     if not items:
         raise MarkupError("Breadcrumbs need at least one item")
 
@@ -553,7 +564,7 @@ def breadcrumbs(
 def load_more(
     *,
     endpoint: str,
-    label: str = "Load more",
+    label: str | None = None,
     auto: bool = True,
     container: Literal["div", "li", "tr"] = "div",
     columns: int = 1,
@@ -575,6 +586,8 @@ def load_more(
     answer - the item itself when it has no control of its own - or to the main content when the
     answer holds none. A load by scrolling, or one while the focus is elsewhere, never moves the
     focus."""
+    texts: Texts = state_of(Texts)
+    label = texts.load_more_label if label is None else label
     if container not in ("div", "li", "tr"):
         raise MarkupError(f"Unknown load_more container: {container!r}")
 

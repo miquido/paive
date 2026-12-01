@@ -10,15 +10,18 @@ The root package re-exports the names applications use most.
         - STREAM_END
         - TOASTS
         - Action
+        - BindingText
         - Branding
         - FieldError
         - FormErrors
+        - Formats
         - Guard
         - MultipartForm
         - PageMeta
         - Paging
         - ServerEvent
         - Target
+        - Texts
         - Theme
         - UploadedFile
         - bind_form

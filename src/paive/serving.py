@@ -19,7 +19,7 @@ from json import loads
 from typing import Annotated, Any, Final, Literal, NoReturn
 from urllib.parse import parse_qsl, unquote_to_bytes
 
-from haiway import ContextMissing, State, Verifier, ctx
+from haiway import State, Verifier, ctx
 from haiway.starlette import StreamResponse
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -27,6 +27,7 @@ from starlette.responses import Response
 from starlette.routing import BaseRoute, Route
 
 from paive import components
+from paive._context import state_of
 from paive.branding import Branding, Token, asset_text
 from paive.markup import (
     Document,
@@ -961,15 +962,6 @@ def _fonts() -> Sequence[_Font]:
     )
 
 
-def _state_of[Value: State](state: type[Value], /) -> Value:
-    # what the context does not hold is its default, outside of a context as well
-    try:
-        return ctx.state(state)
-
-    except ContextMissing:
-        return state()
-
-
 @lru_cache(maxsize=16)
 def _main_css(
     variables: Sequence[tuple[Token, str]],
@@ -996,11 +988,11 @@ def _main_css(
 
 
 def _current_css() -> _Asset:
-    branding: Branding = _state_of(Branding)
+    branding: Branding = state_of(Branding)
     return _main_css(
         tuple(sorted(branding.variables.items())),
         tuple(sorted(branding.dark_variables.items())),
-        _state_of(Styles),
+        state_of(Styles),
     )
 
 

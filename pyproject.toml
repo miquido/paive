@@ -58,6 +58,7 @@ dev = [
   "pytest-cov~=7.1",
   "pytest-timeout~=2.4",
   "ruff~=0.17",
+  "uvicorn~=0.55",
 ]
 docs = [
   "mkdocs~=1.6",

@@ -948,6 +948,108 @@ def done() -> Response:
 Not a `303`: htmx sends with `fetch`, which follows a redirect on its own and places the page it
 lands on into the target.
 
+## Conventions of a user: time zone, number and date formats
+
+`paive.formatting` writes by a `Formats` read from the context - `Formats()` is `UTC`, `1 234.5`,
+`2026-01-31 08:05 UTC`. Set one per request from the preference of the user and every number,
+date and time the request renders follows it, in the library's components too. There are no named
+locales (no CLDR without a dependency): the convention is spelled out from its fields.
+
+```python
+from datetime import UTC, datetime
+
+from haiway import ctx
+
+from paive import Formats, ui
+from paive.formatting import day, decimal, moment
+from paive.markup import render
+
+EUROPEAN = Formats(
+    time_zone="Europe/Warsaw",
+    decimal_mark=",",
+    group_mark=" ",
+    date_order="dmy",
+    date_mark=".",
+)
+
+
+def formats_of(preference: str | None) -> Formats:
+    # the preference is the application's own - a setting, a cookie; here it is a name
+    return EUROPEAN if preference == "europe" else Formats()
+
+
+async def report(preference: str | None) -> str:
+    at = datetime(2026, 7, 1, 8, 5, tzinfo=UTC)
+    async with ctx.scope("request", formats_of(preference)):
+        return render(
+            ui.vstack(
+                decimal(1234.5),  # 1 234,5
+                moment(at),  # 01.07.2026 10:05 UTC+02:00
+                ui.meter("Disk", value=1234.5, min=0, max=5000),
+            )
+        )
+```
+
+A `formats=` given to one call wins over the context (`moment(at, formats=Formats())`). The
+`datetime` attribute of `time_of` stays UTC. A zone other than `UTC` is read from the time zone
+database - on Windows, install the `tzdata` package. Equal decimal and group marks and an unknown
+zone are refused when the `Formats` is made, so a bad preference fails where it is read, not in
+the middle of a page.
+
+## Another language
+
+Every default text of the library is a field of `Texts` - `Nothing to show.`, `Close`, `Page 2 of 5`,
+the skip link of a page, the messages of `bind_form` - and is English. Put a `Texts` of the language
+in the context, per request, and every text you did not give to a component yourself follows it. A
+field is named by the component and the parameter (`ui.table(empty=)` is `table_empty`); the texts
+of the charts are the `chart` field (a `ChartText`) and those of the form binding the `binding`
+field (a `BindingText`). Only the fields you give change; the others stay English.
+
+```python
+from haiway import ctx
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import BindingText, Texts, page, ui
+from paive.components import ChartText
+
+POLISH = Texts(
+    table_empty="Brak danych.",
+    dialog_close_label="Zamknij",
+    toast_dismiss_label="Odrzuć",
+    pagination_previous_label="Poprzednia",
+    pagination_next_label="Następna",
+    pagination_status="Strona {number} z {count}",
+    tag_remove_label="Usuń {label}",
+    page_skip_label="Przejdź do treści",
+    chart=ChartText(category_head="Kategoria", value_head="Wartość", categories="{count} kategorii"),
+    binding=BindingText(missing="Podaj wartość", invalid_int="Podaj liczbę całkowitą"),
+)
+
+
+def texts_of(language: str) -> Texts:
+    # the language is the application's own - a header, a setting; here it is a name
+    return POLISH if language == "pl" else Texts()
+
+
+async def tasks(request: Request) -> Response:
+    async with ctx.scope("request", texts_of(request.query_params.get("lang", "en"))):
+        return page(
+            request,
+            "Zadania",
+            ui.table(["Zadanie"], [], label="Zadania"),  # Brak danych.
+            lang="pl",
+        )
+```
+
+A text given to one call wins over the context (`ui.table(..., empty="Pusto.")`), and the context
+wins over the default; where there is no `Texts` the English ones apply. A text with placeholders
+(`{count}`, `{number}`, `{label}`, `{reason}`) may use only those its field documents - another is
+refused when the `Texts` is made, so a bad translation fails where it is loaded, not in the middle
+of a page. For a whole server, put the `Texts` in the `ServerContext` next to `Branding`. `lang` of
+`page` is the language of the document itself, which the browser reads. The details of the `HTTP`
+errors the readers of a body raise are not part of a page and stay English.
+
 ## Testing
 
 Render and assert; no browser or network for the server side. Provide the context the way the

@@ -220,12 +220,92 @@ is relative (`--pv-size` is a percentage), so the font size of the browser is re
 ### Formatting
 
 `paive.formatting` formats what views show alike: `number(value)` separates the thousands of a whole
-number with spaces (`1 234 567`), `decimal(value, places=3)` writes a number with up to `places`
+number (`1 234 567`), `decimal(value, places=3, grouped=True)` writes a number with up to `places`
 decimals, trailing zeros dropped (`1 234.5`, `0.25`, `-3`), `percent(fraction)` a whole percentage
-with halves rounded up (`0.125` is `13%`, the rule of `ui.progress` and `ui.meter`), `moment(at)`
-writes a moment as `2026-11-24 09:30 UTC` and `time_of(at)` a `time` element holding `moment(at)`,
-its `datetime` attribute written to whole seconds with the offset (`2026-11-24T09:30:00+00:00`). A
-`datetime` without a time zone is taken as UTC by both.
+with halves rounded up (`0.125` is `13%`, the rule of `ui.progress` and `ui.meter`), `day(date)` a
+date (`2026-11-24`), `moment(at)` a moment (`2026-11-24 09:30 UTC`) and `time_of(at)` a `time`
+element holding `moment(at)`, its `datetime` attribute written to whole seconds in UTC
+(`2026-11-24T09:30:00+00:00`) whatever the conventions. A `datetime` without a time zone is taken as
+UTC.
+
+The conventions are a `Formats` value (`from paive import Formats`):
+
+| Field          | Values                                                                 | Default |
+| -------------- | ---------------------------------------------------------------------- | ------- |
+| `time_zone`    | an IANA key, `Europe/Warsaw`                                           | `UTC`   |
+| `decimal_mark` | `.` or `,`                                                             | `.`     |
+| `group_mark`   | space, no-break space, narrow no-break space, `,`, `.`, `'` or nothing | space   |
+| `date_order`   | `ymd`, `dmy`, `mdy`                                                    | `ymd`   |
+| `date_mark`    | `-`, `.`, `/`                                                          | `-`     |
+| `clock`        | `24h` (`17:30`), `12h` (`5:30 PM`)                                     | `24h`   |
+| `zone_shown`   | write the zone after a moment                                          | `True`  |
+
+Put one into the context and every function above, with the components which write numbers and times
+(`ui.progress`, `ui.meter`, the default value format and the shares of the charts, the time of
+`ui.chat_message`), follows it; a `formats=` given to a call wins over the context, and outside a
+context the defaults apply. The defaults write exactly what paive always wrote. The decimal and the
+group mark must differ, and the `time_zone` must load, or the value is refused when it is made. The
+numbers of an SVG path are never formatted by it.
+
+A moment is converted to the `time_zone` with the offset of that moment, so both sides of a change
+of summer time are right. The zone shown after it is `UTC` for UTC and the offset (`UTC+01:00`) for
+any other: an abbreviation (`CET`, `IST`) is ambiguous and the time zone database does not always
+have one. `UTC` is `datetime.UTC` and needs no database; any other zone is read from the system's,
+which Windows does not have - an application which sets another zone there installs the `tzdata`
+package itself. The `12h` clock writes `AM`/`PM`.
+
+There are no named locales and no names of months or weekdays: they come from CLDR, which paive
+cannot carry without a dependency. Write the convention out of the fields, and the words in the
+application's own language (see the recipe "Conventions of a user").
+
+### Texts and translation
+
+Every default text of the library - the label of a close button, `Nothing to show.`, `Page 2 of 5`,
+the messages `bind_form` shows, the skip link of a page - is a field of `Texts`
+(`from paive import Texts`), in English. Put one in the context, per request or for the whole
+server, and every component which was given no text of its own writes the text of it:
+
+```python
+from haiway import ctx
+
+from paive import BindingText, Texts, ui
+from paive.components import ChartText
+from paive.markup import render
+
+texts_pl = Texts(
+    table_empty="Brak danych.",
+    dialog_close_label="Zamknij",
+    pagination_status="Strona {number} z {count}",
+    tag_remove_label="Usuń {label}",
+    page_skip_label="Przejdź do treści",
+    chart=ChartText(category_head="Kategoria", value_head="Wartość", categories="{count} kategorii"),
+    binding=BindingText(missing="Podaj wartość", invalid_int="Podaj liczbę całkowitą"),
+)
+
+
+async def tasks(language: str) -> str:
+    async with ctx.scope("request", texts_pl if language == "pl" else Texts()):
+        return render(ui.table(["Zadanie"], [], label="Zadania"))  # Brak danych.
+```
+
+A field is named `<component>_<parameter>`: `ui.table(empty=...)` is `table_empty`,
+`ui.dialog(close_label=...)` is `dialog_close_label`. The text parameters of the components are
+`str | None`, and `None` - the default - means the field; a text given to a call always wins, and
+where the context holds no `Texts` (or there is no context) the English defaults apply, written as
+they always were. A parameter in which `None` means that there is none (`copy_label` of
+`ui.code_block`) has no field. The texts of the charts are the `chart` field (a `ChartText`, also
+taken by `text=` of a chart) and those of `bind_form` the `binding` field (a `BindingText`, one
+message by what went wrong); `page_skip_label` is the skip link of `page` and `guard_no_script` the
+notice of a `Guard`. The message of a field of `bind_form` is, first that applies: the `FieldError`
+of its verifier, `messages=` of the call, then `Texts.binding`.
+
+A text with placeholders in braces (`{count}`, `{number}`, `{label}`) is a template: it may use only
+the names its field documents, and nothing else of the format syntax; `{{` and `}}` write braces.
+One which does not is refused with a `ValidationError` naming the field when the `Texts` is made,
+not when a page is rendered. The client script has no texts of its own: it reads them from the
+`data-` attributes the components write. Texts of the server - the details of the `HTTP` errors of
+`read_body` and the other readers - stay English, as they are not part of a page; the language of
+the page itself is the `lang` of `page`.
 
 ## Pages
 

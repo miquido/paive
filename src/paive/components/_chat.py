@@ -4,6 +4,7 @@ from typing import Annotated, Final, Literal
 
 from haiway import State, Verifier
 
+from paive._context import state_of
 from paive.branding import PULSE
 from paive.components._base import (
     TONES,
@@ -19,6 +20,7 @@ from paive.components._fields import text_area
 from paive.components._forms import form, form_actions
 from paive.formatting import time_of
 from paive.markup import Child, Node, Style, Styles, htmx
+from paive.texts import Texts
 
 type Side = Literal["incoming", "outgoing"]
 
@@ -232,9 +234,9 @@ def chat_composer(
     endpoint: str,
     target: str | Target,
     name: str = "message",
-    label: str = "Message",
+    label: str | None = None,
     placeholder: str | None = None,
-    send_label: str = "Send",
+    send_label: str | None = None,
     hint: str | None = None,
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
@@ -255,6 +257,9 @@ def chat_composer(
     ``id`` is the id of the text area, left to the field when not given; two composers in one
     page need one each, or their labels and hints point at the same control.
     """
+    texts: Texts = state_of(Texts)
+    label = texts.chat_composer_label if label is None else label
+    send_label = texts.chat_composer_send_label if send_label is None else send_label
     return htmx.div(
         form(
             text_area(
@@ -275,12 +280,14 @@ def chat_composer(
     )
 
 
-def typing(text: str = "Typing…") -> Node:
+def typing(text: str | None = None) -> Node:
     """A status that the other side is writing - three dots and ``text``, which is what is read.
 
     The dots pulse, and stand still for ``prefers-reduced-motion``. It has no id of its own: wrap
     it in an element of yours to take it out of the ``chat_log`` when the message arrives.
     """
+    texts: Texts = state_of(Texts)
+    text = texts.typing_text if text is None else text
     return htmx.div(
         htmx.span(
             htmx.span(css=_TYPING_DOT),

@@ -39,12 +39,29 @@ From the root of the repository:
 ```bash
 make examples   # runs the showcase only
 # or
-uv run --with uvicorn uvicorn examples.showcase.app:app --reload
+uv run uvicorn examples.showcase.app:app --reload
 ```
 
-then open <http://127.0.0.1:8000>. With paive installed from PyPI, copy the `showcase` directory and
-run `pip install paive uvicorn` and `uvicorn showcase.app:app --reload`.
+then open <http://127.0.0.1:8000> (`uvicorn` is a development dependency of the repository). With
+paive installed from PyPI, copy the `showcase` directory and run `pip install paive uvicorn` and
+`uvicorn showcase.app:app --reload`.
 
 The modules are short on purpose: `app.py` holds the routes, `pages.py` and `actions.py` the
 handlers (what is read, what changes), `views.py` what several pages share, `data.py` the tasks and
 `lab.py` the rest of the components.
+
+## Browser tests
+
+The showcase is also what the browser tests drive: `e2e/` holds the Playwright specs (focus after
+swaps, toasts, dialogs, menus, tabs, forms, nested links, and axe checks of every page in both
+colour schemes). From the root of the repository, once:
+
+```bash
+npm ci
+npx playwright install chromium
+```
+
+and then `make e2e`, which starts the showcase on port 8765 itself (or reuses one already running
+there, outside CI) and runs Chromium against it. The tasks are kept in memory, so the tests run one
+at a time and each asserts only on the tasks it made. CI runs them in the `browser` job and keeps
+`playwright-report/` and `test-results/` as artifacts.

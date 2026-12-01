@@ -7,6 +7,7 @@ from haiway import State, Verifier, Verifying
 from starlette.requests import Request
 from starlette.responses import Response
 
+from paive._context import state_of
 from paive.components._base import picked
 from paive.components._containers import PAGE_WIDTHS, PageWidth
 from paive.components._feedback import message
@@ -24,6 +25,7 @@ from paive.markup._htmx_values import HtmxSettings, check_settings
 from paive.markup._urls import UrlPolicy, check_url
 from paive.markup._values import MAX_GRAMMAR_LENGTH, check_length, check_text
 from paive.serving import main_css_src, main_js_src, mount_base, page_response
+from paive.texts import Texts
 
 __all__ = (
     "ON_READY",
@@ -235,12 +237,9 @@ _UNHIDE_WITHOUT_SCRIPT: Final = (
 # the id of the ``main`` of a page, which the skip link leads to
 _MAIN_ID: Final = "main"
 
-# what the notice of a page without scripting says, unless the application words it
-_NO_SCRIPT_TEXT: Final = "JavaScript is required to use this page."
 
-
-def _verified_notice(value: str) -> str:
-    if not value.strip():
+def _verified_notice(value: str | None) -> str | None:
+    if value is not None and not value.strip():
         raise ValueError("The notice of a guarded page cannot be empty")
 
     return value
@@ -254,20 +253,22 @@ class Guard(State):
 
     Parameters
     ----------
-    no_script : str
+    no_script : str | None
         What the notice says to a browser without JavaScript, in the language of the page; not
-        empty.
+        empty. ``None`` is ``guard_no_script`` of ``Texts`` where the page is rendered.
     """
 
-    no_script: Annotated[str, Verifier(_verified_notice)] = _NO_SCRIPT_TEXT
+    no_script: Annotated[str | None, Verifier(_verified_notice)] = None
 
 
-def no_script_notice(text: str = _NO_SCRIPT_TEXT) -> Node:
+def no_script_notice(text: str | None = None) -> Node:
     """The notice a browser without JavaScript sees, as the pages need it to show anything.
 
-    ``text`` is what it says.
+    ``text`` is what it says, ``None`` being ``guard_no_script`` of ``Texts``.
     """
-    return htmx.noscript(message(text, tone="warning"))
+    return htmx.noscript(
+        message(state_of(Texts).guard_no_script if text is None else text, tone="warning")
+    )
 
 
 def _config_text(config: HtmxSettings, /) -> str:
@@ -341,14 +342,18 @@ def _document(
     lang: str,
     width: PageWidth,
     theme: Theme,
-    skip_label: str,
+    skip_label: str | None,
 ) -> Document:
     return htmx.document(
         head,
         htmx.body(
             # the first focusable element of the page, so a keyboard user can pass what repeats
             # on every page; shown only while it has the focus (base.css)
-            htmx.a(skip_label, href=f"#{_MAIN_ID}", data={"skip-link": ""}),
+            htmx.a(
+                state_of(Texts).page_skip_label if skip_label is None else skip_label,
+                href=f"#{_MAIN_ID}",
+                data={"skip-link": ""},
+            ),
             htmx.main(*content, id=_MAIN_ID, css=picked(PAGE_WIDTHS, width, "page width")),
             # after the content in the DOM order, so a keyboard user reaches the page first; it
             # stays in the corner by its fixed position
@@ -374,7 +379,7 @@ def page(
     status_code: int = 200,
     width: PageWidth = "normal",
     theme: Theme = "system",
-    skip_label: str = "Skip to content",
+    skip_label: str | None = None,
 ) -> Response:
     """Answer with a whole page: the head of ``page_head``, ``content`` and a toast region after it.
 

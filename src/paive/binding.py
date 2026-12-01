@@ -25,7 +25,7 @@ a failure of the form as a whole is in ``errors.form``, shown by ``ui.message`` 
 """
 
 import re
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import date, datetime, time
@@ -37,6 +37,9 @@ from typing import Annotated, Any, Literal, Self, Union, get_args, get_origin, g
 from uuid import UUID
 
 from haiway import State, ValidationError
+
+from paive._context import state_of
+from paive.texts import BindingText, Texts
 
 __all__ = (
     "FieldError",
@@ -144,17 +147,16 @@ _SCALARS: Mapping[type, _Kind] = {
     UUID: "uuid",
 }
 
-_INVALID: Mapping[_Kind, str] = {
-    "int": "Enter a whole number",
-    "float": "Enter a number",
-    "date": "Enter a date",
-    "datetime": "Enter a date and time",
-    "time": "Enter a time",
-    "choice": "Choose one of the options",
+
+# what is said of a value which is not valid, by what the field holds - ``invalid`` for the rest
+_INVALID: Mapping[_Kind, Callable[[BindingText], str]] = {
+    "int": lambda words: words.invalid_int,
+    "float": lambda words: words.invalid_float,
+    "date": lambda words: words.invalid_date,
+    "datetime": lambda words: words.invalid_datetime,
+    "time": lambda words: words.invalid_time,
+    "choice": lambda words: words.invalid_choice,
 }
-_INVALID_DEFAULT = "Enter a valid value"
-_MISSING = "Enter a value"
-_MISSING_CHOICE = "Choose an option"
 
 # the text of a number, as a form sends it: ASCII only, no digit separators, no names
 _INTEGER = re.compile(r"[+-]?[0-9]+", re.ASCII)
@@ -306,10 +308,11 @@ def _message(
     if (given := messages.get(shape.name) or messages.get(shape.key)) is not None:
         return given
 
+    words: BindingText = state_of(Texts).binding
     if cause is None:
-        return _MISSING_CHOICE if shape.kind == "choice" else _MISSING
+        return words.missing_choice if shape.kind == "choice" else words.missing
 
-    return _INVALID.get(shape.kind, _INVALID_DEFAULT)
+    return _INVALID.get(shape.kind, lambda words: words.invalid)(words)
 
 
 def _failure(
@@ -425,13 +428,13 @@ def bind_form[S: State](
 
     Every failing field is collected. The message of one is, first that applies: the message of
     a ``FieldError`` raised by a verifier of the field, ``messages`` of its name (the form key or
-    the name of the field), or a default by the kind of the field. A ``FieldError`` raised by the
-    ``__init__`` of ``kind`` is answered the same way - for its ``field``, else for the form as a
-    whole. A verifier of a field is caught for ``ValueError``, ``TypeError`` and haiway's
-    ``ValidationError`` only - ``bool`` fields included, and the group of them which an optional
-    field fails with - and ``__init__`` of ``kind`` for
-    ``FieldError`` and ``ValidationError`` caused by one; any other exception (an
-    ``AttributeError`` of a buggy verifier, say) propagates, as a programming error.
+    the name of the field), or the ``BindingText`` of ``Texts`` by the kind of the field. A
+    ``FieldError`` raised by the ``__init__`` of ``kind`` is answered the same way - for its
+    ``field``, else for the form as a whole. A verifier of a field is caught for ``ValueError``,
+    ``TypeError`` and haiway's ``ValidationError`` only - ``bool`` fields included, and the group
+    of them which an optional field fails with - and ``__init__`` of ``kind`` for ``FieldError``
+    and ``ValidationError`` caused by one; any other exception (an ``AttributeError`` of a buggy
+    verifier, say) propagates, as a programming error.
 
     Parameters
     ----------

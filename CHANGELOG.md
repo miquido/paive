@@ -33,10 +33,51 @@
     removes its `tabindex` once it holds a focusable element (also after a `LazyTab` loaded it).
 - The client script removes a toast, and times it by its `data-toast`, only at the end and the
     start of its fade (`pv-toast-fade`), not of any animation of the toast.
+- Every text parameter of the components with an English default is `str | None = None`, and
+    `None` means the text of `Texts` in the context (English where there is none) - the written
+    defaults are byte for byte what they were. A text given to a call still wins. It covers the
+    `label`, `empty`, `loading`, `title`, `status`, `more`, `invalid`... parameters of `table`,
+    `code_block`, `json_view`, `json_editor`, `markdown_editor`, `editable`, `edit_form`, `link`,
+    `tag`, `toast`, `steps`, `text_diff`, `chat_composer`, `typing`, `dialog`, `sheet`,
+    `confirm_dialog`, `pagination`, `tabs`, `breadcrumbs`, `load_more`, `error_summary`, `loading`,
+    `spinner`, `skeleton` and the four charts (`data_label`, `empty`, `text`, which is
+    `ChartText | None` and takes `Texts.chart`), and `page(skip_label=)`, `Guard.no_script` and
+    `no_script_notice(text=)`. The default of a parameter is no longer in its signature.
+- `bind_form` words a failing field, when no `FieldError` and no `messages=` entry does, with
+    `Texts.binding` (a `BindingText`) by what went wrong, instead of fixed English texts.
+- **Breaking:** the `remove_label` of `ui.tag` is a template in which `{label}` stands for the text
+    of the tag (`Remove {label}`; a name without `{label}` is followed by the text as before). A
+    name with other braces must double them (`{{`, `}}`), and one with another placeholder is a
+    `MarkupError`.
+- **Breaking:** a template of `ChartText` which uses another placeholder than its own, and an empty
+    head, are refused when the `ChartText` is made - a `ValidationError` naming the field - not when
+    a chart is drawn (a `MarkupError`).
+- `ChartText` is defined in `paive.texts`; `from paive.components import ChartText` still works.
 
 ### Added
 
 - `paive.formatting.percent(fraction)`: a whole percentage, halves rounded up, finite values only.
+- `paive.formatting.Formats` (also `paive.Formats`): the conventions numbers, dates and moments are
+    written in - `time_zone` (an IANA key, checked when made; `UTC` needs no time zone database,
+    another zone needs `tzdata` on Windows), `decimal_mark`, `group_mark`, `date_order`,
+    `date_mark`, `clock` (`24h`/`12h`) and `zone_shown` (the zone as `UTC` or `UTC+01:00`). Equal
+    decimal and group marks are refused. It is read from the context (`ctx.scope(..., Formats(...))`),
+    the default being today's output exactly (`2026-01-31 08:05 UTC`, `1 234.5`), and a
+    `formats=` of a call wins. There are no named locales and no names of months or weekdays:
+    they need CLDR data, a dependency paive does not have.
+- `number`, `decimal`, `moment` and `time_of` take `formats=`; `decimal` takes `grouped=` as well;
+    `paive.formatting.day(date)` writes a date by `date_order` and `date_mark`. The `datetime` of
+    `time_of` stays UTC whatever the formats are. `percent` has no decimals and takes none.
+- `ui.progress`, `ui.meter`, the default value format and the shares of the charts and the time of
+    `ui.chat_message` follow the `Formats` of the context. The numbers of an SVG path never do.
+- `paive.texts.Texts` (also `paive.Texts`): every default text the components, `page`, `Guard` and
+    `bind_form` write, one field each, named `<component>_<parameter>` (`table_empty`,
+    `dialog_close_label`, `pagination_status`...), with `chart` (a `ChartText`) and `binding` (a new
+    `BindingText`, also `paive.BindingText`: `missing`, `missing_choice`, `invalid`, `invalid_int`,
+    `invalid_float`, `invalid_date`, `invalid_datetime`, `invalid_time` and `invalid_choice`). Put
+    one in the context (`ctx.scope(..., Texts(...))`), per request or for a server, to write the
+    library in another language. A template (`{count}`, `{number}`, `{label}`, `{reason}`) is checked
+    when the `Texts` is made: only the placeholders its field documents, no format specification.
 
 ### Fixed
 

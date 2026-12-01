@@ -90,6 +90,11 @@ class ui:
     Each one is a function returning a ``Node``, for example ``ui.button("Save", "submit")`` or
     ``ui.card(ui.stat("open", value="3"), title="Tickets")``. They are the shared look of the
     application, written with the elements of ``htmx`` and styled by ``STYLES``.
+
+    A text parameter which says what it names - a label, an empty state, a close button - is
+    ``str | None``: given, it is what is written; ``None`` is the text of ``Texts`` in the context,
+    English where there is none. A text parameter in which ``None`` means none (``copy_label``)
+    has no such text.
     """
 
     accordion = staticmethod(accordion)

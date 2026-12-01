@@ -1,8 +1,10 @@
 import unicodedata
 from collections.abc import Mapping, Sequence
+from string import Formatter
 from typing import Final, Literal
 from zlib import crc32
 
+from paive._context import state_of
 from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
@@ -18,6 +20,7 @@ from paive.components._base import (
 from paive.components._buttons import action_attributes
 from paive.components._layout import MONO, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+from paive.texts import Texts
 
 type HeadingSize = Literal["small", "medium", "large", "xlarge"]
 type TextSize = Literal["small", "normal", "large"]
@@ -283,7 +286,7 @@ def link(
     *,
     href: str,
     external: bool = False,
-    new_tab_text: str = "(opens in a new tab)",
+    new_tab_text: str | None = None,
 ) -> Node:
     """A link, for leaving the page - a request of htmx is a ``button``.
 
@@ -296,9 +299,11 @@ def link(
     external : bool
         Open the address in a new tab (``noopener noreferrer``), say so in a text for assistive
         technology and with a small icon.
-    new_tab_text : str
-        That text - give it in the language of the page.
+    new_tab_text : str | None
+        That text - give it in the language of the page; ``None`` is the text of ``Texts``.
     """
+    texts: Texts = state_of(Texts)
+    new_tab_text = texts.link_new_tab_text if new_tab_text is None else new_tab_text
     if not external:
         return htmx.a(label, href=href)
 
@@ -335,7 +340,7 @@ def tag(
     *,
     tone: Tone = "info",
     remove: Action | None = None,
-    remove_label: str = "Remove",
+    remove_label: str | None = None,
 ) -> Node:
     """A chip: a short label for a filter, a category or a value, which may be removed.
 
@@ -351,18 +356,21 @@ def tag(
         the tag by a selector such as ``closest span``) and ``swap="delete"``, and answer with a
         ``toast`` if there is something to say - htmx deletes the target whatever the response
         holds. With the default swap a response of an out-of-band ``toast`` alone leaves it.
-    remove_label : str
-        The accessible name of that button. When ``text`` is a string, the name is the label
-        followed by it ("Remove python"); otherwise it is the label alone, so give a name which
-        says what is removed.
+    remove_label : str | None
+        The accessible name of that button, ``None`` being ``tag_remove_label`` of ``Texts``
+        (``Remove {label}``). ``{label}`` stands for ``text`` where it is a string ("Remove
+        python"); a name without it is followed by ``text`` ("Usuń python"). When ``text`` is
+        another child the name is the template without its place, or the name alone - give one
+        which says what is removed.
     """
     if remove is None:
         return htmx.span(text, css=styled(_TAG, _TAG_TONES, tone, "tone"))
 
+    remove_label = state_of(Texts).tag_remove_label if remove_label is None else remove_label
     if not remove_label.strip():
         raise MarkupError("The label of the remove button of a tag must not be empty")
 
-    name = f"{remove_label} {text}" if isinstance(text, str) else remove_label
+    name = _remove_name(remove_label, text)
     return htmx.span(
         text,
         htmx.button(
@@ -375,6 +383,25 @@ def tag(
         ),
         css=[*styled(_TAG, _TAG_TONES, tone, "tone"), _TAG_REMOVABLE],
     )
+
+
+def _remove_name(template: str, text: Child, /) -> str:
+    try:
+        parsed = tuple(Formatter().parse(template))
+        placed: bool = any(field == "label" for _, field, _, _ in parsed)
+        if any(
+            field not in (None, "label") or spec or conversion
+            for _, field, spec, conversion in parsed
+        ):
+            raise ValueError(template)
+
+        shown: str = text if isinstance(text, str) else ""
+        return template.format(label=shown).strip() if placed else f"{template} {shown}".strip()
+
+    except (ValueError, IndexError, KeyError) as exc:
+        raise MarkupError(
+            f"The label of the remove button {template!r} can only use {{label}}"
+        ) from exc
 
 
 def _initial(word: str, /) -> str:

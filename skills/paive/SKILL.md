@@ -104,8 +104,8 @@ knows every element, attribute and CSS property: let it correct you.
     as `action` (`ui.button(label, action)`, `MenuAction(action=)`, `confirm_dialog(action=)`). A
     Starlette `Request` is a different type: import it from `starlette.requests`.
 - Root `paive` exports only its `__all__`: `page`, `ui`, `Action`, `Target`, `Paging`, `TOASTS`,
-    `Theme`, `Guard`, `Branding`, `PageMeta`, `bind_form`, `FormErrors`, `FieldError`,
-    `ServerEvent`, `STREAM_END`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
+    `Theme`, `Guard`, `Branding`, `PageMeta`, `bind_form`, `FormErrors`, `FieldError`, `Formats`,
+    `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
     `JS`, `fragment_response`, `page_response`, `page_policy`, `shared_routes`, `static_route`,
     `static_version`, `main_css_src`, `main_js_src`, `mount_base`, `mount_base_of`, `no_store`,
     `read_body`, `read_form`, `read_form_values` and `read_multipart`. The other types and constants

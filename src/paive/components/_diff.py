@@ -5,9 +5,11 @@ from typing import Annotated, Final, assert_never
 
 from haiway import State, Verifier
 
+from paive._context import state_of
 from paive.components._data import TABLE_WRAP
 from paive.components._layout import MONO, MUTED, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+from paive.texts import Texts
 
 _COLUMNS: Final = 5
 _FOLDED_MINIMUM: Final = 2
@@ -436,15 +438,15 @@ def text_diff(
     new: str,
     *,
     label: str | None = None,
-    old_label: str = "Before",
-    new_label: str = "After",
+    old_label: str | None = None,
+    new_label: str | None = None,
     context: int | None = 3,
-    same: str = "No differences.",
-    folded: str = "{count} unchanged lines",
-    added: str = "added",
-    removed: str = "removed",
-    changed: str = "changed",
-    gutter: tuple[str, str, str] = ("Line before", "Change", "Line after"),
+    same: str | None = None,
+    folded: str | None = None,
+    added: str | None = None,
+    removed: str | None = None,
+    changed: str | None = None,
+    gutter: tuple[str, str, str] | None = None,
 ) -> Node:
     """Two texts side by side, line by line - what was removed, added and changed between them.
 
@@ -468,24 +470,24 @@ def text_diff(
         The text after.
     label : str | None
         Names the diff and makes it a region reachable by keyboard, which scrolls.
-    old_label : str
+    old_label : str | None
         The heading of the column of ``old``.
-    new_label : str
+    new_label : str | None
         The heading of the column of ``new``.
     context : int | None
         How many unchanged lines are kept around a change, the others fold into a row which opens
         them. A run is folded only when it hides at least two lines. ``None`` shows every line.
-    same : str
+    same : str | None
         What is shown instead of the table when the texts are equal.
-    folded : str
+    folded : str | None
         The text of a fold; ``{count}`` is the number of lines it hides.
-    added : str
+    added : str | None
         The word for assistive technology of an added line.
-    removed : str
+    removed : str | None
         The word for assistive technology of a removed line.
-    changed : str
+    changed : str | None
         The word for assistive technology of a changed line.
-    gutter : tuple[str, str, str]
+    gutter : tuple[str, str, str] | None
         The visually hidden headings of the three columns between the texts: the numbers of
         ``old``, the markers, the numbers of ``new``.
 
@@ -496,6 +498,15 @@ def text_diff(
     MarkupError
         When ``folded`` uses a placeholder other than ``{count}``.
     """
+    texts: Texts = state_of(Texts)
+    old_label = texts.text_diff_old_label if old_label is None else old_label
+    new_label = texts.text_diff_new_label if new_label is None else new_label
+    same = texts.text_diff_same if same is None else same
+    folded = texts.text_diff_folded if folded is None else folded
+    added = texts.text_diff_added if added is None else added
+    removed = texts.text_diff_removed if removed is None else removed
+    changed = texts.text_diff_changed if changed is None else changed
+    gutter = texts.text_diff_gutter if gutter is None else gutter
     if context is not None and context < 0:
         raise ValueError("The context of a diff is not negative")
 

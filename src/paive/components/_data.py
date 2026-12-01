@@ -5,11 +5,13 @@ from typing import Annotated, Final, Literal, cast
 
 from haiway import State, Verifier
 
+from paive._context import state_of
 from paive.components._base import Action
 from paive.components._buttons import action_attributes, button_styles
 from paive.components._icons import icon
 from paive.components._layout import MUTED
 from paive.markup import Child, JsonValue, MarkupError, Node, Style, Styles, htmx
+from paive.texts import Texts
 
 type SortOrder = Literal["ascending", "descending", "none"]
 
@@ -281,7 +283,7 @@ def table(
     rows: Iterable[Row | Sequence[Child]],
     *,
     label: str,
-    empty: str = "Nothing to show.",
+    empty: str | None = None,
     row_headers: bool = False,
 ) -> Node:
     """A table of ``rows`` under the columns ``head`` - scrolling sideways when too wide.
@@ -289,7 +291,8 @@ def table(
     A column is its name, or a ``Column`` to align numbers to the right and to make it sortable:
     the head of a sortable column is a button sending its ``ColumnSort.action``, with the chevron
     of the direction and ``aria-sort`` on the ``th`` (left out while the order is ``none``). Every
-    row has a cell for every column. Without rows it is the ``empty`` text instead.
+    row has a cell for every column. Without rows it is the ``empty`` text instead (``None``: the
+    text of ``Texts``).
 
     With ``row_headers`` the first cell of every row is a ``th scope="row"``, which names the row
     for a screen reader reading the other cells - for a table whose first column identifies what
@@ -308,7 +311,7 @@ def table(
         raise MarkupError(f"Every row of the table needs {len(columns_)} cells")
 
     if not shown:
-        return htmx.p(empty, css=MUTED)
+        return htmx.p(state_of(Texts).table_empty if empty is None else empty, css=MUTED)
 
     numeric: Sequence[Style | None] = tuple(
         _NUMERIC if column.numeric else None for column in columns_
@@ -365,7 +368,7 @@ def code_block(
     label: str | None = None,
     language: str | None = None,
     copy_label: str | None = None,
-    copied_label: str = "Copied",
+    copied_label: str | None = None,
 ) -> Node:
     """Preformatted text - payloads, attributes, code - wrapping long lines.
 
@@ -374,10 +377,10 @@ def code_block(
     highlighted by it.
 
     With ``copy_label`` - the text of the button - a button under the block copies its text to the
-    clipboard, and ``copied_label`` is announced politely once it did (the client script, by
-    ``COPY_CODE``). Where the clipboard is not available the text is selected instead, for the user
-    to copy it. ``copy_label=None`` (the default) means no button, and the block is the ``pre``
-    alone.
+    clipboard, and ``copied_label`` (``None``: the text of ``Texts``) is announced politely once it
+    did (the client script, by ``COPY_CODE``). Where the clipboard is not available the text is
+    selected instead, for the user to copy it. ``copy_label=None`` (the default) means no button,
+    and the block is the ``pre`` alone.
     """
     # focusable and named only with a label: a region which scrolls without a name is announced as
     # nothing, and a block which fits needs no stop (a ``table`` is always both, its label required)
@@ -390,6 +393,9 @@ def code_block(
     )
     if copy_label is None:
         return block
+
+    if copied_label is None:
+        copied_label = state_of(Texts).code_block_copied_label
 
     if not copy_label.strip() or not copied_label.strip():
         raise MarkupError("A copy button needs a label and a text to announce")
@@ -537,7 +543,7 @@ def json_view(
     expanded: int = 1,
     max_items: int = 200,
     max_depth: int = 32,
-    more: str = "\u2026 {count} more",
+    more: str | None = None,
     truncated: str = "\u2026",
 ) -> Node:
     """A read-only tree of a JSON value: objects and arrays open and close, with their size.
@@ -560,9 +566,10 @@ def json_view(
     max_depth : int
         How deep the tree reaches, at most 40. A container below it is not drawn, only its size
         and the ``truncated`` text - nothing is refused, so a value of any depth is shown.
-    more : str
+    more : str | None
         The text of the members left out; ``{count}`` is their number and the only placeholder
-        allowed - a text which cannot be formatted with it is refused.
+        allowed - a text which cannot be formatted with it is refused. ``None`` is the text of
+        ``Texts``.
     truncated : str
         The text which stands in for what lies below ``max_depth``.
 
@@ -576,6 +583,9 @@ def json_view(
         raise MarkupError(
             f"The depth of a JSON view is from 1 to {_MAX_JSON_DEPTH}, the limits are not negative"
         )
+
+    if more is None:
+        more = state_of(Texts).json_view_more
 
     try:
         more.format(count=0)

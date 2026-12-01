@@ -2,10 +2,12 @@ from collections.abc import Mapping, Sequence
 from math import isfinite
 from typing import Final, Literal
 
+from paive._context import state_of
 from paive.branding import TOAST_FADE
 from paive.components._base import TONES, Target, Tone, element_id, styled, tone_role
 from paive.components._buttons import button_styles
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+from paive.texts import Texts
 
 # where toasts are collected - the page holds `toast_region()`, a response sends a `toast` to it
 TOASTS: Final = Target(id="toasts")
@@ -97,7 +99,7 @@ def toast(
     *,
     tone: Tone = "info",
     region: Target = TOASTS,
-    dismiss_label: str = "Dismiss",
+    dismiss_label: str | None = None,
     duration: float | Literal["persistent"] | None = None,
 ) -> Node:
     """A notice which any htmx response can carry - it is moved into ``region`` out of band.
@@ -123,7 +125,7 @@ def toast(
         it is announced and whether it stays.
     region : Target
         The region to put the toast in, ``TOASTS`` when not given.
-    dismiss_label : str
+    dismiss_label : str | None
         The text of the button which removes a toast that stays.
     duration : float | Literal["persistent"] | None
         How long a status toast stays before it fades out, in seconds, from 1 to 600 (else a
@@ -134,6 +136,8 @@ def toast(
         alert is a ``MarkupError``, as an alert always stays. The fade is timed by the script of
         the page, from the milliseconds in the toast.
     """
+    texts: Texts = state_of(Texts)
+    dismiss_label = texts.toast_dismiss_label if dismiss_label is None else dismiss_label
     role = tone_role(tone)
     if role == "alert" and duration is not None and duration != "persistent":
         raise MarkupError(f"A {tone!r} toast stays until it is dismissed, it takes no duration")

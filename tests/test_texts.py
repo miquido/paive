@@ -1,0 +1,377 @@
+import inspect
+import re
+import typing
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from html.parser import HTMLParser
+from pathlib import Path
+from string import Formatter
+
+import pytest
+from haiway import State, ValidationError, ctx
+
+from examples.showcase import data, pages
+from examples.showcase.app import create_app
+from paive import BindingText, Guard, Texts, bind_form, ui
+from paive.components import Action, ChartText, Datum, LazyTab, Paging, Tab
+from paive.markup import MarkupError, render
+from paive.pages import no_script_notice
+from tests.test_texts_defaults import bound, components, pages_of
+
+SHOWCASE = Path(__file__).resolve().parents[1] / "examples" / "showcase"
+
+# the parameters of ``ui`` which are words of an application, or not words at all, with a string
+# default which is no text of the library
+NOT_TEXTS = {
+    ("chat_composer", "name"),  # the name of the field of the form
+    ("checkbox", "value"),  # the value a checkbox sends
+    ("switch", "value"),
+    ("text_area", "placeholder"),  # nothing, not English
+    ("sparkline", "empty"),  # a dash, no language
+    ("json_view", "truncated"),  # an ellipsis, no language
+    ("filters", "trigger"),  # the events of htmx
+    ("pagination", "param"),  # the name of a query parameter
+}
+# the texts which no page of the showcase writes: the states it does not show
+NOT_ON_A_PAGE = {
+    "table_empty",
+    "json_view_more",
+    "text_diff_same",
+    "text_diff_folded",
+    "text_diff_removed",
+    "text_diff_changed",
+    "chat_composer_label",
+    "typing_text",
+    "confirm_dialog_confirm_label",
+    "tabs_loading",
+    "spinner_label",
+    "bar_chart_empty",
+    "grouped_bar_chart_empty",
+    "line_chart_empty",
+    "donut_chart_empty",
+    "chart.one_category",
+    "chart.donut_zero_summary",
+    "binding.missing_choice",
+    "binding.invalid",
+    "binding.invalid_float",
+    "binding.invalid_date",
+    "binding.invalid_datetime",
+    "binding.invalid_time",
+    "binding.invalid_choice",
+}
+# the fields of ``Texts`` which are not the text of a parameter of a component of ``ui``
+OUTSIDE_UI = {"page_skip_label", "guard_no_script", "chart", "binding"}
+
+
+def flat(texts: type[State], /) -> Sequence[str]:
+    return [item.name for item in texts.__FIELDS__ if item.name not in {"chart", "binding"}]
+
+
+def parameters() -> Mapping[tuple[str, str], inspect.Parameter]:
+    found: MutableMapping[tuple[str, str], inspect.Parameter] = {}
+    for name, function in vars(ui).items():
+        if name.startswith("_") or not callable(function):
+            continue
+
+        hints = typing.get_type_hints(function)
+        for parameter in inspect.signature(function).parameters.values():
+            found[(name, parameter.name)] = parameter.replace(
+                annotation=hints.get(parameter.name, inspect.Parameter.empty)
+            )
+
+    return found
+
+
+def is_text(parameter: inspect.Parameter) -> bool:
+    return parameter.annotation in (str | None, tuple[str, str, str] | None)
+
+
+def test_every_text_is_the_text_of_a_parameter_and_no_parameter_keeps_an_english_default() -> None:
+    found = parameters()
+    texts = {
+        f"{component}_{name}": (component, name)
+        for (component, name), parameter in found.items()
+        if is_text(parameter) and parameter.default is None
+    }
+    for name in flat(Texts):
+        if name in OUTSIDE_UI:
+            continue
+
+        assert name in texts, f"{name} is the text of no parameter of ui"
+
+    # a text of English letters as a default of a parameter is a text which cannot be translated
+    for (component, name), parameter in found.items():
+        default = parameter.default
+        english = isinstance(default, str) and re.search("[A-Za-z]", default)
+        if parameter.annotation is str and english:
+            assert (component, name) in NOT_TEXTS, f"ui.{component}({name}={default!r})"
+
+
+def test_the_texts_given_to_texts_are_the_defaults_of_the_parameters_they_replace() -> None:
+    # the fields are English, and are what the components wrote before there were any fields
+    defaults = Texts()
+    assert defaults.table_empty == "Nothing to show."
+    assert defaults.tag_remove_label == "Remove {label}"
+    assert defaults.chart == ChartText()
+    assert defaults.binding == BindingText()
+
+
+def marker(name: str, default: str, /) -> str:
+    # the placeholders of the English text stay, for the template to be written whole
+    fields = (field for _, field, _, _ in Formatter().parse(default) if field)
+    return f"⟦{name}|" + "".join(f"{{{field}}}" for field in fields) + "⟧"
+
+
+def markers() -> Texts:
+    def marked(state: type[State], prefix: str, /) -> Mapping[str, object]:
+        english = state()
+        return {
+            name: marker(f"{prefix}{name}", value)
+            for name in flat(state)
+            if isinstance(value := getattr(english, name), str)
+        }
+
+    return Texts(
+        **{**marked(Texts, ""), "text_diff_gutter": ("⟦g0⟧", "⟦g1⟧", "⟦g2⟧")},
+        chart=ChartText(**marked(ChartText, "chart.")),
+        binding=BindingText(**marked(BindingText, "binding.")),
+    )
+
+
+class Units(HTMLParser):
+    """The texts and the values of the attributes of a page - what a person or a reader gets."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.units: MutableSequence[str] = []
+        self.hidden = False
+
+    def handle_starttag(self, tag: str, attrs: Sequence[tuple[str, str | None]]) -> None:
+        self.hidden = tag in {"style", "script"}
+        self.units.extend(value for _, value in attrs if value)
+
+    def handle_endtag(self, tag: str) -> None:
+        self.hidden = False
+
+    def handle_data(self, data: str) -> None:
+        if not self.hidden and data.strip():
+            self.units.append(data)
+
+
+def units_of(content: str, /) -> Sequence[str]:
+    parser = Units()
+    parser.feed(content)
+    return parser.units
+
+
+def pattern_of(text: str, /) -> re.Pattern[str]:
+    # a template is the words around its placeholders
+    parts = re.split(r"\{\w+\}", text.replace("{{", "").replace("}}", ""))
+    words = (rf"(?<!\w){re.escape(part)}(?!\w)" if part.strip() else "" for part in parts)
+    return re.compile(r".+?".join(words))
+
+
+def defaults() -> Mapping[str, str]:
+    english = Texts()
+    found: MutableMapping[str, str] = {}
+    for name in flat(Texts):
+        value = getattr(english, name)
+        if isinstance(value, str):
+            found[name] = value
+
+        else:
+            found.update({f"{name}[{index}]": item for index, item in enumerate(value)})
+
+    found.update({f"chart.{name}": getattr(english.chart, name) for name in flat(ChartText)})
+    found.update({f"binding.{name}": getattr(english.binding, name) for name in flat(BindingText)})
+    return found
+
+
+def leftovers(rendered: Mapping[str, str], skip: str = "", /) -> Sequence[str]:
+    # an English default where it is not the application's own text
+    found: MutableSequence[str] = []
+    for place, content in rendered.items():
+        units = units_of(content)
+        for name, text in defaults().items():
+            pattern = pattern_of(text)
+            if skip and pattern.search(skip):
+                continue
+
+            found.extend(f"{place}: {name} {text!r}" for unit in units if pattern.search(unit))
+
+    return found
+
+
+@pytest.mark.asyncio
+async def test_a_context_with_texts_translates_every_component_and_binding_message() -> None:
+    texts = markers()
+    async with ctx.scope("test", texts):
+        written = {**components(), **bound()}
+
+    assert not leftovers(written)
+
+
+@pytest.mark.asyncio
+async def test_a_context_with_texts_translates_the_whole_showcase() -> None:
+    texts = markers()
+    app = create_app()
+    data.reset()
+    shown = pages.PAUSE
+    pages.PAUSE = 0
+    try:
+        async with ctx.scope("test", texts):
+            written = {**components(), **bound(), **await pages_of(app)}
+
+    finally:
+        pages.PAUSE = shown
+        data.reset()
+
+    source = " ".join(path.read_text(encoding="utf-8") for path in SHOWCASE.glob("*.py"))
+    page = {name: text for name, text in written.items() if name.startswith(("GET", "POST"))}
+    assert not leftovers(page, source)
+    whole = "".join(written.values())
+    shown = "".join(page.values())
+    names = [name for name in defaults() if "[" not in name]
+    missing = [name for name in names if f"⟦{name}|" not in whole]
+    assert not missing, f"no component or page of the tests writes {missing}"
+    # a page which the showcase has is where the texts are met in a context; the rest of them are
+    # states it does not show - an empty table, a chart without data - which the samples show
+    away = {name for name in names if f"⟦{name}|" not in shown}
+    assert away <= NOT_ON_A_PAGE, sorted(away - NOT_ON_A_PAGE)
+    documents = {name: text for name, text in page.items() if "<!doctype" in text[:20]}
+    assert documents
+    assert all("⟦page_skip_label|⟧" in text for text in documents.values())
+    assert all(f"⟦g{index}⟧" in whole for index in range(3))
+
+
+def test_the_check_finds_an_english_default_which_is_left() -> None:
+    assert leftovers({"loading": render(ui.loading())})
+    assert not leftovers({"loading": render(ui.loading("Ładowanie"))})
+
+
+@pytest.mark.asyncio
+async def test_a_text_given_wins_and_the_context_wins_over_the_default() -> None:
+    assert "Nothing to show." in render(ui.table(["a"], [], label="T"))
+    async with ctx.scope("test", Texts(table_empty="Brak danych.")):
+        assert "Brak danych." in render(ui.table(["a"], [], label="T"))
+        given = render(ui.table(["a"], [], label="T", empty="Pusto."))
+        assert "Pusto." in given
+        assert "Brak danych." not in given
+        # what the context does not word stays English
+        assert "Close" in render(ui.dialog("x", id="d", title="T"))
+
+    assert "Nothing to show." in render(ui.table(["a"], [], label="T"))
+
+
+@pytest.mark.asyncio
+async def test_the_texts_of_the_innermost_context_apply() -> None:
+    async with ctx.scope("outer", Texts(dialog_close_label="Zamknij")):
+        async with ctx.scope("inner", Texts(dialog_close_label="Schließen")):
+            assert "Schließen" in render(ui.dialog("x", id="d", title="T"))
+
+        assert "Zamknij" in render(ui.dialog("x", id="d", title="T"))
+
+
+@pytest.mark.asyncio
+async def test_the_charts_take_the_chart_text_of_the_context_unless_given_one() -> None:
+    chart = ChartText(category_head="Kategoria", value_head="Wartość")
+    async with ctx.scope("test", Texts(chart=chart, bar_chart_empty="Brak.")):
+        assert "Kategoria" in render(ui.bar_chart("T", data=[Datum(label="a", value=1)]))
+        given = ChartText(category_head="Rubrik")
+        shown = render(ui.bar_chart("T", data=[Datum(label="a", value=1)], text=given))
+        assert "Rubrik" in shown
+        assert "Kategoria" not in shown
+        assert "Brak." in render(ui.bar_chart("T", data=[]))
+
+
+def test_a_template_with_another_placeholder_is_refused_when_the_texts_are_made() -> None:
+    for field, template in (
+        ("pagination_status", "{page}"),
+        ("json_view_more", "{count!r}"),
+        ("json_view_more", "{count:>3}"),
+        ("tag_remove_label", "{text}"),
+        ("text_diff_folded", "{count[0]}"),
+        ("json_editor_invalid", "{"),
+        ("json_editor_invalid", "Błąd {{reason}}: {reason}"),
+        ("tag_remove_label", " "),
+        ("code_block_copied_label", " "),
+        ("link_new_tab_text", " "),
+    ):
+        with pytest.raises(ValidationError, match=field):
+            Texts(**{field: template})
+
+    with pytest.raises(ValidationError, match="categories"):
+        Texts(chart=ChartText(categories="{nope}"))
+
+    with pytest.raises(ValidationError, match="missing"):
+        BindingText(missing="{x}")
+
+    with pytest.raises(ValidationError, match="guard_no_script"):
+        Texts(guard_no_script=" ")
+
+    assert Texts(pagination_status="{{{number}}}/{count}")
+
+
+def test_the_texts_of_a_tag_say_where_its_text_stands() -> None:
+    action = Action(endpoint="t", method="post")
+    assert 'aria-label="Remove python"' in render(ui.tag("python", remove=action))
+    prefixed = render(ui.tag("python", remove=action, remove_label="Usuń"))
+    assert 'aria-label="Usuń python"' in prefixed
+    assert 'aria-label="python usuń"' in render(
+        ui.tag("python", remove=action, remove_label="{label} usuń")
+    )
+    # a child which is no text has none to place: the name is what is left
+    assert 'aria-label="Remove"' in render(ui.tag(ui.text("x", inline=True), remove=action))
+    with pytest.raises(MarkupError, match="label"):
+        ui.tag("x", remove=action, remove_label="{nope}")
+
+
+@pytest.mark.asyncio
+async def test_the_remove_button_of_a_tag_is_worded_by_the_context() -> None:
+    action = Action(endpoint="t", method="post")
+    async with ctx.scope("test", Texts(tag_remove_label="Usuń {label}")):
+        assert 'aria-label="Usuń python"' in render(ui.tag("python", remove=action))
+
+
+class Signup(State):
+    name: str
+    age: int
+
+
+@pytest.mark.asyncio
+async def test_the_messages_of_a_binding_come_from_the_field_the_call_and_the_texts() -> None:
+    values = {"age": "x"}
+    shown = bind_form(Signup, values)
+    assert not isinstance(shown, Signup)
+    assert dict(shown.fields) == {"name": "Enter a value", "age": "Enter a whole number"}
+
+    async with ctx.scope(
+        "test", Texts(binding=BindingText(missing="Podaj wartość", invalid_int="Podaj liczbę"))
+    ):
+        translated = bind_form(Signup, values)
+        assert not isinstance(translated, Signup)
+        assert dict(translated.fields) == {"name": "Podaj wartość", "age": "Podaj liczbę"}
+        # a message of the call is before the texts
+        asked = bind_form(Signup, values, messages={"age": "Wiek"})
+        assert not isinstance(asked, Signup)
+        assert dict(asked.fields) == {"name": "Podaj wartość", "age": "Wiek"}
+
+
+@pytest.mark.asyncio
+async def test_the_guard_and_the_notice_say_what_the_texts_say_where_they_are_rendered() -> None:
+    assert "JavaScript is required to use this page." in render(no_script_notice())
+    assert Guard().no_script is None
+    async with ctx.scope("test", Texts(guard_no_script="Włącz JavaScript.")):
+        assert "Włącz JavaScript." in render(no_script_notice())
+        assert "Inaczej." in render(no_script_notice("Inaczej."))
+
+    with pytest.raises(ValidationError):
+        Guard(no_script=" ")
+
+
+def test_a_lazy_tab_and_the_pagination_use_the_texts_outside_of_a_context() -> None:
+    items = [Tab(key="a", label="A", content="x"), LazyTab(key="b", label="B", load="/b")]
+    tabs = render(ui.tabs(items, label="L", id="t"))
+    assert "Loading…" in tabs
+    paging = Paging(total=50, per_page=10, number=2)
+    shown = render(ui.pagination(paging, endpoint="/p", target="t", param="page"))
+    assert "Page 2 of 5" in shown

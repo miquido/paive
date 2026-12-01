@@ -25,9 +25,11 @@ every signature is in the [API reference](reference/components.md).
 What every component shares:
 
 - **Words are yours.** Every text a user reads (labels, hints, errors, placeholders, the names of
-    regions, `Previous`, `Loading…`) is an argument with an English default where one makes sense,
-    and is written in the language of the page. The name which assistive technology reads of a
-    region (`label=`, `legend=`) is a required argument of `tabs`, `nav_tabs`, `nav_list`, `menu`,
+    regions, `Previous`, `Loading…`) is an argument, written in the language of the page. Where the
+    library has a default for one it is `None` in the signature, which means the English text of
+    [`Texts`](frontend.md#texts-and-translation) - or the one of the `Texts` in the context, for an
+    application in another language. The name which assistive technology reads of a region
+    (`label=`, `legend=`) is a required argument of `tabs`, `nav_tabs`, `nav_list`, `menu`,
     `filters`, `search`, `segmented`, `toolbar`, `split_view`, `chat_log`, `scroll_area`,
     `button_group` and the groups of options, and optional on `form`, `vstack`, `hstack`, `flow` and
     `grid`, among others
@@ -173,9 +175,9 @@ Accessibility:
 | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `heading(text, *, level=2, size=None, id=None)`                                                            | A heading whose level in the outline is independent of its size                      |
 | `text(*content, size="normal", tone="default", weight="normal", mono=False, inline=False, truncate=False)` | A paragraph, or a `span` with `inline=True`                                          |
-| `link(label, *, href, external=False, new_tab_text="(opens in a new tab)")`                                | A link, for leaving the page                                                         |
+| `link(label, *, href, external=False, new_tab_text=None)`                                                  | A link, for leaving the page                                                         |
 | `divider(label=None)`                                                                                      | A separator between blocks, with a text in the middle of the line when given a label |
-| `tag(text, *, tone="info", remove=None, remove_label="Remove")`                                            | A chip for a filter, a category or a value, which may be removed                     |
+| `tag(text, *, tone="info", remove=None, remove_label=None)`                                                | A chip for a filter, a category or a value, which may be removed                     |
 | `avatar(name, *, image=None, size="medium", decorative=False)`                                             | A round picture of a person: an image, or initials on a tint                         |
 | `image(src, alt, *, width=None, height=None, ratio="auto", fit="cover", rounded=False, lazy=True)`         | A picture, never wider than its container                                            |
 
@@ -294,9 +296,9 @@ Accessibility and behaviour:
 | `badge(text, *, tone="info")`                                                          | A short status label in the tone's colour                                             |
 | `progress(label, *, value=None, max=1.0, show_value=True)`                             | How far something has got; indeterminate without a `value`                            |
 | `meter(label, *, value, min=0, max=1, low=None, high=None, optimum=None, format=None)` | A measure within a known range - disk used, a score - not progress                    |
-| `spinner(label="Loading…")`                                                            | A turning ring with its label beside it                                               |
-| `skeleton(lines=3, label="Loading…")`                                                  | Grey blocks standing for text which is on its way                                     |
-| `loading(label="Loading…")`                                                            | The placeholder of a fragment which loads when it appears                             |
+| `spinner(label=None)`                                                                  | A turning ring with its label beside it                                               |
+| `skeleton(lines=3, label=None)`                                                        | Grey blocks standing for text which is on its way                                     |
+| `loading(label=None)`                                                                  | The placeholder of a fragment which loads when it appears                             |
 | `empty_state(*children, title, heading_level=3, action=None)`                          | What a list or panel shows when it has nothing, and what to do about it               |
 
 ```python
@@ -333,17 +335,17 @@ Accessibility:
 
 ## Overlays and Menus
 
-| Component                                                                                                                     | Purpose                                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `dialog(*content, id, title, close_label="Close", heading_level=2)`                                                           | A modal dialog, closed by its button or Escape                                                  |
-| `dialog_body(id, /)`                                                                                                          | The `Target` of the element of a dialog which holds its content                                 |
-| `sheet(*content, id, title, side="end", close_label="Close", heading_level=2)`                                                | A modal dialog docked to an edge: a side panel or a sheet from the bottom                       |
-| `confirm_dialog(*, id, title, message, action, confirm_label="Confirm", cancel_label="Cancel", danger=True, heading_level=2)` | A modal alert dialog which asks to confirm an `Action`                                          |
-| `popover(label, *content, id, variant="secondary", size="normal", align="start", title=None)`                                 | A button which opens a panel of any content next to it, the page staying usable                 |
-| `tooltip(label, text, *, id, placement="top", action=None, variant="ghost", size="small")`                                    | A button with a short description shown on hover and focus                                      |
-| `open_dialog(label, *, target, load=None, variant="primary")`                                                                 | The button which opens the dialog of `target`, loading its content first when given an `Action` |
-| `menu(label, *, id, items, variant="secondary", size="normal", align="start")`                                                | A button which opens a list of actions                                                          |
-| `toast_region(*, id=TOASTS)`, `toast(text, *, tone="info", region=TOASTS, dismiss_label="Dismiss", duration=None)`            | Notices in a corner of the page                                                                 |
+| Component                                                                                                            | Purpose                                                                                         |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `dialog(*content, id, title, close_label=None, heading_level=2)`                                                     | A modal dialog, closed by its button or Escape                                                  |
+| `dialog_body(id, /)`                                                                                                 | The `Target` of the element of a dialog which holds its content                                 |
+| `sheet(*content, id, title, side="end", close_label=None, heading_level=2)`                                          | A modal dialog docked to an edge: a side panel or a sheet from the bottom                       |
+| `confirm_dialog(*, id, title, message, action, confirm_label=None, cancel_label=None, danger=True, heading_level=2)` | A modal alert dialog which asks to confirm an `Action`                                          |
+| `popover(label, *content, id, variant="secondary", size="normal", align="start", title=None)`                        | A button which opens a panel of any content next to it, the page staying usable                 |
+| `tooltip(label, text, *, id, placement="top", action=None, variant="ghost", size="small")`                           | A button with a short description shown on hover and focus                                      |
+| `open_dialog(label, *, target, load=None, variant="primary")`                                                        | The button which opens the dialog of `target`, loading its content first when given an `Action` |
+| `menu(label, *, id, items, variant="secondary", size="normal", align="start")`                                       | A button which opens a list of actions                                                          |
+| `toast_region(*, id=TOASTS)`, `toast(text, *, tone="info", region=TOASTS, dismiss_label=None, duration=None)`        | Notices in a corner of the page                                                                 |
 
 A `Target` is made once and gives both the `id` of an element and the selector of a request, so
 renaming it renames both sides.
@@ -498,7 +500,7 @@ ui.button(
 | `list_view(*rows, label=None, divided=True, inset=False)`                                                                                                 | A list of rows: `list_row`s, or any `li`                                               |
 | `list_row(title, *, subtitle=None, leading=None, trailing=None, href=None, current=False)`                                                                | A row: `leading` (an avatar or an icon), a title with its subtitle, `trailing` content |
 | `nav_list(*entries, label, current=None, orientation="vertical", id=None)`, `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)` | Links in a `nav` landmark: a side menu or, `horizontal`, a top bar                     |
-| `steps(*labels, current, label="Progress", done_text="completed")`                                                                                        | The progress of a process of several steps - a wizard, a checkout                      |
+| `steps(*labels, current, label=None, done_text=None)`                                                                                                     | The progress of a process of several steps - a wizard, a checkout                      |
 
 ```python
 from paive import ui
@@ -553,11 +555,11 @@ Accessibility:
 
 | Component                                                                                            | Purpose                                                |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `tabs(items, *, label, id, selected=None, loading="Loading…")`                                       | A tab widget which switches panels in the browser      |
+| `tabs(items, *, label, id, selected=None, loading=None)`                                             | A tab widget which switches panels in the browser      |
 | `nav_tabs(items, *, current, target, label)`                                                         | Tabs as navigation: each loads its panel into `target` |
-| `breadcrumbs(items, *, label="Breadcrumb")`                                                          | The path to the current page                           |
+| `breadcrumbs(items, *, label=None)`                                                                  | The path to the current page                           |
 | `pagination(page, *, endpoint, target, param="page", previous_label=, next_label=, label=, status=)` | Previous and next buttons around `Page n of m`         |
-| `load_more(*, endpoint, label="Load more", auto=True, container="div", columns=1)`                   | A button which loads the next items of a list          |
+| `load_more(*, endpoint, label=None, auto=True, container="div", columns=1)`                          | A button which loads the next items of a list          |
 
 ```python
 from paive import Target, ui
@@ -989,16 +991,16 @@ ui.segmented(
 
 ## Data and Content
 
-| Component                                                                                                                       | Purpose                                         |
-| ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `table(head, rows, *, label, empty="Nothing to show.", row_headers=False)`                                                      | A table, scrolling sideways when too wide       |
-| `key_values(items, *, layout="rows")`                                                                                           | Names and their values as a description list    |
-| `code_block(text, *, label=None, language=None, copy_label=None, copied_label="Copied")`                                        | Preformatted text, with an optional copy button |
-| `json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, ...)`                                                 | A read-only tree of a JSON value                |
-| `json_block(value, *, label=None)`                                                                                              | A JSON value, indented, in a `code_block`       |
-| `markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200000)`                                            | Safe rendering of Markdown from users           |
-| `text_diff(old, new, *, label=None, old_label="Before", new_label="After", context=3, ...)`                                     | Two texts side by side, with the changes marked |
-| `editable(display, *, id, endpoint, edit_label="Edit")`, `edit_form(*fields, id, endpoint, cancel_endpoint, method="put", ...)` | A value which turns into a form in place        |
+| Component                                                                                                                     | Purpose                                         |
+| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `table(head, rows, *, label, empty=None, row_headers=False)`                                                                  | A table, scrolling sideways when too wide       |
+| `key_values(items, *, layout="rows")`                                                                                         | Names and their values as a description list    |
+| `code_block(text, *, label=None, language=None, copy_label=None, copied_label=None)`                                          | Preformatted text, with an optional copy button |
+| `json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, ...)`                                               | A read-only tree of a JSON value                |
+| `json_block(value, *, label=None)`                                                                                            | A JSON value, indented, in a `code_block`       |
+| `markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200000)`                                          | Safe rendering of Markdown from users           |
+| `text_diff(old, new, *, label=None, old_label=None, new_label=None, context=3, ...)`                                          | Two texts side by side, with the changes marked |
+| `editable(display, *, id, endpoint, edit_label=None)`, `edit_form(*fields, id, endpoint, cancel_endpoint, method="put", ...)` | A value which turns into a form in place        |
 
 ```python
 from paive import Action, ui
@@ -1100,11 +1102,11 @@ ui.edit_form(
 
 ## Editors
 
-| Component                                                                                                                                      | Purpose                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `json_editor(label, *, name, value=None, id=None, rows=12, required=False, hint=None, error=None, invalid=, format_label="Format")`            | A monospace text area for JSON which says whether it parses |
-| `parse_json_field(text)`                                                                                                                       | The value of the text of a `json_editor`, for the server    |
-| `markdown_editor(label, *, name, preview_endpoint, value=None, id=None, rows=10, ..., write_label="Write", preview_label="Preview", loading=)` | A text area for Markdown with a server-rendered preview     |
+| Component                                                                                                                              | Purpose                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `json_editor(label, *, name, value=None, id=None, rows=12, required=False, hint=None, error=None, invalid=, format_label=None)`        | A monospace text area for JSON which says whether it parses |
+| `parse_json_field(text)`                                                                                                               | The value of the text of a `json_editor`, for the server    |
+| `markdown_editor(label, *, name, preview_endpoint, value=None, id=None, rows=10, ..., write_label=None, preview_label=None, loading=)` | A text area for Markdown with a server-rendered preview     |
 
 ```python
 from paive import fragment_response, read_form, ui
@@ -1156,12 +1158,12 @@ async def preview(request):
 
 ## Chat
 
-| Component                                                                                                                      | Purpose                                     |
-| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
-| `chat_log(*messages, label, id)`                                                                                               | The conversation, in a scrolling, named log |
-| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None)`                                             | One message                                 |
-| `chat_composer(*, endpoint, target, name="message", label="Message", placeholder=None, send_label="Send", hint=None, id=None)` | The form which sends a message              |
-| `typing(text="Typing…")`                                                                                                       | A status that the other side is writing     |
+| Component                                                                                                               | Purpose                                     |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `chat_log(*messages, label, id)`                                                                                        | The conversation, in a scrolling, named log |
+| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None)`                                      | One message                                 |
+| `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, send_label=None, hint=None, id=None)` | The form which sends a message              |
+| `typing(text=None)`                                                                                                     | A status that the other side is writing     |
 
 ```python
 from datetime import UTC, datetime
@@ -1217,7 +1219,7 @@ ui.typing("Ada is writing…")
 | `donut_chart(title, *, data, center=None, ...)`                                           | A ring of at most 6 parts                |
 | `sparkline(values, *, label, format=, empty="-", text=)`                                  | A small line for the flow of a text      |
 
-The four charts share `summary`, `format`, `data_label="Show data"`, `empty` and `text`, and `id`; a
+The four charts share `summary`, `format`, `data_label=None`, `empty` and `text`, and `id`; a
 `Datum(label=, value=)` is one bar or part, a `Series(name=, values=)` a named run of values.
 
 ```python
@@ -1272,8 +1274,8 @@ Accessibility:
 - `sparkline` is an image named by the `label` and its first, last, lowest and highest value: a
     trend at a glance, not the place to read values from
 - The words which are not data (table heads, the templates of the summaries) are a `ChartText`, to
-    be written in the language of the page; a template with a placeholder it does not know is
-    refused
+    be written in the language of the page, and are the `chart` of `Texts` unless `text=` is given;
+    a template with a placeholder it does not know is refused when the `ChartText` is made
 - Limits, each a `MarkupError`: 200 categories of a bar chart, 6 series or parts, 2000 points,
     series which do not match the labels, and values of `sparkline` which are not finite numbers. A
     `Datum` and a `Series` check themselves when they are made: an empty label, a value which is not
