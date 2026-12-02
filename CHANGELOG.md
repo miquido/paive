@@ -178,6 +178,10 @@
     and `empty_state`.
 - `ui.steps(current="finished")`: a finished process, every step done. `current` is
     `int | Literal["finished"]`; a `bool`, or an index outside of the steps, is a `MarkupError`.
+- `NavTab(push_url=)`: the page address of a tab, pushed into the history when the tab is chosen,
+    so the tab survives a reload and Back and Forward; the route at that address renders the whole
+    page with the tab current. `ui.nav_tabs(current=)` matches a tab by its `push_url` as well as by
+    its `endpoint`.
 
 ### Changed
 
@@ -325,6 +329,37 @@
     `ui.menu`, `ui.popover`, `ui.open_dialog` and `ui.tooltip`, the title of `ui.header_bar`, the
     summary of `ui.disclosure` and the text of a `ui.tooltip`, the labels of `ui.spinner`,
     `ui.skeleton` and `ui.loading` are refused when they are a blank text; a node is not looked into.
+- **Breaking:** a refused message of `ui.chat_composer` is an error of the composer, not an answer
+    in the log: `ui.chat_composer` takes `error`, and the body of any answer which is not `2xx`
+    (`4xx` and `5xx`) is put into the error element of its text area (`<area id>-error`,
+    `hx-status:4xx` and `hx-status:5xx`), never into the log or over
+    the text typed. Answer a refusal with
+    `fragment_response(htmx.fragment("Write a message first."), status_code=422)`. The composer is
+    now the `form` itself (it was a `div` around it) and always writes the empty error element,
+    which the text area is described by; the page script marks the area `aria-invalid` after an
+    answer which is not `2xx`, and after a `2xx` empties the element and removes the mark. A failed send (an answer which is not
+    `2xx`, no answer) puts the sent text back into the area when it is still empty, the caret at its
+    end.
+- A `ui.combobox` always shows the label of an option, its value only when it has none: in the
+    `custom` mode too, where the script adds a hidden input which takes the `name` and sends the
+    value of the chosen option, or the text typed. Without the script a `custom` combobox shows and
+    sends the value, as before. The text input of a `custom` combobox carries
+    `data-combobox-label`, the label of its value. With the script that text input has no `name`
+    (the hidden input has it): an `hx-include` aimed at its id sends nothing - include the wrapper
+    or the form - and the request for suggestions sends the text as `query` only. Typing the label
+    of an enabled option (in any case) or its value chooses that option, as in
+    `ui.multi_select(custom=True)`; the hidden input follows the `disabled` state of the text
+    input.
+- **Breaking:** `ui.toast_region` is no longer one polite live region: an alert (`role="alert"`)
+    inside it was a live region nested in another, which browsers announce inconsistently. The
+    region is a container with no `aria-live`, holding one polite live region
+    (`data-toast-statuses`, present from the start) where status toasts go; alerts are put into the
+    container itself, beside it. `ui.toast` sends a status to `<target>>[data-toast-statuses]` and
+    an alert to the target, so a `target` given as text must hold no `,` as well as no `:` (a
+    `MarkupError`); a `Target` always works. The `target` has to be a `ui.toast_region`: a status toast sent to any other element is dropped. Styles and scripts of an application which relied on
+    the region being the live element (a `#toasts[aria-live]` selector) need the new structure.
+- `ui.chat_composer` shows the answer of a `5xx` as its error too (`hx-status:5xx`), as it does a
+    `4xx`: a server failure is never appended to the log as a message.
 
 ### Fixed
 

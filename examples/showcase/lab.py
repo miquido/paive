@@ -52,6 +52,20 @@ SCIENTISTS: Sequence[tuple[str, str]] = (
 )
 PAGE_SIZE = 3
 
+# the owner of a form which takes any text: what is sent is the key, what is shown the name
+OWNER = Target(id="lab-owner")
+OWNERS: Sequence[Option] = (
+    Option(value="usr_42", label="Ada Lovelace"),
+    Option(value="usr_7", label="Grace Hopper"),
+    Option(value="usr_19", label="Linus Torvalds"),
+)
+
+# the reviewers: a combobox which takes any text and is checked live, in a form and outside one
+REVIEWERS: Sequence[Option] = (
+    Option(value="rev_1", label="Edsger Dijkstra"),
+    Option(value="rev_2", label="Donald Knuth"),
+)
+
 PEOPLE_HEAD = ("Person", "Key")
 
 
@@ -61,6 +75,53 @@ def team_rows(people: Sequence[tuple[str, str]], /) -> Sequence[Row]:
 
 def people_selection(selected: Set[str] = frozenset()) -> Selection:
     return Selection(form=PEOPLE_BAR, name="people", scope="shown", selected=selected)
+
+
+def owner_form(owner: str | Option, /) -> Node:
+    """The owner, which is one of the people or any text: the form says what it was sent."""
+    return htmx.fragment(
+        ui.form(
+            ui.combobox(
+                "Owner",
+                name="owner",
+                options=OWNERS,
+                value=owner,
+                custom=True,
+                hint="A person, or any text",
+            ),
+            ui.button("Save owner", "submit"),
+            endpoint=set_owner,
+            target=OWNER,
+            label="Owner",
+        ),
+        ui.message(f"Owner: {owner if isinstance(owner, str) else owner.value}", tone="info"),
+    )
+
+
+def reviewer_field(name: str, sent: str, /) -> Node:
+    """The reviewer, checked live: ``reviewer`` is in a form, ``approver`` is outside of one."""
+    return ui.combobox(
+        "Reviewer" if name == "reviewer" else "Approver",
+        name=name,
+        id=f"lab-{name}",
+        options=REVIEWERS,
+        value=next((person for person in REVIEWERS if person.value == sent), sent or None),
+        custom=True,
+        hint=f"Sent: {sent}" if sent else "A person, or any text",
+        validate_endpoint=check_reviewer,
+    )
+
+
+def reviewers() -> Node:
+    return ui.vstack(
+        ui.form(
+            reviewer_field("reviewer", ""),
+            endpoint=check_reviewer,
+            target=ui.field_target("lab-reviewer"),
+            label="Reviewer",
+        ),
+        reviewer_field("approver", ""),
+    )
 
 
 def people_bar() -> Node:
@@ -230,6 +291,8 @@ def sections(base: str) -> Node:
                 custom=True,
                 hint="Any fruit may be typed",
             ),
+            ui.region(owner_form("usr_42"), id=OWNER, live="off"),
+            reviewers(),
             title="Choices",
         ),
         ui.section(
@@ -334,6 +397,30 @@ async def chosen(request: Request) -> Response:
     keys = [*values.get("people", ()), *request.query_params.getlist("people")]
     verb = "Removed" if request.method == "DELETE" else "Chosen"
     return fragment_response(ui.message(f"{verb}: {', '.join(keys) or 'nobody'}", tone="info"))
+
+
+async def set_owner(request: Request) -> Response:
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", 413)
+
+    sent = next(iter(values.get("owner", ())), "")
+    # a person is written again with the name, any other text as it was typed
+    return fragment_response(
+        owner_form(next((person for person in OWNERS if person.value == sent), sent))
+    )
+
+
+async def check_reviewer(request: Request) -> Response:
+    """The live check of a reviewer: the whole field again, with what was sent."""
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", 413)
+
+    for name in ("reviewer", "approver"):
+        if name in values:
+            return fragment_response(reviewer_field(name, next(iter(values[name]), "")))
+    return refusal("Nobody was sent.", 422)
 
 
 async def notice(request: Request) -> Response:

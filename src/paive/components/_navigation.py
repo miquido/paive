@@ -125,10 +125,18 @@ class NavTab(State):
         The endpoint (``GET``) whose answer holds the panel - and the value ``current`` of
         ``nav_tabs`` is compared with to mark the current tab. An address: a path, or a handler or
         ``Endpoint`` resolved through the ``routing()`` middleware.
+    push_url : Address | None
+        The address of the page which shows this tab, put in the browser history when the tab is
+        chosen (``hx-push-url``), so the tab survives a reload and Back and Forward. An address as
+        ``endpoint`` is - unlike ``Action.push_url``, never ``True``, as the endpoint answers only
+        the panel. The route of it must answer with the whole page, this tab current (``current`` of
+        ``nav_tabs`` may be this address as well as the ``endpoint``) - Back and Forward load that
+        page whole, the default ``history="reload"`` of the page. ``None`` pushes nothing.
     """
 
     label: Annotated[str, Verifier(named("A tab label"))]
     endpoint: Address
+    push_url: Address | None = None
 
 
 def nav_tabs(
@@ -142,16 +150,20 @@ def nav_tabs(
     ``NavTab``.
 
     They are navigation, not a tab widget - each loads a panel from the server - so the tab whose
-    ``endpoint`` is ``current`` is marked ``aria-current``. Answer each endpoint with the tabs and
-    the panel together, so the mark follows - ``target`` holds both. Every tab has an id of its own
-    (``<target id>-tab-<index>``), which keeps the focus on the tab after the swap.
+    ``endpoint`` (or ``push_url``) is ``current`` is marked ``aria-current``. Answer each endpoint
+    with the tabs and the panel together, so the mark follows - ``target`` holds both. Every tab
+    has an id of its own (``<target id>-tab-<index>``), which keeps the focus on the tab after the
+    swap. A tab with a ``push_url`` puts it in the history when chosen: serve that address as a
+    whole page which calls ``nav_tabs`` with it as ``current``, and a reload or Back shows the
+    same tab.
 
     Parameters
     ----------
     items : Sequence[NavTab]
         The tabs, in order.
     current : Address
-        The ``endpoint`` of the tab which is current, one of the ``items`` - else a ``MarkupError``.
+        The ``endpoint`` or ``push_url`` of the tab which is current, one of the ``items`` - else a
+        ``MarkupError``.
         Both are compared as resolved addresses, as text: a handler matches the same handler or
         the root-absolute address it resolves to (with mount and root path), and never a relative
         text address.
@@ -163,8 +175,15 @@ def nav_tabs(
     """
     current_address: str = address(current)
     links: Sequence[str] = [address_for(tab.endpoint, "get") for tab in items]
-    if current_address not in links:
-        hint: str = relative_hint(current, [tab.endpoint for tab in items])
+    pushed: Sequence[str | None] = [
+        None if tab.push_url is None else address_for(tab.push_url, "get") for tab in items
+    ]
+    if current_address not in links and current_address not in pushed:
+        hint: str = relative_hint(
+            current,
+            [tab.endpoint for tab in items]
+            + [tab.push_url for tab in items if tab.push_url is not None],
+        )
         raise MarkupError(f"No tab loads {current_address!r}{hint}")
 
     target_id: str = target.id
@@ -174,8 +193,9 @@ def nav_tabs(
                 tab.label,
                 type="button",
                 id=f"{target_id}-tab-{index}",
-                aria_current="true" if links[index] == current_address else None,
+                aria_current=("true" if current_address in (links[index], pushed[index]) else None),
                 hx_get=links[index],
+                hx_push_url=pushed[index],
                 hx_target=target.selector,
                 # a newer click replaces the request of the one before - its panel is stale
                 hx_sync="closest nav:replace",

@@ -221,6 +221,11 @@ async def pages_of(app: Starlette) -> Mapping[str, str]:
         written["POST /tasks refused by kind"] = f"{status} {content.decode()}"
         status, _, content = await call(app, "POST", "/chat/send", headers=FORM, body=b"message=")
         written["POST /chat/send empty"] = f"{status} {content.decode()}"
+        # a refusal answers with the composer and a toast
+        status, _, content = await call(
+            app, "POST", "/chat/send", headers=FORM, body=b"message=" + b"x" * 9_000
+        )
+        written["POST /chat/send too long"] = f"{status} {content.decode()}"
     return written
 
 

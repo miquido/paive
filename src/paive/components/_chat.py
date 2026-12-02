@@ -18,8 +18,8 @@ from paive.components._base import (
     target_selector,
 )
 from paive.components._buttons import button
-from paive.components._fields import text_area
-from paive.components._forms import form, form_actions
+from paive.components._fields import ERROR_SUFFIX, field_id, unlabelled_text_area
+from paive.components._forms import form_actions, form_answering
 from paive.formatting import time_of
 from paive.markup import Child, Node, Style, Styles, htmx
 from paive.texts import Texts, is_blank
@@ -244,6 +244,7 @@ def chat_composer(
     placeholder: str | None = None,
     send_label: str | None = None,
     hint: str | None = None,
+    error: str | None = None,
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """The form which sends a message: a growing text area and a ``Send`` button.
@@ -253,16 +254,31 @@ def chat_composer(
 
     The message is posted to ``endpoint`` as ``name`` and the answer - the new ``chat_message``s -
     is put at the end of ``target`` - a CSS selector such as ``"#chat"``, or the ``Target`` of the
-    ``chat_log``. The client script (by
-    ``CHAT_COMPOSER``) clears the text area as soon as the request is built, so the next message
-    is typed while the answer is on its way and the first one is not sent again with it; the focus
-    stays in the area. A failed send (a refused answer or a network error) puts the sent text back
-    - only into an area which is still empty, what was typed meanwhile is left alone. The form is
-    not a ``reset`` one: the text is not cleared by the answer. The client script also sends on
-    Enter and lets Shift+Enter write a new line, except while an input method is composing a
-    character; a blank text is not sent that way. The button stays for whoever does not use the
-    keyboard for it. The ``hint`` is the place to tell about the keys, in the language of the page.
-    The server refuses what it does not accept - an empty message too, the form does not.
+    ``chat_log``. The client script (by ``CHAT_COMPOSER``) clears the text area as soon as the
+    request is built, so the next message is typed while the answer is on its way and the first one
+    is not sent again with it; the focus stays in the area. The form is not a ``reset`` one: the
+    text is not cleared by the answer. The client script also sends on Enter and lets Shift+Enter
+    write a new line, except while an input method is composing a character; a blank text is not
+    sent that way. The button stays for whoever does not use the keyboard for it. The ``hint`` is
+    the place to tell about the keys, in the language of the page.
+
+    The server refuses what it does not accept - an empty message too, the form does not. A refusal
+    is answered with a ``4xx`` status and the text of the error as the body, for instance
+    ``fragment_response(htmx.fragment("Write a message first."), status_code=422)``. A failure of
+    the server (``5xx``) is shown the same way: the body of any answer which is not a ``2xx`` is
+    put into the error of the text area (``hx-status:4xx`` and ``hx-status:5xx``, ``innerHTML``)
+    - never into ``target``, so nothing is added to the log, and never over the text area, so the
+    text typed stays. The composer always writes that element, empty
+    (``<area id>-error``, a ``role="alert"`` the area is described by), and ``error`` is its text
+    from the start, with ``aria-invalid``.
+    The client script marks the area ``aria-invalid`` after such an answer and, after a ``2xx``,
+    empties the element and removes the mark; the focus stays in the area. A failed send (any
+    answer but a ``2xx``, or none) puts the sent text back, only into an area which is still empty
+    - what was typed meanwhile is left alone - with the caret at its end. An out-of-band element
+    of a refusal is processed as in any answer, so a ``toast`` can come with it, as
+    ``htmx.fragment("Write a message first.", ui.toast(...))`` - the toast is taken out of the
+    body, the error is what is left.
+
     ``id`` is the id of the text area, left to the field when not given; two composers in one
     page need one each, or their labels and hints point at the same control.
     """
@@ -272,23 +288,27 @@ def chat_composer(
         texts.chat_composer_send_label if send_label is None else send_label,
         what="The send button of a chat composer",
     )
-    return htmx.div(
-        form(
-            text_area(
-                label,
-                name=name,
-                rows=1,
-                autogrow=True,
-                id=id,
-                placeholder=placeholder,
-                hint=hint,
-            ),
-            form_actions(button(send_label, "submit"), align="end"),
-            endpoint=endpoint,
-            target=target_selector(target),
-            swap="beforeend",
+    area_id: str = field_id(id, name)
+    # an answer of an error status is the composer's error, never a message of the log
+    refusal: str = f"target:#{area_id}{ERROR_SUFFIX} swap:innerHTML"
+    return form_answering(
+        unlabelled_text_area(
+            label,
+            name=name,
+            rows=1,
+            autogrow=True,
+            id=area_id,
+            placeholder=placeholder,
+            hint=hint,
+            error=error,
+            error_slot=True,
         ),
+        form_actions(button(send_label, "submit"), align="end"),
+        endpoint=endpoint,
+        target=target_selector(target),
+        swap="beforeend",
         data={CHAT_COMPOSER: ""},
+        statuses={"4xx": refusal, "5xx": refusal},
     )
 
 

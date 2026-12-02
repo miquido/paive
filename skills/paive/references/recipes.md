@@ -92,7 +92,9 @@ async def signup(request: Request) -> Response:
         return fragment_response(signup_form(email, "Enter an email address."), status_code=422)
 
     return fragment_response(
-        htmx.fragment(htmx.p(f"Welcome, {email}.", id=SIGNUP.id), ui.toast("Signed up.", tone="success"))
+        htmx.fragment(
+            htmx.p(f"Welcome, {email}.", id=SIGNUP.id), ui.toast("Signed up.", tone="success")
+        )
     )
 ```
 
@@ -239,7 +241,7 @@ async def users(request: Request) -> Response:
             number=int(request.query_params.get(PAGE_PARAM, 1)),
         )
 
-    except (ValueError, ValidationError):
+    except ValueError, ValidationError:
         return Response(status_code=404)
 
     return fragment_response(users_view(paging, paging.slice(matching), query))
@@ -332,7 +334,10 @@ from paive.components import NavTab
 from paive.markup import Node, htmx
 
 VIEW = Target(id="view")
-SECTIONS = [NavTab(label="Overview", endpoint="overview"), NavTab(label="Activity", endpoint="activity")]
+SECTIONS = [
+    NavTab(label="Overview", endpoint="overview"),
+    NavTab(label="Activity", endpoint="activity"),
+]
 
 
 def view(current: str) -> Node:
@@ -401,7 +406,11 @@ def register_form(values: Mapping[str, str], errors: Mapping[str, str]) -> Node:
         ui.form(
             email_field(values.get("email", ""), errors.get("email")),
             ui.field(
-                "Name", name="name", required=True, value=values.get("name", ""), error=errors.get("name")
+                "Name",
+                name="name",
+                required=True,
+                value=values.get("name", ""),
+                error=errors.get("name"),
             ),
             ui.form_actions(ui.button("Register", "submit")),
             endpoint="register",
@@ -439,7 +448,9 @@ async def register(request: Request) -> Response:
         return fragment_response(register_form(values, errors), status_code=422)
 
     return fragment_response(
-        htmx.fragment(ui.message("Registered.", tone="success"), ui.toast("Welcome!", tone="success"))
+        htmx.fragment(
+            ui.message("Registered.", tone="success"), ui.toast("Welcome!", tone="success")
+        )
     )
 
 
@@ -481,7 +492,10 @@ def chat_page() -> Node:
             id=LOG,
         ),
         ui.chat_composer(
-            endpoint="chat/send", target=LOG, label="Your message", hint="Enter sends, Shift+Enter adds a line."
+            endpoint="chat/send",
+            target=LOG,
+            label="Your message",
+            hint="Enter sends, Shift+Enter adds a line.",
         ),
     )
 
@@ -489,17 +503,19 @@ def chat_page() -> Node:
 async def send(request: Request) -> Response:
     values = await read_form(request, limit=8_192)
     if values is None:
-        return fragment_response(ui.toast("The message is too long.", tone="error"), status_code=413)
+        return fragment_response(htmx.fragment("The message is too long."), status_code=413)
 
     text = values.get("message", "").strip()
     if not text:
-        # the server refuses an empty message; a refused answer puts the typed text back
-        return fragment_response(ui.toast("Write a message first.", tone="warning"), status_code=422)
+        # an answer which is not 2xx goes into the error of the composer, nothing into the log
+        return fragment_response(htmx.fragment("Write a message first."), status_code=422)
 
     now = datetime.now(UTC)
     return fragment_response(
         htmx.fragment(
-            ui.chat_message(text, author="You", side="outgoing", at=now, status=ChatStatus(text="Sent")),
+            ui.chat_message(
+                text, author="You", side="outgoing", at=now, status=ChatStatus(text="Sent")
+            ),
             # the reply in the same answer; for a slow one answer with a placeholder which asks
             # for it when it appears, and is replaced by it
             htmx.div(
@@ -514,13 +530,16 @@ async def send(request: Request) -> Response:
 
 async def reply(request: Request) -> Response:
     asked = request.query_params.get("to", "")
-    return fragment_response(ui.chat_message(f"You said: {asked}", author="Support", at=datetime.now(UTC)))
+    return fragment_response(
+        ui.chat_message(f"You said: {asked}", author="Support", at=datetime.now(UTC))
+    )
 ```
 
 The log keeps the reader's place: it follows new messages only while they are at the end. The
 composer's text area has its own id (`id=`) when two composers share a page; the text area is
-cleared as soon as the request is built, and put back only when the answer is not 2xx while the area
-is still empty.
+cleared as soon as the request is built, and put back when the request fails (an answer which is
+not 2xx, or none) while the area is still empty; the body of such an answer is the error of the
+composer, shown under the text area, and the text is kept.
 
 ## A live feed with server-sent events
 
@@ -932,7 +951,9 @@ def users_table(names: Mapping[int, str]) -> Node:
 
 async def delete_user(request: Request) -> Response:
     NAMES.pop(int(request.path_params["uid"]), None)
-    return fragment_response(htmx.fragment(users_table(NAMES), ui.toast("User deleted.", tone="success")))
+    return fragment_response(
+        htmx.fragment(users_table(NAMES), ui.toast("User deleted.", tone="success"))
+    )
 
 
 def users_panel() -> Node:
@@ -963,7 +984,9 @@ def events_after(start: int) -> Node:
     end = start + SIZE
     return htmx.fragment(
         (htmx.li(name) for name in EVENTS[start:end]),
-        ui.load_more(endpoint=f"events?{urlencode({'after': end})}", container="li") if end < len(EVENTS) else None,
+        ui.load_more(endpoint=f"events?{urlencode({'after': end})}", container="li")
+        if end < len(EVENTS)
+        else None,
     )
 
 
@@ -1197,7 +1220,9 @@ POLISH = Texts(
     pagination_status="Strona {number} z {count}",
     tag_remove_label="Usuń {label}",
     page_skip_label="Przejdź do treści",
-    chart=ChartText(category_head="Kategoria", value_head="Wartość", categories="{count} kategorii"),
+    chart=ChartText(
+        category_head="Kategoria", value_head="Wartość", categories="{count} kategorii"
+    ),
     binding=BindingText(missing="Podaj wartość", invalid_int="Podaj liczbę całkowitą"),
 )
 

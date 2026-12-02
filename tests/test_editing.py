@@ -23,7 +23,7 @@ from paive.components._overlays import (
     dialog_body,
     open_dialog,
 )
-from paive.components._toasts import _TOAST_FADING, toast, toast_region
+from paive.components._toasts import _REGION, _TOAST_FADING, toast, toast_region
 from paive.markup import MarkupError, htmx, render
 from paive.pages import page_head
 from tests._client import client_source
@@ -41,10 +41,17 @@ def test_a_toast_which_fades_has_no_dismiss_button_to_name() -> None:
     assert "Zamknij" in render(toast("x", duration="persistent", dismiss_label="Zamknij"))
 
 
-def test_toast_region_is_a_polite_live_region() -> None:
+def test_toast_region_holds_one_polite_live_region_and_is_none_itself() -> None:
     html = render(toast_region())
     assert f'id="{TOASTS.id}"' in html
-    assert 'aria-live="polite"' in html
+    # the container has no live role, the status toasts go into the one child: nothing is nested
+    assert html.count("aria-live") == 1
+    assert html.index('id="toasts"') < html.index('aria-live="polite"')
+    container, child = html.split("<div", 2)[1:]
+    assert "aria-live" not in container
+    assert 'aria-live="polite"' in child
+    assert "data-toast-statuses" in child
+    assert "data-toast-region" in container
     assert 'id="other"' in render(toast_region(id=Target(id="other")))
     assert 'id="other"' in render(toast_region(id="other"))
     with pytest.raises(MarkupError):
@@ -56,18 +63,38 @@ def test_toast_region_is_a_polite_live_region() -> None:
 
 def test_toast_goes_out_of_band_into_the_region() -> None:
     html = render(toast("Saved", tone="success"))
-    assert f'hx-swap-oob="beforeend:{TOASTS.selector}"' in html
+    assert f'hx-swap-oob="beforeend:{TOASTS.selector}&gt;[data-toast-statuses]"' in html
     assert "Saved" in html
     other = Target(id="elsewhere")
-    assert f'hx-swap-oob="beforeend:{other.selector}"' in render(toast("x", target=other))
+    assert f'hx-swap-oob="beforeend:{other.selector}&gt;[data-toast-statuses]"' in render(
+        toast("x", target=other)
+    )
     # a text is a selector as it is, a Target is the element with its id
-    assert 'hx-swap-oob="beforeend:.notices"' in render(toast("x", target=".notices"))
-    # htmx splits the swap at the last colon, so a selector which holds one is misrouted: refused
-    for selector in ("#a:not(.b)", '[data-x="a:b"]'):
-        with pytest.raises(MarkupError, match="holds a ':'"):
+    assert 'hx-swap-oob="beforeend:.notices&gt;[data-toast-statuses]"' in render(
+        toast("x", target=".notices")
+    )
+    # an alert goes into the region itself, outside the polite live region, a persistent status
+    # toast (no role) into it
+    assert 'hx-swap-oob="beforeend:#toasts"' in render(toast("x", tone="error"))
+    assert 'hx-swap-oob="beforeend:.notices"' in render(
+        toast("x", tone="warning", target=".notices")
+    )
+    assert 'hx-swap-oob="beforeend:#toasts&gt;[data-toast-statuses]"' in render(
+        toast("x", duration="persistent")
+    )
+    # htmx splits the swap at a colon, a list would take the status part on its last selector
+    # only, so a selector which holds either is misrouted: refused
+    for selector in ("#a:not(.b)", '[data-x="a:b"]', "#a, #b"):
+        with pytest.raises(MarkupError, match="holds a ':' or ','"):
             toast("x", target=selector)
-    assert 'hx-swap-oob="beforeend:#elsewhere"' in render(toast("x", target="#elsewhere"))
+    assert 'hx-swap-oob="beforeend:#elsewhere&gt;[data-toast-statuses]"' in render(
+        toast("x", target="#elsewhere")
+    )
     assert render(toast("x", target="#elsewhere")) == render(toast("x", target=other))
+
+
+def test_the_client_script_finds_the_region_by_its_hook() -> None:
+    assert f'const REGION = "[data-{_REGION}]"' in client_source()
 
 
 def test_a_toast_takes_only_its_text_by_position() -> None:

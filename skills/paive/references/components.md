@@ -6,8 +6,8 @@ styles (`paive.components.STYLES`) are always in the stylesheet of the pages, no
 for them - see `styles.md`.
 
 ```python
-from paive import ui                      # the namespace (also `from paive.components import ui`)
-from paive.components import Action, Target, Tab, Series   # the types and constants
+from paive import ui  # the namespace (also `from paive.components import ui`)
+from paive.components import Action, Target, Tab, Series  # the types and constants
 from paive.formatting import decimal, number, percent, moment, time_of
 ```
 
@@ -97,7 +97,7 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
 | `ui.radio_group(legend, *, name, options, ...)`             | `value=None`, `id`, `required` (native), `hint`, `error`, `layout`                                                                                                                                                                                                                                                                                                                                                |
 | `ui.slider(label, *, name, min, max, ...)`                  | `step`, `value`, `id`, `disabled`, `hint`, `error`; the value is shown beside the label and follows the thumb                                                                                                                                                                                                                                                                                                     |
 | `ui.file_field(label, *, name, ...)`                        | `accept` (extensions and types: a hint to the dialog, never a check), `multiple`, `required`, `disabled`, `id`, `hint`, `error`. The form needs `multipart=True`                                                                                                                                                                                                                                                  |
-| `ui.combobox(label, *, name, options=(), suggestions=None, ...)` | `value: str \| Option \| None`, `custom=False` (any text is the value: the native control is an input with a `datalist`), `id`, `required` (the mark and `aria-required` only - the server checks it), `placeholder`, `disabled`, `hint`, `error`, `validate_endpoint`, `empty` (`combobox_empty`: "No results"). One of many `options` (`str`, `Option`, `OptionGroup`), searched by typing: the native `select` owns the value and works without script; with it a text input and a listbox popup (ARIA combobox) stand in for it. A value which is none of the options needs `custom=True` or `suggestions`; `Option` carries its label. `suggestions=Suggestions(endpoint=, delay=0.3)` asks the endpoint with `GET`, the text in `QUERY_PARAM` (`query`), and the endpoint answers `ui.suggested(options, empty=None)`. `custom` takes either `suggestions` or `validate_endpoint` |
+| `ui.combobox(label, *, name, options=(), suggestions=None, ...)` | `value: str \| Option \| None`, `custom=False` (any text is the value: the native control is an input with a `datalist`), `id`, `required` (the mark and `aria-required` only - the server checks it), `placeholder`, `disabled`, `hint`, `error`, `validate_endpoint`, `empty` (`combobox_empty`: "No results"). One of many `options` (`str`, `Option`, `OptionGroup`), searched by typing: the native `select` owns the value and works without script; with it a text input and a listbox popup (ARIA combobox) stand in for it. A value which is none of the options needs `custom=True` or `suggestions`; `Option` carries its label. The input shows the label of the chosen option; a `custom` one sends the option's value, or the text typed (a hidden input the script adds; without script the value is shown and sent). `suggestions=Suggestions(endpoint=, delay=0.3)` asks the endpoint with `GET`, the text in `QUERY_PARAM` (`query`), and the endpoint answers `ui.suggested(options, empty=None)`. `custom` takes either `suggestions` or `validate_endpoint` |
 | `ui.multi_select(label, *, name, options=(), suggestions=None, ...)` | `values: Sequence[str \| Option] = ()`, `custom=False` (Enter adds the typed text), `id`, `placeholder=None`, `required`, `disabled`, `hint`, `error`, `empty`, `remove_label` (`multi_select_remove_label`: "Remove {label}"), `added_text`, `removed_text` (`multi_select_added_text`, `multi_select_removed_text`: "{label} added", "{label} removed"). A `select multiple` which sends a repeated `name` (`read_form_values`, a `Sequence` field of `bind_form`), shown with script as chips and a listbox popup; Backspace in the empty input removes the last chip |
 | `ui.suggested(options, *, empty=None)`                      | The answer of the endpoint of `Suggestions`: the options (`str` or `Option`) as the content of the list; none says `empty` (`suggested_empty`) |
 | `ui.search(label, *, name, endpoint, target, ...)`          | `value=""`, `placeholder=None`, `delay=0.3` (seconds, 0 to 5). A live `GET` search form (`role="search"`, a decorative search icon in the input): sends after `delay` and on Enter (the delayed request still waiting at Enter is dropped), a newer request replaces a running one; make `target` a live region (`aria-live="polite"`). The input is `pv-<name>`; `label` is visible to assistive technology only |
@@ -329,11 +329,12 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     (`ui.toast_region()` is for a document built by hand); any htmx response may carry a
     `ui.toast(...)`, which moves into the region out of band. `duration=None` is the default of the
     tone: status tones (`info`, `success`) fade away after 8 seconds and carry no role (the polite
-    region announces them); errors and warnings are `role="alert"` and stay until dismissed. A
+    live region inside the toast region announces them); errors and warnings are `role="alert"`, put
+    into the region itself beside that one (no live region is nested), and stay until dismissed. A
     number of `duration` seconds (1 to 600, else `MarkupError`) sets the fade of a status toast and
     is a `MarkupError` for an error or warning. `duration="persistent"` keeps a toast of any tone
-    until it is dismissed, with a Dismiss button (`dismiss_label` for a toast which fades is a `MarkupError`). A `target` given as text must not hold a `:`
-    (htmx 4 cuts the out-of-band swap there): a `MarkupError`, use a `Target`. `TOASTS` is the default `Target(id="toasts")`. To
+    until it is dismissed, with a Dismiss button (`dismiss_label` for a toast which fades is a `MarkupError`). A `target` given as text must be a `ui.toast_region` (a status toast sent to another element is dropped) and must not hold a `:` or a `,`
+    (htmx 4 cuts the out-of-band swap there; a status toast goes to a child of the target): a `MarkupError`, use a `Target`. `TOASTS` is the default `Target(id="toasts")`. To
     answer with a toast only, make the request `swap="none"` and answer `ui.toast(...)` alone: htmx
     places no main content and still moves the toast. To remove an element and say so, send the
     request with the element as `target` and `swap="delete"` (htmx deletes the target whatever the
@@ -353,7 +354,7 @@ def saved() -> Node:
 
 | Component                                                                             | Purpose                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ui.nav_tabs(items, *, current, target, label)`                                       | `items` are `NavTab(label=, endpoint=)` (`endpoint` is a `GET`); `target` is a `Target` (not a selector); the tab whose `endpoint` is `current` is `aria-current` (none matching raises); each loads its panel into `target`: answer every endpoint with the tabs and the panel together. Tab `i` has the id `<target id>-tab-<i>` |
+| `ui.nav_tabs(items, *, current, target, label)`                                       | `items` are `NavTab(label=, endpoint=, push_url=None)` (`endpoint` is a `GET`; a `push_url` address is pushed into the history on choosing the tab, and its route must render the whole page with that tab `current`); `target` is a `Target` (not a selector); the tab whose `endpoint` or `push_url` is `current` is `aria-current` (none matching raises); each loads its panel into `target`: answer every endpoint with the tabs and the panel together. Tab `i` has the id `<target id>-tab-<i>` |
 | `ui.tabs(items, *, label, id, selected=None, loading=None)`                     | An in-page WAI-ARIA tab widget; `items` are `Tab(key=, label=, content=)` and `LazyTab(key=, label=, endpoint=, placeholder=None)`; `id` prefixes every id of the widget                                                                                                                                                                 |
 | `ui.breadcrumbs(items, *, label=None)`                                        | `items` are `Crumb(label=, href=None)`; the last is the current page, not a link (its `href` may be `None`; every earlier item needs one)                                                                                                                                                                                            |
 | `ui.pagination(paging, *, endpoint, target, ...)`                                   | `id=None` (written on the `nav`; the button ids come from it, one per pagination of a target), `param=PAGE_PARAM`, `previous_label`, `next_label`, `label`, `status=None`                                                                                                                                                                                                                                     |
@@ -403,7 +404,7 @@ async def orders(request: Request) -> Response:
             total=len(ORDERS), per_page=20, number=int(request.query_params.get(PAGE_PARAM, 1))
         )
 
-    except (ValueError, ValidationError):
+    except ValueError, ValidationError:
         return Response(status_code=404)
 
     # the content of the element `#orders`, which the default `innerHTML` swap fills; the page holds
@@ -505,13 +506,17 @@ def editing(value: str, error: str | None = None) -> Node:
     by `paive.components`), whose `tone` colours it: write the outcome in words too. `side` is a
     `Side` (exported by `paive.components`).
 - `ui.chat_composer(*, endpoint, target, name="message", label=None, placeholder=None,
-      send_label=None, hint=None, id=None)`:
+      send_label=None, hint=None, error=None, id=None)`:
     a form with a growing text area and a Send button. It posts the text as `name`, puts the answer
     (`chat_message`s) at the end of `target` (a CSS selector such as `"#chat"`, or the `Target` of the log;
     `swap="beforeend"`). The text area
-    is cleared as soon as the request is built and put back only when the answer is not 2xx while
-    the area is still empty. Enter sends, Shift+Enter writes a new line. The server refuses an empty
-    message. Two composers in one page need an `id` each.
+    is cleared as soon as the request is built and put back, caret at its end, when the request
+    fails (4xx, 5xx, no answer), only while the area is still empty. Enter sends, Shift+Enter writes
+    a new line. The server refuses a message (an empty one) with a 4xx and the error text as the
+    body: `fragment_response(htmx.fragment("Write a message first."), status_code=422)`. A 5xx is
+    shown the same way: any answer which is not 2xx goes into the error element of the text area
+    (`<area id>-error`), never into the log or over the text, so what was typed stays; `error=` fills that element from the start. Two
+    composers in one page need an `id` each.
 - `ui.typing(text=None)`: a status that the other side is writing; wrap it in an element of
     yours with an id to take it out when the reply arrives.
 

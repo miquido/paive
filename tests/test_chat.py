@@ -1,3 +1,4 @@
+import inspect
 from datetime import UTC, datetime
 
 import pytest
@@ -79,9 +80,10 @@ def test_the_bubble_wraps_long_words_and_is_limited_in_width() -> None:
     assert "max-width:min(40rem,85%)" in sheet.replace(" ", "")
 
 
-def test_chat_composer_is_a_form_resetting_into_the_log() -> None:
+def test_chat_composer_is_a_form_appending_to_the_log() -> None:
     html = render(chat_composer(endpoint="send", target="#chat"))
-    assert html.startswith(f'<div data-{CHAT_COMPOSER}=""><form')
+    assert html.startswith("<form")
+    assert f'data-{CHAT_COMPOSER}=""' in html.split(">", 1)[0]
     assert 'hx-post="send"' in html
     assert 'hx-target="#chat"' in html
     assert 'hx-swap="beforeend"' in html
@@ -111,7 +113,7 @@ def test_chat_composer_takes_a_target_and_its_texts() -> None:
     assert 'placeholder="Napisz…"' in html
     assert ">Wyślij</button>" in html
     assert "Enter wysyła, Shift+Enter nowa linia" in html
-    assert 'aria-describedby="pv-text-hint"' in html
+    assert 'aria-describedby="pv-text-hint pv-text-error"' in html
 
 
 def test_chat_composer_without_a_hint_says_nothing_of_keys_and_escapes() -> None:
@@ -215,12 +217,55 @@ def test_only_a_plain_text_message_keeps_its_line_breaks() -> None:
     assert "overflow-wrap:anywhere" in STYLES.stylesheet()
 
 
+def test_a_refusal_is_shown_in_the_error_element_of_the_area_not_in_the_log() -> None:
+    html = render(chat_composer(endpoint="send", target="#chat"))
+    opening = html.split(">", 1)[0]
+    assert 'hx-status:4xx="target:#pv-message-error swap:innerHTML"' in opening
+    # a failure of the server is the composer's error too, not a message of the log
+    assert 'hx-status:5xx="target:#pv-message-error swap:innerHTML"' in opening
+    assert 'hx-target="#chat"' in opening
+    assert 'hx-swap="beforeend"' in opening
+    other = render(chat_composer(endpoint="send", target="#chat", id="reply"))
+    assert 'hx-status:4xx="target:#reply-error swap:innerHTML"' in other.split(">", 1)[0]
+    assert 'hx-status:5xx="target:#reply-error swap:innerHTML"' in other.split(">", 1)[0]
+
+
+def test_the_composer_always_writes_the_empty_error_element_its_area_is_described_by() -> None:
+    html = render(chat_composer(endpoint="send", target="#chat", hint="Enter sends"))
+    assert 'aria-describedby="pv-message-hint pv-message-error"' in html
+    assert '<span id="pv-message-error"' in html
+    assert 'role="alert"' in html
+    assert "></span>" in html.split('id="pv-message-error"', 1)[1][:80]
+    assert "aria-invalid" not in html
+    assert 'aria-describedby="pv-message-error"' in render(
+        chat_composer(endpoint="send", target="#chat")
+    )
+    assert html.count('id="pv-message-error"') == 1
+
+
+def test_the_composer_shows_an_error_given_from_the_start() -> None:
+    html = render(chat_composer(endpoint="send", target="#chat", error="Write a message first."))
+    assert ">Write a message first.</span>" in html
+    assert 'aria-invalid="true"' in html
+    assert html.count('id="pv-message-error"') == 1
+    assert "value" not in inspect.signature(chat_composer).parameters
+
+
+def test_the_client_marks_the_area_after_an_answer_and_restores_a_failed_send() -> None:
+    script = client_source()
+    assert "`${area.id}-error`" in script
+    assert 'setAttribute("aria-invalid", "true")' in script
+    assert 'removeAttribute("aria-invalid")' in script
+    assert 'area.value === ""' in script
+    assert "area.setSelectionRange(text.length, text.length)" in script
+
+
 def test_the_client_clears_the_composer_when_the_request_is_built_and_restores_a_failure() -> None:
     script = client_source()
     assert "pvComposerText" in script
     assert "htmx:finally:request" in script
     assert 'source.closest("[data-chat-composer]")' in script
-    assert "area.value === " in script
+    assert "area.value = text" in script
 
 
 def test_a_tone_belongs_to_a_status_and_a_status_has_a_text() -> None:

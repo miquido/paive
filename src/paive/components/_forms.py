@@ -157,6 +157,41 @@ def form(
     ``data`` are further ``data-`` attributes of the form (without their prefix), for the hooks of
     the components made of one.
     """
+    return form_answering(
+        *children,
+        endpoint=endpoint,
+        method=method,
+        target=target,
+        swap=swap,
+        disable=disable,
+        label=label,
+        class_=class_,
+        id=id,
+        reset=reset,
+        multipart=multipart,
+        native_validation=native_validation,
+        data=data,
+    )
+
+
+def form_answering(  # noqa: PLR0913 - the attributes of a form, each one optional
+    *children: Child,
+    endpoint: Address,
+    method: FormMethod = "post",
+    target: str | Target | None = None,
+    swap: SwapStyle | Swap | None = None,
+    disable: str | None = None,
+    label: str | None = None,
+    class_: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
+    reset: bool = False,
+    multipart: bool = False,
+    native_validation: bool = True,
+    data: Mapping[str, str] | None = None,
+    statuses: Mapping[int | str, str] | None = None,
+) -> Node:
+    # ``form`` with ``statuses``, the ``hx-status:*`` attributes: where the answers of some statuses
+    # go instead of ``target`` (the chat composer shows an error answer as its own error)
     if method not in _FORM_METHODS:
         raise MarkupError(f"A form sends with {', '.join(_FORM_METHODS)}, not {method!r}")
 
@@ -170,6 +205,9 @@ def form(
     )
     if multipart:
         sent["hx_encoding"] = "multipart/form-data"
+
+    if statuses is not None:
+        sent["hx_status"] = statuses
 
     return htmx.form(
         *children,

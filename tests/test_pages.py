@@ -402,9 +402,11 @@ def test_a_page_without_a_side_has_no_menu_and_no_column() -> None:
     assert body[body.index("<body") :].startswith(
         '<body><a href="#main" data-skip-link="">Skip to content</a>'
         '<main id="main"><p>x</p></main>'
-        '<div id="toasts" aria-live="polite" class="pv-'
+        '<div id="toasts" data-toast-region="" class="pv-'
     )
-    assert body.endswith('"></div></body></html>')
+    assert body.endswith(
+        '"><div aria-live="polite" data-toast-statuses=""></div></div></body></html>'
+    )
 
 
 def test_a_side_is_a_popover_column_before_the_main_with_a_menu_button_after_the_skip_link() -> (

@@ -36,7 +36,8 @@ from paive.texts import Texts, checked_text, is_blank
 # which stands for it), ``multiple`` (the same, of a ``select multiple``) or ``input`` (a text
 # input of a ``datalist``). The other attributes it reads are named after it: ``<hook>-custom``,
 # ``<hook>-empty``, ``<hook>-added``, ``<hook>-removed`` on the wrapper and ``<hook>-part`` on the
-# parts; the client script reads the same names, test_combobox.py keeps them equal
+# parts, ``<hook>-label`` on the text input of ``input``, which holds the label of its value; the
+# client script reads the same names, test_combobox.py keeps them equal
 COMBOBOX: Final = "combobox"
 # the query parameter which carries what was typed to the endpoint of ``Suggestions``; the client
 # script writes the same name, test_combobox.py keeps them equal
@@ -422,7 +423,8 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
     works as it is. With the script a text input with a list of the options stands in for it -
     the WAI-ARIA combobox with a listbox popup: the focus stays in the input, ``ArrowDown`` and
     ``ArrowUp`` open the list and move through it, ``Enter`` chooses, ``Escape`` closes it and then
-    clears the text. The text only filters the options; the value is the option chosen.
+    clears the text. The text only filters the options; the value is the option chosen. The input
+    always shows the label of the option chosen, its value only when it has no label.
 
     ``suggestions`` asks a server for the options as the user types (see ``Suggestions`` and
     ``suggested``); ``options`` are then what is offered before anything is typed. A value chosen
@@ -430,7 +432,13 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
     option. ``value`` is the chosen one (an empty text is none): a text, or an ``Option`` which
     carries the label of a value which is none of the ``options`` (the one a server sent earlier);
     a value which is none of the options is an error unless ``custom`` or ``suggestions`` are
-    given. A ``custom`` value is a text, its label is itself.
+    given. A ``custom`` value is a text, its label is itself, unless it is the value of an option or
+    comes as an ``Option``.
+
+    With ``custom`` the text the user types is the value, and the label of an option chosen from
+    the list is shown with the value of the option sent: with the script a hidden input holds what
+    is sent (under ``name``) and typing replaces it with the text. Without the script the input is
+    the one the browser's ``datalist`` fills, so it shows and sends the value, never the label.
 
     ``required`` writes the mark and ``aria-required`` only: a native ``required`` on a control
     which the script hides would stop the form without a word, so the server checks it and answers
@@ -476,7 +484,15 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
             else _suggesting(suggestions, control_id)
         )
         # the input is the native control itself, ``list`` and all; the client script takes the
-        # ``list`` away and adds the attributes of a combobox, as without it none is true
+        # ``list`` away and adds the attributes of a combobox, as without it none is true. It
+        # writes the value, as there is no script to show the label in its place: with the script,
+        # the label is what is shown (written in ``<hook>-label``), and a hidden input takes over
+        # the name and holds the value
+        label_data: Mapping[str, str] = (
+            {f"{COMBOBOX}-label": shown}
+            if chosen is not None and shown is not None and shown != chosen.value
+            else {}
+        )
         return _root(
             "input",
             label,
@@ -502,7 +518,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
                     aria_required=True if required else None,
                     aria_describedby=described_by,
                     aria_invalid=True if error else None,
-                    data={_PART: "input"},
+                    data={_PART: "input", **label_data},
                     css=FIELD_INPUT,
                     **asking,
                 ),

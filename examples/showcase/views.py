@@ -278,10 +278,12 @@ def tasks_view(
                 NavTab(
                     label=status.capitalize(),
                     endpoint=Endpoint(pages.tasks_list, query=query.params(status=status)),
+                    # the tab is in the address: a reload and Back show it
+                    push_url=Endpoint(pages.tasks, query=query.params(status=status)),
                 )
                 for status in ("all", *STATUSES)
             ],
-            current=Endpoint(pages.tasks_list, query=query.params()),
+            current=Endpoint(pages.tasks, query=query.params()),
             target=TASKS,
             label="Status",
         ),

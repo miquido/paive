@@ -107,7 +107,11 @@ ui.vstack(
         element="section",
     ),
     ui.flow(ui.badge("new"), ui.badge("urgent", tone="warning")),
-    ui.columns(ui.stats(ui.stat("open", value="12"), ui.stat("late", value="3")), htmx.p("Details"), layout="even"),
+    ui.columns(
+        ui.stats(ui.stat("open", value="12"), ui.stat("late", value="3")),
+        htmx.p("Details"),
+        layout="even",
+    ),
     ui.scroll_area(htmx.pre("a long log"), label="Log", height="large"),
 )
 ```
@@ -164,7 +168,11 @@ ui.accordion(
     name="help",
     heading_level=3,
 )
-ui.toolbar(ui.button("Archive", variant="secondary"), label="Order actions", actions=ui.button("Delete", variant="danger"))
+ui.toolbar(
+    ui.button("Archive", variant="secondary"),
+    label="Order actions",
+    actions=ui.button("Delete", variant="danger"),
+)
 ui.split_view(htmx.p("Filters"), htmx.p("Content"), label="Filters", width="small")
 ```
 
@@ -227,7 +235,9 @@ ui.flow(
     ui.tag("late", tone="warning"),
 )
 ui.avatar("Ada Lovelace")
-ui.image("/static/team.jpg", "The team at the office", width=640, height=360, ratio="video", rounded=True)
+ui.image(
+    "/static/team.jpg", "The team at the office", width=640, height=360, ratio="video", rounded=True
+)
 ui.header_bar("Orders", leading=ui.logo(href="/", size="small"))
 ```
 
@@ -491,18 +501,24 @@ Accessibility:
 
 A page holds one `toast_region`, which `page` already puts after `main` (so a keyboard user reaches
 the content first), and any htmx response may carry a `toast`, which htmx moves into the region out
-of band (`target=` names another region: a `Target`, or a selector as text). Errors and warnings are
+of band (`target=` names another `toast_region` - a status toast sent to any other element is
+dropped by htmx: a `Target`, or a selector as text, without a `:` or a `,` - a status toast is sent
+to a child of it, so either would misroute it and is a `MarkupError`). The region has no live role
+of its own, as an alert inside a polite live region would be a nested one, which browsers announce
+inconsistently: it holds one polite live region (`aria-live="polite"`, present from the start) for
+the statuses, and the alerts are put into the region itself, beside it. Errors and warnings are
 alerts (`role="alert"`) and stay until their Dismiss button (`dismiss_label=` is its label) removes
-them. The rest are statuses: they carry no role of their own, as the polite region announces them,
-and they fade away by CSS after `duration` seconds - 8 when `duration` is `None`, else a number from
-1 to 600 (anything else is a `MarkupError`), waiting while hovered or focused. A duration other than
-the default is applied by the client script, as a style attribute is not allowed by the content
-security policy: a status toast which fades carries its duration in milliseconds (`data-toast`) and
-the script times the fade; the value is empty on an alert and on a persistent toast. An alert always
-stays, so a number for one is a `MarkupError`. `duration="persistent"` keeps a toast of any tone
-until it is dismissed, with the same Dismiss button - for a notice which must not vanish on a reader
-who needs more time (WCAG 2.2.1). A dismissed toast hands the focus to the next one, else back to
-the element which had it before the toast appeared, else to the page's `main`.
+them. The rest are statuses: they carry no role of their own, as the polite live region announces
+them, and they fade away by CSS after `duration` seconds - 8 when `duration` is `None`, else a
+number from 1 to 600 (anything else is a `MarkupError`), waiting while hovered or focused. A
+duration other than the default is applied by the client script, as a style attribute is not allowed
+by the content security policy: a status toast which fades carries its duration in milliseconds
+(`data-toast`) and the script times the fade; the value is empty on an alert and on a persistent
+toast. An alert always stays, so a number for one is a `MarkupError`. `duration="persistent"` keeps
+a toast of any tone until it is dismissed, with the same Dismiss button - for a notice which must
+not vanish on a reader who needs more time (WCAG 2.2.1). A dismissed toast hands the focus to the
+next one, else back to the element which had it before the toast appeared, else to the page's
+`main`.
 
 Endpoint contract: a toast may be sent next to the fragment it belongs to. To answer with a toast
 only, make the request `swap="none"` and answer with `ui.toast(...)` alone, as htmx 4 still moves
@@ -527,9 +543,7 @@ default swap with a response of nothing but an out-of-band toast leaves it.
 ```python
 from paive import Action, ui
 
-ui.button(
-    "Delete", Action(endpoint="orders/7", method="delete", target="#order-7", swap="delete")
-)
+ui.button("Delete", Action(endpoint="orders/7", method="delete", target="#order-7", swap="delete"))
 ```
 
 ## Lists
@@ -553,7 +567,9 @@ ui.list_view(
         trailing=ui.tag("admin"),
         href="people/ada",
     ),
-    ui.list_row("Grace Hopper", description="Admiral", leading=ui.avatar("Grace Hopper", decorative=True)),
+    ui.list_row(
+        "Grace Hopper", description="Admiral", leading=ui.avatar("Grace Hopper", decorative=True)
+    ),
     label="People",
     inset=True,
 )
@@ -617,7 +633,10 @@ ui.breadcrumbs([Crumb(label="Orders", href="/orders"), Crumb(label="Order 7")])
 
 PANEL = Target(id="panel")
 ui.nav_tabs(
-    [NavTab(label="Open", endpoint="orders/open"), NavTab(label="Closed", endpoint="orders/closed")],
+    [
+        NavTab(label="Open", endpoint="orders/open"),
+        NavTab(label="Closed", endpoint="orders/closed"),
+    ],
     current="orders/open",
     target=PANEL,
     label="Orders",
@@ -644,6 +663,11 @@ ui.nav_tabs(
     Answer each endpoint with the tabs and the panel together, as `target` holds both, so the mark
     follows. Each tab has the id `<target id>-tab-<index>`, which keeps the focus on it after the
     swap. A newer click replaces the request of the one before
+- `NavTab(label, endpoint, push_url=None)`: with a `push_url` (an address, as `Action.push_url`) the
+    tab puts the address of its page in the history, so the tab survives a reload and Back and
+    Forward. That route answers the whole page with `nav_tabs(current=...)` set to it (`current`
+    matches a tab's `push_url` as well as its `endpoint`); Back and Forward load that page whole
+    (`history="reload"`). Without a `push_url` nothing is pushed
 
 `breadcrumbs`:
 
@@ -677,8 +701,10 @@ ALL = [f"Order {number}" for number in range(1, 96)]
 
 async def orders(request):
     try:
-        paging = Paging(total=len(ALL), per_page=20, number=int(request.query_params.get("page", 1)))
-    except (ValueError, ValidationError):
+        paging = Paging(
+            total=len(ALL), per_page=20, number=int(request.query_params.get("page", 1))
+        )
+    except ValueError, ValidationError:
         raise HTTPException(404) from None
 
     return fragment_response(
@@ -709,7 +735,10 @@ from paive.markup import htmx
 
 FIRST_ITEMS = [f"Item {number}" for number in range(1, 21)]
 
-htmx.ul(*(htmx.li(item) for item in FIRST_ITEMS), ui.load_more(endpoint="items?after=20", container="li"))
+htmx.ul(
+    *(htmx.li(item) for item in FIRST_ITEMS),
+    ui.load_more(endpoint="items?after=20", container="li"),
+)
 ```
 
 ## Forms and Validation
@@ -760,7 +789,10 @@ ui.form(
     ui.select(
         "Country",
         name="country",
-        options=[Option(value="pl", label="Poland"), OptionGroup(label="Other", options=["de", "fr"])],
+        options=[
+            Option(value="pl", label="Poland"),
+            OptionGroup(label="Other", options=["de", "fr"]),
+        ],
         placeholder="Choose",
     ),
     ui.radio_group("Delivery", name="delivery", options=["post", "courier"], value="post"),
@@ -850,11 +882,18 @@ from paive import fragment_response, read_form, ui
 
 def email_field(value: str | None = None, error: str | None = None):
     return ui.field(
-        "Email", name="email", type="email", validate_endpoint="check/email", value=value, error=error
+        "Email",
+        name="email",
+        type="email",
+        validate_endpoint="check/email",
+        value=value,
+        error=error,
     )
 
 
-EMAIL_FIELD = ui.field_target("pv-email")  # the id of the wrapper: EMAIL_FIELD.id == "pv-email-field"
+EMAIL_FIELD = ui.field_target(
+    "pv-email"
+)  # the id of the wrapper: EMAIL_FIELD.id == "pv-email-field"
 
 
 async def check_email(request):
@@ -1108,6 +1147,16 @@ async def people(request: Request) -> Response:
     locally without `suggestions`. The filter input is unnamed and never sent. A `custom` combobox
     takes either `suggestions` or `validate_endpoint`, not both, as each is a request of its one
     input.
+- **Label and value.** The input shows the label of the option chosen, its value only when it has
+    none. A `custom` combobox sends the value of the option chosen from the list and the text typed
+    otherwise: with the script a hidden input holds what is sent (it takes the `name`), the text
+    shows the label, and typing replaces the value with the text - except a text which is the label
+    of an option (whatever its case) or its value, which is that option, as in a `multi_select`.
+    With the script the text input has no `name` (the hidden input has it), so an `hx-include` aimed
+    at the id of the text input sends nothing: include the wrapper of the control or the form
+    instead. A request of the endpoint of `suggestions` sends the text as `query` only. Without the
+    script the input is the one the browser's `datalist` fills, so it shows and sends the value of
+    an option, not its label.
 - **`required`** writes the mark and `aria-required` only. A native `required` on a control which
     the script hides would stop the form without a word, so the server checks it and answers with an
     `error`, as for a `checkbox_group`.
@@ -1375,7 +1424,9 @@ async def save(request):
         payload = parse_json_field(form.get("payload", ""))
     except ValueError as exc:
         return fragment_response(
-            ui.json_editor("Payload", name="payload", value=form.get("payload", ""), error=str(exc)),
+            ui.json_editor(
+                "Payload", name="payload", value=form.get("payload", ""), error=str(exc)
+            ),
             status_code=422,
         )
     ...
@@ -1411,12 +1462,12 @@ async def preview(request):
 
 ## Chat
 
-| Component                                                                                                               | Purpose                                     |
-| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `chat_log(*messages, label, id)`                                                                                        | The conversation, in a scrolling, named log |
-| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None)`                                      | One message                                 |
-| `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, send_label=None, hint=None, id=None)` | The form which sends a message              |
-| `typing(text=None)`                                                                                                     | A status that the other side is writing     |
+| Component                                                                                                                           | Purpose                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `chat_log(*messages, label, id)`                                                                                                    | The conversation, in a scrolling, named log |
+| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None)`                                                  | One message                                 |
+| `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, send_label=None, hint=None, error=None, id=None)` | The form which sends a message              |
+| `typing(text=None)`                                                                                                                 | A status that the other side is writing     |
 
 ```python
 from datetime import UTC, datetime
@@ -1452,12 +1503,39 @@ ui.typing("Ada is writing…")
     answer, which is the new `chat_message`s, is placed at the end of `target` (a CSS selector such
     as `"#chat"`, or the `Target` of the `chat_log`; `beforeend`). The same holds for any request or
     poll which answers with `chat_message`s. The text is cleared as soon as it is sent, so the next
-    message can be typed meanwhile, and put back when the request fails while the area is still
-    empty; the focus stays in it. The client script sends on Enter and writes a new line on
-    Shift+Enter, except while an input method is composing a character; a blank text is not sent
-    that way. The Send button is for whoever does not use the keyboard for it. The server refuses
-    what it does not accept, an empty message too. The `hint` is the place to tell about the keys,
-    in the language of the page
+    message can be typed meanwhile, and put back - with the caret at its end - when the request
+    fails (a `4xx`, a `5xx` or no answer), only into an area which is still empty: what was typed
+    meanwhile is kept. The focus stays in the area. The client script sends on Enter and writes a
+    new line on Shift+Enter, except while an input method is composing a character; a blank text is
+    not sent that way. The Send button is for whoever does not use the keyboard for it. The `hint`
+    is the place to tell about the keys, in the language of the page
+- A refusal is answered with a `4xx` status and the text of the error as the body; a `5xx` is shown
+    the same way. The body of any answer which is not a `2xx` is put into the error element of the
+    text area (`<area id>-error`, `hx-status:4xx` and `hx-status:5xx`, `innerHTML`), never into
+    `target` - nothing is added to the log - and never over the text area, so the text typed stays.
+    The composer always writes that element, empty and a `role="alert"`, and the area is described
+    by it; the script marks the area `aria-invalid` after such an answer, and after a `2xx` empties
+    the element and removes the mark. `error` writes the element filled from the start. An
+    out-of-band element of the answer (a `toast`) is taken out of the body first, so it can come
+    with the error
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import fragment_response, read_form, ui
+from paive.markup import htmx
+
+
+async def send(request: Request) -> Response:
+    form = await read_form(request, limit=8192) or {}
+    text = form.get("message", "")
+    if not text.strip():
+        return fragment_response(htmx.fragment("Write a message first."), status_code=422)
+
+    return fragment_response(ui.chat_message(text, author="You"))
+```
+
 - Two composers in one page need an `id` each, or their labels and hints point at the same control
 - `typing` has no id of its own: wrap it in an element of yours to take it out of the log when the
     message arrives. Its dots stand still under `prefers-reduced-motion`
@@ -1553,7 +1631,7 @@ Value types, made with keyword arguments only:
 | `Column(name=, numeric=False, sort=None)`, `ColumnSort(action=, order="none")`, `Row(cells=, current=False, data=None, key=None)` | `table`, `table_rows`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `Selection(form=, name="selected", selected=frozenset(), scope="shown")`, `BulkAction(label=, action=, variant="secondary")`      | `table`, `table_rows`, `bulk_actions`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `Tab(key=, label=, content=)`, `LazyTab(key=, label=, endpoint=, placeholder=)`                                                   | `tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `NavTab(label=, endpoint=)`                                                                                                       | `nav_tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `NavTab(label=, endpoint=, push_url=None)`                                                                                        | `nav_tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `Crumb(label=, href=None)`                                                                                                        | `breadcrumbs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `MenuAction(label=, action=, variant="default", disabled=False)`, `MenuLink(label=, href=, variant="default", disabled=False)`    | `menu`, with the text `"separator"` between groups                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `AccordionItem(title=, content=, open=False)`                                                                                     | `accordion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |

@@ -74,6 +74,8 @@ def routes() -> Sequence[BaseRoute]:
         Route("/lab/pages", lab.pages),
         Route("/lab/pages/dismiss", lab.dismiss, methods=["POST"]),
         Route("/lab/people/chosen", lab.chosen, methods=["GET", "DELETE"]),
+        Route("/lab/owner", lab.set_owner, methods=["POST"]),
+        Route("/lab/reviewer", lab.check_reviewer, methods=["POST"]),
         Route("/guarded", lab.guarded),
         Route("/lab/notice", lab.notice, methods=["POST", "DELETE"]),
         static_route("/favicon.svg", FAVICON, "image/svg+xml"),

@@ -33,6 +33,12 @@ TOAST_DISMISS: Final = "dismiss-toast"
 # is: a status toast has none
 TOAST: Final = "toast"
 
+# the ``data-`` attributes (without their prefix) which mark the region (the container of every
+# toast, found by the client script from a toast) and its polite child, which holds the status
+# toasts; the script reads the first, test_editing.py keeps them equal
+_REGION: Final = "toast-region"
+_STATUSES: Final = "toast-statuses"
+
 # how long a status toast stays before it fades out, in seconds, by its style; and the bounds of
 # what ``toast`` accepts as a duration
 _TOAST_SECONDS: Final = 8.0
@@ -45,11 +51,13 @@ _TOAST_REGION: Final = htmx.style(
     bottom="1rem",
     z_index=1000,
     display="grid",
-    gap="0.5rem",
     width="min(24rem, calc(100vw - 2rem))",
     pointer_events="none",
 )
+# the toasts of the two parts of the region stack by their margin - the status child holds none of
+# its own, so the gap does not depend on whether it is empty
 _TOAST: Final = htmx.style(
+    margin_top="0.5rem",
     padding="0.6rem 0.9rem",
     font_size="0.9rem",
     color="var(--pv-text)",
@@ -90,8 +98,12 @@ STYLES: Final = Styles.of(
 def toast_region(*, id: str | Target = TOASTS) -> Node:  # noqa: A002
     """The place toasts appear in - a fixed stack in a corner, announced politely.
 
-    A page holds one (``page`` writes it), and it has to be in the page before a toast is put into
-    it: a live region announces what is inserted into it, not one which appears with its content.
+    A page holds one (``page`` writes it). The container has no live role of its own, as an alert
+    inside a polite live region is a nested one, which browsers announce inconsistently. It holds
+    one polite live region for the status toasts, ``aria-live="polite"``, present from the start
+    (a live region announces what is inserted into it, not one which appears with its content);
+    alerts are put into the container itself, beside it, and carry their own ``role="alert"``.
+    Status toasts come first, alerts after them, each in the order they arrived.
 
     Parameters
     ----------
@@ -100,7 +112,10 @@ def toast_region(*, id: str | Target = TOASTS) -> Node:  # noqa: A002
         given.
     """
     return htmx.div(
-        id=element_id(id, what="Toast region id"), aria_live="polite", css=_TOAST_REGION
+        htmx.div(aria_live="polite", data={_STATUSES: ""}),
+        id=element_id(id, what="Toast region id"),
+        data={_REGION: ""},
+        css=_TOAST_REGION,
     )
 
 
@@ -119,11 +134,12 @@ def toast(
     moves the out-of-band content (read from the vendored build, which collects it before the main
     swap is skipped), and the response is just ``toast(...)``.
 
-    The region (``toast_region``, written by ``page``) is the live region, ``aria-live="polite"``,
-    and it has to be in the page before a toast is inserted - a region which appears together with
-    its content is not announced. A status toast (``info``, ``success``) carries no role of its
-    own, as one would announce it twice; the region announces it politely. An alert (``warning``,
-    ``error``) is a ``role="alert"``, which interrupts, and stays until its ``dismiss_label``
+    The region (``toast_region``, written by ``page``) has to be in the page before a toast is
+    inserted - a live region which appears together with its content is not announced. A status
+    toast (``info``, ``success``) carries no role of its own, as one would announce it twice; it is
+    put into the polite live region inside the region, which announces it. An alert (``warning``,
+    ``error``) is a ``role="alert"``, which interrupts, put into the region itself, outside the
+    polite one so no live region is nested in another, and stays until its ``dismiss_label``
     button removes it.
 
     Parameters
@@ -134,10 +150,13 @@ def toast(
         ``info``, ``success``, ``warning`` or ``error`` - the border color, and what decides how
         it is announced and whether it stays.
     target : str | Target
-        The region to put the toast in: a text is a CSS selector, a ``Target`` the element with its
-        id. ``TOASTS`` when not given. A text with a ``:`` in it (``#a:not(.b)``,
-        ``[data-x="a:b"]``) is a ``MarkupError``: htmx 4 splits the out-of-band swap at the last
-        colon and would send the toast to the wrong place - an element id always works.
+        The region to put the toast in - a ``toast_region``: a text is a CSS selector, a ``Target``
+        the element with its id. ``TOASTS`` when not given. A status toast is sent to the polite
+        live region inside it, so an element which is no ``toast_region`` receives no status toast
+        (htmx drops it silently). A text with a ``:`` in it (``#a:not(.b)``,
+        ``[data-x="a:b"]``) or a ``,`` in it (a selector list) is a ``MarkupError``: htmx 4 splits
+        the out-of-band swap at the colon and a status toast is sent to a descendant of the target,
+        which a list would apply to its last selector only - an element id always works.
     dismiss_label : str | None
         The text of the button which removes a toast that stays. A toast which fades has no such
         button, so a ``dismiss_label`` given for it is a ``MarkupError``.
@@ -162,12 +181,14 @@ def toast(
         raise MarkupError(f"A {tone!r} toast stays until it is dismissed, it takes no duration")
 
     selector: str = target_selector(target)
-    if isinstance(target, str) and ":" in target:
-        # htmx 4 splits ``beforeend:<selector>`` at the last colon, so a selector with one (a
-        # pseudo-class, an attribute value) would be cut in the middle and the toast misrouted
+    if isinstance(target, str) and (":" in target or "," in target):
+        # htmx 4 splits ``beforeend:<selector>`` at a colon, so a selector with one (a
+        # pseudo-class, an attribute value) would be cut in the middle and the toast misrouted; a
+        # list would take the suffix of a status toast's selector on its last item only
         raise MarkupError(
-            f"The toast target {target!r} holds a ':', which htmx cannot read in an out-of-band "
-            "swap; give the element as a Target (its id)"
+            f"The toast target {target!r} holds a ':' or ',', which cannot be read in an "
+            "out-of-band swap to the status part of the region; give the element as a Target "
+            "(its id)"
         )
 
     styles: Sequence[Style] = styled(_TOAST, _TOAST_TONES, tone, "tone")
@@ -183,7 +204,7 @@ def toast(
                 f"{_TOAST_MAX_SECONDS:g}, or 'persistent' to stay until dismissed: {duration!r}"
             )
 
-        # the polite region announces a status - a role of its own would say it twice
+        # the polite part of the region announces a status - a role of its own would say it twice
         notice: Node = htmx.div(
             text,
             data={TOAST: str(round(seconds * 1000))},
@@ -204,8 +225,10 @@ def toast(
             css=[*styles, _TOAST_ALERT],
         )
 
+    # a status goes into the polite child of the region, an alert into the region itself
+    destination: str = selector if role == "alert" else f"{selector}>[data-{_STATUSES}]"
     return htmx.div(
         notice,
         # htmx 4 places the content of the element - the wrapper itself is dropped
-        hx_swap_oob=f"beforeend:{selector}",
+        hx_swap_oob=f"beforeend:{destination}",
     )

@@ -559,7 +559,10 @@ Forms and fields:
     `datalist` for a `custom` combobox, `select multiple`) which owns the value, so without script
     it works as is and a `multi_select` sends a repeated `name` (`read_form_values`). With script: a
     text input, a listbox popup and (multi) chips. `value`/`values` are texts or `Option` (the label
-    of a value which is none of the options, allowed with `custom=True` or `suggestions`).
+    of a value which is none of the options, allowed with `custom=True` or `suggestions`). The input
+    shows the label of the option chosen (its value only without a label); a `custom` combobox sends
+    the option's value, or the text typed, through a hidden input the script adds (without script
+    the input shows and sends the value).
     `Suggestions(endpoint=, delay=0.3)` asks the endpoint with `GET`, the text in `QUERY_PARAM`
     (`"query"`), which answers `ui.suggested(options, empty=None)`; `required` is the mark and
     `aria-required` only, the server checks it,
@@ -702,8 +705,9 @@ Layout and content:
 Navigation, overlays and updates:
 
 - `ui.nav_tabs([NavTab(label="Text", endpoint="endpoint")], *, current, target: Target, label)`:
-    server-loaded navigation, `aria-current` on the tab whose `endpoint` is `current`; answer each
-    endpoint with tabs and panel.
+    server-loaded navigation, `aria-current` on the tab whose `endpoint` (or `push_url`) is `current`;
+    answer each endpoint with tabs and panel. `NavTab(push_url=address)` pushes the address of the
+    tab's page into the history: that route must render the whole page with the tab `current`.
     `ui.tabs([Tab(key=, label=, content=), LazyTab(key=, label=, endpoint=endpoint)], *, label, id,
   selected=None)`:
     an in-page ARIA tab widget; a `LazyTab` fetches its panel when first shown; the panel gets the
@@ -723,11 +727,11 @@ Navigation, overlays and updates:
     htmx response moves into the region out of band (`ui.toast_region()` is part of every
     `page(...)`, write it only in a hand-built document). `duration=None` is the default of the
     tone: a status toast (`info`, `success`) fades after 8 seconds and carries no role (the polite
-    region announces it), an error or warning is a `role="alert"` which stays until dismissed. A
+    live region inside the toast region announces it), an error or warning is a `role="alert"` put into the region itself, outside that one (no nested live regions), which stays until dismissed. A
     number of seconds (1 to 600) sets the fade of a status toast and raises `MarkupError` for an
     error or warning; `duration="persistent"` keeps a toast of any tone until dismissed (with a
     Dismiss button; `dismiss_label` for a fading toast is a `MarkupError`). A `target` given as
-    text must not hold a `:` (htmx 4 cuts the swap there): a `MarkupError`, use a `Target`. A
+    text must be a `ui.toast_region` (a status toast sent to another element is dropped) and must not hold a `:` or a `,` (htmx 4 cuts the swap there; a status toast goes to a child of the target): a `MarkupError`, use a `Target`. A
     toast-only answer needs the request `swap="none"`; to remove an element and
     say so, make the request target it with `swap="delete"` and answer with the toast alone (the
     default swap leaves the target when only an out-of-band toast comes back).
@@ -762,11 +766,14 @@ Chat and charts:
 - `ui.chat_log(*messages, label=, id=)` (a `role="log"`, `id` a string or `Target`),
     `ui.chat_message(content, *, author, side="incoming"|"outgoing", at=None, status=None)`
     (`status` is `ChatStatus(text=, tone="info")`),
-    `ui.chat_composer(*, endpoint, target, name="message", label=, send_label=, hint=,
-  id=None)`
+    `ui.chat_composer(*, endpoint, target, name="message", label=, send_label=, hint=, error=,
+    id=None)`
     (`target` is a CSS selector such as `"#chat"`, or the `Target` of the log; Enter sends, Shift+Enter a new line; the answer is the new messages, put at the end of the
-    log; the text area is cleared as soon as the request is built and put back only if the answer is
-    not 2xx while the area is still empty), `ui.typing(text=None)`.
+    log; the text area is cleared as soon as the request is built and put back, caret at its end, when the request fails (4xx, 5xx, no answer) while the area is still empty;
+    a refusal is answered with a 4xx and the error text as the body, `fragment_response(
+    htmx.fragment("Write a message first."), status_code=422)`: the body of any answer which is not 2xx (a 5xx too) goes into the error
+    element of the area (`<area id>-error`), never into the log or over the text),
+    `ui.typing(text=None)`.
 - `ui.bar_chart(title, *, data=[Datum(label=, value=)], ...)`,
     `ui.grouped_bar_chart(title, *, labels=, series=[Series(name=, values=)], stacked=False, ...)`,
     `ui.line_chart(title, *, labels=, series=, area=False, ...)`,

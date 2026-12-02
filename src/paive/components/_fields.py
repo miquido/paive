@@ -270,24 +270,36 @@ def field_id(id: str | Target | None, name: str) -> str:  # noqa: A002
     return selectable_id(f"pv-{selectable_part(name)}", what="Field id")
 
 
-def described(control_id: str, *, hint: str | None, error: str | None) -> str | None:
-    """The value of ``aria-describedby`` of a control with the ``hint`` and the ``error``."""
+def described(
+    control_id: str, *, hint: str | None, error: str | None, error_slot: bool = False
+) -> str | None:
+    """The value of ``aria-describedby`` of a control with the ``hint`` and the ``error``.
+
+    With ``error_slot`` the error is named also while there is none: its element is written
+    empty (see ``field_notes``), for a script to fill.
+    """
     ids: Sequence[str] = (
         *([f"{control_id}-hint"] if hint else []),
-        *([f"{control_id}{ERROR_SUFFIX}"] if error else []),
+        *([f"{control_id}{ERROR_SUFFIX}"] if error or error_slot else []),
     )
     return " ".join(ids) or None
 
 
 def field_notes(
-    control_id: str, *, hint: str | None, error: str | None, live: bool = False
+    control_id: str,
+    *,
+    hint: str | None,
+    error: str | None,
+    live: bool = False,
+    error_slot: bool = False,
 ) -> Child:
     """The hint and the error of a control, by the ids ``described`` names.
 
     An error is plain text which the control is described by: a screen reader reads it with the
     control, and the error summary - which takes the focus - announces the list. Only an error of a
     field which validates live (``live``) is a ``role="alert"``: it appears while the user is
-    elsewhere, and nothing else tells of it.
+    elsewhere, and nothing else tells of it. With ``error_slot`` the element of the error is written
+    also when there is no error, empty and a ``role="alert"``, where a response is put.
     """
     return (
         htmx.span(hint, id=f"{control_id}-hint", css=_FIELD_HINT) if hint else None,
@@ -295,9 +307,9 @@ def field_notes(
             error,
             id=f"{control_id}{ERROR_SUFFIX}",
             css=FIELD_ERROR,
-            role="alert" if live else None,
+            role="alert" if live or error_slot else None,
         )
-        if error
+        if error or error_slot
         else None,
     )
 
@@ -837,9 +849,12 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
     disabled: bool = False,
     autogrow: bool = False,
     validate_endpoint: Address | None = None,
+    error_slot: bool = False,
 ) -> Node:
     # ``text_area`` itself; ``label=None`` leaves the label out, for a component which writes the
-    # ``label`` of the id of the area elsewhere (the Markdown editor, above its tabs)
+    # ``label`` of the id of the area elsewhere (the Markdown editor, above its tabs);
+    # ``error_slot`` keeps the element of the error, and the reference to it, for a response to fill
+    # (the chat)
     control_id: str = field_id(id, name)
     return htmx.div(
         (
@@ -864,7 +879,7 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
             readonly=readonly,
             disabled=disabled,
             spellcheck=False if monospace else None,
-            aria_describedby=described(control_id, hint=hint, error=error),
+            aria_describedby=described(control_id, hint=hint, error=error, error_slot=error_slot),
             aria_invalid=True if error else None,
             css=[
                 FIELD_INPUT,
@@ -873,7 +888,13 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
             ],
             **live_validation(validate_endpoint, control_id),
         ),
-        field_notes(control_id, hint=hint, error=error, live=validate_endpoint is not None),
+        field_notes(
+            control_id,
+            hint=hint,
+            error=error,
+            live=validate_endpoint is not None,
+            error_slot=error_slot,
+        ),
         id=wrapper_id(validate_endpoint, control_id),
         css=FIELD,
     )

@@ -217,16 +217,18 @@ async def rename(request: Request) -> Response:
 async def chat_send(request: Request) -> Response:
     values = await read_form(request, limit=8_192)
     if values is None:
+        # a refusal is answered with its text, which the composer shows as its error; the toast
+        # is out of band, so it is placed in the page and not in the error
         return fragment_response(
-            ui.toast("The message is too long.", tone="error"), status_code=413
+            htmx.fragment(
+                "The message is too long.", ui.toast("The message is too long.", tone="error")
+            ),
+            status_code=413,
         )
 
     text = values.get("message", "").strip()
     if not text:
-        # a refused answer puts the typed text back
-        return fragment_response(
-            ui.toast("Write a message first.", tone="warning"), status_code=422
-        )
+        return fragment_response(htmx.fragment("Write a message first."), status_code=422)
 
     return fragment_response(
         htmx.fragment(

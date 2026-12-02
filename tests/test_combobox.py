@@ -99,6 +99,48 @@ def test_a_custom_combobox_is_an_input_with_a_datalist() -> None:
     assert 'value="q"' in render(ui.combobox("T", name="t", custom=True, value="q"))
 
 
+def test_a_custom_combobox_writes_the_value_and_the_label_the_script_shows() -> None:
+    options = [Option(value="usr_42", label="Ada"), "plain"]
+    # a value of an option: sent as it is without script, the label is what the script shows
+    html = render(ui.combobox("O", name="o", options=options, custom=True, value="usr_42"))
+    assert 'value="usr_42"' in html
+    assert f'data-{COMBOBOX}-label="Ada"' in html
+    # an Option of its own carries its label too
+    html = render(
+        ui.combobox("O", name="o", custom=True, value=Option(value="usr_7", label="Grace"))
+    )
+    assert 'value="usr_7"' in html
+    assert f'data-{COMBOBOX}-label="Grace"' in html
+    # no label of another text, or a free text: the value is shown
+    for value in ("plain", "free text"):
+        html = render(ui.combobox("O", name="o", options=options, custom=True, value=value))
+        assert f'value="{value}"' in html
+        assert f"data-{COMBOBOX}-label" not in html
+    assert f"data-{COMBOBOX}-label" not in render(ui.combobox("O", name="o", custom=True))
+    assert 'name="o"' in html
+
+
+def test_the_label_of_a_chosen_option_is_shown_by_every_mode() -> None:
+    options = [Option(value="usr_42", label="Ada")]
+    html = render(ui.combobox("O", name="o", options=options, value="usr_42"))
+    assert 'id="pv-o-input" type="text" value="Ada"' in html
+    assert '<option value="usr_42" selected>Ada</option>' in html
+    # a value which only the server knows of
+    html = render(
+        ui.combobox(
+            "O",
+            name="o",
+            suggestions=Suggestions(endpoint="/s"),
+            value=Option(value="usr_7", label="Grace"),
+        )
+    )
+    assert 'id="pv-o-input" type="text" value="Grace"' in html
+    assert '<option value="usr_7" selected>Grace</option>' in html
+    html = render(ui.suggested([Option(value="usr_7", label="Grace"), "plain"]))
+    assert '<li role="option" data-value="usr_7">Grace</li>' in html
+    assert '<li role="option" data-value="plain">plain</li>' in html
+
+
 def test_a_multi_select_is_a_select_multiple_with_chips_and_a_template() -> None:
     html = render(
         ui.multi_select("Labels", name="labels", options=["a", "b", "c"], values=["a", "c"])
@@ -413,7 +455,7 @@ def test_the_hooks_are_the_ones_the_client_script_reads() -> None:
     assert COMBOBOX == "combobox"
     assert f'const ROOT = "[data-{COMBOBOX}]"' in script
     assert f'const PART = "data-{COMBOBOX}-part"' in script
-    for attribute in ("custom", "empty", "added", "removed"):
+    for attribute in ("custom", "empty", "added", "removed", "label"):
         assert f"data-{COMBOBOX}-{attribute}" in script, attribute
 
     names = set(re.findall(r'_PART: "([a-z-]+)"', open(combobox.__file__, encoding="utf-8").read()))
