@@ -5,8 +5,10 @@ from bisect import bisect_left
 from collections.abc import Callable, MutableMapping, MutableSequence, Sequence
 from typing import Final, NamedTuple
 
+from paive._context import state_of
 from paive.components._data import SCROLL_CUE, TABLE, TABLE_WRAP, code_block
 from paive.markup import Child, MarkupError, Node, Styles, check_url, htmx
+from paive.texts import Texts
 
 # the look of rendered Markdown: a flowing text with the rhythm of a document. Lists, quotes,
 # code and tables take the look of the other components; alignment of table cells is set by the
@@ -740,8 +742,11 @@ class _Document:
     """The blocks of a text, read line by line; what is nested is read again as lines of its own,
     to the depth which is allowed."""
 
-    def __init__(self, *, offset: int, images: bool, breaks: bool) -> None:
+    def __init__(self, *, offset: int, images: bool, breaks: bool, table_label: str) -> None:
         self.offset: int = offset
+        self.table_label: str = table_label
+        # the tables read so far, in the order of the text: each one after the first is numbered
+        self.tables: int = 0
         self.images: bool = images
         self.breaks: bool = breaks
 
@@ -969,7 +974,23 @@ class _Document:
             else None,
             css=TABLE,
         )
-        return htmx.div(table, css=TABLE_WRAP, data={SCROLL_CUE: ""}), index
+        # a table which scrolls is reached by keyboard only when its wrapper takes the focus, and
+        # one without a name is announced as nothing: a named region, as in ``table``. The regions
+        # of a text are told apart by number - "Table", "Table 2", "Table 3" - as the text is read
+        # once, so the first does not know whether others follow
+        self.tables += 1
+        name: str = self.table_label if self.tables == 1 else f"{self.table_label} {self.tables}"
+        return (
+            htmx.div(
+                table,
+                css=TABLE_WRAP,
+                data={SCROLL_CUE: ""},
+                role="region",
+                aria_label=name,
+                tabindex=0,
+            ),
+            index,
+        )
 
     def _ends_table(self, line: str) -> bool:
         return (
@@ -1002,6 +1023,7 @@ def markdown(
     images: bool = False,
     breaks: bool = False,
     max_length: int = 200_000,
+    table_label: str | None = None,
 ) -> Node:
     """A safe rendering of Markdown, for text which comes from users.
 
@@ -1056,6 +1078,10 @@ def markdown(
         messages are written, with Shift+Enter. Otherwise it is whitespace, as in CommonMark.
     max_length : int
         The longest text accepted, in characters.
+    table_label : str | None
+        The name of the region each table of the text is wrapped in: it scrolls, so it takes the
+        focus and needs a name; ``Texts.markdown_table_label`` when not given. The tables after
+        the first are told apart by their number in the text: "Table", "Table 2", "Table 3".
 
     Returns
     -------
@@ -1073,6 +1099,14 @@ def markdown(
     if not 0 <= heading_offset <= _MAX_OFFSET:
         raise MarkupError("The offset of headings has to be from 0 to 5")
 
-    document = _Document(offset=heading_offset, images=images, breaks=breaks)
+    if table_label is None:
+        table_label = state_of(Texts).markdown_table_label
+
+    document = _Document(
+        offset=heading_offset,
+        images=images,
+        breaks=breaks,
+        table_label=table_label,
+    )
     blocks, _ = document.blocks(_normalized(text), 0)
     return htmx.div(*(document.build(block) for block in blocks), css=PROSE)

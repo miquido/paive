@@ -218,7 +218,9 @@ def test_a_label_names_the_diff_as_a_region() -> None:
     assert 'role="region"' in labelled
     assert 'aria-label="Changes"' in labelled
     assert 'tabindex="0"' in labelled
-    assert labelled.count('aria-label="Changes"') == 2
+    # the name is on the region only: on the table too it would be announced twice
+    assert labelled.count('aria-label="Changes"') == 1
+    assert "<table aria-label" not in labelled
     plain = render(text_diff("a", "b"))
     assert "role=" not in plain
     assert "tabindex" not in plain

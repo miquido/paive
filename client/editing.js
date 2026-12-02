@@ -6,7 +6,8 @@
 // an input method composes (Escape cancels the composition - Safari reports that with keyCode
 // 229) and not when something handled the key already: a native control, such as an open select
 // or an autocomplete list, calls preventDefault, which is "defaultPrevented" here. A key with a
-// modifier is none of this.
+// modifier is none of this. Nor when the key is pressed in an open layer within the form - a
+// popover, a menu panel or a dialog: Escape closes that natively, and cancels nothing.
 const onKeyDown = (event) => {
   if (
     event.key !== "Escape" ||
@@ -20,7 +21,12 @@ const onKeyDown = (event) => {
   ) {
     return;
   }
-  const cancel = event.target.closest?.("[data-edit-form]")?.querySelector("[data-edit-cancel]");
+  const form = event.target.closest?.("[data-edit-form]");
+  const layer = event.target.closest?.(":popover-open, dialog[open]");
+  if (layer && form?.contains(layer)) {
+    return;
+  }
+  const cancel = form?.querySelector("[data-edit-cancel]");
   if (cancel) {
     event.preventDefault();
     cancel.focus();

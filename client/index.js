@@ -7,6 +7,7 @@ import { install as installBusy } from "./busy.js";
 import { install as installChat } from "./chat.js";
 import { install as installCombobox } from "./combobox.js";
 import { install as installCopy } from "./copy.js";
+import { install as installDialogs } from "./dialogs.js";
 import { install as installEditing } from "./editing.js";
 import { install as installErrorSummary } from "./error_summary.js";
 import { install as installFocus } from "./focus.js";
@@ -25,6 +26,7 @@ import { install as installTooltip } from "./tooltip.js";
 
 installReady();
 installBusy();
+installDialogs();
 installForms();
 // before installSelection(): the focus module focuses a clicked control in a capture listener which
 // has to run before the one of the selection module, which stops the click of an aria-disabled one

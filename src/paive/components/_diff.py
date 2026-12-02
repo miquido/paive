@@ -563,7 +563,6 @@ def text_diff(
                 )
             ),
             bodies,
-            aria_label=label,
             css=_DIFF,
         ),
         css=TABLE_WRAP,

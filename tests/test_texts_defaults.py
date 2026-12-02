@@ -105,6 +105,9 @@ def choices() -> Mapping[str, str]:
         "combobox": render(ui.combobox("C", name="c", options=["a"])),
         "multi_select": render(ui.multi_select("M", name="m", options=["a"])),
         "suggested empty": render(ui.suggested([])),
+        "checkbox_group required": render(
+            ui.checkbox_group("G", name="g", options=["a"], required=True)
+        ),
     }
 
 
@@ -170,12 +173,17 @@ def components() -> Mapping[str, str]:
     written["donut"] = render(ui.donut_chart("D", data=data_))
     written["donut empty"] = render(ui.donut_chart("D", data=[]))
     written["donut zeros"] = render(ui.donut_chart("D", data=[Datum(label="a", value=0)]))
-    written["sparkline"] = render(ui.sparkline([1, 3], label="S"))
-    written["sparkline empty"] = render(ui.sparkline([], label="S"))
+    written.update(
+        {
+            "sparkline": render(ui.sparkline([1, 3], label="S")),
+            "sparkline empty": render(ui.sparkline([], label="S")),
+        }
+    )
     written["json_editor"] = render(ui.json_editor("J", name="j"))
     written["markdown_editor"] = render(
         ui.markdown_editor("M", name="m", preview_endpoint="/preview")
     )
+    written["markdown table"] = render(ui.markdown("| a |\n|---|\n| 1 |"))
     written["no_script_notice"] = render(no_script_notice())
     return written
 

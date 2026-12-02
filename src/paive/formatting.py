@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, tzinfo
-from math import floor, isfinite
+from decimal import ROUND_HALF_UP, Context, Decimal
+from math import isfinite
 from typing import Annotated, Any, Literal, Self
 from zoneinfo import ZoneInfo
 
@@ -23,6 +24,8 @@ __all__ = (
 # Windows does not have; any other key is read from it
 _UTC: str = "UTC"
 _HALF_DAY: int = 12
+# the digits of a percentage of the largest float, 1.8e308 times 100
+_PERCENT_DIGITS: int = 400
 
 
 def _zone_of(key: str, /) -> tzinfo:
@@ -183,32 +186,48 @@ def decimal(
     return text.translate({ord(","): marks.group_mark, ord("."): marks.decimal_mark})
 
 
-def percent(fraction: float, /) -> str:
-    """A fraction as a whole percentage, halves rounded up - ``0.125`` is ``13%``.
+def percent(fraction: float, /, *, places: int = 0) -> str:
+    """A fraction as a percentage, halves rounded away from zero - ``0.125`` is ``13%``.
 
-    The one rule of every percentage paive writes (``ui.progress``, ``ui.meter``), so the same
-    value reads the same everywhere. It has no decimals, so no ``Formats`` applies to it. A value
-    outside 0 to 1 is written as it is: ``1.5`` is ``150%``.
+    The one rule of every percentage paive writes (``ui.progress``, ``ui.meter``, the charts), so
+    the same value reads the same everywhere. The fraction is read as the decimal number it is
+    written as, so ``0.285`` is ``29%`` and not ``28%`` by the error of a float; a half is rounded
+    away from zero. With no ``places`` there are no decimals and no ``Formats`` applies to it;
+    with ``places`` the number is written by ``decimal`` - trailing zeros dropped, not grouped,
+    the decimal mark of the ``Formats`` of the context - so ``percent(0.1225, places=1)`` is
+    ``12.3%``. A value outside 0 to 1 is written as it is: ``1.5`` is ``150%``.
 
     Parameters
     ----------
     fraction : float
         The share, 1 being the whole.
+    places : int
+        The most decimals of the percentage, not negative; 0 by default.
 
     Returns
     -------
     str
-        The percentage with no decimals and a ``%``.
+        The percentage and a ``%``.
 
     Raises
     ------
     ValueError
-        When ``fraction`` is not finite.
+        When ``fraction`` is not finite or ``places`` is negative.
     """
+    if places < 0:
+        raise ValueError("The places of a percentage are not negative")
+
     if not isfinite(fraction):
         raise ValueError(f"A percentage needs a finite fraction, got {fraction!r}")
 
-    return f"{floor(fraction * 100 + 0.5)}%"
+    # the digits of the largest float times 100 fit
+    context: Context = Context(prec=_PERCENT_DIGITS + places, rounding=ROUND_HALF_UP)
+    scaled: Decimal = context.multiply(Decimal(repr(float(fraction))), Decimal(100))
+    rounded: Decimal = scaled.quantize(Decimal(1).scaleb(-places), context=context)
+    if places == 0:
+        return f"{int(rounded)}%"
+
+    return f"{decimal(float(rounded), places=places, grouped=False)}%"
 
 
 def _utc(at: datetime) -> datetime:

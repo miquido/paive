@@ -5,6 +5,7 @@ from typing import Annotated, Final, Literal, get_args
 
 from haiway import State, Verifier
 
+from paive._context import state_of
 from paive._routing import Address
 from paive.components._base import (
     Action,
@@ -15,6 +16,7 @@ from paive.components._base import (
     selectable_part,
 )
 from paive.components._buttons import live_attributes
+from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import (
     Child,
     HxAttributes,
@@ -24,6 +26,7 @@ from paive.markup import (
     Styles,
     htmx,
 )
+from paive.texts import Texts
 
 # the ``data-`` attribute (without its prefix) which marks a range input to show its value in the
 # ``output`` of the id it holds; the client script reads the same name, test_fields.py keeps
@@ -175,6 +178,7 @@ STYLES: Final = Styles.of(
     FIELD,
     FIELD_LABEL,
     _REQUIRED_MARK,
+    VISUALLY_HIDDEN,
     _FIELD_HINT,
     FIELD_INPUT,
     FIELD_MONOSPACE,
@@ -294,6 +298,15 @@ def field_notes(
 
 def required_mark(required: bool) -> Node | None:
     return htmx.span("*", aria_hidden=True, css=_REQUIRED_MARK) if required else None
+
+
+def chosen_value(value: str | None, /) -> str | None:
+    """The value a single-choice control shows chosen: an empty text is none.
+
+    A refused form echoes what the browser sent, and a select or a radio group left at its
+    placeholder sends nothing or ``""`` - which the control writes as no choice, not as an error.
+    """
+    return None if value == "" else value
 
 
 def field_target(control_id: str, /) -> Target:
@@ -651,6 +664,7 @@ def select(
     same ``name`` appears twice in a page. ``validate`` checks the choice live, as for a
     ``field``.
     """
+    value = chosen_value(value)
     known: Sequence[Option] = resolved_options(options)
     if value is not None and value not in (option.value for option in known if not option.disabled):
         raise MarkupError(f"Select value {value!r} is not one of its enabled options")
@@ -799,13 +813,22 @@ def field_group(
     *,
     group_id: str | None,
     required: bool,
+    required_text: str | None = None,
     hint: str | None,
     error: str | None,
 ) -> Node:
+    # ``required_text`` is said by a screen reader in place of the mark, which is hidden from it:
+    # for a group whose inputs carry no native ``required`` to announce
     # the legend names the group, and the hint and the error describe it - the screen reader
     # reads them when the focus enters the group
     return htmx.fieldset(
-        htmx.legend(legend, required_mark(required)),
+        htmx.legend(
+            legend,
+            required_mark(required),
+            htmx.span(f" ({required_text})", css=VISUALLY_HIDDEN)
+            if required and required_text
+            else None,
+        ),
         None if group_id is None else field_notes(group_id, hint=hint, error=error),
         children,
         id=group_id,
@@ -824,6 +847,7 @@ def _choice_group(
     id: str | Target | None,  # noqa: A002
     required: bool,
     native_required: bool,
+    required_text: str | None = None,
     hint: str | None,
     error: str | None,
     layout: Layout,
@@ -837,6 +861,12 @@ def _choice_group(
     )
     if unknown:
         raise MarkupError(f"Selected {unknown[0]!r} is not one of the options")
+
+    disabled: Sequence[str] = tuple(
+        option.value for option in known if option.disabled and option.value in selected
+    )
+    if disabled:
+        raise MarkupError(f"Selected {disabled[0]!r} is not one of the enabled options")
 
     group_id: str = field_id(id, name)
     return field_group(
@@ -852,6 +882,7 @@ def _choice_group(
                         checked=option.value in selected,
                         disabled=option.disabled,
                         required=native_required,
+                        aria_invalid=True if error else None,
                         css=_CHOICE_INPUT,
                     ),
                     htmx.span(_option_label(option)),
@@ -863,6 +894,7 @@ def _choice_group(
         ),
         group_id=group_id,
         required=required,
+        required_text=None if native_required else required_text,
         hint=hint,
         error=error,
     )
@@ -876,18 +908,21 @@ def checkbox_group(
     values: Collection[str] = (),
     id: str | Target | None = None,  # noqa: A002
     required: bool = False,
+    required_text: str | None = None,
     hint: str | None = None,
     error: str | None = None,
     layout: Layout = "stack",
 ) -> Node:
     """A group of checkboxes sharing ``name`` - a choice of any number of ``options``.
 
-    The ``values`` are the selected ones, each has to be the value of an option. The group is a
-    ``fieldset`` named by the ``legend`` with the id ``id``, or ``pv-<name>`` when not given;
+    The ``values`` are the selected ones, each has to be the value of an enabled option. The group
+    is a ``fieldset`` named by the ``legend`` with the id ``id``, or ``pv-<name>`` when not given;
     its options have the ids ``<id>-0``, ``<id>-1`` and so on. The ``hint`` and the ``error``
     describe the fieldset. ``required`` writes the mark only: HTML cannot require "at least one"
-    of checkboxes, so the server checks it and answers with an ``error``. ``layout`` is one
-    option under another, or side by side.
+    of checkboxes, so the server checks it and answers with an ``error``; as the mark is hidden
+    from assistive technology, the legend of a required group also says ``required_text`` there,
+    ``checkbox_group_required_text`` of ``Texts`` when not given. ``layout`` is one option under
+    another, or side by side.
     """
     if isinstance(values, str):
         raise MarkupError("The selected values are a collection of texts, not one text")
@@ -901,6 +936,9 @@ def checkbox_group(
         id=id,
         required=required,
         native_required=False,
+        required_text=(
+            state_of(Texts).checkbox_group_required_text if required_text is None else required_text
+        ),
         hint=hint,
         error=error,
         layout=layout,
@@ -921,16 +959,18 @@ def radio_group(
 ) -> Node:
     """A group of radio buttons sharing ``name`` - a choice of one of ``options``.
 
-    ``value`` is the selected one, none when not given; it has to be the value of an option. The
-    group is a ``fieldset`` named by the ``legend``, with ids as for a ``checkbox_group``.
+    ``value`` is the selected one, none when not given or empty; it has to be the value of an
+    enabled option. The group is a ``fieldset`` named by the ``legend``, with ids as for a
+    ``checkbox_group``.
     ``required`` is the native one: the browser asks for a choice before the form is sent.
     """
+    chosen: str | None = chosen_value(value)
     return _choice_group(
         "radio",
         legend,
         name=name,
         options=options,
-        selected=() if value is None else (value,),
+        selected=() if chosen is None else (chosen,),
         id=id,
         required=required,
         native_required=required,

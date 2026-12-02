@@ -58,6 +58,37 @@ test("the lazy details of a dialog are loaded when it opens", async ({ page }) =
   await expect(dialog.getByText("low", { exact: true })).toBeVisible();
 });
 
+test("a reused dialog shows its first content again and is busy while its load runs", async ({
+  page,
+}) => {
+  await page.goto(await createTask(page, uniqueTitle("Overlay stale")));
+  const opener = page.getByRole("button", { exact: true, name: "Details" });
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Details" });
+  await expect(dialog.getByText("Priority")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // the second answer is held back: the dialog is open, shows its placeholder again and is busy
+  // until it arrives
+  let release = () => undefined;
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/details", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("Priority")).toHaveCount(0);
+  await expect(dialog.getByRole("status")).toHaveText("Loading…");
+  await expect(dialog.locator("[aria-busy='true']")).toHaveCount(1);
+  release();
+  await expect(dialog.getByText("Priority")).toBeVisible();
+  await expect(dialog.locator("[aria-busy]")).toHaveCount(0);
+});
+
 test("the confirm dialog can be cancelled and then confirmed", async ({ page }) => {
   await page.goto(await createTask(page, uniqueTitle("Overlay confirm")));
   const opener = page.getByRole("button", { exact: true, name: "Delete" });

@@ -79,13 +79,40 @@ def test_time_of_is_a_machine_readable_time_element() -> None:
     assert render(time_of(at)) == f'<time datetime="{at.isoformat()}">2026-01-31 08:05 UTC</time>'
 
 
-def test_percent_rounds_halves_up() -> None:
+def test_percent_rounds_halves_away_from_zero() -> None:
     assert percent(0.125) == "13%"
+    assert percent(-0.125) == "-13%"
     assert percent(0) == "0%"
     assert percent(0.004) == "0%"
     assert percent(0.005) == "1%"
     assert percent(1) == "100%"
     assert percent(1.5) == "150%"
+
+
+def test_percent_rounds_the_decimal_the_fraction_is_written_as() -> None:
+    # 0.285 * 100 is 28.499999999999996 as floats
+    assert percent(0.285) == "29%"
+    assert percent(0.145) == "15%"
+    assert percent(1e300).endswith("%")
+
+
+def test_percent_takes_places_and_writes_them_by_the_formats() -> None:
+    assert percent(0.1225, places=1) == "12.3%"
+    assert percent(0.12, places=1) == "12%"
+    assert percent(0.125, places=2) == "12.5%"
+    assert percent(0.0004, places=1) == "0%"
+
+
+@pytest.mark.asyncio
+async def test_percent_places_follow_the_formats_of_the_context() -> None:
+    async with ctx.scope("test", WARSAW):
+        assert percent(0.1225, places=1) == "12,3%"
+        assert percent(0.5) == "50%"
+
+
+def test_percent_refuses_negative_places() -> None:
+    with pytest.raises(ValueError, match="places"):
+        percent(0.5, places=-1)
 
 
 @pytest.mark.parametrize("fraction", [float("nan"), float("inf"), float("-inf")])

@@ -34,6 +34,7 @@ NOT_TEXTS = {
 # the texts which no page of the showcase writes: the states it does not show
 NOT_ON_A_PAGE = {
     "table_empty",
+    "markdown_table_label",
     "json_view_more",
     "text_diff_same",
     "text_diff_folded",
@@ -41,6 +42,7 @@ NOT_ON_A_PAGE = {
     "text_diff_changed",
     "chat_composer_label",
     "typing_text",
+    "checkbox_group_required_text",
     "confirm_dialog_confirm_label",
     "tabs_loading",
     "spinner_label",
@@ -59,7 +61,13 @@ NOT_ON_A_PAGE = {
     "binding.invalid_choice",
 }
 # the fields of ``Texts`` which are not the text of a parameter of a component of ``ui``
-OUTSIDE_UI = {"page_skip_label", "page_menu_label", "guard_no_script", "chart", "binding"}
+OUTSIDE_UI = {
+    "page_skip_label",
+    "page_menu_label",
+    "guard_no_script",
+    "chart",
+    "binding",
+}
 
 
 def flat(texts: type[State], /) -> Sequence[str]:
@@ -315,6 +323,8 @@ def test_a_text_which_names_a_control_or_is_a_message_is_not_blank() -> None:
     names = (
         "table_select_label",
         "table_select_all_label",
+        "markdown_table_label",
+        "checkbox_group_required_text",
         "bulk_actions_label",
         "bulk_actions_clear_label",
         "dialog_close_label",

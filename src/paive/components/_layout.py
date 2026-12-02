@@ -198,12 +198,21 @@ def _layout(
     if element not in _ELEMENTS:
         raise MarkupError(f"Unknown layout element: {element!r}")
 
+    is_list: bool = element in ("ul", "ol")
+    role: Literal["list", "group"] | None = None
+    if is_list:
+        # the list style is reset, and Safari drops the semantics of a list without bullets
+        role = "list"
+
+    elif label is not None and element == "div":
+        # a landmark is named by its label; a plain ``div`` needs the role for the name to be read
+        role = "group"
+
     return _ELEMENTS[element](
         *children,
-        # a landmark is named by its label; a plain ``div`` needs the role for the name to be read
-        role="group" if label is not None and element == "div" else None,
+        role=role,
         aria_label=label,
-        css=[*css, *([_LIST_RESET] if element in ("ul", "ol") else [])],
+        css=[*css, *([_LIST_RESET] if is_list else [])],
     )
 
 
@@ -297,7 +306,8 @@ def vstack(
     """Children one above another, a ``gap`` between them.
 
     The ``gap`` is a multiple of ``--pv-gap``. With ``element="ul"`` or ``"ol"`` the children are
-    given as they are - pass ``htmx.li`` for each. A ``label`` names the element for assistive
+    given as they are - pass ``htmx.li`` for each - and written with ``role="list"``, as Safari
+    drops the list semantics of a list without bullets. A ``label`` names the element for assistive
     technology: the landmark of a ``section`` or ``nav``, a ``role="group"`` for a ``div``.
     """
     return _layout(

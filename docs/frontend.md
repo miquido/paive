@@ -291,12 +291,13 @@ is relative (`--pv-size` is a percentage), so the font size of the browser is re
 
 `paive.formatting` formats what views show alike: `number(value)` separates the thousands of a whole
 number (`1 234 567`), `decimal(value, places=3, grouped=True)` writes a number with up to `places`
-decimals, trailing zeros dropped (`1 234.5`, `0.25`, `-3`), `percent(fraction)` a whole percentage
-with halves rounded up (`0.125` is `13%`, the rule of `ui.progress` and `ui.meter`), `day(date)` a
-date (`2026-11-24`), `moment(at)` a moment (`2026-11-24 09:30 UTC`) and `time_of(at)` a `time`
-element holding `moment(at)`, its `datetime` attribute written to whole seconds in UTC
-(`2026-11-24T09:30:00+00:00`) whatever the conventions. A `datetime` without a time zone is taken as
-UTC.
+decimals, trailing zeros dropped (`1 234.5`, `0.25`, `-3`), `percent(fraction, places=0)` a
+percentage with halves rounded away from zero, from the decimal the fraction is written as (`0.125`
+is `13%`, `0.285` is `29%`; with `places=1`, `0.1225` is `12.3%` in the marks of the `Formats`): the
+rule of `ui.progress`, `ui.meter` and the charts, `day(date)` a date (`2026-11-24`), `moment(at)` a
+moment (`2026-11-24 09:30 UTC`) and `time_of(at)` a `time` element holding `moment(at)`, its
+`datetime` attribute written to whole seconds in UTC (`2026-11-24T09:30:00+00:00`) whatever the
+conventions. A `datetime` without a time zone is taken as UTC.
 
 The conventions are a `Formats` value (`from paive import Formats`):
 

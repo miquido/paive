@@ -151,6 +151,9 @@
     one in the context (`ctx.scope(..., Texts(...))`), per request or for a server, to write the
     library in another language. A template (`{count}`, `{number}`, `{label}`, `{reason}`) is checked
     when the `Texts` is made: only the placeholders its field documents, no format specification.
+- `formatting.percent` takes `places` (0 by default), so a percentage may have decimals, written
+    by `decimal` (not grouped) with the decimal mark of the `Formats` of the context. The charts use
+    it (`places=1`), so every percentage paive writes follows one rule.
 
 ### Changed
 
@@ -249,6 +252,45 @@
     policy or lose their place when htmx swaps the region around them.
 - A popover closed by Escape gives the focus back to its button in WebKit too, which does not
     focus a button on a click and so had no element to restore the focus to.
+- `ui.select` and `ui.radio_group` raised a `MarkupError` on `value=""`, which is what a refused
+    form echoes for a control left at its placeholder. An empty text is now no value for every
+    single-choice control (`ui.select`, `ui.radio_group`, `ui.combobox`, `ui.segmented`), by one rule.
+- `ui.checkbox_group` and `ui.radio_group` accepted a selected value whose option is disabled and
+    wrote it `checked disabled`, which a browser does not submit, so the value was lost on save.
+    They refuse it with a `MarkupError`, as `ui.select` and `ui.combobox` do; a locked choice which
+    has to be sent goes in a hidden input.
+- `ui.open_dialog(load=...)` opens the dialog at once while the request is still running, so a
+    reused dialog showed its previous content until the answer arrived (and its docstring said the
+    dialog is filled before it opens). The page script now puts the content the dialog was written
+    with (its `ui.loading()`) back when the request starts, the body stays `aria-busy` until the
+    answer is swapped in, and the docstring says so.
+- Escape in an open popover, menu or dialog within a `ui.edit_form` cancelled the whole edit. It
+    now closes the layer only.
+- A required `ui.checkbox_group` was never announced as required, as its mark is hidden from
+    assistive technology and HTML cannot require one of several checkboxes. Its legend now also says
+    the new `required_text` (`checkbox_group_required_text` of `Texts`, `"required"`) to a screen
+    reader. A `ui.radio_group` has the native `required` and says nothing more.
+- The inputs of a `ui.checkbox_group` or `ui.radio_group` with an `error` are now `aria-invalid`,
+    as the control of every other field is.
+- Long texts no longer break a chart. The margins for tick texts and for the value labels beside
+    horizontal bars are limited to a third of the drawing's width, and longer texts are cut with an
+    ellipsis. Before, `ui.bar_chart` with a long `format` raised a `MarkupError`, and
+    `ui.line_chart` drew outside its viewBox. The tables still hold the whole values.
+- The `id` of a chart is now the `id` of its `figure`, so a `Target` of it points at an element.
+    Before, only `<id>-title` and `<id>-desc` were written; they still derive from it.
+- `formatting.percent` rounds the decimal number the fraction is written as, so `percent(0.285)`
+    is `29%` and no longer `28%` by the error of a float. A negative half is rounded away from zero
+    (`-0.125` is `-13%`).
+- Percentages in the charts followed their own rule (`12.25` gave `12.2%`); they now follow
+    `percent` (`12.3%`). The `ui.donut_chart` docstring no longer claims the shown percentages add
+    up to 100.
+- `ui.vstack`, `ui.hstack`, `ui.flow` and `ui.grid` with `element="ul"` or `"ol"` are written with
+    `role="list"`: Safari drops the list semantics of a list without bullets.
+- `ui.text_diff` named both its table and its region, so a screen reader announced the name twice.
+    The name is now on the region only.
+- A table of `ui.markdown` can be scrolled with the keyboard: it is wrapped in a focusable, named
+    region, as `ui.table` is - named by the new `table_label` (`markdown_table_label` of `Texts`,
+    `"Table"`), the tables after the first numbered (`"Table 2"`, `"Table 3"`).
 
 
 ## 0.1.0

@@ -34,6 +34,10 @@ TOOLTIP: Final = "tooltip"
 # the ``data-`` attribute (without its prefix) which marks the panel of a ``popover``; its value is
 # where the panel is placed, for the browsers without CSS anchor positioning, as for ``MENU``
 POPOVER: Final = "popover"
+# the ``data-`` attribute (without its prefix) which marks the button of an ``open_dialog`` that
+# loads: the client script puts the first content back in the body of the dialog when the request
+# starts
+DIALOG_LOAD: Final = "dialog-load"
 
 type SheetSide = Literal["end", "start", "bottom"]
 type TooltipPlacement = Literal["top", "bottom"]
@@ -472,7 +476,7 @@ def open_dialog(
     load: Action | None = None,
     variant: Variant = "primary",
 ) -> Node:
-    """A button which opens the dialog ``target``, loading its content first when asked.
+    """A button which opens the dialog ``target``, loading its content when asked.
 
     Parameters
     ----------
@@ -481,9 +485,12 @@ def open_dialog(
     target : Target
         The ``Target`` of the ``dialog``, ``sheet`` or ``confirm_dialog`` to open.
     load : Action | None
-        A request which fills the dialog before it opens; its ``target`` has to be
-        ``dialog_body(target)``, else a ``MarkupError``. It never disables the button, which would
-        stop the dialog from opening, and a second click while it loads is dropped.
+        A request which fills the dialog; its ``target`` has to be ``dialog_body(target)``, else a
+        ``MarkupError``. The dialog opens at once, not when the answer arrives: from the start of
+        the request its body shows again the content the dialog was written with - a
+        ``ui.loading()``, say, never an earlier answer - and it is ``aria-busy`` until the answer
+        is swapped in, or the request fails. It never disables the button, which would stop the
+        dialog from opening, and a second click while it loads is dropped.
     variant : Variant
         Look of the button.
     """
@@ -504,6 +511,7 @@ def open_dialog(
         type="button",
         command="show-modal",
         commandfor=element,
+        data={DIALOG_LOAD: ""} if load is not None else None,
         css=button_styles(variant, "normal", False),
         **sent,
     )

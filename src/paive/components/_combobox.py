@@ -14,6 +14,7 @@ from paive.components._fields import (
     FIELD_LABEL,
     Option,
     OptionGroup,
+    chosen_value,
     described,
     field_id,
     field_notes,
@@ -439,9 +440,8 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
     """
     texts: Texts = state_of(Texts)
     control_id: str = field_id(id, name)
-    # what a form sent with nothing chosen holds is no value: the refused form can echo it
-    if value == "":
-        value = None
+    if isinstance(value, str):
+        value = chosen_value(value)
 
     known, outside = _chosen(
         options,

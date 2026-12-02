@@ -3,11 +3,13 @@ from haiway import ValidationError
 
 from paive.components import Action, Target
 from paive.components._overlays import (
+    DIALOG_LOAD,
     POPOVER,
     STYLES,
     TOOLTIP,
     confirm_dialog,
     dialog_body,
+    open_dialog,
     popover,
     sheet,
     tooltip,
@@ -289,3 +291,19 @@ def test_the_heading_of_a_dialog_is_at_its_heading_level() -> None:
         confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), heading_level=5)
     )
     assert '<h5 id="panel-title">T</h5>' in html
+
+
+def test_a_loading_dialog_button_is_marked_for_the_script_which_empties_the_body() -> None:
+    plain = render(open_dialog("Open", target=TARGET))
+    loading = render(
+        open_dialog(
+            "Open",
+            target=TARGET,
+            load=Action(endpoint="/x", method="get", target=dialog_body(TARGET)),
+        )
+    )
+    assert f"data-{DIALOG_LOAD}" not in plain
+    assert f"data-{DIALOG_LOAD}" in loading
+    script = client_source()
+    assert f"data-{DIALOG_LOAD}" in script
+    assert "replaceChildren(..." in script

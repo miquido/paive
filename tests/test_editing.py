@@ -512,3 +512,9 @@ def test_open_dialog_takes_the_dialog_as_a_target_only() -> None:
         open_dialog("Open", target="box")  # pyright: ignore[reportArgumentType]
 
     assert 'commandfor="box"' in render(open_dialog("Open", target=BOX))
+
+
+def test_escape_in_an_open_layer_within_the_form_is_left_to_the_layer() -> None:
+    script = client_source()
+    assert 'closest?.(":popover-open, dialog[open]")' in script
+    assert "form?.contains(layer)" in script

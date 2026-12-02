@@ -12,6 +12,8 @@ from paive.components._markdown import markdown
 from paive.markup import MarkupError, render
 
 REL = 'rel="nofollow noopener noreferrer"'
+# a table scrolls, so its wrapper is a named region which takes the focus
+WRAP = '<div data-scroll-cue="" role="region" aria-label="Table" tabindex="0">'
 
 
 def _html(text: str, *, heading_offset: int = 1, images: bool = False, breaks: bool = False) -> str:
@@ -128,35 +130,34 @@ GOLDEN = {
     ),
     "table": (
         "| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 | 3 |",
-        '<div data-scroll-cue=""><table><thead><tr><th scope="col">a</th>'
+        WRAP + '<table><thead><tr><th scope="col">a</th>'
         '<th data-align="center" scope="col">b</th>'
         '<th data-align="right" scope="col">c</th></tr></thead><tbody><tr><td>1</td>'
         '<td data-align="center">2</td><td data-align="right">3</td></tr></tbody></table></div>',
     ),
     "table rows are cut and not padded": (
         "a|b\n-|-\n1\n1|2|3",
-        '<div data-scroll-cue=""><table><thead><tr><th scope="col">a</th><th scope="col">b</th>'
+        WRAP + '<table><thead><tr><th scope="col">a</th><th scope="col">b</th>'
         "</tr></thead>"
         "<tbody><tr><td>1</td></tr><tr><td>1</td><td>2</td></tr></tbody></table></div>",
     ),
     "table without rows": (
         "| a |\n| - |",
-        '<div data-scroll-cue=""><table><thead><tr><th scope="col">a</th></tr></thead>'
-        "</table></div>",
+        WRAP + '<table><thead><tr><th scope="col">a</th></tr></thead></table></div>',
     ),
     "escaped pipe": (
         "| a |\n|---|\n| x \\| y |",
-        '<div data-scroll-cue=""><table><thead><tr><th scope="col">a</th></tr></thead>'
+        WRAP + '<table><thead><tr><th scope="col">a</th></tr></thead>'
         "<tbody><tr><td>x | y</td></tr></tbody></table></div>",
     ),
     "table ends at a blank line": (
         "| a |\n|---|\n| 1 |\n\nafter",
-        '<div data-scroll-cue=""><table><thead><tr><th scope="col">a</th></tr></thead>'
+        WRAP + '<table><thead><tr><th scope="col">a</th></tr></thead>'
         "<tbody><tr><td>1</td></tr></tbody></table></div><p>after</p>",
     ),
     "table interrupts a paragraph": (
         "text\n| a |\n|---|",
-        '<p>text</p><div data-scroll-cue=""><table><thead><tr><th scope="col">a</th></tr>'
+        "<p>text</p>" + WRAP + '<table><thead><tr><th scope="col">a</th></tr>'
         "</thead></table></div>",
     ),
     "a pipe line is text without a delimiter row": ("a | b\nc | d", "<p>a | b\nc | d</p>"),
@@ -271,6 +272,8 @@ ALLOWED_ATTRIBUTES = {
     "class", "href", "src", "alt", "title", "loading", "rel", "start", "type", "checked",
     "disabled", "scope", "data-align", "data-task", "data-language", "data-scroll-cue",
 }  # fmt: skip
+# the wrapper of a table is the only element with these, and only with these values
+WRAPPER_ATTRIBUTES = {"role": "region", "aria-label": "Table", "tabindex": "0"}
 HOSTILE = (
     "[x](javascript:alert(1))",
     "[x](JAVASCRIPT:alert(1))",
@@ -320,7 +323,11 @@ def _unsafe(root: Element) -> Sequence[str]:
         if tag not in ALLOWED_TAGS:
             found.append(f"tag {tag}")
 
+        wrapper = tag == "div" and "data-scroll-cue" in element.attrib
         for name, value in element.attrib.items():
+            if wrapper and WRAPPER_ATTRIBUTES.get(name) == value:
+                continue
+
             if name not in ALLOWED_ATTRIBUTES:
                 found.append(f"attribute {name}")
 
@@ -506,3 +513,15 @@ def test_a_link_is_read_up_to_the_span_the_docstring_names() -> None:
     assert "2000" not in markdown.__doc__
     assert "tracking" in markdown.__doc__
     assert "same-site" in markdown.__doc__
+
+
+def test_the_region_of_a_table_is_named_by_table_label() -> None:
+    html = render(markdown("| a |\n|---|\n| 1 |", table_label="Prices"))
+    assert 'role="region" aria-label="Prices" tabindex="0"' in html
+
+
+def test_the_regions_of_several_tables_have_names_of_their_own() -> None:
+    table = "| a |\n|---|\n| 1 |"
+    html = render(markdown(f"{table}\n\n> {table.replace(chr(10), chr(10) + '> ')}\n\n{table}"))
+    names = re.findall(r'role="region" aria-label="([^"]*)"', html)
+    assert names == ["Table", "Table 2", "Table 3"]

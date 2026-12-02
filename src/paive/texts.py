@@ -247,6 +247,8 @@ class Texts(State):
         ``ui.table`` and ``ui.table_rows`` with a ``Selection``: the name of the checkbox of a row,
         which is followed by the text of the row ("Select Fix login bug"), and of the one which
         selects every row shown.
+    markdown_table_label : str
+        ``ui.markdown``: the name of the region of a table written in the text.
     bulk_actions_label, bulk_actions_clear_label : str
         ``ui.bulk_actions``: the name of the bar and its clear button.
     bulk_actions_status : str
@@ -276,6 +278,8 @@ class Texts(State):
         its text; a text without it is followed by the text.
     toast_dismiss_label : str
         ``ui.toast``: the dismiss button.
+    checkbox_group_required_text : str
+        ``ui.checkbox_group``: said to assistive technology after the legend of a required group.
     steps_label : str
         ``ui.steps``: the name of the list.
     steps_done_text : str
@@ -341,6 +345,7 @@ class Texts(State):
     table_empty: str = "Nothing to show."
     table_select_label: Annotated[str, Verifier(_filled)] = "Select"
     table_select_all_label: Annotated[str, Verifier(_filled)] = "Select all shown rows"
+    markdown_table_label: Annotated[str, Verifier(_filled)] = "Table"
     bulk_actions_label: Annotated[str, Verifier(_filled)] = "Bulk actions"
     bulk_actions_status: Annotated[str, Verifier(_template("count"))] = "Selected: {count}"
     bulk_actions_clear_label: Annotated[str, Verifier(_filled)] = "Clear selection"
@@ -360,6 +365,7 @@ class Texts(State):
     multi_select_added: Annotated[str, Verifier(_filled_template("label"))] = "{label} added"
     multi_select_removed: Annotated[str, Verifier(_filled_template("label"))] = "{label} removed"
     toast_dismiss_label: Annotated[str, Verifier(_filled)] = "Dismiss"
+    checkbox_group_required_text: Annotated[str, Verifier(_filled)] = "required"
     steps_label: Annotated[str, Verifier(_filled)] = "Progress"
     steps_done_text: str = "completed"
     text_diff_old_label: Annotated[str, Verifier(_filled)] = "Before"

@@ -101,8 +101,9 @@ Accessibility:
 - `scroll_area` is a focusable, named region, as a region which scrolls has to take the focus for
     the keyboard to scroll it (WCAG 2.1.1). It needs a `label`, and has a border and padding,
     clipped content does not run into the next block
-- `vstack` with `element="ul"` or `"ol"` gives the children as they are: the application supplies
-    the `li`
+- `vstack` with `element="ul"` or `"ol"` is written with `role="list"` (Safari drops the list
+    semantics of a list without bullets) and gives the children as they are: the application
+    supplies the `li`
 - A `card` title is a real heading: pass `heading_level` matching the outline of the page (the
     default is 3), so it has no gap
 
@@ -342,8 +343,8 @@ Accessibility:
     beside the label is hidden from assistive technology, which is given the same text as the
     element's value text (`aria-valuetext`). A `value` outside the range, or a range which is empty
     or reversed, is refused. The value beside the label is `format(value)`; without a `format` it is
-    a percentage (`82%`, `formatting.percent`, halves rounded up as in `progress`) for the range 0
-    to 1 and the number otherwise (`decimal`, up to 3 decimals), never the raw float
+    a percentage (`82%`, `formatting.percent`, halves rounded away from zero as in `progress`) for
+    the range 0 to 1 and the number otherwise (`decimal`, up to 3 decimals), never the raw float
 - `skeleton`, `spinner` and `loading` are statuses: the blocks and the ring are decoration and the
     `label` is read. One which is on the page before its text is known to the reader is announced; a
     fragment swapped in with one may not be
@@ -355,17 +356,17 @@ Accessibility:
 
 ## Overlays and Menus
 
-| Component                                                                                                            | Purpose                                                                                         |
-| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `dialog(*content, id, title, close_label=None, heading_level=2)`                                                     | A modal dialog, closed by its button or Escape                                                  |
-| `dialog_body(id, /)`                                                                                                 | The `Target` of the element of a dialog which holds its content                                 |
-| `sheet(*content, id, title, side="end", close_label=None, heading_level=2)`                                          | A modal dialog docked to an edge: a side panel or a sheet from the bottom                       |
-| `confirm_dialog(*, id, title, message, action, confirm_label=None, cancel_label=None, danger=True, heading_level=2)` | A modal alert dialog which asks to confirm an `Action`                                          |
-| `popover(label, *content, id, variant="secondary", size="normal", align="start", title=None)`                        | A button which opens a panel of any content next to it, the page staying usable                 |
-| `tooltip(label, text, *, id, placement="top", action=None, variant="ghost", size="small")`                           | A button with a short description shown on hover and focus                                      |
-| `open_dialog(label, *, target, load=None, variant="primary")`                                                        | The button which opens the dialog of `target`, loading its content first when given an `Action` |
-| `menu(label, *, id, items, variant="secondary", size="normal", align="start")`                                       | A button which opens a list of actions                                                          |
-| `toast_region(*, id=TOASTS)`, `toast(text, *, tone="info", region=TOASTS, dismiss_label=None, duration=None)`        | Notices in a corner of the page                                                                 |
+| Component                                                                                                            | Purpose                                                                                   |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `dialog(*content, id, title, close_label=None, heading_level=2)`                                                     | A modal dialog, closed by its button or Escape                                            |
+| `dialog_body(id, /)`                                                                                                 | The `Target` of the element of a dialog which holds its content                           |
+| `sheet(*content, id, title, side="end", close_label=None, heading_level=2)`                                          | A modal dialog docked to an edge: a side panel or a sheet from the bottom                 |
+| `confirm_dialog(*, id, title, message, action, confirm_label=None, cancel_label=None, danger=True, heading_level=2)` | A modal alert dialog which asks to confirm an `Action`                                    |
+| `popover(label, *content, id, variant="secondary", size="normal", align="start", title=None)`                        | A button which opens a panel of any content next to it, the page staying usable           |
+| `tooltip(label, text, *, id, placement="top", action=None, variant="ghost", size="small")`                           | A button with a short description shown on hover and focus                                |
+| `open_dialog(label, *, target, load=None, variant="primary")`                                                        | The button which opens the dialog of `target`, loading its content when given an `Action` |
+| `menu(label, *, id, items, variant="secondary", size="normal", align="start")`                                       | A button which opens a list of actions                                                    |
+| `toast_region(*, id=TOASTS)`, `toast(text, *, tone="info", region=TOASTS, dismiss_label=None, duration=None)`        | Notices in a corner of the page                                                           |
 
 A `Target` is made once and gives both the `id` of an element and the selector of a request,
 renaming it renames both sides.
@@ -772,8 +773,10 @@ Accessibility, which every field shares:
     `error` marks the control invalid. A `required` field, select or text area has a visible `*`
     after its label, hidden from assistive technology as the native attribute is the signal. A group
     (`checkbox_group`, `radio_group`) is a `fieldset` named by its `legend`; its options have the
-    ids `<id>-0`, `<id>-1` and so on. HTML cannot require at least one checkbox of a group:
-    `required` writes the mark only, so the server checks it and answers with an `error`
+    ids `<id>-0`, `<id>-1` and so on, all marked invalid with an `error`. HTML cannot require at
+    least one checkbox of a group: `required` writes the mark and says `required_text`
+    (`checkbox_group_required_text` of `Texts`) to assistive technology in the legend, so the server
+    checks it and answers with an `error`
 - `form(label=...)` is its accessible name. `reset=True` clears the form once its own submit
     succeeded (2xx) and nothing in it was edited meanwhile: a refused one keeps what was typed, and
     a request of a control inside it (a live `validate`, an editor preview) never resets it. `id` is
@@ -1121,7 +1124,7 @@ async def people(request: Request) -> Response:
 | `code_block(text, *, label=None, language=None, copy_label=None, copied_label=None)`                                          | Preformatted text, with an optional copy button |
 | `json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, ...)`                                               | A read-only tree of a JSON value                |
 | `json_block(value, *, label=None)`                                                                                            | A JSON value, indented, in a `code_block`       |
-| `markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200000)`                                          | Safe rendering of Markdown from users           |
+| `markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200000, table_label=None)`                        | Safe rendering of Markdown from users           |
 | `text_diff(old, new, *, label=None, old_label=None, new_label=None, context=3, ...)`                                          | Two texts side by side, with the changes marked |
 | `editable(display, *, id, endpoint, edit_label=None)`, `edit_form(*fields, id, endpoint, cancel_endpoint, method="put", ...)` | A value which turns into a form in place        |
 
@@ -1191,6 +1194,10 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     `data-language`), block quotes, bullet and ordered lists (nested by indentation, task list items
     `[ ]` and `[x]` as disabled checkboxes), thematic breaks, tables with alignment, backslash
     escapes, `<https://...>` and `<mail@...>` autolinks and inline links with a title
+- A table of `markdown` is a focusable region named by `table_label` (`Texts.markdown_table_label`,
+    `Table`), as a table which may be wider than the screen has to take the focus to scroll by
+    keyboard; the tables after the first are numbered (`Table 2`, `Table 3`), so each region has a
+    name of its own
 - `markdown` does not support, and shows as the text they are: indented code blocks, setext
     headings, reference-style links, raw HTML, footnotes, bare addresses without `<>`, lazy
     continuation of quotes and list items, and HTML entities
@@ -1484,14 +1491,18 @@ Accessibility:
 - Colour is never the only carrier: series and slices differ by a dash pattern of their own, lines
     by marker shapes too (a line carries markers by default only up to 12 points, `markers=`
     overrides). The colours are the tokens `--pv-chart-1` to `--pv-chart-6`
-- The ids of the drawing's name and description are made from `id`, or from the title and summary
-    without it: **a page which shows the same chart twice gives each an `id`**
+- `id` is the id of the figure (what a `Target` of it points at); the ids of the drawing's name and
+    description are made from it (`<id>-title`, `<id>-desc`), or from the title and summary without
+    it: **a page which shows the same chart twice gives each an `id`**. The tick texts and the value
+    labels beside the bars take at most a third of the drawing's width and are cut with an ellipsis
+    where they are longer; the table holds the values whole
 - `bar_chart` always includes zero on the axis and draws negative values below the baseline (left of
     it when `horizontal`); `grouped_bar_chart(stacked=True)` with two or more series adds a total
     column to the table; `line_chart` fills below the lines with `area=True`; `donut_chart` takes
     values which are not negative, writes the percentage on a slice of 8% or more, and its legend
     gives the value and percentage of every part, with the `center` text (up to 12 characters) or
-    the total in the hole
+    the total in the hole; the percentages are rounded to one decimal each (`formatting.percent`),
+    so the shown texts may add up to a little more or less than 100%
 - `sparkline` is an image named by the `label` and its first, last, lowest and highest value: a
     trend at a glance, not the place to read values from
 - The words which are not data (table heads, the templates of the summaries) are a `ChartText`, to

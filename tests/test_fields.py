@@ -1,7 +1,7 @@
 from typing import get_args
 
 import pytest
-from haiway import ValidationError
+from haiway import ValidationError, ctx
 
 from paive.components import SLIDER_OUTPUT, STYLES, Option, OptionGroup, Target
 from paive.components import _fields as fields
@@ -24,7 +24,9 @@ from paive.components._fields import (
     text_area,
 )
 from paive.components._forms import error_summary
+from paive.components._inputs import segmented
 from paive.markup import MarkupError, render
+from paive.texts import Texts
 from tests._client import client_source
 
 HOSTILE = '"><script>alert(1)</script>'
@@ -286,7 +288,7 @@ def test_a_checkbox_group_is_a_fieldset_of_checkboxes_with_ids_of_their_own() ->
     assert html.count("checked") == 1
     assert "disabled" in html
     # HTML cannot require "at least one"
-    assert "required" not in html
+    assert " required" not in html
     assert 'id="pv-tag-error"' in html
     assert 'role="alert"' not in html
     assert "<script>" not in html
@@ -419,3 +421,64 @@ def test_a_select_placeholder_is_the_text_of_its_empty_option() -> None:
     assert '<option value="" selected>Choose</option>' in worded
     chosen = render(ui.select("S", name="s", options=["a"], value="a", placeholder="Choose"))
     assert '<option value="">Choose</option>' in chosen
+
+
+def test_an_empty_value_is_no_choice_for_a_select_and_a_radio_group() -> None:
+    # a refused form echoes "" for a control left at its placeholder
+    assert render(select("S", name="s", options=("a",), value="")) == render(
+        select("S", name="s", options=("a",))
+    )
+    assert render(radio_group("R", name="r", options=("a",), value="")) == render(
+        radio_group("R", name="r", options=("a",))
+    )
+    assert render(segmented("S", name="s", options=("a",), value="")) == render(
+        segmented("S", name="s", options=("a",))
+    )
+    assert fields.chosen_value("") is None
+    assert fields.chosen_value("a") == "a"
+    assert fields.chosen_value(None) is None
+
+
+def test_a_group_refuses_a_selected_value_whose_option_is_disabled() -> None:
+    # a browser does not submit a disabled control, so the value would be lost on save
+    off = (Option(value="a", disabled=True), "b")
+    with pytest.raises(MarkupError, match="enabled options"):
+        checkbox_group("G", name="g", options=off, values=("a",))
+
+    with pytest.raises(MarkupError, match="enabled options"):
+        radio_group("G", name="g", options=off, value="a")
+
+    assert 'value="b" checked' in render(radio_group("G", name="g", options=off, value="b"))
+
+
+@pytest.mark.asyncio
+async def test_a_required_checkbox_group_says_so_to_assistive_technology() -> None:
+    html = render(checkbox_group("Tags", name="tag", options=("a",), required=True))
+    assert '<span class="' in html.split("<legend>")[1].split("</legend>")[0]
+    assert " (required)</span>" in html
+    assert "(required)" not in render(checkbox_group("Tags", name="tag", options=("a",)))
+    async with ctx.scope("test", Texts(checkbox_group_required_text="wymagane")):
+        said = render(checkbox_group("Tags", name="tag", options=("a",), required=True))
+    assert " (wymagane)</span>" in said
+    given = render(
+        checkbox_group("Tags", name="tag", options=("a",), required=True, required_text="nötig")
+    )
+    assert " (nötig)</span>" in given
+    # the radios have the native ``required``, which is announced: nothing is doubled
+    assert "(required)" not in render(radio_group("R", name="r", options=("a",), required=True))
+
+
+def test_the_inputs_of_a_group_with_an_error_are_invalid() -> None:
+    assert (
+        render(checkbox_group("G", name="g", options=("a", "b"), error="e")).count(
+            'aria-invalid="true"'
+        )
+        == 2
+    )
+    assert (
+        render(radio_group("G", name="g", options=("a", "b"), error="e")).count(
+            'aria-invalid="true"'
+        )
+        == 2
+    )
+    assert "aria-invalid" not in render(radio_group("G", name="g", options=("a",)))

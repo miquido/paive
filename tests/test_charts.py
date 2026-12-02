@@ -8,7 +8,7 @@ from haiway import ValidationError
 
 from paive import Branding
 from paive.branding import TOKENS
-from paive.components import STYLES, ChartText, Datum, Series, _charts, ui  # pyright: ignore[reportPrivateUsage]
+from paive.components import STYLES, ChartText, Datum, Series, Target, _charts, ui  # pyright: ignore[reportPrivateUsage]
 from paive.components._charts import (
     _donut_angles,  # pyright: ignore[reportPrivateUsage]
     _nice_ticks,  # pyright: ignore[reportPrivateUsage]
@@ -636,6 +636,112 @@ def test_the_title_is_the_only_positional_argument_of_a_chart() -> None:
 
     with pytest.raises(TypeError):
         ui.line_chart("T", ["a"], _series(1, 1))  # pyright: ignore[reportCallIssue]
+
+
+def _inside(markup: str, width: float = 480) -> None:
+    # every coordinate along the width, and the text itself at about 8.8 units a character
+    for attributes in _tags(markup, "line") + _tags(markup, "rect"):
+        for name in ("x", "x1", "x2"):
+            if name in attributes:
+                assert 0 <= float(attributes[name]) <= width
+        if "width" in attributes:
+            assert float(attributes["width"]) >= 0
+            assert float(attributes["x"]) + float(attributes["width"]) <= width + 0.01
+
+    for path in re.findall(r' d="([^"]*)"', markup):
+        for x in re.findall(r"[ML] ?(-?[0-9.]+)[ ,]", path):
+            assert 0 <= float(x) <= width
+
+    for match in re.finditer(r"<text\b([^>]*)>([^<]*)</text>", markup):
+        attributes = dict(re.findall(r'([A-Za-z-]+)="([^"]*)"', match.group(1)))
+        if "x" not in attributes:
+            continue
+
+        x, reach = float(attributes["x"]), len(match.group(2)) * 8.8
+        anchor = attributes.get("text-anchor", "start")
+        low, high = {"end": (x - reach, x), "middle": (x - reach / 2, x + reach / 2)}.get(
+            anchor, (x, x + reach)
+        )
+        assert low >= -0.01 and high <= width + 0.01, match.group(0)
+
+
+LONG = "x" * 60
+
+
+@pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
+@pytest.mark.parametrize("count", [3, 20])
+def test_long_value_texts_do_not_push_a_bar_chart_out_of_its_drawing(
+    orientation: str, count: int
+) -> None:
+    html = render(
+        ui.bar_chart(
+            "T",
+            data=[Datum(label=f"c{index}", value=index + 1) for index in range(count)],
+            orientation=orientation,  # pyright: ignore[reportArgumentType]
+            format=lambda value: LONG,
+        )
+    )
+    _inside(html)
+    assert "…" in html
+    # the table keeps the whole text
+    assert LONG in html
+
+
+def test_long_value_texts_do_not_push_grouped_bars_and_lines_out_of_their_drawing() -> None:
+    for orientation in ("vertical", "horizontal"):
+        _inside(
+            render(
+                ui.grouped_bar_chart(
+                    "T",
+                    labels=["a", "b"],
+                    series=_series(1, 2),
+                    orientation=orientation,  # pyright: ignore[reportArgumentType]
+                    format=lambda value: LONG,
+                )
+            )
+        )
+
+    html = render(
+        ui.line_chart("T", labels=["a", "b", "c"], series=_series(1, 3), format=lambda v: LONG)
+    )
+    _inside(html)
+    assert LONG in html
+
+
+def test_a_chart_id_is_the_id_of_the_figure_and_the_inner_ids_derive_from_it() -> None:
+    data = [Datum(label="a", value=1)]
+    charts = {
+        "bar": ui.bar_chart("T", data=data, id="sales"),
+        "grouped": ui.grouped_bar_chart("T", labels=["a"], series=_series(1, 1), id="sales"),
+        "line": ui.line_chart("T", labels=["a"], series=_series(1, 1), id="sales"),
+        "donut": ui.donut_chart("T", data=data, id="sales"),
+        "empty": ui.bar_chart("T", data=[], id="sales"),
+    }
+    for kind, node in charts.items():
+        html = render(node)
+        assert _tags(html, "figure")[0].get("id") == "sales", kind
+        assert html.count('id="sales"') == 1, kind
+
+    assert 'id="sales-title"' in render(charts["bar"])
+    assert "id=" not in render(ui.bar_chart("T", data=[])).split(">", 1)[0]
+
+
+def test_a_donut_writes_percentages_by_the_one_rule_of_percentages() -> None:
+    html = render(
+        ui.donut_chart("T", data=[Datum(label="a", value=1225), Datum(label="b", value=8775)])
+    )
+    assert "12.3%" in html
+    assert "12.2%" not in html
+    # a share on the edge of a rounding is taken from the fraction, not a float of it times 100
+    edge = render(
+        ui.donut_chart("T", data=[Datum(label="a", value=247), Datum(label="b", value=1753)])
+    )
+    assert "12.4%" in edge
+
+
+def test_a_chart_may_be_targeted_by_its_id() -> None:
+    node = ui.bar_chart("T", data=[Datum(label="a", value=1)], id=Target(id="sales"))
+    assert _tags(render(node), "figure")[0]["id"] == "sales"
 
 
 def test_the_id_of_a_chart_is_checked_by_the_one_rule_of_ids() -> None:

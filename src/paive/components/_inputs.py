@@ -4,7 +4,14 @@ from typing import Final
 from paive._routing import Address
 from paive.components._base import Action, Target
 from paive.components._buttons import live_attributes
-from paive.components._fields import FIELD_INPUT, Option, field_group, field_id, resolved_options
+from paive.components._fields import (
+    FIELD_INPUT,
+    Option,
+    chosen_value,
+    field_group,
+    field_id,
+    resolved_options,
+)
 from paive.components._icons import icon
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import HxAttributes, MarkupError, Node, Styles, htmx
@@ -198,6 +205,7 @@ def segmented(
     running one. A ``GET`` sends the choice alone, any other method also the form around the
     control, and its ``include`` is added to the group.
     """
+    value = chosen_value(value)
     known: Sequence[Option] = resolved_options(options)
     if not known:
         raise MarkupError("A segmented control needs at least one option")

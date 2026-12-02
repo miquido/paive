@@ -102,6 +102,8 @@ def test_a_stack_is_the_element_asked_for(primitive: Callable[..., Node], elemen
     assert html.startswith(f"<{element} ")
     assert html.endswith(f"</{element}>")
     assert (layout._LIST_RESET.name in _classes(html)) is (element in ("ul", "ol"))
+    # a list without bullets keeps its semantics in Safari by the role
+    assert ('role="list"' in html) is (element in ("ul", "ol"))
 
 
 def test_a_label_names_the_element_and_a_div_becomes_a_group() -> None:
