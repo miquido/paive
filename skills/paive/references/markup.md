@@ -170,7 +170,7 @@ The other exported types: `Child` (a node or an iterable of them, what an elemen
 and `Body` (what `htmx.document` takes), `InlineScript`, `InlineStyle` and `JsonScript` (what
 `htmx.inline_script`, `htmx.inline_style` and `htmx.json_script` return), `SwapStyle` (the swap
 styles of `htmx.swap` and `reswap=`) and `ScrollTo` (the element a `Swap` scrolls instead of its
-target). `paive.components` exports `Method`, `Size`, `Tone`, `Variant` and `Heading`, the literal
+target). `paive.components` exports `Method`, `ButtonSize`, `Tone`, `Variant` and `Heading`, the literal
 types of the component arguments (`components.md`).
 
 ## What is refused

@@ -28,7 +28,7 @@ from paive.markup._htmx_values import HtmxSettings, check_settings
 from paive.markup._urls import UrlPolicy, check_url
 from paive.markup._values import MAX_GRAMMAR_LENGTH, check_length, check_text
 from paive.serving import main_css_src, main_js_src, mount_base, page_response
-from paive.texts import Texts
+from paive.texts import Texts, is_blank
 
 __all__ = (
     "ON_READY",
@@ -256,7 +256,7 @@ _SIDE_ID: Final = "side"
 
 
 def _verified_notice(value: str | None) -> str | None:
-    if value is not None and not value.strip():
+    if value is not None and is_blank(value):
         raise ValueError("The notice of a guarded page cannot be empty")
 
     return value
@@ -306,7 +306,7 @@ def _verified_side_content(value: Child) -> Child:
 
 
 def _verified_menu_label(value: str | None) -> str | None:
-    if value is not None and not value.strip():
+    if value is not None and is_blank(value):
         raise ValueError("The menu label of a page cannot be empty")
 
     return value

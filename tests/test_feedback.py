@@ -121,9 +121,9 @@ def test_the_animations_are_held_still_for_reduced_motion() -> None:
         assert "animation:none" in style.css.split("prefers-reduced-motion")[1]
 
 
-def test_empty_state_has_a_heading_of_the_given_level_and_an_action() -> None:
+def test_empty_state_has_a_heading_of_the_given_level_and_actions() -> None:
     html = render(
-        empty_state("Add one.", title="Nothing yet", heading_level=4, action=ui.button("Add"))
+        empty_state("Add one.", title="Nothing yet", heading_level=4, actions=ui.button("Add"))
     )
     assert html.startswith("<div")
     assert "<h4>Nothing yet</h4>" in html
@@ -177,7 +177,7 @@ def test_a_code_block_without_copy_is_the_pre_alone() -> None:
 
 
 def test_a_code_block_with_copy_has_a_button_and_an_empty_status() -> None:
-    html = render(code_block("x = 1", copy_label="Copy", copied_label="Skopiowano"))
+    html = render(code_block("x = 1", copy=True, copy_label="Copy", copied_label="Skopiowano"))
     assert html.startswith("<div")
     assert f'<button type="button" data-{COPY_CODE}="Skopiowano"' in html
     assert ">Copy</button>" in html
@@ -188,7 +188,9 @@ def test_a_code_block_with_copy_has_a_button_and_an_empty_status() -> None:
 
 
 def test_a_code_block_with_copy_keeps_its_label_and_escapes() -> None:
-    html = render(code_block(HOSTILE, label="Payload", copy_label=HOSTILE, copied_label=HOSTILE))
+    html = render(
+        code_block(HOSTILE, label="Payload", copy=True, copy_label=HOSTILE, copied_label=HOSTILE)
+    )
     assert 'role="region" aria-label="Payload"' in html
     assert "<script>" not in html
 
@@ -196,7 +198,7 @@ def test_a_code_block_with_copy_keeps_its_label_and_escapes() -> None:
 @pytest.mark.parametrize(("copy", "copied"), [("", "Copied"), ("  ", "Copied"), ("Copy", " ")])
 def test_a_copy_button_needs_both_texts(copy: str, copied: str) -> None:
     with pytest.raises(MarkupError):
-        code_block("x", copy_label=copy, copied_label=copied)
+        code_block("x", copy=True, copy_label=copy, copied_label=copied)
 
 
 def test_the_copy_hook_is_the_one_the_client_script_reads() -> None:
@@ -262,7 +264,7 @@ def test_progress_takes_its_label_by_position_and_the_rest_by_keyword() -> None:
 
 
 def test_empty_state_takes_its_children_by_position_and_the_title_by_keyword() -> None:
-    html = render(ui.empty_state("Nothing here.", title="Empty", heading_level=4, action="Add"))
+    html = render(ui.empty_state("Nothing here.", title="Empty", heading_level=4, actions="Add"))
     assert "<h4>Empty</h4>" in html
     assert "Nothing here." in html
     with pytest.raises(TypeError):
@@ -272,14 +274,19 @@ def test_empty_state_takes_its_children_by_position_and_the_title_by_keyword() -
         ui.empty_state(title="T", heading=4)  # pyright: ignore[reportCallIssue]
 
 
-def test_the_copy_button_of_a_code_block_is_named_by_copy_label() -> None:
-    html = render(code_block("x", copy_label="Kopiuj", copied_label="Skopiowano"))
+def test_the_copy_button_of_a_code_block_is_switched_by_copy_and_named_by_copy_label() -> None:
+    html = render(code_block("x", copy=True, copy_label="Kopiuj", copied_label="Skopiowano"))
     assert ">Kopiuj</button>" in html
     assert "Skopiowano" in html
-    assert "<button" not in render(code_block("x", copy_label=None))
     assert "<button" not in render(code_block("x"))
-    with pytest.raises(TypeError):
-        code_block("x", copy="Copy")  # pyright: ignore[reportCallIssue]
+    # the texts alone do not make a button: they are refused, not ignored
+    for given in ({"copy_label": "Kopiuj"}, {"copied_label": "Skopiowano"}):
+        with pytest.raises(MarkupError, match="is given, but it is shown only with copy=True"):
+            code_block("x", **given)
+    # no texts given: the ones of Texts
+    plain = render(code_block("x", copy=True))
+    assert ">Copy</button>" in plain
+    assert 'data-copy-code="Copied"' in plain
 
 
 def test_the_stubs_are_documented() -> None:

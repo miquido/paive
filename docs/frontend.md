@@ -363,13 +363,12 @@ A field is named `<component>_<parameter>`: `ui.table(empty=...)` is `table_empt
 `ui.dialog(close_label=...)` is `dialog_close_label`. The text parameters of the components are
 `str | None`, and `None` - the default - means the field; a text given to a call always wins, and
 where the context holds no `Texts` (or there is no context) the English defaults apply, written as
-they always were. A parameter in which `None` means that there is none (`copy_label` of
-`ui.code_block`) has no field. The texts of the charts are the `chart` field (a `ChartText`, also
-taken by `text=` of a chart) and those of `bind_form` the `binding` field (a `BindingText`, one
-message by what went wrong); `page_skip_label` is the skip link of `page`, `page_menu_label` its
-Menu button (the one of `PageSide`) and `guard_no_script` the notice of a `Guard`. The message of a
-field of `bind_form` is, first that applies: the `FieldError` of its verifier, `messages=` of the
-call, then `Texts.binding`.
+they always were. The texts of the charts are the `chart` field (a `ChartText`, also taken by
+`text=` of a chart) and those of `bind_form` the `binding` field (a `BindingText`, one message by
+what went wrong); `page_skip_label` is the skip link of `page`, `page_menu_label` its Menu button
+(the one of `PageSide`) and `guard_no_script` the notice of a `Guard`. The message of a field of
+`bind_form` is, first that applies: the `FieldError` of its verifier, `messages=` of the call, then
+`Texts.binding`.
 
 A text with placeholders in braces (`{count}`, `{number}`, `{label}`) is a template: it may use only
 the names its field documents, and nothing else of the format syntax; `{{` and `}}` write braces.

@@ -6,6 +6,7 @@ from collections.abc import Callable, MutableMapping, MutableSequence, Sequence
 from typing import Final, NamedTuple
 
 from paive._context import state_of
+from paive.components._base import accessible_name
 from paive.components._data import SCROLL_CUE, TABLE, TABLE_WRAP, code_block
 from paive.markup import Child, MarkupError, Node, Styles, check_url, htmx
 from paive.texts import Texts
@@ -1101,6 +1102,8 @@ def markdown(
 
     if table_label is None:
         table_label = state_of(Texts).markdown_table_label
+
+    table_label = accessible_name(table_label, what="A table label")
 
     document = _Document(
         offset=heading_offset,

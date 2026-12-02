@@ -30,9 +30,14 @@ def _texts(markup: str, tag: str) -> Sequence[str]:
     return re.findall(rf"<{tag}\b[^>]*>([^<]*)</{tag}>", markup)
 
 
+def _heads(markup: str) -> Sequence[str]:
+    return re.findall(r'<th scope="col"[^>]*>([^<]*)</th>', markup)
+
+
 def _cells(markup: str) -> Sequence[Sequence[str]]:
     rows = [
-        re.findall(r"<td\b[^>]*>([^<]*)</td>", row) for row in re.findall(r"<tr>.*?</tr>", markup)
+        re.findall(r'<(?:td|th scope="row")(?=[ >])[^>]*>([^<]*)</t[dh]>', row)
+        for row in re.findall(r"<tr>.*?</tr>", markup)
     ]
     return [row for row in rows if row]
 
@@ -90,6 +95,22 @@ def test_the_data_label_and_the_empty_text_are_the_callers() -> None:
     assert "Brak danych" in html
     assert "<svg" not in html
     assert _texts(html, "figcaption") == ["T"]
+
+
+def test_the_first_column_of_the_data_table_names_each_row() -> None:
+    html = render(ui.bar_chart("T", data=[Datum(label="A", value=1), Datum(label="B", value=2)]))
+    assert re.findall(r'<th scope="row"[^>]*>([^<]*)</th>', html) == ["A", "B"]
+    grouped = render(
+        ui.grouped_bar_chart("T", labels=["A", "B"], series=[Series(name="s", values=[1, 2])])
+    )
+    assert re.findall(r'<th scope="row"[^>]*>([^<]*)</th>', grouped) == ["A", "B"]
+
+
+def test_a_range_too_small_to_draw_is_a_markup_error() -> None:
+    with pytest.raises(MarkupError):
+        ui.bar_chart("T", data=[Datum(label="a", value=5e-324)])
+    with pytest.raises(MarkupError):
+        _charts._nice_step(0.0)  # pyright: ignore[reportPrivateUsage]
 
 
 def test_the_table_holds_every_value_as_the_format_writes_it() -> None:
@@ -246,7 +267,7 @@ def test_stacked_series_add_up_and_the_table_gets_the_total() -> None:
     # the axis reaches the largest sum, 5
     assert "5" in _texts(html, "text")
     assert _cells(html) == [["x", "1", "2", "3"], ["y", "2", "3", "5"]]
-    assert "Total" in _texts(html, "th")
+    assert "Total" in _heads(html)
 
 
 def test_stacked_negatives_go_down_apart_from_the_positives() -> None:
@@ -859,9 +880,9 @@ def test_chart_text_defaults_to_the_english_words() -> None:
             stacked=True,
         )
     )
-    assert _texts(html, "th") == ["Category", "a", "b", "Total"]
+    assert _heads(html) == ["Category", "a", "b", "Total"]
     assert ui.donut_chart("T", data=[Datum(label="a", value=1)])
-    assert _texts(render(ui.donut_chart("T", data=[Datum(label="a", value=1)])), "th") == [
+    assert _heads(render(ui.donut_chart("T", data=[Datum(label="a", value=1)]))) == [
         "Category",
         "Value",
         "Share",
@@ -886,7 +907,7 @@ def test_every_visible_word_of_every_chart_is_the_callers() -> None:
     bar = render(
         ui.bar_chart("T", data=[Datum(label="A", value=1), Datum(label="B", value=3)], text=text)
     )
-    assert _texts(bar, "th") == ["Kategoria", "Wartość"]
+    assert _heads(bar) == ["Kategoria", "Wartość"]
     assert _texts(bar, "desc") == ["Słupki: 2 kategorii; max B 3; min A 1."]
     assert _texts(render(ui.bar_chart("T", data=[Datum(label="A", value=1)], text=text)), "desc")[
         0
@@ -900,7 +921,7 @@ def test_every_visible_word_of_every_chart_is_the_callers() -> None:
             text=text,
         )
     )
-    assert _texts(grouped, "th")[-1] == "Razem"
+    assert _heads(grouped)[-1] == "Razem"
     assert _texts(grouped, "desc") == ["Słupki 2 (a, b), 1 kategoria, 1-2."]
     line = render(
         ui.line_chart("T", labels=["p", "q"], series=[Series(name="a", values=[1, 2])], text=text)
@@ -909,7 +930,7 @@ def test_every_visible_word_of_every_chart_is_the_callers() -> None:
     donut = render(
         ui.donut_chart("T", data=[Datum(label="a", value=1), Datum(label="b", value=3)], text=text)
     )
-    assert _texts(donut, "th") == ["Kategoria", "Wartość", "Udział"]
+    assert _heads(donut) == ["Kategoria", "Wartość", "Udział"]
     assert _texts(donut, "desc") == ["Kółko 2, 4, b 75%."]
     assert _texts(
         render(ui.donut_chart("T", data=[Datum(label="a", value=0)], text=text)), "desc"

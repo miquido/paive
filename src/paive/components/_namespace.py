@@ -69,6 +69,7 @@ from paive.components._layout import (
     flow,
     grid,
     hstack,
+    region,
     scroll_area,
     spacer,
     stat,
@@ -102,8 +103,15 @@ class ui:
 
     A text parameter which says what it names - a label, an empty state, a close button - is
     ``str | None``: given, it is what is written; ``None`` is the text of ``Texts`` in the context,
-    English where there is none. A text parameter in which ``None`` means none (``copy_label``)
-    has no such text.
+    English where there is none.
+
+    A text parameter of a part which may be left out - such as the optional ``label`` of ``vstack``,
+    ``hstack``, ``flow``, ``grid``, ``list_view``, ``region``, ``form``, ``code_block``,
+    ``json_view``, ``json_block``, ``text_diff`` and ``divider``, the ``title`` of ``card`` and
+    ``popover``, the ``placeholder`` of a field - is ``str | None`` too, but ``None`` means the part
+    is absent (no name, no title, no placeholder), and no ``Texts`` field stands behind it. A text
+    override given for a part which is not written (``copy_label`` without ``copy=True``) is a
+    ``MarkupError``, never silently ignored.
     """
 
     accordion = staticmethod(accordion)
@@ -175,6 +183,7 @@ class ui:
     popover = staticmethod(popover)
     progress = staticmethod(progress)
     radio_group = staticmethod(radio_group)
+    region = staticmethod(region)
     scroll_area = staticmethod(scroll_area)
     search = staticmethod(search)
     section = staticmethod(section)

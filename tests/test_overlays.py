@@ -88,7 +88,9 @@ def test_the_focus_starts_on_cancel_for_a_danger_and_on_confirm_otherwise() -> N
     assert danger.count("autofocus") == 1
     assert danger.index("autofocus") < danger.index("Cancel")
 
-    safe = render(confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), danger=False))
+    safe = render(
+        confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), variant="primary")
+    )
     assert safe.count("autofocus") == 1
     assert safe.index("autofocus") > safe.index("Cancel")
 
@@ -211,6 +213,16 @@ def test_a_tooltip_refuses_what_it_cannot_name() -> None:
 
     with pytest.raises(MarkupError):
         tooltip("a", "b", id="t", placement="left")  # pyright: ignore[reportArgumentType]
+
+
+def test_the_tooltip_placements_come_from_their_literal() -> None:
+    from typing import get_args
+
+    from paive.components import _overlays
+
+    assert tuple(_overlays._TOOLTIP_PLACEMENTS) == get_args(  # pyright: ignore[reportPrivateUsage]
+        _overlays.TooltipPlacement.__value__
+    )
 
 
 def test_a_tooltip_escapes_its_texts() -> None:

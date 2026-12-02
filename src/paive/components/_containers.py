@@ -1,10 +1,19 @@
 from collections.abc import Callable, Mapping, Sequence
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
-from haiway import State
+from haiway import State, Verifier
 
-from paive.components._base import HEADINGS, Heading, Target, element_id, picked
-from paive.components._layout import MUTED, PANEL
+from paive.components._base import (
+    HEADINGS,
+    Heading,
+    Target,
+    accessible_name,
+    named_child,
+    own_id,
+    picked,
+    plain_name,
+)
+from paive.components._layout import MUTED, PANEL, Collapse
 from paive.markup import Child, MarkupError, Node, Style, Styles, check_identifier, htmx
 
 # the width of the content of a page: ``normal`` is the 72rem the base styles give it
@@ -129,7 +138,7 @@ _SPLITS: Final[Mapping[SplitWidth, Mapping[SplitPosition, Style]]] = {
     for width, size in _SIDE_WIDTHS.items()
 }
 # declared after ``_SPLITS``, so the one column of a narrow screen wins over its columns
-_SPLIT_COLLAPSES: Final[Mapping[Literal["never", "narrow"], Style | None]] = {
+_SPLIT_COLLAPSES: Final[Mapping[Collapse, Style | None]] = {
     "never": None,
     "narrow": htmx.style(media={_SPLIT_NARROW: {"grid-template-columns": "minmax(0, 1fr)"}}),
 }
@@ -186,10 +195,11 @@ def section(
         A line under the title, muted.
     actions : Child
         Controls at the end of the header.
-    id : str | None
+    id : str | Target | None
         The identifier of the section, checked by the one rule of ids (``element_id``).
     """
-    section_id: str | None = None if id is None else element_id(id, what="Section id")
+    section_id: str | None = own_id(id, what="Section id")
+    title = accessible_name(title, what="A section title")
     return htmx.section(
         htmx.div(
             htmx.div(
@@ -216,6 +226,7 @@ def _disclosure(
     open: bool,  # noqa: A002
     name: str | None,
     heading_level: Heading | None,
+    id: str | None,  # noqa: A002
 ) -> Node:
     if name is not None:
         check_identifier(name, what="Disclosure group name")
@@ -225,6 +236,7 @@ def _disclosure(
         *children,
         open=open or None,
         name=name,
+        id=id,
         css=_DISCLOSURE,
     )
 
@@ -234,14 +246,22 @@ def disclosure(
     *children: Child,
     open: bool = False,  # noqa: A002
     name: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """Content which a ``summary`` shows and hides - the native ``details``, no script.
 
     The summary has a chevron which turns when it is open, a target of at least 40px and a focus
     ring. Disclosures with the same ``name`` are a group of which only one is open: opening one
-    closes the others.
+    closes the others. The ``id`` is the identifier of the element (``str | Target | None``).
     """
-    return _disclosure(summary, children, open=open, name=name, heading_level=None)
+    return _disclosure(
+        plain_name(summary, what="A disclosure summary"),
+        children,
+        open=open,
+        name=name,
+        heading_level=None,
+        id=own_id(id, what="Disclosure id"),
+    )
 
 
 class AccordionItem(State):
@@ -257,7 +277,7 @@ class AccordionItem(State):
         Whether it is open when rendered.
     """
 
-    title: Child
+    title: Annotated[Child, Verifier(named_child("An accordion item title"))]
     content: Child
     open: bool = False
 
@@ -266,6 +286,7 @@ def accordion(
     *items: AccordionItem,
     name: str | None = None,
     heading_level: Heading | None = None,
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """Disclosures one above another, divided, in a bordered surface.
 
@@ -274,7 +295,8 @@ def accordion(
     which
     gives the page an outline and navigation by headings. It is not the pattern of WAI-ARIA, which
     puts the button inside the heading, and some screen readers flatten what a summary holds, so
-    the level may not be announced there.
+    the level may not be announced there. The ``id`` is the identifier of the element
+    (``str | Target | None``).
     """
     if name is not None and sum(item.open for item in items) > 1:
         raise MarkupError("Only one item of an exclusive accordion can be open")
@@ -282,26 +304,39 @@ def accordion(
     return htmx.div(
         (
             _disclosure(
-                item.title, [item.content], open=item.open, name=name, heading_level=heading_level
+                item.title,
+                [item.content],
+                open=item.open,
+                name=name,
+                heading_level=heading_level,
+                id=None,
             )
             for item in items
         ),
+        id=own_id(id, what="Accordion id"),
         css=_ACCORDION,
     )
 
 
-def toolbar(*children: Child, label: str, end: Sequence[Child] = ()) -> Node:
+def toolbar(
+    *children: Child,
+    label: str,
+    actions: Child = None,
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
     """Controls in a row which wraps, named ``label`` for assistive technology.
 
     It is a ``role="group"``, not a ``role="toolbar"``: the toolbar pattern promises arrow keys
     between its controls, which this does not do - each control keeps its place in the tab order.
-    The ``end`` controls are pushed to the end of the row.
+    The ``actions`` are pushed to the end of the row. The ``id`` is the identifier of the element
+    (``str | Target | None``).
     """
     return htmx.div(
         *children,
-        htmx.div(*end, css=_TOOLBAR_END) if end else None,
+        htmx.div(actions, css=_TOOLBAR_END) if actions is not None else None,
+        id=own_id(id, what="Toolbar id"),
         role="group",
-        aria_label=label,
+        aria_label=accessible_name(label, what="A toolbar label"),
         css=_TOOLBAR,
     )
 
@@ -312,28 +347,30 @@ def header_bar(
     heading_level: TitleHeading = 1,
     leading: Child = None,
     actions: Child = None,
-    subtitle: Child = None,
+    description: Child = None,
     sticky: bool = False,
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
-    """The top bar of a screen: ``leading`` (a back link), the ``title`` with its ``subtitle``, and
-    the ``actions`` at the end.
+    """The top bar of a screen: ``leading`` (a back link), the ``title`` with its ``description``,
+    and the ``actions`` at the end.
 
     The title is a heading of the level ``heading_level``, the ``h1`` of the page by default. Inside
-    the
-    ``main`` of a page it is no banner landmark. A ``sticky`` bar stays at the top while the page
-    scrolls, on the surface with a border below - give the content ``scroll-margin-top`` of its
+    the ``main`` of a page it is no banner landmark. A ``sticky`` bar stays at the top while the
+    page scrolls, on the surface with a border below - give the content ``scroll-margin-top`` of its
     height where it is reached by the keyboard, for the bar not to cover what has the focus. It
     sticks only within its parent, so it has to be a direct child of the ``main`` of the page (or
-    of another container as tall as the content), not of a short section.
+    of another container as tall as the content), not of a short section. The ``id`` is the
+    identifier of the bar (``str | Target | None``).
     """
     return htmx.header(
         leading,
         htmx.div(
-            _title_element(heading_level)(title),
-            htmx.p(subtitle, css=MUTED) if subtitle is not None else None,
+            _title_element(heading_level)(plain_name(title, what="A header bar title")),
+            htmx.p(description, css=MUTED) if description is not None else None,
             css=_HEADER_BAR_TITLES,
         ),
         htmx.div(actions, css=_HEADER_BAR_ACTIONS) if actions is not None else None,
+        id=own_id(id, what="Header bar id"),
         css=[_HEADER_BAR, *([_HEADER_BAR_STICKY] if sticky else [])],
     )
 
@@ -344,7 +381,8 @@ def split_view(
     label: str,
     width: SplitWidth = "medium",
     position: SplitPosition = "start",
-    collapse: Literal["never", "narrow"] = "narrow",
+    collapse: Collapse = "narrow",
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """Two panes: a side pane of a fixed ``width`` (14, 18 or 24rem), named ``label`` as the
     complementary landmark it is, and the main pane which takes the rest.
@@ -353,15 +391,21 @@ def split_view(
     follows what is seen: the side pane comes first only when it is at the start. With
     ``collapse="narrow"`` the panes are one above another under 900px - the order stays. A page
     with a split view wants ``page(..., width="full")``. ``columns`` stays the simple way to lay
-    out a narrow column next to the rest.
+    out a narrow column next to the rest. The ``id`` is the identifier of the element
+    (``str | Target | None``).
     """
     if width not in _SPLITS:
         raise MarkupError(f"Unknown split view width: {width!r}")
 
-    side: Node = htmx.aside(side_content, aria_label=label, css=PANEL)
+    side: Node = htmx.aside(
+        side_content,
+        aria_label=accessible_name(label, what="A split view label"),
+        css=PANEL,
+    )
     main: Node = htmx.div(*content, css=PANEL)
     return htmx.div(
         *((side, main) if position == "start" else (main, side)),
+        id=own_id(id, what="Split view id"),
         css=[
             _SPLIT,
             *picked(_SPLITS[width], position, "split view position"),

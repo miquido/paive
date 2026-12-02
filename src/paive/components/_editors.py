@@ -4,7 +4,7 @@ from typing import Final, NoReturn
 
 from paive._context import state_of
 from paive._routing import Address
-from paive.components._base import Action, Target
+from paive.components._base import Action, Target, accessible_name
 from paive.components._buttons import button_styles, live_attributes
 from paive.components._feedback import loading as loading_placeholder
 from paive.components._fields import (
@@ -13,6 +13,7 @@ from paive.components._fields import (
     FIELD_ERROR,
     FIELD_INPUT,
     FIELD_LABEL,
+    FIELD_LABEL_WHAT,
     FIELD_MONOSPACE,
     described,
     field_id,
@@ -127,7 +128,10 @@ def json_editor(
     """
     texts: Texts = state_of(Texts)
     invalid = texts.json_editor_invalid if invalid is None else invalid
-    format_label = texts.json_editor_format_label if format_label is None else format_label
+    format_label = accessible_name(
+        texts.json_editor_format_label if format_label is None else format_label,
+        what="The format button of a JSON editor",
+    )
     control_id: str = field_id(id, name)
     template: str = _invalid_template(invalid)
     message_id: str = f"{control_id}-json"
@@ -139,7 +143,12 @@ def json_editor(
         (f"{control_id}{ERROR_SUFFIX}" if error else ""),
     )
     return htmx.div(
-        htmx.label(label, required_mark(required), for_=control_id, css=FIELD_LABEL),
+        htmx.label(
+            accessible_name(label, what=FIELD_LABEL_WHAT),
+            required_mark(required),
+            for_=control_id,
+            css=FIELD_LABEL,
+        ),
         htmx.textarea(
             _editor_text(value),
             id=control_id,
@@ -211,8 +220,14 @@ def markdown_editor(
     to focus, so a form sent from ``Preview`` is refused without the message of the field.
     """
     texts: Texts = state_of(Texts)
-    write_label = texts.markdown_editor_write_label if write_label is None else write_label
-    preview_label = texts.markdown_editor_preview_label if preview_label is None else preview_label
+    write_label = accessible_name(
+        texts.markdown_editor_write_label if write_label is None else write_label,
+        what="The write tab of a Markdown editor",
+    )
+    preview_label = accessible_name(
+        texts.markdown_editor_preview_label if preview_label is None else preview_label,
+        what="The preview tab of a Markdown editor",
+    )
     loading = texts.markdown_editor_loading if loading is None else loading
     control_id: str = field_id(id, name)
     editor_id: str = f"{control_id}-editor"
@@ -255,7 +270,12 @@ def markdown_editor(
     # the label first, a real one for the text area (a click on it focuses the area), then the
     # tabs and the panels - the tab list is named by the same text
     return htmx.div(
-        htmx.label(label, required_mark(required), for_=control_id, css=FIELD_LABEL),
+        htmx.label(
+            accessible_name(label, what=FIELD_LABEL_WHAT),
+            required_mark(required),
+            for_=control_id,
+            css=FIELD_LABEL,
+        ),
         editor,
         css=FIELD,
     )

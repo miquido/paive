@@ -15,6 +15,7 @@ from paive.components._diff import (
 )
 from paive.components._diff import STYLES as DIFF_STYLES
 from paive.markup import MarkupError, render
+from paive.texts import DiffGutter
 
 _HEAD = (
     '<thead><tr><th scope="col">Before</th><th scope="col"><span>Line before</span></th>'
@@ -54,7 +55,10 @@ def _fold(count: int) -> str:
 def _diff(
     old: str, new: str, *, context: int | None = 3, folded: str = "{count} unchanged lines"
 ) -> str:
-    return _plain(render(text_diff(old, new, context=context, folded=folded)))
+    # a fold text is refused without a context, which folds nothing
+    return _plain(
+        render(text_diff(old, new, context=context, folded=folded if context is not None else None))
+    )
 
 
 def test_a_removed_line_stands_on_the_left_with_its_old_number() -> None:
@@ -155,8 +159,13 @@ def test_context_none_shows_every_line() -> None:
     assert shown.count("<tr><td>") == 31
 
 
+def test_a_fold_text_without_a_context_is_refused() -> None:
+    with pytest.raises(MarkupError, match="folded is given, but it is shown only with a context"):
+        text_diff("a", "b", context=None, folded="{count} lines")
+
+
 def test_a_negative_context_is_refused() -> None:
-    with pytest.raises(ValueError, match="context"):
+    with pytest.raises(MarkupError, match="context"):
         text_diff("a", "b", context=-1)
 
 
@@ -201,7 +210,7 @@ def test_the_texts_are_the_parameters_of_the_labels() -> None:
                 "b",
                 old_label="Old",
                 new_label="New",
-                changed="modified",
+                changed_text="modified",
             )
         )
     )
@@ -210,6 +219,9 @@ def test_the_texts_are_the_parameters_of_the_labels() -> None:
     assert "<span>Line before</span>" in renamed
     assert "<span>modified</span>" in renamed
     assert "<span>added</span>" in _diff("", "a")
+    given = _plain(render(text_diff("a", "", removed_text="gone")))
+    assert "<span>gone</span>" in given
+    assert "<span>new</span>" in _plain(render(text_diff("", "a", added_text="new")))
     assert "<span>removed</span>" in _diff("a", "")
 
 
@@ -264,7 +276,9 @@ def test_a_fold_hides_its_rows_in_a_body_of_their_own_after_its_toggle() -> None
 
 
 def test_the_gutter_headings_are_the_parameter() -> None:
-    written = _plain(render(text_diff("a", "b", gutter=("Stare", "Zmiana", "Nowe"))))
+    written = _plain(
+        render(text_diff("a", "b", gutter=DiffGutter(old="Stare", change="Zmiana", new="Nowe")))
+    )
     assert "<span>Stare</span>" in written
     assert "<span>Zmiana</span>" in written
     assert "<span>Nowe</span>" in written

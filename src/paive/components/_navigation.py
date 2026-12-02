@@ -10,7 +10,10 @@ from paive._routing import Address, address, address_for
 from paive.components._base import (
     Action,
     Target,
+    accessible_name,
     element_id,
+    named,
+    own_id,
     relative_hint,
     selectable_id,
     selectable_key,
@@ -118,14 +121,14 @@ class NavTab(State):
     ----------
     label : str
         What the tab says.
-    href : Address
+    endpoint : Address
         The endpoint (``GET``) whose answer holds the panel - and the value ``current`` of
         ``nav_tabs`` is compared with to mark the current tab. An address: a path, or a handler or
         ``Endpoint`` resolved through the ``routing()`` middleware.
     """
 
-    label: str
-    href: Address
+    label: Annotated[str, Verifier(named("A tab label"))]
+    endpoint: Address
 
 
 def nav_tabs(
@@ -135,11 +138,12 @@ def nav_tabs(
     target: Target,
     label: str,
 ) -> Node:
-    """Tabs: buttons loading their panel into ``target``, each from the ``href`` of its ``NavTab``.
+    """Tabs: buttons loading their panel into ``target``, each from the ``endpoint`` of its
+    ``NavTab``.
 
     They are navigation, not a tab widget - each loads a panel from the server - so the tab whose
-    ``href`` is ``current`` is marked ``aria-current``. Answer each endpoint with the tabs and the
-    panel together, so the mark follows - ``target`` holds both. Every tab has an id of its own
+    ``endpoint`` is ``current`` is marked ``aria-current``. Answer each endpoint with the tabs and
+    the panel together, so the mark follows - ``target`` holds both. Every tab has an id of its own
     (``<target id>-tab-<index>``), which keeps the focus on the tab after the swap.
 
     Parameters
@@ -147,7 +151,7 @@ def nav_tabs(
     items : Sequence[NavTab]
         The tabs, in order.
     current : Address
-        The ``href`` of the tab which is current, one of the ``items`` - else a ``MarkupError``.
+        The ``endpoint`` of the tab which is current, one of the ``items`` - else a ``MarkupError``.
         Both are compared as resolved addresses, as text: a handler matches the same handler or
         the root-absolute address it resolves to (with mount and root path), and never a relative
         text address.
@@ -158,11 +162,10 @@ def nav_tabs(
         Names the navigation for assistive technology.
     """
     current_address: str = address(current)
-    links: Sequence[str] = [address_for(tab.href, "get") for tab in items]
+    links: Sequence[str] = [address_for(tab.endpoint, "get") for tab in items]
     if current_address not in links:
-        raise MarkupError(
-            f"No tab loads {current_address!r}{relative_hint(current, [tab.href for tab in items])}"
-        )
+        hint: str = relative_hint(current, [tab.endpoint for tab in items])
+        raise MarkupError(f"No tab loads {current_address!r}{hint}")
 
     target_id: str = target.id
     return htmx.nav(
@@ -180,7 +183,7 @@ def nav_tabs(
             )
             for index, tab in enumerate(items)
         ),
-        aria_label=label,
+        aria_label=accessible_name(label, what="A tabs label"),
         css=_TABS,
     )
 
@@ -336,9 +339,17 @@ def pagination(
     derived from it instead - ``<id>-previous`` and ``<id>-next``, whatever the ``target`` is.
     """
     texts: Texts = state_of(Texts)
-    previous_label = texts.pagination_previous_label if previous_label is None else previous_label
-    next_label = texts.pagination_next_label if next_label is None else next_label
-    label = texts.pagination_label if label is None else label
+    previous_label = accessible_name(
+        texts.pagination_previous_label if previous_label is None else previous_label,
+        what="The previous button of a pagination",
+    )
+    next_label = accessible_name(
+        texts.pagination_next_label if next_label is None else next_label,
+        what="The next button of a pagination",
+    )
+    label = accessible_name(
+        texts.pagination_label if label is None else label, what="A pagination label"
+    )
     status = texts.pagination_status if status is None else status
     if not param:
         raise MarkupError("Pagination needs a name of the page parameter")
@@ -358,8 +369,8 @@ def pagination(
         query: str = urlencode({param: number})
         return urlunsplit(parts._replace(query=f"{parts.query}&{query}" if parts.query else query))
 
-    own_id: str | None = None if id is None else element_id(id)
-    target_id: str | None = _pagination_id(target) if own_id is None else own_id
+    pager_id: str | None = own_id(id, what="Pagination id")
+    target_id: str | None = _pagination_id(target) if pager_id is None else pager_id
 
     def step(text: str, number: int | None, suffix: str) -> Node:
         step_id: str | None = None if target_id is None else f"{target_id}-{suffix}"
@@ -388,7 +399,7 @@ def pagination(
         step(previous_label, page.previous, "previous"),
         htmx.span(status_text),
         step(next_label, page.next, "next"),
-        id=own_id,
+        id=pager_id,
         aria_label=label,
         css=_PAGINATION,
     )
@@ -419,7 +430,7 @@ class Tab(State):
     """
 
     key: Annotated[str, Verifier(_verified_key)]
-    label: str
+    label: Annotated[str, Verifier(named("A tab label"))]
     content: Child
 
 
@@ -433,7 +444,7 @@ class LazyTab(State):
         part of the ids of the tab and its panel.
     label : str
         What the tab says.
-    load : Address
+    endpoint : Address
         An endpoint (``GET``) whose answer replaces the content of the panel the first time it is
         shown: an address - a path, or a handler or ``Endpoint`` resolved through the ``routing()``
         middleware.
@@ -442,8 +453,8 @@ class LazyTab(State):
     """
 
     key: Annotated[str, Verifier(_verified_key)]
-    label: str
-    load: Address
+    label: Annotated[str, Verifier(named("A tab label"))]
+    endpoint: Address
     placeholder: Child = None
 
 
@@ -526,7 +537,7 @@ def tabs(
                 for item in items
             ),
             role="tablist",
-            aria_label=label,
+            aria_label=accessible_name(label, what="A tab list label"),
             data={TABS: ""},
             css=_TABS,
         ),
@@ -539,7 +550,7 @@ def tabs(
                 tabindex=0,
                 hidden=None if item.key == selected else True,
                 # the shown panel loads at once, the others when they are first shown
-                hx_get=address_for(item.load, "get") if isinstance(item, LazyTab) else None,
+                hx_get=address_for(item.endpoint, "get") if isinstance(item, LazyTab) else None,
                 hx_trigger=(
                     None
                     if not isinstance(item, LazyTab)
@@ -567,7 +578,7 @@ class Crumb(State):
         none; every step before it needs one.
     """
 
-    label: str
+    label: Annotated[str, Verifier(named("A breadcrumb label"))]
     href: Address | None = None
 
 
@@ -589,7 +600,9 @@ def breadcrumbs(
         Names the navigation for assistive technology.
     """
     texts: Texts = state_of(Texts)
-    label = texts.breadcrumbs_label if label is None else label
+    label = accessible_name(
+        texts.breadcrumbs_label if label is None else label, what="A breadcrumbs label"
+    )
     if not items:
         raise MarkupError("Breadcrumbs need at least one item")
 
@@ -609,7 +622,10 @@ def breadcrumbs(
                 )
                 for crumb in path
             ),
-            htmx.li(htmx.span(current.label, aria_current="page"), css=_BREADCRUMB),
+            htmx.li(
+                htmx.span(current.label, aria_current="page"),
+                css=_BREADCRUMB,
+            ),
             css=_BREADCRUMBS,
         ),
         aria_label=label,
@@ -644,7 +660,9 @@ def load_more(
     answer holds none. A load by scrolling, or one while the focus is elsewhere, never moves the
     focus."""
     texts: Texts = state_of(Texts)
-    label = texts.load_more_label if label is None else label
+    label = accessible_name(
+        texts.load_more_label if label is None else label, what="A load more button"
+    )
     if container not in ("div", "li", "tr"):
         raise MarkupError(f"Unknown load_more container: {container!r}")
 

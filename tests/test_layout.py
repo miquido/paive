@@ -172,3 +172,36 @@ def test_a_stat_takes_its_label_by_position_and_its_value_by_keyword() -> None:
     assert "<strong>12</strong><span>runs</span>" in html
     with pytest.raises(TypeError):
         ui.stat("12", "runs")  # pyright: ignore[reportCallIssue]
+
+
+def test_a_header_or_a_footer_keeps_its_landmark_role_with_a_label() -> None:
+    for element in ("header", "footer"):
+        html = render(ui.vstack("a", element=element, label="Tools"))
+        assert "role=" not in html
+        assert 'aria-label="Tools"' in html
+
+
+def test_a_region_is_a_live_div_with_its_id_named_only_when_given_a_label() -> None:
+    html = render(ui.region("x", id="found"))
+    assert html == '<div id="found" aria-live="polite">x</div>'
+    named = render(ui.region(id="found", label="Results", live="assertive"))
+    assert 'role="region"' in named
+    assert 'aria-label="Results"' in named
+    assert 'aria-live="assertive"' in named
+    silent = render(ui.region(id="found", live="off"))
+    assert "aria-live" not in silent
+    assert "role=" not in silent
+
+
+def test_a_region_checks_its_id_and_its_live_mode() -> None:
+    with pytest.raises(MarkupError):
+        ui.region(id="a b")
+
+    with pytest.raises(MarkupError, match="live"):
+        ui.region(id="found", live="loud")  # pyright: ignore[reportArgumentType]
+
+
+def test_the_containers_write_their_own_id() -> None:
+    for build in (ui.card, ui.vstack, ui.hstack, ui.flow, ui.grid, ui.columns, ui.stats):
+        assert 'id="box"' in render(build(id="box"))
+        assert "id=" not in render(build())

@@ -9,7 +9,9 @@ from paive.components._base import (
     Action,
     Heading,
     Target,
-    element_id,
+    accessible_name,
+    optional_name,
+    own_id,
     styled,
     target_selector,
 )
@@ -22,10 +24,12 @@ from paive.markup import (
     HxAttributes,
     MarkupError,
     Node,
+    Poll,
     Style,
     Styles,
     Swap,
     SwapStyle,
+    Trigger,
     htmx,
 )
 from paive.markup._nodes import flatten
@@ -148,7 +152,7 @@ def form(
     ``min``...) before it sends a form: an invalid field is reported and focused and nothing is
     sent. ``native_validation=False`` writes ``novalidate``, and the server is the only check
     then, answering with the ``error`` of each field. A control which sends a request of its own
-    (the ``validate`` of a field) is no form, so htmx checks no constraints before it.
+    (the ``validate_endpoint`` of a field) is no form, so htmx checks no constraints before it.
 
     ``data`` are further ``data-`` attributes of the form (without their prefix), for the hooks of
     the components made of one.
@@ -169,10 +173,10 @@ def form(
 
     return htmx.form(
         *children,
-        id=None if id is None else element_id(id, what="Form id"),
+        id=own_id(id, what="Form id"),
         class_=class_,
         css=_FORM,
-        aria_label=label,
+        aria_label=optional_name(label, what="A form label"),
         data={**(data or {}), **({FORM_RESET: ""} if reset else {})} or None,
         enctype="multipart/form-data" if multipart else None,
         novalidate=not native_validation,
@@ -185,7 +189,7 @@ def filters(
     endpoint: Address,
     target: str | Target,
     label: str,
-    trigger: str = _FILTERS_TRIGGER,
+    trigger: str | Trigger | Poll = _FILTERS_TRIGGER,
 ) -> Node:
     """Filters: a ``GET`` form sending its fields to ``endpoint`` whenever one changes.
 
@@ -202,7 +206,7 @@ def filters(
     return htmx.form(
         *children,
         role="search",
-        aria_label=label,
+        aria_label=accessible_name(label, what="A filters label"),
         hx_get=address_for(endpoint, "get"),
         hx_target=target_selector(target),
         hx_trigger=trigger,
@@ -230,7 +234,7 @@ def fieldset(
     return field_group(
         legend,
         children,
-        group_id=element_id(id, what="Fieldset id") if id is not None else None,
+        group_id=own_id(id, what="Fieldset id"),
         required=False,
         hint=hint,
         error=error,
@@ -247,7 +251,7 @@ def error_summary(
     *,
     title: str | None = None,
     heading_level: Heading = 2,
-    ids: Mapping[str, str] | None = None,
+    ids: Mapping[str, str | Target] | None = None,
 ) -> Node:
     """The list of the errors of a form, to put above it - a link to the control of each.
 
@@ -261,11 +265,13 @@ def error_summary(
     it found.
     """
     texts: Texts = state_of(Texts)
-    title = texts.error_summary_title if title is None else title
+    title = accessible_name(
+        texts.error_summary_title if title is None else title, what="An error summary title"
+    )
     if not errors:
         return None
 
-    given: Mapping[str, str] = ids or {}
+    given: Mapping[str, str | Target] = ids or {}
     title_id: str = f"{_ERROR_SUMMARY_ID}-title"
     return htmx.div(
         HEADINGS[heading_level](title, id=title_id),

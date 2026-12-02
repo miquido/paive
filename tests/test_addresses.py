@@ -88,7 +88,7 @@ def _build_link_button() -> Node:
 
 
 def _build_field() -> Node:
-    return ui.field("A", name="a", validate=validating)
+    return ui.field("A", name="a", validate_endpoint=validating)
 
 
 def _build_list_row() -> Node:
@@ -119,7 +119,7 @@ def _build_lazy_tab() -> Node:
     return ui.tabs(
         [
             Tab(key="a", label="A", content=ui.text("A")),
-            LazyTab(key="b", label="B", load=Endpoint(item, task_id=6)),
+            LazyTab(key="b", label="B", endpoint=Endpoint(item, task_id=6)),
         ],
         label="Tabs",
         id="tabs",
@@ -177,8 +177,8 @@ def _build_nav_list_unknown() -> Node:
 def _build_nav_tabs() -> Node:
     return ui.nav_tabs(
         [
-            NavTab(label="One", href=Endpoint(searched, query={"tab": "one"})),
-            NavTab(label="Two", href=Endpoint(searched, query={"tab": "two"})),
+            NavTab(label="One", endpoint=Endpoint(searched, query={"tab": "one"})),
+            NavTab(label="Two", endpoint=Endpoint(searched, query={"tab": "two"})),
         ],
         current=Endpoint(searched, query={"tab": "two"}),
         target=Target(id="panel"),
@@ -188,7 +188,7 @@ def _build_nav_tabs() -> Node:
 
 def _build_nav_tabs_text_current() -> Node:
     return ui.nav_tabs(
-        [NavTab(label="One", href=plain), NavTab(label="Two", href=item_two())],
+        [NavTab(label="One", endpoint=plain), NavTab(label="Two", endpoint=item_two())],
         current="/plain",
         target=Target(id="panel"),
         label="Tabs",
@@ -197,7 +197,7 @@ def _build_nav_tabs_text_current() -> Node:
 
 def _build_nav_tabs_unknown() -> Node:
     return ui.nav_tabs(
-        [NavTab(label="One", href=plain)],
+        [NavTab(label="One", endpoint=plain)],
         current=Endpoint(searched, query={"tab": "x"}),
         target=Target(id="panel"),
         label="Tabs",
@@ -218,15 +218,15 @@ def _build_markdown_editor() -> Node:
 
 
 def _build_select_validate() -> Node:
-    return ui.select("S", name="s", options=["a"], validate=validating)
+    return ui.select("S", name="s", options=["a"], validate_endpoint=validating)
 
 
 def _build_text_area_validate() -> Node:
-    return ui.text_area("T", name="t", validate=validating)
+    return ui.text_area("T", name="t", validate_endpoint=validating)
 
 
 def _build_combobox_validate() -> Node:
-    return ui.combobox("C", name="c", options=["a"], validate=validating)
+    return ui.combobox("C", name="c", options=["a"], validate_endpoint=validating)
 
 
 def _build_logo() -> Node:
@@ -252,10 +252,13 @@ POSTED: Mapping[str, Callable[[], Node]] = {
         Paging(total=30, per_page=10), endpoint=create, target=Target(id="l")
     ),
     "nav_tabs": lambda: ui.nav_tabs(
-        [NavTab(label="One", href=create)], current=create, target=Target(id="panel"), label="Tabs"
+        [NavTab(label="One", endpoint=create)],
+        current=create,
+        target=Target(id="panel"),
+        label="Tabs",
     ),
     "lazy_tab": lambda: ui.tabs(
-        [LazyTab(key="b", label="B", load=create)], label="Tabs", id="tabs"
+        [LazyTab(key="b", label="B", endpoint=create)], label="Tabs", id="tabs"
     ),
     "link": lambda: ui.link("Go", href=create),
     "link_button": lambda: ui.link_button("Go", href=create),
@@ -326,7 +329,7 @@ def _build_relative(case: str) -> Node:
 
         case "nav_tabs":
             return ui.nav_tabs(
-                [NavTab(label="One", href="plain")],
+                [NavTab(label="One", endpoint="plain")],
                 current=plain,
                 target=Target(id="panel"),
                 label="Tabs",

@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from paive._routing import Address
-from paive.components._base import Action, Target
+from paive.components._base import Action, Target, accessible_name
 from paive.components._buttons import live_attributes
 from paive.components._fields import (
     FIELD_INPUT,
@@ -10,6 +10,7 @@ from paive.components._fields import (
     chosen_value,
     field_group,
     field_id,
+    option_label,
     resolved_options,
 )
 from paive.components._icons import icon
@@ -135,8 +136,8 @@ def search(
     once on Enter,
     which never reloads the page (the query sent by Enter is not sent again by the delayed request
     still waiting, which needs the client script); a newer request replaces a running one, whose
-    answer would be stale. The answer goes to ``target``: make it a live region
-    (``aria-live="polite"``) so the results are announced, and a ``Target`` is named by the input
+    answer would be stale. The answer goes to ``target``: make it a live region (``ui.region``,
+    ``aria-live="polite"``) so the results are announced, and a ``Target`` is named by the input
     as the element it controls (``aria-controls``). The ``label`` names the form, a search
     landmark, and the input - it is visible to assistive technology only, as a placeholder is no
     label; the field shows a decorative search icon at its start. The input has the id ``pv-<name>``
@@ -160,6 +161,7 @@ def search(
             else f"input delay:{round(delay * 1000)}ms, submit",
         )
     )
+    label = accessible_name(label, what="A search label")
     return htmx.form(
         htmx.label(label, for_=control_id, css=VISUALLY_HIDDEN),
         htmx.div(
@@ -202,8 +204,8 @@ def segmented(
     ``pv-<name>-1`` and so on.
 
     With an ``action`` a change sends it, the choice with it; the newest request replaces a
-    running one. A ``GET`` sends the choice alone, any other method also the form around the
-    control, and its ``include`` is added to the group.
+    running one. A ``GET`` or ``DELETE`` sends the choice alone, any other method also the form
+    around the control, and its ``include`` is added to the group.
     """
     value = chosen_value(value)
     known: Sequence[Option] = resolved_options(options)
@@ -239,7 +241,7 @@ def segmented(
                         disabled=option.disabled,
                         css=VISUALLY_HIDDEN,
                     ),
-                    htmx.span(option.value if option.label is None else option.label),
+                    htmx.span(accessible_name(option_label(option), what="An option label")),
                     css=_SEGMENT,
                 )
                 for index, option in enumerate(known)

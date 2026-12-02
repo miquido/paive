@@ -6,12 +6,12 @@ from typing import Annotated, Final, Literal, NamedTuple
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._base import Target, element_id
+from paive.components._base import Target, accessible_name, element_id
 from paive.components._data import Column, table
 from paive.components._layout import MUTED
 from paive.formatting import Formats, decimal, percent
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx, svg
-from paive.texts import ChartText, Texts
+from paive.texts import ChartText, Texts, is_blank
 
 # What every chart is: a figure holding the title, the drawing (an SVG named and described for
 # assistive technology), its legend and the very data as a table. The drawing is never the only
@@ -254,14 +254,14 @@ def _finite(value: object, what: str, /) -> float:
 
 
 def _verified_name(value: str) -> str:
-    if not value.strip():
+    if is_blank(value):
         raise ValueError("The name of a series cannot be empty")
 
     return value
 
 
 def _verified_label(value: str) -> str:
-    if not value.strip():
+    if is_blank(value):
         raise ValueError("The label of a datum cannot be empty")
 
     return value
@@ -356,21 +356,21 @@ def _checked_text(text: ChartText, /) -> ChartText:
     return text
 
 
-def _checked_title(title: str, /, *, what: str = "title") -> str:
-    if not isinstance(title, str) or not title.strip():  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise MarkupError(f"A chart needs a {what}")
+def _checked_title(title: str, /, *, what: str = "A chart title") -> str:
+    if not isinstance(title, str):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise MarkupError(f"{what} needs a name, not {type(title).__name__}")
 
-    return title
+    return accessible_name(title, what=what)
 
 
 def _checked_labels(labels: Sequence[str], /) -> Sequence[str]:
     if isinstance(labels, str) or any(
-        not isinstance(label, str) or not label.strip()  # pyright: ignore[reportUnnecessaryIsInstance]
+        not isinstance(label, str)  # pyright: ignore[reportUnnecessaryIsInstance]
         for label in labels
     ):
-        raise MarkupError("Labels have to be a sequence of texts which are not empty")
+        raise MarkupError("Labels have to be a sequence of texts")
 
-    return tuple(labels)
+    return tuple(accessible_name(label, what="A chart label") for label in labels)
 
 
 def _checked_series(series: Sequence[Series], /) -> Sequence[Series]:
@@ -425,6 +425,9 @@ class _Axis(NamedTuple):
 
 
 def _nice_step(raw: float, /) -> float:
+    if raw <= 0:
+        raise MarkupError("The values of a chart span too small a range to draw")
+
     exponent: int = math.floor(math.log10(raw))
     fraction: float = raw / 10**exponent
     nice: int = next((factor for limit, factor in _STEPS if fraction < limit), 10)
@@ -486,7 +489,11 @@ def _data_table(
     title: str,
     data_label: str,
 ) -> Node:
-    return htmx.details(htmx.summary(data_label), table(head, rows, label=title), css=_DETAILS)
+    return htmx.details(
+        htmx.summary(accessible_name(data_label, what="The data label of a chart")),
+        table(head, rows, label=title, row_headers=True),
+        css=_DETAILS,
+    )
 
 
 def _frame(drawing: Node, /) -> Node:
@@ -1588,7 +1595,7 @@ def sparkline(
     a value as text. Without values the ``empty`` text is shown. Values which are not finite
     numbers, or more than 2000, are a ``MarkupError``.
     """
-    name: str = _checked_title(label, what="label")
+    name: str = _checked_title(label, what="A sparkline label")
     words: ChartText = _checked_text(state_of(Texts).chart if text is None else text)
     if isinstance(values, str):
         raise MarkupError("Values are a sequence of numbers")

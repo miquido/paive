@@ -28,9 +28,9 @@ from paive.components import (
 from paive.components._base import (
     Action,
     Anchor,
+    ButtonSize,
     Heading,
     Method,
-    Size,
     Target,
     Tone,
     Variant,
@@ -56,6 +56,7 @@ from paive.components._data import (
     Selection,
     SelectionScope,
     SortOrder,
+    Term,
 )
 from paive.components._editing import EDIT_CANCEL, EDIT_FORM, EditMethod
 from paive.components._editors import JSON_EDITOR, JSON_FORMAT, JSON_INVALID, parse_json_field
@@ -78,13 +79,14 @@ from paive.components._layout import (
     PANEL,
     VISUALLY_HIDDEN,
     Align,
+    Collapse,
     Gap,
     Justify,
     LayoutElement,
 )
 from paive.components._lists import NavItem, NavSection, Orientation, StepState
 from paive.components._markdown import PROSE
-from paive.components._menus import MENU, MenuAction, MenuLink, Separator
+from paive.components._menus import MENU, MenuAction, MenuLink, MenuVariant, Separator
 from paive.components._namespace import ui
 from paive.components._navigation import (
     LOAD_MORE,
@@ -115,7 +117,7 @@ from paive.components._text import (
 )
 from paive.components._toasts import TOAST, TOAST_DISMISS, TOASTS
 from paive.markup import Styles
-from paive.texts import ChartText
+from paive.texts import ChartText, DiffGutter
 
 __all__ = (
     "CHAT_COMPOSER",
@@ -160,12 +162,15 @@ __all__ = (
     "Anchor",
     "AvatarSize",
     "BulkAction",
+    "ButtonSize",
     "ChartText",
     "ChatStatus",
+    "Collapse",
     "Column",
     "ColumnSort",
     "Crumb",
     "Datum",
+    "DiffGutter",
     "EditMethod",
     "Endpoint",
     "FormMethod",
@@ -185,6 +190,7 @@ __all__ = (
     "LogoSize",
     "MenuAction",
     "MenuLink",
+    "MenuVariant",
     "Method",
     "NavItem",
     "NavSection",
@@ -202,7 +208,6 @@ __all__ = (
     "Series",
     "SheetSide",
     "Side",
-    "Size",
     "SortOrder",
     "SplitPosition",
     "SplitWidth",
@@ -210,6 +215,7 @@ __all__ = (
     "Suggestions",
     "Tab",
     "Target",
+    "Term",
     "TextSize",
     "TextTone",
     "TextType",

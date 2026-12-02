@@ -18,6 +18,7 @@ from paive.markup import MarkupError
 __all__ = (
     "BindingText",
     "ChartText",
+    "DiffGutter",
     "Texts",
 )
 
@@ -68,8 +69,13 @@ def _template(*allowed: str) -> Verifying[str]:
     return verify
 
 
+def is_blank(value: str, /) -> bool:
+    """Whether ``value`` is empty or only whitespace - the one rule of "no text" of the library."""
+    return not value.strip()
+
+
 def _filled(value: str) -> str:
-    if not value.strip():
+    if is_blank(value):
         raise ValueError("The text must not be empty")
 
     return value
@@ -182,6 +188,24 @@ class ChartText(State):
     ] = "{label}: {count} values, first {first}, last {last}, lowest {low}, highest {high}"
 
 
+class DiffGutter(State):
+    """The visually hidden headings of the three columns between the texts of ``ui.text_diff``.
+
+    Parameters
+    ----------
+    old : str
+        The column of the line numbers of the text before.
+    change : str
+        The column of the markers of the kind of change.
+    new : str
+        The column of the line numbers of the text after.
+    """
+
+    old: Annotated[str, Verifier(_filled)] = "Line before"
+    change: Annotated[str, Verifier(_filled)] = "Change"
+    new: Annotated[str, Verifier(_filled)] = "Line after"
+
+
 class BindingText(State):
     """The messages ``bind_form`` shows for a field when nothing says better - by what went wrong.
 
@@ -228,8 +252,12 @@ class Texts(State):
     A text parameter of a component is ``str | None``: given, it is what is written; ``None`` is
     the field of this class which is named after the component and the parameter
     (``ui.table(empty=...)`` is ``table_empty``). Outside a context, and where the context holds
-    no ``Texts``, these English defaults apply. A text parameter in which ``None`` means "none"
-    (``copy_label`` of ``code_block``) has no field.
+    no ``Texts``, these English defaults apply. A text parameter in which ``None`` means "absent"
+    has no field - such as the optional ``label`` of ``vstack``, ``hstack``, ``flow``, ``grid``,
+    ``list_view``, ``region``, ``form``, ``code_block``, ``json_view``, ``json_block``,
+    ``text_diff`` and ``divider``, the ``title`` of ``card`` and ``popover``, the ``placeholder``
+    of a field: ``None`` writes no name, title or placeholder. A text given for a part which is
+    not written (``copy_label`` without ``copy=True``) is a ``MarkupError``.
 
     A text which names a control or is a message (every ``*_label``, the ``BindingText``
     messages) is not blank: it is refused when the ``Texts`` is made, as a ``ValidationError``
@@ -254,6 +282,8 @@ class Texts(State):
     bulk_actions_status : str
         ``ui.bulk_actions``: the count of the keys selected - ``{count}``; a text which reads right
         for one and for many.
+    code_block_copy_label : str
+        ``ui.code_block``: the copy button, with ``copy=True``.
     code_block_copied_label : str
         ``ui.code_block``: announced once its text was copied.
     json_view_more : str
@@ -273,7 +303,7 @@ class Texts(State):
     multi_select_remove_label : str
         ``ui.multi_select``: the name of the button which removes a chip - ``{label}`` is the text
         of the chip, as for ``tag_remove_label``.
-    multi_select_added, multi_select_removed : str
+    multi_select_added_text, multi_select_removed_text : str
         ``ui.multi_select``: said in its status when a chip is added or removed - ``{label}`` is
         its text; a text without it is followed by the text.
     toast_dismiss_label : str
@@ -290,10 +320,10 @@ class Texts(State):
         ``ui.text_diff``: two texts which do not differ.
     text_diff_folded : str
         ``ui.text_diff``: lines of no change which are folded - ``{count}``.
-    text_diff_added, text_diff_removed, text_diff_changed : str
+    text_diff_added_text, text_diff_removed_text, text_diff_changed_text : str
         ``ui.text_diff``: said to assistive technology of a line which was added, removed,
         changed.
-    text_diff_gutter : tuple[str, str, str]
+    text_diff_gutter : DiffGutter
         ``ui.text_diff``: the names of the columns of the line number before, the kind of change
         and the line number after.
     chat_composer_label, chat_composer_send_label : str
@@ -349,6 +379,7 @@ class Texts(State):
     bulk_actions_label: Annotated[str, Verifier(_filled)] = "Bulk actions"
     bulk_actions_status: Annotated[str, Verifier(_template("count"))] = "Selected: {count}"
     bulk_actions_clear_label: Annotated[str, Verifier(_filled)] = "Clear selection"
+    code_block_copy_label: Annotated[str, Verifier(_filled)] = "Copy"
     code_block_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
     json_view_more: Annotated[str, Verifier(_template("count"))] = "… {count} more"
     editable_edit_label: Annotated[str, Verifier(_filled)] = "Edit"
@@ -362,8 +393,10 @@ class Texts(State):
     multi_select_remove_label: Annotated[str, Verifier(_filled_template("label"))] = (
         "Remove {label}"
     )
-    multi_select_added: Annotated[str, Verifier(_filled_template("label"))] = "{label} added"
-    multi_select_removed: Annotated[str, Verifier(_filled_template("label"))] = "{label} removed"
+    multi_select_added_text: Annotated[str, Verifier(_filled_template("label"))] = "{label} added"
+    multi_select_removed_text: Annotated[str, Verifier(_filled_template("label"))] = (
+        "{label} removed"
+    )
     toast_dismiss_label: Annotated[str, Verifier(_filled)] = "Dismiss"
     checkbox_group_required_text: Annotated[str, Verifier(_filled)] = "required"
     steps_label: Annotated[str, Verifier(_filled)] = "Progress"
@@ -372,10 +405,10 @@ class Texts(State):
     text_diff_new_label: Annotated[str, Verifier(_filled)] = "After"
     text_diff_same: str = "No differences."
     text_diff_folded: Annotated[str, Verifier(_template("count"))] = "{count} unchanged lines"
-    text_diff_added: str = "added"
-    text_diff_removed: str = "removed"
-    text_diff_changed: str = "changed"
-    text_diff_gutter: tuple[str, str, str] = ("Line before", "Change", "Line after")
+    text_diff_added_text: str = "added"
+    text_diff_removed_text: str = "removed"
+    text_diff_changed_text: str = "changed"
+    text_diff_gutter: DiffGutter = DiffGutter()
     chat_composer_label: Annotated[str, Verifier(_filled)] = "Message"
     chat_composer_send_label: Annotated[str, Verifier(_filled)] = "Send"
     typing_text: str = "Typing…"

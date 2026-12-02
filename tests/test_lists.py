@@ -39,7 +39,7 @@ def test_a_list_view_is_divided_and_inset_on_request() -> None:
 
 
 def test_a_row_without_a_link_has_no_anchor() -> None:
-    html = render(list_row("Title", subtitle="Sub", leading="L", trailing="T"))
+    html = render(list_row("Title", description="Sub", leading="L", trailing="T"))
     assert "<a " not in html
     assert html.index(">L<") < html.index("Title") < html.index("Sub") < html.index(">T<")
 
@@ -69,7 +69,7 @@ def test_a_current_row_needs_a_link() -> None:
 
 
 def test_a_row_escapes_its_content() -> None:
-    assert "<script>" not in render(list_row(HOSTILE, subtitle=HOSTILE, href="/x"))
+    assert "<script>" not in render(list_row(HOSTILE, description=HOSTILE, href="/x"))
 
 
 def test_a_nav_list_is_a_named_nav_of_links_with_the_current_one_marked() -> None:
@@ -186,12 +186,29 @@ def test_steps_take_the_texts_and_show_a_check_mark_not_colour_alone() -> None:
 
 
 def test_steps_refuse_an_index_out_of_range_and_no_steps() -> None:
-    for current in (-1, 2):
+    for current in (-1, 3):
         with pytest.raises(MarkupError, match="current step"):
             steps("A", "B", current=current)
 
+    # a type checker refuses these; at run time they are a MarkupError too
+    for given in (True, "end"):
+        with pytest.raises(MarkupError, match="current step"):
+            steps("A", "B", current=given)  # pyright: ignore[reportArgumentType]
+
     with pytest.raises(MarkupError, match="at least one"):
         steps(current=0)
+
+
+def test_a_finished_process_has_every_step_done() -> None:
+    html = render(steps("A", "B", current="finished"))
+    assert "aria-current" not in html
+    assert html.count(" (completed)") == 2
+
+
+def test_steps_refuse_a_bool_and_the_index_past_the_last() -> None:
+    for current in (True, False, 2):
+        with pytest.raises(MarkupError, match="'finished'"):
+            steps("A", "B", current=current)
 
 
 def test_steps_escape_their_labels() -> None:

@@ -129,7 +129,7 @@ knows every element, attribute and CSS property: let it correct you.
     raises `MarkupError`.
 - Every id a component writes is a letter or `_` first, then letters, digits, `-` and `_`; a
     component's own id is `id` (a `str` or a `Target`). A text `target` is a CSS selector, a `Target` an element id.
-- A field with `validate=` is answered with the same field and `value=` echoed; a control id (`name`
+- A field with `validate_endpoint=` is answered with the same field and `value=` echoed; a control id (`name`
     twice, two menus, two composers, a chart shown twice) must be unique in the page. See
     `references/overlooked.md`.
 
@@ -177,7 +177,7 @@ body parser or a URL check.
 - `htmx.respond` given a `Cache-Control` which caches user data?
 - A page-shaped answer to an htmx request, or a fragment sent as a page?
 - A `style=` where `ui.vstack`/`ui.hstack`/`ui.grid` fit, a repeated id (field names, menus,
-    composers, charts), a live `validate` answer without `value=`?
+    composers, charts), a live `validate_endpoint` answer without `value=`?
 
 ## References
 

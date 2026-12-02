@@ -6,12 +6,13 @@ from haiway import State, Verifier
 
 from paive._context import state_of
 from paive._routing import Address
-from paive.components._base import ANCHORED_PANEL, Action, Target
+from paive.components._base import ANCHORED_PANEL, Action, Target, accessible_name
 from paive.components._buttons import live_attributes
 from paive.components._fields import (
     FIELD,
     FIELD_INPUT,
     FIELD_LABEL,
+    FIELD_LABEL_WHAT,
     Option,
     OptionGroup,
     chosen_value,
@@ -19,6 +20,7 @@ from paive.components._fields import (
     field_id,
     field_notes,
     live_validation,
+    option_label,
     required_mark,
     resolved_options,
     wrapper_id,
@@ -27,7 +29,7 @@ from paive.components._icons import icon
 from paive.components._inputs import MAX_DELAY
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import HxAttributes, MarkupError, Node, Styles, htmx
-from paive.texts import Texts, checked_text
+from paive.texts import Texts, checked_text, is_blank
 
 # the ``data-`` attribute (without its prefix) of the wrapper of a combobox or a multi-select,
 # which the client script enhances; its value is the kind - ``select`` (a ``select`` and the widget
@@ -174,8 +176,8 @@ class Suggestions(State):
     delay: Annotated[float, Verifier(_verified_delay)] = 0.3
 
 
-def _label(option: Option, /) -> str:
-    return option.value if option.label is None else option.label
+def _list_id(control_id: str, /) -> str:
+    return f"{control_id}-list"
 
 
 def _single(entry: str | Option, /) -> Option:
@@ -226,7 +228,7 @@ def _chosen(
 
 def _native_option(option: Option, selected: Set[str], /) -> Node:
     return htmx.option(
-        _label(option),
+        option_label(option),
         value=option.value,
         selected=option.value in selected,
         disabled=option.disabled,
@@ -248,7 +250,7 @@ def _native_options(
 
 
 def _verified_text(value: str | None, name: str, /) -> str | None:
-    if value is not None and not value.strip():
+    if value is not None and is_blank(value):
         raise MarkupError(f"The {name} text must not be empty")
 
     return value
@@ -280,7 +282,7 @@ def _suggesting(suggestions: Suggestions | None, control_id: str, /) -> HxAttrib
         Action(
             endpoint=suggestions.endpoint,
             method="get",
-            target=Target(id=f"{control_id}-list"),
+            target=Target(id=_list_id(control_id)),
             trigger="input changed"
             if suggestions.delay == 0
             else f"input changed delay:{round(suggestions.delay * 1000)}ms",
@@ -291,7 +293,7 @@ def _suggesting(suggestions: Suggestions | None, control_id: str, /) -> HxAttrib
 def _listbox(control_id: str, kind: _Kind, /) -> Node:
     # filled by the client script from the options, and by the answers of the endpoint
     return htmx.ul(
-        id=f"{control_id}-list",
+        id=_list_id(control_id),
         role="listbox",
         popover="manual",
         aria_labelledby=f"{control_id}-label",
@@ -331,7 +333,7 @@ def _widget(
         placeholder=placeholder,
         disabled=disabled,
         aria_expanded=False,
-        aria_controls=f"{control_id}-list",
+        aria_controls=_list_id(control_id),
         aria_autocomplete="list",
         aria_required=True if required else None,
         aria_describedby=described_by,
@@ -368,7 +370,7 @@ def _root(
     removed: str | None,
     hint: str | None,
     error: str | None,
-    validate: Address | None,
+    validate_endpoint: Address | None,
     children: Sequence[Node],
 ) -> Node:
     data: MutableMapping[str, str] = {COMBOBOX: kind, f"{COMBOBOX}-empty": empty}
@@ -381,15 +383,15 @@ def _root(
 
     return htmx.div(
         htmx.label(
-            label,
+            accessible_name(label, what=FIELD_LABEL_WHAT),
             required_mark(required),
             for_=control_id,
             id=f"{control_id}-label",
             css=FIELD_LABEL,
         ),
         *children,
-        field_notes(control_id, hint=hint, error=error, live=validate is not None),
-        id=wrapper_id(validate, control_id),
+        field_notes(control_id, hint=hint, error=error, live=validate_endpoint is not None),
+        id=wrapper_id(validate_endpoint, control_id),
         data=data,
         css=FIELD,
     )
@@ -409,7 +411,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
     disabled: bool = False,
     hint: str | None = None,
     error: str | None = None,
-    validate: Address | None = None,
+    validate_endpoint: Address | None = None,
     empty: str | None = None,
 ) -> Node:
     """A labelled choice of one of ``options`` which is searched by typing - an accessible combobox
@@ -435,8 +437,8 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
     with an ``error``. The ``id`` is the id of the control the user sees, ``pv-<name>`` when not
     given, as for a ``field``; the label belongs to it - the native control without script, the
     input with it - so the error summary finds it either way. The id of the list is ``<id>-list``.
-    ``validate`` checks the value live, as for a ``field``. ``empty`` is what an empty list says,
-    ``None`` being ``combobox_empty`` of ``Texts``. Every other text is yours to give.
+    ``validate_endpoint`` checks the value live, as for a ``field``. ``empty`` is what an empty list
+    says, ``None`` being ``combobox_empty`` of ``Texts``. Every other text is yours to give.
     """
     texts: Texts = state_of(Texts)
     control_id: str = field_id(id, name)
@@ -454,7 +456,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
     if chosen is not None:
         every: Sequence[Option] = (*known, *outside)
         found: Option | None = next((one for one in every if one.value == chosen.value), None)
-        shown = None if found is None else _label(found)
+        shown = None if found is None else option_label(found)
 
     selected: Set[str] = frozenset() if chosen is None else frozenset({chosen.value})
     described_by: str | None = described(control_id, hint=hint, error=error)
@@ -462,13 +464,14 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
         _verified_text(texts.combobox_empty if empty is None else empty, "empty") or ""
     )
     if custom:
-        if validate is not None and suggestions is not None:
+        if validate_endpoint is not None and suggestions is not None:
             raise MarkupError(
-                "A custom combobox asks the server in one way: validate or suggestions, not both"
+                "A custom combobox asks the server in one way: validate_endpoint or suggestions, "
+                "not both"
             )
 
         asking: HxAttributes = (
-            live_validation(validate, control_id)
+            live_validation(validate_endpoint, control_id)
             if suggestions is None
             else _suggesting(suggestions, control_id)
         )
@@ -485,7 +488,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
             removed=None,
             hint=hint,
             error=error,
-            validate=validate,
+            validate_endpoint=validate_endpoint,
             children=(
                 htmx.input(
                     id=control_id,
@@ -523,7 +526,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
         removed=None,
         hint=hint,
         error=error,
-        validate=validate,
+        validate_endpoint=validate_endpoint,
         children=(
             htmx.select(
                 htmx.option(placeholder or "", value="", selected=chosen is None),
@@ -537,7 +540,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
                 aria_invalid=True if error else None,
                 data={_PART: "native"},
                 css=FIELD_INPUT,
-                **live_validation(validate, control_id),
+                **live_validation(validate_endpoint, control_id),
             ),
             _widget(
                 "select",
@@ -564,14 +567,15 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
     values: Sequence[str | Option] = (),
     custom: bool = False,
     id: str | Target | None = None,  # noqa: A002
+    placeholder: str | None = None,
     required: bool = False,
     disabled: bool = False,
     hint: str | None = None,
     error: str | None = None,
     empty: str | None = None,
     remove_label: str | None = None,
-    added: str | None = None,
-    removed: str | None = None,
+    added_text: str | None = None,
+    removed_text: str | None = None,
 ) -> Node:
     """A labelled choice of any number of ``options`` which are searched by typing - the chosen
     ones are chips, each with a button which removes it.
@@ -584,17 +588,18 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
     options. ``Backspace`` in the empty input removes the last chip. The additions and removals are
     told in a polite status.
 
-    ``suggestions``, ``values``, ``required``, ``id`` and ``hint`` are as for a ``combobox``; each
+    ``suggestions``, ``values``, ``placeholder``, ``required``, ``id`` and ``hint`` are as for a
+    ``combobox`` (the placeholder is shown by the text input, once the script is there); each
     of ``values`` is a text or an ``Option`` which carries the label of a value which is none of
     the ``options`` (allowed with ``custom`` or ``suggestions``); a value given twice is chosen
     once, the first one counting, as in a ``checkbox_group``. The chosen values which are none of
     the options are added to the ``select`` as selected options.
 
-    The texts: ``remove_label`` names the button of a chip, ``added`` and ``removed`` are what the
-    status says - ``{label}`` stands for the text of the chip (``Remove python``, ``python
+    The texts: ``remove_label`` names the button of a chip, ``added_text`` and ``removed_text`` are
+    what the status says - ``{label}`` stands for the text of the chip (``Remove python``, ``python
     added``); a text without it is followed by the label. ``empty`` is what an empty list says.
-    ``None`` is ``multi_select_remove_label``, ``multi_select_added``, ``multi_select_removed`` and
-    ``multi_select_empty`` of ``Texts``.
+    ``None`` is ``multi_select_remove_label``, ``multi_select_added_text``,
+    ``multi_select_removed_text`` and ``multi_select_empty`` of ``Texts``.
     """
     if isinstance(values, str):
         raise MarkupError("The chosen values are a sequence of texts, not one text")
@@ -606,11 +611,17 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
         options, distinct, open_set=custom or suggestions is not None, what="Chosen value"
     )
     selected: Set[str] = frozenset(option.value for option in distinct)
-    given: str | None = _verified_text(remove_label, "remove label")
-    remove: str = _client_template(texts.multi_select_remove_label if given is None else given)
-    announced_added: str = _client_template(texts.multi_select_added if added is None else added)
+    remove: str = _client_template(
+        accessible_name(
+            texts.multi_select_remove_label if remove_label is None else remove_label,
+            what="The remove button of a chip",
+        )
+    )
+    announced_added: str = _client_template(
+        texts.multi_select_added_text if added_text is None else added_text
+    )
     announced_removed: str = _client_template(
-        texts.multi_select_removed if removed is None else removed
+        texts.multi_select_removed_text if removed_text is None else removed_text
     )
     chip: Node = htmx.template(
         htmx.li(
@@ -639,7 +650,7 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
         removed=announced_removed,
         hint=hint,
         error=error,
-        validate=None,
+        validate_endpoint=None,
         children=(
             htmx.select(
                 _native_options(options, selected),
@@ -658,7 +669,7 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
                 "multiple",
                 control_id=control_id,
                 value=None,
-                placeholder=None,
+                placeholder=placeholder,
                 disabled=disabled,
                 required=required,
                 described_by=described_by,
@@ -691,7 +702,7 @@ def suggested(options: Sequence[str | Option], *, empty: str | None = None) -> N
     return htmx.fragment(
         *(
             htmx.li(
-                _label(option),
+                option_label(option),
                 role="option",
                 aria_disabled=True if option.disabled else None,
                 data={"value": option.value},

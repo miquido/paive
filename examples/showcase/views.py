@@ -176,7 +176,7 @@ def _page(
                     target=FOUND,
                     placeholder="Find a task",
                 ),
-                htmx.div(id=FOUND.id, aria_live="polite"),
+                ui.region(id=FOUND),
                 ui.flow(
                     ui.link("Light", href=theme_link("light")),
                     ui.link("Dark", href=theme_link("dark")),
@@ -246,7 +246,7 @@ def task_row(task: Task, /) -> Row:
                                 swap="delete",
                                 confirm=f"Delete {task.title}?",
                             ),
-                            danger=True,
+                            variant="danger",
                         ),
                     ],
                 ),
@@ -277,7 +277,7 @@ def tasks_view(
             [
                 NavTab(
                     label=status.capitalize(),
-                    href=Endpoint(pages.tasks_list, query=query.params(status=status)),
+                    endpoint=Endpoint(pages.tasks_list, query=query.params(status=status)),
                 )
                 for status in ("all", *STATUSES)
             ],
@@ -354,14 +354,15 @@ def tasks_view(
 
 
 def tasks_panel(query: Query, found: Sequence[Task], /) -> Node:
-    return htmx.div(tasks_view(query, found), id=TASKS.id)
+    return ui.region(tasks_view(query, found), id=TASKS, live="off")
 
 
 TASK_FORM = Target(id="task-form")  # holds the summary of the errors and the form
 
 
 def title_field(title: str, error: str | None) -> Node:
-    # one function for the page, the live answer and the refused form: the same `validate` and id
+    # one function for the page, the live answer and the refused form: the same
+    # `validate_endpoint` and id
     return ui.field(
         "Title",
         name="title",
@@ -370,7 +371,7 @@ def title_field(title: str, error: str | None) -> Node:
         required=True,
         max_length=TITLE_MAX,
         hint=f"Up to {TITLE_MAX} characters",
-        validate=actions.validate_title,
+        validate_endpoint=actions.validate_title,
     )
 
 
@@ -391,7 +392,7 @@ def team_field(team: str, error: str | None, /) -> Node:
         value=chosen(team, TEAMS),
         error=error,
         placeholder="Any team",
-        validate=actions.validate_team,
+        validate_endpoint=actions.validate_team,
     )
 
 

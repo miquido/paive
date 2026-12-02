@@ -16,7 +16,7 @@ def _items() -> Sequence[Tab | LazyTab]:
     return [
         Tab(key="one", label="One", content="first"),
         Tab(key="two", label="Two", content="second"),
-        LazyTab(key="three", label="Three", load="/three"),
+        LazyTab(key="three", label="Three", endpoint="/three"),
     ]
 
 
@@ -61,8 +61,8 @@ def test_a_lazy_panel_loads_when_shown_or_at_once_when_selected() -> None:
 
 def test_a_lazy_panel_shows_its_content_as_the_placeholder_and_the_loading_text_is_given() -> None:
     items = [
-        LazyTab(key="a", label="A", load="/a", placeholder="wait"),
-        LazyTab(key="b", label="B", load="/b"),
+        LazyTab(key="a", label="A", endpoint="/a", placeholder="wait"),
+        LazyTab(key="b", label="B", endpoint="/b"),
     ]
     html = render(tabs(items, label="x", id="sec", loading="Ładowanie"))
     assert "wait" in html
@@ -233,7 +233,7 @@ def test_the_client_script_reveals_the_tab_of_a_control_in_a_hidden_panel() -> N
 def test_nav_tabs_take_nav_tab_items_and_the_target_as_a_text_or_a_target() -> None:
     from paive.components import NavTab, Target
 
-    items = [NavTab(label="A", href="/a"), NavTab(label="B", href="/b")]
+    items = [NavTab(label="A", endpoint="/a"), NavTab(label="B", endpoint="/b")]
     html = render(ui.nav_tabs(items, current="/b", target=Target(id="p"), label="T"))
     with pytest.raises(AttributeError):
         ui.nav_tabs(items, current="/b", target="p", label="T")  # pyright: ignore[reportArgumentType]
@@ -354,7 +354,7 @@ def test_the_own_id_of_a_pagination_names_its_buttons_whatever_the_target_is() -
     html = render(ui.pagination(paging, endpoint="items", target=".list", id="pager"))
     assert '<button id="pager-previous" type="button" disabled' in html
     assert 'id="pager-next"' in html
-    with pytest.raises(MarkupError, match="Id"):
+    with pytest.raises(MarkupError, match="Pagination id"):
         ui.pagination(paging, endpoint="items", target="#list", id="a b")
 
 

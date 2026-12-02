@@ -4,7 +4,17 @@ from typing import Final, Literal
 
 from paive._context import state_of
 from paive.branding import TOAST_FADE
-from paive.components._base import TONES, Target, Tone, element_id, styled, tone_role
+from paive.components._base import (
+    TONES,
+    Target,
+    Tone,
+    accessible_name,
+    element_id,
+    refuse_unused,
+    styled,
+    target_selector,
+    tone_role,
+)
 from paive.components._buttons import button_styles
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts
@@ -86,7 +96,7 @@ def toast_region(*, id: str | Target = TOASTS) -> Node:  # noqa: A002
     Parameters
     ----------
     id : str | Target
-        The identifier of the region - what ``toast(region=...)`` is sent to, ``TOASTS`` when not
+        The identifier of the region - what ``toast(target=...)`` is sent to, ``TOASTS`` when not
         given.
     """
     return htmx.div(
@@ -98,11 +108,11 @@ def toast(
     text: Child,
     *,
     tone: Tone = "info",
-    region: Target = TOASTS,
+    target: str | Target = TOASTS,
     dismiss_label: str | None = None,
     duration: float | Literal["persistent"] | None = None,
 ) -> Node:
-    """A notice which any htmx response can carry - it is moved into ``region`` out of band.
+    """A notice which any htmx response can carry - it is moved into ``target`` out of band.
 
     Put it anywhere in a response, next to the fragment it belongs to. To answer with a toast only,
     make the request ``swap="none"``: htmx 4 then places nothing of the main content but still
@@ -123,10 +133,14 @@ def toast(
     tone : Tone
         ``info``, ``success``, ``warning`` or ``error`` - the border color, and what decides how
         it is announced and whether it stays.
-    region : Target
-        The region to put the toast in, ``TOASTS`` when not given.
+    target : str | Target
+        The region to put the toast in: a text is a CSS selector, a ``Target`` the element with its
+        id. ``TOASTS`` when not given. A text with a ``:`` in it (``#a:not(.b)``,
+        ``[data-x="a:b"]``) is a ``MarkupError``: htmx 4 splits the out-of-band swap at the last
+        colon and would send the toast to the wrong place - an element id always works.
     dismiss_label : str | None
-        The text of the button which removes a toast that stays.
+        The text of the button which removes a toast that stays. A toast which fades has no such
+        button, so a ``dismiss_label`` given for it is a ``MarkupError``.
     duration : float | Literal["persistent"] | None
         How long a status toast stays before it fades out, in seconds, from 1 to 600 (else a
         ``MarkupError``) - hovering or focusing it holds the fade. ``None`` is the default of
@@ -136,16 +150,31 @@ def toast(
         alert is a ``MarkupError``, as an alert always stays. The fade is timed by the script of
         the page, from the milliseconds in the toast.
     """
-    texts: Texts = state_of(Texts)
-    dismiss_label = texts.toast_dismiss_label if dismiss_label is None else dismiss_label
     role = tone_role(tone)
+    fades: bool = role == "status" and duration != "persistent"
+    refuse_unused("dismiss_label", dismiss_label, not fades, needs="a toast which stays")
+    texts: Texts = state_of(Texts)
+    dismiss_label = accessible_name(
+        texts.toast_dismiss_label if dismiss_label is None else dismiss_label,
+        what="The dismiss button of a toast",
+    )
     if role == "alert" and duration is not None and duration != "persistent":
         raise MarkupError(f"A {tone!r} toast stays until it is dismissed, it takes no duration")
 
-    selector: str = region.selector
+    selector: str = target_selector(target)
+    if isinstance(target, str) and ":" in target:
+        # htmx 4 splits ``beforeend:<selector>`` at the last colon, so a selector with one (a
+        # pseudo-class, an attribute value) would be cut in the middle and the toast misrouted
+        raise MarkupError(
+            f"The toast target {target!r} holds a ':', which htmx cannot read in an out-of-band "
+            "swap; give the element as a Target (its id)"
+        )
+
     styles: Sequence[Style] = styled(_TOAST, _TOAST_TONES, tone, "tone")
-    if role == "status" and duration != "persistent":
-        seconds: float = _TOAST_SECONDS if duration is None else duration
+    if fades:
+        seconds: float = (
+            _TOAST_SECONDS if duration is None or duration == "persistent" else duration
+        )
         if isinstance(seconds, bool) or not (
             isfinite(seconds) and _TOAST_MIN_SECONDS <= seconds <= _TOAST_MAX_SECONDS
         ):

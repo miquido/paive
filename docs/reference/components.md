@@ -50,15 +50,18 @@ they use. The components are described by area in [Components](../components.md)
         - Anchor
         - AvatarSize
         - BulkAction
+        - ButtonSize
         - ChartText
         - ChatStatus
         - Column
         - ColumnSort
         - Crumb
         - Datum
+        - DiffGutter
         - EditMethod
         - Endpoint
         - FormMethod
+        - Collapse
         - Gap
         - Handler
         - Heading
@@ -75,6 +78,7 @@ they use. The components are described by area in [Components](../components.md)
         - LogoSize
         - MenuAction
         - MenuLink
+        - MenuVariant
         - Method
         - NavItem
         - NavSection
@@ -92,7 +96,6 @@ they use. The components are described by area in [Components](../components.md)
         - Series
         - SheetSide
         - Side
-        - Size
         - SortOrder
         - SplitPosition
         - SplitWidth
@@ -100,6 +103,7 @@ they use. The components are described by area in [Components](../components.md)
         - Suggestions
         - Tab
         - Target
+        - Term
         - TextSize
         - TextTone
         - TextType
@@ -452,6 +456,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._layout.scroll_area
     options:
       heading: ui.scroll_area
+      show_root_full_path: false
+
+::: paive.components._layout.region
+    options:
+      heading: ui.region
       show_root_full_path: false
 
 ::: paive.components._inputs.search

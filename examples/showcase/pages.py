@@ -71,7 +71,7 @@ async def missing(request: Request, /) -> Response:
             "Nothing is kept under this address.",
             title="No such task",
             heading_level=2,
-            action=ui.link_button("Back to the tasks", href=tasks),
+            actions=ui.link_button("Back to the tasks", href=tasks),
         ),
         current=tasks,
         status_code=404,
@@ -166,7 +166,7 @@ async def dashboard(request: Request) -> Response:
                     *(
                         ui.list_row(
                             task.title,
-                            subtitle=task.assignee,
+                            description=task.assignee,
                             leading=ui.avatar(task.assignee, decorative=True),
                             trailing=ui.tag(
                                 task.priority, tone=views.PRIORITY_TONES[task.priority]
@@ -232,7 +232,7 @@ async def new_task(request: Request) -> Response:
     return views.shell(
         request,
         "New task",
-        htmx.div(views.task_form(None, {}, {}), id=views.TASK_FORM.id),
+        ui.region(views.task_form(None, {}, {}), id=views.TASK_FORM, live="off"),
         current=tasks,
         crumbs=[Crumb(label="Tasks", href=tasks), Crumb(label="New task")],
     )
@@ -246,7 +246,9 @@ async def edit_task(request: Request) -> Response:
     return views.shell(
         request,
         f"Edit {task.title}",
-        htmx.div(views.task_form(task, views.form_values(task), {}), id=views.TASK_FORM.id),
+        ui.region(
+            views.task_form(task, views.form_values(task), {}), id=views.TASK_FORM, live="off"
+        ),
         current=tasks,
         crumbs=[
             Crumb(label="Tasks", href=tasks),
@@ -308,14 +310,14 @@ async def task_page(request: Request) -> Response:
                                     f"curl -X GET /tasks/{task.id}",
                                     label="Ask for it",
                                     language="shell",
-                                    copy_label="Copy",
+                                    copy=True,
                                 ),
                             ),
                         ),
                         LazyTab(
                             key="history",
                             label="History",
-                            load=Endpoint(task_history, task_id=task.id),
+                            endpoint=Endpoint(task_history, task_id=task.id),
                             placeholder=ui.skeleton(2),
                         ),
                     ],
@@ -404,7 +406,7 @@ async def task_history(request: Request) -> Response:
 
     return fragment_response(
         ui.list_view(
-            ui.list_row("Created", subtitle=task.assignee, leading=ui.icon("plus")),
+            ui.list_row("Created", description=task.assignee, leading=ui.icon("plus")),
             ui.list_row(f"Now {task.status}", leading=ui.icon("clock")),
             label="History",
         )

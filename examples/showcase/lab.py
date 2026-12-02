@@ -168,7 +168,7 @@ def sections(base: str) -> Node:
                 ui.button("Notify", Action(endpoint=notice, method="post", swap="none")),
                 ui.spacer(),
                 label="Actions",
-                end=[ui.link_button("Docs", href="https://example.com", icon="external")],
+                actions=ui.link_button("Docs", href="https://example.com", icon="external"),
             ),
             ui.toast_region(id=NOTICES),
             title="Toasts",
@@ -212,7 +212,7 @@ def sections(base: str) -> Node:
                 value="list",
                 action=Action(endpoint=view, target=VIEW),
             ),
-            htmx.div(ui.vstack(ui.text("People appear here."), gap="small"), id=VIEW.id),
+            ui.region(ui.vstack(ui.text("People appear here."), gap="small"), id=VIEW, live="off"),
             title="Views",
         ),
         ui.section(
@@ -260,8 +260,8 @@ def sections(base: str) -> Node:
                 label="The table",
             ),
             people_bar(),
-            htmx.div(people_table(TEAM[:TEAM_SHOWN]), id=PEOPLE.id),
-            htmx.div(id=CHOSEN.id, aria_live="polite"),
+            ui.region(people_table(TEAM[:TEAM_SHOWN]), id=PEOPLE, live="off"),
+            ui.region(id=CHOSEN),
             title="Selection",
             description="Choose rows, then act on them",
         ),
@@ -280,7 +280,7 @@ def sections(base: str) -> Node:
                 label="The pages",
             ),
             pages_bar(0),
-            htmx.div(pages_table(0), id=PAGES.id),
+            ui.region(pages_table(0), id=PAGES, live="off"),
             title="Selection across pages",
             description="The keys of the other page are kept, and gone once acted on",
         ),
@@ -337,7 +337,7 @@ async def chosen(request: Request) -> Response:
 
 
 async def notice(request: Request) -> Response:
-    return fragment_response(ui.toast("Done.", tone="success", region=NOTICES))
+    return fragment_response(ui.toast("Done.", tone="success", target=NOTICES))
 
 
 # A guarded page is rendered hidden: its own script has to show it, then announce `pv:release`,

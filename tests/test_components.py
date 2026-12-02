@@ -182,7 +182,7 @@ def test_a_derived_id_is_prefixed_and_a_checkbox_group_gets_distinct_ids() -> No
 
 
 def test_field_error_marks_the_input() -> None:
-    html = render(field("Port", name="port", type="number", step="1", error=HOSTILE))
+    html = render(field("Port", name="port", type="number", step=1, error=HOSTILE))
     assert 'aria-invalid="true"' in html
     assert 'step="1"' in html
     assert "<script>" not in html
@@ -286,7 +286,7 @@ def test_row_refuses_a_text_for_cells() -> None:
 
 
 def test_tabs_mark_the_current_one() -> None:
-    items = (NavTab(label="A", href="panel/a"), NavTab(label="B", href="panel/b"))
+    items = (NavTab(label="A", endpoint="panel/a"), NavTab(label="B", endpoint="panel/b"))
     html = render(nav_tabs(items, current="panel/b", target=Target(id="p"), label="T"))
     assert html.startswith("<nav ")
     assert 'aria-label="T"' in html
@@ -303,7 +303,7 @@ def test_tabs_mark_the_current_one() -> None:
 def test_tabs_refuse_an_unknown_current() -> None:
     with pytest.raises(MarkupError):
         nav_tabs(
-            (NavTab(label="A", href="panel/a"),),
+            (NavTab(label="A", endpoint="panel/a"),),
             current="panel/z",
             target=Target(id="p"),
             label="T",
@@ -416,7 +416,7 @@ def test_target_refuses_an_id_unsafe_in_a_selector(identifier: str) -> None:
 
 def test_components_take_a_target_or_a_selector() -> None:
     target = Target(id="notes")
-    items = (NavTab(label="A", href="panel/a"),)
+    items = (NavTab(label="A", endpoint="panel/a"),)
 
     def request(value: str | Target) -> str:
         return render(button("Go", Action(endpoint="go", method="post", target=value)))
@@ -497,7 +497,7 @@ def test_a_request_writes_the_attribute_of_its_method_and_never_another() -> Non
 def test_nav_tabs_replace_a_running_request_with_the_newer_click() -> None:
     html = render(
         nav_tabs(
-            (NavTab(label="A", href="a"), NavTab(label="B", href="b")),
+            (NavTab(label="A", endpoint="a"), NavTab(label="B", endpoint="b")),
             current="a",
             target=Target(id="p"),
             label="T",
@@ -561,6 +561,18 @@ def test_a_filters_lets_its_newest_request_replace_a_running_one() -> None:
     # an older answer to a filter is stale
     written = render(filters(endpoint="items", target="#items", label="Filters"))
     assert 'hx-sync="this:replace"' in written
+
+
+def test_a_filters_takes_a_typed_trigger_as_an_action_does() -> None:
+    from paive.markup import Poll, Trigger
+
+    typed = render(
+        filters(endpoint="i", target="#i", label="F", trigger=Trigger(event="keyup", delay="300ms"))
+    )
+    assert 'hx-trigger="keyup delay:300ms"' in typed
+    assert 'hx-trigger="every 5s"' in render(
+        filters(endpoint="i", target="#i", label="F", trigger=Poll(every="5s"))
+    )
 
 
 def test_enter_in_a_search_field_sends_one_request() -> None:
@@ -650,6 +662,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "popover",
         "progress",
         "radio_group",
+        "region",
         "scroll_area",
         "search",
         "section",
@@ -734,7 +747,7 @@ def test_filters_and_nav_tabs_keep_the_behaviour_of_toolbar_and_tabs() -> None:
     assert 'hx-sync="this:replace"' in html
     nav = render(
         nav_tabs(
-            (NavTab(label="A", href="a"), NavTab(label="B", href="b")),
+            (NavTab(label="A", endpoint="a"), NavTab(label="B", endpoint="b")),
             current="b",
             target=Target(id="p"),
             label="T",
@@ -897,6 +910,24 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
         "json_editor": lambda i: ui.json_editor("J", name="j", id=i),
         "markdown_editor": lambda i: ui.markdown_editor("M", name="m", preview_endpoint="/p", id=i),
         "section": lambda i: ui.section(title="T", id=i),
+        "region": lambda i: ui.region(id=i),
+        "disclosure": lambda i: ui.disclosure("S", id=i),
+        "card": lambda i: ui.card(id=i),
+        "columns": lambda i: ui.columns(id=i),
+        "stats": lambda i: ui.stats(id=i),
+        "button_group": lambda i: ui.button_group(label="B", id=i),
+        "scroll_area": lambda i: ui.scroll_area(label="S", id=i),
+        "vstack": lambda i: ui.vstack(id=i),
+        "hstack": lambda i: ui.hstack(id=i),
+        "flow": lambda i: ui.flow(id=i),
+        "grid": lambda i: ui.grid(id=i),
+        "accordion": lambda i: ui.accordion(id=i),
+        "toolbar": lambda i: ui.toolbar(label="T", id=i),
+        "header_bar": lambda i: ui.header_bar("T", id=i),
+        "split_view": lambda i: ui.split_view("s", label="S", id=i),
+        "list_view": lambda i: ui.list_view(id=i),
+        "message": lambda i: ui.message("m", id=i),
+        "empty_state": lambda i: ui.empty_state(title="E", id=i),
         "heading": lambda i: ui.heading("T", id=i),
         "nav_list": lambda i: ui.nav_list(label="N", id=i),
         "chat_message": lambda i: ui.chat_message("x", author="A", id=i),

@@ -116,6 +116,12 @@ def test_a_multi_select_is_a_select_multiple_with_chips_and_a_template() -> None
     assert f'data-{COMBOBOX}-removed="{{label}} removed"' in html
 
 
+def test_a_multi_select_shows_a_placeholder_in_its_text_input() -> None:
+    html = render(ui.multi_select("L", name="l", options=["a"], placeholder="Pick labels"))
+    assert 'placeholder="Pick labels"' in html
+    assert "placeholder" not in render(ui.multi_select("L", name="l", options=["a"]))
+
+
 def test_what_is_chosen_beyond_the_options_is_added_as_selected_options() -> None:
     html = render(
         ui.multi_select(
@@ -252,9 +258,13 @@ def test_the_delay_of_suggestions_is_between_zero_and_five_seconds() -> None:
 
 
 def test_a_custom_combobox_asks_the_server_in_one_way() -> None:
-    with pytest.raises(MarkupError, match="validate or suggestions"):
+    with pytest.raises(MarkupError, match="validate_endpoint or suggestions"):
         ui.combobox(
-            "C", name="c", custom=True, validate="/v", suggestions=Suggestions(endpoint="/s")
+            "C",
+            name="c",
+            custom=True,
+            validate_endpoint="/v",
+            suggestions=Suggestions(endpoint="/s"),
         )
 
     html = render(ui.combobox("C", name="c", custom=True, suggestions=Suggestions(endpoint="/s")))
@@ -263,11 +273,11 @@ def test_a_custom_combobox_asks_the_server_in_one_way() -> None:
 
 
 def test_a_combobox_validates_live_by_the_native_control() -> None:
-    html = render(ui.combobox("C", name="c", options=["a"], validate="/check"))
+    html = render(ui.combobox("C", name="c", options=["a"], validate_endpoint="/check"))
     assert 'id="pv-c-field"' in html
     assert html.count('hx-post="/check"') == 1
     assert html.index('hx-post="/check"') < html.index("<div hidden")
-    custom = render(ui.combobox("C", name="c", custom=True, validate="/check"))
+    custom = render(ui.combobox("C", name="c", custom=True, validate_endpoint="/check"))
     assert custom.count('hx-post="/check"') == 1
     assert 'hx-trigger="change"' in custom
 
@@ -282,8 +292,8 @@ def test_the_texts_come_from_texts_and_a_text_given_wins() -> None:
             name="m",
             empty="Nic",
             remove_label="Usuń",
-            added="Dodano {label}",
-            removed="Usunięto",
+            added_text="Dodano {label}",
+            removed_text="Usunięto",
         )
     )
     assert 'data-combobox-empty="Nic"' in given
@@ -301,8 +311,8 @@ async def test_the_context_words_every_text() -> None:
         multi_select_empty="M0",
         suggested_empty="S0",
         multi_select_remove_label="R {label}",
-        multi_select_added="+ {label}",
-        multi_select_removed="- {label}",
+        multi_select_added_text="+ {label}",
+        multi_select_removed_text="- {label}",
     )
     async with ctx.scope("test", texts):
         assert 'data-combobox-empty="C0"' in render(ui.combobox("C", name="c"))
@@ -315,7 +325,11 @@ async def test_the_context_words_every_text() -> None:
 
 
 def test_a_text_which_cannot_be_filled_is_refused() -> None:
-    for field in ("multi_select_remove_label", "multi_select_added", "multi_select_removed"):
+    for field in (
+        "multi_select_remove_label",
+        "multi_select_added_text",
+        "multi_select_removed_text",
+    ):
         for template in ("{other}", "{label!r}", "{label:>3}", " "):
             with pytest.raises(ValidationError, match=field):
                 Texts(**{field: template})
@@ -324,7 +338,11 @@ def test_a_text_which_cannot_be_filled_is_refused() -> None:
         with pytest.raises(ValidationError, match=field):
             Texts(**{field: " "})
 
-    for given in ({"remove_label": "{other}"}, {"added": "{x}"}, {"removed": "{label[0]}"}):
+    for given in (
+        {"remove_label": "{other}"},
+        {"added_text": "{x}"},
+        {"removed_text": "{label[0]}"},
+    ):
         with pytest.raises(MarkupError):
             ui.multi_select("M", name="m", **given)
 

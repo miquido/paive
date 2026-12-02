@@ -44,10 +44,10 @@ constants are in `paive.components`); verify signatures with `help(...)`.
 | `f"{n:,}"`, a timestamp `strftime` in views                                   | `paive.formatting`: `number`, `decimal`, `percent`, `moment`, `time_of`                                                                                                                                  |
 | a flexbox `style=` or a CSS grid for layout                                   | `ui.vstack`, `ui.hstack` (`ui.spacer`), `ui.flow`, `ui.grid`, `ui.scroll_area`, `ui.button_group`                                                                                             |
 | a dropdown of actions, a kebab menu                                           | `ui.menu(label, items=[MenuAction(...), MenuLink(...), "separator"], id=...)`                                                                                                                 |
-| per-field "is this valid" JavaScript                                          | `validate="endpoint"` on `ui.field`/`ui.select`/`ui.text_area` and `ui.error_summary` for a refused submit                                                                                    |
+| per-field "is this valid" JavaScript                                          | `validate_endpoint="endpoint"` on `ui.field`/`ui.select`/`ui.text_area` and `ui.error_summary` for a refused submit                                                                                    |
 | a "load more" button or an intersection observer                              | `ui.load_more(endpoint=..., container="li")`                                                                                                                                                      |
 | comparing two versions of a text                                              | `ui.text_diff(old, new, label=...)`: side by side, changed words marked (a mostly different line whole), unchanged runs folded                                                                |
-| Markdown, JSON or code rendering with a package                               | `ui.markdown`, `ui.json_view`, `ui.json_block`, `ui.key_values`, `ui.code_block(copy_label=...)`; `ui.json_editor` with `parse_json_field`; `ui.markdown_editor`                              |
+| Markdown, JSON or code rendering with a package                               | `ui.markdown`, `ui.json_view`, `ui.json_block`, `ui.key_values`, `ui.code_block(copy=True)`; `ui.json_editor` with `parse_json_field`; `ui.markdown_editor`                              |
 | a charting library or hand-drawn SVG for bars and lines                       | `ui.bar_chart`, `ui.grouped_bar_chart`, `ui.line_chart`, `ui.donut_chart`, `ui.sparkline`; `paive.markup.svg` for drawings of your own                                                        |
 | a chat widget, a progress bar, a spinner, an empty list                       | `ui.chat_log`/`ui.chat_message`/`ui.chat_composer`/`ui.typing`; `ui.progress`, `ui.meter`, `ui.spinner`, `ui.skeleton`, `ui.empty_state`                                                      |
 | a `try`/`except` around an unchecked attribute value                          | none: values are checked when the element is built, and `MarkupError` is a programming error to fix, not to catch (except for data you pass to `check_url`)                                   |
@@ -70,18 +70,25 @@ constants are in `paive.components`); verify signatures with `help(...)`.
 
 ## Pitfalls of the components
 
-- **A live `validate=` answer echoes `value=`.** The answer replaces the whole field with
+- **A live `validate_endpoint=` answer echoes `value=`.** The answer replaces the whole field with
     `outerHTML`; built without the `value=` that was sent, the field comes back empty. Build it with
-    the same function, `validate=` and `id` as the page does, with an `error=` when wrong.
+    the same function, `validate_endpoint=` and `id` as the page does, with an `error=` when wrong.
 - **Ids are unique in a page**: the same `name` in two fields, two chat composers (`id=`), two menus
     (`id` is required: one per row), two `ui.tabs`, and a figure chart shown twice (`id=`; the
     sparkline has none) - or the labels, hints and descriptions point at the same control.
     Rendering refuses a repeated id with a `MarkupError` which names both elements.
+- **Every accessible name must be filled**: a `label`, `legend`, `title` or button text which is empty
+    or blank is a `MarkupError` (an optional one is checked only when given; leave it out instead).
+    The name of an item (`Option`, `NavItem`, `Tab`, `Crumb`, `BulkAction`, `AccordionItem`,
+    `MenuAction`...) is checked by its type: a blank one cannot be built. A text override for a
+    part which is not written (`copy_label` without `copy=True`, `new_tab_text` without
+    `external=True`, `remove_label` without `remove`, `select_label` without a `selection`,
+    `required_text` without `required=True`, `dismiss_label` of a fading toast) is a `MarkupError`.
 - **A toast-only answer needs `swap="none"`** on the request: the answer is then just
     `ui.toast(...)` and nothing is swapped into the target. Otherwise the toast moves out of band
     and the rest of the answer is swapped as usual.
 - **`reset=True` resets only after the form's own successful submit** of what was sent: not after a
-    live `validate=` check, an editor preview or a button's request inside it, not after a refused
+    live `validate_endpoint=` check, an editor preview or a button's request inside it, not after a refused
     (4xx) answer, and not when the user edited the form while the request ran.
 - **`bind_form` reads a form into a `State`, it does not fill one.** A blank value (empty or
     whitespace only) is absent and a `bool` is a checkbox (`False` when absent, never
@@ -94,7 +101,7 @@ constants are in `paive.components`); verify signatures with `help(...)`.
 - **A refused form is answered with `422` and the form again**, `error_summary` included, with
     `native_validation=False` when the server's errors must be seen (the browser would otherwise
     stop the submit first).
-- **The error of a field is plain text**, only a `validate=` field's is an alert: do not add
+- **The error of a field is plain text**, only a `validate_endpoint=` field's is an alert: do not add
     `role="alert"` of your own.
 
 ## Before adding a dependency

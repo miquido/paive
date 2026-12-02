@@ -135,14 +135,35 @@ def test_an_icon_button_sends_requests_as_a_button_does() -> None:
     assert 'type="submit"' in render(icon_button("send", "Send", "submit"))
 
 
+def test_an_icon_button_takes_a_class() -> None:
+    html = render(icon_button("x", "Close", class_="mine"))
+    assert "mine" in html
+    assert "mine" not in render(icon_button("x", "Close"))
+
+
 def test_an_icon_button_takes_data_and_disabled() -> None:
     html = render(icon_button("x", "Close", data={"action": "close"}, disabled=True))
     assert 'data-action="close"' in html
     assert " disabled" in html
 
 
+def test_the_three_buttons_take_the_same_class_id_and_data() -> None:
+    kept = {"class_": "extra", "id": "b", "data": {"k": "v"}}
+    for html in (
+        render(button("x", **kept)),
+        render(icon_button("x", "x", **kept)),
+        render(link_button("x", href="/", **kept)),
+    ):
+        assert 'class="extra' in html or " extra" in html
+        assert 'id="b"' in html
+        assert 'data-k="v"' in html
+
+    with pytest.raises(MarkupError):
+        link_button("x", href="/", id="has space")
+
+
 def test_an_icon_button_refuses_an_empty_label_and_unknown_icon_or_variant() -> None:
-    with pytest.raises(MarkupError, match="label"):
+    with pytest.raises(MarkupError, match="needs a name"):
         icon_button("x", " ")
 
     with pytest.raises(MarkupError, match="Unknown icon"):

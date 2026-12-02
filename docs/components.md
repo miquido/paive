@@ -33,9 +33,22 @@ What every component shares:
     (`label=`, `legend=`) is a required argument of `tabs`, `nav_tabs`, `nav_list`, `menu`,
     `filters`, `search`, `segmented`, `toolbar`, `split_view`, `chat_log`, `scroll_area`,
     `button_group` and the groups of options, and optional on `form`, `vstack`, `hstack`, `flow` and
-    `grid`, among others
-- **Addresses are handlers.** Every address a component takes (`endpoint`, `href`, `validate`,
-    `load`, `current`) is an `Address`: the handler of a route, or
+    `grid`, among others. Every name a component writes - a label, a legend, a title, the text of an
+    icon-only or close button - is refused with a `MarkupError` when it is empty or only whitespace,
+    as an empty name leaves the element unnamed; optional names are checked when given. A name which
+    belongs to an item is checked by its type, so a blank one cannot be built (a `ValidationError`):
+    `Option`, `OptionGroup`, `NavItem`, `NavSection`, `NavTab`, `Tab`, `LazyTab`, `Crumb`,
+    `BulkAction`, `AccordionItem`, `MenuAction` and `MenuLink`; the label of a `button`, `menu`,
+    `popover`, `open_dialog`, `link_button` or `tooltip`, the title of a `header_bar` and the
+    summary of a `disclosure` are checked where they are a plain text (a node is not looked into). A
+    text which overrides what a setting shows - `copy_label` without `copy=True`, `new_tab_text`
+    without `external=True`, `remove_label` without `remove`, `select_label` without a `selection`,
+    `required_text` without `required=True`, `dismiss_label` of a toast which fades, `folded` of a
+    `text_diff` with `context=None` - is a `MarkupError`, never silently ignored. A text parameter
+    which is `None` for "absent" (the optional `label` of `vstack`, `card`'s `title`, `select`'s
+    `placeholder`) has no `Texts` field
+- **Addresses are handlers.** Every address a component takes (`endpoint`, `<what>_endpoint`,
+    `href`, `current`) is an `Address`: the handler of a route, or
     `Endpoint(handler, task_id=7, query={"tab": "history"})` for path parameters and a query, with
     `middleware=[routing()]` on the application, which resolves it from the request to the right
     address under any mount point. A text works as before: relative to the page, and validated like
@@ -49,8 +62,8 @@ What every component shares:
     always a CSS selector (`"#orders"`, `"closest li"`), a `Target` always the id of an element
 - **Requests do not pile up.** A button or form drops a repeat while its request runs (`hx-sync`)
     and is not disabled unless `disable` says so, as a disabled control loses the focus. `filters`,
-    `search`, `segmented`, `nav_tabs`, the preview of `markdown_editor` and live validation replace
-    the running request with the newest one instead
+    `search`, `segmented`, `switch(action=)`, `nav_tabs`, the preview of `markdown_editor` and live
+    validation replace the running request with the newest one instead
 - **Focus survives a swap.** The client script marks the target of a request in flight
     `aria-busy="true"`, and keeps the focus where the user was or moves it to what was swapped in,
     as each component below says
@@ -58,19 +71,22 @@ What every component shares:
 ## Layout
 
 Layout components are structure only. A `label` names the element for assistive technology: a
-landmark for a `section` or `nav`, a `role="group"` for a `div`.
+landmark for a `section`, `nav`, `header` or `footer`, a `role="group"` for a `div` (a `header` or
+`footer` inside a section is no landmark and browsers drop its name: use a `div` there). Every
+layout component takes an `id` (`str | Target | None`) of its own.
 
-| Component                                                                       | Purpose                                                                                             |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `vstack(*children, gap=, align=, element=, label=)`                             | Children one above another. With `element="ul"` or `"ol"` pass `htmx.li` for each child             |
-| `hstack(*children, gap=, align=, justify=, wrap=, collapse=, element=, label=)` | Children side by side; `wrap` goes to the next line, `collapse="narrow"` makes a column under 640px |
-| `flow(*children, gap=, align=, justify=, element=, label=)`                     | Children in a line which wraps - tags, badges, buttons                                              |
-| `grid(*children, min=, gap=, element=, label=)`                                 | As many equal columns as fit, each at least `min` wide (`small`, `medium`, `large`: 10, 16, 24rem)  |
-| `spacer()`                                                                      | An empty item of an `hstack` which takes the free space: what follows it is at the end              |
-| `columns(*children, layout="sidebar")`                                          | Columns side by side (a narrow sidebar first, or `even`), one above another on narrow screens       |
-| `card(*children, title=None, heading_level=3, class_=None)`                     | An `article` surface; the `title` is a heading of the level `heading_level` (2 to 6)                |
-| `stats(*tiles)`, `stat(label, *, value)`                                        | A row of figures                                                                                    |
-| `scroll_area(*children, label, height="medium")`                                | Content which scrolls in a height of its own                                                        |
+| Component                                                                                | Purpose                                                                                                |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `vstack(*children, gap=, align=, element=, label=, id=)`                                 | Children one above another. With `element="ul"` or `"ol"` pass `htmx.li` for each child                |
+| `hstack(*children, gap=, align=, justify=, wrap=, collapse=, element=, label=, id=None)` | Children side by side; `wrap` goes to the next line, `collapse="narrow"` makes a column under 640px    |
+| `flow(*children, gap=, align=, justify=, element=, label=, id=None)`                     | Children in a line which wraps - tags, badges, buttons                                                 |
+| `grid(*children, min=, gap=, element=, label=, id=None)`                                 | As many equal columns as fit, each at least `min` wide (`small`, `medium`, `large`: 10, 16, 24rem)     |
+| `spacer()`                                                                               | An empty item of an `hstack` which takes the free space: what follows it is at the end                 |
+| `columns(*children, layout="sidebar", id=None)`                                          | Columns side by side (a narrow sidebar first, or `even`), one above another on narrow screens          |
+| `card(*children, title=None, heading_level=3, class_=None, id=None)`                     | An `article` surface; the `title` is a heading of the level `heading_level` (2 to 6)                   |
+| `stats(*tiles, id=None)`, `stat(label, *, value)`                                        | A row of figures                                                                                       |
+| `scroll_area(*children, label, height="medium", id=None)`                                | Content which scrolls in a height of its own                                                           |
+| `region(*children, id, label=None, live="polite")`                                       | The element a request swaps into (the `target` of a `search`, a list a filter replaces): a live region |
 
 `gap` is `none`, `xsmall`, `small`, `medium`, `large` or `xlarge`, a multiple of `--pv-gap`. `align`
 is `start`, `center`, `end`, `stretch` or `baseline`, `justify` is `start`, `center`, `end`,
@@ -111,14 +127,14 @@ Accessibility:
 
 Parts of a screen: a titled section, content which folds, the bar on top, two panes.
 
-| Component                                                                                         | Purpose                                                                                   |
-| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `section(*children, title, heading_level=2, description=None, actions=None, id=None)`             | A part of a screen under a heading, with a description and `actions` (buttons) at the end |
-| `disclosure(summary, *children, open=False, name=None)`                                           | Content which a summary shows and hides: the native `details`, no script                  |
-| `accordion(*items, name=None, heading_level=None)`, `AccordionItem(title=, content=, open=False)` | Disclosures one above another, in a bordered surface                                      |
-| `toolbar(*children, label, end=())`                                                               | Controls in a row which wraps; the `end` ones are pushed to the end                       |
-| `header_bar(title, *, heading_level=1, leading=None, actions=None, subtitle=None, sticky=False)`  | The top bar of a screen: a back link, the title, its subtitle and the actions             |
-| `split_view(side_content, *content, label, width="medium", position="start", collapse="narrow")`  | A side pane of a fixed width next to the main pane                                        |
+| Component                                                                                                    | Purpose                                                                                   |
+| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `section(*children, title, heading_level=2, description=None, actions=None, id=None)`                        | A part of a screen under a heading, with a description and `actions` (buttons) at the end |
+| `disclosure(summary, *children, open=False, name=None, id=None)`                                             | Content which a summary shows and hides: the native `details`, no script                  |
+| `accordion(*items, name=None, heading_level=None, id=None)`, `AccordionItem(title=, content=, open=False)`   | Disclosures one above another, in a bordered surface                                      |
+| `toolbar(*children, label, actions=None, id=None)`                                                           | Controls in a row which wraps; the `actions` are pushed to the end                        |
+| `header_bar(title, *, heading_level=1, leading=None, actions=None, description=None, sticky=False, id=None)` | The top bar of a screen: a back link, the title, its description and the actions          |
+| `split_view(side_content, *content, label, width="medium", position="start", collapse="narrow", id=None)`    | A side pane of a fixed width next to the main pane                                        |
 
 `page(request, title, *content, width="normal")` takes `width`: the widest the `main` grows,
 `"normal"` (72rem), `"wide"` (96rem) or `"full"` (the whole window), see [Pages](frontend.md#pages).
@@ -130,7 +146,7 @@ from paive.markup import htmx
 
 ui.header_bar(
     "Orders",
-    subtitle="Open and late",
+    description="Open and late",
     leading=ui.link_button("Back", href="/", variant="ghost", icon="arrow-left"),
     actions=ui.button("New order", icon="plus"),
 )
@@ -148,7 +164,7 @@ ui.accordion(
     name="help",
     heading_level=3,
 )
-ui.toolbar(ui.button("Archive", variant="secondary"), label="Order actions", end=[ui.button("Delete", variant="danger")])
+ui.toolbar(ui.button("Archive", variant="secondary"), label="Order actions", actions=ui.button("Delete", variant="danger"))
 ui.split_view(htmx.p("Filters"), htmx.p("Content"), label="Filters", width="small")
 ```
 
@@ -185,7 +201,7 @@ Accessibility:
 | Component                                                                                                  | Purpose                                                                              |
 | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `heading(text, *, level=2, size=None, id=None)`                                                            | A heading whose level in the outline is independent of its size                      |
-| `text(*content, size="normal", tone="default", weight="normal", mono=False, inline=False, truncate=False)` | A paragraph, or a `span` with `inline=True`                                          |
+| `text(*content, size="medium", tone="default", weight="normal", mono=False, inline=False, truncate=False)` | A paragraph, or a `span` with `inline=True`                                          |
 | `link(label, *, href, external=False, new_tab_text=None)`                                                  | A link, for leaving the page                                                         |
 | `divider(label=None)`                                                                                      | A separator between blocks, with a text in the middle of the line when given a label |
 | `tag(text, *, tone="info", remove=None, remove_label=None)`                                                | A chip for a filter, a category or a value, which may be removed                     |
@@ -193,7 +209,7 @@ Accessibility:
 | `image(src, alt, *, width=None, height=None, ratio="auto", fit="cover", rounded=False, lazy=True)`         | A picture, never wider than its container                                            |
 | `logo(*, href=None, size="medium", id=None)`                                                               | The logo of the `Branding`, a link when given an `href`; nothing without a logo      |
 
-`HeadingSize` is `small`, `medium`, `large` or `xlarge`; `TextSize` `small`, `normal` or `large`;
+`HeadingSize` is `small`, `medium`, `large` or `xlarge`; `TextSize` `small`, `medium` or `large`;
 `TextTone` `default`, `muted`, `accent` or a `Tone` (`info`, `success`, `warning`, `error`);
 `TextWeight` `normal`, `medium` or `bold`; `AvatarSize` `small`, `medium` or `large`; `ImageRatio`
 `auto`, `square`, `video` or `wide`; `ImageFit` `cover` or `contain`; `LogoSize` `small`, `medium`
@@ -272,12 +288,12 @@ ui.icon("warning", label="Late")
 
 | Component                                                                                                                                  | Purpose                                                                                |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `button(label, action=None, *, variant="primary", size="normal", block=False, class_=None, id=None, data=None, disabled=False, icon=None)` | A button which sends an `Action`, submits its form (`"submit"`) or does nothing itself |
-| `icon_button(icon, label, action=None, *, variant="ghost", size="normal", id=None, data=None, disabled=False)`                             | A square button which shows an icon alone, named by `label`                            |
-| `link_button(label, *, href, variant="secondary", size="normal", block=False, class_=None, icon=None)`                                     | A link which looks like a button, for leaving the page                                 |
+| `button(label, action=None, *, variant="primary", size="medium", block=False, class_=None, id=None, data=None, disabled=False, icon=None)` | A button which sends an `Action`, submits its form (`"submit"`) or does nothing itself |
+| `icon_button(icon, label, action=None, *, variant="ghost", size="medium", class_=None, id=None, data=None, disabled=False)`                | A square button which shows an icon alone, named by `label`                            |
+| `link_button(label, *, href, variant="secondary", size="medium", block=False, class_=None, id=None, data=None, icon=None)`                 | A link which looks like a button, for leaving the page                                 |
 | `button_group(*buttons, label)`                                                                                                            | Buttons which belong together, in a row, as a named group                              |
 
-Variants are `primary`, `secondary`, `ghost` and `danger`; sizes `normal` and `small`.
+Variants are `primary`, `secondary`, `ghost` and `danger`; sizes `small` and `medium`.
 
 ```python
 from paive import Action, ui
@@ -304,7 +320,7 @@ Accessibility and behaviour:
 - A `link_button` is a link: use it to leave the page, and `button` for a request
 - `icon=` (on `button` and `link_button`) puts a decorative [icon](#icons) before the label, which
     still says what the button does. `icon_button` shows the icon alone, so its `label` is required
-    (not empty): it is the accessible name and the `title` tooltip. Its `normal` size is 2.25rem and
+    (not empty): it is the accessible name and the `title` tooltip. Its `medium` size is 2.25rem and
     `small` 2rem, both beyond the 24px of a target; it sends and drops repeats as `button` does
 - Options of the request (`include`, `disable`, `push_url`, `confirm`, `trigger`) are fields of
     `Action`, options of the look (`block`, `class_`, `data`) arguments of `button`
@@ -313,14 +329,14 @@ Accessibility and behaviour:
 
 | Component                                                                              | Purpose                                                                               |
 | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `message(text, *, tone="info")`                                                        | A notice: `info`, `success` (`role="status"`), `warning` and `error` (`role="alert"`) |
+| `message(text, *, tone="info", id=None)`                                               | A notice: `info`, `success` (`role="status"`), `warning` and `error` (`role="alert"`) |
 | `badge(text, *, tone="info")`                                                          | A short status label in the tone's colour                                             |
 | `progress(label, *, value=None, max=1.0, show_value=True)`                             | How far something has got; indeterminate without a `value`                            |
 | `meter(label, *, value, min=0, max=1, low=None, high=None, optimum=None, format=None)` | A measure within a known range - disk used, a score - not progress                    |
 | `spinner(label=None)`                                                                  | A turning ring with its label beside it                                               |
 | `skeleton(lines=3, label=None)`                                                        | Grey blocks standing for text which is on its way                                     |
 | `loading(label=None)`                                                                  | The placeholder of a fragment which loads when it appears                             |
-| `empty_state(*children, title, heading_level=3, action=None)`                          | What a list or panel shows when it has nothing, and what to do about it               |
+| `empty_state(*children, title, heading_level=3, actions=None, id=None)`                | What a list or panel shows when it has nothing, and what to do about it               |
 
 ```python
 from paive import ui
@@ -333,7 +349,7 @@ ui.meter("Disk used", value=0.82, high=0.9)
 ui.empty_state(
     "Orders you create appear here.",
     title="No orders yet",
-    action=ui.link_button("New order", href="orders/new"),
+    actions=ui.link_button("New order", href="orders/new"),
 )
 ```
 
@@ -351,22 +367,22 @@ Accessibility:
 - `spinner` stands still and `skeleton` stops pulsing under `prefers-reduced-motion`
 - `message` announces itself, errors and warnings as alerts. Write the outcome in words: tone is
     colour, which is no more than a hint
-- `empty_state` takes a `title` heading of the level `heading_level`; the `action` is a button or
-    link
+- `empty_state` takes a `title` heading of the level `heading_level`; the `actions` are buttons or
+    links
 
 ## Overlays and Menus
 
-| Component                                                                                                            | Purpose                                                                                   |
-| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `dialog(*content, id, title, close_label=None, heading_level=2)`                                                     | A modal dialog, closed by its button or Escape                                            |
-| `dialog_body(id, /)`                                                                                                 | The `Target` of the element of a dialog which holds its content                           |
-| `sheet(*content, id, title, side="end", close_label=None, heading_level=2)`                                          | A modal dialog docked to an edge: a side panel or a sheet from the bottom                 |
-| `confirm_dialog(*, id, title, message, action, confirm_label=None, cancel_label=None, danger=True, heading_level=2)` | A modal alert dialog which asks to confirm an `Action`                                    |
-| `popover(label, *content, id, variant="secondary", size="normal", align="start", title=None)`                        | A button which opens a panel of any content next to it, the page staying usable           |
-| `tooltip(label, text, *, id, placement="top", action=None, variant="ghost", size="small")`                           | A button with a short description shown on hover and focus                                |
-| `open_dialog(label, *, target, load=None, variant="primary")`                                                        | The button which opens the dialog of `target`, loading its content when given an `Action` |
-| `menu(label, *, id, items, variant="secondary", size="normal", align="start")`                                       | A button which opens a list of actions                                                    |
-| `toast_region(*, id=TOASTS)`, `toast(text, *, tone="info", region=TOASTS, dismiss_label=None, duration=None)`        | Notices in a corner of the page                                                           |
+| Component                                                                                                                 | Purpose                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `dialog(*content, id, title, close_label=None, heading_level=2)`                                                          | A modal dialog, closed by its button or Escape                                            |
+| `dialog_body(id, /)`                                                                                                      | The `Target` of the element of a dialog which holds its content                           |
+| `sheet(*content, id, title, side="end", close_label=None, heading_level=2)`                                               | A modal dialog docked to an edge: a side panel or a sheet from the bottom                 |
+| `confirm_dialog(*, id, title, message, action, confirm_label=None, cancel_label=None, variant="danger", heading_level=2)` | A modal alert dialog which asks to confirm an `Action`                                    |
+| `popover(label, *content, id, variant="secondary", size="medium", align="start", title=None)`                             | A button which opens a panel of any content next to it, the page staying usable           |
+| `tooltip(label, text, *, id, placement="top", action=None, variant="ghost", size="small")`                                | A button with a short description shown on hover and focus                                |
+| `open_dialog(label, *, target, load=None, variant="primary", size="medium", class_=None, id=None, data=None)`             | The button which opens the dialog of `target`, loading its content when given an `Action` |
+| `menu(label, *, id, items, variant="secondary", size="medium", align="start")`                                            | A button which opens a list of actions                                                    |
+| `toast_region(*, id=TOASTS)`, `toast(text, *, tone="info", target=TOASTS, dismiss_label=None, duration=None)`             | Notices in a corner of the page                                                           |
 
 A `Target` is made once and gives both the `id` of an element and the selector of a request,
 renaming it renames both sides.
@@ -397,7 +413,7 @@ ui.menu(
         MenuAction(
             label="Delete the order",
             action=Action(endpoint="orders/7", method="delete", target="#orders"),
-            danger=True,
+            variant="danger",
         ),
     ],
 )
@@ -442,14 +458,14 @@ Accessibility:
     transition
 - `confirm_dialog` is an alert dialog (`role="alertdialog"`) opened by `open_dialog`. The `message`
     describes it, so assistive technology reads it when it opens. The confirm button sends `action`
-    and closes the dialog, Cancel only closes it. With `danger=True` (the default) the focus starts
-    on Cancel, the safer choice, and the confirm button is a danger button; otherwise it starts on
-    confirm. The `action` needs a `target` of the page (the dialog closes as the answer comes), no
-    `confirm` of its own (it would ask twice) and disables nothing (a disabled button does not close
-    the dialog): each is a `MarkupError`. To remove an element with the confirmed action, give the
-    `Action` the element as `target` and `swap="delete"` and answer with a `toast` alone: htmx
-    deletes the target whatever the response holds, where the default swap would leave it, as the
-    toast goes out of band
+    and closes the dialog, Cancel only closes it. With `variant="danger"` (the default) the focus
+    starts on Cancel, the safer choice, and the confirm button is a danger button; with another
+    variant it starts on confirm. The `action` needs a `target` of the page (the dialog closes as
+    the answer comes), no `confirm` of its own (it would ask twice) and disables nothing (a disabled
+    button does not close the dialog): each is a `MarkupError`. To remove an element with the
+    confirmed action, give the `Action` the element as `target` and `swap="delete"` and answer with
+    a `toast` alone: htmx deletes the target whatever the response holds, where the default swap
+    would leave it, as the toast goes out of band
 - `popover` is a non-modal panel (`role="dialog"`) the browser opens and closes natively (Escape and
     a click outside close it) and puts next to the button, on the other side where it does not fit;
     where CSS anchor positioning is missing the client script places it (hook `POPOVER`). Unlike a
@@ -475,22 +491,24 @@ Accessibility:
 
 A page holds one `toast_region`, which `page` already puts after `main` (so a keyboard user reaches
 the content first), and any htmx response may carry a `toast`, which htmx moves into the region out
-of band. Errors and warnings are alerts (`role="alert"`) and stay until their Dismiss button
-(`dismiss_label=` is its label) removes them. The rest are statuses: they carry no role of their
-own, as the polite region announces them, and they fade away by CSS after `duration` seconds - 8
-when `duration` is `None`, else a number from 1 to 600 (anything else is a `MarkupError`), waiting
-while hovered or focused. A duration other than the default is applied by the client script, as a
-style attribute is not allowed by the content security policy: a status toast which fades carries
-its duration in milliseconds (`data-toast`) and the script times the fade; the value is empty on an
-alert and on a persistent toast. An alert always stays, so a number for one is a `MarkupError`.
-`duration="persistent"` keeps a toast of any tone until it is dismissed, with the same Dismiss
-button - for a notice which must not vanish on a reader who needs more time (WCAG 2.2.1). A
-dismissed toast hands the focus to the next one, else back to the element which had it before the
-toast appeared, else to the page's `main`.
+of band (`target=` names another region: a `Target`, or a selector as text). Errors and warnings are
+alerts (`role="alert"`) and stay until their Dismiss button (`dismiss_label=` is its label) removes
+them. The rest are statuses: they carry no role of their own, as the polite region announces them,
+and they fade away by CSS after `duration` seconds - 8 when `duration` is `None`, else a number from
+1 to 600 (anything else is a `MarkupError`), waiting while hovered or focused. A duration other than
+the default is applied by the client script, as a style attribute is not allowed by the content
+security policy: a status toast which fades carries its duration in milliseconds (`data-toast`) and
+the script times the fade; the value is empty on an alert and on a persistent toast. An alert always
+stays, so a number for one is a `MarkupError`. `duration="persistent"` keeps a toast of any tone
+until it is dismissed, with the same Dismiss button - for a notice which must not vanish on a reader
+who needs more time (WCAG 2.2.1). A dismissed toast hands the focus to the next one, else back to
+the element which had it before the toast appeared, else to the page's `main`.
 
 Endpoint contract: a toast may be sent next to the fragment it belongs to. To answer with a toast
 only, make the request `swap="none"` and answer with `ui.toast(...)` alone, as htmx 4 still moves
-the out-of-band content:
+the out-of-band content. A `target` given as text must not hold a `:` (`#a:not(.b)`), which htmx 4
+cuts the swap at: it is a `MarkupError`, give the element as a `Target`. A `dismiss_label` is for a
+toast which stays; given for one which fades it is a `MarkupError`:
 
 ```python
 from paive import Action, fragment_response, ui
@@ -516,12 +534,12 @@ ui.button(
 
 ## Lists
 
-| Component                                                                                                                                                 | Purpose                                                                                |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `list_view(*rows, label=None, divided=True, inset=False)`                                                                                                 | A list of rows: `list_row`s, or any `li`                                               |
-| `list_row(title, *, subtitle=None, leading=None, trailing=None, href=None, current=False)`                                                                | A row: `leading` (an avatar or an icon), a title with its subtitle, `trailing` content |
-| `nav_list(*entries, label, current=None, orientation="vertical", id=None)`, `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)` | Links in a `nav` landmark: a side menu or, `horizontal`, a top bar                     |
-| `steps(*labels, current, label=None, done_text=None)`                                                                                                     | The progress of a process of several steps - a wizard, a checkout                      |
+| Component                                                                                                                                                 | Purpose                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `list_view(*rows, label=None, divided=True, inset=False, id=None)`                                                                                        | A list of rows: `list_row`s, or any `li`                                                            |
+| `list_row(title, *, description=None, leading=None, trailing=None, href=None, current=False)`                                                             | A row: `leading` (an avatar or an icon), a title with its description, `trailing` content           |
+| `nav_list(*entries, label, current=None, orientation="vertical", id=None)`, `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)` | Links in a `nav` landmark: a side menu or, `horizontal`, a top bar                                  |
+| `steps(*labels, current, label=None, done_text=None)`                                                                                                     | The progress of a process of several steps - a wizard, a checkout; `current="finished"` is all done |
 
 ```python
 from paive import ui
@@ -530,12 +548,12 @@ from paive.components import NavItem, NavSection
 ui.list_view(
     ui.list_row(
         "Ada Lovelace",
-        subtitle="Engineer",
+        description="Engineer",
         leading=ui.avatar("Ada Lovelace", decorative=True),
         trailing=ui.tag("admin"),
         href="people/ada",
     ),
-    ui.list_row("Grace Hopper", subtitle="Admiral", leading=ui.avatar("Grace Hopper", decorative=True)),
+    ui.list_row("Grace Hopper", description="Admiral", leading=ui.avatar("Grace Hopper", decorative=True)),
     label="People",
     inset=True,
 )
@@ -589,7 +607,7 @@ from paive.components import Crumb, LazyTab, NavTab, Tab
 ui.tabs(
     [
         Tab(key="info", label="Info", content=ui.key_values({"Status": "open"})),
-        LazyTab(key="history", label="History", load="orders/7/history"),
+        LazyTab(key="history", label="History", endpoint="orders/7/history"),
     ],
     label="Order",
     id="order-tabs",
@@ -599,7 +617,7 @@ ui.breadcrumbs([Crumb(label="Orders", href="/orders"), Crumb(label="Order 7")])
 
 PANEL = Target(id="panel")
 ui.nav_tabs(
-    [NavTab(label="Open", href="orders/open"), NavTab(label="Closed", href="orders/closed")],
+    [NavTab(label="Open", endpoint="orders/open"), NavTab(label="Closed", endpoint="orders/closed")],
     current="orders/open",
     target=PANEL,
     label="Orders",
@@ -615,10 +633,10 @@ ui.nav_tabs(
 - `Tab(key, label, content)` is rendered with the page. `key` is unique, holds only ASCII letters,
     digits, `-` and `_`, and is part of the ids of the tab and its panel (`<id>-tab-<key>`,
     `<id>-panel-<key>`). `label` names the tab list, `selected` is the key shown first
-- Endpoint contract of a `LazyTab(key, label, load, placeholder=)`: its panel sends a `GET` of
-    `load` the first time it is shown (`pv:show once`; at once for the selected tab) and replaces
-    the content of the panel with the answer, which is kept. The `placeholder` (a `loading` notice
-    by default) stands until then
+- Endpoint contract of a `LazyTab(key, label, endpoint, placeholder=)`: its panel sends a `GET` to
+    its `endpoint` the first time it is shown (`pv:show once`; at once for the selected tab) and
+    replaces the content of the panel with the answer, which is kept. The `placeholder` (a `loading`
+    notice by default) stands until then
 
 `nav_tabs` (server-side):
 
@@ -707,30 +725,30 @@ htmx.ul(*(htmx.li(item) for item in FIRST_ITEMS), ui.load_more(endpoint="items?a
 
 Fields:
 
-| Component                                                                                  | Purpose                                                              |
-| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| `field(label, *, name, type="text", ...)`                                                  | A labelled input; see below for its type and options                 |
-| `text_area(label, *, name, rows=4, monospace=False, autogrow=False, ...)`                  | Multi-line text                                                      |
-| `select(label, *, name, options, value=None, placeholder="", ...)`                         | One of the `options`                                                 |
-| `checkbox(label, *, name, checked=False, value="true", ...)`                               | Sends `value` only while checked                                     |
-| `switch(label, *, name, checked=False, value="true", ...)`                                 | A checkbox with `role="switch"`, for a setting which applies at once |
-| `checkbox_group(legend, *, name, options, values=(), ..., layout="stack")`                 | A choice of any number of options                                    |
-| `radio_group(legend, *, name, options, value=None, ..., layout="stack")`                   | A choice of one option                                               |
-| `combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, ...)`    | One of many options, searched by typing                              |
-| `multi_select(label, *, name, options=(), suggestions=None, values=(), custom=False, ...)` | Any number of many options, shown as chips                           |
-| `suggested(options, *, empty=None)`                                                        | The answer of an endpoint of `Suggestions`                           |
-| `slider(label, *, name, min, max, step=None, value=None, ...)`                             | A range input with its value shown beside the label                  |
-| `file_field(label, *, name, accept=None, multiple=False, ...)`                             | A file input                                                         |
+| Component                                                                                               | Purpose                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `field(label, *, name, type="text", ...)`                                                               | A labelled input; see below for its type and options                                                                                                                                                                                        |
+| `text_area(label, *, name, rows=4, monospace=False, autogrow=False, ...)`                               | Multi-line text                                                                                                                                                                                                                             |
+| `select(label, *, name, options, value=None, placeholder=None, ...)`                                    | One of the `options`                                                                                                                                                                                                                        |
+| `checkbox(label, *, name, checked=False, value="true", required=False, disabled=False, ...)`            | Sends `value` only while checked                                                                                                                                                                                                            |
+| `switch(label, *, name, checked=False, value="true", required=False, disabled=False, action=None, ...)` | A checkbox with `role="switch"`, for a setting which applies at once; with an `action`, a `GET` or `DELETE` sends the switch alone (only while it is on), a `POST`, `PUT` or `PATCH` the form around it, or the switch alone outside of one |
+| `checkbox_group(legend, *, name, options, values=(), ..., layout="stack")`                              | A choice of any number of options                                                                                                                                                                                                           |
+| `radio_group(legend, *, name, options, value=None, ..., layout="stack")`                                | A choice of one option                                                                                                                                                                                                                      |
+| `combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, ...)`                 | One of many options, searched by typing                                                                                                                                                                                                     |
+| `multi_select(label, *, name, options=(), suggestions=None, values=(), custom=False, ...)`              | Any number of many options, shown as chips                                                                                                                                                                                                  |
+| `suggested(options, *, empty=None)`                                                                     | The answer of an endpoint of `Suggestions`                                                                                                                                                                                                  |
+| `slider(label, *, name, min, max, step=None, value=None, ...)`                                          | A range input with its value shown beside the label                                                                                                                                                                                         |
+| `file_field(label, *, name, accept=None, multiple=False, ...)`                                          | A file input                                                                                                                                                                                                                                |
 
 Every labelled field takes `id`, `hint` and `error`, and most `required`, `disabled`, `value`; the
 table above names what each adds. `field` takes `type` (`text`, `password`, `email`, `search`,
 `url`, `tel`, `number`, `date`, `time`, `datetime-local`, `month`, `week`), `autocomplete`,
-`autofocus`, `placeholder`, `readonly`, `input_mode`, `suggestions`, `validate`, and the limits of
-the type: `min`, `max` and `step` for numbers and dates (`step="any"` accepts fractions; the `min`
-and `max` of a date are text such as `"2026-01-31"`), `pattern`, `min_length` and `max_length` for
-text. A limit which does not belong to the type is a `MarkupError`. Limits are what the browser
-accepts: they write no hint, so give the `hint` from the same constant. `layout` of a group is
-`stack` or `inline`.
+`autofocus`, `placeholder`, `readonly`, `input_mode`, `suggestions`, `validate_endpoint`, and the
+limits of the type: `min`, `max` and `step` for numbers and dates (`step` is a number above zero or
+`"any"`, which accepts fractions, as for a `slider`; the `min` and `max` of a date are text such as
+`"2026-01-31"`), `pattern`, `min_length` and `max_length` for text. A limit which does not belong to
+the type is a `MarkupError`. Limits are what the browser accepts: they write no hint, so give the
+`hint` from the same constant. `layout` of a group is `stack` or `inline`.
 
 ```python
 from paive import ui
@@ -779,15 +797,18 @@ Accessibility, which every field shares:
     checks it and answers with an `error`
 - `form(label=...)` is its accessible name. `reset=True` clears the form once its own submit
     succeeded (2xx) and nothing in it was edited meanwhile: a refused one keeps what was typed, and
-    a request of a control inside it (a live `validate`, an editor preview) never resets it. `id` is
-    the id (a `str` or a `Target`) of a form which is itself the target of its answer
+    a request of a control inside it (a live `validate_endpoint`, an editor preview) never resets
+    it. `id` is the id (a `str` or a `Target`) of a form which is itself the target of its answer
 - `select` has an empty first option, worded `placeholder`, unless it is `required` and has a
     `value`; a `value` which is not the value of an enabled option, and a repeated option value, are
     errors
 - `slider` shows its value in an `output` (`<id>-output`) which the client script keeps in step; it
     is no live region, as a slider announces its own value. Without `value` it starts in the middle
-- `switch` is for a setting which applies at once, `checkbox` for a choice sent with a form; the
-    state shows by the place of the thumb as well as by colour
+- `switch` is for a setting which applies at once, `checkbox` for a choice sent with a form: give a
+    `switch` an `action=` and a change sends it - the switch with it, `name` and `value` while on,
+    nothing while off - the newest request replacing a running one. A `checkbox` and a `switch` take
+    `required` (the mark of a `field` and the native `required`) and `disabled`; the state shows by
+    the place of the thumb as well as by colour
 - `file_field` needs `form(..., multipart=True)`: a field cannot tell which form it is in, and a
     form of another encoding sends only the names of the files, so a `form` holding a file field
     without `multipart=True` is a `MarkupError`. `accept` is a hint to the user's dialog, never a
@@ -807,10 +828,10 @@ Validation:
     label into view (the client script). Without `errors` it renders nothing, so an answer can
     always pass what it found. Put one summary in a page. Links go to the id `ids[name]`, or
     `pv-<name>`; the id of a group is that of its `fieldset`, and the link focuses its first option
-- **Live validation**: `validate="check/email"` on a `field`, `text_area` or `select` sends the
-    value to that endpoint once it is committed (`change`, never while typing, so a screen reader is
-    not interrupted). The control is sent with the form around it, as for any request of a control,
-    as a `POST` which is always `application/x-www-form-urlencoded`, also inside a
+- **Live validation**: `validate_endpoint="check/email"` on a `field`, `text_area` or `select` sends
+    the value to that endpoint once it is committed (`change`, never while typing, so a screen
+    reader is not interrupted). The control is sent with the form around it, as for any request of a
+    control, as a `POST` which is always `application/x-www-form-urlencoded`, also inside a
     `form(multipart=True)`, so `read_form` reads it. That is **the whole enclosing form**, not the
     one control: a file input is sent as its name only, never its bytes, and the endpoint reads only
     the fields it needs (a live preview of an editor is sent the same way). The same holds for every
@@ -829,7 +850,7 @@ from paive import fragment_response, read_form, ui
 
 def email_field(value: str | None = None, error: str | None = None):
     return ui.field(
-        "Email", name="email", type="email", validate="check/email", value=value, error=error
+        "Email", name="email", type="email", validate_endpoint="check/email", value=value, error=error
     )
 
 
@@ -1031,7 +1052,8 @@ always owns the value and is what the form sends: a `select`, for a `combobox` a
 field of `bind_form`). Without the script - or where it failed - the native control works as it is.
 With it, a text input and a list of the options stand in for it (the WAI-ARIA combobox with a
 listbox popup), the chosen values of a `multi_select` are a list of chips with a button each, and
-choosing writes into the native control, so a form, a reset and `validate` see what they always saw.
+choosing writes into the native control, so a form, a reset and `validate_endpoint` see what they
+always saw.
 
 ```python
 from starlette.requests import Request
@@ -1084,7 +1106,8 @@ async def people(request: Request) -> Response:
     the content of the list: options with a `value` and a `label`, or the text of no results. The
     `options` of the page are what is offered before anything is typed, and what the text filters
     locally without `suggestions`. The filter input is unnamed and never sent. A `custom` combobox
-    takes either `suggestions` or `validate`, not both, as each is a request of its one input.
+    takes either `suggestions` or `validate_endpoint`, not both, as each is a request of its one
+    input.
 - **`required`** writes the mark and `aria-required` only. A native `required` on a control which
     the script hides would stop the form without a word, so the server checks it and answers with an
     `error`, as for a `checkbox_group`.
@@ -1105,10 +1128,10 @@ async def people(request: Request) -> Response:
     input), so the error summary finds it either way. A form reset and a swap which brings a new
     field are followed by the widget.
 - **Texts.** `empty` (`combobox_empty`, `multi_select_empty`, `suggested_empty`: "No results"),
-    `remove_label` (`multi_select_remove_label`: "Remove {label}"), `added` and `removed`
-    (`multi_select_added`, `multi_select_removed`: "{label} added", "{label} removed") - `None` is
-    the field of `Texts`, a given text wins. `{label}` is the text of the chip; a text without it is
-    followed by the label.
+    `remove_label` (`multi_select_remove_label`: "Remove {label}"), `added_text` and `removed_text`
+    (`multi_select_added_text`, `multi_select_removed_text`: "{label} added", "{label} removed") -
+    `None` is the field of `Texts`, a given text wins. `{label}` is the text of the chip; a text
+    without it is followed by the label.
 - The ids: the control is `pv-<name>` or `id` as for every field, the input of the widget
     `<id>-input` until the script gives it the id of the field, the list `<id>-list` and the
     datalist `<id>-options`. The wrapper has the hook `COMBOBOX` (`data-combobox`).
@@ -1121,7 +1144,7 @@ async def people(request: Request) -> Response:
 | `table_rows(head, rows, *, row_headers=False, selection=None, select_label=None)`                                             | The rows of a table alone, to add to it         |
 | `bulk_actions(actions, *, selection, label=None, status=None, clear_label=None)`                                              | The bar of actions on the rows selected         |
 | `key_values(items, *, layout="rows")`                                                                                         | Names and their values as a description list    |
-| `code_block(text, *, label=None, language=None, copy_label=None, copied_label=None)`                                          | Preformatted text, with an optional copy button |
+| `code_block(text, *, label=None, language=None, copy=False, copy_label=None, copied_label=None)`                              | Preformatted text, with an optional copy button |
 | `json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, ...)`                                               | A read-only tree of a JSON value                |
 | `json_block(value, *, label=None)`                                                                                            | A JSON value, indented, in a `code_block`       |
 | `markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200000, table_label=None)`                        | Safe rendering of Markdown from users           |
@@ -1149,7 +1172,7 @@ ui.table(
 )
 ui.key_values({"Status": "open", "Owner": "Ada"}, layout="columns")
 ui.json_block({"id": 7, "tags": ["a", "b"]}, label="Order as JSON")
-ui.code_block('{"id": 7}', label="Payload", language="json", copy_label="Copy")
+ui.code_block('{"id": 7}', label="Payload", language="json", copy=True)
 ui.json_view({"id": 7, "tags": ["a", "b"]}, label="Response")
 ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
 ```
@@ -1170,11 +1193,13 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     around it). `order` is how the rows are sorted by that column now: `ascending` or `descending`
     put `aria-sort` on the head and a chevron beside it, `none` (the default) writes neither.
     `SortOrder` is the type of `order`
-- `key_values`: a mapping, or a sequence of pairs for a name which repeats
+- `key_values`: a mapping, or a sequence of `Term(name=, value=)` for a name which repeats
 - `code_block`: a long block scrolls; a `label` makes it a keyboard-reachable region. `language` is
-    the `data-language` of the code, nothing is highlighted. With `copy_label` (the label of the
-    button), the client script copies the text on click and announces `copied_label` politely; where
-    the clipboard is not available, the text is selected for the user to copy
+    the `data-language` of the code, nothing is highlighted. With `copy=True`, a button
+    (`copy_label`, `Texts.code_block_copy_label`) is added, and the client script copies the text on
+    click and announces `copied_label` (`Texts.code_block_copied_label`) politely; where the
+    clipboard is not available, the text is selected for the user to copy. `json_block` and
+    `json_view` refuse `NaN` and the infinities, which JSON has no form for (`MarkupError`)
 - `json_view`: objects and arrays open and close with their size, `expanded` levels open at first.
     Every type has its form besides its colour (strings quoted, `null`, `true` and `false` as
     words). `max_items` limits the listed members (the others are the `more` text, `{count}` its
@@ -1208,10 +1233,10 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     JavaScript. Equal texts show the `same` message, and texts which differ only in line endings or
     a final newline are equal. A `label` makes it a keyboard-reachable region. `old_label`,
     `new_label`, `same`, `folded` (`{count}` its only placeholder, any other is a `MarkupError`),
-    `added`, `removed`, `changed` and `gutter` are the texts, for translation; `gutter` is a tuple
-    of three strings, the visually hidden headings of the old-number, marker and new-number columns
-    (default `("Line before", "Change", "Line after")`). A negative `context` is a `ValueError`. It
-    scrolls sideways with the same edge fade as `table`
+    `added_text`, `removed_text`, `changed_text` and `gutter` are the texts, for translation;
+    `gutter` is a `DiffGutter(old=, change=, new=)`, the visually hidden headings of the old-number,
+    marker and new-number columns (default `Line before`, `Change`, `Line after`). A negative
+    `context` is a `MarkupError`. It scrolls sideways with the same edge fade as `table`
 - `editable` and `edit_form`: a value with an Edit button, and the form which replaces it, both with
     the same `id`, which is the whole element. Endpoint contract: Edit sends a `GET` of the
     `endpoint` of `editable`, answered with `edit_form`; Save sends a `PUT` (or `method=`: `put`,
@@ -1485,9 +1510,10 @@ Accessibility:
 
 - Each chart is a figure: the drawing, named by the `title` and described by the `summary` (the
     generated one says the highest and lowest value, the span, or the largest part), and the data as
-    a table folded under `data_label`, so every value is available without the drawing. The drawing
-    fills its place up to 520px and shrinks, its text with it, where the place is narrower (its text
-    is 17px at 520px and 10px at 300px); nothing scrolls
+    a table folded under `data_label` (its first column names each row, as a `th scope="row"`), so
+    every value is available without the drawing. The drawing fills its place up to 520px and
+    shrinks, its text with it, where the place is narrower (its text is 17px at 520px and 10px at
+    300px); nothing scrolls
 - Colour is never the only carrier: series and slices differ by a dash pattern of their own, lines
     by marker shapes too (a line carries markers by default only up to 12 points, `markers=`
     overrides). The colours are the tokens `--pv-chart-1` to `--pv-chart-6`
@@ -1518,23 +1544,23 @@ Accessibility:
 
 Value types, made with keyword arguments only:
 
-| Value                                                                                                                             | Used by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Action(*, endpoint, method=None, target=None, swap=None, confirm=None, include=None, disable=None, push_url=None, trigger=None)` | `button`, `icon_button`, `tag(remove=)`, `segmented(action=)`, `tooltip`, `open_dialog(load=)`, `confirm_dialog(action=)`, `MenuAction.action`, `ColumnSort.action` and what asks the server for a fragment. `endpoint` is an `Address` (text, a handler or an `Endpoint`); `method` (`get`, `post`, `put`, `patch` or `delete`) is required with a text endpoint and inferred from the route of a handler which takes one method; `target` a selector or a `Target`; `include` adds the values of more elements; `disable` is what is disabled while it runs (nothing when left out); `push_url` is history. `attributes()` is its `HxAttributes` |
-| `Target(id=)`                                                                                                                     | `.id` for the element, `.selector` (`#id`) for the request; taken wherever a `target=` or an `id=` of a component which is a target is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `Paging(total=, per_page=, number=1)`                                                                                             | Which page of how many; `count`, `slice(items)`, `previous` and `next` derive from it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `Option(value=, label=None, disabled=False)`, `OptionGroup(label=, options=)`                                                     | `select`, `combobox`, `multi_select`, `checkbox_group`, `radio_group`, `segmented`; a text stands for an option of that value and label                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `Column(name=, numeric=False, sort=None)`, `ColumnSort(action=, order="none")`, `Row(cells=, current=False, data=None, key=None)` | `table`, `table_rows`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `Selection(form=, name="selected", selected=frozenset(), scope="shown")`, `BulkAction(label=, action=, variant="secondary")`      | `table`, `table_rows`, `bulk_actions`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `Tab(key=, label=, content=)`, `LazyTab(key=, label=, load=, placeholder=)`                                                       | `tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `NavTab(label=, href=)`                                                                                                           | `nav_tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Crumb(label=, href=None)`                                                                                                        | `breadcrumbs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `MenuAction(label=, action=, danger=False, disabled=False)`, `MenuLink(label=, href=, danger=False, disabled=False)`              | `menu`, with the text `"separator"` between groups                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `AccordionItem(title=, content=, open=False)`                                                                                     | `accordion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `ChatStatus(text=, tone="info")`                                                                                                  | `chat_message(status=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                                     | `nav_list`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `Suggestions(endpoint=, delay=0.3)`                                                                                               | `combobox`, `multi_select`; `QUERY_PARAM` is the parameter of the text typed (`query`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `Datum(label=, value=)`, `Series(name=, values=)`, `ChartText(...)`                                                               | The charts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Value                                                                                                                             | Used by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Action(*, endpoint, method=None, target=None, swap=None, confirm=None, include=None, disable=None, push_url=None, trigger=None)` | `button`, `icon_button`, `tag(remove=)`, `segmented(action=)`, `switch(action=)`, `tooltip`, `open_dialog(load=)`, `confirm_dialog(action=)`, `MenuAction.action`, `ColumnSort.action` and what asks the server for a fragment. `endpoint` is an `Address` (text, a handler or an `Endpoint`); `method` (`get`, `post`, `put`, `patch` or `delete`) is required with a text endpoint and inferred from the route of a handler which takes one method; `target` a selector or a `Target`; `include` adds the values of more elements; `disable` is what is disabled while it runs (nothing when left out); `push_url` is history. `attributes()` is its `HxAttributes` |
+| `Target(id=)`                                                                                                                     | `.id` for the element, `.selector` (`#id`) for the request; taken wherever a `target=` or an `id=` of a component which is a target is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `Paging(total=, per_page=, number=1)`                                                                                             | Which page of how many; `count`, `slice(items)`, `previous` and `next` derive from it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `Option(value=, label=None, disabled=False)`, `OptionGroup(label=, options=)`                                                     | `select`, `combobox`, `multi_select`, `checkbox_group`, `radio_group`, `segmented`; a text stands for an option of that value and label                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `Column(name=, numeric=False, sort=None)`, `ColumnSort(action=, order="none")`, `Row(cells=, current=False, data=None, key=None)` | `table`, `table_rows`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `Selection(form=, name="selected", selected=frozenset(), scope="shown")`, `BulkAction(label=, action=, variant="secondary")`      | `table`, `table_rows`, `bulk_actions`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `Tab(key=, label=, content=)`, `LazyTab(key=, label=, endpoint=, placeholder=)`                                                   | `tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `NavTab(label=, endpoint=)`                                                                                                       | `nav_tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `Crumb(label=, href=None)`                                                                                                        | `breadcrumbs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `MenuAction(label=, action=, variant="default", disabled=False)`, `MenuLink(label=, href=, variant="default", disabled=False)`    | `menu`, with the text `"separator"` between groups                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `AccordionItem(title=, content=, open=False)`                                                                                     | `accordion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `ChatStatus(text=, tone="info")`                                                                                                  | `chat_message(status=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                                     | `nav_list`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `Suggestions(endpoint=, delay=0.3)`                                                                                               | `combobox`, `multi_select`; `QUERY_PARAM` is the parameter of the text typed (`query`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `Datum(label=, value=)`, `Series(name=, values=)`, `ChartText(...)`                                                               | The charts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 `Paging` raises for a page beyond the last one in every way of making one - the constructor,
 `updating`, `copy.replace`, `validate`, `from_mapping`, `from_json` - with a `ValueError`, so an
@@ -1542,10 +1568,10 @@ address which points nowhere is the caller's to answer. A bad field (a `per_page
 negative `total`) raises haiway's `ValidationError` in the same ways (`from_json` wraps either in a
 `ValueError`). `PAGE_PARAM` is the name of the query parameter of the page number (`page`),
 `QUERY_PARAM` the one of the text typed in a `combobox` (`query`). `TOASTS` is the `Target` of the
-toast region, `Target(id="toasts")`: the default of `toast_region` and of the `region` of `toast`.
+toast region, `Target(id="toasts")`: the default of `toast_region` and of the `target` of `toast`.
 
 Literal types of arguments: `Method` (the five request methods), `FormMethod` (`post`, `put`,
-`patch`, `delete`), `EditMethod` (`put`, `patch`, `post`), `Size` (`normal`, `small`), `Tone`
+`patch`, `delete`), `EditMethod` (`put`, `patch`, `post`), `ButtonSize` (`small`, `medium`), `Tone`
 (`info`, `success`, `warning`, `error`), `Variant` (`primary`, `secondary`, `ghost`, `danger`),
 `Heading` (2 to 6), `Align`, `Gap`, `Justify`, `LayoutElement` (see [Layout](#layout)), `Side`
 (`incoming`, `outgoing`), `PageWidth`, `SplitWidth`, `SplitPosition`, `TitleHeading` (1 to 6),
@@ -1554,8 +1580,8 @@ Literal types of arguments: `Method` (the five request methods), `FormMethod` (`
 (`vertical`, `horizontal`), `Anchor` (`start`, `end`: the edge a menu or popover lines up with),
 `ActionsAlign` (`start`, `end`, `between`), `Layout` (`stack`, `inline`), `TextType` and
 `RangedType` (the `type` of a `field`: the text kinds and the ranged ones), `InputMode`, `Separator`
-(`"separator"`), `SortOrder` (`ascending`, `descending`, `none`) and `StepState` (`done`, `current`,
-`upcoming`).
+(`"separator"`), `MenuVariant` (`default`, `danger`), `SortOrder` (`ascending`, `descending`,
+`none`) and `StepState` (`done`, `current`, `upcoming`).
 
 Shared styles, to apply with `css=`: `MONO` (identifiers in monospace), `LIST` (a plain list with
 gaps), `PANEL` (a column with gaps), `MUTED` (secondary text), `VISUALLY_HIDDEN` (text for assistive

@@ -332,7 +332,7 @@ from paive.components import NavTab
 from paive.markup import Node, htmx
 
 VIEW = Target(id="view")
-SECTIONS = [NavTab(label="Overview", href="overview"), NavTab(label="Activity", href="activity")]
+SECTIONS = [NavTab(label="Overview", endpoint="overview"), NavTab(label="Activity", endpoint="activity")]
 
 
 def view(current: str) -> Node:
@@ -382,7 +382,7 @@ def name_error(name: str) -> str | None:
 
 
 def email_field(email: str = "", error: str | None = None) -> Node:
-    # one function for the page, the live answer and the refused form: the same `validate` and id
+    # one function for the page, the live answer and the refused form: the same `validate_endpoint` and id
     return ui.field(
         "Email",
         name="email",
@@ -390,7 +390,7 @@ def email_field(email: str = "", error: str | None = None) -> Node:
         required=True,
         value=email,
         error=error,
-        validate="register/email",
+        validate_endpoint="register/email",
     )
 
 
@@ -785,9 +785,9 @@ async def save(request: Request) -> Response:
             return fragment_response(ui.message("Saved.", tone="success"))
 ```
 
-Keep the text input in view of the user's words: `placeholder`, `empty`, `remove_label`, `added`
-and `removed` (or the `Texts` fields `combobox_empty`, `multi_select_empty`, `suggested_empty`,
-`multi_select_remove_label`, `multi_select_added`, `multi_select_removed`) are the words of the
+Keep the text input in view of the user's words: `placeholder`, `empty`, `remove_label`, `added_text`
+and `removed_text` (or the `Texts` fields `combobox_empty`, `multi_select_empty`, `suggested_empty`,
+`multi_select_remove_label`, `multi_select_added_text`, `multi_select_removed_text`) are the words of the
 widget. An `Option(value="u-7", label="Ada")` carries the label of a value which is none of the
 options. The enhancement keeps the focus in the input; do not move it from the answer of the
 suggestions.
@@ -915,7 +915,7 @@ def users_table(names: Mapping[int, str]) -> Node:
                                     target=USERS,
                                     confirm=f"Delete {name}?",
                                 ),
-                                danger=True,
+                                variant="danger",
                             ),
                         ],
                         id=f"user-{uid}-menu",
@@ -1017,7 +1017,7 @@ def person_row(uid: int, name: str) -> Node:
     removal = Target(id=f"delete-{uid}")  # made once: the opener, the dialog and its id agree
     return ui.list_row(
         name,
-        subtitle="Engineer",
+        description="Engineer",
         leading=ui.avatar(name, decorative=True),
         trailing=ui.hstack(
             ui.tag("active", tone="success"),
@@ -1055,7 +1055,7 @@ async def people(request: Request) -> Response:
         "People",
         ui.header_bar(
             "People",
-            subtitle="Everyone on the team",
+            description="Everyone on the team",
             actions=ui.hstack(
                 ui.icon_button(
                     "refresh",

@@ -6,12 +6,23 @@ from typing import Annotated, Final, Literal, cast
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._base import Action, Requested, Target, Variant, requested, selectable_key
+from paive.components._base import (
+    Action,
+    Requested,
+    Target,
+    Variant,
+    accessible_name,
+    named,
+    optional_name,
+    refuse_unused,
+    requested,
+    selectable_key,
+)
 from paive.components._buttons import action_attributes, button_styles
 from paive.components._icons import icon
 from paive.components._layout import MUTED
 from paive.markup import Child, HxAttributes, JsonValue, MarkupError, Node, Style, Styles, htmx
-from paive.texts import Texts, checked_text
+from paive.texts import Texts, checked_text, is_blank
 
 type SortOrder = Literal["ascending", "descending", "none"]
 type SelectionScope = Literal["shown", "all"]
@@ -243,7 +254,6 @@ STYLES: Final = Styles.of(
 )
 # the deepest tree json_view draws: every level is two elements, and a page holds a few around
 _MAX_JSON_DEPTH: Final = 40
-_PAIR: Final = 2
 
 
 def _verified_cells(value: Sequence[Child]) -> Sequence[Child]:
@@ -327,7 +337,7 @@ class Row(State):
 
 
 def _verified_selection_name(value: str) -> str:
-    if not value.strip():
+    if is_blank(value):
         raise ValueError("The name of a selection must not be empty")
 
     return value
@@ -391,7 +401,7 @@ class BulkAction(State):
         Look of the button.
     """
 
-    label: str
+    label: Annotated[str, Verifier(named("A bulk action label"))]
     action: Action
     variant: Variant = "secondary"
 
@@ -407,7 +417,8 @@ def _sort_button(name: str, sort: ColumnSort, /) -> Node:
     # the order is told by ``aria-sort`` of the head, so the chevron is decoration
     chevron = _SORT_ICONS[sort.order]
     return htmx.button(
-        name,
+        # a blank head is fine for a column of actions, not for the button which sorts by it
+        accessible_name(name, what="The name of a sortable column"),
         None if chevron is None else icon(chevron, size="small"),
         type="button",
         css=_SORT,
@@ -415,9 +426,21 @@ def _sort_button(name: str, sort: ColumnSort, /) -> Node:
     )
 
 
-def _row_header(cell: Child, columns: Sequence[Column], index: int, id: str | None, /) -> Node:  # noqa: A002
-    numeric: bool = index < len(columns) and columns[index].numeric
-    return htmx.th(cell, id=id, scope="row", data={"numeric": ""} if numeric else None)
+def _numeric_styles(columns: Sequence[Column], /) -> Sequence[Style | None]:
+    return tuple(_NUMERIC if column.numeric else None for column in columns)
+
+
+def _row_header(
+    cell: Child,
+    numeric: Sequence[Style | None],
+    index: int,
+    id: str | None,  # noqa: A002
+    /,
+) -> Node:
+    style: Style | None = numeric[index] if index < len(numeric) else None
+    return htmx.th(
+        cell, id=id, scope="row", css=style, data={"numeric": ""} if style is not None else None
+    )
 
 
 def _shown_rows(
@@ -453,7 +476,6 @@ def _selection_cell_id(selection: Selection, key: str, /) -> str:
 def _row_node(
     row: Row,
     numeric: Sequence[Style | None],
-    columns: Sequence[Column],
     *,
     row_headers: bool,
     selection: Selection | None,
@@ -463,7 +485,7 @@ def _row_node(
         None if selection is None or row.key is None else _selection_cell_id(selection, row.key)
     )
     cells: Sequence[Node] = tuple(
-        _row_header(cell, columns, index, first_id if index == 0 else None)
+        _row_header(cell, numeric, index, first_id if index == 0 else None)
         if row_headers and index == 0
         else htmx.td(
             cell,
@@ -502,22 +524,21 @@ def _row_node(
 
 
 def _body_rows(
-    columns: Sequence[Column],
+    numeric: Sequence[Style | None],
     shown: Sequence[Row],
     *,
     row_headers: bool,
     selection: Selection | None,
     select_label: str | None,
 ) -> Sequence[Node]:
-    label: str = state_of(Texts).table_select_label if select_label is None else select_label
-    numeric: Sequence[Style | None] = tuple(
-        _NUMERIC if column.numeric else None for column in columns
+    label: str = accessible_name(
+        state_of(Texts).table_select_label if select_label is None else select_label,
+        what="The select box of a row",
     )
     return tuple(
         _row_node(
             row,
             numeric,
-            columns,
             row_headers=row_headers,
             selection=selection,
             select_label=label,
@@ -581,8 +602,10 @@ def table(
     (``None``: the text of ``Texts``) and the first cell of the row - "Select Fix login bug" - and
     which sends the ``key`` of the row under the name of the selection to the form of the
     ``bulk_actions`` bar. The rows have to be ``Row`` items with a ``key``, unique in the table;
-    otherwise it is a ``MarkupError``. The keys of ``Selection.selected`` with no row here are
-    written as hidden inputs of the same form, within the region of the table. Without rows the
+    otherwise it is a ``MarkupError``. ``select_label`` and ``select_all_label`` without a
+    ``selection`` are a ``MarkupError`` too, as no checkbox shows them. The keys of
+    ``Selection.selected`` with no row here are written as hidden inputs of the same form, within
+    the region of the table. Without rows the
     ``empty`` text is all that is shown, and those inputs. The table stays a table - a grid it
     is not, the keyboard is the one of the checkboxes: Tab and Space, Shift with Space or a click
     selecting the range since the last one.
@@ -593,6 +616,9 @@ def table(
     ``label`` names that region (``role="region"``), so it is announced once - the table inside has
     no name of its own. It is required: a focusable region without a name is announced as nothing.
     """
+    label = accessible_name(label, what="A table label")
+    refuse_unused("select_label", select_label, selection is not None, needs="a selection")
+    refuse_unused("select_all_label", select_all_label, selection is not None, needs="a selection")
     columns_: Sequence[Column] = _columns_of(head)
     shown: Sequence[Row] = _shown_rows(rows, columns_, selection)
     if selection is not None and not columns_:
@@ -603,11 +629,10 @@ def table(
         kept: Node = None if selection is None else _kept_inputs(selection, shown)
         return message if kept is None else htmx.fragment(message, kept)
 
-    numeric: Sequence[Style | None] = tuple(
-        _NUMERIC if column.numeric else None for column in columns_
-    )
-    select_all: str = (
-        state_of(Texts).table_select_all_label if select_all_label is None else select_all_label
+    numeric: Sequence[Style | None] = _numeric_styles(columns_)
+    select_all: str = accessible_name(
+        state_of(Texts).table_select_all_label if select_all_label is None else select_all_label,
+        what="The select-all box of a table",
     )
     return htmx.div(
         htmx.table(
@@ -637,7 +662,7 @@ def table(
                             if column.sort is None or column.sort.order == "none"
                             else column.sort.order,
                             css=numeric[index],
-                            data={"numeric": ""} if column.numeric else None,
+                            data={"numeric": ""} if numeric[index] is not None else None,
                         )
                         for index, column in enumerate(columns_)
                     ),
@@ -647,7 +672,7 @@ def table(
             else None,
             htmx.tbody(
                 _body_rows(
-                    columns_,
+                    numeric,
                     shown,
                     row_headers=row_headers,
                     selection=selection,
@@ -687,12 +712,22 @@ def table_rows(
     cell for every column, and with a ``selection`` a ``Row`` with a unique ``key``, as for
     ``table``; the keys of the rows already in the table are not known here. ``select_label``
     ``None`` is the text of ``Texts`` of ``table`` (``table_select_label``).
+
+    Raises
+    ------
+    MarkupError
+        When ``select_label`` is given without a ``selection`` - there is no checkbox to name.
     """
+    refuse_unused("select_label", select_label, selection is not None, needs="a selection")
     columns_: Sequence[Column] = _columns_of(head)
     shown: Sequence[Row] = _shown_rows(rows, columns_, selection)
     return htmx.fragment(
         _body_rows(
-            columns_, shown, row_headers=row_headers, selection=selection, select_label=select_label
+            _numeric_styles(columns_),
+            shown,
+            row_headers=row_headers,
+            selection=selection,
+            select_label=select_label,
         )
     )
 
@@ -741,9 +776,14 @@ def bulk_actions(
     keys which were acted on are not sent again.
     """
     texts: Texts = state_of(Texts)
-    label = texts.bulk_actions_label if label is None else label
+    label = accessible_name(
+        texts.bulk_actions_label if label is None else label, what="A bulk actions label"
+    )
     status = texts.bulk_actions_status if status is None else status
-    clear_label = texts.bulk_actions_clear_label if clear_label is None else clear_label
+    clear_label = accessible_name(
+        texts.bulk_actions_clear_label if clear_label is None else clear_label,
+        what="The clear button of bulk actions",
+    )
     checked_text(status, frozenset({"count"}))
 
     if not actions:
@@ -784,6 +824,7 @@ def code_block(
     *,
     label: str | None = None,
     language: str | None = None,
+    copy: bool = False,
     copy_label: str | None = None,
     copied_label: str | None = None,
 ) -> Node:
@@ -793,29 +834,41 @@ def code_block(
     ``code`` element within the ``pre``; a ``language`` is its ``data-language``, nothing is
     highlighted by it.
 
-    With ``copy_label`` - the text of the button - a button under the block copies its text to the
-    clipboard, and ``copied_label`` (``None``: the text of ``Texts``) is announced politely once it
-    did (the client script, by ``COPY_CODE``). Where the clipboard is not available the text is
-    selected instead, for the user to copy it. ``copy_label=None`` (the default) means no button,
-    and the block is the ``pre`` alone.
+    With ``copy`` a button under the block copies its text to the clipboard - ``copy_label`` is
+    its text and ``copied_label`` what is announced politely once it did (the client script, by
+    ``COPY_CODE``); ``None`` is the text of ``Texts`` for either. Where the clipboard is not
+    available the text is selected instead, for the user to copy it. Without ``copy`` (the
+    default) there is no button, and the block is the ``pre`` alone.
+
+    Raises
+    ------
+    MarkupError
+        When a ``label``, the copy button's text, or the text announced, is blank; when
+        ``copy_label`` or ``copied_label`` is given without ``copy=True``.
     """
+    refuse_unused("copy_label", copy_label, copy, needs="copy=True")
+    refuse_unused("copied_label", copied_label, copy, needs="copy=True")
     # focusable and named only with a label: a region which scrolls without a name is announced as
     # nothing, and a block which fits needs no stop (a ``table`` is always both, its label required)
     block: Node = htmx.pre(
         htmx.code(text, data={"language": language} if language else None),
         css=_CODE,
-        role="region" if label else None,
-        aria_label=label,
-        tabindex=0 if label else None,
+        role="region" if label is not None else None,
+        aria_label=optional_name(label, what="A code block label"),
+        tabindex=0 if label is not None else None,
     )
-    if copy_label is None:
+    if not copy:
         return block
 
-    if copied_label is None:
-        copied_label = state_of(Texts).code_block_copied_label
+    texts: Texts = state_of(Texts)
+    if copy_label is None:
+        copy_label = texts.code_block_copy_label
 
-    if not copy_label.strip() or not copied_label.strip():
-        raise MarkupError("A copy button needs a label and a text to announce")
+    if copied_label is None:
+        copied_label = texts.code_block_copied_label
+
+    copy_label = accessible_name(copy_label, what="The copy button of a code block")
+    copied_label = accessible_name(copied_label, what="The text announced after a copy")
 
     # the message is there from the start and empty - a live region is announced when its text
     # changes, not when it appears
@@ -841,10 +894,11 @@ def json_block(value: JsonValue, *, label: str | None = None) -> Node:
     Raises
     ------
     MarkupError
-        When the value is not JSON - an object of another type, or one which holds itself.
+        When the value is not JSON - an object of another type, one which holds itself, or a
+        number which JSON has no form for (``NaN``, an infinity).
     """
     try:
-        text: str = json.dumps(value, indent=2, ensure_ascii=False)
+        text: str = json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False)
 
     except (TypeError, ValueError, RecursionError) as exc:
         raise MarkupError(f"The value is not JSON: {exc}") from None
@@ -855,10 +909,10 @@ def json_block(value: JsonValue, *, label: str | None = None) -> Node:
 def _json_text(value: str | int | float | bool | None) -> Node:
     # by the form as well as the color: strings quoted, words for the literals, digits
     try:
-        text: str = json.dumps(value, ensure_ascii=False)
+        text: str = json.dumps(value, ensure_ascii=False, allow_nan=False)
 
-    except ValueError:  # an integer of thousands of digits
-        raise MarkupError("A number of the JSON value is too large to show") from None
+    except ValueError as exc:  # an integer of thousands of digits, NaN or an infinity
+        raise MarkupError(f"A number of the JSON value cannot be shown: {exc}") from None
 
     if value is None or isinstance(value, bool):
         return htmx.span(text, css=_JSON_LITERAL)
@@ -890,15 +944,6 @@ def _json_children(
 
 def _is_container(value: object) -> bool:
     return isinstance(value, Mapping | Sequence) and not isinstance(value, bytes | bytearray)
-
-
-def _is_pair(value: object) -> bool:
-    # the type says so, the caller may not
-    if not isinstance(value, tuple):
-        return False
-
-    parts = cast("Sequence[object]", value)
-    return len(parts) == _PAIR and isinstance(parts[0], str)
 
 
 def _json_node(
@@ -1018,14 +1063,29 @@ def json_view(
             truncated=truncated,
         ),
         css=_JSON_VIEW,
-        role="region" if label else None,
-        aria_label=label,
-        tabindex=0 if label else None,
+        role="region" if label is not None else None,
+        aria_label=optional_name(label, what="A JSON view label"),
+        tabindex=0 if label is not None else None,
     )
 
 
+class Term(State):
+    """A name and its value in ``key_values`` - for a name which repeats, where a mapping cannot.
+
+    Parameters
+    ----------
+    name : str
+        The name, written as the ``dt``.
+    value : Child
+        What it stands for, written as the ``dd``.
+    """
+
+    name: str
+    value: Child
+
+
 def key_values(
-    items: Mapping[str, Child] | Sequence[tuple[str, Child]],
+    items: Mapping[str, Child] | Sequence[Term],
     *,
     layout: Literal["rows", "columns"] = "rows",
 ) -> Node:
@@ -1033,30 +1093,36 @@ def key_values(
 
     With ``rows`` (the default) every name is on the left of its value, in two columns which
     become one on a narrow screen; with ``columns`` the pairs stand side by side, each name over
-    its value, as many to a line as fit. Pass a mapping, or a sequence of pairs for a name which
+    its value, as many to a line as fit. Pass a mapping, or a sequence of ``Term`` for a name which
     repeats.
 
     Raises
     ------
     MarkupError
-        When the layout is not one of the two, or an item is not a pair of a name and a value.
+        When the layout is not one of the two, or an item of a sequence is not a ``Term``.
     """
     if layout not in ("rows", "columns"):
         raise MarkupError(f"The layout {layout!r} is not rows or columns")
 
-    pairs: Sequence[tuple[str, Child]] = tuple(
-        items.items() if isinstance(items, Mapping) else items
-    )
-    if not all(_is_pair(pair) for pair in pairs):
-        raise MarkupError("Every item has a name and a value")
+    terms: Sequence[Term]
+    if isinstance(items, Mapping):
+        terms = tuple(Term(name=name, value=value) for name, value in items.items())
+
+    else:
+        # the type says so, the caller may not
+        given = cast("Sequence[object]", tuple(items))
+        if not all(isinstance(term, Term) for term in given):
+            raise MarkupError("Every item is a Term, a name with its value")
+
+        terms = cast("Sequence[Term]", given)
 
     if layout == "columns":
         return htmx.dl(
-            (htmx.div(htmx.dt(name), htmx.dd(value)) for name, value in pairs),
+            (htmx.div(htmx.dt(term.name), htmx.dd(term.value)) for term in terms),
             css=_KEY_VALUES_COLUMNS,
         )
 
     return htmx.dl(
-        ((htmx.dt(name), htmx.dd(value)) for name, value in pairs),
+        ((htmx.dt(term.name), htmx.dd(term.value)) for term in terms),
         css=_KEY_VALUES,
     )

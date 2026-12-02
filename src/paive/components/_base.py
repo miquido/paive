@@ -3,10 +3,11 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Annotated, Any, Final, Literal, Self, assert_never, cast, overload
 from urllib.parse import urlsplit
 
-from haiway import State, Verifier
+from haiway import State, Verifier, Verifying
 
 from paive._routing import Address, Endpoint, Handler, Resolved, checked_method, resolve
 from paive.markup import (
+    Child,
     HxAttributes,
     MarkupError,
     Node,
@@ -18,10 +19,11 @@ from paive.markup import (
     check_identifier,
     htmx,
 )
+from paive.texts import is_blank
 
 type Method = Literal["get", "post", "put", "patch", "delete"]
 type Variant = Literal["primary", "secondary", "ghost", "danger"]
-type Size = Literal["normal", "small"]
+type ButtonSize = Literal["small", "medium"]
 type Tone = Literal["info", "success", "warning", "error"]
 type Heading = Literal[2, 3, 4, 5, 6]
 type Anchor = Literal["start", "end"]
@@ -196,6 +198,98 @@ def element_id(value: str | Target, /, *, what: str = "Id") -> str:
     return selectable_id(value.id if isinstance(value, Target) else value, what=what)
 
 
+def own_id(value: str | Target | None, /, *, what: str) -> str | None:
+    """``element_id`` of an id which may be left out: checked only when given."""
+    return None if value is None else element_id(value, what=what)
+
+
+def accessible_name(value: str, /, *, what: str, hint: str | None = None) -> str:
+    """The text a component writes as the accessible name of an element, refused when blank.
+
+    An empty ``aria-label``, an empty ``<label>`` or a heading without text leaves the element
+    unnamed for assistive technology, so every name is a ``MarkupError`` when it is empty or only
+    whitespace. ``hint`` is added to the message where there is a way out, such as leaving an
+    optional name out.
+    """
+    if is_blank(value):
+        suffix: str = "" if hint is None else f" - {hint}"
+        raise MarkupError(f"{what} needs a name, not an empty text{suffix}")
+
+    return value
+
+
+def optional_name(value: str | None, /, *, what: str, hint: str | None = None) -> str | None:
+    """``accessible_name`` of a name which may be left out: checked only when given."""
+    return None if value is None else accessible_name(value, what=what, hint=hint)
+
+
+def named(what: str, /) -> Verifying[str]:
+    """The verifier of a ``State`` field which is an accessible name: not empty or only whitespace.
+
+    The blank item cannot be built, so no component which writes it has to check it again. Raises
+    ``ValueError`` (a ``ValidationError`` of the ``State``), with ``what`` in the message.
+    """
+
+    def verify(value: str) -> str:
+        if is_blank(value):
+            raise ValueError(f"{what} needs a name, not an empty text")
+
+        return value
+
+    return verify
+
+
+def named_or_none(what: str, /) -> Verifying[str | None]:
+    """``named`` of a name which may be left out: checked only when given."""
+    check: Verifying[str] = named(what)
+
+    def verify(value: str | None) -> str | None:
+        return None if value is None else check(value)
+
+    return verify
+
+
+def named_child(what: str, /) -> Verifying[Child]:
+    """``named`` of a ``Child`` field: a plain text is checked, a ``Node`` is not looked into."""
+    check: Verifying[str] = named(what)
+
+    def verify(value: Child) -> Child:
+        return check(value) if isinstance(value, str) else value
+
+    return verify
+
+
+def plain_name(value: Child, /, *, what: str) -> Child:
+    """A name given as a ``Child``: a plain text is checked as ``accessible_name`` does it.
+
+    A ``Node`` is not looked into - only a text which is blank is refused.
+    """
+    return accessible_name(value, what=what) if isinstance(value, str) else value
+
+
+def refuse_unused(name: str, given: object, used: bool, /, *, needs: str) -> None:
+    """Refuse a text ``name`` given without the setting ``needs`` which makes it shown.
+
+    A text override of a part which is not written would be silently ignored, hiding a mistake of
+    the caller, so it is a ``MarkupError``. ``given`` is the value as passed (``None`` when not
+    given), ``used`` whether the part it belongs to is written.
+    """
+    if given is not None and not used:
+        raise MarkupError(f"{name} is given, but it is shown only with {needs}")
+
+
+@overload
+def target_selector(target: str | Target, /) -> str: ...
+
+
+@overload
+def target_selector(target: None, /) -> None: ...
+
+
+@overload
+def target_selector(target: str | Target | None, /) -> str | None: ...
+
+
 def target_selector(target: str | Target | None, /) -> str | None:
     return target.selector if isinstance(target, Target) else target
 
@@ -257,8 +351,8 @@ class Action(State):
         What sends the request, the natural event of the element when not given.
 
     The attributes do not coordinate requests: ``button`` and ``form`` add ``hx-sync`` so a repeated
-    request is dropped while one runs, ``nav_tabs`` and ``filters`` so the newest replaces the
-    running one.
+    request is dropped while one runs, ``nav_tabs``, ``filters``, ``search``, ``segmented`` and
+    ``switch`` so the newest replaces the running one.
     """
 
     endpoint: Address

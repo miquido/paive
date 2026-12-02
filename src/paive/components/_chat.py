@@ -11,6 +11,7 @@ from paive.components._base import (
     TONES,
     Target,
     Tone,
+    accessible_name,
     element_id,
     picked,
     styled,
@@ -21,7 +22,7 @@ from paive.components._fields import text_area
 from paive.components._forms import form, form_actions
 from paive.formatting import time_of
 from paive.markup import Child, Node, Style, Styles, htmx
-from paive.texts import Texts
+from paive.texts import Texts, is_blank
 
 type Side = Literal["incoming", "outgoing"]
 
@@ -155,7 +156,7 @@ def chat_log(*messages: Child, label: str, id: str | Target) -> Node:  # noqa: A
         *messages,
         id=element_id(id, what="Chat log id"),
         role="log",
-        aria_label=label,
+        aria_label=accessible_name(label, what="A chat log label"),
         tabindex=0,
         data={CHAT_LOG: ""},
         css=_LOG,
@@ -163,7 +164,7 @@ def chat_log(*messages: Child, label: str, id: str | Target) -> Node:  # noqa: A
 
 
 def _verified_status_text(value: str) -> str:
-    if not value.strip():
+    if is_blank(value):
         raise ValueError("The text of a status cannot be empty")
 
     return value
@@ -208,7 +209,11 @@ def chat_message(
     the outcome in words as well - the colour is no more than a hint.
     """
     return htmx.article(
-        htmx.div(htmx.strong(author), time_of(at) if at is not None else None, css=_MESSAGE_META),
+        htmx.div(
+            htmx.strong(author),
+            time_of(at) if at is not None else None,
+            css=_MESSAGE_META,
+        ),
         htmx.div(
             content,
             css=[
@@ -263,7 +268,10 @@ def chat_composer(
     """
     texts: Texts = state_of(Texts)
     label = texts.chat_composer_label if label is None else label
-    send_label = texts.chat_composer_send_label if send_label is None else send_label
+    send_label = accessible_name(
+        texts.chat_composer_send_label if send_label is None else send_label,
+        what="The send button of a chat composer",
+    )
     return htmx.div(
         form(
             text_area(

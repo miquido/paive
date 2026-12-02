@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from typing import Final, Literal
+from typing import Final, Literal, get_args
 
 from paive._context import state_of
 from paive.components._base import (
@@ -8,12 +8,16 @@ from paive.components._base import (
     HEADINGS,
     Action,
     Anchor,
+    ButtonSize,
     Heading,
-    Size,
     Target,
     Variant,
+    accessible_name,
     element_id,
+    optional_name,
+    own_id,
     picked,
+    plain_name,
 )
 from paive.components._buttons import action_attributes, button_styles
 from paive.markup import (
@@ -140,7 +144,7 @@ _TOOLTIP_TIP: Final = htmx.style(
     border_radius="var(--pv-radius)",
     box_shadow="var(--pv-shadow)",
 )
-_TOOLTIP_PLACEMENTS: Final = ("top", "bottom")
+_TOOLTIP_PLACEMENTS: Final[Sequence[str]] = get_args(TooltipPlacement.__value__)
 
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
@@ -191,9 +195,9 @@ def _modal(
     title_id: str = _title_id(element)
     return htmx.dialog(
         htmx.header(
-            HEADINGS[heading_level](title, id=title_id),
+            HEADINGS[heading_level](accessible_name(title, what="A dialog title"), id=title_id),
             htmx.button(
-                close_label,
+                accessible_name(close_label, what="The close button of a dialog"),
                 type="button",
                 command="close",
                 commandfor=element,
@@ -282,14 +286,14 @@ def confirm_dialog(
     action: Action,
     confirm_label: str | None = None,
     cancel_label: str | None = None,
-    danger: bool = True,
+    variant: Variant = "danger",
     heading_level: Heading = 2,
 ) -> Node:
     """A modal dialog which asks to confirm an action - an alert dialog, opened by ``open_dialog``.
 
     The ``message`` describes the dialog for assistive technology, which reads it when the dialog
     opens. The button ``confirm_label`` sends ``action`` and closes the dialog, ``cancel_label``
-    only closes it. The focus starts on cancel when the action is ``danger``ous - the safer
+    only closes it. The focus starts on cancel when the ``variant`` is ``danger`` - the safer
     choice, as the pattern asks - and on confirm otherwise. The answer of ``action`` has to go to
     a ``target`` of the page: the dialog is closed when it comes. ``action`` takes no ``confirm``
     (it would ask twice) and disables nothing, as a disabled button does not close the dialog -
@@ -314,15 +318,22 @@ def confirm_dialog(
         The text of the confirm button.
     cancel_label : str | None
         The text of the cancel button.
-    danger : bool
-        The action is destructive: the confirm button is the danger variant and the focus starts
-        on cancel.
+    variant : Variant
+        The look of the confirm button. ``danger`` marks the action as destructive: the focus
+        starts on cancel, and on confirm for any other variant.
     heading_level : Heading
         The level of the heading of the ``title``, from 2 to 6.
     """
     texts: Texts = state_of(Texts)
-    confirm_label = texts.confirm_dialog_confirm_label if confirm_label is None else confirm_label
-    cancel_label = texts.confirm_dialog_cancel_label if cancel_label is None else cancel_label
+    title = accessible_name(title, what="A dialog title")
+    confirm_label = accessible_name(
+        texts.confirm_dialog_confirm_label if confirm_label is None else confirm_label,
+        what="The confirm button of a dialog",
+    )
+    cancel_label = accessible_name(
+        texts.confirm_dialog_cancel_label if cancel_label is None else cancel_label,
+        what="The cancel button of a dialog",
+    )
     if action.confirm is not None:
         raise MarkupError("The action of a confirm dialog asks for confirmation by the dialog")
 
@@ -345,8 +356,8 @@ def confirm_dialog(
                 type="button",
                 command="close",
                 commandfor=element,
-                autofocus=danger,
-                css=button_styles("ghost", "normal", False),
+                autofocus=variant == "danger",
+                css=button_styles("ghost", "medium", False),
             ),
             # the one button asks and closes: the click runs the command of the invoker, which
             # htmx leaves alone for a button outside of a form, and sends the request
@@ -355,8 +366,8 @@ def confirm_dialog(
                 type="button",
                 command="close",
                 commandfor=element,
-                autofocus=not danger,
-                css=button_styles("danger" if danger else "primary", "normal", False),
+                autofocus=variant != "danger",
+                css=button_styles(variant, "medium", False),
                 **sent,
             ),
             css=_CONFIRM_ACTIONS,
@@ -374,7 +385,7 @@ def popover(
     *content: Child,
     id: str | Target,  # noqa: A002
     variant: Variant = "secondary",
-    size: Size = "normal",
+    size: ButtonSize = "medium",
     align: Anchor = "start",
     title: str | None = None,
 ) -> Node:
@@ -390,11 +401,12 @@ def popover(
     the identifier of the panel, the prefix of the ids of its button (``<id>-button``) and title.
     """
     panel_id: str = element_id(id, what="Popover id")
+    title = optional_name(title, what="A popover title")
     button_id: str = f"{panel_id}-button"
     title_id: str = f"{panel_id}-title"
     return htmx.div(
         htmx.button(
-            label,
+            plain_name(label, what="A popover button label"),
             type="button",
             id=button_id,
             aria_haspopup="dialog",
@@ -429,7 +441,7 @@ def tooltip(
     placement: TooltipPlacement = "top",
     action: Action | None = None,
     variant: Variant = "ghost",
-    size: Size = "small",
+    size: ButtonSize = "small",
 ) -> Node:
     """A button with a short ``text`` shown on hover and on focus, which describes it.
 
@@ -451,14 +463,14 @@ def tooltip(
     sent: HxAttributes = action_attributes(action)
     return htmx.span(
         htmx.button(
-            label,
+            plain_name(label, what="A tooltip button label"),
             type="button",
             aria_describedby=tip_id,
             css=button_styles(variant, size, False),
             **sent,
         ),
         htmx.span(
-            text,
+            accessible_name(text, what="The text of a tooltip"),
             id=tip_id,
             role="tooltip",
             popover="manual",
@@ -475,6 +487,10 @@ def open_dialog(
     target: Target,
     load: Action | None = None,
     variant: Variant = "primary",
+    size: ButtonSize = "medium",
+    class_: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
+    data: Mapping[str, str] | None = None,
 ) -> Node:
     """A button which opens the dialog ``target``, loading its content when asked.
 
@@ -493,6 +509,18 @@ def open_dialog(
         dialog from opening, and a second click while it loads is dropped.
     variant : Variant
         Look of the button.
+    size : ButtonSize
+        ``medium`` or ``small``.
+    class_ : str | None
+        Additional class.
+    id : str | Target | None
+        Identifier of the button, as for ``button``.
+    data : Mapping[str, str] | None
+        ``data-*`` attributes. The attribute which marks a loading dialog is the button's own and
+        stays, whatever is given.
+
+    The button has no ``disabled``: a disabled invoker does not run its command, so the dialog
+    would never open.
     """
     element: str = target.id
     body: Target = dialog_body(element)
@@ -507,11 +535,13 @@ def open_dialog(
         sent = action_attributes(load.updating(disable=None))
 
     return htmx.button(
-        label,
+        plain_name(label, what="A button label"),
+        id=own_id(id, what="Button id"),
         type="button",
         command="show-modal",
         commandfor=element,
-        data={DIALOG_LOAD: ""} if load is not None else None,
-        css=button_styles(variant, "normal", False),
+        class_=class_,
+        data={**(data or {}), **({DIALOG_LOAD: ""} if load is not None else {})} or None,
+        css=button_styles(variant, size, False),
         **sent,
     )

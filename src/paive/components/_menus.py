@@ -1,8 +1,8 @@
 from collections.abc import Sequence
 from itertools import pairwise
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
-from haiway import State
+from haiway import State, Verifier
 
 from paive._routing import Address, address_for
 from paive.components._base import (
@@ -10,10 +10,13 @@ from paive.components._base import (
     ANCHORED_PANEL,
     Action,
     Anchor,
-    Size,
+    ButtonSize,
     Target,
     Variant,
     element_id,
+    named_child,
+    picked,
+    plain_name,
 )
 from paive.components._buttons import action_attributes, button_styles
 from paive.markup import (
@@ -70,6 +73,9 @@ STYLES: Final = Styles.of(
 )
 
 
+type MenuVariant = Literal["default", "danger"]
+
+
 class MenuAction(State):
     """An entry of a ``menu`` which sends a request when it is activated.
 
@@ -80,16 +86,16 @@ class MenuAction(State):
         a hint.
     action : Action
         The request sent when the entry is activated.
-    danger : bool
-        Mark the entry as destructive.
+    variant : MenuVariant
+        ``danger`` marks the entry as destructive, ``default`` is the plain look.
     disabled : bool
         Show the entry, which stays focusable as the pattern asks, but does nothing: the request is
         kept with it and not emitted.
     """
 
-    label: Child
+    label: Annotated[Child, Verifier(named_child("A menu entry label"))]
     action: Action
-    danger: bool = False
+    variant: MenuVariant = "default"
     disabled: bool = False
 
 
@@ -103,16 +109,16 @@ class MenuLink(State):
     href : Address
         The address the entry leads to: an address - a path, or a handler or ``Endpoint`` resolved
         through the ``routing()`` middleware.
-    danger : bool
-        Mark the entry as destructive.
+    variant : MenuVariant
+        ``danger`` marks the entry as destructive, ``default`` is the plain look.
     disabled : bool
         Show the entry, which stays focusable as the pattern asks, but does nothing: it carries no
         address.
     """
 
-    label: Child
+    label: Annotated[Child, Verifier(named_child("A menu entry label"))]
     href: Address
-    danger: bool = False
+    variant: MenuVariant = "default"
     disabled: bool = False
 
 
@@ -120,7 +126,7 @@ type Separator = Literal["separator"]
 
 
 def _item(item: MenuAction | MenuLink) -> Node:
-    styles: Sequence[Style] = [_MENU_ITEM, *([_MENU_DANGER] if item.danger else [])]
+    styles: Sequence[Style] = [_MENU_ITEM, *([_MENU_DANGER] if item.variant == "danger" else [])]
     aria_disabled: bool | None = True if item.disabled else None
     match item:
         case MenuAction():
@@ -156,7 +162,7 @@ def menu(
     id: str | Target,  # noqa: A002
     items: Sequence[MenuAction | MenuLink | Separator],
     variant: Variant = "secondary",
-    size: Size = "normal",
+    size: ButtonSize = "medium",
     align: Anchor = "start",
 ) -> Node:
     """A button which opens a list of actions - a menu button of the WAI-ARIA pattern.
@@ -181,16 +187,14 @@ def menu(
         separator has an entry on both sides.
     variant : Variant
         Look of the button.
-    size : Size
+    size : ButtonSize
         Size of the button.
     align : Literal["start", "end"]
         The edge of the button the list lines up with: ``start`` extends it towards the end of the
         line, ``end`` towards the start.
     """
     menu_id: str = element_id(id, what="Menu id")
-    if align not in ANCHOR_AREAS:
-        raise MarkupError(f"Unknown menu align: {align!r}")
-
+    anchor: Sequence[Style] = picked(ANCHOR_AREAS, align, "menu align")
     if not any(isinstance(item, MenuAction | MenuLink) for item in items):
         raise MarkupError("A menu needs at least one item")
 
@@ -207,7 +211,7 @@ def menu(
     ]
     return htmx.div(
         htmx.button(
-            label,
+            plain_name(label, what="A menu button label"),
             type="button",
             id=button_id,
             aria_haspopup="menu",
@@ -224,7 +228,7 @@ def menu(
             popover="auto",
             tabindex=-1,
             data={MENU: align},
-            css=[ANCHORED_PANEL, _MENU_LIST, ANCHOR_AREAS[align]],
+            css=[ANCHORED_PANEL, _MENU_LIST, *anchor],
         ),
         css=_MENU,
     )
