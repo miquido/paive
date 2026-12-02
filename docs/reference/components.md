@@ -12,6 +12,7 @@ they use. The components are described by area in [Components](../components.md)
         - CHAT_LOG
         - COMBOBOX
         - COPY_CODE
+        - DROP_ZONE
         - EDIT_CANCEL
         - EDIT_FORM
         - ERROR_SUMMARY
@@ -37,6 +38,7 @@ they use. The components are described by area in [Components](../components.md)
         - SLIDER_OUTPUT
         - STYLES
         - TABS
+        - TIMELINE
         - TOAST
         - TOASTS
         - TOAST_DISMISS
@@ -108,6 +110,7 @@ they use. The components are described by area in [Components](../components.md)
         - TextTone
         - TextType
         - TextWeight
+        - TimelineEntry
         - TitleHeading
         - Tone
         - TooltipPlacement
@@ -203,6 +206,16 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
       heading: ui.confirm_dialog
       show_root_full_path: false
 
+::: paive.components._fields.date_field
+    options:
+      heading: ui.date_field
+      show_root_full_path: false
+
+::: paive.components._fields.datetime_field
+    options:
+      heading: ui.datetime_field
+      show_root_full_path: false
+
 ::: paive.components._overlays.dialog
     options:
       heading: ui.dialog
@@ -226,6 +239,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._charts.donut_chart
     options:
       heading: ui.donut_chart
+      show_root_full_path: false
+
+::: paive.components._drop_zone.drop_zone
+    options:
+      heading: ui.drop_zone
       show_root_full_path: false
 
 ::: paive.components._editing.edit_form
@@ -571,6 +589,21 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._diff.text_diff
     options:
       heading: ui.text_diff
+      show_root_full_path: false
+
+::: paive.components._fields.time_field
+    options:
+      heading: ui.time_field
+      show_root_full_path: false
+
+::: paive.components._timeline.timeline
+    options:
+      heading: ui.timeline
+      show_root_full_path: false
+
+::: paive.components._timeline.timeline_entries
+    options:
+      heading: ui.timeline_entries
       show_root_full_path: false
 
 ::: paive.components._toasts.toast

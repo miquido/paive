@@ -107,6 +107,18 @@ def _build_load_more() -> Node:
     return ui.load_more(endpoint=Endpoint(searched, query={"q": "x"}))
 
 
+def _build_timeline_more() -> Node:
+    return ui.timeline(label="Activity", more_endpoint=Endpoint(searched, query={"q": "x"}))
+
+
+def _build_timeline_entries_more() -> Node:
+    return ui.timeline_entries(more_endpoint=Endpoint(searched, query={"q": "y"}))
+
+
+def _build_timeline_live() -> Node:
+    return ui.timeline(label="Activity", live_endpoint=Endpoint(item, task_id=11))
+
+
 def _build_pagination() -> Node:
     return ui.pagination(
         Paging(total=30, per_page=10, number=2),
@@ -289,6 +301,9 @@ def _page(case: str) -> Node:
         "breadcrumbs": _build_breadcrumbs,
         "menu": _build_menu,
         "load_more": _build_load_more,
+        "timeline_more": _build_timeline_more,
+        "timeline_entries_more": _build_timeline_entries_more,
+        "timeline_live": _build_timeline_live,
         "pagination": _build_pagination,
         "lazy_tab": _build_lazy_tab,
         "editable": _build_editable,
@@ -405,6 +420,9 @@ EXPECTED: Mapping[str, str] = {
     "breadcrumbs": 'href="/plain"',
     "menu": 'href="/items/5"',
     "load_more": 'hx-get="/search?q=x"',
+    "timeline_more": 'hx-get="/search?q=x"',
+    "timeline_entries_more": 'hx-get="/search?q=y"',
+    "timeline_live": 'hx-sse:connect="/items/11"',
     "pagination": 'hx-get="/search?q=x&amp;page=1"',
     "lazy_tab": 'hx-get="/items/6"',
     "editable": 'hx-get="/items/7"',
@@ -505,6 +523,7 @@ async def test_a_handler_without_the_middleware_is_named_when_rendered() -> None
     assert status == 500
     assert "no routing middleware" in content.decode()
     assert "routing()" in content.decode()
+    assert "paive.application" in content.decode()
 
 
 @pytest.mark.asyncio

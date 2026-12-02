@@ -62,8 +62,8 @@ const onAfterSwap = (event) => {
 // was clicked (or left on the body, as Safari does). "htmx:finally:request" comes from every end of
 // a request, after the swap. An answer which is not 2xx (4xx, 5xx) was put into the error element
 // of the area (hx-status of the form, "<area id>-error", which the area is described by): the
-// area is marked invalid.
-// A 2xx empties that element and removes the mark. When the answer was not 2xx, or the request
+// area is marked invalid - unless nothing was put there (an answer which swaps nothing and shows a
+// toast instead). A 2xx empties that element and removes the mark. When the answer was not 2xx, or the request
 // failed (no response at all), the sent text is put back - only into an area which is still
 // empty; what was typed meanwhile is left alone - with the caret at its end.
 const composerArea = (source) =>
@@ -90,12 +90,17 @@ const HTTP_OK_END = 300;
 const HTTP_ERROR_MIN = 400;
 
 const showAnswer = (area, status) => {
-  const slotId = `${area.id}-error`;
+  const slot = document.getElementById(`${area.id}-error`);
   if (status >= HTTP_ERROR_MIN) {
-    area.setAttribute("aria-invalid", "true");
+    // invalid only with a message to tell why: an answer which swapped nothing (a toast of the
+    // server, "HX-Reswap: none") leaves the error element empty
+    if (slot && slot.textContent.trim() !== "") {
+      area.setAttribute("aria-invalid", "true");
+    } else {
+      area.removeAttribute("aria-invalid");
+    }
   } else if (status >= HTTP_OK_MIN && status < HTTP_OK_END) {
     area.removeAttribute("aria-invalid");
-    const slot = document.getElementById(slotId);
     if (slot) {
       slot.textContent = "";
     }

@@ -72,13 +72,25 @@ knows every element, attribute and CSS property: let it correct you.
 - Answer pages with `page(request, title, *content)` (or `page_response(document)`) and fragments
     with `fragment_response(node)`; all are `no-store`, and so is `htmx.respond(...)` unless its
     `headers` give `Cache-Control`.
-- Include `shared_routes()` in every router serving pages: it serves `assets/paive.css` (the font
-    faces of the bundled Fira Sans and Fira Code - the default `--pv-font` and `--pv-mono`, never
-    fetched when `Branding` overrides both - the `Branding` tokens, base and component styles and
-    the application's `Styles`) and `assets/paive.js` (htmx, its `hx-sse` extension and the client
-    script). Without it the page is unstyled and does nothing.
-- Add `middleware=[routing()]` to the application and pass route handlers as addresses
-    (`Action(endpoint=items)`, `ui.link("Tasks", href=tasks)`), or
+- Build the application with `paive.application(ServerContext(...), routes=[...], ...)`: Haiway's
+    application with `shared_routes()`, `routing()`, `same_origin()` and the error answers added -
+    give it none of those yourself (a `routing()` or `same_origin()` in `middleware` or a shared
+    route in `routes` is a `ValueError`). `origin_check=` is the `same_origin()` it adds:
+    `same_origin(trusted_origins=[...])` lists other sites whose requests may change something and
+    `None` leaves the check out. `exception_handler=` replaces `server_error`, `exception_handlers=`
+    is merged with `error_handlers()` (an `Exception` or `500` key is refused: use
+    `exception_handler=`), a `lifespan` is refused (what starts and stops with the server belongs to
+    the `ServerContext`), and `debug` is `False` unless given (while it is on, Starlette's debug
+    page answers a failure, not `server_error`).
+- `paive.application` serves the assets at the root only: a router mounted below it, and a
+    Starlette application put together by hand, include `shared_routes()` in every router serving
+    pages. It serves `assets/paive.css` (the font faces of the bundled Fira Sans and Fira Code - the
+    default `--pv-font` and `--pv-mono`, never fetched when `Branding` overrides both - the
+    `Branding` tokens, base and component styles and the application's `Styles`) and
+    `assets/paive.js` (htmx, its `hx-sse` extension and the client script). Without it the page is
+    unstyled and does nothing.
+- With `paive.application` (it adds `routing()`; by hand, `middleware=[routing()]`) pass route
+    handlers as addresses (`Action(endpoint=items)`, `ui.link("Tasks", href=tasks)`), or
     `Endpoint(task_detail, task_id=7, query={"tab": "history"})` for path parameters and a query:
     every `Address` (`str | Handler | Endpoint`) is resolved from the request to a root-absolute
     address, right under any mount point and from any depth. `address(target)` gives the text for
@@ -88,7 +100,15 @@ knows every element, attribute and CSS property: let it correct you.
 - Text addresses still work. A relative one (`hx_get="items"`) resolves against the page URL
     (`tasks` from `/tasks/3` is `/tasks/tasks`): use it only between pages at the same depth.
 - htmx 4 swaps 4xx and 5xx responses: answer an error with its real status and an error fragment as
-    the body.
+    the body. `refusal(text, status_code=404)` is that for a request of htmx with no place in the
+    page to say so (an error toast, `HX-Reswap: none`, nothing swapped); `error_response(request,
+    status_code, /, *, text=None)` (`400` to `599`) picks an error page or that toast by the request
+    headers, and `error_handlers()` and `server_error` (which `application` registers) answer
+    `HTTPException` and unhandled failures with it. The words are `Texts.errors` (an `ErrorText`,
+    with the `lang` of the error page), those of the `ServerContext`.
+- `same_origin(trusted_origins=())` refuses an unsafe request which another site sent (`403`; the
+    check of Go's `http.CrossOriginProtection`, no token): `Sec-Fetch-Site`, else `Origin` against
+    `Host`; with neither header the request passes.
 - Read forms and bodies with `read_form(request, limit=...)` / `read_body(request, limit=...)`. They
     return `None` above the limit - answer `413` yourself. Do not use `request.form()`. `read_form`
     keeps the last value of a repeated key: use `read_form_values` for a `checkbox_group` and
@@ -98,8 +118,9 @@ knows every element, attribute and CSS property: let it correct you.
 - Live updates are a stream: `event_stream_response(messages)` answers with nodes (swapped into the
     connected element) and `ServerEvent`s (fired on it), the page connects with `hx_sse_connect=`
     (`hx_trigger=ON_READY` on a guarded page); a finite stream puts `hx_sse_close=STREAM_END` on
-    that element, or the extension replays it. `PageMeta` as `meta=` of `page` has the fields `description`,
-    `icon`, `canonical`, `image`, `site_name` and `indexed` (`indexed=False` writes `noindex, nofollow`).
+    that element, or the extension replays it. `PageMeta` as `meta=` of `page` has the fields
+    `description`, `icon`, `canonical`, `image`, `site_name` and `indexed` (`indexed=False` writes
+    `noindex, nofollow`).
 
 **Components**
 
@@ -111,7 +132,8 @@ knows every element, attribute and CSS property: let it correct you.
     `MenuAction(action=)`, `confirm_dialog(action=)`). A
     Starlette `Request` is a different type: import it from `starlette.requests`.
 - Root `paive` exports only its `__all__`: `page`, `ui`, `Action`, `Target`, `Paging`, `TOASTS`,
-    `Address`, `Endpoint`, `Handler`, `address`, `routing`, `Theme`, `Guard`, `Branding`, `Logo`,
+    `Address`, `Endpoint`, `Handler`, `address`, `routing`, `application`, `same_origin`,
+    `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `Theme`, `Guard`, `Branding`, `Logo`,
     `PageMeta`, `PageSide`, `bind_form`, `FormErrors`,
     `FieldError`, `Formats`,
     `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
@@ -142,7 +164,9 @@ with errors and live validation, `ui.error_summary`, `ui.table`, `ui.nav_tabs`/`
 `ui.icon`/`ui.icon_button`, `ui.avatar`/`ui.tag`, `ui.message`, `ui.badge`, `ui.toast`,
 `ui.dialog`/`ui.sheet`/`ui.confirm_dialog`/`ui.popover`/`ui.tooltip`, `ui.search`/`ui.segmented`,
 `Paging` and `ui.pagination`/`ui.load_more`, `ui.editable`/`ui.edit_form`, `ui.markdown`,
-`ui.json_view`, `ui.bar_chart`/`ui.line_chart`, `ui.chat_log`, `changed`/`on_changed`,
+`ui.json_view`, `ui.bar_chart`/`ui.line_chart`, `ui.chat_log`, `ui.timeline` (a dated activity list,
+paged and live), `ui.date_field`/`ui.time_field`/`ui.datetime_field`, `ui.drop_zone`,
+`paive.application`, `refusal`, `changed`/`on_changed`,
 `htmx.respond` (with `navigate=PushUrl(...)`, `ReplaceUrl(...)` or `"keep"` for the address) and
 `htmx.place`, `read_form`/`read_form_values`/`read_multipart`, `bind_form`, `event_stream_response`,
 `PageMeta`, `PageSide` (`page(side=...)`: the main navigation, outside `main`),
@@ -157,7 +181,8 @@ body parser or a URL check.
 2. Build the view with the `htmx` namespace and the components; define `Style` constants at module
     level, next to the markup that uses them.
 3. Declare the application's own styles in the one `Styles`; provide `Branding` next to it.
-4. Answer with `page`, `fragment_response` or `htmx.respond`; add the routes of `shared_routes()`.
+4. Answer with `page`, `fragment_response` or `htmx.respond`; serve them with `paive.application`
+    (by hand, add the routes of `shared_routes()`).
 5. Test by rendering: `render(node)` and assert on the string, the `Content-Security-Policy` header
     of a page response (or `page_policy(document)`) for the policy, no browser needed for the
     server side. Open the page in a real browser for the interactive parts.
@@ -170,9 +195,11 @@ body parser or a URL check.
     `script`?
 - A `Style` of the application used by `css=` but not declared in `Styles`, or two `Styles` in one
     scope? An attempt to replace the library's styles or give a page a stylesheet?
-- `shared_routes()` missing from a router that serves pages?
+- An application assembled by hand without `shared_routes()`, `routing()`, `same_origin()` or the
+    error handlers, where `paive.application` fits?
 - Absolute or hand-prefixed URLs where a relative one works?
-- An error answered with `200`, or a body read with no limit?
+- An error answered with `200`, a body read with no limit, or a refusal of a request of htmx with an
+    empty body (which htmx swaps in) instead of `refusal`?
 - A `Target` id repeated as a string on both sides, an event name typed twice?
 - `htmx.respond` given a `Cache-Control` which caches user data?
 - A page-shaped answer to an htmx request, or a fragment sent as a page?
@@ -188,7 +215,8 @@ Read the one that matches the task; each is self-contained.
     before writing any markup.
 - `references/styles.md` - `htmx.style`, `Style`, `Rule`, `Styles`, how styles combine, `Branding`
     and the `--pv-*` tokens. Read it before adding styles or changing the look.
-- `references/serving.md` - `page_response`, `fragment_response`, the content security policy, the
+- `references/serving.md` - `application`, `same_origin`, the error answers, `page_response`,
+    `fragment_response`, the content security policy, the
     two shared assets, `shared_routes`, `static_route`, `read_form`, `mount_base`, the telemetry the
     library records. Read it when wiring routes.
 - `references/pages.md` - `page`, `page_head`, guarded pages, `pv:ready`/`pv:release`, `changed` and
@@ -196,14 +224,14 @@ Read the one that matches the task; each is self-contained.
     change.
 - `references/components.md` - the `ui` namespace: buttons, icons, text, menus, forms and fields
     (live validation, the error summary, search), layout, containers, lists and navigation, tables,
-    tabs, load more, feedback, toasts, dialogs, sheets, popovers, tooltips, paging, inline editing,
+    tabs, load more, timeline, date and time fields, drop zone, feedback, toasts, dialogs, sheets, popovers, tooltips, paging, inline editing,
     markdown, JSON, chat, charts; formatting helpers. Read it before building a widget.
 - `references/htmx.md` - htmx 4 through typed attributes: triggers, targets, swaps, out-of-band,
     inheritance, status handling, and its constraints under the policy. Read it when a request or a
     swap misbehaves.
 - `references/recipes.md` - preferred solutions with code: an application, a form with errors, a
     validated form with live checks and an error summary, a table with filters and paging, a chat, a
-    markdown editor with a preview, a dashboard of stats and charts, an app screen with a side
+    markdown editor with a preview, an activity timeline, a dashboard of stats and charts, an app screen with a side
     navigation, a list and a confirmed delete, row menus, bulk actions on a table, choosing from many, an infinite list, live refresh, page
     scripts, testing.
 - `references/overlooked.md` - "instead of X use Y" table. Read it before writing any helper.

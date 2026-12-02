@@ -39,6 +39,7 @@ from uuid import UUID
 from haiway import State, ValidationError
 
 from paive._context import state_of
+from paive._moments import WallClock, wall_clock, zoned_moment
 from paive.texts import BindingText, Texts
 
 __all__ = (
@@ -312,6 +313,11 @@ def _message(
     if cause is None:
         return words.missing_choice if shape.kind == "choice" else words.missing
 
+    if isinstance(cause, _WallClockError):
+        return (
+            words.ambiguous_datetime if cause.problem == "ambiguous" else words.nonexistent_datetime
+        )
+
     return _INVALID.get(shape.kind, lambda words: words.invalid)(words)
 
 
@@ -369,6 +375,39 @@ def _input_failure(error: Exception, /) -> BaseException | None:
     return leaves[0]
 
 
+class _WallClockError(ValueError):
+    # a date and time which the clocks of the zone show twice or never; said by ``_message``, so
+    # the ``messages`` of the call come first, as for any other invalid value
+    def __init__(self, problem: WallClock, /) -> None:
+        super().__init__(f"The time is {problem} in the time zone")
+        self.problem: WallClock = problem
+
+
+def _zoned(text: Any, /) -> Any:
+    # a ``datetime-local`` text has no offset: it is the wall clock of the ``time_zone`` of the
+    # ``Formats`` of the context (the one ``ui.datetime_field`` writes in), so it is written again
+    # with the offset of that moment. A text with an offset, or one which is no datetime, is kept
+    # as it was sent - the second is refused by the field itself. A time which is ambiguous in that
+    # zone (the clocks go back) or does not exist in it (they go forward) is refused
+    if not isinstance(text, str):
+        return text
+
+    try:
+        at: datetime = datetime.fromisoformat(text.strip())
+
+    except ValueError:
+        return text
+
+    if at.tzinfo is not None:
+        return text
+
+    # a wall clock time the clocks make twice, or skip, is no single moment: not guessed
+    if (problem := wall_clock(at)) is not None:
+        raise _WallClockError(problem)
+
+    return zoned_moment(at).isoformat()
+
+
 class _Missing(Exception):
     """A required field which the form does not hold."""
 
@@ -395,6 +434,9 @@ def _read_field(
     texts: Sequence[Any] = [shape.integers.get(text, text) for text in present]
     for text in texts:
         _checked(shape, text)
+
+    if shape.kind == "datetime":
+        texts = [_zoned(text) for text in texts]
 
     return {shape.name: attribute.validate(texts if shape.many else texts[-1])}
 

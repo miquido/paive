@@ -1,13 +1,14 @@
 """The data of the showcase: tasks kept in memory, and the queries the pages ask of them."""
 
 from collections.abc import Mapping, MutableMapping, Sequence
+from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from typing import Annotated, Literal
 
 from haiway import State, Verifier
 
 from paive import FieldError
-from paive.components import PAGE_PARAM, parse_json_field
+from paive.components import PAGE_PARAM, TimelineEntry, parse_json_field
 
 Status = Literal["open", "in progress", "done"]
 Priority = Literal["low", "medium", "high"]
@@ -33,6 +34,7 @@ class Task(State):
     assignee: str = ASSIGNEES[0]
     team: str = ""
     estimate: int = 1
+    due: date | None = None
     labels: Sequence[str] = ()
     notify: bool = False
     urgent: bool = False
@@ -123,6 +125,7 @@ class TaskForm(State):
     status: Status = "open"
     priority: Priority = "medium"
     estimate: Annotated[int, Verifier(_estimate)] = 1
+    due: date | None = None
     labels: Annotated[Sequence[str], Verifier(_labels)] = ()
     notify: bool = False
     urgent: bool = False
@@ -274,7 +277,17 @@ def counts(field: Literal["status", "assignee"], /) -> Mapping[str, int]:
     return totals
 
 
-# for the activity page, newest first; the sample tasks are 1 to 26, and the list goes round
-ACTIVITY: Sequence[str] = tuple(
-    f"{ASSIGNEES[n % 4]} changed task #{26 - n % 26}" for n in range(40)
+# for the activity page, newest first, every five hours back from a fixed moment, so the days
+# the timeline groups by - and the page boundary inside one of them - are the same on every run;
+# the sample tasks are 1 to 26, and the list goes round
+LATEST: datetime = datetime(2026, 3, 12, 15, 30, tzinfo=UTC)
+ACTIVITY: Sequence[TimelineEntry] = tuple(
+    TimelineEntry(
+        title=f"Changed task #{26 - n % 26}",
+        at=LATEST - timedelta(hours=5 * n),
+        actor=ASSIGNEES[n % 4],
+        icon="edit",
+        description="Moved it to the next status." if n % 5 == 0 else None,
+    )
+    for n in range(40)
 )

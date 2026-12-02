@@ -1,0 +1,215 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect } from "@playwright/test";
+import { test, uniqueTitle } from "./fixtures.mjs";
+
+const TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
+const TITLE = /^Title/u;
+const TASK_PAGE = /\/tasks\/\d+$/u;
+const NOT_TAKEN = /not a type of file/u;
+const TOO_LARGE = /larger than 1 MB/u;
+const TOO_MANY = /the limit is 4/u;
+const NO_MESSAGE = /^\s*$/u;
+const MAX_TABS = 60;
+// the showcase takes a file of 1 MB (a fifth of what it reads of a form) and four of them
+const OVER_A_MEGABYTE = 1_000_001;
+const TEXT = "text/plain";
+
+const file = (name, text = name) => ({ buffer: Buffer.from(text), mimeType: TEXT, name });
+
+const open = async (page) => {
+  await page.goto("/tasks/new");
+  return {
+    error: page.locator("#pv-attachments-error"),
+    input: page.getByLabel("Attachments"),
+    list: page.locator("#pv-attachments-files"),
+    zone: page.locator("[data-drop-zone]"),
+  };
+};
+
+// a drop of files made in the page, as a browser makes it when they come from the desktop
+const drop = (zone, files) =>
+  zone.evaluate((element, given) => {
+    const transfer = new DataTransfer();
+    for (const { name, text, type } of given) {
+      transfer.items.add(new File([text], name, { type }));
+    }
+    for (const kind of ["dragenter", "dragover", "drop"]) {
+      element.dispatchEvent(
+        new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: transfer }),
+      );
+    }
+  }, files);
+
+const names = (input) =>
+  input.evaluate((element) => [...element.files].map((chosen) => chosen.name));
+
+test("files chosen in the input are listed with their size", async ({ page }) => {
+  const { input, list } = await open(page);
+  await expect(list).toBeHidden();
+  await input.setInputFiles([file("one.txt"), file("two.txt", "two two")]);
+
+  const items = list.getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.first()).toContainText("one.txt");
+  await expect(items.first()).toContainText("7 byte");
+  await expect(list.getByRole("button", { name: "Remove two.txt" })).toBeVisible();
+  expect(await names(input)).toEqual(["one.txt", "two.txt"]);
+});
+
+test("files dropped on the zone are added, and the zone shows the drag", async ({ page }) => {
+  const { input, list, zone } = await open(page);
+  await input.setInputFiles([file("one.txt")]);
+  await drop(zone, [{ name: "dropped.txt", text: "dropped", type: TEXT }]);
+
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(zone).not.toHaveAttribute("data-dragging");
+  expect(await names(input)).toEqual(["one.txt", "dropped.txt"]);
+});
+
+test("the zone is highlighted while files are over it", async ({ page }) => {
+  const { zone } = await open(page);
+  const over = (kind) =>
+    zone.evaluate((element, name) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File(["x"], "x.txt", { type: "text/plain" }));
+      element.dispatchEvent(
+        new DragEvent(name, { bubbles: true, cancelable: true, dataTransfer: transfer }),
+      );
+    }, kind);
+  await over("dragenter");
+  await expect(zone).toHaveAttribute("data-dragging");
+  await over("dragleave");
+  await expect(zone).not.toHaveAttribute("data-dragging");
+});
+
+test("a wrong type and a large file are refused and told, the valid ones kept", async ({
+  page,
+}) => {
+  const { error, input, list, zone } = await open(page);
+  await drop(zone, [
+    { name: "ok.txt", text: "ok", type: TEXT },
+    { name: "run.exe", text: "x", type: "application/x-msdownload" },
+  ]);
+
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(error).toHaveText(NOT_TAKEN);
+  await expect(error).toHaveAttribute("role", "alert");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(input).toHaveAccessibleDescription(NOT_TAKEN);
+
+  await input.setInputFiles([file("huge.txt", "x".repeat(OVER_A_MEGABYTE))]);
+  await expect(error).toHaveText(TOO_LARGE);
+  // the file of before is still held
+  expect(await names(input)).toEqual(["ok.txt"]);
+
+  // the next choice which is all valid clears the message
+  await input.setInputFiles([file("more.txt")]);
+  await expect(error).toHaveText(NO_MESSAGE);
+  await expect(input).not.toHaveAttribute("aria-invalid");
+  expect(await names(input)).toEqual(["ok.txt", "more.txt"]);
+});
+
+test("no more files than the limit are taken", async ({ page }) => {
+  const { error, input, list } = await open(page);
+  await input.setInputFiles(["a", "b", "c", "d", "e"].map((name) => file(`${name}.txt`)));
+  await expect(list.getByRole("listitem")).toHaveCount(4);
+  await expect(error).toHaveText(TOO_MANY);
+});
+
+test("removing a file updates the list and moves the focus", async ({ page }) => {
+  const { input, list } = await open(page);
+  await input.setInputFiles([file("a.txt"), file("b.txt"), file("c.txt")]);
+
+  await list.getByRole("button", { name: "Remove a.txt" }).click();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  expect(await names(input)).toEqual(["b.txt", "c.txt"]);
+  await expect(list.getByRole("button", { name: "Remove b.txt" })).toBeFocused();
+
+  await list.getByRole("button", { name: "Remove c.txt" }).click();
+  await expect(list.getByRole("button", { name: "Remove b.txt" })).toBeFocused();
+
+  await list.getByRole("button", { name: "Remove b.txt" }).click();
+  await expect(list).toBeHidden();
+  await expect(input).toBeFocused();
+  expect(await names(input)).toEqual([]);
+});
+
+test("the files which remain are uploaded with the form", async ({ page }) => {
+  const typed = uniqueTitle("Dropped files");
+  const { input, list } = await open(page);
+  await page.getByRole("textbox", { name: TITLE }).fill(typed);
+  await input.setInputFiles([file("keep.txt"), file("drop-me.txt")]);
+  await list.getByRole("button", { name: "Remove drop-me.txt" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await expect(page).toHaveURL(TASK_PAGE);
+  await page.getByRole("button", { name: "Attachments" }).click();
+  const dialog = page.getByRole("dialog", { name: "Attachments" });
+  await expect(dialog.getByText("keep.txt")).toBeVisible();
+  await expect(dialog.getByText("drop-me.txt")).toBeHidden();
+});
+
+test("a form reset clears the list and the message", async ({ page }) => {
+  const { error, input, list, zone } = await open(page);
+  await drop(zone, [
+    { name: "ok.txt", text: "ok", type: TEXT },
+    { name: "run.exe", text: "x", type: "application/x-msdownload" },
+  ]);
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(error).toHaveText(NOT_TAKEN);
+
+  await page.locator("form", { has: input }).evaluate((form) => form.reset());
+  await expect(list).toBeHidden();
+  await expect(error).toHaveText(NO_MESSAGE);
+  await expect(input).not.toHaveAttribute("aria-invalid");
+  expect(await names(input)).toEqual([]);
+});
+
+test("the input is reached by the keyboard, in the focus ring of the zone", async ({
+  browserName,
+  page,
+}) => {
+  const { input } = await open(page);
+  await page.getByRole("textbox", { name: TITLE }).focus();
+  // WebKit tabs to a control only with Alt
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  for (let press = 0; press < MAX_TABS; press += 1) {
+    if (await input.evaluate((element) => element === document.activeElement)) {
+      break;
+    }
+    await page.keyboard.press(tab);
+  }
+  await expect(input).toBeFocused();
+});
+
+test("the page passes axe with files listed and an error shown", async ({ page }) => {
+  const { input, zone } = await open(page);
+  await drop(zone, [{ name: "run.exe", text: "x", type: "application/x-msdownload" }]);
+  await input.setInputFiles([file("a.txt")]);
+  const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  expect(result.violations).toEqual([]);
+});
+
+test("a single-file zone replaces its file, and keeps it when the choice is refused", async ({
+  page,
+}) => {
+  const { error, input, list, zone } = await open(page);
+  // the showcase zone takes four files: it is made a single-file one the way the server writes it
+  await zone.evaluate((element) => {
+    element.setAttribute("data-drop-zone-max-files", "1");
+    element.querySelector("input[type=file]").multiple = false;
+  });
+  await input.setInputFiles([file("first.txt")]);
+  await input.setInputFiles([file("second.txt")]);
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  expect(await names(input)).toEqual(["second.txt"]);
+
+  await drop(zone, [{ name: "run.exe", text: "x", type: "application/x-msdownload" }]);
+  await expect(error).toHaveText(NOT_TAKEN);
+  expect(await names(input)).toEqual(["second.txt"]);
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+
+  await input.setInputFiles([file("huge.txt", "x".repeat(OVER_A_MEGABYTE))]);
+  await expect(error).toHaveText(TOO_LARGE);
+  expect(await names(input)).toEqual(["second.txt"]);
+});

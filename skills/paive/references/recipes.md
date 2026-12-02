@@ -6,15 +6,16 @@ examples stand alone.
 ## An application: page, fragments and assets
 
 Put `Branding` and, when the application has styles of its own, one `Styles` in the context, and
-include `shared_routes()`. The styles of the library need no declaring.
+build the application with `paive.application`, which adds the shared assets, `routing()`, the
+cross-origin protection and the error pages. The styles of the library need no declaring.
 
 ```python
-from haiway.starlette import ServerContext, application
+from haiway.starlette import ServerContext
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, Target, fragment_response, page, routing, shared_routes, ui
+from paive import Action, Branding, Target, application, fragment_response, page, ui
 from paive.markup import Styles, htmx
 
 GREETING = Target(id="greeting")
@@ -44,8 +45,7 @@ async def greet(request: Request) -> Response:
 
 app = application(
     ServerContext(Branding(), STYLES),
-    routes=(Route("/", home), Route("/greet", greet), *shared_routes()),
-    middleware=[routing()],
+    routes=(Route("/", home), Route("/greet", greet)),
 )
 ```
 
@@ -54,6 +54,16 @@ what is inside `main`.
 
 The button's request replaces the element `#greeting` (`swap="outerHTML"`), so the answer is the
 whole element with the same id. Without `swap` the answer would be placed *inside* the target.
+
+`application` is Haiway's application with the routes of `shared_routes()`, the `routing()`
+middleware, `same_origin()` and the error handlers wired in: a request which changes something and
+came from another site is refused with `403` (`origin_check=same_origin(trusted_origins=[...])`
+lets one through, `origin_check=None` leaves the check out), and a failed request gets an error
+page, or a toast for a request of htmx, in the `Texts` of the context. `debug` is `False` unless
+given: with it on, Starlette's own debug page answers an unhandled failure. A `lifespan` is refused:
+what starts and stops with the server belongs to the `ServerContext`. A Starlette setup of your own
+wires the same parts by hand: `shared_routes()` in the routes, `routing()` and `same_origin()` as
+middleware, `error_handlers()` and `server_error`.
 
 ## A form with validation errors
 
@@ -208,7 +218,7 @@ from haiway import ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Paging, Target, fragment_response, ui
+from paive import Paging, Target, fragment_response, refusal, ui
 from paive.components import PAGE_PARAM, Column
 from paive.markup import Node, htmx
 
@@ -242,7 +252,7 @@ async def users(request: Request) -> Response:
         )
 
     except ValueError, ValidationError:
-        return Response(status_code=404)
+        return refusal("No such page.", status_code=404)
 
     return fragment_response(users_view(paging, paging.slice(matching), query))
 
@@ -592,6 +602,106 @@ async def events(request: Request) -> Response:
     `event.detail.data` holds the `data` of the `ServerEvent` (its line breaks are `\n`).
 - If `news` raises, nothing is added and the client reconnects.
 - No `id:` and no `retry:` are written.
+
+## An activity feed with `ui.timeline`
+
+A list of dated entries, newest first, grouped by day: older ones are paged in by `more_endpoint`,
+new ones arrive on a stream by `live_endpoint`. The first page and the older pages are slices of
+the same list.
+
+```python
+import asyncio
+from collections.abc import AsyncIterator, Sequence
+from datetime import UTC, datetime, timedelta
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import (
+    Endpoint,
+    ServerEvent,
+    event_stream_response,
+    fragment_response,
+    page,
+    refusal,
+    ui,
+)
+from paive.components import TimelineEntry
+from paive.markup import Node
+
+START = datetime(2026, 3, 2, 9, 0, tzinfo=UTC)
+PAGE = 10
+ACTIVITY: Sequence[TimelineEntry] = tuple(
+    TimelineEntry(
+        title=f"Change {number}",
+        at=START - timedelta(hours=7 * number),
+        actor="Ada",
+        icon="check" if number % 3 == 0 else None,
+        tone="success" if number % 3 == 0 else "info",
+    )
+    for number in range(35)
+)
+
+
+def older_than(shown: int) -> Endpoint | None:
+    # where the entries after the `shown` ones are, none at the end
+    return Endpoint(activity_more, query={"after": shown}) if shown < len(ACTIVITY) else None
+
+
+async def activity(request: Request) -> Response:
+    return page(
+        request,
+        "Activity",
+        ui.timeline(
+            *ACTIVITY[:PAGE],
+            label="Activity",
+            id="activity",
+            heading_level=2,
+            more_endpoint=older_than(PAGE),
+            live_endpoint=activity_events,
+        ),
+    )
+
+
+async def activity_more(request: Request) -> Response:
+    try:
+        after = int(request.query_params.get("after", 0))
+
+    except ValueError:
+        return refusal("No such entries.", status_code=404)
+
+    following = after + PAGE
+    return fragment_response(
+        ui.timeline_entries(*ACTIVITY[after:following], more_endpoint=older_than(following))
+    )
+
+
+async def news() -> AsyncIterator[Node | ServerEvent]:
+    for number in range(3):
+        await asyncio.sleep(1)
+        yield ui.timeline_entries(
+            TimelineEntry(title=f"News {number}", at=datetime.now(UTC), actor="CI")
+        )
+
+    # the stream ends here: `pv:end` is written and the list closes it
+
+
+async def activity_events(request: Request) -> Response:
+    return event_stream_response(news())
+```
+
+- `more_endpoint` and `live_endpoint` are addresses: a handler, an `Endpoint` (with the `after` query here) or text.
+    Handlers and `Endpoint`s need `paive.application` (or `routing()`) and are resolved while the
+    page is rendered.
+- The entries which `more_endpoint` and `live_endpoint` answer carry their day and no heading: the client script puts
+    the day headings in order after every swap, so a day which goes on gets no second heading, and
+    a new entry at the top of a day already shown moves the heading up to it. Do not write headings
+    yourself.
+- The days are those of the `time_zone` of the `Formats` of the context; a `datetime` without a
+    time zone is UTC. The list is no `aria-live` region (it would read the older entries as well): a
+    hidden `status` beside it gets the title of the newest entry the stream brings.
+- The stream of `live_endpoint` is as in the recipe above: it may be asked again at any time, so start from
+    what is current; a finite one ends with `STREAM_END`, which the list closes on.
 
 ## A markdown editor with a preview
 
@@ -973,7 +1083,7 @@ from urllib.parse import urlencode
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import fragment_response, ui
+from paive import fragment_response, refusal, ui
 from paive.markup import Node, htmx
 
 EVENTS = [f"Event {index}" for index in range(95)]
@@ -995,10 +1105,10 @@ async def events(request: Request) -> Response:
         start = int(request.query_params.get("after", 0))
 
     except ValueError:
-        return Response(status_code=404)
+        return refusal("No such events.", status_code=404)
 
     if start < 0:
-        return Response(status_code=404)
+        return refusal("No such events.", status_code=404)
 
     return fragment_response(events_after(start))
 
@@ -1201,14 +1311,15 @@ the skip link of a page, the messages of `bind_form` - and is English. Put a `Te
 in the context, per request, and every text you did not give to a component yourself follows it. A
 field is named by the component and the parameter (`ui.table(empty=)` is `table_empty`); the texts
 of the charts are the `chart` field (a `ChartText`) and those of the form binding the `binding`
-field (a `BindingText`). Only the fields you give change; the others stay English.
+field (a `BindingText`), and those of the error answers the `errors` field (an `ErrorText`, whose
+`lang` is the `lang` of an error page). Only the fields you give change; the others stay English.
 
 ```python
 from haiway import ctx
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import BindingText, Texts, page, ui
+from paive import BindingText, ErrorText, Texts, page, ui
 from paive.components import ChartText
 
 POLISH = Texts(
@@ -1224,6 +1335,9 @@ POLISH = Texts(
         category_head="Kategoria", value_head="Wartość", categories="{count} kategorii"
     ),
     binding=BindingText(missing="Podaj wartość", invalid_int="Podaj liczbę całkowitą"),
+    errors=ErrorText(
+        lang="pl", not_found_title="Nie znaleziono strony", home_label="Wróć na start"
+    ),
 )
 
 
@@ -1248,7 +1362,10 @@ wins over the default; where there is no `Texts` the English ones apply. A text 
 refused when the `Texts` is made, so a bad translation fails where it is loaded, not in the middle
 of a page. For a whole server, put the `Texts` in the `ServerContext` next to `Branding`. `lang` of
 `page` is the language of the document itself, which the browser reads. The details of the `HTTP`
-errors the readers of a body raise are not part of a page and stay English.
+errors the readers of a body raise are not part of a page and stay English. The error answers use
+the `Texts` of the `ServerContext` (a middleware's for the `404` and `405` of the router); the
+cross-origin `403` is answered before the middleware of the application, so it has only those of the
+`ServerContext`.
 
 ## Testing
 

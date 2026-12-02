@@ -96,7 +96,11 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
 | `ui.checkbox_group(legend, *, name, options, ...)`          | `values=()` (the checked ones), `id`, `required` (the mark, and `required_text` said to assistive technology - the server checks "at least one"), `hint`, `error`, `layout="stack"` or `"inline"`. Options `str` or `Option`. Sends one `name` per checked option                                                                                                                                                                                              |
 | `ui.radio_group(legend, *, name, options, ...)`             | `value=None`, `id`, `required` (native), `hint`, `error`, `layout`                                                                                                                                                                                                                                                                                                                                                |
 | `ui.slider(label, *, name, min, max, ...)`                  | `step`, `value`, `id`, `disabled`, `hint`, `error`; the value is shown beside the label and follows the thumb                                                                                                                                                                                                                                                                                                     |
+| `ui.date_field(label, *, name, ...)`                        | `value: date \| None`, `min`, `max` (`date`s), `step` (whole days), `id`, `required`, `autocomplete`, `autofocus`, `hint`, `error`, `readonly`, `disabled`, `validate_endpoint`. `ui.field(type="date")` with the values written as `2026-01-31`; a `datetime` value is read on the `Formats.time_zone` wall clock (no time zone is UTC); a `min` after the `max` or a `step` which is not above zero is a `MarkupError` |
+| `ui.time_field(label, *, name, ...)`                        | As `date_field` with `time`s and `step` in seconds. Written `HH:MM`, `HH:MM:SS` when the `step` is below a minute or a value has seconds; a time zone and fractions are dropped; a `min` after the `max` is a range over midnight (22:00 to 06:00), allowed |
+| `ui.datetime_field(label, *, name, ...)`                    | As `time_field` with `datetime`s (`datetime-local`, `2026-01-31T08:05`): written as the wall clock of the `time_zone` of the `Formats` of the context (no time zone is UTC), which `bind_form` reads it back in; `min` and `max` are compared as moments |
 | `ui.file_field(label, *, name, ...)`                        | `accept` (extensions and types: a hint to the dialog, never a check), `multiple`, `required`, `disabled`, `id`, `hint`, `error`. The form needs `multipart=True`                                                                                                                                                                                                                                                  |
+| `ui.drop_zone(label, *, name, ...)`                         | `accept` (as `file_field`), `max_size` (bytes of one file, above 0), `max_files: int \| None = 1` (`1` a single file, replaced when chosen again unless the choice is refused; `n > 1` up to `n`; `None` any number; `0`, a negative number and a `bool` are refused), `required`, `disabled`, `id`, `hint`, `error`, `prompt`, `remove_label` (`{name}` is the file; `None` is `drop_zone_prompt` and `drop_zone_remove_label` of `Texts`). A real file input in a box files are dragged to, the files chosen listed with a button which removes each; the script refuses a file which is not of `accept`, above `max_size` or beyond `max_files` and says why in the error (`drop_zone_wrong_type`, `drop_zone_too_large`, `drop_zone_too_many`) - a help, never a check. The form needs `multipart=True`; without the script it is the input as it is |
 | `ui.combobox(label, *, name, options=(), suggestions=None, ...)` | `value: str \| Option \| None`, `custom=False` (any text is the value: the native control is an input with a `datalist`), `id`, `required` (the mark and `aria-required` only - the server checks it), `placeholder`, `disabled`, `hint`, `error`, `validate_endpoint`, `empty` (`combobox_empty`: "No results"). One of many `options` (`str`, `Option`, `OptionGroup`), searched by typing: the native `select` owns the value and works without script; with it a text input and a listbox popup (ARIA combobox) stand in for it. A value which is none of the options needs `custom=True` or `suggestions`; `Option` carries its label. The input shows the label of the chosen option; a `custom` one sends the option's value, or the text typed (a hidden input the script adds; without script the value is shown and sent). `suggestions=Suggestions(endpoint=, delay=0.3)` asks the endpoint with `GET`, the text in `QUERY_PARAM` (`query`), and the endpoint answers `ui.suggested(options, empty=None)`. `custom` takes either `suggestions` or `validate_endpoint` |
 | `ui.multi_select(label, *, name, options=(), suggestions=None, ...)` | `values: Sequence[str \| Option] = ()`, `custom=False` (Enter adds the typed text), `id`, `placeholder=None`, `required`, `disabled`, `hint`, `error`, `empty`, `remove_label` (`multi_select_remove_label`: "Remove {label}"), `added_text`, `removed_text` (`multi_select_added_text`, `multi_select_removed_text`: "{label} added", "{label} removed"). A `select multiple` which sends a repeated `name` (`read_form_values`, a `Sequence` field of `bind_form`), shown with script as chips and a listbox popup; Backspace in the empty input removes the last chip |
 | `ui.suggested(options, *, empty=None)`                      | The answer of the endpoint of `Suggestions`: the options (`str` or `Option`) as the content of the list; none says `empty` (`suggested_empty`) |
@@ -114,7 +118,7 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
     A `hint` is the place to say what a limit is (`max_length`, `pattern`, `min`...): the attributes
     write none.
 - **Type decides what applies**: `min`, `max`, `step` belong to numbers and dates (dates as text
-    `"2026-01-31"`), `pattern`, `min_length`, `max_length` to text; others are a `MarkupError`.
+    `"2026-01-31"`; `date_field`, `time_field` and `datetime_field` take `date`, `time` and `datetime`), `pattern`, `min_length`, `max_length` to text; others are a `MarkupError`.
     `suggestions` is a `datalist` (not for a password). `Option(value="")` and an empty
     `OptionGroup` are refused; a `select` without a chosen value always shows the empty option, so a
     `required` one fails until chosen; a `value` which is not an enabled option is an error.
@@ -127,8 +131,8 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
     button with a request) never resets it, nor does a value edited while the request ran. htmx 4
     checks the native constraints first and sends nothing while a field is invalid;
     `native_validation=False` (`novalidate`) leaves the server the only check, answering with the
-    `error` of each field. `multipart=True` for a `file_field`: a form holding a file input without
-    it raises `MarkupError`.
+    `error` of each field. `multipart=True` for a `file_field` or a `drop_zone`: a form holding a file
+    input without it raises `MarkupError`.
 - **Live validation `validate_endpoint="endpoint"`** (`field`, `select`, `text_area`): on `change`, never
     while typing, the control is sent to the endpoint with the form around it (always as
     `application/x-www-form-urlencoded`, also inside `form(multipart=True)`, so `read_form` reads
@@ -143,9 +147,12 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
     which focuses the control (`ids` for the names whose control id is not `pv-<name>`; for a group
     it is the `id` of the fieldset).
 - **`bind_form(State, values)`** (`paive`) reads the submitted values into a `State` or answers
-    `FormErrors`; pass `errors.fields` to `ui.error_summary` and `errors.form` to `ui.message`; the
-    answer is the refused form with `422` (recipe in `recipes.md`). It does not fill a form from an
-    object: fields take `value=`.
+    `FormErrors`; a `datetime` field sent without an offset (`datetime-local`, `ui.datetime_field`)
+    is the wall clock of the `Formats.time_zone` of the context and is bound aware, in that zone (a
+    time which the clocks of the zone show twice or never is a field error: `BindingText`
+    `ambiguous_datetime`, `nonexistent_datetime`); pass `errors.fields` to `ui.error_summary` and
+    `errors.form` to `ui.message`; the answer is the refused form with `422` (recipe in
+    `recipes.md`). It does not fill a form from an object: fields take `value=`.
 - **`ui.json_editor`** parses the text in the browser shortly after typing stops and marks it
     invalid (a server `error` stays until the first edit); the browser is a help, the server the authority: read the field with
     `parse_json_field(text)` (`paive.components`), which raises `ValueError` (message: reason and
@@ -246,6 +253,8 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.list_row(title, *, ...)`        | `description=None`, `leading=None` (an avatar, an icon - no controls), `trailing=None` (a badge, controls), `href=None`, `current=False` (needs `href`)                                                 |
 | `ui.nav_list(*entries, label, ...)` | `current=None` (the `href` of the current item), `orientation="vertical"` or `"horizontal"`, `id=None`. Entries are `NavItem(label=, href=, icon=None, badge=None)` and `NavSection(title=, items=)` |
 | `ui.steps(*labels, current, ...)`   | `current` is the index from 0, or `"finished"` (every step done); a `bool` or an index outside the steps is a `MarkupError`; `label=None`, `done_text=None`                                                                                                                           |
+| `ui.timeline(*entries, label, ...)` | `entries` are `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info", content=None)` (`at` a `datetime`, no time zone is UTC), newest first; `id=None`, `heading_level=3` (2 to 6), `more_endpoint=None` (an `Address` of older entries: the list ends in a `load_more`), `live_endpoint=None` (an `Address` of an event stream: its messages go at the top). An `ol` grouped by day (the days of `Formats.time_zone`), a heading before each day's first entry; a marker per entry (its `icon` or a dot, coloured by `tone`) |
+| `ui.timeline_entries(*entries, more_endpoint=None)` | The entries alone, for the answer of `more_endpoint` (with its own `more_endpoint`, none at the end) and for each message of `live_endpoint` |
 
 - A `list_row` with an `href` is one big target: the title link is stretched over the row and the
     `trailing` content stays above it, clickable. `current` marks it `aria-current="page"`.
@@ -255,6 +264,12 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     `<id>-section-<index>`: `id` is required with a section.
 - `ui.steps`: the current step is `aria-current="step"`; a done step shows a check and says
     `done_text` to assistive technology.
+- `ui.timeline`: the address `more_endpoint` answers `ui.timeline_entries(*older,
+    more_endpoint=...)`, the stream of `live_endpoint` (`event_stream_response`) yields `ui.timeline_entries(entry)`; entries have their day and
+    no heading, the client script puts the day headings right after each swap (a day which goes on
+    gets no second one). The list is no `aria-live` region: a hidden `status` beside it (the list is
+    then in a `div`) announces the title of the newest live entry. Pass the entries newest first. A
+    handler as `more_endpoint` or `live_endpoint` needs the `routing()` middleware and a request, a text does not.
 
 ## Data and content
 
@@ -390,7 +405,7 @@ from haiway import ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Paging, Target, fragment_response, ui
+from paive import Paging, Target, fragment_response, refusal, ui
 from paive.components import PAGE_PARAM
 from paive.markup import htmx
 
@@ -405,7 +420,7 @@ async def orders(request: Request) -> Response:
         )
 
     except ValueError, ValidationError:
-        return Response(status_code=404)
+        return refusal("No such page.", status_code=404)
 
     # the content of the element `#orders`, which the default `innerHTML` swap fills; the page holds
     # `htmx.div(..., id=LIST.id)` around the same content
@@ -508,15 +523,16 @@ def editing(value: str, error: str | None = None) -> Node:
 - `ui.chat_composer(*, endpoint, target, name="message", label=None, placeholder=None,
       send_label=None, hint=None, error=None, id=None)`:
     a form with a growing text area and a Send button. It posts the text as `name`, puts the answer
-    (`chat_message`s) at the end of `target` (a CSS selector such as `"#chat"`, or the `Target` of the log;
-    `swap="beforeend"`). The text area
-    is cleared as soon as the request is built and put back, caret at its end, when the request
+    (`chat_message`s) at the end of `target` (a CSS selector such as `"#chat"`, or the `Target` of
+    the log; `swap="beforeend"`). The text area is cleared as soon as the request is built and put back, caret at its end, when the request
     fails (4xx, 5xx, no answer), only while the area is still empty. Enter sends, Shift+Enter writes
     a new line. The server refuses a message (an empty one) with a 4xx and the error text as the
-    body: `fragment_response(htmx.fragment("Write a message first."), status_code=422)`. A 5xx is
-    shown the same way: any answer which is not 2xx goes into the error element of the text area
-    (`<area id>-error`), never into the log or over the text, so what was typed stays; `error=` fills that element from the start. Two
-    composers in one page need an `id` each.
+        body: `fragment_response(htmx.fragment("Write a message first."), status_code=422)`. The body of
+    any 4xx or 5xx answer goes into the error element of the text area (`<area id>-error`), never
+    into the log or over the text, so what was typed stays; `error=` fills that element from the
+    start. The answer of `server_error` to a failure of the server is a toast alone: it is shown, the
+    error element stays empty and the area is not marked invalid. Two composers in one page need an
+    `id` each.
 - `ui.typing(text=None)`: a status that the other side is writing; wrap it in an element of
     yours with an id to take it out when the reply arrives.
 
@@ -559,7 +575,7 @@ moment in UTC to the minute (`2026-01-31 08:05 UTC`), `time_of(at)` is a `time` 
 `paive.components` also exports the `data-` markers the client script reads, for components built
 elsewhere: `FORM_RESET`, `ERROR_SUMMARY`, `SLIDER_OUTPUT`, `JSON_EDITOR`, `JSON_INVALID`,
 `JSON_FORMAT`, `COPY_CODE`, `CHAT_LOG`, `CHAT_COMPOSER`, `EDIT_FORM`, `EDIT_CANCEL`, `TABS`, `MENU`,
-`LOAD_MORE`, `TOAST`, `TOAST_DISMISS`, `TOOLTIP`, `POPOVER`, `SEARCH` and `COMBOBOX`; `QUERY_PARAM` (`"query"`); the event
+`LOAD_MORE`, `TOAST`, `TOAST_DISMISS`, `TOOLTIP`, `POPOVER`, `SEARCH`, `COMBOBOX`, `TIMELINE` and `DROP_ZONE`; `QUERY_PARAM` (`"query"`); the event
 name `SHOW` (`pv:show`) and `PAGE_PARAM` (`"page"`); `STYLES` (all the styles of the components,
 always served) and `PROSE`. The literal types of arguments are also exported: `Method`, `ButtonSize`,
 `Tone`, `Variant`, `Heading`, `Align`, `Gap`, `Justify`, `Layout`, `LayoutElement`, `Anchor`,

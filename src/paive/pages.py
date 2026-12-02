@@ -8,6 +8,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from paive._context import state_of
+from paive._events import ON_READY, READY, RELEASE
 from paive.branding import Branding
 from paive.components._base import picked
 from paive.components._containers import PAGE_WIDTHS, PageWidth
@@ -46,20 +47,6 @@ __all__ = (
     "page",
     "page_head",
 )
-
-# the event a page announces on its body once it may load its data - the application releases it
-# (see RELEASE). The content of the page itself waits for it (ON_READY); what is swapped in later
-# (a panel) has missed the event and loads with "load"
-READY: Final = "pv:ready"
-
-# the trigger of whatever loads its data once the page may (``hx_trigger=ON_READY``), for the
-# content of the page itself, as ``on_changed`` is of ``changed``
-ON_READY: Final = f"{READY} from:body"
-
-# the event the script of a guarded page dispatches on ``document`` once the page may load its data
-# (e.g. once what it needs is ready) - the client script then announces READY. A page which is not
-# guarded needs no release, it announces READY as soon as it is loaded
-RELEASE: Final = "pv:release"
 
 
 def changed(key: str) -> str:

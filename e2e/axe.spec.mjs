@@ -22,7 +22,8 @@ const scan = async (page, path, scheme) => {
   await expect(page.locator("html")).toHaveCSS("color-scheme", scheme);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   if (SETTLED[path.split("?")[0]]) {
-    await expect(page.getByText(SETTLED[path.split("?")[0]])).toBeVisible();
+    // the timeline says it twice: in the list and in its hidden status
+    await expect(page.getByText(SETTLED[path.split("?")[0]]).first()).toBeVisible();
   }
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
   return violations.map(({ help, id, nodes }) => ({

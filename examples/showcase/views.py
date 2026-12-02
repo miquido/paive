@@ -1,6 +1,7 @@
 """Views shared by the pages: the shell around every page, the task list and the task form."""
 
 from collections.abc import Mapping, Sequence
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -65,6 +66,12 @@ from paive.pages import on_changed
 # The application's own styles: declared once in `Styles`, applied with `css=`.
 ROW_ACTIONS = htmx.style(display="flex", gap="0.5rem", justify_content="flex-end")
 STYLES = Styles.of(MUTED_NOTE, ROW_ACTIONS)
+
+# What the attachments of a task may be: text, PDF or images, four of them at most, each below a
+# fifth of what the server reads of a form (``actions.UPLOAD_LIMIT``, the other fields included)
+ATTACHMENT_TYPES: Sequence[str] = (".txt", ".pdf", "image/*")
+ATTACHMENT_FILES = 4
+ATTACHMENT_SHARE = 5
 
 # The logo, a light and a dark image: files next to the code, served like the favicon
 LOGO = (Path(__file__).parent / "logo.svg").read_text(encoding="utf-8")
@@ -468,6 +475,13 @@ def task_form(
                     else 1,
                     error=errors.get("estimate"),
                 ),
+                ui.date_field(
+                    "Due date",
+                    name="due",
+                    value=day_of(sent("due")),
+                    error=errors.get("due"),
+                    hint="Optional",
+                ),
                 id="planning",
             ),
             ui.multi_select(
@@ -497,8 +511,13 @@ def task_form(
                 rows=4,
                 error=errors.get("metadata"),
             ),
-            ui.file_field(
-                "Attachments", name="attachments", multiple=True, hint="Only the names are kept"
+            ui.drop_zone(
+                "Attachments",
+                name="attachments",
+                accept=ATTACHMENT_TYPES,
+                max_size=actions.UPLOAD_LIMIT // ATTACHMENT_SHARE,
+                max_files=ATTACHMENT_FILES,
+                hint="Text, PDF or image files; only the names are kept",
             ),
             ui.hidden(name="source", value="web"),
             ui.form_actions(
@@ -515,6 +534,15 @@ def task_form(
     )
 
 
+def day_of(text: str, /) -> date | None:
+    """The date a form sent, none when there was no date: the date field takes a ``date``."""
+    try:
+        return date.fromisoformat(text)
+
+    except ValueError:
+        return None
+
+
 def form_values(task: Task, /) -> Mapping[str, Sequence[str]]:
     """What the form sends for a task: to fill the form of an edit."""
     return {
@@ -524,6 +552,7 @@ def form_values(task: Task, /) -> Mapping[str, Sequence[str]]:
         "status": [task.status],
         "priority": [task.priority],
         "estimate": [str(task.estimate)],
+        "due": [task.due.isoformat()] if task.due else [],
         "labels": task.labels,
         "notify": ["true"] if task.notify else [],
         "urgent": ["true"] if task.urgent else [],

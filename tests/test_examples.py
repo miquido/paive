@@ -162,6 +162,7 @@ async def test_hello_serves_its_page_the_fragment_and_the_assets() -> None:
         "/tasks/assignees?query=zzz",
         "/lab/view?view=grid",
         "/lab/view",
+        "/lab/names",
         "/favicon.svg",
         "/assets/paive.css",
         "/assets/paive.js",

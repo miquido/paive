@@ -539,6 +539,7 @@ async def test_resolution_without_the_middleware_names_it(serve: Serve) -> None:
     text = await refused(app, "plain")
     assert "routing()" in text
     assert "middleware=[routing()]" in text
+    assert "paive.application" in text
 
 
 @pytest.mark.asyncio

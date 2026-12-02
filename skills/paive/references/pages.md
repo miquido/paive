@@ -58,7 +58,8 @@ mount base. It is the way to write a page.
     `Guard(no_script="...")` sets the text of that notice (not blank). See the events below.
     `htmx_config=HtmxLoading(config=...)` (from `paive.pages`) configures htmx.
 - `meta` is a `PageMeta` (below).
-- Needs `shared_routes()` to be served for the stylesheet and script to load.
+- Needs `shared_routes()` to be served for the stylesheet and script to load: `paive.application`
+    adds them at its root, a router mounted below it which serves pages includes them itself.
 - **A boosted navigation (`hx_boost`) runs no page-level inline script.** htmx 4 swaps the body and
     drops the head of the page it loads, so `page(script=...)` does not run, a `guarded` page stays
     `hidden` (the `pv:release` of its script never comes), and nothing but `pv:ready` (announced

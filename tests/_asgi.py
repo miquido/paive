@@ -3,7 +3,8 @@ from collections.abc import Mapping, MutableSequence
 from typing import Any
 from urllib.parse import unquote
 
-from starlette.types import ASGIApp, Message, Scope
+from starlette.applications import Starlette
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
 async def call(
@@ -59,3 +60,46 @@ async def call(
     response_headers = {name.decode(): value.decode() for name, value in start["headers"]}
     content = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
     return start["status"], response_headers, content
+
+
+def surviving(app: ASGIApp, failure: type[Exception], /) -> ASGIApp:
+    """The application which swallows ``failure``, raised again once the answer to it was sent.
+
+    The server error handling of Starlette sends its answer and then raises the failure again, for
+    the server to report it; ``call`` would never return the answer.
+    """
+
+    async def wrapped(scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await app(scope, receive, send)
+
+        except failure:
+            pass
+
+    return wrapped
+
+
+async def ask(
+    app: Starlette,
+    method: str,
+    target: str,
+    /,
+    *,
+    failure: type[Exception] | None = None,
+    headers: Mapping[str, str] | None = None,
+    body: bytes = b"",
+    root_path: str = "",
+) -> tuple[int, Mapping[str, str], bytes]:
+    """``call`` an application within its lifespan, which prepares the context of its requests.
+
+    A ``failure`` the application answers and then raises again is swallowed, see ``surviving``.
+    """
+    async with app.router.lifespan_context(app):
+        return await call(
+            app if failure is None else surviving(app, failure),
+            method,
+            target,
+            headers=headers,
+            body=body,
+            root_path=root_path,
+        )

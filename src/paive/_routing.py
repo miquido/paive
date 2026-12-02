@@ -231,8 +231,9 @@ def routing() -> Middleware:
     """The middleware which lets handlers be used as addresses.
 
     It keeps the routes of the application in the context of the request, so ``address`` and the
-    components which take an ``Address`` find the address of a handler. Pass it to the application
-    made by Haiway, which runs it within the context of each request:
+    components which take an ``Address`` find the address of a handler. ``paive.application``
+    adds it itself; give it only to an application made with the constructor of Haiway or of
+    Starlette, within the context of each request:
     ``application(context, routes=routes, middleware=[routing()])``.
 
     Returns
@@ -447,7 +448,8 @@ def resolve(target: Handler | Endpoint, /) -> Resolved:
     except ContextStateMissing as exc:
         raise MarkupError(
             f"{_name_of(handler)} cannot be resolved to an address: the application has no "
-            "routing middleware. Add it to the application: "
+            "routing middleware. Make the application with paive.application(context, "
+            "routes=routes), which adds it, or add it to one made otherwise: "
             "application(context, routes=routes, middleware=[routing()])"
         ) from exc
 

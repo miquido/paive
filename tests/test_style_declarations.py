@@ -21,6 +21,7 @@ MODULES = (
     "paive.components._data",
     "paive.components._diff",
     "paive.components._editing",
+    "paive.components._drop_zone",
     "paive.components._editors",
     "paive.components._feedback",
     "paive.components._fields",
@@ -35,6 +36,7 @@ MODULES = (
     "paive.components._navigation",
     "paive.components._overlays",
     "paive.components._text",
+    "paive.components._timeline",
     "paive.components._toasts",
 )
 

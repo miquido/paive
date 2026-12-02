@@ -23,10 +23,7 @@ from paive import (
     shared_routes,
     static_route,
 )
-from paive.markup import Styles, htmx
-from paive.markup._values import check_unicode_range
-from paive.pages import page_head
-from paive.serving import (
+from paive._assets import (
     MAIN_CSS,
     MAIN_JS,
     _Asset,  # pyright: ignore[reportPrivateUsage]
@@ -36,6 +33,9 @@ from paive.serving import (
     _Font,  # pyright: ignore[reportPrivateUsage]
     _fonts,  # pyright: ignore[reportPrivateUsage]
 )
+from paive.markup import Styles, htmx
+from paive.markup._values import check_unicode_range
+from paive.pages import page_head
 
 FONTS_PATH = Path(__file__).parent.parent / "src" / "paive" / "fonts"
 
@@ -406,7 +406,7 @@ def test_a_unicode_range_is_nothing_but_ranges() -> None:
 def test_the_static_version_is_the_one_of_the_address_the_content_is_served_at() -> None:
     from hashlib import sha256
 
-    from paive.serving import _asset_of, static_version  # pyright: ignore[reportPrivateUsage]
+    from paive._assets import _asset_of, static_version  # pyright: ignore[reportPrivateUsage]
 
     content = "p { color: red }"
     assert static_version(content) == sha256(content.encode()).hexdigest()[:12]

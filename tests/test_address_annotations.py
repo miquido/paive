@@ -35,6 +35,7 @@ OTHERWISE: Mapping[tuple[str, str], str] = {
     ("ui.icon_button", "icon"): "the name of an icon",
     ("ui.link_button", "icon"): "the name of an icon",
     ("NavItem", "icon"): "an icon shown before the label",
+    ("TimelineEntry", "icon"): "the name of an icon",
 }
 
 

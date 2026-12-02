@@ -50,10 +50,10 @@ What every component shares:
 - **Addresses are handlers.** Every address a component takes (`endpoint`, `<what>_endpoint`,
     `href`, `current`) is an `Address`: the handler of a route, or
     `Endpoint(handler, task_id=7, query={"tab": "history"})` for path parameters and a query, with
-    `middleware=[routing()]` on the application, which resolves it from the request to the right
-    address under any mount point. A text works as before: relative to the page, and validated like
-    any URL attribute. The `method` of an `Action` is inferred from the route of a handler. Static
-    assets (the `src` of `image`, `Branding` and `Logo` sources) stay text. See
+    `routing()` in the application (`paive.application` adds it), which resolves it from the request
+    to the right address under any mount point. A text works as before: relative to the page, and
+    validated like any URL attribute. The `method` of an `Action` is inferred from the route of a
+    handler. Static assets (the `src` of `image`, `Branding` and `Logo` sources) stay text. See
     [Addresses](frontend.md#addresses)
 - **Ids.** One rule covers every id a component writes: a letter or `_` first, then letters, digits,
     `-` and `_`. A field has the id `pv-<name>` unless given one: give an `id` when the same `name`
@@ -548,12 +548,14 @@ ui.button("Delete", Action(endpoint="orders/7", method="delete", target="#order-
 
 ## Lists
 
-| Component                                                                                                                                                 | Purpose                                                                                             |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `list_view(*rows, label=None, divided=True, inset=False, id=None)`                                                                                        | A list of rows: `list_row`s, or any `li`                                                            |
-| `list_row(title, *, description=None, leading=None, trailing=None, href=None, current=False)`                                                             | A row: `leading` (an avatar or an icon), a title with its description, `trailing` content           |
-| `nav_list(*entries, label, current=None, orientation="vertical", id=None)`, `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)` | Links in a `nav` landmark: a side menu or, `horizontal`, a top bar                                  |
-| `steps(*labels, current, label=None, done_text=None)`                                                                                                     | The progress of a process of several steps - a wizard, a checkout; `current="finished"` is all done |
+| Component                                                                                                                                                                                       | Purpose                                                                                                     |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `list_view(*rows, label=None, divided=True, inset=False, id=None)`                                                                                                                              | A list of rows: `list_row`s, or any `li`                                                                    |
+| `list_row(title, *, description=None, leading=None, trailing=None, href=None, current=False)`                                                                                                   | A row: `leading` (an avatar or an icon), a title with its description, `trailing` content                   |
+| `nav_list(*entries, label, current=None, orientation="vertical", id=None)`, `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                       | Links in a `nav` landmark: a side menu or, `horizontal`, a top bar                                          |
+| `steps(*labels, current, label=None, done_text=None)`                                                                                                                                           | The progress of a process of several steps - a wizard, a checkout; `current="finished"` is all done         |
+| `timeline(*entries, label, id=None, heading_level=3, more_endpoint=None, live_endpoint=None)`, `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info", content=None)` | Dated entries, newest first, grouped by day; older ones paged in, new ones streamed                         |
+| `timeline_entries(*entries, more_endpoint=None)`                                                                                                                                                | The entries of a timeline alone: what a request for older ones answers, and each message of its live stream |
 
 ```python
 from paive import ui
@@ -605,6 +607,58 @@ Accessibility:
     steps before it are done and show a check mark, and say `done_text` in text for assistive
     technology, so no state is told by colour alone. A `current` outside the steps is a
     `MarkupError`. The steps wrap, and are a column on narrow screens
+
+### Timeline
+
+`timeline` is a list of dated entries, newest first, grouped by day: an `ol` named by `label`, in
+which each day opens with a heading of the level `heading_level` before its first entry. An entry is
+a `TimelineEntry`: a `title`, the moment `at`, and optionally a `description` (a muted line), an
+`actor` (before the time), an `icon` or a plain dot as its marker, a `tone` which colours the marker
+(`success`, `warning`, `error`; `info`, the default, is the plain look - the colour is a hint, say
+the outcome in the title) and `content`, any node under the description.
+
+```python
+from datetime import UTC, datetime
+
+from paive import ui
+from paive.components import TimelineEntry
+
+ui.timeline(
+    TimelineEntry(
+        title="Deployed.",
+        at=datetime(2026, 3, 2, 17, 5, tzinfo=UTC),
+        actor="CI",
+        icon="check",
+        tone="success",
+    ),
+    TimelineEntry(title="Build started.", at=datetime(2026, 3, 2, 16, 0, tzinfo=UTC), actor="CI"),
+    TimelineEntry(title="Opened.", at=datetime(2026, 3, 1, 9, 30, tzinfo=UTC)),
+    label="Activity",
+    id="activity",
+    heading_level=2,
+    more_endpoint="activity?after=3",
+    live_endpoint="activity/events",
+)
+```
+
+- The days are those of the `time_zone` of the `Formats` of the context (a `datetime` without a time
+    zone is UTC) and the headings are written by `day`. Pass the entries newest first: a heading is
+    written wherever the day changes from the entry before
+- `more_endpoint` is the address of the next, older entries (a text, or a handler or an `Endpoint`):
+    the list ends in a `load_more`, which loads by click and by scrolling. The endpoint answers
+    `ui.timeline_entries(*older, more_endpoint=...)`, with no `more_endpoint` at the end. The
+    entries come with their day and without a heading: the client script puts the day headings right
+    after any swap into the list, so a day which goes on gets no second heading
+- `live_endpoint` is the address of a stream of server-sent events (see
+    [Server-Sent Events](frontend.md#server-sent-events)): once the page is ready the list connects
+    to it, and each message, a `ui.timeline_entries(entry)`, is put at the top. A new entry at the
+    top of a day already shown moves the heading up to it. A finite stream ends with `STREAM_END`,
+    which closes the list's connection. The list is no `aria-live` region, as that would read the
+    older entries which `more_endpoint` pages in as well: a visually hidden `status` beside the list
+    (the list is then in a `div` with it) gets the title of the newest entry as the stream brings
+    it, which assistive technology reads politely
+- `id` is the id of the list, `heading_level` is 2 to 6; an empty `title` or `label` is refused. The
+    list has the hook `TIMELINE` (`data-timeline`)
 
 ## Navigation
 
@@ -767,7 +821,11 @@ Fields:
 | `multi_select(label, *, name, options=(), suggestions=None, values=(), custom=False, ...)`              | Any number of many options, shown as chips                                                                                                                                                                                                  |
 | `suggested(options, *, empty=None)`                                                                     | The answer of an endpoint of `Suggestions`                                                                                                                                                                                                  |
 | `slider(label, *, name, min, max, step=None, value=None, ...)`                                          | A range input with its value shown beside the label                                                                                                                                                                                         |
+| `date_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                            | A date input, with `date` values                                                                                                                                                                                                            |
+| `time_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                            | A time of day input, with `time` values                                                                                                                                                                                                     |
+| `datetime_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                        | A date and time input, with `datetime` values in the time zone of the `Formats`                                                                                                                                                             |
 | `file_field(label, *, name, accept=None, multiple=False, ...)`                                          | A file input                                                                                                                                                                                                                                |
+| `drop_zone(label, *, name, accept=None, max_size=None, max_files=1, ...)`                               | A file input to which files are dragged, with a list of the files chosen                                                                                                                                                                    |
 
 Every labelled field takes `id`, `hint` and `error`, and most `required`, `disabled`, `value`; the
 table above names what each adds. `field` takes `type` (`text`, `password`, `email`, `search`,
@@ -775,9 +833,11 @@ table above names what each adds. `field` takes `type` (`text`, `password`, `ema
 `autofocus`, `placeholder`, `readonly`, `input_mode`, `suggestions`, `validate_endpoint`, and the
 limits of the type: `min`, `max` and `step` for numbers and dates (`step` is a number above zero or
 `"any"`, which accepts fractions, as for a `slider`; the `min` and `max` of a date are text such as
-`"2026-01-31"`), `pattern`, `min_length` and `max_length` for text. A limit which does not belong to
-the type is a `MarkupError`. Limits are what the browser accepts: they write no hint, so give the
-`hint` from the same constant. `layout` of a group is `stack` or `inline`.
+`"2026-01-31"`; `date_field`, `time_field` and `datetime_field` take values instead, see
+[Dates and times](#dates-and-times)), `pattern`, `min_length` and `max_length` for text. A limit
+which does not belong to the type is a `MarkupError`. Limits are what the browser accepts: they
+write no hint, so give the `hint` from the same constant. `layout` of a group is `stack` or
+`inline`.
 
 ```python
 from paive import ui
@@ -841,10 +901,10 @@ Accessibility, which every field shares:
     nothing while off - the newest request replacing a running one. A `checkbox` and a `switch` take
     `required` (the mark of a `field` and the native `required`) and `disabled`; the state shows by
     the place of the thumb as well as by colour
-- `file_field` needs `form(..., multipart=True)`: a field cannot tell which form it is in, and a
-    form of another encoding sends only the names of the files, so a `form` holding a file field
-    without `multipart=True` is a `MarkupError`. `accept` is a hint to the user's dialog, never a
-    check
+- `file_field` and `drop_zone` need `form(..., multipart=True)`: a field cannot tell which form it
+    is in, and a form of another encoding sends only the names of the files, so a `form` holding a
+    file input without `multipart=True` is a `MarkupError`. `accept` is a hint to the user's dialog,
+    never a check
 
 Validation:
 
@@ -993,7 +1053,13 @@ async def signup(request):
     enumerations and `Literal` of `str` or `int`, each also optional (but `bool`), and a `Sequence`
     or `Set` of them (not of `bool`). Any other type, an optional `bool`, and a key of `messages`
     which is no field, raise `TypeError`. An `int` is ASCII digits with an optional sign, a `float`
-    ASCII decimal or exponent notation and finite; `1_000`, `٣`, `nan`, `1e400` are refused
+    ASCII decimal or exponent notation and finite; `1_000`, `٣`, `nan`, `1e400` are refused. A
+    `datetime` sent without an offset (what a `datetime-local` input, so `datetime_field`, sends) is
+    read as the wall clock of the `time_zone` of the `Formats` of the context, and the field is
+    bound to an aware `datetime` in that zone; a text with an offset is kept as it was sent. A text
+    without an offset which the clocks of that zone show twice (they go back) or never (they go
+    forward) is a field error, with the `BindingText` messages `ambiguous_datetime` and
+    `nonexistent_datetime`
 - A blank value (empty or whitespace only) is absent: a required field then fails and an optional
     one keeps its default. A scalar sent several times takes the last value which is not blank, a
     sequence takes them all. A `bool` is `True` when it is present, as a checkbox is, `False` when
@@ -1184,6 +1250,90 @@ async def people(request: Request) -> Response:
 - The ids: the control is `pv-<name>` or `id` as for every field, the input of the widget
     `<id>-input` until the script gives it the id of the field, the list `<id>-list` and the
     datalist `<id>-options`. The wrapper has the hook `COMBOBOX` (`data-combobox`).
+
+### Dates and times
+
+`date_field`, `time_field` and `datetime_field` are `field(type="date")`, `field(type="time")` and
+`field(type="datetime-local")` with the values given as Python values and written for you: `value`,
+`min` and `max` are a `date`, a `time` and a `datetime`. Everything else is the one of `field`:
+`id`, `required`, `autocomplete`, `autofocus`, `hint`, `error`, `readonly`, `disabled` and
+`validate_endpoint`.
+
+```python
+from datetime import UTC, date, datetime, time
+
+from paive import ui
+
+ui.date_field("Due date", name="due", value=date(2026, 1, 31), min=date(2026, 1, 1))
+ui.time_field("Stand-up", name="standup", value=time(9, 30), min=time(8), max=time(18), step=300)
+ui.datetime_field(
+    "Release",
+    name="release",
+    value=datetime(2026, 3, 2, 14, 0, tzinfo=UTC),
+    hint="In the time zone of the formats of the application",
+)
+```
+
+- A date is written as `2026-01-31` (a `datetime` is written as its date), a time as `09:05`, and a
+    moment as `2026-01-31T09:05`. A time and a moment are written with `:SS` when the `step` is
+    below a minute or a value has seconds; a time zone and the fractions of a second are dropped
+    from a `time`
+- `step` is in days for a `date_field` (a whole number) and in seconds for the other two
+- `datetime-local` has no time zone, so `datetime_field` writes the wall clock of the `time_zone` of
+    the `Formats` of the context: a `datetime` without a time zone is UTC (as in
+    [Formatting](frontend.md#formatting)), one with a time zone is converted. `date_field` takes the
+    date of a `datetime` on that wall clock too. `bind_form` reads the text back in the same zone,
+    see [Forms and Validation](#forms-and-validation)
+- A `min` after the `max` of a `date_field` (as days) or a `datetime_field` (as moments) and a
+    `step` which is not above zero are a `MarkupError`. A `time_field` takes a `min` after its
+    `max`, a range over midnight (22:00 to 06:00, a night shift). A `value` outside `min` and `max`
+    is written as it is, and the browser shows it as invalid. As for any limit, the browser checks
+    it: the server checks what it gets
+
+### Files
+
+`file_field` is the plain file input. `drop_zone` is the same input, a real `<input type="file">`,
+in a box to which files are dragged, with the files chosen listed with their size and a button which
+removes each. The files go with the form as they do for a `file_field` (`form(..., multipart=True)`,
+read with `read_multipart`), and without the script the zone is exactly that input.
+
+```python
+from paive import ui
+
+ui.form(
+    ui.drop_zone(
+        "Attachments",
+        name="attachments",
+        accept=[".pdf", "image/*"],
+        max_size=2_000_000,
+        max_files=5,
+        hint="PDF or images, up to 2 MB each",
+    ),
+    ui.form_actions(ui.button("Upload", "submit")),
+    endpoint="uploads",
+    multipart=True,
+)
+```
+
+- `accept` is as for a `file_field`. `max_size` is the size of one file in bytes, above zero.
+    `max_files` is the number of files: `1`, the default, is a single-file input, where choosing
+    again replaces the file chosen (unless what is chosen is refused, which keeps it), `n > 1` an
+    input which takes several, up to `n`, where choosing again adds to the files chosen, and `None`
+    several without a limit; `0`, a negative number and a `bool` are refused
+- The script checks the files dropped and chosen against `accept`, `max_size` and `max_files`: those
+    which pass are taken, and for those which do not the error of the field says why, until the next
+    choice which is all valid. That is a help for the user and never a check - the server checks
+    what it gets
+- `id`, `required`, `disabled`, `hint` and `error` are as for a `file_field`; the element of the
+    error is always there, `<id>-error`. The input has the focus ring of the zone and the invitation
+    describes it (`aria-describedby`), and the remove buttons are named by `remove_label`
+- Texts: `prompt` (`drop_zone_prompt` of `Texts`) is the invitation above the input, `remove_label`
+    (`drop_zone_remove_label`) names the button which removes a file - `{name}` is the name of the
+    file, and a text without it is followed by the name. The messages of a refused file are
+    `drop_zone_wrong_type` (`{name}`), `drop_zone_too_large` (`{name}`, `{limit}`) and
+    `drop_zone_too_many` (`{limit}`); `{limit}` is the size as a number and a unit in the language
+    of the page, or the number of files. `None` is the field of `Texts`, a given text wins. The
+    wrapper has the hook `DROP_ZONE` (`data-drop-zone`)
 
 ## Data and Content
 
@@ -1509,15 +1659,17 @@ ui.typing("Ada is writing…")
     new line on Shift+Enter, except while an input method is composing a character; a blank text is
     not sent that way. The Send button is for whoever does not use the keyboard for it. The `hint`
     is the place to tell about the keys, in the language of the page
-- A refusal is answered with a `4xx` status and the text of the error as the body; a `5xx` is shown
-    the same way. The body of any answer which is not a `2xx` is put into the error element of the
-    text area (`<area id>-error`, `hx-status:4xx` and `hx-status:5xx`, `innerHTML`), never into
-    `target` - nothing is added to the log - and never over the text area, so the text typed stays.
-    The composer always writes that element, empty and a `role="alert"`, and the area is described
-    by it; the script marks the area `aria-invalid` after such an answer, and after a `2xx` empties
-    the element and removes the mark. `error` writes the element filled from the start. An
-    out-of-band element of the answer (a `toast`) is taken out of the body first, so it can come
-    with the error
+- A refusal is answered with a `4xx` status and the text of the error as the body. The body of any
+    answer of a `4xx` or `5xx` status is put into the error element of the text area
+    (`<area id>-error`, `hx-status:4xx` and `hx-status:5xx`, `innerHTML`), never into `target` -
+    nothing is added to the log - and never over the text area, so the text typed stays. The
+    composer always writes that element, empty and a `role="alert"`, and the area is described by
+    it; the script marks the area `aria-invalid` after such an answer which leaves a message in the
+    element, and after a `2xx` empties the element and removes the mark. `error` writes the element
+    filled from the start. An out-of-band element of the answer (a `toast`) is taken out of the body
+    first, so it can come with the error. The answer of `server_error` to a failure of the server is
+    a toast alone (`HX-Reswap: none`): the toast is shown, the error element stays empty and the
+    area is not marked `aria-invalid`
 
 ```python
 from starlette.requests import Request
@@ -1639,6 +1791,7 @@ Value types, made with keyword arguments only:
 | `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                                     | `nav_list`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `Suggestions(endpoint=, delay=0.3)`                                                                                               | `combobox`, `multi_select`; `QUERY_PARAM` is the parameter of the text typed (`query`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `Datum(label=, value=)`, `Series(name=, values=)`, `ChartText(...)`                                                               | The charts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info", content=None)`                                  | `timeline`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 `Paging` raises for a page beyond the last one in every way of making one - the constructor,
 `updating`, `copy.replace`, `validate`, `from_mapping`, `from_json` - with a `ValueError`, so an

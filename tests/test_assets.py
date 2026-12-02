@@ -14,12 +14,12 @@ import pytest
 from haiway import ctx
 
 from paive import Branding, components
-from paive.branding import TOAST_FADE, TOKENS, asset_text
-from paive.markup import Style, Styles, htmx
-from paive.serving import (
+from paive._assets import (
     _current_css,  # pyright: ignore[reportPrivateUsage]
     _main_css,  # pyright: ignore[reportPrivateUsage]
 )
+from paive.branding import TOAST_FADE, TOKENS, asset_text
+from paive.markup import Style, Styles, htmx
 from tests._client import CLIENT, client_source
 from tools.fetch_fonts import (
     FONTS,

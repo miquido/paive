@@ -9,7 +9,6 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import data, pages, views
-from examples.showcase.common import refusal
 from examples.showcase.data import Task, TaskForm, suggest_people
 from paive import (
     Endpoint,
@@ -21,6 +20,7 @@ from paive import (
     read_form,
     read_form_values,
     read_multipart,
+    refusal,
     ui,
 )
 from paive.components import QUERY_PARAM, ChatStatus
@@ -36,11 +36,11 @@ async def save_task(request: Request) -> Response:
     """Create a task (``POST tasks``) or change one (``PUT tasks/{id}``)."""
     task = pages.task_of(request) if "task_id" in request.path_params else None
     if "task_id" in request.path_params and task is None:
-        return refusal("No such task.", 404)
+        return refusal("No such task.", status_code=404)
 
     form = await read_multipart(request, limit=UPLOAD_LIMIT)
     if form is None:
-        return refusal("The form is too large.", 413)
+        return refusal("The form is too large.", status_code=413)
 
     match bind_form(TaskForm, form.fields, messages={"title": "Enter a title"}):
         case FormErrors() as refused:
@@ -74,7 +74,7 @@ async def validate_title(request: Request) -> Response:
     """The live check: the whole field again, with what was typed."""
     values = await read_form(request, limit=4_096)
     if values is None:
-        return refusal("The title is too long.", 413)
+        return refusal("The title is too long.", status_code=413)
 
     title = values.get("title", "")
     return fragment_response(views.title_field(title, data.title_error(title)))
@@ -84,7 +84,7 @@ async def validate_team(request: Request) -> Response:
     """The live check of the team: the whole field again, with what was sent."""
     values = await read_form(request, limit=4_096)
     if values is None:
-        return refusal("The team is too long.", 413)
+        return refusal("The team is too long.", status_code=413)
 
     team = values.get("team", "")
     return fragment_response(views.team_field(team, data.team_error(team)))
@@ -93,11 +93,11 @@ async def validate_team(request: Request) -> Response:
 async def preview(request: Request) -> Response:
     values = await read_form(request, limit=TEXT_LIMIT)
     if values is None:
-        return refusal("Too long to preview.", 413)
+        return refusal("Too long to preview.", status_code=413)
 
     text = values.get("description", "")
     if len(text) > data.DESCRIPTION_MAX:  # the form refuses it too; ui.markdown takes much more
-        return refusal("Too long to preview.", 422)
+        return refusal("Too long to preview.", status_code=422)
 
     return fragment_response(ui.markdown(text))
 
@@ -105,7 +105,7 @@ async def preview(request: Request) -> Response:
 async def mark_done(request: Request) -> Response:
     task = pages.task_of(request)
     if task is None:
-        return refusal("No such task.", 404)
+        return refusal("No such task.", status_code=404)
 
     data.save(task.updating(status="done"))
     # only the notice is answered; the views of the tasks refresh on the event
@@ -118,7 +118,7 @@ async def delete_task(request: Request) -> Response:
     """The row is removed by the swap of the request; the answer is the notice alone."""
     task = pages.task_of(request)
     if task is None:
-        return refusal("No such task.", 404)
+        return refusal("No such task.", status_code=404)
 
     del data.TASKS[task.id]
     return htmx.respond(ui.toast("Task deleted.", tone="success"), trigger=changed("tasks"))
@@ -157,7 +157,7 @@ async def bulk_answer(request: Request, notice: str) -> Response:
         query = pages.parsed_query(request)
 
     except HTTPException:
-        return refusal("The list cannot be shown.", 400)
+        return refusal("The list cannot be shown.", status_code=400)
 
     found = data.find(query)
     paging = Paging(total=len(found), per_page=data.PER_PAGE, number=1)
@@ -168,7 +168,7 @@ async def bulk_answer(request: Request, notice: str) -> Response:
 async def bulk_done(request: Request) -> Response:
     tasks = await selected_tasks(request)
     if tasks is None:
-        return refusal("Too many tasks selected.", 413)
+        return refusal("Too many tasks selected.", status_code=413)
 
     for task in tasks:
         data.save(task.updating(status="done"))
@@ -179,7 +179,7 @@ async def bulk_done(request: Request) -> Response:
 async def bulk_delete(request: Request) -> Response:
     tasks = await selected_tasks(request)
     if tasks is None:
-        return refusal("Too many tasks selected.", 413)
+        return refusal("Too many tasks selected.", status_code=413)
 
     for task in tasks:
         del data.TASKS[task.id]
@@ -191,7 +191,7 @@ async def delete_and_leave(request: Request) -> Response:
     """The same from the page of the task, which has nothing left to show."""
     task = pages.task_of(request)
     if task is None:
-        return refusal("No such task.", 404)
+        return refusal("No such task.", status_code=404)
 
     del data.TASKS[task.id]
     return htmx.respond(htmx.fragment(), navigate=Redirect(url=address(pages.tasks)))
@@ -201,11 +201,11 @@ async def rename(request: Request) -> Response:
     """Save of the title (``PUT``): the title again, or the form with what is wrong."""
     task = pages.task_of(request)
     if task is None:
-        return refusal("No such task.", 404)
+        return refusal("No such task.", status_code=404)
 
     values = await read_form(request, limit=4_096)
     if values is None:
-        return refusal("The title is too long.", 413)
+        return refusal("The title is too long.", status_code=413)
 
     title = values.get("title", "")
     if (error := data.title_error(title)) is not None:

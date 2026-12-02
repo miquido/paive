@@ -264,9 +264,9 @@ def chat_composer(
 
     The server refuses what it does not accept - an empty message too, the form does not. A refusal
     is answered with a ``4xx`` status and the text of the error as the body, for instance
-    ``fragment_response(htmx.fragment("Write a message first."), status_code=422)``. A failure of
-    the server (``5xx``) is shown the same way: the body of any answer which is not a ``2xx`` is
-    put into the error of the text area (``hx-status:4xx`` and ``hx-status:5xx``, ``innerHTML``)
+    ``fragment_response(htmx.fragment("Write a message first."), status_code=422)``. The body of
+    any answer of a ``4xx`` or ``5xx`` status is put into the error of the text area
+    (``hx-status:4xx`` and ``hx-status:5xx``, ``innerHTML``)
     - never into ``target``, so nothing is added to the log, and never over the text area, so the
     text typed stays. The composer always writes that element, empty
     (``<area id>-error``, a ``role="alert"`` the area is described by), and ``error`` is its text
@@ -277,7 +277,8 @@ def chat_composer(
     - what was typed meanwhile is left alone - with the caret at its end. An out-of-band element
     of a refusal is processed as in any answer, so a ``toast`` can come with it, as
     ``htmx.fragment("Write a message first.", ui.toast(...))`` - the toast is taken out of the
-    body, the error is what is left.
+    body, the error is what is left. So is the answer of ``server_error`` to a failure of the
+    server: it is a toast alone, which is shown, and the error is left empty.
 
     ``id`` is the id of the text area, left to the field when not given; two composers in one
     page need one each, or their labels and hints point at the same control.

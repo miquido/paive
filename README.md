@@ -56,12 +56,12 @@ An application also needs an ASGI server to run on, for example `pip install uvi
 A page, a fragment and the shared assets, served as one Starlette application:
 
 ```python
-from haiway.starlette import ServerContext, application
+from haiway.starlette import ServerContext
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, Target, fragment_response, page, routing, shared_routes, ui
+from paive import Action, Branding, Target, application, fragment_response, page, ui
 from paive.markup import Child, Node
 
 GREETING = Target(id="greeting")
@@ -92,8 +92,7 @@ async def greet(request: Request) -> Response:
 
 app = application(
     ServerContext(Branding(variables={"--pv-accent": "#0a7"})),
-    routes=(Route("/", home), Route("/greet", greet), *shared_routes()),
-    middleware=[routing()],
+    routes=(Route("/", home), Route("/greet", greet)),
 )
 ```
 
@@ -102,18 +101,19 @@ Save it as `app.py` and run it with `uvicorn app:app`.
 ![The quick start page after a click on Greet](https://raw.githubusercontent.com/miquido/paive/main/docs/assets/quick-start.png)
 
 - `Branding` and `Styles` are state of the context, and both are optional: `Branding` overrides
-    design tokens, `Styles` holds the application's own styles. `shared_routes()` serves the two
+    design tokens, `Styles` holds the application's own styles. `paive.application` serves the two
     assets every page loads under `assets/`: `paive.css` (font faces, tokens, base styles, the
     styles of every component and the application's own) and `paive.js` (htmx, its `hx-sse`
     extension and the client script, shipped built: no Node or JavaScript tooling is needed), and
-    the bundled Fira Sans and Fira Code fonts
+    the bundled Fira Sans and Fira Code fonts. It serves them at the root only: a router mounted
+    below it which serves pages includes `shared_routes()` itself
 - `ui` is the namespace of every component (`ui.card`, `ui.button`, `ui.field`...), see
     [Components](https://miquido.github.io/paive/components/); `Action` says what a button or form
     asks the server for, and `Target` names where the answer goes - here the `section` with the id
     `greeting`, which the answer of `/greet` replaces whole (`swap="outerHTML"`)
-- `middleware=[routing()]` lets a route handler stand for its address: `Action(endpoint=greet)`
-    resolves the address of `Route("/greet", greet)` from the request, under any mount point, and
-    infers the method when the route takes exactly one
+- `paive.application` also wires `routing()`, which lets a route handler stand for its address:
+    `Action(endpoint=greet)` resolves the address of `Route("/greet", greet)` from the request,
+    under any mount point, and infers the method when the route takes exactly one
 - `page(request, title, *content)` answers with a whole page: the head, a `main` holding the
     content, then a toast region, under the content security policy derived from it.
     `fragment_response` sends what htmx places into it
