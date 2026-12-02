@@ -350,6 +350,8 @@ class Action(State):
     trigger : str | Trigger | Poll | None
         What sends the request, the natural event of the element when not given.
 
+    Notes
+    -----
     The attributes do not coordinate requests: ``button`` and ``form`` add ``hx-sync`` so a repeated
     request is dropped while one runs, ``nav_tabs``, ``filters``, ``search``, ``segmented`` and
     ``switch`` so the newest replaces the running one.
