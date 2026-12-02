@@ -16,8 +16,14 @@ from paive.components import (
 )
 from paive.components._editing import edit_form, editable
 from paive.components._navigation import pagination
-from paive.components._overlays import _DIALOG_HEAD, dialog, dialog_body, open_dialog
-from paive.components._toasts import _TOAST_FADING, toast, toast_region
+from paive.components._overlays import (
+    _DIALOG_HEAD,
+    DIALOG_LOAD,
+    dialog,
+    dialog_body,
+    open_dialog,
+)
+from paive.components._toasts import _REGION, _TOAST_FADING, toast, toast_region
 from paive.markup import MarkupError, htmx, render
 from paive.pages import page_head
 from tests._client import client_source
@@ -25,10 +31,27 @@ from tests._client import client_source
 BOX = Target(id="box")
 
 
-def test_toast_region_is_a_polite_live_region() -> None:
+def test_a_toast_which_fades_has_no_dismiss_button_to_name() -> None:
+    for tone in ("info", "success"):
+        with pytest.raises(MarkupError, match="dismiss_label is given"):
+            toast("x", tone=tone, dismiss_label="Zamknij")  # pyright: ignore[reportArgumentType]
+
+    # a toast which stays has it
+    assert "Zamknij" in render(toast("x", tone="error", dismiss_label="Zamknij"))
+    assert "Zamknij" in render(toast("x", duration="persistent", dismiss_label="Zamknij"))
+
+
+def test_toast_region_holds_one_polite_live_region_and_is_none_itself() -> None:
     html = render(toast_region())
     assert f'id="{TOASTS.id}"' in html
-    assert 'aria-live="polite"' in html
+    # the container has no live role, the status toasts go into the one child: nothing is nested
+    assert html.count("aria-live") == 1
+    assert html.index('id="toasts"') < html.index('aria-live="polite"')
+    container, child = html.split("<div", 2)[1:]
+    assert "aria-live" not in container
+    assert 'aria-live="polite"' in child
+    assert "data-toast-statuses" in child
+    assert "data-toast-region" in container
     assert 'id="other"' in render(toast_region(id=Target(id="other")))
     assert 'id="other"' in render(toast_region(id="other"))
     with pytest.raises(MarkupError):
@@ -40,12 +63,38 @@ def test_toast_region_is_a_polite_live_region() -> None:
 
 def test_toast_goes_out_of_band_into_the_region() -> None:
     html = render(toast("Saved", tone="success"))
-    assert f'hx-swap-oob="beforeend:{TOASTS.selector}"' in html
+    assert f'hx-swap-oob="beforeend:{TOASTS.selector}&gt;[data-toast-statuses]"' in html
     assert "Saved" in html
     other = Target(id="elsewhere")
-    assert f'hx-swap-oob="beforeend:{other.selector}"' in render(toast("x", region=other))
-    with pytest.raises(AttributeError):
-        toast("x", region="elsewhere")  # pyright: ignore[reportArgumentType]
+    assert f'hx-swap-oob="beforeend:{other.selector}&gt;[data-toast-statuses]"' in render(
+        toast("x", target=other)
+    )
+    # a text is a selector as it is, a Target is the element with its id
+    assert 'hx-swap-oob="beforeend:.notices&gt;[data-toast-statuses]"' in render(
+        toast("x", target=".notices")
+    )
+    # an alert goes into the region itself, outside the polite live region, a persistent status
+    # toast (no role) into it
+    assert 'hx-swap-oob="beforeend:#toasts"' in render(toast("x", tone="error"))
+    assert 'hx-swap-oob="beforeend:.notices"' in render(
+        toast("x", tone="warning", target=".notices")
+    )
+    assert 'hx-swap-oob="beforeend:#toasts&gt;[data-toast-statuses]"' in render(
+        toast("x", duration="persistent")
+    )
+    # htmx splits the swap at a colon, a list would take the status part on its last selector
+    # only, so a selector which holds either is misrouted: refused
+    for selector in ("#a:not(.b)", '[data-x="a:b"]', "#a, #b"):
+        with pytest.raises(MarkupError, match="holds a ':' or ','"):
+            toast("x", target=selector)
+    assert 'hx-swap-oob="beforeend:#elsewhere&gt;[data-toast-statuses]"' in render(
+        toast("x", target="#elsewhere")
+    )
+    assert render(toast("x", target="#elsewhere")) == render(toast("x", target=other))
+
+
+def test_the_client_script_finds_the_region_by_its_hook() -> None:
+    assert f'const REGION = "[data-{_REGION}]"' in client_source()
 
 
 def test_a_toast_takes_only_its_text_by_position() -> None:
@@ -200,6 +249,29 @@ def test_open_dialog_pairs_with_its_dialog() -> None:
     assert "hx-get" not in html
 
 
+def test_open_dialog_takes_a_class_an_id_and_data_as_a_button_does() -> None:
+    html = render(open_dialog("Open", target=BOX, class_="mine", id="opener", data={"x": "1"}))
+    assert 'id="opener"' in html
+    assert "mine" in html
+    assert 'data-x="1"' in html
+    assert "disabled" not in html
+    with pytest.raises(MarkupError, match="Button id"):
+        open_dialog("Open", target=BOX, id="a b")
+    with pytest.raises(TypeError):
+        open_dialog("Open", target=BOX, disabled=True)  # pyright: ignore[reportCallIssue]
+    # the marker of a dialog which loads stays beside the data given
+    loading = render(
+        open_dialog(
+            "Open",
+            target=BOX,
+            data={"x": "1"},
+            load=Action(endpoint="item/1", method="get", target=dialog_body(BOX)),
+        )
+    )
+    assert 'data-x="1"' in loading
+    assert f"data-{DIALOG_LOAD}" in loading
+
+
 def test_open_dialog_loads_into_the_body() -> None:
     for body in (dialog_body(BOX), dialog_body(BOX).selector):
         html = render(
@@ -216,6 +288,17 @@ def test_open_dialog_loads_into_the_body() -> None:
     # a second click while the content loads is dropped; with nothing to load there is no request
     assert 'hx-sync="this:drop"' in render(open_dialog("Open", target=BOX, load=asked))
     assert "hx-sync" not in render(open_dialog("Open", target=BOX))
+
+
+def test_open_dialog_has_the_size_of_a_button() -> None:
+    assert render(open_dialog("Open", target=BOX, size="small")) != render(
+        open_dialog("Open", target=BOX)
+    )
+    assert render(open_dialog("Open", target=BOX)) == render(
+        open_dialog("Open", target=BOX, size="medium")
+    )
+    with pytest.raises(MarkupError, match="size"):
+        open_dialog("Open", target=BOX, size="huge")  # pyright: ignore[reportArgumentType]
 
 
 def test_open_dialog_rejects_a_request_for_another_target() -> None:
@@ -512,3 +595,9 @@ def test_open_dialog_takes_the_dialog_as_a_target_only() -> None:
         open_dialog("Open", target="box")  # pyright: ignore[reportArgumentType]
 
     assert 'commandfor="box"' in render(open_dialog("Open", target=BOX))
+
+
+def test_escape_in_an_open_layer_within_the_form_is_left_to_the_layer() -> None:
+    script = client_source()
+    assert 'closest?.(":popover-open, dialog[open]")' in script
+    assert "form?.contains(layer)" in script

@@ -7,6 +7,7 @@ from haiway import State, Verifier, Verifying
 
 from paive.markup import MarkupError, check_declaration
 from paive.markup._urls import UrlPolicy, check_url
+from paive.texts import is_blank
 
 __all__ = (
     "PULSE",
@@ -159,7 +160,7 @@ def _verified_url(policy: UrlPolicy, what: str, /) -> Verifying[str | None]:
 
 
 def _verified_alt(value: str) -> str:
-    if not value.strip():
+    if is_blank(value):
         raise ValueError("The alt of a logo cannot be blank - it names the application")
 
     return value

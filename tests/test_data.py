@@ -1,3 +1,4 @@
+import math
 import re
 from collections.abc import MutableMapping, MutableSequence
 
@@ -13,7 +14,7 @@ from paive.components import (
     _data,  # pyright: ignore[reportPrivateUsage]
     ui,
 )
-from paive.components._data import code_block, json_block, json_view, key_values, table
+from paive.components._data import Term, code_block, json_block, json_view, key_values, table
 from paive.markup import MarkupError, htmx, render
 
 HOSTILE = '"><script>alert(1)</script>'
@@ -51,6 +52,14 @@ def test_json_block_refuses_what_is_not_json() -> None:
     for value in (object(), {1, 2}, cyclic, {"k": b"x"}):
         with pytest.raises(MarkupError):
             json_block(value)  # pyright: ignore[reportArgumentType]
+
+
+def test_json_block_and_json_view_refuse_numbers_which_json_has_no_form_for() -> None:
+    for number in (math.nan, math.inf, -math.inf):
+        with pytest.raises(MarkupError):
+            json_block({"n": number})
+        with pytest.raises(MarkupError):
+            json_view([number])
 
 
 def test_json_view_shows_every_type_by_its_form() -> None:
@@ -159,7 +168,7 @@ def test_json_view_refuses_limits_out_of_range() -> None:
 def test_key_values_are_a_description_list() -> None:
     written = _plain(render(key_values({"Name": "Ada", "Tags": htmx.b("x")})))
     assert written == "<dl><dt>Name</dt><dd>Ada</dd><dt>Tags</dt><dd><b>x</b></dd></dl>"
-    pairs = _plain(render(key_values([("a", "1"), ("a", "2")])))
+    pairs = _plain(render(key_values([Term(name="a", value="1"), Term(name="a", value="2")])))
     assert pairs == "<dl><dt>a</dt><dd>1</dd><dt>a</dt><dd>2</dd></dl>"
     assert _plain(render(key_values({}))) == "<dl></dl>"
     assert "<script>" not in render(key_values({HOSTILE: HOSTILE}))
@@ -171,10 +180,10 @@ def test_key_values_in_columns_group_each_pair_and_look_different() -> None:
     assert render(key_values({"a": "1"}, layout="columns")) != render(key_values({"a": "1"}))
 
 
-def test_key_values_refuse_what_is_not_a_pair_or_a_layout() -> None:
+def test_key_values_refuse_what_is_not_a_term_or_a_layout() -> None:
     with pytest.raises(MarkupError):
         key_values({"a": "1"}, layout="grid")  # pyright: ignore[reportArgumentType]
-    for items in ([("a",)], ["ab"], [(1, "x")], [("a", "b", "c")]):
+    for items in ([("a", "1")], ["ab"], [("a",)], [Term(name="a", value="1"), None]):
         with pytest.raises(MarkupError):
             key_values(items)  # pyright: ignore[reportArgumentType]
 
@@ -243,6 +252,12 @@ def _sort(order: str = "none") -> ColumnSort:
     )
 
 
+def test_only_a_sortable_column_needs_a_name() -> None:
+    assert "<th" in render(table([Column(name="")], [["a"]], label="T"))
+    with pytest.raises(MarkupError, match="sortable column"):
+        table([Column(name=" ", sort=_sort())], [["a"]], label="T")
+
+
 def test_a_sortable_column_is_a_button_sending_its_action() -> None:
     html = render(table([Column(name="Name", sort=_sort())], [["a"]], label="T"))
     head = html[html.index("<th") : html.index("</th>")]
@@ -292,7 +307,11 @@ def test_row_headers_make_the_first_cell_of_every_row_a_row_header() -> None:
 
 def test_a_numeric_first_column_keeps_its_alignment_as_a_row_header() -> None:
     html = render(table([Column(name="N", numeric=True)], [["1"]], label="T", row_headers=True))
-    assert '<th scope="row" data-numeric="">1</th>' in html
+    # the style of the numeric cells, tabular digits included
+    header = re.search(r'<th scope="row" data-numeric="" class="(pv-[0-9a-f]{16})">1</th>', html)
+    assert header is not None
+    cell = render(table([Column(name="N", numeric=True)], [["1"]], label="T"))
+    assert f'<td class="{header[1]}">1</td>' in cell
 
 
 def test_the_sort_button_is_a_target_of_at_least_24px() -> None:

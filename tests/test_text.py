@@ -279,7 +279,7 @@ def test_a_tag_of_a_node_is_removed_by_the_label_alone() -> None:
 def test_the_remove_label_is_escaped_and_must_not_be_empty() -> None:
     html = render(tag(HOSTILE, remove=Action(endpoint="t", method="post")))
     assert "<script>" not in html
-    with pytest.raises(MarkupError, match="label"):
+    with pytest.raises(MarkupError, match="needs a name"):
         tag("x", remove=Action(endpoint="t", method="post"), remove_label=" ")
 
 
@@ -592,7 +592,7 @@ def test_a_logo_takes_an_id_on_its_outermost_element() -> None:
     assert _logo_html(Branding(logo=_LOGO), href="/", id="brand").startswith(
         '<a href="/" id="brand"'
     )
-    with pytest.raises(MarkupError, match="Id"):
+    with pytest.raises(MarkupError, match="Logo id"):
         _logo_html(Branding(logo=_LOGO), id="a b")
 
 

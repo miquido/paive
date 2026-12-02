@@ -5,6 +5,7 @@ from typing import Final, Literal
 from zlib import crc32
 
 from paive._context import state_of
+from paive._routing import Address, address_for
 from paive.branding import DARK_MEDIA, THEME_DARK, THEME_LIGHT, Branding
 from paive.components import _icons
 from paive.components._base import (
@@ -14,8 +15,10 @@ from paive.components._base import (
     Heading,
     Target,
     Tone,
-    element_id,
+    accessible_name,
+    own_id,
     picked,
+    refuse_unused,
     styled,
 )
 from paive.components._buttons import action_attributes
@@ -24,7 +27,7 @@ from paive.markup import Child, MarkupError, Node, Rule, Style, Styles, htmx
 from paive.texts import Texts, checked_text
 
 type HeadingSize = Literal["small", "medium", "large", "xlarge"]
-type TextSize = Literal["small", "normal", "large"]
+type TextSize = Literal["small", "medium", "large"]
 type TextTone = Literal["default", "muted", "accent"] | Tone
 type TextWeight = Literal["normal", "medium", "bold"]
 type AvatarSize = Literal["small", "medium", "large"]
@@ -41,7 +44,7 @@ _HEADING_SIZES: Final[Mapping[HeadingSize, Style]] = {
 
 _TEXT_SIZES: Final[Mapping[TextSize, Style | None]] = {
     "small": htmx.style(font_size="0.8rem"),
-    "normal": None,
+    "medium": None,
     "large": htmx.style(font_size="1.15rem"),
 }
 # the colours of the tokens which are text colours: each is 4.5:1 or more against the page and the
@@ -290,14 +293,14 @@ def heading(
     """
     return HEADINGS[level](
         text,
-        id=None if id is None else element_id(id, what="Heading id"),
+        id=own_id(id, what="Heading id"),
         css=None if size is None else picked(_HEADING_SIZES, size, "heading size"),
     )
 
 
 def text(
     *content: Child,
-    size: TextSize = "normal",
+    size: TextSize = "medium",
     tone: TextTone = "default",
     weight: TextWeight = "normal",
     mono: bool = False,
@@ -310,7 +313,7 @@ def text(
     ----------
     *content : Child
         The text and inline elements.
-    size : Literal["small", "normal", "large"]
+    size : TextSize
         ``0.8rem``, the size of the page or ``1.15rem``.
     tone : TextTone
         The colour, a text colour of the design - 4.5:1 or more on the page and the surfaces, in
@@ -342,7 +345,7 @@ def text(
 def link(
     label: Child,
     *,
-    href: str,
+    href: Address,
     external: bool = False,
     new_tab_text: str | None = None,
 ) -> Node:
@@ -352,27 +355,30 @@ def link(
     ----------
     label : Child
         What the link says.
-    href : str
-        Where it goes, checked by the URL policy.
+    href : Address
+        Where it goes: an address - a path, or a handler or ``Endpoint`` resolved through the
+        ``routing()`` middleware. The resolved address is checked by the URL policy.
     external : bool
         Open the address in a new tab (``noopener noreferrer``), say so in a text for assistive
         technology and with a small icon.
     new_tab_text : str | None
-        That text - give it in the language of the page; ``None`` is the text of ``Texts``.
+        That text - give it in the language of the page; ``None`` is the text of ``Texts``. Given
+        without ``external`` it is a ``MarkupError``: nothing shows it.
     """
+    refuse_unused("new_tab_text", new_tab_text, external, needs="external=True")
+    resolved: str = address_for(href, "get")
     if not external:
-        return htmx.a(label, href=href)
+        return htmx.a(label, href=resolved)
 
     new_tab_text = state_of(Texts).link_new_tab_text if new_tab_text is None else new_tab_text
-    if not new_tab_text.strip():
-        raise MarkupError("The text of a link which opens a new tab must not be empty")
+    new_tab_text = accessible_name(new_tab_text, what="The text of a link which opens a new tab")
 
     return htmx.a(
         label,
         " ",
         htmx.span(new_tab_text, css=VISUALLY_HIDDEN),
         _icons.icon("external", size="small"),
-        href=href,
+        href=resolved,
         target="_blank",
         rel="noopener noreferrer",
     )
@@ -386,9 +392,7 @@ def divider(label: str | None = None) -> Node:
     if label is None:
         return htmx.hr(css=_DIVIDER)
 
-    if not label.strip():
-        raise MarkupError("A divider label must not be empty - leave it out for a plain line")
-
+    label = accessible_name(label, what="A divider label", hint="leave it out for a plain line")
     return htmx.div(label, role="separator", aria_label=label, css=_DIVIDER_LABELLED)
 
 
@@ -418,15 +422,15 @@ def tag(
         (``Remove {label}``). ``{label}`` stands for ``text`` where it is a string ("Remove
         python"); a name without it is followed by ``text`` ("Usuń python"). When ``text`` is
         another child the name is the template without its place, or the name alone - give one
-        which says what is removed.
+        which says what is removed. Given without ``remove`` it is a ``MarkupError``: there is no
+        button to name.
     """
+    refuse_unused("remove_label", remove_label, remove is not None, needs="remove")
     if remove is None:
         return htmx.span(text, css=styled(_TAG, _TAG_TONES, tone, "tone"))
 
     remove_label = state_of(Texts).tag_remove_label if remove_label is None else remove_label
-    if not remove_label.strip():
-        raise MarkupError("The label of the remove button of a tag must not be empty")
-
+    remove_label = accessible_name(remove_label, what="The remove button of a tag")
     name = _remove_name(remove_label, text)
     return htmx.span(
         text,
@@ -501,7 +505,7 @@ def avatar(
         The avatar is hidden from assistive technology, for one beside the name in text. Otherwise
         it is an image named ``name``.
     """
-    words = initials(name)
+    words = initials(accessible_name(name, what="An avatar"))
     if size not in _AVATAR_SIZES:
         raise MarkupError(f"Unknown avatar size: {size!r}")
 
@@ -588,7 +592,7 @@ def image(
 
 def logo(
     *,
-    href: str | None = None,
+    href: Address | None = None,
     size: LogoSize = "medium",
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
@@ -602,9 +606,10 @@ def logo(
 
     Parameters
     ----------
-    href : str | None
-        Make the logo a link there, e.g. to the home page. The link is named by the ``alt`` of the
-        logo, there is no other text; checked as any link.
+    href : Address | None
+        Make the logo a link there, e.g. to the home page: an address - a path, or a handler or
+        ``Endpoint`` resolved through the ``routing()`` middleware. The link is named by the
+        ``alt`` of the logo, there is no other text; checked as any link.
     size : Literal["small", "medium", "large"]
         Height of ``1.5rem``, ``2rem`` or ``3rem``, the width follows the image.
     id : str | Target | None
@@ -619,7 +624,8 @@ def logo(
     if size not in _LOGO_HEIGHTS:
         raise MarkupError(f"Unknown logo size: {size!r}")
 
-    own_id: str | None = None if id is None else element_id(id)
+    logo_id: str | None = own_id(id, what="Logo id")
+    link: str | None = None if href is None else address_for(href, "get")
     branding_logo = state_of(Branding).logo
     if branding_logo is None:
         return htmx.fragment()
@@ -638,16 +644,16 @@ def logo(
         )
 
     if dark_src is None:
-        if href is None:
-            return picture(branding_logo.src, _LOGO_ONLY, own_id)
+        if link is None:
+            return picture(branding_logo.src, _LOGO_ONLY, logo_id)
 
-        return htmx.a(picture(branding_logo.src, _LOGO_ONLY), href=href, id=own_id, css=_LOGO_LINK)
+        return htmx.a(picture(branding_logo.src, _LOGO_ONLY), href=link, id=logo_id, css=_LOGO_LINK)
 
     images: Sequence[Node] = (
         picture(branding_logo.src, _LOGO_LIGHT),
         picture(dark_src, _LOGO_DARK),
     )
-    if href is None:
-        return htmx.span(*images, id=own_id, css=_LOGO_LINK)
+    if link is None:
+        return htmx.span(*images, id=logo_id, css=_LOGO_LINK)
 
-    return htmx.a(*images, href=href, id=own_id, css=_LOGO_LINK)
+    return htmx.a(*images, href=link, id=logo_id, css=_LOGO_LINK)

@@ -6,10 +6,11 @@ from typing import Annotated, Final, assert_never
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive.components._base import accessible_name, optional_name, refuse_unused
 from paive.components._data import SCROLL_CUE, TABLE_WRAP
 from paive.components._layout import MONO, MUTED, VISUALLY_HIDDEN
-from paive.markup import Child, Node, Style, Styles, htmx
-from paive.texts import Texts, checked_text
+from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+from paive.texts import DiffGutter, Texts, checked_text
 
 _COLUMNS: Final = 5
 _FOLDED_MINIMUM: Final = 2
@@ -443,10 +444,10 @@ def text_diff(
     context: int | None = 3,
     same: str | None = None,
     folded: str | None = None,
-    added: str | None = None,
-    removed: str | None = None,
-    changed: str | None = None,
-    gutter: tuple[str, str, str] | None = None,
+    added_text: str | None = None,
+    removed_text: str | None = None,
+    changed_text: str | None = None,
+    gutter: DiffGutter | None = None,
 ) -> Node:
     """Two texts side by side, line by line - what was removed, added and changed between them.
 
@@ -481,34 +482,41 @@ def text_diff(
         What is shown instead of the table when the texts are equal.
     folded : str | None
         The text of a fold; ``{count}`` is the number of lines it hides.
-    added : str | None
+    added_text : str | None
         The word for assistive technology of an added line.
-    removed : str | None
+    removed_text : str | None
         The word for assistive technology of a removed line.
-    changed : str | None
+    changed_text : str | None
         The word for assistive technology of a changed line.
-    gutter : tuple[str, str, str] | None
+    gutter : DiffGutter | None
         The visually hidden headings of the three columns between the texts: the numbers of
         ``old``, the markers, the numbers of ``new``.
 
     Raises
     ------
-    ValueError
-        When ``context`` is negative.
     MarkupError
-        When ``folded`` uses a placeholder other than ``{count}``.
+        When ``context`` is negative, ``folded`` uses a placeholder other than ``{count}``, or
+        ``folded`` is given with ``context=None`` - nothing is folded then, so nothing shows it.
     """
     texts: Texts = state_of(Texts)
-    old_label = texts.text_diff_old_label if old_label is None else old_label
-    new_label = texts.text_diff_new_label if new_label is None else new_label
+    old_label = accessible_name(
+        texts.text_diff_old_label if old_label is None else old_label,
+        what="The old column of a diff",
+    )
+    new_label = accessible_name(
+        texts.text_diff_new_label if new_label is None else new_label,
+        what="The new column of a diff",
+    )
+    label = optional_name(label, what="A diff label")
     same = texts.text_diff_same if same is None else same
+    refuse_unused("folded", folded, context is not None, needs="a context")
     folded = texts.text_diff_folded if folded is None else folded
-    added = texts.text_diff_added if added is None else added
-    removed = texts.text_diff_removed if removed is None else removed
-    changed = texts.text_diff_changed if changed is None else changed
+    added = texts.text_diff_added_text if added_text is None else added_text
+    removed = texts.text_diff_removed_text if removed_text is None else removed_text
+    changed = texts.text_diff_changed_text if changed_text is None else changed_text
     gutter = texts.text_diff_gutter if gutter is None else gutter
     if context is not None and context < 0:
-        raise ValueError("The context of a diff is not negative")
+        raise MarkupError("The context of a diff is not negative")
 
     checked_text(folded, frozenset({"count"}))
 
@@ -556,19 +564,18 @@ def text_diff(
             htmx.thead(
                 htmx.tr(
                     htmx.th(old_label, scope="col"),
-                    htmx.th(htmx.span(gutter[0], css=VISUALLY_HIDDEN), scope="col"),
-                    htmx.th(htmx.span(gutter[1], css=VISUALLY_HIDDEN), scope="col"),
-                    htmx.th(htmx.span(gutter[2], css=VISUALLY_HIDDEN), scope="col"),
+                    htmx.th(htmx.span(gutter.old, css=VISUALLY_HIDDEN), scope="col"),
+                    htmx.th(htmx.span(gutter.change, css=VISUALLY_HIDDEN), scope="col"),
+                    htmx.th(htmx.span(gutter.new, css=VISUALLY_HIDDEN), scope="col"),
                     htmx.th(new_label, scope="col"),
                 )
             ),
             bodies,
-            aria_label=label,
             css=_DIFF,
         ),
         css=TABLE_WRAP,
         data={SCROLL_CUE: ""},
-        role="region" if label else None,
+        role="region" if label is not None else None,
         aria_label=label,
-        tabindex=0 if label else None,
+        tabindex=0 if label is not None else None,
     )

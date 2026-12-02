@@ -105,6 +105,9 @@ def choices() -> Mapping[str, str]:
         "combobox": render(ui.combobox("C", name="c", options=["a"])),
         "multi_select": render(ui.multi_select("M", name="m", options=["a"])),
         "suggested empty": render(ui.suggested([])),
+        "checkbox_group required": render(
+            ui.checkbox_group("G", name="g", options=["a"], required=True)
+        ),
     }
 
 
@@ -113,7 +116,7 @@ def components() -> Mapping[str, str]:
     written: MutableMapping[str, str] = {}
     written["table"] = render(ui.table(["a"], [], label="T"))
     written.update({**selections(), **choices()})
-    written["code_block"] = render(ui.code_block("x", copy_label="Copy"))
+    written["code_block"] = render(ui.code_block("x", copy=True))
     written["json_view more"] = render(ui.json_view([1, 2, 3, 4], max_items=1))
     written["json_view truncated"] = render(ui.json_view({"a": {"b": {"c": 1}}}, max_depth=1))
     written["editable"] = render(ui.editable("x", id="e", endpoint="/e"))
@@ -145,7 +148,7 @@ def components() -> Mapping[str, str]:
     )
     written["tabs lazy"] = render(
         ui.tabs(
-            [Tab(key="a", label="A", content="x"), LazyTab(key="b", label="B", load="/b")],
+            [Tab(key="a", label="A", content="x"), LazyTab(key="b", label="B", endpoint="/b")],
             label="L",
             id="tabs",
         )
@@ -170,12 +173,17 @@ def components() -> Mapping[str, str]:
     written["donut"] = render(ui.donut_chart("D", data=data_))
     written["donut empty"] = render(ui.donut_chart("D", data=[]))
     written["donut zeros"] = render(ui.donut_chart("D", data=[Datum(label="a", value=0)]))
-    written["sparkline"] = render(ui.sparkline([1, 3], label="S"))
-    written["sparkline empty"] = render(ui.sparkline([], label="S"))
+    written.update(
+        {
+            "sparkline": render(ui.sparkline([1, 3], label="S")),
+            "sparkline empty": render(ui.sparkline([], label="S")),
+        }
+    )
     written["json_editor"] = render(ui.json_editor("J", name="j"))
     written["markdown_editor"] = render(
         ui.markdown_editor("M", name="m", preview_endpoint="/preview")
     )
+    written["markdown table"] = render(ui.markdown("| a |\n|---|\n| 1 |"))
     written["no_script_notice"] = render(no_script_notice())
     return written
 
@@ -213,6 +221,11 @@ async def pages_of(app: Starlette) -> Mapping[str, str]:
         written["POST /tasks refused by kind"] = f"{status} {content.decode()}"
         status, _, content = await call(app, "POST", "/chat/send", headers=FORM, body=b"message=")
         written["POST /chat/send empty"] = f"{status} {content.decode()}"
+        # a refusal answers with the composer and a toast
+        status, _, content = await call(
+            app, "POST", "/chat/send", headers=FORM, body=b"message=" + b"x" * 9_000
+        )
+        written["POST /chat/send too long"] = f"{status} {content.decode()}"
     return written
 
 

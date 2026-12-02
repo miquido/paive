@@ -1,9 +1,18 @@
 from collections.abc import Sequence
 from typing import Final
 
-from paive.components._base import Action, Target
+from paive._routing import Address
+from paive.components._base import Action, Target, accessible_name
 from paive.components._buttons import live_attributes
-from paive.components._fields import FIELD_INPUT, Option, field_group, field_id, resolved_options
+from paive.components._fields import (
+    FIELD_INPUT,
+    Option,
+    chosen_value,
+    field_group,
+    field_id,
+    option_label,
+    resolved_options,
+)
 from paive.components._icons import icon
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import HxAttributes, MarkupError, Node, Styles, htmx
@@ -112,7 +121,7 @@ def search(
     label: str,
     *,
     name: str,
-    endpoint: str,
+    endpoint: Address,
     target: str | Target,
     value: str = "",
     placeholder: str | None = None,
@@ -120,12 +129,15 @@ def search(
 ) -> Node:
     """A live search: a ``GET`` form with a search input, which asks ``endpoint`` as the user types.
 
+    The ``endpoint`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware.
+
     The request is sent ``delay`` seconds (0 to 5, 0.3 when not given) after the last key, and at
     once on Enter,
     which never reloads the page (the query sent by Enter is not sent again by the delayed request
     still waiting, which needs the client script); a newer request replaces a running one, whose
-    answer would be stale. The answer goes to ``target``: make it a live region
-    (``aria-live="polite"``) so the results are announced, and a ``Target`` is named by the input
+    answer would be stale. The answer goes to ``target``: make it a live region (``ui.region``,
+    ``aria-live="polite"``) so the results are announced, and a ``Target`` is named by the input
     as the element it controls (``aria-controls``). The ``label`` names the form, a search
     landmark, and the input - it is visible to assistive technology only, as a placeholder is no
     label; the field shows a decorative search icon at its start. The input has the id ``pv-<name>``
@@ -149,6 +161,7 @@ def search(
             else f"input delay:{round(delay * 1000)}ms, submit",
         )
     )
+    label = accessible_name(label, what="A search label")
     return htmx.form(
         htmx.label(label, for_=control_id, css=VISUALLY_HIDDEN),
         htmx.div(
@@ -191,9 +204,10 @@ def segmented(
     ``pv-<name>-1`` and so on.
 
     With an ``action`` a change sends it, the choice with it; the newest request replaces a
-    running one. A ``GET`` sends the choice alone, any other method also the form around the
-    control, and its ``include`` is added to the group.
+    running one. A ``GET`` or ``DELETE`` sends the choice alone, any other method also the form
+    around the control, and its ``include`` is added to the group.
     """
+    value = chosen_value(value)
     known: Sequence[Option] = resolved_options(options)
     if not known:
         raise MarkupError("A segmented control needs at least one option")
@@ -227,7 +241,7 @@ def segmented(
                         disabled=option.disabled,
                         css=VISUALLY_HIDDEN,
                     ),
-                    htmx.span(option.value if option.label is None else option.label),
+                    htmx.span(accessible_name(option_label(option), what="An option label")),
                     css=_SEGMENT,
                 )
                 for index, option in enumerate(known)

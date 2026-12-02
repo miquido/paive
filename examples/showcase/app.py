@@ -9,10 +9,10 @@ from haiway.starlette import ServerContext, application
 from starlette.applications import Starlette
 from starlette.routing import BaseRoute, Route
 
-from paive import Branding, shared_routes, static_route
-
-from . import actions, lab, pages
-from .views import FAVICON, LOGO, LOGO_DARK, STYLES
+from examples.showcase import actions, lab, pages
+from examples.showcase.common import FAVICON
+from examples.showcase.views import LOGO, LOGO_DARK, STYLES
+from paive import Branding, routing, shared_routes, static_route
 
 
 def create_app() -> Starlette:
@@ -29,6 +29,8 @@ def create_app() -> Starlette:
             STYLES,
         ),
         routes=routes(),
+        # handlers are addresses: `Action(endpoint=handler)`, `Endpoint(handler, task_id=7)`
+        middleware=[routing()],
     )
 
 
@@ -72,6 +74,8 @@ def routes() -> Sequence[BaseRoute]:
         Route("/lab/pages", lab.pages),
         Route("/lab/pages/dismiss", lab.dismiss, methods=["POST"]),
         Route("/lab/people/chosen", lab.chosen, methods=["GET", "DELETE"]),
+        Route("/lab/owner", lab.set_owner, methods=["POST"]),
+        Route("/lab/reviewer", lab.check_reviewer, methods=["POST"]),
         Route("/guarded", lab.guarded),
         Route("/lab/notice", lab.notice, methods=["POST", "DELETE"]),
         static_route("/favicon.svg", FAVICON, "image/svg+xml"),

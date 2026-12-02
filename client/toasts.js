@@ -2,11 +2,13 @@
 // moves first, so it is not lost with the toast: to the next dismiss button, else to the element
 // which had it before the toast appeared when that is still in the page, else to the main. That
 // element is the last one focused outside the toast region, which a "focusin" listener tracks;
-// the region is whatever holds the toasts, the parent of the toast. A toast is found by its
+// the region is the container of the toasts (REGION, "data-toast-region"; a status toast sits one
+// level deeper, in its polite child), else the parent of the toast. A toast is found by its
 // "data-toast" (TOAST), whatever its role; one which stays has a dismiss button.
 import { focusMain } from "./dom.js";
 
 const NOTICE = "[data-toast]";
+const REGION = "[data-toast-region]";
 const DISMISSIBLE = `${NOTICE}:has([data-dismiss-toast])`;
 let lastOutside = null;
 
@@ -31,7 +33,8 @@ const moveFocus = (button, notice) => {
   if (lastOutside && !lastOutside.isConnected) {
     lastOutside = null;
   }
-  const others = [...(notice?.parentElement?.querySelectorAll("[data-dismiss-toast]") ?? [])];
+  const region = notice?.closest(REGION) ?? notice?.parentElement;
+  const others = [...(region?.querySelectorAll("[data-dismiss-toast]") ?? [])];
   const next = others.find((other) => other !== button);
   if (next) {
     next.focus();

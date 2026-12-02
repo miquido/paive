@@ -3,11 +3,13 @@ from haiway import ValidationError
 
 from paive.components import Action, Target
 from paive.components._overlays import (
+    DIALOG_LOAD,
     POPOVER,
     STYLES,
     TOOLTIP,
     confirm_dialog,
     dialog_body,
+    open_dialog,
     popover,
     sheet,
     tooltip,
@@ -86,7 +88,9 @@ def test_the_focus_starts_on_cancel_for_a_danger_and_on_confirm_otherwise() -> N
     assert danger.count("autofocus") == 1
     assert danger.index("autofocus") < danger.index("Cancel")
 
-    safe = render(confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), danger=False))
+    safe = render(
+        confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), variant="primary")
+    )
     assert safe.count("autofocus") == 1
     assert safe.index("autofocus") > safe.index("Cancel")
 
@@ -211,6 +215,16 @@ def test_a_tooltip_refuses_what_it_cannot_name() -> None:
         tooltip("a", "b", id="t", placement="left")  # pyright: ignore[reportArgumentType]
 
 
+def test_the_tooltip_placements_come_from_their_literal() -> None:
+    from typing import get_args
+
+    from paive.components import _overlays
+
+    assert tuple(_overlays._TOOLTIP_PLACEMENTS) == get_args(  # pyright: ignore[reportPrivateUsage]
+        _overlays.TooltipPlacement.__value__
+    )
+
+
 def test_a_tooltip_escapes_its_texts() -> None:
     assert HOSTILE not in render(tooltip(HOSTILE, HOSTILE, id="t"))
 
@@ -289,3 +303,19 @@ def test_the_heading_of_a_dialog_is_at_its_heading_level() -> None:
         confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), heading_level=5)
     )
     assert '<h5 id="panel-title">T</h5>' in html
+
+
+def test_a_loading_dialog_button_is_marked_for_the_script_which_empties_the_body() -> None:
+    plain = render(open_dialog("Open", target=TARGET))
+    loading = render(
+        open_dialog(
+            "Open",
+            target=TARGET,
+            load=Action(endpoint="/x", method="get", target=dialog_body(TARGET)),
+        )
+    )
+    assert f"data-{DIALOG_LOAD}" not in plain
+    assert f"data-{DIALOG_LOAD}" in loading
+    script = client_source()
+    assert f"data-{DIALOG_LOAD}" in script
+    assert "replaceChildren(..." in script

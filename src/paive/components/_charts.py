@@ -6,12 +6,12 @@ from typing import Annotated, Final, Literal, NamedTuple
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._base import Target, element_id
+from paive.components._base import Target, accessible_name, element_id
 from paive.components._data import Column, table
 from paive.components._layout import MUTED
-from paive.formatting import Formats, decimal
+from paive.formatting import Formats, decimal, percent
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx, svg
-from paive.texts import ChartText, Texts
+from paive.texts import ChartText, Texts, is_blank
 
 # What every chart is: a figure holding the title, the drawing (an SVG named and described for
 # assistive technology), its legend and the very data as a table. The drawing is never the only
@@ -34,6 +34,8 @@ _BOTTOM: Final = 38
 # a character of the 16px text of the drawing, about
 _CHAR: Final = 8.8
 _CATEGORY_MARGIN: Final = 150
+# the most a margin of drawn text takes of the width - longer texts are cut
+_TEXT_MARGIN: Final = _WIDTH / 3
 # the room a label of a category takes along an axis, in units of the drawing
 _LABEL_SPACE: Final = 75
 _FEW_BARS: Final = 12
@@ -252,14 +254,14 @@ def _finite(value: object, what: str, /) -> float:
 
 
 def _verified_name(value: str) -> str:
-    if not value.strip():
+    if is_blank(value):
         raise ValueError("The name of a series cannot be empty")
 
     return value
 
 
 def _verified_label(value: str) -> str:
-    if not value.strip():
+    if is_blank(value):
         raise ValueError("The label of a datum cannot be empty")
 
     return value
@@ -342,9 +344,9 @@ def _n(value: float, /) -> str:
     return decimal(value, places=2, grouped=False, formats=_DRAWING)
 
 
-def _percent(value: float, /) -> str:
-    # a text the reader sees, so it follows the formats; at most 100, nothing to group
-    return f"{decimal(round(value, 1), places=1)}%"
+def _percent(fraction: float, /) -> str:
+    # the one rule of every percentage is `percent`'s, taken from the fraction itself
+    return percent(fraction, places=1)
 
 
 def _checked_text(text: ChartText, /) -> ChartText:
@@ -354,21 +356,21 @@ def _checked_text(text: ChartText, /) -> ChartText:
     return text
 
 
-def _checked_title(title: str, /, *, what: str = "title") -> str:
-    if not isinstance(title, str) or not title.strip():  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise MarkupError(f"A chart needs a {what}")
+def _checked_title(title: str, /, *, what: str = "A chart title") -> str:
+    if not isinstance(title, str):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise MarkupError(f"{what} needs a name, not {type(title).__name__}")
 
-    return title
+    return accessible_name(title, what=what)
 
 
 def _checked_labels(labels: Sequence[str], /) -> Sequence[str]:
     if isinstance(labels, str) or any(
-        not isinstance(label, str) or not label.strip()  # pyright: ignore[reportUnnecessaryIsInstance]
+        not isinstance(label, str)  # pyright: ignore[reportUnnecessaryIsInstance]
         for label in labels
     ):
-        raise MarkupError("Labels have to be a sequence of texts which are not empty")
+        raise MarkupError("Labels have to be a sequence of texts")
 
-    return tuple(labels)
+    return tuple(accessible_name(label, what="A chart label") for label in labels)
 
 
 def _checked_series(series: Sequence[Series], /) -> Sequence[Series]:
@@ -423,6 +425,9 @@ class _Axis(NamedTuple):
 
 
 def _nice_step(raw: float, /) -> float:
+    if raw <= 0:
+        raise MarkupError("The values of a chart span too small a range to draw")
+
     exponent: int = math.floor(math.log10(raw))
     fraction: float = raw / 10**exponent
     nice: int = next((factor for limit, factor in _STEPS if fraction < limit), 10)
@@ -449,7 +454,7 @@ def _nice_ticks(low: float, high: float, count: int = _TICKS) -> Sequence[float]
 
 
 def _tick_margin(ticks: Sequence[float], format: Callable[[float], str], /) -> float:  # noqa: A002
-    return 12 + _CHAR * max(len(format(tick)) for tick in ticks)
+    return min(12 + _CHAR * max(len(format(tick)) for tick in ticks), _TEXT_MARGIN)
 
 
 def _root(
@@ -484,7 +489,11 @@ def _data_table(
     title: str,
     data_label: str,
 ) -> Node:
-    return htmx.details(htmx.summary(data_label), table(head, rows, label=title), css=_DETAILS)
+    return htmx.details(
+        htmx.summary(accessible_name(data_label, what="The data label of a chart")),
+        table(head, rows, label=title, row_headers=True),
+        css=_DETAILS,
+    )
 
 
 def _frame(drawing: Node, /) -> Node:
@@ -492,8 +501,8 @@ def _frame(drawing: Node, /) -> Node:
     return htmx.div(drawing, css=_FRAME)
 
 
-def _chart_figure(title: str, *parts: Child) -> Node:
-    return htmx.figure(htmx.figcaption(title, css=_CAPTION), *parts, css=_FIGURE)
+def _chart_figure(title: str, *parts: Child, ident: str | None) -> Node:
+    return htmx.figure(htmx.figcaption(title, css=_CAPTION), *parts, id=ident, css=_FIGURE)
 
 
 def _legend(items: Sequence[Child], /) -> Node:
@@ -650,11 +659,24 @@ def _value_axis(
 ) -> Sequence[Node]:
     """Gridlines at the ticks - not at zero, which has its baseline - and their labels."""
     drawn: MutableSequence[Node] = []
+    if plane.vertical:
+        # the labels stand in the margin left of the plot, which is capped
+        limit: int = int((plane.left - 12) / _CHAR)
+
+    else:
+        # the labels are centered at their ticks: they keep clear of one another and of the edges
+        reach: float = min(
+            (plane.right - plane.left) / max(len(ticks) - 1, 1),
+            2 * plane.left,
+            2 * (_WIDTH - plane.right),
+        )
+        limit = max(int(reach / _CHAR), 1)
+
     for tick in ticks:
         if tick != 0:
             drawn.append(plane.grid(tick, _GRID))
 
-        drawn.append(plane.tick(tick, write(tick)))
+        drawn.append(plane.tick(tick, _truncate(write(tick), limit)))
 
     return drawn
 
@@ -762,6 +784,9 @@ class _Bars(NamedTuple):
     categories: Sequence[str]
     series: Sequence[Series]
     write: Callable[[float], str]
+    # the most characters of a value written at a bar, which the margin of the drawing holds;
+    # ``None`` above vertical bars, whose labels fit their band or are not written
+    limit: int | None
 
     def group(self, index: int, bars: Sequence[_Bar], /) -> Node:
         """The category ``index``: a title with every value, the bars and their labels."""
@@ -792,7 +817,11 @@ class _Bars(NamedTuple):
             if self.labelled:
                 parts.append(
                     self.plane.label(
-                        self.write(value), value, round(across + self.thickness / 2, 2)
+                        self.write(value)
+                        if self.limit is None
+                        else _truncate(self.write(value), self.limit),
+                        value,
+                        round(across + self.thickness / 2, 2),
                     )
                 )
 
@@ -822,7 +851,11 @@ def _bar_plane(
             fits,
         )
 
-    right: float = _RIGHT + (_CHAR * max(len(text) for text in texts) if labelled else 0)
+    right: float = _RIGHT + (
+        min(_CHAR * max(len(text) for text in texts), _TEXT_MARGIN - _RIGHT) if labelled else 0
+    )
+    # the last label of the axis is centered at the end of it
+    right = max(right, min(_CHAR * max(len(write(tick)) for tick in ticks) / 2, _TEXT_MARGIN / 2))
     band = max(34.0, 16.0 * drawn + 18)
     height: float = 8 + _BOTTOM + band * count
     axis = _Axis(ticks[0], ticks[-1], _CATEGORY_MARGIN, _WIDTH - right)
@@ -898,7 +931,7 @@ def _bar_figure(
         raise MarkupError(f"Unknown orientation: {orientation!r}")
 
     if not categories or not series:
-        return _chart_figure(heading, htmx.p(empty, css=MUTED))
+        return _chart_figure(heading, htmx.p(empty, css=MUTED), ident=ident)
 
     spans: Sequence[Sequence[_Bar]] = _intervals(series, len(categories), stacked=stacked)
     low: float = min(0.0, *(bar.low for group in spans for bar in group))
@@ -920,8 +953,21 @@ def _bar_figure(
         labelled=few,
         write=format,
     )
+    # beside a horizontal bar the labels have the right margin; above a vertical one they fit
+    # the band, or are not written
+    room: int | None = (
+        None if plane.vertical else int((_WIDTH - plane.right - _RIGHT) / _CHAR + 1e-6)
+    )
     bars: _Bars = _Bars(
-        plane, band, min(band * 0.7 / drawn, 40.0), stacked, labelled, categories, series, format
+        plane,
+        band,
+        min(band * 0.7 / drawn, 40.0),
+        stacked,
+        labelled,
+        categories,
+        series,
+        format,
+        room,
     )
     description: str = (
         summary if summary is not None else _bar_summary(categories, series, format, text)
@@ -955,6 +1001,7 @@ def _bar_figure(
             write=format,
             text=text,
         ),
+        ident=ident,
     )
 
 
@@ -986,8 +1033,10 @@ def bar_chart(
     drawing fills its place up to 520px and shrinks with its text where the place is narrower
     (16px text at 480px, 10px at 300px); nothing scrolls.
 
-    The ids of the drawing's name and description are made from ``id``; without it they come from
-    the title and the summary - so a page which shows the same chart twice gives each an ``id``.
+    ``id`` is the id of the figure - what a ``Target`` of it points at; the ids of the drawing's
+    name and description are made from it (``<id>-title``, ``<id>-desc``). Without it the figure
+    has no id and they come from the title and the summary - so a page which shows the same chart
+    twice gives each an ``id``.
     More than 200 categories, a label which is empty and values which are not finite numbers are a
     ``MarkupError``; ``text`` is a ``ChartText``, ``Texts.chart`` of the context when not given.
     """
@@ -1203,7 +1252,7 @@ def line_chart(
         raise MarkupError("Every series needs a value for each label")
 
     if not names or not lines:
-        return _chart_figure(heading, htmx.p(empty, css=MUTED))
+        return _chart_figure(heading, htmx.p(empty, css=MUTED), ident=ident)
 
     count: int = len(names)
     every: Sequence[float] = [value for item in lines for value in item.values]
@@ -1282,6 +1331,7 @@ def line_chart(
             title=heading,
             data_label=data_label,
         ),
+        ident=ident,
     )
 
 
@@ -1344,7 +1394,7 @@ def _slice(start: float, sweep: float, /) -> str:
 
 
 # a slice of at least this share of the whole has its percentage written on it
-_LABELLED_SHARE: Final = 8.0
+_LABELLED_SHARE: Final = 0.08
 # the longest text of the hole, which is about 112 units wide
 _CENTER_LONG: Final = 6
 _CENTER_MAX: Final = 12
@@ -1434,8 +1484,9 @@ def donut_chart(
     part, also of those too small to see; when every value is zero the ring is empty.
 
     The hole holds the ``center`` text - short, up to 12 characters. Without it the hole shows the
-    total, written by ``format`` (the percentages of the parts always add up to 100, so that would
-    say nothing); an empty ``center`` leaves the hole empty.
+    total, written by ``format`` (the shares of the parts add up to 100%, which says nothing); an
+    empty ``center`` leaves the hole empty. The percentages are rounded to one decimal each, so
+    the texts shown may add up to a little more or less than 100%.
 
     ``summary`` describes the ring (the total and the largest part, when not given), the table
     under ``data_label`` holds every value, ``format`` writes a value as text, and without data
@@ -1462,11 +1513,11 @@ def donut_chart(
         raise MarkupError("A donut chart takes values which are not negative")
 
     if not pairs:
-        return _chart_figure(heading, htmx.p(empty, css=MUTED))
+        return _chart_figure(heading, htmx.p(empty, css=MUTED), ident=ident)
 
     values: Sequence[float] = [value for _, value in pairs]
     total: float = sum(values)
-    shares: Sequence[float] = [value / total * 100 if total > 0 else 0.0 for value in values]
+    shares: Sequence[float] = [value / total if total > 0 else 0.0 for value in values]
     largest: int = max(range(len(pairs)), key=lambda index: values[index])
     description: str = (
         summary
@@ -1521,6 +1572,7 @@ def donut_chart(
             title=heading,
             data_label=data_label,
         ),
+        ident=ident,
     )
 
 
@@ -1543,7 +1595,7 @@ def sparkline(
     a value as text. Without values the ``empty`` text is shown. Values which are not finite
     numbers, or more than 2000, are a ``MarkupError``.
     """
-    name: str = _checked_title(label, what="label")
+    name: str = _checked_title(label, what="A sparkline label")
     words: ChartText = _checked_text(state_of(Texts).chart if text is None else text)
     if isinstance(values, str):
         raise MarkupError("Values are a sequence of numbers")

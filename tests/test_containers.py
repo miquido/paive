@@ -105,7 +105,7 @@ def test_the_items_of_an_accordion_are_divided() -> None:
 
 
 def test_a_toolbar_is_a_named_group_not_a_toolbar_role() -> None:
-    html = render(toolbar("a", "b", label="Tools", end=["c"]))
+    html = render(toolbar("a", "b", label="Tools", actions="c"))
     assert 'role="group" aria-label="Tools"' in html
     assert 'role="toolbar"' not in html
     assert html.index("a") < html.index("c")
@@ -113,8 +113,8 @@ def test_a_toolbar_is_a_named_group_not_a_toolbar_role() -> None:
     assert "margin-inline-start" not in render(toolbar("a", label="Tools"))
 
 
-def test_a_header_bar_has_a_title_a_subtitle_and_the_slots() -> None:
-    html = render(header_bar("Orders", subtitle="All", leading="back", actions="new"))
+def test_a_header_bar_has_a_title_a_description_and_the_slots() -> None:
+    html = render(header_bar("Orders", description="All", leading="back", actions="new"))
     assert html.startswith("<header ")
     assert "<h1>Orders</h1>" in html
     assert "All</p>" in html

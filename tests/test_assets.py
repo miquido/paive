@@ -804,6 +804,29 @@ direction = "ltr";
   document.activeElement = null;
 }
 
+// the region is the container (data-toast-region): a status toast sits in its polite child, an
+// alert beside that child - dismissing the alert hands the focus across to the persistent status
+{
+  const region = new Element({ sel: ["[data-toast-region]"] });
+  const statuses = new Element({ parent: region });
+  const make = (parent) => {
+    const notice = new Element({ sel: ["[data-toast]"], parent });
+    const button = new Element({ sel: ["[data-dismiss-toast]"], parent: notice });
+    notice.parentElement = parent;
+    notice.removed = false;
+    notice.remove = () => { notice.removed = true; };
+    return { notice, button };
+  };
+  const persistent = make(statuses);
+  const alert = make(region);
+  const buttons = [persistent.button, alert.button];
+  region.querySelectorAll = (selector) => (selector === "[data-dismiss-toast]" ? buttons : []);
+  alert.button.focus();
+  fire("click", { target: alert.button });
+  result.toastAcrossRegion = { removed: alert.notice.removed, focused: persistent.button.focused };
+  document.activeElement = null;
+}
+
 console.log(JSON.stringify(result));
 """
 
@@ -964,6 +987,10 @@ def test_the_focus_a_swap_left_on_the_body_goes_back_to_where_it_was_held() -> N
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_a_dismissed_alert_hands_the_focus_to_a_toast_in_the_status_part_of_the_region() -> None:
+    assert _client_behaviour()["toastAcrossRegion"] == {"removed": True, "focused": 1}
+
+
 def test_a_toast_without_a_role_is_dismissed_by_its_button_and_the_focus_moves_on() -> None:
     assert _client_behaviour()["toastDismiss"] == {"removed": True, "focused": 1}
 

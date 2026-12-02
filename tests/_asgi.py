@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Mapping, MutableSequence
 from typing import Any
+from urllib.parse import unquote
 
 from starlette.types import ASGIApp, Message, Scope
 
@@ -14,8 +15,13 @@ async def call(
     headers: Mapping[str, str] | None = None,
     body: bytes = b"",
     root_path: str = "",
+    encoded: bool = False,
 ) -> tuple[int, Mapping[str, str], bytes]:
-    """Send one request to an ASGI application, return its status, headers and whole body."""
+    """Send one request to an ASGI application, return its status, headers and whole body.
+
+    The ``target`` is taken as the path is written (``encoded``) - a server hands the application
+    the decoded path, and the encoded one as ``raw_path`` - or as it is.
+    """
     path, _, query = target.partition("?")
     scope: Scope = {
         "type": "http",
@@ -23,7 +29,7 @@ async def call(
         "http_version": "1.1",
         "method": method,
         "scheme": "http",
-        "path": path,
+        "path": unquote(path) if encoded else path,
         "raw_path": path.encode(),
         "query_string": query.encode(),
         "root_path": root_path,

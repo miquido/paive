@@ -2,19 +2,22 @@
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from urllib.parse import urlencode
 
 from haiway import State
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import Response
 
+from examples.showcase import data, pages, views
+from examples.showcase.common import refusal
+from examples.showcase.data import Task, TaskForm, suggest_people
 from paive import (
+    Endpoint,
     FormErrors,
     Paging,
+    address,
     bind_form,
     fragment_response,
-    mount_base,
     read_form,
     read_form_values,
     read_multipart,
@@ -24,11 +27,6 @@ from paive.components import QUERY_PARAM, ChatStatus
 from paive.markup import Redirect, htmx
 from paive.pages import changed
 
-from . import data
-from .data import Task, TaskForm, suggest_people
-from .pages import parsed_query, task_of
-from .views import refusal, task_form, tasks_view, team_field, title_edit, title_field, title_view
-
 UPLOAD_LIMIT = 5_000_000  # bytes of a whole form, files included
 TEXT_LIMIT = 65_536
 BULK_LIMIT = 65_536  # bytes of the keys of a bulk action
@@ -36,8 +34,7 @@ BULK_LIMIT = 65_536  # bytes of the keys of a bulk action
 
 async def save_task(request: Request) -> Response:
     """Create a task (``POST tasks``) or change one (``PUT tasks/{id}``)."""
-    base = mount_base(request)
-    task = task_of(request) if "task_id" in request.path_params else None
+    task = pages.task_of(request) if "task_id" in request.path_params else None
     if "task_id" in request.path_params and task is None:
         return refusal("No such task.", 404)
 
@@ -49,7 +46,7 @@ async def save_task(request: Request) -> Response:
         case FormErrors() as refused:
             # the summary and the form, which replace the content of the target together
             return fragment_response(
-                task_form(base, task, form.fields, refused.fields), status_code=422
+                views.task_form(task, form.fields, refused.fields), status_code=422
             )
 
         case valid:
@@ -57,13 +54,13 @@ async def save_task(request: Request) -> Response:
                 file.filename for files in form.files.values() for file in files if file.filename
             ]
             saved = data.update(task, valid, names) if task else data.add(valid, names)
-            return htmx.respond(htmx.fragment(), navigate=Redirect(url=f"{base}tasks/{saved.id}"))
+            leave = Redirect(url=address(Endpoint(pages.task_page, task_id=saved.id)))
+            return htmx.respond(htmx.fragment(), navigate=leave)
 
 
 async def suggest_title(request: Request) -> Response:
     """The field again with a title of the server's: it replaces the wrapper of the field."""
-    base = mount_base(request)
-    return fragment_response(title_field(base, "Untitled task", None))
+    return fragment_response(views.title_field("Untitled task", None))
 
 
 async def suggest_assignee(request: Request) -> Response:
@@ -75,24 +72,22 @@ async def suggest_assignee(request: Request) -> Response:
 
 async def validate_title(request: Request) -> Response:
     """The live check: the whole field again, with what was typed."""
-    base = mount_base(request)
     values = await read_form(request, limit=4_096)
     if values is None:
         return refusal("The title is too long.", 413)
 
     title = values.get("title", "")
-    return fragment_response(title_field(base, title, data.title_error(title)))
+    return fragment_response(views.title_field(title, data.title_error(title)))
 
 
 async def validate_team(request: Request) -> Response:
     """The live check of the team: the whole field again, with what was sent."""
-    base = mount_base(request)
     values = await read_form(request, limit=4_096)
     if values is None:
         return refusal("The team is too long.", 413)
 
     team = values.get("team", "")
-    return fragment_response(team_field(base, team, data.team_error(team)))
+    return fragment_response(views.team_field(team, data.team_error(team)))
 
 
 async def preview(request: Request) -> Response:
@@ -108,7 +103,7 @@ async def preview(request: Request) -> Response:
 
 
 async def mark_done(request: Request) -> Response:
-    task = task_of(request)
+    task = pages.task_of(request)
     if task is None:
         return refusal("No such task.", 404)
 
@@ -121,7 +116,7 @@ async def mark_done(request: Request) -> Response:
 
 async def delete_task(request: Request) -> Response:
     """The row is removed by the swap of the request; the answer is the notice alone."""
-    task = task_of(request)
+    task = pages.task_of(request)
     if task is None:
         return refusal("No such task.", 404)
 
@@ -157,10 +152,9 @@ async def selected_tasks(request: Request) -> Sequence[Task] | None:
 
 async def bulk_answer(request: Request, notice: str) -> Response:
     """The list again, as the bar of the bulk actions left it - no row is selected any more."""
-    base = mount_base(request)
     try:
         # not ``query_of``: the page the bar was on may be gone with the tasks deleted from it
-        query = parsed_query(request)
+        query = pages.parsed_query(request)
 
     except HTTPException:
         return refusal("The list cannot be shown.", 400)
@@ -168,7 +162,7 @@ async def bulk_answer(request: Request, notice: str) -> Response:
     found = data.find(query)
     paging = Paging(total=len(found), per_page=data.PER_PAGE, number=1)
     shown = query.updating(page=min(query.page, paging.count))
-    return fragment_response(tasks_view(base, shown, found, notice=notice))
+    return fragment_response(views.tasks_view(shown, found, notice=notice))
 
 
 async def bulk_done(request: Request) -> Response:
@@ -195,19 +189,17 @@ async def bulk_delete(request: Request) -> Response:
 
 async def delete_and_leave(request: Request) -> Response:
     """The same from the page of the task, which has nothing left to show."""
-    base = mount_base(request)
-    task = task_of(request)
+    task = pages.task_of(request)
     if task is None:
         return refusal("No such task.", 404)
 
     del data.TASKS[task.id]
-    return htmx.respond(htmx.fragment(), navigate=Redirect(url=f"{base}tasks"))
+    return htmx.respond(htmx.fragment(), navigate=Redirect(url=address(pages.tasks)))
 
 
 async def rename(request: Request) -> Response:
     """Save of the title (``PUT``): the title again, or the form with what is wrong."""
-    base = mount_base(request)
-    task = task_of(request)
+    task = pages.task_of(request)
     if task is None:
         return refusal("No such task.", 404)
 
@@ -217,25 +209,26 @@ async def rename(request: Request) -> Response:
 
     title = values.get("title", "")
     if (error := data.title_error(title)) is not None:
-        return fragment_response(title_edit(base, task, title, error), status_code=422)
+        return fragment_response(views.title_edit(task, title, error), status_code=422)
 
-    return fragment_response(title_view(base, data.save(task.updating(title=title))))
+    return fragment_response(views.title_view(data.save(task.updating(title=title))))
 
 
 async def chat_send(request: Request) -> Response:
-    base = mount_base(request)
     values = await read_form(request, limit=8_192)
     if values is None:
+        # a refusal is answered with its text, which the composer shows as its error; the toast
+        # is out of band, so it is placed in the page and not in the error
         return fragment_response(
-            ui.toast("The message is too long.", tone="error"), status_code=413
+            htmx.fragment(
+                "The message is too long.", ui.toast("The message is too long.", tone="error")
+            ),
+            status_code=413,
         )
 
     text = values.get("message", "").strip()
     if not text:
-        # a refused answer puts the typed text back
-        return fragment_response(
-            ui.toast("Write a message first.", tone="warning"), status_code=422
-        )
+        return fragment_response(htmx.fragment("Write a message first."), status_code=422)
 
     return fragment_response(
         htmx.fragment(
@@ -249,7 +242,7 @@ async def chat_send(request: Request) -> Response:
             # the reply is asked for when the placeholder appears, and replaces it
             htmx.div(
                 ui.typing(),
-                hx_get=f"{base}chat/reply?{urlencode({'to': text})}",
+                hx_get=address(Endpoint(chat_reply, query={"to": text})),
                 hx_trigger="load",
                 hx_swap="outerHTML",
             ),

@@ -60,9 +60,12 @@ const onAfterSwap = (event) => {
 // before the fetch, so the text sent is kept on the context and the area is free for the next
 // message while the answer is on its way. The focus stays in the area, also when the Send button
 // was clicked (or left on the body, as Safari does). "htmx:finally:request" comes from every end of
-// a request: when the answer was not 2xx, or the request failed (no response at all), the sent
-// text is put back - only into an area which is still empty and still in the page; what was typed
-// meanwhile is left alone.
+// a request, after the swap. An answer which is not 2xx (4xx, 5xx) was put into the error element
+// of the area (hx-status of the form, "<area id>-error", which the area is described by): the
+// area is marked invalid.
+// A 2xx empties that element and removes the mark. When the answer was not 2xx, or the request
+// failed (no response at all), the sent text is put back - only into an area which is still
+// empty; what was typed meanwhile is left alone - with the caret at its end.
 const composerArea = (source) =>
   source instanceof Element && source.matches("form") && source.closest("[data-chat-composer]")
     ? source.querySelector("textarea")
@@ -82,13 +85,35 @@ const onBeforeRequest = (event) => {
   }
 };
 
+const HTTP_OK_MIN = 200;
+const HTTP_OK_END = 300;
+const HTTP_ERROR_MIN = 400;
+
+const showAnswer = (area, status) => {
+  const slotId = `${area.id}-error`;
+  if (status >= HTTP_ERROR_MIN) {
+    area.setAttribute("aria-invalid", "true");
+  } else if (status >= HTTP_OK_MIN && status < HTTP_OK_END) {
+    area.removeAttribute("aria-invalid");
+    const slot = document.getElementById(slotId);
+    if (slot) {
+      slot.textContent = "";
+    }
+  }
+};
+
 const onFinallyRequest = (event) => {
   const { ctx } = event.detail;
   const area = composerArea(ctx.sourceElement);
   const text = ctx.pvComposerText;
   ctx.pvComposerText = null;
-  if (area && text && !ctx.response?.raw?.ok && area.isConnected && area.value === "") {
+  if (!area) {
+    return;
+  }
+  showAnswer(area, ctx.response?.raw?.status ?? 0);
+  if (text && !ctx.response?.raw?.ok && area.value === "") {
     area.value = text;
+    area.setSelectionRange(text.length, text.length);
   }
 };
 

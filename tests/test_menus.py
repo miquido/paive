@@ -65,7 +65,7 @@ def test_a_disabled_entry_is_focusable_but_carries_nothing_to_do() -> None:
 def test_a_dangerous_entry_has_a_style_of_its_own() -> None:
     plain = render(menu("a", id="m", items=[_delete()]))
     danger = render(
-        menu("a", id="m", items=[_delete().updating(danger=True)]),
+        menu("a", id="m", items=[_delete().updating(variant="danger")]),
     )
     assert plain != danger
 

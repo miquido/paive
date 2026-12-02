@@ -3,7 +3,7 @@ import { HTTP, test } from "./fixtures.mjs";
 
 const FADE_MS = 8000; // the default fade of a status toast
 const TOO_LONG_LENGTH = 9000;
-const TOO_LONG = "x".repeat(TOO_LONG_LENGTH); // the chat refuses a message above 8 KB with an alert toast
+const TOO_LONG = "x".repeat(TOO_LONG_LENGTH); // the chat refuses a message above 8 KB with an alert toast and the error of its composer
 
 test("a status toast appears without taking the focus and fades away", async ({ page }) => {
   await page.goto("/lab");
@@ -12,6 +12,11 @@ test("a status toast appears without taking the focus and fades away", async ({ 
 
   const toast = page.locator("#lab-notices").getByText("Done.");
   await expect(toast).toBeVisible();
+  // no live region is nested: the region has none, its polite child holds the status toasts
+  await expect(page.locator("#lab-notices")).not.toHaveAttribute("aria-live");
+  await expect(
+    page.locator("#lab-notices > [data-toast-statuses][aria-live='polite'] > [data-toast]"),
+  ).toHaveCount(1);
   await expect(notify).toBeFocused();
   await expect(toast.getByRole("button")).toHaveCount(0);
 
@@ -44,9 +49,15 @@ test("an alert toast stays, is dismissed by keyboard and gives the focus back", 
   page,
 }) => {
   const composer = await alertToast(page);
-  const toast = page.getByRole("alert").filter({ hasText: "The message is too long." });
+  const toast = page
+    .locator("#toasts")
+    .getByRole("alert")
+    .filter({ hasText: "The message is too long." });
   await expect(toast).toBeVisible();
   await expect(composer).toBeFocused();
+  // the alert is in the region itself, outside its polite child
+  await expect(page.locator("#toasts > [role='alert']")).toHaveCount(1);
+  await expect(page.locator("#toasts [aria-live] [role='alert']")).toHaveCount(0);
 
   const dismiss = toast.getByRole("button", { name: "Dismiss" });
   await dismiss.focus();
@@ -60,8 +71,13 @@ test("dismissing one of two alerts moves the focus to the Dismiss of the other",
   page,
 }) => {
   const composer = await alertToast(page);
-  const toasts = page.getByRole("alert").filter({ hasText: "The message is too long." });
+  const toasts = page
+    .locator("#toasts")
+    .getByRole("alert")
+    .filter({ hasText: "The message is too long." });
   await expect(toasts).toHaveCount(1);
+  // the refused text was put back into the area; the second send is the same one
+  await expect(composer).toHaveValue(TOO_LONG);
   await composer.press("Enter");
   await expect(toasts).toHaveCount(2);
 

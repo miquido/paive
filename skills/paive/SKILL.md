@@ -77,10 +77,16 @@ knows every element, attribute and CSS property: let it correct you.
     fetched when `Branding` overrides both - the `Branding` tokens, base and component styles and
     the application's `Styles`) and `assets/paive.js` (htmx, its `hx-sse` extension and the client
     script). Without it the page is unstyled and does nothing.
-- Use relative URLs in markup (`hx_get="items"`, `Action(endpoint="items", method="get")`) between
-    pages at the same depth. A relative address resolves against the page URL (`tasks` from
-    `/tasks/3` is `/tasks/tasks`), so build an address to a page at another depth from
-    `mount_base(request)`: `f"{mount_base(request)}tasks/{id}"`, which works under any mount point.
+- Add `middleware=[routing()]` to the application and pass route handlers as addresses
+    (`Action(endpoint=items)`, `ui.link("Tasks", href=tasks)`), or
+    `Endpoint(task_detail, task_id=7, query={"tab": "history"})` for path parameters and a query:
+    every `Address` (`str | Handler | Endpoint`) is resolved from the request to a root-absolute
+    address, right under any mount point and from any depth. `address(target)` gives the text for
+    `Redirect`, `Location`, `PushUrl`, `ReplaceUrl` and raw `hx_*` attributes. `Action` infers its
+    `method` from the route of a handler; with a text `endpoint` it is required. Static assets stay
+    text, built from `mount_base(request)`.
+- Text addresses still work. A relative one (`hx_get="items"`) resolves against the page URL
+    (`tasks` from `/tasks/3` is `/tasks/tasks`): use it only between pages at the same depth.
 - htmx 4 swaps 4xx and 5xx responses: answer an error with its real status and an error fragment as
     the body.
 - Read forms and bodies with `read_form(request, limit=...)` / `read_body(request, limit=...)`. They
@@ -100,11 +106,13 @@ knows every element, attribute and CSS property: let it correct you.
 - Components are written through the namespace `ui`: `from paive import ui`, then `ui.button(...)`,
     `ui.field(...)`. `ui.nav_tabs` is server-loaded navigation, `ui.tabs` an in-page tab widget,
     `ui.filters` a `GET` form of choices and `ui.toolbar` a row of controls.
-- What an element asks the server for is an `Action` (`endpoint` and `method`, both required), given
-    as `action` (`ui.button(label, action)`, `MenuAction(action=)`, `confirm_dialog(action=)`). A
+- What an element asks the server for is an `Action` (`endpoint`, an `Address`, and `method`, which
+    a handler as `endpoint` infers from its route), given as `action` (`ui.button(label, action)`,
+    `MenuAction(action=)`, `confirm_dialog(action=)`). A
     Starlette `Request` is a different type: import it from `starlette.requests`.
 - Root `paive` exports only its `__all__`: `page`, `ui`, `Action`, `Target`, `Paging`, `TOASTS`,
-    `Theme`, `Guard`, `Branding`, `Logo`, `PageMeta`, `PageSide`, `bind_form`, `FormErrors`,
+    `Address`, `Endpoint`, `Handler`, `address`, `routing`, `Theme`, `Guard`, `Branding`, `Logo`,
+    `PageMeta`, `PageSide`, `bind_form`, `FormErrors`,
     `FieldError`, `Formats`,
     `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
     `JS`, `fragment_response`, `page_response`, `page_policy`, `shared_routes`, `static_route`,
@@ -121,7 +129,7 @@ knows every element, attribute and CSS property: let it correct you.
     raises `MarkupError`.
 - Every id a component writes is a letter or `_` first, then letters, digits, `-` and `_`; a
     component's own id is `id` (a `str` or a `Target`). A text `target` is a CSS selector, a `Target` an element id.
-- A field with `validate=` is answered with the same field and `value=` echoed; a control id (`name`
+- A field with `validate_endpoint=` is answered with the same field and `value=` echoed; a control id (`name`
     twice, two menus, two composers, a chart shown twice) must be unique in the page. See
     `references/overlooked.md`.
 
@@ -169,7 +177,7 @@ body parser or a URL check.
 - `htmx.respond` given a `Cache-Control` which caches user data?
 - A page-shaped answer to an htmx request, or a fragment sent as a page?
 - A `style=` where `ui.vstack`/`ui.hstack`/`ui.grid` fit, a repeated id (field names, menus,
-    composers, charts), a live `validate` answer without `value=`?
+    composers, charts), a live `validate_endpoint` answer without `value=`?
 
 ## References
 

@@ -7,4 +7,5 @@ The default texts of the library, to be written in the language of the applicati
       members:
         - BindingText
         - ChartText
+        - DiffGutter
         - Texts

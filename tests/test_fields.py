@@ -1,9 +1,10 @@
+from enum import IntEnum
 from typing import get_args
 
 import pytest
-from haiway import ValidationError
+from haiway import ValidationError, ctx
 
-from paive.components import SLIDER_OUTPUT, STYLES, Option, OptionGroup, Target
+from paive.components import SLIDER_OUTPUT, STYLES, Action, Option, OptionGroup, Target
 from paive.components import _fields as fields
 from paive.components._editors import json_editor, markdown_editor
 from paive.components._fields import (
@@ -24,7 +25,9 @@ from paive.components._fields import (
     text_area,
 )
 from paive.components._forms import error_summary
+from paive.components._inputs import segmented
 from paive.markup import MarkupError, render
+from paive.texts import Texts
 from tests._client import client_source
 
 HOSTILE = '"><script>alert(1)</script>'
@@ -88,7 +91,7 @@ def test_suggestions_are_a_datalist_linked_by_the_control() -> None:
 
 
 def test_live_validation_asks_on_change_and_replaces_the_field() -> None:
-    html = render(field("Email", name="email", type="email", validate="check/email"))
+    html = render(field("Email", name="email", type="email", validate_endpoint="check/email"))
     assert '<div id="pv-email-field"' in html
     assert 'hx-post="check/email"' in html
     assert 'hx-trigger="change"' in html
@@ -100,12 +103,12 @@ def test_live_validation_asks_on_change_and_replaces_the_field() -> None:
     assert "keyup" not in html
     assert "delay" not in html
     assert field_target("pv-email") == Target(id="pv-email-field")
-    custom = render(field("E", name="e", id="mine", validate="x"))
+    custom = render(field("E", name="e", id="mine", validate_endpoint="x"))
     assert 'id="mine-field"' in custom
     assert 'hx-target="#mine-field"' in custom
     for build in (
-        lambda: select("S", name="s", options=("a",), validate="x"),
-        lambda: text_area("T", name="t", validate="x"),
+        lambda: select("S", name="s", options=("a",), validate_endpoint="x"),
+        lambda: text_area("T", name="t", validate_endpoint="x"),
     ):
         rendered = render(build())
         assert 'hx-trigger="change"' in rendered
@@ -113,11 +116,11 @@ def test_live_validation_asks_on_change_and_replaces_the_field() -> None:
         assert "-field" in rendered
 
     with pytest.raises(MarkupError):
-        field("F", name="f", validate="javascript:alert(1)")
+        field("F", name="f", validate_endpoint="javascript:alert(1)")
 
 
 def test_the_error_of_a_validated_field_is_one_alert_on_the_error_element() -> None:
-    html = render(field("F", name="f", validate="x", error=HOSTILE))
+    html = render(field("F", name="f", validate_endpoint="x", error=HOSTILE))
     assert html.count('role="alert"') == 1
     assert "aria-live" not in html
     assert "<script>" not in html
@@ -208,7 +211,7 @@ def test_one_rule_gives_the_id_of_every_control() -> None:
     assert field_id(None, "9") == "pv-9"
     assert field_id("mine", "x") == "mine"
     for build in (
-        lambda: field("E", name="user.email", validate="check"),
+        lambda: field("E", name="user.email", validate_endpoint="check"),
         lambda: markdown_editor("B", name="post.body", preview_endpoint="p"),
         lambda: json_editor("J", name="a.b"),
     ):
@@ -246,9 +249,9 @@ def test_only_the_error_of_a_live_field_is_an_alert() -> None:
         assert "-error" in html
 
     for html in (
-        render(field("F", name="f", validate="v", error="e")),
-        render(select("S", name="s", options=("a",), validate="v", error="e")),
-        render(text_area("T", name="t", validate="v", error="e")),
+        render(field("F", name="f", validate_endpoint="v", error="e")),
+        render(select("S", name="s", options=("a",), validate_endpoint="v", error="e")),
+        render(text_area("T", name="t", validate_endpoint="v", error="e")),
     ):
         assert html.count('role="alert"') == 1
 
@@ -286,7 +289,7 @@ def test_a_checkbox_group_is_a_fieldset_of_checkboxes_with_ids_of_their_own() ->
     assert html.count("checked") == 1
     assert "disabled" in html
     # HTML cannot require "at least one"
-    assert "required" not in html
+    assert " required" not in html
     assert 'id="pv-tag-error"' in html
     assert 'role="alert"' not in html
     assert "<script>" not in html
@@ -346,6 +349,76 @@ def test_a_switch_is_a_checkbox_with_its_role() -> None:
     assert "prefers-reduced-motion" in css
     assert "forced-colors" in css
     assert "url(" not in css
+
+
+def test_a_checkbox_and_a_switch_can_be_required_and_disabled() -> None:
+    html = render(checkbox("Agree", name="agree", required=True, disabled=True))
+    assert " required" in html
+    assert " disabled" in html
+    assert ">*</span>" in html
+    plain = render(checkbox("Agree", name="agree"))
+    assert "required" not in plain
+    assert "disabled" not in plain
+    assert "*" not in plain
+    html = render(switch("On", name="on", required=True))
+    assert " required" in html
+    assert "*</span>" in html
+    assert "required" not in render(switch("On", name="on"))
+
+
+def test_a_switch_with_an_action_asks_the_server_as_it_changes() -> None:
+    html = render(
+        switch(
+            "Alerts",
+            name="alerts",
+            action=Action(endpoint="alerts", method="put", target="#status"),
+        )
+    )
+    assert 'hx-put="alerts"' in html
+    assert 'hx-trigger="change"' in html
+    assert 'hx-target="#status"' in html
+    # an older answer is stale
+    assert 'hx-sync="this:replace"' in html
+    # the action's own trigger is kept
+    own = render(switch("A", name="a", action=Action(endpoint="a", method="post", trigger="click")))
+    assert 'hx-trigger="click"' in own
+    assert "hx-" not in render(switch("A", name="a"))
+
+
+def test_a_switch_with_a_get_action_sends_itself_alone() -> None:
+    html = render(switch("Alerts", name="alerts", action=Action(endpoint="alerts", method="get")))
+    assert 'hx-get="alerts"' in html
+    assert 'hx-trigger="change"' in html
+    assert 'hx-sync="this:replace"' in html
+    # the switch sends its own value as any control does, the form around it is no part of a GET
+    assert "hx-include" not in html
+    assert "hx-post" in render(
+        switch("Alerts", name="alerts", action=Action(endpoint="alerts", method="post"))
+    )
+
+
+def test_the_step_of_a_field_is_a_number_above_zero_or_any_as_for_a_slider() -> None:
+    assert 'step="0.5"' in render(field("N", name="n", type="number", step=0.5))
+    assert 'step="any"' in render(field("N", name="n", type="number", step="any"))
+    for step in (0, -1, float("inf"), float("nan")):
+        with pytest.raises(MarkupError, match="step"):
+            field("N", name="n", type="number", step=step)
+
+    # a type checker refuses these; at run time they are a MarkupError too, not a TypeError
+    for step in ("1", True):
+        with pytest.raises(MarkupError, match="step"):
+            field("N", name="n", type="number", step=step)  # pyright: ignore[reportArgumentType]
+
+
+def test_a_step_may_be_a_subclass_of_a_number() -> None:
+    class Quarter(float):
+        pass
+
+    class Two(IntEnum):
+        TWO = 2
+
+    assert 'step="0.25"' in render(field("N", name="n", type="number", step=Quarter(0.25)))
+    assert 'step="2"' in render(slider("V", name="v", min=0, max=10, step=Two.TWO))
 
 
 def test_a_slider_shows_its_value_in_an_output() -> None:
@@ -419,3 +492,73 @@ def test_a_select_placeholder_is_the_text_of_its_empty_option() -> None:
     assert '<option value="" selected>Choose</option>' in worded
     chosen = render(ui.select("S", name="s", options=["a"], value="a", placeholder="Choose"))
     assert '<option value="">Choose</option>' in chosen
+
+
+def test_an_empty_value_is_no_choice_for_a_select_and_a_radio_group() -> None:
+    # a refused form echoes "" for a control left at its placeholder
+    assert render(select("S", name="s", options=("a",), value="")) == render(
+        select("S", name="s", options=("a",))
+    )
+    assert render(radio_group("R", name="r", options=("a",), value="")) == render(
+        radio_group("R", name="r", options=("a",))
+    )
+    assert render(segmented("S", name="s", options=("a",), value="")) == render(
+        segmented("S", name="s", options=("a",))
+    )
+    assert fields.chosen_value("") is None
+    assert fields.chosen_value("a") == "a"
+    assert fields.chosen_value(None) is None
+
+
+def test_a_group_refuses_a_selected_value_whose_option_is_disabled() -> None:
+    # a browser does not submit a disabled control, so the value would be lost on save
+    off = (Option(value="a", disabled=True), "b")
+    with pytest.raises(MarkupError, match="enabled options"):
+        checkbox_group("G", name="g", options=off, values=("a",))
+
+    with pytest.raises(MarkupError, match="enabled options"):
+        radio_group("G", name="g", options=off, value="a")
+
+    assert 'value="b" checked' in render(radio_group("G", name="g", options=off, value="b"))
+
+
+@pytest.mark.asyncio
+async def test_a_required_checkbox_group_says_so_to_assistive_technology() -> None:
+    html = render(checkbox_group("Tags", name="tag", options=("a",), required=True))
+    assert '<span class="' in html.split("<legend>")[1].split("</legend>")[0]
+    assert " (required)</span>" in html
+    assert "(required)" not in render(checkbox_group("Tags", name="tag", options=("a",)))
+    async with ctx.scope("test", Texts(checkbox_group_required_text="wymagane")):
+        said = render(checkbox_group("Tags", name="tag", options=("a",), required=True))
+    assert " (wymagane)</span>" in said
+    given = render(
+        checkbox_group("Tags", name="tag", options=("a",), required=True, required_text="nötig")
+    )
+    assert " (nötig)</span>" in given
+    # the radios have the native ``required``, which is announced: nothing is doubled
+    assert "(required)" not in render(radio_group("R", name="r", options=("a",), required=True))
+
+
+def test_the_inputs_of_a_group_with_an_error_are_invalid() -> None:
+    assert (
+        render(checkbox_group("G", name="g", options=("a", "b"), error="e")).count(
+            'aria-invalid="true"'
+        )
+        == 2
+    )
+    assert (
+        render(radio_group("G", name="g", options=("a", "b"), error="e")).count(
+            'aria-invalid="true"'
+        )
+        == 2
+    )
+    assert "aria-invalid" not in render(radio_group("G", name="g", options=("a",)))
+
+
+def test_select_placeholder_none_is_the_empty_first_option_as_before() -> None:
+    plain = render(select("S", name="s", options=("a",)))
+    assert render(select("S", name="s", options=("a",), placeholder=None)) == plain
+    assert '<option value="" selected></option>' in plain
+    assert '<option value="" selected>Pick</option>' in render(
+        select("S", name="s", options=("a",), placeholder="Pick")
+    )

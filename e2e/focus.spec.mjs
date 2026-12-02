@@ -64,6 +64,32 @@ test("Escape in the title form cancels it and returns the focus to Edit", async 
   await expect(page.getByRole("button", { exact: true, name: "Edit" })).toBeFocused();
 });
 
+test("Escape in an open popover within the title form closes it and keeps the form", async ({
+  page,
+}) => {
+  await page.goto(await createTask(page, uniqueTitle("Escaped layer")));
+  await page.getByRole("button", { exact: true, name: "Edit" }).click();
+  const title = page.getByRole("textbox", { name: "Title" });
+  await expect(title).toBeFocused();
+  // the showcase form has no layer of its own: a popover panel is put in it, as a component would
+  await page.evaluate(() => {
+    const panel = document.createElement("div");
+    panel.id = "layer-in-form";
+    panel.setAttribute("popover", "auto");
+    panel.tabIndex = -1;
+    panel.textContent = "A layer";
+    document.querySelector("[data-edit-form]").append(panel);
+    panel.showPopover();
+    panel.focus();
+  });
+  const panel = page.locator("#layer-in-form");
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(title).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save" })).toBeVisible();
+});
+
 test("paging keeps the focus on the button which was used", async ({ page }) => {
   await page.goto("/tasks");
   const pagination = page.getByRole("navigation", { name: "Pagination" });

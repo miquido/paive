@@ -12,7 +12,7 @@ from haiway import State, ValidationError, ctx
 from examples.showcase import data, pages
 from examples.showcase.app import create_app
 from paive import BindingText, Guard, Texts, bind_form, ui
-from paive.components import Action, ChartText, Datum, LazyTab, Paging, Tab
+from paive.components import Action, ChartText, Datum, DiffGutter, LazyTab, Paging, Tab
 from paive.markup import MarkupError, render
 from paive.pages import no_script_notice
 from tests.test_texts_defaults import bound, components, pages_of
@@ -34,13 +34,15 @@ NOT_TEXTS = {
 # the texts which no page of the showcase writes: the states it does not show
 NOT_ON_A_PAGE = {
     "table_empty",
+    "markdown_table_label",
     "json_view_more",
     "text_diff_same",
     "text_diff_folded",
-    "text_diff_removed",
-    "text_diff_changed",
+    "text_diff_removed_text",
+    "text_diff_changed_text",
     "chat_composer_label",
     "typing_text",
+    "checkbox_group_required_text",
     "confirm_dialog_confirm_label",
     "tabs_loading",
     "spinner_label",
@@ -59,7 +61,13 @@ NOT_ON_A_PAGE = {
     "binding.invalid_choice",
 }
 # the fields of ``Texts`` which are not the text of a parameter of a component of ``ui``
-OUTSIDE_UI = {"page_skip_label", "page_menu_label", "guard_no_script", "chart", "binding"}
+OUTSIDE_UI = {
+    "page_skip_label",
+    "page_menu_label",
+    "guard_no_script",
+    "chart",
+    "binding",
+}
 
 
 def flat(texts: type[State], /) -> Sequence[str]:
@@ -82,7 +90,7 @@ def parameters() -> Mapping[tuple[str, str], inspect.Parameter]:
 
 
 def is_text(parameter: inspect.Parameter) -> bool:
-    return parameter.annotation in (str | None, tuple[str, str, str] | None)
+    return parameter.annotation in (str | None, DiffGutter | None)
 
 
 def test_every_text_is_the_text_of_a_parameter_and_no_parameter_keeps_an_english_default() -> None:
@@ -131,7 +139,10 @@ def markers() -> Texts:
         }
 
     return Texts(
-        **{**marked(Texts, ""), "text_diff_gutter": ("⟦g0⟧", "⟦g1⟧", "⟦g2⟧")},
+        **{
+            **marked(Texts, ""),
+            "text_diff_gutter": DiffGutter(old="⟦g0⟧", change="⟦g1⟧", new="⟦g2⟧"),
+        },
         chart=ChartText(**marked(ChartText, "chart.")),
         binding=BindingText(**marked(BindingText, "binding.")),
     )
@@ -179,7 +190,14 @@ def defaults() -> Mapping[str, str]:
             found[name] = value
 
         else:
-            found.update({f"{name}[{index}]": item for index, item in enumerate(value)})
+            assert isinstance(value, DiffGutter)
+            # the three headings are a group: written as one, so no marker of a name
+            found.update(
+                {
+                    f"{name}[{index}]": getattr(value, field)
+                    for index, field in enumerate(("old", "change", "new"))
+                }
+            )
 
     found.update({f"chart.{name}": getattr(english.chart, name) for name in flat(ChartText)})
     found.update({f"binding.{name}": getattr(english.binding, name) for name in flat(BindingText)})
@@ -293,6 +311,7 @@ def test_a_template_with_another_placeholder_is_refused_when_the_texts_are_made(
         ("json_editor_invalid", "{"),
         ("json_editor_invalid", "Błąd {{reason}}: {reason}"),
         ("tag_remove_label", " "),
+        ("code_block_copy_label", " "),
         ("code_block_copied_label", " "),
         ("link_new_tab_text", " "),
     ):
@@ -315,6 +334,8 @@ def test_a_text_which_names_a_control_or_is_a_message_is_not_blank() -> None:
     names = (
         "table_select_label",
         "table_select_all_label",
+        "markdown_table_label",
+        "checkbox_group_required_text",
         "bulk_actions_label",
         "bulk_actions_clear_label",
         "dialog_close_label",
@@ -355,8 +376,8 @@ def test_a_template_given_to_a_call_is_checked_as_the_field_of_texts_is() -> Non
         (lambda text: ui.json_view({"a": 1}, more=text), "{count:d}"),
         (lambda text: ui.text_diff("a", "b", folded=text), "{count[0]}"),
         (lambda text: ui.json_editor("J", name="j", invalid=text), "{{reason}}"),
-        (lambda text: ui.multi_select("M", name="m", added=text), "{count}"),
-        (lambda text: ui.multi_select("M", name="m", removed=text), "{label:>2}"),
+        (lambda text: ui.multi_select("M", name="m", added_text=text), "{count}"),
+        (lambda text: ui.multi_select("M", name="m", removed_text=text), "{label:>2}"),
     ):
         with pytest.raises(MarkupError):
             call(bad)
@@ -420,7 +441,7 @@ async def test_the_guard_and_the_notice_say_what_the_texts_say_where_they_are_re
 
 
 def test_a_lazy_tab_and_the_pagination_use_the_texts_outside_of_a_context() -> None:
-    items = [Tab(key="a", label="A", content="x"), LazyTab(key="b", label="B", load="/b")]
+    items = [Tab(key="a", label="A", content="x"), LazyTab(key="b", label="B", endpoint="/b")]
     tabs = render(ui.tabs(items, label="L", id="t"))
     assert "Loading…" in tabs
     paging = Paging(total=50, per_page=10, number=2)

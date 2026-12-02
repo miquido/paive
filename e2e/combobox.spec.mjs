@@ -286,8 +286,164 @@ test("a combobox which takes any text keeps what is typed and offers the options
   await input.fill("Durian");
   await page.keyboard.press("Tab");
   await expect(input).toHaveValue("Durian");
-  expect(await input.evaluate((field) => field.name)).toBe("fruit");
+  // the text is not named: a hidden input sends it, under the name of the field
+  expect(await input.evaluate((field) => field.name)).toBe("");
+  const sent = page.locator("[data-combobox-part=value]").first();
+  expect(await sent.evaluate((field) => [field.name, field.value])).toEqual(["fruit", "Durian"]);
 });
+
+const owner = (page) => page.getByRole("combobox", { name: "Owner" });
+const saveOwner = async (page) => {
+  await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith("/lab/owner")),
+    page.getByRole("button", { name: "Save owner" }).click(),
+  ]);
+};
+/** What the form of the owner sends: the names and the values, the text of the input included. */
+const sentOwner = (page) =>
+  page
+    .getByRole("form", { name: "Owner" })
+    .evaluate((form) => [...new FormData(form)].filter(([name]) => name === "owner"));
+
+test("a combobox which takes any text shows the label of an option and sends its value", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  // the page was written with the value: the text shows the label, the form sends the value
+  await expect(owner(page)).toHaveValue("Ada Lovelace");
+  expect(await sentOwner(page)).toEqual([["owner", "usr_42"]]);
+
+  await owner(page).click();
+  await options(page, "Owner").filter({ hasText: "Grace" }).click();
+  await expect(owner(page)).toHaveValue("Grace Hopper");
+  expect(await sentOwner(page)).toEqual([["owner", "usr_7"]]);
+  await owner(page).press("ArrowDown");
+  await expect(options(page, "Owner").filter({ hasText: "Grace" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+
+  // the answer is the form written again with what it was sent: the label is shown again
+  await saveOwner(page);
+  await expect(page.getByText("Owner: usr_7")).toBeVisible();
+  await expect(owner(page)).toHaveValue("Grace Hopper");
+  expect(await sentOwner(page)).toEqual([["owner", "usr_7"]]);
+});
+
+test("a combobox which takes any text sends what is typed, and typing drops the option", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  await owner(page).fill("Someone else");
+  expect(await sentOwner(page)).toEqual([["owner", "Someone else"]]);
+  await saveOwner(page);
+  await expect(page.getByText("Owner: Someone else")).toBeVisible();
+  await expect(owner(page)).toHaveValue("Someone else");
+  expect(await sentOwner(page)).toEqual([["owner", "Someone else"]]);
+
+  // typing over a chosen option sends the text, not the value of the option
+  await owner(page).click();
+  await options(page, "Owner").filter({ hasText: "Linus" }).click();
+  expect(await sentOwner(page)).toEqual([["owner", "usr_19"]]);
+  await owner(page).pressSequentially("!");
+  await expect(owner(page)).toHaveValue("Linus Torvalds!");
+  expect(await sentOwner(page)).toEqual([["owner", "Linus Torvalds!"]]);
+
+  // Escape clears both
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(owner(page)).toHaveValue("");
+  expect(await sentOwner(page)).toEqual([["owner", ""]]);
+});
+
+test("a form reset puts a combobox which takes any text back to the label of its value", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  await owner(page).fill("temporary");
+  await page.getByRole("form", { name: "Owner" }).evaluate((form) => form.reset());
+  await expect(owner(page)).toHaveValue("Ada Lovelace");
+  expect(await sentOwner(page)).toEqual([["owner", "usr_42"]]);
+});
+
+test("typing the label of an option chooses the option, as in a multi-select", async ({ page }) => {
+  await page.goto("/lab");
+  await owner(page).fill("grace hopper");
+  expect(await sentOwner(page)).toEqual([["owner", "usr_7"]]);
+  // the text stays as it was typed until the form is answered
+  await expect(owner(page)).toHaveValue("grace hopper");
+  await owner(page).fill("Grace Hopper and");
+  expect(await sentOwner(page)).toEqual([["owner", "Grace Hopper and"]]);
+  await owner(page).fill("usr_19");
+  expect(await sentOwner(page)).toEqual([["owner", "usr_19"]]);
+});
+
+test("the hidden value of a combobox which takes any text follows the text being disabled", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const hidden = page.getByRole("form", { name: "Owner" }).locator("[data-combobox-part=value]");
+  await expect(hidden).toBeEnabled();
+  await owner(page).evaluate((field) => {
+    field.disabled = true;
+  });
+  await expect.poll(() => sentOwner(page)).toEqual([]);
+  await owner(page).evaluate((field) => {
+    field.disabled = false;
+  });
+  await expect.poll(() => sentOwner(page)).toEqual([["owner", "usr_42"]]);
+});
+
+const reviewer = (page, name) => page.getByRole("combobox", { name });
+const CHECK = "/lab/reviewer";
+const wrapperOf = (page, name) => page.locator(`#lab-${name}-field`);
+
+/** Runs the action and returns what the live check of the reviewers was sent. */
+const checked = async (page, act) => {
+  const [request] = await Promise.all([
+    page.waitForRequest((sent) => sent.url().endsWith(CHECK)),
+    act(),
+  ]);
+  return [...new URLSearchParams(request.postData() ?? "")];
+};
+
+for (const [label, name] of [
+  ["in a form", "reviewer"],
+  ["outside of a form", "approver"],
+]) {
+  const title = name === "reviewer" ? "Reviewer" : "Approver";
+  test(`a live check of a combobox which takes any text ${label} sends the value of an option and the text typed`, async ({
+    page,
+  }) => {
+    await page.goto("/lab");
+    await reviewer(page, title).click();
+    // the option is chosen: its value is sent, and the answer shows the label
+    const choices = page.getByRole("listbox", { name: title }).getByRole("option");
+    expect(await checked(page, () => choices.filter({ hasText: "Knuth" }).click())).toEqual([
+      [name, "rev_2"],
+    ]);
+    await expect(page.getByText("Sent: rev_2")).toBeVisible();
+    await expect(reviewer(page, title)).toHaveValue("Donald Knuth");
+
+    // a text which is none of the options is sent as it is, and shown as it is
+    expect(
+      await checked(page, async () => {
+        await reviewer(page, title).fill("Someone else");
+        await page.keyboard.press("Tab");
+      }),
+    ).toEqual([[name, "Someone else"]]);
+    await expect(page.getByText("Sent: Someone else")).toBeVisible();
+    await expect(reviewer(page, title)).toHaveValue("Someone else");
+    expect(
+      await wrapperOf(page, name).evaluate((wrapper) => {
+        const hidden = wrapper.querySelector("[data-combobox-part=value]");
+        const text = wrapper.querySelector("[data-combobox-part=input]");
+        return [hidden.name, hidden.value, text.name];
+      }),
+    ).toEqual([name, "Someone else", ""]);
+  });
+}
 
 test("a form reset puts the widgets back to what the server wrote", async ({ page }) => {
   await page.goto(FORM);

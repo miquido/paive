@@ -8,9 +8,27 @@ from haiway import ctx
 from starlette.requests import Request
 from starlette.responses import Response
 
+from examples.showcase import actions, lab, pages
+from examples.showcase.common import FAVICON_PATH, MUTED_NOTE
+from examples.showcase.data import (
+    ASSIGNEES,
+    ESTIMATE_MAX,
+    LABELS,
+    PER_PAGE,
+    PRIORITIES,
+    STATUSES,
+    TEAMS,
+    TITLE_MAX,
+    Order,
+    Query,
+    SortKey,
+    Task,
+)
 from paive import (
     Action,
+    Address,
     Branding,
+    Endpoint,
     Guard,
     Logo,
     PageMeta,
@@ -18,6 +36,7 @@ from paive import (
     Paging,
     Target,
     Theme,
+    address,
     mount_base,
     page,
     static_version,
@@ -43,33 +62,10 @@ from paive.components import (
 from paive.markup import InlineScript, Node, Styles, htmx
 from paive.pages import on_changed
 
-from .data import (
-    ASSIGNEES,
-    ESTIMATE_MAX,
-    LABELS,
-    PER_PAGE,
-    PRIORITIES,
-    STATUSES,
-    TEAMS,
-    TITLE_MAX,
-    Order,
-    Query,
-    SortKey,
-    Task,
-)
-
 # The application's own styles: declared once in `Styles`, applied with `css=`.
-MUTED_NOTE = htmx.style(color="var(--pv-muted)", font_style="italic")
 ROW_ACTIONS = htmx.style(display="flex", gap="0.5rem", justify_content="flex-end")
 STYLES = Styles.of(MUTED_NOTE, ROW_ACTIONS)
 
-# A fixed asset, served by `static_route` and linked with a version so it is cached for good.
-FAVICON = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
-    '<rect width="16" height="16" rx="3" fill="#2264d7"/>'
-    '<path d="M4 8.5l3 3 5-6" fill="none" stroke="#fff" stroke-width="2"/></svg>'
-)
-FAVICON_PATH = f"favicon.svg?v={static_version(FAVICON)}"  # below the base, like every address
 # The logo, a light and a dark image: files next to the code, served like the favicon
 LOGO = (Path(__file__).parent / "logo.svg").read_text(encoding="utf-8")
 LOGO_DARK = (Path(__file__).parent / "logo-dark.svg").read_text(encoding="utf-8")
@@ -99,7 +95,7 @@ def shell(
     request: Request,
     title: str,
     *content: Node,
-    current: str,
+    current: Address,
     crumbs: Sequence[Crumb] = (),
     actions: Node = None,
     status_code: int = 200,
@@ -108,8 +104,9 @@ def shell(
 ) -> Response:
     """A page of the application: the navigation beside a header and the content.
 
-    Every address is absolute, made from the mount base of the request: the page may be at any
-    depth, and the application mounted anywhere.
+    ``current`` is the handler of the page the navigation marks. Every address is made from the
+    routes of the application (``routing()``), so the page may be at any depth, and the application
+    mounted anywhere; only the static files below the mount base are written from it.
     """
     base = mount_base(request)
     # The favicon and the logo are the Branding's: their addresses hold the mount base, known only
@@ -125,17 +122,14 @@ def shell(
             ),
         )
     ):
-        return _page(
-            request, base, title, content, current, crumbs, actions, status_code, guard, script
-        )
+        return _page(request, title, content, current, crumbs, actions, status_code, guard, script)
 
 
 def _page(
     request: Request,
-    base: str,
     title: str,
     content: Sequence[Node],
-    current: str,
+    current: Address,
     crumbs: Sequence[Crumb],
     actions: Node,
     status_code: int,
@@ -152,39 +146,37 @@ def _page(
     return page(
         request,
         f"{title} - Tasks",
-        ui.header_bar(title, leading=ui.logo(href=base, size="small"), actions=actions),
+        ui.header_bar(title, leading=ui.logo(href=pages.dashboard, size="small"), actions=actions),
         ui.breadcrumbs(crumbs) if crumbs else None,
         *content,
         side=PageSide(
             content=ui.vstack(
                 ui.nav_list(
-                    NavItem(label="Dashboard", href=base, icon=ui.icon("home")),
+                    NavItem(label="Dashboard", href=pages.dashboard, icon=ui.icon("home")),
                     NavSection(
                         title="Work",
                         items=[
-                            NavItem(label="Tasks", href=f"{base}tasks", icon=ui.icon("folder")),
-                            NavItem(label="Activity", href=f"{base}activity", icon=ui.icon("bell")),
-                            NavItem(label="Chat", href=f"{base}chat", icon=ui.icon("mail")),
+                            NavItem(label="Tasks", href=pages.tasks, icon=ui.icon("folder")),
+                            NavItem(label="Activity", href=pages.activity, icon=ui.icon("bell")),
+                            NavItem(label="Chat", href=pages.chat, icon=ui.icon("mail")),
                         ],
                     ),
                     NavSection(
                         title="Reference",
-                        items=[
-                            NavItem(label="Components", href=f"{base}lab", badge=ui.badge("new"))
-                        ],
+                        items=[NavItem(label="Components", href=lab.lab, badge=ui.badge("new"))],
                     ),
                     label="Main",
                     id="main-nav",
-                    current=f"{base}{current}",
+                    current=current,
                 ),
                 ui.search(
                     "Find a task",
                     name="find",
-                    endpoint=f"{base}search",
+                    endpoint=pages.search,
                     target=FOUND,
                     placeholder="Find a task",
                 ),
-                htmx.div(id=FOUND.id, aria_live="polite"),
+                ui.region(id=FOUND),
                 ui.flow(
                     ui.link("Light", href=theme_link("light")),
                     ui.link("Dark", href=theme_link("dark")),
@@ -205,7 +197,7 @@ def status_badge(task: Task, /) -> Node:
     return ui.badge(task.status, tone=TONES[task.status])
 
 
-def sort_of(base: str, query: Query, name: str, key: SortKey, /) -> Column:
+def sort_of(query: Query, name: str, key: SortKey, /) -> Column:
     # a click on the head asks for the other order, or for the ascending one of a new key
     ordered = query.sort == key
     next_order: Order = "descending" if ordered and query.order == "ascending" else "ascending"
@@ -213,8 +205,7 @@ def sort_of(base: str, query: Query, name: str, key: SortKey, /) -> Column:
         name=name,
         sort=ColumnSort(
             action=Action(
-                endpoint=query.url(base, sort=key, order=next_order),
-                method="get",
+                endpoint=Endpoint(pages.tasks_list, query=query.params(sort=key, order=next_order)),
                 target=TASKS,
             ),
             order=query.order if ordered else "none",
@@ -222,11 +213,11 @@ def sort_of(base: str, query: Query, name: str, key: SortKey, /) -> Column:
     )
 
 
-def task_row(base: str, task: Task, /) -> Row:
+def task_row(task: Task, /) -> Row:
     return Row(
         key=str(task.id),
         cells=[
-            ui.link(task.title, href=f"{base}tasks/{task.id}"),
+            ui.link(task.title, href=Endpoint(pages.task_page, task_id=task.id)),
             ui.hstack(ui.avatar(task.assignee, size="small", decorative=True), task.assignee),
             ui.badge(task.priority, tone=PRIORITY_TONES[task.priority]),
             status_badge(task),
@@ -237,12 +228,12 @@ def task_row(base: str, task: Task, /) -> Row:
                     size="small",
                     align="end",
                     items=[
-                        MenuLink(label="Open", href=f"{base}tasks/{task.id}"),
-                        MenuLink(label="Edit", href=f"{base}tasks/{task.id}/edit"),
+                        MenuLink(label="Open", href=Endpoint(pages.task_page, task_id=task.id)),
+                        MenuLink(label="Edit", href=Endpoint(pages.edit_task, task_id=task.id)),
                         MenuAction(
                             label="Mark as done",
                             action=Action(
-                                endpoint=f"{base}tasks/{task.id}/done", method="post", swap="none"
+                                endpoint=Endpoint(actions.mark_done, task_id=task.id), swap="none"
                             ),
                             disabled=task.status == "done",
                         ),
@@ -250,13 +241,12 @@ def task_row(base: str, task: Task, /) -> Row:
                         MenuAction(
                             label="Delete",
                             action=Action(
-                                endpoint=f"{base}tasks/{task.id}",
-                                method="delete",
+                                endpoint=Endpoint(actions.delete_task, task_id=task.id),
                                 target="closest tr",
                                 swap="delete",
                                 confirm=f"Delete {task.title}?",
                             ),
-                            danger=True,
+                            variant="danger",
                         ),
                     ],
                 ),
@@ -266,18 +256,7 @@ def task_row(base: str, task: Task, /) -> Row:
     )
 
 
-def refusal(text: str, status_code: int) -> Response:
-    """The answer to a request which was refused and has no place in the page to say so.
-
-    htmx 4 swaps an error response like any other, so an empty body would wipe the target (the
-    table of a bulk action, the form being typed in): the refusal is a toast, and nothing is
-    swapped.
-    """
-    return htmx.respond(ui.toast(text, tone="error"), status_code=status_code, reswap="none")
-
-
 def tasks_view(
-    base: str,
     query: Query,
     found: Sequence[Task],
     /,
@@ -296,10 +275,15 @@ def tasks_view(
         ui.message(notice, tone="success") if notice else None,
         ui.nav_tabs(
             [
-                NavTab(label=status.capitalize(), href=query.url(base, status=status))
+                NavTab(
+                    label=status.capitalize(),
+                    endpoint=Endpoint(pages.tasks_list, query=query.params(status=status)),
+                    # the tab is in the address: a reload and Back show it
+                    push_url=Endpoint(pages.tasks, query=query.params(status=status)),
+                )
                 for status in ("all", *STATUSES)
             ],
-            current=query.url(base),
+            current=Endpoint(pages.tasks, query=query.params()),
             target=TASKS,
             label="Status",
         ),
@@ -309,18 +293,18 @@ def tasks_view(
                 "Assignee",
                 name="assignee",
                 options=ASSIGNEES,
-                value=query.assignee or None,
+                value=query.assignee,
                 placeholder="Anyone",
             ),
             ui.select(
                 "Priority",
                 name="priority",
                 options=[Option(value=name, label=name.capitalize()) for name in PRIORITIES],
-                value=query.priority or None,
+                value=query.priority,
                 placeholder="Any",
             ),
             ui.hidden(name="status", value=query.status),
-            endpoint=f"{base}tasks/list",
+            endpoint=pages.tasks_list,
             target=TASKS,
             label="Filter tasks",
         ),
@@ -329,16 +313,14 @@ def tasks_view(
                 BulkAction(
                     label="Mark done",
                     action=Action(
-                        endpoint=query.url(base, page=query.page, path="tasks/bulk/done"),
-                        method="post",
+                        endpoint=Endpoint(actions.bulk_done, query=query.params(page=query.page)),
                         target=TASKS,
                     ),
                 ),
                 BulkAction(
                     label="Delete",
                     action=Action(
-                        endpoint=query.url(base, page=query.page, path="tasks/bulk"),
-                        method="delete",
+                        endpoint=Endpoint(actions.bulk_delete, query=query.params(page=query.page)),
                         target=TASKS,
                         confirm="Delete the selected tasks?",
                     ),
@@ -349,37 +331,40 @@ def tasks_view(
         ),
         ui.table(
             [
-                sort_of(base, query, "Title", "title"),
-                sort_of(base, query, "Assignee", "assignee"),
-                sort_of(base, query, "Priority", "priority"),
-                sort_of(base, query, "Status", "status"),
+                sort_of(query, "Title", "title"),
+                sort_of(query, "Assignee", "assignee"),
+                sort_of(query, "Priority", "priority"),
+                sort_of(query, "Status", "status"),
                 Column(name="Actions"),
             ],
-            (task_row(base, task) for task in paging.slice(found)),
+            (task_row(task) for task in paging.slice(found)),
             label="Tasks",
             empty="No task matches.",
             row_headers=True,
             selection=selection,
         ),
-        ui.pagination(paging, endpoint=query.url(base), target=TASKS),
+        ui.pagination(
+            paging, endpoint=Endpoint(pages.tasks_list, query=query.params()), target=TASKS
+        ),
         # The list refreshes itself whenever a response announces that the tasks changed
         htmx.div(
-            hx_get=query.url(base, page=query.page),
+            hx_get=address(Endpoint(pages.tasks_list, query=query.params(page=query.page))),
             hx_trigger=on_changed("tasks"),
             hx_target=f"#{TASKS.id}",
         ),
     )
 
 
-def tasks_panel(base: str, query: Query, found: Sequence[Task], /) -> Node:
-    return htmx.div(tasks_view(base, query, found), id=TASKS.id)
+def tasks_panel(query: Query, found: Sequence[Task], /) -> Node:
+    return ui.region(tasks_view(query, found), id=TASKS, live="off")
 
 
 TASK_FORM = Target(id="task-form")  # holds the summary of the errors and the form
 
 
-def title_field(base: str, title: str, error: str | None) -> Node:
-    # one function for the page, the live answer and the refused form: the same `validate` and id
+def title_field(title: str, error: str | None) -> Node:
+    # one function for the page, the live answer and the refused form: the same
+    # `validate_endpoint` and id
     return ui.field(
         "Title",
         name="title",
@@ -388,7 +373,7 @@ def title_field(base: str, title: str, error: str | None) -> Node:
         required=True,
         max_length=TITLE_MAX,
         hint=f"Up to {TITLE_MAX} characters",
-        validate=f"{base}tasks/validate-title",
+        validate_endpoint=actions.validate_title,
     )
 
 
@@ -400,7 +385,7 @@ def chosen(value: str, known: Sequence[str], /) -> str | None:
     return value if value in known else None
 
 
-def team_field(base: str, team: str, error: str | None, /) -> Node:
+def team_field(team: str, error: str | None, /) -> Node:
     """The team, checked live: the page, the refused form and the answer are the same markup."""
     return ui.combobox(
         "Team",
@@ -409,12 +394,11 @@ def team_field(base: str, team: str, error: str | None, /) -> Node:
         value=chosen(team, TEAMS),
         error=error,
         placeholder="Any team",
-        validate=f"{base}tasks/validate-team",
+        validate_endpoint=actions.validate_team,
     )
 
 
 def task_form(
-    base: str,
     task: Task | None,
     values: Mapping[str, Sequence[str]],
     errors: Mapping[str, str],
@@ -429,15 +413,16 @@ def task_form(
     def sent(name: str, default: str = "") -> str:
         return next(iter(values.get(name, ())), default)
 
+    save = Endpoint(actions.save_task, task_id=task.id) if task else actions.save_task
+
     return htmx.fragment(
         ui.error_summary(errors),
         ui.form(
-            title_field(base, sent("title"), errors.get("title")),
+            title_field(sent("title"), errors.get("title")),
             ui.button(
                 "Suggest a title",
                 Action(
-                    endpoint=f"{base}tasks/suggest-title",
-                    method="get",
+                    endpoint=actions.suggest_title,
                     target=TITLE_FIELD,
                     swap="outerHTML",
                 ),
@@ -449,13 +434,13 @@ def task_form(
                 name="assignee",
                 # the first two are offered at once, the rest by the server as the user types
                 options=ASSIGNEES[:2],
-                suggestions=Suggestions(endpoint=f"{base}tasks/assignees"),
+                suggestions=Suggestions(endpoint=actions.suggest_assignee),
                 # what was sent may be none of the people: the field echoes only the ones it knows
                 value=chosen(sent("assignee", ASSIGNEES[0]), ASSIGNEES),
                 error=errors.get("assignee"),
                 hint="Type to search the team",
             ),
-            team_field(base, sent("team"), errors.get("team")),
+            team_field(sent("team"), errors.get("team")),
             ui.fieldset(
                 "Planning",
                 ui.radio_group(
@@ -500,7 +485,7 @@ def task_form(
             ui.markdown_editor(
                 "Description",
                 name="description",
-                preview_endpoint=f"{base}tasks/preview",
+                preview_endpoint=actions.preview,
                 value=sent("description"),
                 hint="Markdown",
                 error=errors.get("description"),
@@ -518,9 +503,9 @@ def task_form(
             ui.hidden(name="source", value="web"),
             ui.form_actions(
                 ui.button("Save", "submit", icon="check"),
-                ui.link_button("Cancel", href=f"{base}tasks", variant="ghost"),
+                ui.link_button("Cancel", href=pages.tasks, variant="ghost"),
             ),
-            endpoint=f"{base}tasks/{task.id}" if task else f"{base}tasks",
+            endpoint=save,
             method="put" if task else "post",
             target=TASK_FORM,
             label="Task",
@@ -548,10 +533,12 @@ def form_values(task: Task, /) -> Mapping[str, Sequence[str]]:
     }
 
 
-def title_view(base: str, task: Task, /) -> Node:
+def title_view(task: Task, /) -> Node:
     """The title, which turns into a form of its own in place."""
     return ui.editable(
-        htmx.strong(task.title), id=title_target(task), endpoint=f"{base}tasks/{task.id}/title/edit"
+        htmx.strong(task.title),
+        id=title_target(task),
+        endpoint=Endpoint(pages.task_title_edit, task_id=task.id),
     )
 
 
@@ -559,11 +546,11 @@ def title_target(task: Task, /) -> Target:
     return Target(id=f"task-{task.id}-title")
 
 
-def title_edit(base: str, task: Task, title: str, error: str | None, /) -> Node:
+def title_edit(task: Task, title: str, error: str | None, /) -> Node:
     """The form of the title, with what was typed; Cancel asks for ``title_view`` again."""
     return ui.edit_form(
         ui.field("Title", name="title", value=title, error=error, required=True),
         id=title_target(task),
-        endpoint=f"{base}tasks/{task.id}/title",
-        cancel_endpoint=f"{base}tasks/{task.id}/title",
+        endpoint=Endpoint(actions.rename, task_id=task.id),
+        cancel_endpoint=Endpoint(pages.task_title, task_id=task.id),
     )

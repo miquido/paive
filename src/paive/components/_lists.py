@@ -1,11 +1,20 @@
 from collections.abc import Mapping, Sequence
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
-from haiway import State
+from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._base import Target, element_id, picked
-from paive.components._layout import MUTED, VISUALLY_HIDDEN
+from paive._routing import Address, address, address_for
+from paive.components._base import (
+    Target,
+    accessible_name,
+    named,
+    optional_name,
+    own_id,
+    picked,
+    relative_hint,
+)
+from paive.components._layout import MUTED, NARROW, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts
 
@@ -52,7 +61,7 @@ _ROW_TRAILING: Final = htmx.style(
 )
 _ROW_BODY: Final = htmx.style(display="grid", flex="1 1 0", min_width=0)
 _ROW_TITLE: Final = htmx.style(overflow_wrap="anywhere")
-_ROW_SUBTITLE: Final = htmx.style(
+_ROW_DESCRIPTION: Final = htmx.style(
     overflow_wrap="anywhere", font_size="0.85rem", color="var(--pv-muted)"
 )
 # the ``::after`` of the link covers the whole row, so a click anywhere on it follows the link; the
@@ -128,7 +137,6 @@ _NAV_ORIENTATIONS: Final[Mapping[Orientation, Style]] = {
     "horizontal": _NAV_HORIZONTAL,
 }
 
-_NARROW: Final = "(max-width: 640px)"
 _STEPS: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
@@ -137,7 +145,7 @@ _STEPS: Final = htmx.style(
     margin=0,
     padding=0,
     counter_reset="step",
-    media={_NARROW: {"flex-direction": "column"}},
+    media={NARROW: {"flex-direction": "column"}},
 )
 # the marker is the number of the step, written as generated content with an empty alternative text
 # - the list already counts its items, and a step which is done says so in text
@@ -200,7 +208,7 @@ STYLES: Final = Styles.of(
     _ROW_TRAILING,
     _ROW_BODY,
     _ROW_TITLE,
-    _ROW_SUBTITLE,
+    _ROW_DESCRIPTION,
     _ROW_ANCHOR,
     _NAV,
     _NAV_ORIENTATIONS.values(),
@@ -218,17 +226,21 @@ def list_view(
     label: str | None = None,
     divided: bool = True,
     inset: bool = False,
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """A list of rows - give it ``list_row``s, or any ``li``.
 
     It is an ``ul`` with ``role="list"``, as Safari drops the list semantics of a list without
     bullets. A ``label`` names it. The rows are ``divided`` by borders; an ``inset`` list is a
     surface of its own, with a border and rounded corners, like a grouped list of a phone.
+    The ``id`` is the identifier of the
+    list (``str | Target | None``).
     """
     return htmx.ul(
         *rows,
+        id=own_id(id, what="List id"),
         role="list",
-        aria_label=label,
+        aria_label=optional_name(label, what="A list label"),
         css=[
             _LIST_VIEW,
             *([_LIST_DIVIDED] if divided else []),
@@ -240,42 +252,45 @@ def list_view(
 def list_row(
     title: Child,
     *,
-    subtitle: Child = None,
+    description: Child = None,
     leading: Child = None,
     trailing: Child = None,
-    href: str | None = None,
+    href: Address | None = None,
     current: bool = False,
 ) -> Node:
     """A row of a ``list_view``: ``leading`` (an avatar or an icon), the ``title`` with its
-    ``subtitle`` under it, and ``trailing`` content (a badge, controls).
+    ``description`` under it, and ``trailing`` content (a badge, controls).
 
-    With an ``href`` the title is a link which covers the whole row, so the row is one big target
-    - the ``trailing`` content stays above it and clickable, and so does nothing else: put no
-    controls into ``leading``. The ``current`` row (one which needs an ``href``) is marked
-    ``aria-current="page"``, and by a border and a bold title as well. A row is at least 45px
-    high.
+    The ``href`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware. With an ``href`` the title is a link which covers the whole row, so
+    the row is one big target - the ``trailing`` content stays above it and clickable, and so
+    does nothing else: put no controls into ``leading``. The ``current`` row (one which needs an
+    ``href``) is marked ``aria-current="page"``, and by a border and a bold title as well. A row
+    is at least 45px high.
     """
     if current and href is None:
         raise MarkupError("A current row needs an href - it is the link which is current")
+
+    link: str | None = None if href is None else address_for(href, "get")
 
     return htmx.li(
         htmx.div(leading, css=_ROW_SLOT) if leading is not None else None,
         htmx.div(
             htmx.a(
                 title,
-                href=href,
+                href=link,
                 aria_current="page" if current else None,
                 css=_ROW_ANCHOR,
             )
-            if href is not None
+            if link is not None
             else htmx.span(title, css=_ROW_TITLE),
-            htmx.span(subtitle, css=_ROW_SUBTITLE) if subtitle is not None else None,
+            htmx.span(description, css=_ROW_DESCRIPTION) if description is not None else None,
             css=_ROW_BODY,
         ),
         htmx.div(trailing, css=_ROW_TRAILING) if trailing is not None else None,
         css=[
             _ROW,
-            *([_ROW_LINK] if href is not None else []),
+            *([_ROW_LINK] if link is not None else []),
             *([_ROW_CURRENT] if current else []),
         ],
     )
@@ -288,8 +303,9 @@ class NavItem(State):
     ----------
     label : str
         What the link says.
-    href : str
-        Where it leads.
+    href : Address
+        Where it leads: an address - a path, or a handler or ``Endpoint`` resolved through the
+        ``routing()`` middleware.
     icon : Child
         A decorative mark before the label - hidden from assistive technology, so the label is
         the name of the link.
@@ -297,8 +313,8 @@ class NavItem(State):
         A count or a state after the label, at the end of the link.
     """
 
-    label: str
-    href: str
+    label: Annotated[str, Verifier(named("A navigation item label"))]
+    href: Address
     icon: Child = None
     badge: Child = None
 
@@ -314,11 +330,11 @@ class NavSection(State):
         Its links.
     """
 
-    title: str
+    title: Annotated[str, Verifier(named("A navigation section title"))]
     items: Sequence[NavItem]
 
 
-def _nav_item(item: NavItem, current: str | None) -> Node:
+def _nav_item(item: NavItem, link: str, current: str | None) -> Node:
     return htmx.li(
         htmx.a(
             htmx.span(item.icon, aria_hidden=True, css=_NAV_ICON)
@@ -326,8 +342,8 @@ def _nav_item(item: NavItem, current: str | None) -> Node:
             else None,
             item.label,
             htmx.span(item.badge, css=_NAV_BADGE) if item.badge is not None else None,
-            href=item.href,
-            aria_current="page" if item.href == current else None,
+            href=link,
+            aria_current="page" if link == current else None,
         )
     )
 
@@ -335,43 +351,72 @@ def _nav_item(item: NavItem, current: str | None) -> Node:
 def nav_list(
     *entries: NavItem | NavSection,
     label: str,
-    current: str | None = None,
+    current: Address | None = None,
     orientation: Orientation = "vertical",
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """Links in a ``nav`` landmark named ``label`` - a side menu or, ``horizontal``, a top bar.
 
     ``current`` is the ``href`` of the item which leads to the page shown, none when not given:
-    that item is marked ``aria-current="page"``, by a border and a bold label as well. A
-    ``current`` which no item has, or more than one does, is an error. A ``NavSection`` is a group
-    named by its title, which is plain text - a heading would put the entries of a menu into the
-    outline of the page. The group is named through the id of its title, ``<id>-section-<index>``,
-    so ``id`` is needed when there is a section; it has to be unique in the page.
+    that item is marked ``aria-current="page"``, by a border and a bold label as well. It is an
+    address, compared as text with the ``href`` of each item as resolved - a handler matches the
+    same handler, or the root-absolute address it resolves to (with mount and root path), and
+    never a relative text address such as ``"tasks"``. A ``current`` which no item has, or more
+    than one does, is an error. A ``NavSection`` is a group named by its title, which is plain
+    text - a heading would put the entries of a menu into the outline of the page. The group is
+    named through the id of its title, ``<id>-section-<index>``, so ``id`` is needed when there
+    is a section; it has to be unique in the page.
     """
-    nav_id: str | None = None if id is None else element_id(id, what="Navigation id")
+    nav_id: str | None = own_id(id, what="Navigation id")
 
     sections: bool = any(isinstance(entry, NavSection) for entry in entries)
     if sections and nav_id is None:
         raise MarkupError("A navigation with sections needs an id, which names them")
 
-    if current is not None:
-        matching: int = sum(
-            item.href == current
-            for entry in entries
+    # each item is resolved once: the address is compared and then written
+    links: Sequence[Sequence[str]] = [
+        [
+            address_for(item.href, "get")
             for item in (entry.items if isinstance(entry, NavSection) else (entry,))
-        )
+        ]
+        for entry in entries
+    ]
+    current_address: str | None = None if current is None else address(current)
+    if current is not None and current_address is not None:
+        matching: int = sum(link == current_address for group in links for link in group)
         if matching != 1:
-            raise MarkupError(f"{matching} navigation items lead to the current {current!r}, not 1")
+            hint: str = (
+                relative_hint(
+                    current,
+                    [
+                        item.href
+                        for entry in entries
+                        for item in (entry.items if isinstance(entry, NavSection) else (entry,))
+                    ],
+                )
+                if matching == 0
+                else ""
+            )
+            raise MarkupError(
+                f"{matching} navigation items lead to the current {current_address!r}, not 1{hint}"
+            )
 
     def render(index: int, entry: NavItem | NavSection) -> Node:
         if isinstance(entry, NavItem):
-            return _nav_item(entry, current)
+            return _nav_item(entry, links[index][0], current_address)
 
         title_id: str = f"{nav_id}-section-{index}"
         return htmx.li(
-            htmx.span(entry.title, id=title_id, css=_NAV_GROUP_TITLE),
+            htmx.span(
+                entry.title,
+                id=title_id,
+                css=_NAV_GROUP_TITLE,
+            ),
             htmx.ul(
-                (_nav_item(item, current) for item in entry.items),
+                (
+                    _nav_item(item, link, current_address)
+                    for item, link in zip(entry.items, links[index], strict=True)
+                ),
                 role="list",
                 aria_labelledby=title_id,
             ),
@@ -383,39 +428,51 @@ def nav_list(
             role="list",
         ),
         id=nav_id,
-        aria_label=label,
+        aria_label=accessible_name(label, what="A navigation label"),
         css=[_NAV, *picked(_NAV_ORIENTATIONS, orientation, "navigation orientation")],
     )
 
 
 def steps(
     *labels: str,
-    current: int,
+    current: int | Literal["finished"],
     label: str | None = None,
     done_text: str | None = None,
 ) -> Node:
     """The progress of a process of several steps, one after another - a wizard, a checkout.
 
     ``current`` is the index, from 0, of the step in progress: those before are done, those after
-    are upcoming. The current step is ``aria-current="step"`` and bold; a done step shows a check
+    are upcoming. ``"finished"`` is a process which is finished: every step is done and none is
+    current. Any other value - a ``bool``, a number outside of the steps - is a ``MarkupError``. The
+    current step is ``aria-current="step"`` and bold; a done step shows a check
     mark in place of its number and says ``done_text`` in text for assistive technology, so no
     state is told by colour alone. The steps are in a row which wraps, in a column on narrow
     screens. ``label`` names the list.
     """
     texts: Texts = state_of(Texts)
-    label = texts.steps_label if label is None else label
+    label = accessible_name(texts.steps_label if label is None else label, what="A steps label")
     done_text = texts.steps_done_text if done_text is None else done_text
     if not labels:
         raise MarkupError("Steps need at least one step")
 
-    if not 0 <= current < len(labels):
-        raise MarkupError(f"The current step {current} is not one of the {len(labels)} steps")
+    position: int
+    if current == "finished":
+        position = len(labels)
+
+    # a bool is an int and any other text is no step: both are refused, not compared
+    elif type(current) is not int or not 0 <= current < len(labels):
+        raise MarkupError(
+            f"The current step {current!r} is not one of the {len(labels)} steps, nor 'finished'"
+        )
+
+    else:
+        position = current
 
     def state_at(index: int) -> StepState:
-        if index < current:
+        if index < position:
             return "done"
 
-        return "current" if index == current else "upcoming"
+        return "current" if index == position else "upcoming"
 
     return htmx.ol(
         (

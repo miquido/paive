@@ -126,16 +126,11 @@ ROUTES: Sequence[BaseRoute] = [
 
 ## Mounting
 
-Pages work under any mount point because their URLs are relative and `page` links its assets below
-the mount base. `mount_base(request)` and `mount_base_of(scope)` return the prefix the router is
-mounted at with a trailing slash (`/app/`, `/` when not mounted), for the rare absolute path. Note
-the page itself must be served at an address whose relative URLs resolve as intended: a page served
+Pages work under any mount point because their addresses resolve from the request (see Addresses)
+and `page` links its assets below the mount base. `mount_base(request)` and `mount_base_of(scope)`
+return the prefix the router is mounted at with a trailing slash (`/app/`, `/` when not mounted),
+for static assets. Note the page itself must be served at an address whose relative URLs resolve as intended: a page served
 without the trailing slash of its mount resolves `hx_get="items"` one level up.
-
-A relative address resolves against the URL of the page, so it is right only between pages at the
-same depth: `tasks` from `/tasks/3` is `/tasks/tasks`. Build an address to a page at another depth
-from the mount base, `f"{mount_base(request)}tasks/{id}"`, which works under any mount point; a
-root-absolute `/tasks` only for an application which is never mounted.
 
 Mounting a haiway application inside another Starlette application: `Mount` does not run the
 lifespan of the mounted application, and haiway needs its `ServerContext` lifespan, so pass it on -
@@ -143,6 +138,36 @@ lifespan of the mounted application, and haiway needs its `ServerContext` lifesp
 derived from field names (`pv-<name>`) must be unique in a page: two fields named `q` in one page
 (a side search and a filter) give two elements the id `pv-q`; give one another name or an `id`.
 Rendering refuses a repeated id with a `MarkupError` naming both elements.
+
+## Addresses
+
+With `middleware=[routing()]` on the application (below haiway's context middleware), anywhere paive
+takes an address (`Address = str | Handler | Endpoint`) the route handler may be passed instead of
+text, or `Endpoint(handler, task_id=7, query={"tab": "history"})` for a route with path parameters
+and a query (values: text, number, or a sequence for a repeated key). It resolves from the current
+request to the root-absolute address: root path, current mount, route path. That is right from a
+page at any depth and under any mount point. `Action(endpoint=handler)` infers the `method` when the
+route takes exactly one (`HEAD` ignored) and refuses one it does not take; with a text `endpoint`
+`method` is required. The `current` of `ui.nav_list` and `ui.nav_tabs` may be a handler: it is
+compared as text with the `href`s after both are resolved, so it matches the same handler or the
+root-absolute address (with mount and root path), never a relative text address. Links, `ui.filters`,
+`ui.pagination`, `NavTab` and `LazyTab` send `GET`: a handler whose route lacks it is refused. A
+bound method (`Route("/x", obj.handle)`) is found; resolve while a request is served.
+
+`address(target)` returns the text, for what stays text: `Redirect`, `Location`, `PushUrl`,
+`ReplaceUrl` and raw attributes (`hx_get=address(handler)`). Static assets (`ui.image` `src`,
+`Branding` and `Logo` sources, the favicon) and the URLs of `PageMeta` stay text: build the assets
+from `mount_base(request)`.
+
+Not resolvable, with a `MarkupError` naming why: a handler without a route, one wrapped when routed
+(`Route("/x", guard(handler))`), `static_route`, a route below a parametrised mount
+(`Mount("/{tenant}")`) or a `Host`, an ambiguous match. A path parameter named `query`, `handler` or
+`params` cannot be given to an `Endpoint`. A missing `routing()` raises, naming the fix.
+
+A text address still works. A relative one resolves against the URL of the page, so it is right
+only between pages at the same depth: `tasks` from `/tasks/3` is `/tasks/tasks`. A text address to a
+page at another depth is built from the mount base, `f"{mount_base(request)}tasks/{id}"`; a
+root-absolute `/tasks` is right only for an application which is never mounted.
 
 ## Reading requests
 

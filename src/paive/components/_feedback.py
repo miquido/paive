@@ -4,7 +4,17 @@ from typing import Final
 
 from paive._context import state_of
 from paive.branding import PULSE, SPIN
-from paive.components._base import HEADINGS, TONES, Heading, Tone, styled, tone_role
+from paive.components._base import (
+    HEADINGS,
+    TONES,
+    Heading,
+    Target,
+    Tone,
+    accessible_name,
+    own_id,
+    styled,
+    tone_role,
+)
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.formatting import decimal, percent
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
@@ -123,9 +133,20 @@ STYLES: Final = Styles.of(
 )
 
 
-def message(text: Child, *, tone: Tone = "info") -> Node:
-    """A notice, announced by assistive technology: errors and warnings as alerts."""
-    return htmx.p(text, css=styled(_MESSAGE, _MESSAGE_TONES, tone, "tone"), role=tone_role(tone))
+def message(
+    text: Child,
+    *,
+    tone: Tone = "info",
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """A notice, announced by assistive technology: errors and warnings as alerts. The ``id`` is
+    the identifier of the notice (``str | Target | None``)."""
+    return htmx.p(
+        text,
+        id=own_id(id, what="Message id"),
+        css=styled(_MESSAGE, _MESSAGE_TONES, tone, "tone"),
+        role=tone_role(tone),
+    )
 
 
 def badge(text: Child, *, tone: Tone = "info") -> Node:
@@ -153,7 +174,7 @@ def loading(label: str | None = None) -> Node:
         it may not be announced, as for ``spinner``.
     """
     texts: Texts = state_of(Texts)
-    label = texts.loading_label if label is None else label
+    label = accessible_name(texts.loading_label if label is None else label, what="A loading label")
     return htmx.p(label, role="status", css=MUTED)
 
 
@@ -180,6 +201,7 @@ def progress(
     from assistive technology, which is given the same text as the value text of the element. An
     indeterminate bar has no value to show.
     """
+    label = accessible_name(label, what="A progress label")
     maximum: float = _number(max, what="The maximum of a progress")
     if maximum <= 0:
         raise MarkupError(f"The maximum of a progress has to be above 0, got {max!r}")
@@ -241,6 +263,7 @@ def meter(
     percentage (``31%``) for the range 0 to 1, whatever the value was computed as, and the number
     otherwise (``decimal``: spaces between thousands, up to 3 decimals) - never the raw float.
     """
+    label = accessible_name(label, what="A meter label")
     lowest: float = _number(min, what="The minimum of a meter")
     highest: float = _number(max, what="The maximum of a meter")
     if lowest >= highest:
@@ -298,7 +321,7 @@ def spinner(label: str | None = None) -> Node:
     known to the reader - a fragment swapped in with it may not be announced.
     """
     texts: Texts = state_of(Texts)
-    label = texts.spinner_label if label is None else label
+    label = accessible_name(texts.spinner_label if label is None else label, what="A spinner label")
     return htmx.span(
         htmx.span(aria_hidden=True, css=_SPINNER_RING),
         htmx.span(label),
@@ -311,17 +334,21 @@ def empty_state(
     *children: Child,
     title: str,
     heading_level: Heading = 3,
-    action: Child = None,
+    actions: Child = None,
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """What a list or a panel shows when it has nothing - what is missing, and what to do about it.
 
     The ``title`` is a heading of the level ``heading_level``, for the outline of the page to have
-    no gap; the ``children`` explain, and the ``action`` (a button or a link) is what to do.
+    no gap; the ``children`` explain, and the ``actions`` (buttons or links) are what to do.
+    The ``id`` is the identifier of the element
+    (``str | Target | None``).
     """
     return htmx.div(
-        HEADINGS[heading_level](title),
+        HEADINGS[heading_level](accessible_name(title, what="An empty state title")),
         htmx.div(*children) if children else None,
-        htmx.div(action) if action is not None else None,
+        htmx.div(actions) if actions is not None else None,
+        id=own_id(id, what="Empty state id"),
         css=_EMPTY,
     )
 
@@ -333,7 +360,9 @@ def skeleton(lines: int = 3, label: str | None = None) -> Node:
     hidden. The last block is shorter. With ``prefers-reduced-motion`` they do not pulse.
     """
     texts: Texts = state_of(Texts)
-    label = texts.skeleton_label if label is None else label
+    label = accessible_name(
+        texts.skeleton_label if label is None else label, what="A skeleton label"
+    )
     if not 1 <= lines <= _MAX_SKELETON_LINES:
         raise MarkupError(f"A skeleton has 1 to {_MAX_SKELETON_LINES} lines, got {lines!r}")
 

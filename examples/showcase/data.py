@@ -3,7 +3,6 @@
 from collections.abc import Mapping, MutableMapping, Sequence
 from itertools import count
 from typing import Annotated, Literal
-from urllib.parse import urlencode
 
 from haiway import State, Verifier
 
@@ -216,18 +215,15 @@ class Query(State):
             {**params, "page": int(params.get(PAGE_PARAM, 1))}, ignore_extra=True
         )
 
-    def url(
+    def params(
         self,
-        base: str,
-        /,
         *,
         status: str | None = None,
         sort: SortKey | None = None,
         order: Order | None = None,
         page: int = 1,
-        path: str = "tasks/list",
-    ) -> str:
-        """The address of ``path`` (the list) below ``base`` with some parameters changed."""
+    ) -> Mapping[str, str | int]:
+        """The query of an address showing this one, some parameters changed - only what is set."""
         wanted = {
             "q": self.q,
             "status": status or self.status,
@@ -237,12 +233,12 @@ class Query(State):
             "order": order or self.order,
         }
         defaults = Query().to_mapping()
-        params: MutableMapping[str, object] = {
+        params: MutableMapping[str, str | int] = {
             name: value for name, value in wanted.items() if value != defaults[name]
         }
         if page > 1:
             params[PAGE_PARAM] = page
-        return f"{base}{path}?{urlencode(params)}" if params else f"{base}{path}"
+        return params
 
 
 def find(query: Query, /) -> Sequence[Task]:

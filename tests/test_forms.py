@@ -3,7 +3,7 @@ import re
 import pytest
 
 from paive.branding import asset_text
-from paive.components import ERROR_SUMMARY, STYLES
+from paive.components import ERROR_SUMMARY, STYLES, Target
 from paive.components import _forms as forms
 from paive.components._base import HEADINGS
 from paive.components._forms import _ACTIONS, error_summary, fieldset, form, form_actions
@@ -105,6 +105,11 @@ def test_an_error_summary_links_each_error_to_its_control() -> None:
     assert 'href="#pick-tags"' in html
     assert f"data-{ERROR_SUMMARY}" in html
     assert "<script>" not in html
+
+
+def test_an_error_summary_takes_a_target_as_the_id_of_a_control() -> None:
+    html = render(error_summary({"tags": "Bad"}, ids={"tags": Target(id="pick-tags")}))
+    assert 'href="#pick-tags"' in html
 
 
 def test_an_error_summary_is_worded_and_levelled_by_its_caller() -> None:

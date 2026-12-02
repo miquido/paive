@@ -24,7 +24,7 @@ once and the main features of the library:
     behind a Menu button on narrow screens), `breadcrumbs`, `nav_tabs`, a side `search`
 - a list with `filters`, a sortable `table`, `pagination`, and `load_more` in a list of activity
 - a form answered with a `422` of a summary and the form (`bind_form`), a field checked live
-    (`validate`), files (`read_multipart`), a title edited in place (`editable`, `edit_form`)
+    (`validate_endpoint`), files (`read_multipart`), a title edited in place (`editable`, `edit_form`)
 - dialogs, sheets and confirmations, a `menu` for every row, a `popover` and a `tooltip`
 - tabs with a lazily loaded one, toasts and a list refreshing itself on `changed`
 - charts, a text diff, Markdown with a preview, a JSON editor and viewer

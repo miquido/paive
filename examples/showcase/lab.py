@@ -5,8 +5,12 @@ from collections.abc import Sequence, Set
 from starlette.requests import Request
 from starlette.responses import Response
 
+from examples.showcase import views
+from examples.showcase.common import FAVICON_PATH, MUTED_NOTE, refusal
+from examples.showcase.data import ASSIGNEES
 from paive import (
     Action,
+    Endpoint,
     Guard,
     Target,
     fragment_response,
@@ -17,9 +21,6 @@ from paive import (
 from paive.components import AccordionItem, BulkAction, Option, Row, Selection
 from paive.markup import Node, htmx
 from paive.pages import RELEASE
-
-from .data import ASSIGNEES
-from .views import FAVICON_PATH, MUTED_NOTE, refusal, shell
 
 NOTICES = Target(id="lab-notices")  # a toast region of its own, besides the one of the page
 VIEW = Target(id="lab-view")
@@ -51,6 +52,20 @@ SCIENTISTS: Sequence[tuple[str, str]] = (
 )
 PAGE_SIZE = 3
 
+# the owner of a form which takes any text: what is sent is the key, what is shown the name
+OWNER = Target(id="lab-owner")
+OWNERS: Sequence[Option] = (
+    Option(value="usr_42", label="Ada Lovelace"),
+    Option(value="usr_7", label="Grace Hopper"),
+    Option(value="usr_19", label="Linus Torvalds"),
+)
+
+# the reviewers: a combobox which takes any text and is checked live, in a form and outside one
+REVIEWERS: Sequence[Option] = (
+    Option(value="rev_1", label="Edsger Dijkstra"),
+    Option(value="rev_2", label="Donald Knuth"),
+)
+
 PEOPLE_HEAD = ("Person", "Key")
 
 
@@ -62,17 +77,64 @@ def people_selection(selected: Set[str] = frozenset()) -> Selection:
     return Selection(form=PEOPLE_BAR, name="people", scope="shown", selected=selected)
 
 
-def people_bar(base: str) -> Node:
+def owner_form(owner: str | Option, /) -> Node:
+    """The owner, which is one of the people or any text: the form says what it was sent."""
+    return htmx.fragment(
+        ui.form(
+            ui.combobox(
+                "Owner",
+                name="owner",
+                options=OWNERS,
+                value=owner,
+                custom=True,
+                hint="A person, or any text",
+            ),
+            ui.button("Save owner", "submit"),
+            endpoint=set_owner,
+            target=OWNER,
+            label="Owner",
+        ),
+        ui.message(f"Owner: {owner if isinstance(owner, str) else owner.value}", tone="info"),
+    )
+
+
+def reviewer_field(name: str, sent: str, /) -> Node:
+    """The reviewer, checked live: ``reviewer`` is in a form, ``approver`` is outside of one."""
+    return ui.combobox(
+        "Reviewer" if name == "reviewer" else "Approver",
+        name=name,
+        id=f"lab-{name}",
+        options=REVIEWERS,
+        value=next((person for person in REVIEWERS if person.value == sent), sent or None),
+        custom=True,
+        hint=f"Sent: {sent}" if sent else "A person, or any text",
+        validate_endpoint=check_reviewer,
+    )
+
+
+def reviewers() -> Node:
+    return ui.vstack(
+        ui.form(
+            reviewer_field("reviewer", ""),
+            endpoint=check_reviewer,
+            target=ui.field_target("lab-reviewer"),
+            label="Reviewer",
+        ),
+        reviewer_field("approver", ""),
+    )
+
+
+def people_bar() -> Node:
     """The bar of the bulk actions, outside of the table it acts on: a replaced table keeps it."""
     return ui.bulk_actions(
         [
             BulkAction(
                 label="Choose",
-                action=Action(endpoint=f"{base}lab/people/chosen", method="get", target=CHOSEN),
+                action=Action(endpoint=chosen, method="get", target=CHOSEN),
             ),
             BulkAction(
                 label="Remove",
-                action=Action(endpoint=f"{base}lab/people/chosen", method="delete", target=CHOSEN),
+                action=Action(endpoint=chosen, method="delete", target=CHOSEN),
                 variant="danger",
             ),
         ],
@@ -99,15 +161,13 @@ def pages_selection() -> Selection:
     return Selection(form=PAGES_BAR, name="scientists", scope="all")
 
 
-def pages_bar(base: str, part: int, /) -> Node:
+def pages_bar(part: int, /) -> Node:
     """The bar of the table by pages, outside of it: a replaced table does not replace the bar."""
     return ui.bulk_actions(
         [
             BulkAction(
                 label="Dismiss",
-                action=Action(
-                    endpoint=f"{base}lab/pages/dismiss?part={part}", method="post", target=PAGES
-                ),
+                action=Action(endpoint=Endpoint(dismiss, query={"part": part}), target=PAGES),
             )
         ],
         selection=pages_selection(),
@@ -145,7 +205,7 @@ def sections(base: str) -> Node:
                         "removable",
                         # the tag is removed by the swap, whatever the answer holds
                         remove=Action(
-                            endpoint=f"{base}lab/notice",
+                            endpoint=notice,
                             method="delete",
                             target="closest span",
                             swap="delete",
@@ -156,7 +216,7 @@ def sections(base: str) -> Node:
                     ),
                 ),
             ),
-            ui.link("A page which is guarded", href=f"{base}guarded"),
+            ui.link("A page which is guarded", href=guarded),
             title="Text and media",
         ),
         ui.section(
@@ -164,14 +224,12 @@ def sections(base: str) -> Node:
                 ui.icon_button(
                     "refresh",
                     "Reload the people",
-                    Action(endpoint=f"{base}lab/view", method="get", target=VIEW),
+                    Action(endpoint=view, target=VIEW),
                 ),
-                ui.button(
-                    "Notify", Action(endpoint=f"{base}lab/notice", method="post", swap="none")
-                ),
+                ui.button("Notify", Action(endpoint=notice, method="post", swap="none")),
                 ui.spacer(),
                 label="Actions",
-                end=[ui.link_button("Docs", href="https://example.com", icon="external")],
+                actions=ui.link_button("Docs", href="https://example.com", icon="external"),
             ),
             ui.toast_region(id=NOTICES),
             title="Toasts",
@@ -213,9 +271,9 @@ def sections(base: str) -> Node:
                 name="view",
                 options=[Option(value="list", label="List"), Option(value="grid", label="Grid")],
                 value="list",
-                action=Action(endpoint=f"{base}lab/view", method="get", target=VIEW),
+                action=Action(endpoint=view, target=VIEW),
             ),
-            htmx.div(ui.vstack(ui.text("People appear here."), gap="small"), id=VIEW.id),
+            ui.region(ui.vstack(ui.text("People appear here."), gap="small"), id=VIEW, live="off"),
             title="Views",
         ),
         ui.section(
@@ -233,20 +291,21 @@ def sections(base: str) -> Node:
                 custom=True,
                 hint="Any fruit may be typed",
             ),
+            ui.region(owner_form("usr_42"), id=OWNER, live="off"),
+            reviewers(),
             title="Choices",
         ),
         ui.section(
             ui.toolbar(
                 ui.button(
                     "Only two",
-                    Action(endpoint=f"{base}lab/people?only=2", method="get", target=PEOPLE),
+                    Action(endpoint=Endpoint(people, query={"only": 2}), target=PEOPLE),
                     variant="ghost",
                 ),
                 ui.button(
                     "Only two, keeping Margaret",
                     Action(
-                        endpoint=f"{base}lab/people?only=2&keep=margaret",
-                        method="get",
+                        endpoint=Endpoint(people, query={"only": 2, "keep": "margaret"}),
                         target=PEOPLE,
                     ),
                     variant="ghost",
@@ -254,8 +313,7 @@ def sections(base: str) -> Node:
                 ui.button(
                     "Add the rest",
                     Action(
-                        endpoint=f"{base}lab/people/more",
-                        method="get",
+                        endpoint=more_people,
                         target="#lab-people tbody",
                         swap="beforeend",
                         trigger="click once",
@@ -264,9 +322,9 @@ def sections(base: str) -> Node:
                 ),
                 label="The table",
             ),
-            people_bar(base),
-            htmx.div(people_table(TEAM[:TEAM_SHOWN]), id=PEOPLE.id),
-            htmx.div(id=CHOSEN.id, aria_live="polite"),
+            people_bar(),
+            ui.region(people_table(TEAM[:TEAM_SHOWN]), id=PEOPLE, live="off"),
+            ui.region(id=CHOSEN),
             title="Selection",
             description="Choose rows, then act on them",
         ),
@@ -274,18 +332,18 @@ def sections(base: str) -> Node:
             ui.toolbar(
                 ui.button(
                     "First page",
-                    Action(endpoint=f"{base}lab/pages?part=0", method="get", target=PAGES),
+                    Action(endpoint=Endpoint(pages, query={"part": 0}), target=PAGES),
                     variant="ghost",
                 ),
                 ui.button(
                     "Second page",
-                    Action(endpoint=f"{base}lab/pages?part=1", method="get", target=PAGES),
+                    Action(endpoint=Endpoint(pages, query={"part": 1}), target=PAGES),
                     variant="ghost",
                 ),
                 label="The pages",
             ),
-            pages_bar(base, 0),
-            htmx.div(pages_table(0), id=PAGES.id),
+            pages_bar(0),
+            ui.region(pages_table(0), id=PAGES, live="off"),
             title="Selection across pages",
             description="The keys of the other page are kept, and gone once acted on",
         ),
@@ -341,8 +399,32 @@ async def chosen(request: Request) -> Response:
     return fragment_response(ui.message(f"{verb}: {', '.join(keys) or 'nobody'}", tone="info"))
 
 
+async def set_owner(request: Request) -> Response:
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", 413)
+
+    sent = next(iter(values.get("owner", ())), "")
+    # a person is written again with the name, any other text as it was typed
+    return fragment_response(
+        owner_form(next((person for person in OWNERS if person.value == sent), sent))
+    )
+
+
+async def check_reviewer(request: Request) -> Response:
+    """The live check of a reviewer: the whole field again, with what was sent."""
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", 413)
+
+    for name in ("reviewer", "approver"):
+        if name in values:
+            return fragment_response(reviewer_field(name, next(iter(values[name]), "")))
+    return refusal("Nobody was sent.", 422)
+
+
 async def notice(request: Request) -> Response:
-    return fragment_response(ui.toast("Done.", tone="success", region=NOTICES))
+    return fragment_response(ui.toast("Done.", tone="success", target=NOTICES))
 
 
 # A guarded page is rendered hidden: its own script has to show it, then announce `pv:release`,
@@ -361,13 +443,12 @@ if (document.readyState === "loading") {{
 
 
 async def guarded(request: Request) -> Response:
-    base = mount_base(request)
-    return shell(
+    return views.shell(
         request,
         "A guarded page",
         ui.message("This page was rendered hidden and shown by its script.", tone="info"),
-        ui.link("Back to the components", href=f"{base}lab"),
-        current="lab",
+        ui.link("Back to the components", href=lab),
+        current=lab,
         guard=Guard(),
         script=htmx.inline_script(RELEASE_SCRIPT),
     )
@@ -375,7 +456,7 @@ async def guarded(request: Request) -> Response:
 
 async def lab(request: Request) -> Response:
     base = mount_base(request)
-    return shell(request, "Components", sections(base), current="lab")
+    return views.shell(request, "Components", sections(base), current=lab)
 
 
 async def view(request: Request) -> Response:

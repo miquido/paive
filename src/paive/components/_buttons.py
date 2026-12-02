@@ -1,20 +1,26 @@
 from collections.abc import Mapping, Sequence
 from typing import Final, Literal
 
+from paive._routing import Address, address_for
 from paive.components import _icons
 from paive.components._base import (
     SYNC_DROP,
     SYNC_REPLACE,
     Action,
-    Size,
+    ButtonSize,
+    Requested,
     Target,
     Variant,
-    element_id,
+    accessible_name,
+    attributes_of,
+    own_id,
     picked,
+    plain_name,
+    requested,
     styled,
 )
 from paive.components._icons import IconName
-from paive.markup import Child, HxAttributes, MarkupError, Node, Style, Styles, htmx
+from paive.markup import Child, HxAttributes, Node, Style, Styles, htmx
 
 # styles are plain values - the application declares them as `Styles` state, see `STYLES`
 _BUTTON: Final = htmx.style(
@@ -52,8 +58,8 @@ _BUTTON_VARIANTS: Final[Mapping[Variant, Style | None]] = {
     ),
     "danger": htmx.style(background="var(--pv-bad)", border_color="var(--pv-bad)"),
 }
-_BUTTON_SIZES: Final[Mapping[Size, Style | None]] = {
-    "normal": None,
+_BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
+    "medium": None,
     # the minimum height keeps the target at 24px whatever the root size is
     "small": htmx.style(padding="0.25rem 0.55rem", font_size="0.8rem", min_height="24px"),
 }
@@ -62,8 +68,8 @@ _BUTTON_BLOCK: Final = htmx.style(display="flex", width="100%")
 _ICON_BUTTON: Final = htmx.style(
     padding="0.5rem", min_width="2.25rem", min_height="2.25rem", font_size="1rem", line_height=1
 )
-_ICON_BUTTON_SIZES: Final[Mapping[Size, Style | None]] = {
-    "normal": None,
+_ICON_BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
+    "medium": None,
     "small": htmx.style(padding="0.25rem", min_width="2rem", min_height="2rem"),
 }
 
@@ -78,7 +84,7 @@ STYLES: Final = Styles.of(
 )
 
 
-def button_styles(variant: Variant, size: Size, block: bool) -> Sequence[Style]:
+def button_styles(variant: Variant, size: ButtonSize, block: bool) -> Sequence[Style]:
     """The styles of a button, for elements which are not made by ``button``.
 
     ``block`` is the full width modifier of ``button(block=...)``, a layout of the same button.
@@ -90,18 +96,21 @@ def button_styles(variant: Variant, size: Size, block: bool) -> Sequence[Style]:
     ]
 
 
-def action_attributes(action: Action | Literal["submit"] | None, /) -> HxAttributes:
+def action_attributes(
+    action: Action | Literal["submit"] | None, /, *, sent: Requested | None = None
+) -> HxAttributes:
     """The ``hx_*`` attributes of a control which does what ``action`` says, ``hx-sync`` included.
 
     The one place which decides what a request does to the control which sends it, for ``button``
-    and every other control built the same way.
+    and every other control built the same way. The request of an ``action`` which was found already
+    (``requested``) is given as ``sent``, so it is not resolved again.
     """
-    sent: HxAttributes = {}
+    attributes: HxAttributes = {}
     if isinstance(action, Action):
-        sent = action.attributes()
-        sent["hx_sync"] = SYNC_DROP
+        attributes = attributes_of(action, requested(action) if sent is None else sent)
+        attributes["hx_sync"] = SYNC_DROP
 
-    return sent
+    return attributes
 
 
 def live_attributes(action: Action, /) -> HxAttributes:
@@ -120,7 +129,7 @@ def button(
     action: Action | Literal["submit"] | None = None,
     *,
     variant: Variant = "primary",
-    size: Size = "normal",
+    size: ButtonSize = "medium",
     block: bool = False,
     class_: str | None = None,
     id: str | Target | None = None,  # noqa: A002
@@ -139,13 +148,13 @@ def button(
         for a plain button, which scripts react to through ``data``.
     variant : Variant
         Look of the button: ``primary``, ``secondary``, ``ghost`` or ``danger``.
-    size : Size
-        ``normal`` or ``small``.
+    size : ButtonSize
+        ``medium`` or ``small``.
     block : bool
         Fill the width of the container.
     class_ : str | None
         Additional class.
-    id : str | None
+    id : str | Target | None
         Identifier of the button - htmx returns the focus to the element with the same id after a
         swap which replaced it.
     data : Mapping[str, str] | None
@@ -160,8 +169,8 @@ def button(
     """
     return htmx.button(
         None if icon is None else _icons.icon(icon),
-        label,
-        id=None if id is None else element_id(id, what="Button id"),
+        plain_name(label, what="A button label"),
+        id=own_id(id, what="Button id"),
         type="submit" if action == "submit" else "button",
         class_=class_,
         css=button_styles(variant, size, block),
@@ -177,7 +186,8 @@ def icon_button(
     action: Action | Literal["submit"] | None = None,
     *,
     variant: Variant = "ghost",
-    size: Size = "normal",
+    size: ButtonSize = "medium",
+    class_: str | None = None,
     id: str | Target | None = None,  # noqa: A002
     data: Mapping[str, str] | None = None,
     disabled: bool = False,
@@ -195,10 +205,12 @@ def icon_button(
         As for ``button``.
     variant : Variant
         Look of the button, ``ghost`` when not given.
-    size : Size
-        ``normal`` (2.25rem) or ``small`` (2rem) - both beyond the 24px of a target.
-    id : str | None
+    size : ButtonSize
+        ``medium`` (2.25rem) or ``small`` (2rem) - both beyond the 24px of a target.
+    id : str | Target | None
         Identifier of the button.
+    class_ : str | None
+        Additional class.
     data : Mapping[str, str] | None
         ``data-*`` attributes.
     disabled : bool
@@ -206,15 +218,15 @@ def icon_button(
 
     A request is sent and dropped as ``button`` does.
     """
-    if not label.strip():
-        raise MarkupError("An icon button needs a label, its accessible name")
+    label = accessible_name(label, what="An icon button")
 
     return htmx.button(
         _icons.icon(icon),
-        id=None if id is None else element_id(id, what="Button id"),
+        id=own_id(id, what="Button id"),
         type="submit" if action == "submit" else "button",
         aria_label=label,
         title=label,
+        class_=class_,
         css=[
             *button_styles(variant, size, False),
             _ICON_BUTTON,
@@ -229,21 +241,28 @@ def icon_button(
 def link_button(
     label: Child,
     *,
-    href: str,
+    href: Address,
     variant: Variant = "secondary",
-    size: Size = "normal",
+    size: ButtonSize = "medium",
     block: bool = False,
     class_: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
+    data: Mapping[str, str] | None = None,
     icon: IconName | None = None,
 ) -> Node:
     """A link which looks like a button, for leaving the page - an htmx request is a ``button``.
 
-    ``icon`` is shown before the label, as for ``button``.
+    The ``href`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware.
+
+    ``icon``, ``class_``, ``id`` and ``data`` are as for ``button``. A link has no ``disabled``.
     """
     return htmx.a(
         None if icon is None else _icons.icon(icon),
-        label,
-        href=href,
+        plain_name(label, what="A button label"),
+        href=address_for(href, "get"),
+        id=own_id(id, what="Button id"),
         class_=class_,
+        data=data,
         css=button_styles(variant, size, block),
     )

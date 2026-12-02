@@ -1,13 +1,25 @@
 from collections.abc import Callable, Mapping, Sequence
 from typing import Final, Literal
 
-from paive.components._base import HEADINGS, Heading, picked, styled
+from paive.components._base import (
+    HEADINGS,
+    Heading,
+    Target,
+    accessible_name,
+    element_id,
+    optional_name,
+    own_id,
+    picked,
+    styled,
+)
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 
 type Gap = Literal["none", "xsmall", "small", "medium", "large", "xlarge"]
 type Align = Literal["start", "center", "end", "stretch", "baseline"]
 type Justify = Literal["start", "center", "end", "between", "around", "evenly"]
 type LayoutElement = Literal["div", "section", "ul", "ol", "nav", "header", "footer"]
+# whether a row or a pane becomes a column on narrow screens
+type Collapse = Literal["never", "narrow"]
 
 # identifiers, names and keys - monospace, wrapping anywhere
 MONO: Final = htmx.style(font_family="var(--pv-mono)", overflow_wrap="anywhere")
@@ -99,8 +111,8 @@ _COLUMNS_LAYOUTS: Final[Mapping[Literal["sidebar", "even"], Style | None]] = {
 }
 
 # below this width an ``hstack`` with ``collapse="narrow"`` is a column - the one breakpoint of the
-# stacks, a phone in portrait to a small tablet
-_NARROW: Final = "(max-width: 640px)"
+# stacks and the steps, a phone in portrait to a small tablet
+NARROW: Final = "(max-width: 640px)"
 # the items of a stack or a grid may shrink below their content, so none pushes the row wider than
 # its container
 _ITEMS_SHRINK: Final = {" > *": {"min-width": 0}}
@@ -137,10 +149,10 @@ _JUSTIFIES: Final[Mapping[Justify, Style]] = {
     "evenly": htmx.style(justify_content="space-evenly"),
 }
 # declared after ``_ALIGNS``, so the alignment of a column is the stretch whatever was asked for
-_COLLAPSES: Final[Mapping[Literal["never", "narrow"], Style | None]] = {
+_COLLAPSES: Final[Mapping[Collapse, Style | None]] = {
     "never": None,
     "narrow": htmx.style(
-        media={_NARROW: {"flex-direction": "column", "align-items": "stretch"}},
+        media={NARROW: {"flex-direction": "column", "align-items": "stretch"}},
     ),
 }
 _GRID_MINIMA: Final[Mapping[Literal["small", "medium", "large"], Style]] = {
@@ -193,17 +205,30 @@ def _layout(
     children: Sequence[Child],
     label: str | None,
     css: Sequence[Style],
+    id: str | Target | None,  # noqa: A002
 ) -> Node:
     # an element outside of the literal is an error of markup, like any other
     if element not in _ELEMENTS:
         raise MarkupError(f"Unknown layout element: {element!r}")
 
+    is_list: bool = element in ("ul", "ol")
+    role: Literal["list", "group"] | None = None
+    if is_list:
+        # the list style is reset, and Safari drops the semantics of a list without bullets
+        role = "list"
+
+    elif label is not None and element == "div":
+        # a landmark is named by its label; a plain ``div`` needs the role for the name to be read.
+        # A ``header`` or ``footer`` keeps its own role: at the top of the page it is the banner or
+        # the content info, which a role of a group would hide
+        role = "group"
+
     return _ELEMENTS[element](
         *children,
-        # a landmark is named by its label; a plain ``div`` needs the role for the name to be read
-        role="group" if label is not None and element == "div" else None,
-        aria_label=label,
-        css=[*css, *([_LIST_RESET] if element in ("ul", "ol") else [])],
+        id=own_id(id, what="Container id"),
+        role=role,
+        aria_label=optional_name(label, what="A container label"),
+        css=[*css, *([_LIST_RESET] if is_list else [])],
     )
 
 
@@ -212,26 +237,39 @@ def card(
     title: str | None = None,
     heading_level: Heading = 3,
     class_: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """A surface which groups related content.
 
     The ``title`` is a heading of the level ``heading_level``, for the outline of the page to have
     no gap. The default, 3, suits a card in a section under an ``h2``; pass the level which follows
     the heading above the card in your page (a card directly under the ``h1`` of the page is a
-    ``heading_level=2``), or the outline skips a level.
+    ``heading_level=2``), or the outline skips a level. The ``id`` is the identifier of the card
+    (``str | Target | None``), checked by the one rule of ids.
     """
     return htmx.article(
-        HEADINGS[heading_level](title) if title else None,
+        None
+        if title is None
+        else HEADINGS[heading_level](accessible_name(title, what="A card title")),
         *children,
+        id=own_id(id, what="Card id"),
         class_=class_,
         css=_CARD,
     )
 
 
-def columns(*children: Child, layout: Literal["sidebar", "even"] = "sidebar") -> Node:
+def columns(
+    *children: Child,
+    layout: Literal["sidebar", "even"] = "sidebar",
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
     """Columns side by side - a narrow ``sidebar`` first, or ``even`` ones - one above another on
-    narrow screens."""
-    return htmx.div(*children, css=styled(_COLUMNS, _COLUMNS_LAYOUTS, layout, "columns layout"))
+    narrow screens. The ``id`` is the identifier of the element (``str | Target | None``)."""
+    return htmx.div(
+        *children,
+        id=own_id(id, what="Columns id"),
+        css=styled(_COLUMNS, _COLUMNS_LAYOUTS, layout, "columns layout"),
+    )
 
 
 def stat(label: str, *, value: Child) -> Node:
@@ -249,7 +287,7 @@ def stat(label: str, *, value: Child) -> Node:
     return htmx.div(htmx.strong(value), htmx.span(label), css=_STAT)
 
 
-def stats(*tiles: Child) -> Node:
+def stats(*tiles: Child, id: str | Target | None = None) -> Node:  # noqa: A002
     """A row of ``stat`` tiles, wrapping on narrow screens.
 
     Parameters
@@ -257,31 +295,47 @@ def stats(*tiles: Child) -> Node:
     *tiles : Child
         The tiles, each one ``stat(label, value=...)``; they take the width their text needs and the
         row goes on to the next line where it would not fit.
+    id : str | Target | None
+        The identifier of the row, checked by the one rule of ids.
     """
-    return htmx.div(*tiles, css=_STATS)
+    return htmx.div(*tiles, id=own_id(id, what="Stats id"), css=_STATS)
 
 
-def button_group(*buttons: Child, label: str) -> Node:
-    """Buttons which belong together, in a row - a named group for assistive technology."""
-    return htmx.div(*buttons, role="group", aria_label=label, css=_BUTTON_GROUP)
+def button_group(
+    *buttons: Child,
+    label: str,
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """Buttons which belong together, in a row - a named group for assistive technology. The
+    ``id`` is the identifier of the group (``str | Target | None``)."""
+    return htmx.div(
+        *buttons,
+        id=own_id(id, what="Button group id"),
+        role="group",
+        aria_label=accessible_name(label, what="A button group label"),
+        css=_BUTTON_GROUP,
+    )
 
 
 def scroll_area(
     *children: Child,
     label: str,
     height: Literal["small", "medium", "large"] = "medium",
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """Content which scrolls within a height of its own, named and reachable by the keyboard.
 
     A region which scrolls has to take the focus for the keyboard to scroll it (WCAG 2.1.1), and
     a ``label`` for it to be told apart. It is a bordered surface with padding, so what is clipped
     does not run into the next block; the scrolling does not chain to the page and the gutter
-    stays, so the content does not shift when the scrollbar appears.
+    stays, so the content does not shift when the scrollbar appears. The ``id`` is the identifier
+    of the area (``str | Target | None``).
     """
     return htmx.div(
         *children,
+        id=own_id(id, what="Scroll area id"),
         role="region",
-        aria_label=label,
+        aria_label=accessible_name(label, what="A scroll area label"),
         tabindex=0,
         css=styled(_SCROLL_AREA, _SCROLL_HEIGHTS, height, "scroll area height"),
     )
@@ -293,12 +347,17 @@ def vstack(
     align: Align = "stretch",
     element: LayoutElement = "div",
     label: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """Children one above another, a ``gap`` between them.
 
     The ``gap`` is a multiple of ``--pv-gap``. With ``element="ul"`` or ``"ol"`` the children are
-    given as they are - pass ``htmx.li`` for each. A ``label`` names the element for assistive
-    technology: the landmark of a ``section`` or ``nav``, a ``role="group"`` for a ``div``.
+    given as they are - pass ``htmx.li`` for each - and written with ``role="list"``, as Safari
+    drops the list semantics of a list without bullets. A ``label`` names the element for assistive
+    technology: the landmark of a ``section``, ``nav``, ``header`` or ``footer``, a
+    ``role="group"`` for a ``div``. A ``header`` or ``footer`` inside a section is no landmark, and
+    browsers drop its name there: use a ``div`` for a named group. An empty ``label`` is a
+    ``MarkupError``. The ``id`` is the identifier of the element (``str | Target | None``).
     """
     return _layout(
         element,
@@ -309,6 +368,7 @@ def vstack(
             *picked(_GAPS, gap, "gap"),
             *picked(_ALIGNS, align, "align"),
         ],
+        id,
     )
 
 
@@ -318,9 +378,10 @@ def hstack(
     align: Align = "center",
     justify: Justify = "start",
     wrap: bool = False,
-    collapse: Literal["never", "narrow"] = "never",
+    collapse: Collapse = "never",
     element: LayoutElement = "div",
     label: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """Children side by side, a ``gap`` between them.
 
@@ -341,6 +402,7 @@ def hstack(
             *([_WRAP] if wrap else []),
             *picked(_COLLAPSES, collapse, "collapse"),
         ],
+        id,
     )
 
 
@@ -351,6 +413,7 @@ def flow(
     justify: Justify = "start",
     element: LayoutElement = "div",
     label: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """Children in a line which wraps - tags, badges, buttons. ``element`` and ``label`` as for
     ``vstack``."""
@@ -364,6 +427,7 @@ def flow(
             *picked(_ALIGNS, align, "align"),
             *picked(_JUSTIFIES, justify, "justify"),
         ],
+        id,
     )
 
 
@@ -373,6 +437,7 @@ def grid(
     gap: Gap = "medium",
     element: LayoutElement = "div",
     label: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """Children in as many equal columns as fit, each at least ``min`` wide (10, 16 or 24rem) and
     never wider than the container - one column on a narrow screen. ``element`` and ``label`` as
@@ -386,6 +451,34 @@ def grid(
             *picked(_GAPS, gap, "gap"),
             *picked(_GRID_MINIMA, min, "grid minimum"),
         ],
+        id,
+    )
+
+
+def region(
+    *children: Child,
+    id: str | Target,  # noqa: A002
+    label: str | None = None,
+    live: Literal["polite", "assertive", "off"] = "polite",
+) -> Node:
+    """The element a request swaps into, announced when its content changes.
+
+    Use it where an answer lands: the ``target`` of a ``search``, the list a filter replaces, the
+    place a form or an action writes its result. The ``id`` is what the request points at (a
+    ``Target`` or its text). A ``live`` region of ``"polite"`` (the default) or ``"assertive"``
+    has its changes read by assistive technology, so the user hears what came; ``"off"`` writes no
+    ``aria-live``. A ``label`` names it as a ``role="region"`` landmark; without one it is a plain
+    ``div``, as a region needs a name to be one.
+    """
+    if live not in ("polite", "assertive", "off"):
+        raise MarkupError(f"Unknown live mode: {live!r}")
+
+    return htmx.div(
+        *children,
+        id=element_id(id, what="Region id"),
+        role="region" if label is not None else None,
+        aria_label=optional_name(label, what="A region label"),
+        aria_live=None if live == "off" else live,
     )
 
 

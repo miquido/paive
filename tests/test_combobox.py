@@ -99,6 +99,48 @@ def test_a_custom_combobox_is_an_input_with_a_datalist() -> None:
     assert 'value="q"' in render(ui.combobox("T", name="t", custom=True, value="q"))
 
 
+def test_a_custom_combobox_writes_the_value_and_the_label_the_script_shows() -> None:
+    options = [Option(value="usr_42", label="Ada"), "plain"]
+    # a value of an option: sent as it is without script, the label is what the script shows
+    html = render(ui.combobox("O", name="o", options=options, custom=True, value="usr_42"))
+    assert 'value="usr_42"' in html
+    assert f'data-{COMBOBOX}-label="Ada"' in html
+    # an Option of its own carries its label too
+    html = render(
+        ui.combobox("O", name="o", custom=True, value=Option(value="usr_7", label="Grace"))
+    )
+    assert 'value="usr_7"' in html
+    assert f'data-{COMBOBOX}-label="Grace"' in html
+    # no label of another text, or a free text: the value is shown
+    for value in ("plain", "free text"):
+        html = render(ui.combobox("O", name="o", options=options, custom=True, value=value))
+        assert f'value="{value}"' in html
+        assert f"data-{COMBOBOX}-label" not in html
+    assert f"data-{COMBOBOX}-label" not in render(ui.combobox("O", name="o", custom=True))
+    assert 'name="o"' in html
+
+
+def test_the_label_of_a_chosen_option_is_shown_by_every_mode() -> None:
+    options = [Option(value="usr_42", label="Ada")]
+    html = render(ui.combobox("O", name="o", options=options, value="usr_42"))
+    assert 'id="pv-o-input" type="text" value="Ada"' in html
+    assert '<option value="usr_42" selected>Ada</option>' in html
+    # a value which only the server knows of
+    html = render(
+        ui.combobox(
+            "O",
+            name="o",
+            suggestions=Suggestions(endpoint="/s"),
+            value=Option(value="usr_7", label="Grace"),
+        )
+    )
+    assert 'id="pv-o-input" type="text" value="Grace"' in html
+    assert '<option value="usr_7" selected>Grace</option>' in html
+    html = render(ui.suggested([Option(value="usr_7", label="Grace"), "plain"]))
+    assert '<li role="option" data-value="usr_7">Grace</li>' in html
+    assert '<li role="option" data-value="plain">plain</li>' in html
+
+
 def test_a_multi_select_is_a_select_multiple_with_chips_and_a_template() -> None:
     html = render(
         ui.multi_select("Labels", name="labels", options=["a", "b", "c"], values=["a", "c"])
@@ -114,6 +156,12 @@ def test_a_multi_select_is_a_select_multiple_with_chips_and_a_template() -> None
     assert 'aria-label="Remove {label}"' in html
     assert f'data-{COMBOBOX}-added="{{label}} added"' in html
     assert f'data-{COMBOBOX}-removed="{{label}} removed"' in html
+
+
+def test_a_multi_select_shows_a_placeholder_in_its_text_input() -> None:
+    html = render(ui.multi_select("L", name="l", options=["a"], placeholder="Pick labels"))
+    assert 'placeholder="Pick labels"' in html
+    assert "placeholder" not in render(ui.multi_select("L", name="l", options=["a"]))
 
 
 def test_what_is_chosen_beyond_the_options_is_added_as_selected_options() -> None:
@@ -252,9 +300,13 @@ def test_the_delay_of_suggestions_is_between_zero_and_five_seconds() -> None:
 
 
 def test_a_custom_combobox_asks_the_server_in_one_way() -> None:
-    with pytest.raises(MarkupError, match="validate or suggestions"):
+    with pytest.raises(MarkupError, match="validate_endpoint or suggestions"):
         ui.combobox(
-            "C", name="c", custom=True, validate="/v", suggestions=Suggestions(endpoint="/s")
+            "C",
+            name="c",
+            custom=True,
+            validate_endpoint="/v",
+            suggestions=Suggestions(endpoint="/s"),
         )
 
     html = render(ui.combobox("C", name="c", custom=True, suggestions=Suggestions(endpoint="/s")))
@@ -263,11 +315,11 @@ def test_a_custom_combobox_asks_the_server_in_one_way() -> None:
 
 
 def test_a_combobox_validates_live_by_the_native_control() -> None:
-    html = render(ui.combobox("C", name="c", options=["a"], validate="/check"))
+    html = render(ui.combobox("C", name="c", options=["a"], validate_endpoint="/check"))
     assert 'id="pv-c-field"' in html
     assert html.count('hx-post="/check"') == 1
     assert html.index('hx-post="/check"') < html.index("<div hidden")
-    custom = render(ui.combobox("C", name="c", custom=True, validate="/check"))
+    custom = render(ui.combobox("C", name="c", custom=True, validate_endpoint="/check"))
     assert custom.count('hx-post="/check"') == 1
     assert 'hx-trigger="change"' in custom
 
@@ -282,8 +334,8 @@ def test_the_texts_come_from_texts_and_a_text_given_wins() -> None:
             name="m",
             empty="Nic",
             remove_label="Usuń",
-            added="Dodano {label}",
-            removed="Usunięto",
+            added_text="Dodano {label}",
+            removed_text="Usunięto",
         )
     )
     assert 'data-combobox-empty="Nic"' in given
@@ -301,8 +353,8 @@ async def test_the_context_words_every_text() -> None:
         multi_select_empty="M0",
         suggested_empty="S0",
         multi_select_remove_label="R {label}",
-        multi_select_added="+ {label}",
-        multi_select_removed="- {label}",
+        multi_select_added_text="+ {label}",
+        multi_select_removed_text="- {label}",
     )
     async with ctx.scope("test", texts):
         assert 'data-combobox-empty="C0"' in render(ui.combobox("C", name="c"))
@@ -315,7 +367,11 @@ async def test_the_context_words_every_text() -> None:
 
 
 def test_a_text_which_cannot_be_filled_is_refused() -> None:
-    for field in ("multi_select_remove_label", "multi_select_added", "multi_select_removed"):
+    for field in (
+        "multi_select_remove_label",
+        "multi_select_added_text",
+        "multi_select_removed_text",
+    ):
         for template in ("{other}", "{label!r}", "{label:>3}", " "):
             with pytest.raises(ValidationError, match=field):
                 Texts(**{field: template})
@@ -324,7 +380,11 @@ def test_a_text_which_cannot_be_filled_is_refused() -> None:
         with pytest.raises(ValidationError, match=field):
             Texts(**{field: " "})
 
-    for given in ({"remove_label": "{other}"}, {"added": "{x}"}, {"removed": "{label[0]}"}):
+    for given in (
+        {"remove_label": "{other}"},
+        {"added_text": "{x}"},
+        {"removed_text": "{label[0]}"},
+    ):
         with pytest.raises(MarkupError):
             ui.multi_select("M", name="m", **given)
 
@@ -395,7 +455,7 @@ def test_the_hooks_are_the_ones_the_client_script_reads() -> None:
     assert COMBOBOX == "combobox"
     assert f'const ROOT = "[data-{COMBOBOX}]"' in script
     assert f'const PART = "data-{COMBOBOX}-part"' in script
-    for attribute in ("custom", "empty", "added", "removed"):
+    for attribute in ("custom", "empty", "added", "removed", "label"):
         assert f"data-{COMBOBOX}-{attribute}" in script, attribute
 
     names = set(re.findall(r'_PART: "([a-z-]+)"', open(combobox.__file__, encoding="utf-8").read()))

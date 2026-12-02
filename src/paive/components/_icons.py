@@ -2,7 +2,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Final, Literal, get_args
 
-from paive.components._base import picked
+from paive.components._base import accessible_name, picked
 from paive.markup import MarkupError, Node, Style, Styles, htmx, svg
 
 type IconName = Literal[
@@ -309,7 +309,5 @@ def icon(name: IconName, *, label: str | None = None, size: IconSize = "medium")
 
         return _DECORATIVE[name, size]
 
-    if not label.strip():
-        raise MarkupError("An icon label must not be empty - leave it out for a decorative icon")
-
+    label = accessible_name(label, what="An icon label", hint="leave it out for a decorative icon")
     return _drawing(name, size=size, label=label)

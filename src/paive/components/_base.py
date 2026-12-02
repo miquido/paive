@@ -1,10 +1,13 @@
 import re
 from collections.abc import Callable, Mapping, Sequence
-from typing import Annotated, Final, Literal, assert_never
+from typing import Annotated, Any, Final, Literal, Self, assert_never, cast, overload
+from urllib.parse import urlsplit
 
-from haiway import State, Verifier
+from haiway import State, Verifier, Verifying
 
+from paive._routing import Address, Endpoint, Handler, Resolved, checked_method, resolve
 from paive.markup import (
+    Child,
     HxAttributes,
     MarkupError,
     Node,
@@ -16,10 +19,11 @@ from paive.markup import (
     check_identifier,
     htmx,
 )
+from paive.texts import is_blank
 
 type Method = Literal["get", "post", "put", "patch", "delete"]
 type Variant = Literal["primary", "secondary", "ghost", "danger"]
-type Size = Literal["normal", "small"]
+type ButtonSize = Literal["small", "medium"]
 type Tone = Literal["info", "success", "warning", "error"]
 type Heading = Literal[2, 3, 4, 5, 6]
 type Anchor = Literal["start", "end"]
@@ -194,8 +198,116 @@ def element_id(value: str | Target, /, *, what: str = "Id") -> str:
     return selectable_id(value.id if isinstance(value, Target) else value, what=what)
 
 
+def own_id(value: str | Target | None, /, *, what: str) -> str | None:
+    """``element_id`` of an id which may be left out: checked only when given."""
+    return None if value is None else element_id(value, what=what)
+
+
+def accessible_name(value: str, /, *, what: str, hint: str | None = None) -> str:
+    """The text a component writes as the accessible name of an element, refused when blank.
+
+    An empty ``aria-label``, an empty ``<label>`` or a heading without text leaves the element
+    unnamed for assistive technology, so every name is a ``MarkupError`` when it is empty or only
+    whitespace. ``hint`` is added to the message where there is a way out, such as leaving an
+    optional name out.
+    """
+    if is_blank(value):
+        suffix: str = "" if hint is None else f" - {hint}"
+        raise MarkupError(f"{what} needs a name, not an empty text{suffix}")
+
+    return value
+
+
+def optional_name(value: str | None, /, *, what: str, hint: str | None = None) -> str | None:
+    """``accessible_name`` of a name which may be left out: checked only when given."""
+    return None if value is None else accessible_name(value, what=what, hint=hint)
+
+
+def named(what: str, /) -> Verifying[str]:
+    """The verifier of a ``State`` field which is an accessible name: not empty or only whitespace.
+
+    The blank item cannot be built, so no component which writes it has to check it again. Raises
+    ``ValueError`` (a ``ValidationError`` of the ``State``), with ``what`` in the message.
+    """
+
+    def verify(value: str) -> str:
+        if is_blank(value):
+            raise ValueError(f"{what} needs a name, not an empty text")
+
+        return value
+
+    return verify
+
+
+def named_or_none(what: str, /) -> Verifying[str | None]:
+    """``named`` of a name which may be left out: checked only when given."""
+    check: Verifying[str] = named(what)
+
+    def verify(value: str | None) -> str | None:
+        return None if value is None else check(value)
+
+    return verify
+
+
+def named_child(what: str, /) -> Verifying[Child]:
+    """``named`` of a ``Child`` field: a plain text is checked, a ``Node`` is not looked into."""
+    check: Verifying[str] = named(what)
+
+    def verify(value: Child) -> Child:
+        return check(value) if isinstance(value, str) else value
+
+    return verify
+
+
+def plain_name(value: Child, /, *, what: str) -> Child:
+    """A name given as a ``Child``: a plain text is checked as ``accessible_name`` does it.
+
+    A ``Node`` is not looked into - only a text which is blank is refused.
+    """
+    return accessible_name(value, what=what) if isinstance(value, str) else value
+
+
+def refuse_unused(name: str, given: object, used: bool, /, *, needs: str) -> None:
+    """Refuse a text ``name`` given without the setting ``needs`` which makes it shown.
+
+    A text override of a part which is not written would be silently ignored, hiding a mistake of
+    the caller, so it is a ``MarkupError``. ``given`` is the value as passed (``None`` when not
+    given), ``used`` whether the part it belongs to is written.
+    """
+    if given is not None and not used:
+        raise MarkupError(f"{name} is given, but it is shown only with {needs}")
+
+
+@overload
+def target_selector(target: str | Target, /) -> str: ...
+
+
+@overload
+def target_selector(target: None, /) -> None: ...
+
+
+@overload
+def target_selector(target: str | Target | None, /) -> str | None: ...
+
+
 def target_selector(target: str | Target | None, /) -> str | None:
     return target.selector if isinstance(target, Target) else target
+
+
+def _method_named(name: str, /) -> Method:
+    # the methods a route takes which a request of htmx can be sent with
+    match name:
+        case "get" | "post" | "put" | "patch" | "delete":
+            return name
+
+        case _:
+            raise MarkupError(f"The method {name!r} of the route cannot be sent by htmx")
+
+
+class Requested(State):
+    # the address and the method an ``Action`` sends its request with, once found (internal)
+    address: str
+    method: Method
 
 
 class Action(State):
@@ -208,11 +320,18 @@ class Action(State):
 
     Parameters
     ----------
-    endpoint : str
-        Where the request goes, relative to the page so it works under any mount point.
-    method : Method
-        The HTTP method of the request - always given, as nothing is a sensible default for
-        a request which may change data.
+    endpoint : Address
+        Where the request goes: an address as text, relative to the page so it works under any
+        mount point, or the route handler itself (``Action(endpoint=greet)``), or an ``Endpoint``
+        for a route with path parameters. A handler is resolved to the address of its route when
+        the attributes are written, from the current request, which needs the ``routing()``
+        middleware.
+    method : Method | None
+        The HTTP method of the request. Always given for an address as text, as nothing is a
+        sensible default for a request which may change data. For a handler or an ``Endpoint`` it
+        is the one method of its route (``HEAD`` apart) when not given - a route with more
+        methods, or a class based endpoint, asks for it; a method the route does not take is
+        refused.
     target : str | Target | None
         Selector (or ``Target``) of the element which receives the response, the element itself
         when not given.
@@ -231,13 +350,15 @@ class Action(State):
     trigger : str | Trigger | Poll | None
         What sends the request, the natural event of the element when not given.
 
+    Notes
+    -----
     The attributes do not coordinate requests: ``button`` and ``form`` add ``hx-sync`` so a repeated
-    request is dropped while one runs, ``nav_tabs`` and ``filters`` so the newest replaces the
-    running one.
+    request is dropped while one runs, ``nav_tabs``, ``filters``, ``search``, ``segmented`` and
+    ``switch`` so the newest replaces the running one.
     """
 
-    endpoint: str
-    method: Method
+    endpoint: Address
+    method: Method | None = None
     target: str | Target | None = None
     swap: SwapStyle | Swap | None = None
     confirm: str | None = None
@@ -245,6 +366,95 @@ class Action(State):
     disable: str | None = None
     push_url: bool | str | None = None
     trigger: str | Trigger | Poll | None = None
+
+    @overload
+    def __init__(
+        self,
+        *,
+        endpoint: str,
+        method: Method,
+        target: str | Target | None = None,
+        swap: SwapStyle | Swap | None = None,
+        confirm: str | None = None,
+        include: str | None = None,
+        disable: str | None = None,
+        push_url: bool | str | None = None,
+        trigger: str | Trigger | Poll | None = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(
+        self,
+        *,
+        endpoint: Handler | Endpoint,
+        method: Method | None = None,
+        target: str | Target | None = None,
+        swap: SwapStyle | Swap | None = None,
+        confirm: str | None = None,
+        include: str | None = None,
+        disable: str | None = None,
+        push_url: bool | str | None = None,
+        trigger: str | Trigger | Poll | None = None,
+    ) -> None: ...
+
+    def __init__(
+        self,
+        *,
+        endpoint: Address,
+        method: Method | None = None,
+        target: str | Target | None = None,
+        swap: SwapStyle | Swap | None = None,
+        confirm: str | None = None,
+        include: str | None = None,
+        disable: str | None = None,
+        push_url: bool | str | None = None,
+        trigger: str | Trigger | Poll | None = None,
+    ) -> None:
+        """Make the value from its fields, by keyword.
+
+        Raises
+        ------
+        ValidationError
+            When a field breaks its rule, as for any ``State``.
+        MarkupError
+            When ``endpoint`` is a text and no ``method`` is given.
+        """
+        # the fields are verified one by one - how they stand to each other is checked here
+        if method is None and isinstance(endpoint, str):
+            raise MarkupError(
+                f"The request to {endpoint!r} needs a method: it is inferred only for a "
+                "handler or an Endpoint, from its route"
+            )
+
+        super().__init__(
+            endpoint=endpoint,
+            method=method,
+            target=target,
+            swap=swap,
+            confirm=confirm,
+            include=include,
+            disable=disable,
+            push_url=push_url,
+            trigger=trigger,
+        )
+
+    def updating(self, **values: Any) -> Self:
+        """A copy with the given fields replaced, made as any other ``Action``.
+
+        Raises
+        ------
+        MarkupError
+            When the result is a text address without a method.
+        """
+        # through the constructor, so the rules between the fields hold for the copy; the fields
+        # are read as they are, as the values nested in them are not to be turned into mappings
+        fields: Mapping[str, Any] = {
+            field.name: getattr(self, field.name) for field in type(self).__FIELDS__
+        }
+        return type(self)(**{**fields, **values})
+
+    def __replace__(self, **values: Any) -> Self:
+        return self.updating(**values)
 
     def attributes(self) -> HxAttributes:
         """The ``hx_*`` attributes of an element sending this request.
@@ -260,36 +470,99 @@ class Action(State):
         HxAttributes
             Attributes to spread into an element: ``htmx.button(..., **action.attributes())``.
         """
-        # one case for each method, so the key of the endpoint is one the type checker knows
-        attributes: HxAttributes = {}
-        match self.method:
-            case "get":
-                attributes["hx_get"] = self.endpoint
+        return attributes_of(self, requested(self))
 
-            case "post":
-                attributes["hx_post"] = self.endpoint
 
-            case "put":
-                attributes["hx_put"] = self.endpoint
+def requested(action: Action, /) -> Requested:
+    """The address and the method of the request of ``action`` (internal).
 
-            case "patch":
-                attributes["hx_patch"] = self.endpoint
+    A handler or an ``Endpoint`` is resolved here, from the routes of the application serving the
+    current request (see ``address``); a text is taken as it is.
 
-            case "delete":
-                attributes["hx_delete"] = self.endpoint
+    Raises
+    ------
+    MarkupError
+        When the handler cannot be resolved, its route takes none of the given method, or the
+        method is not given and the route does not tell exactly one.
+    """
+    if isinstance(action.endpoint, str):
+        # the construction asked for the method of a text
+        return Requested(address=action.endpoint, method=cast(Method, action.method))
 
-            case _:
-                assert_never(self.method)
+    resolved: Resolved = resolve(action.endpoint)
+    methods: Sequence[str] | None = resolved.methods
+    if action.method is not None:
+        checked_method(resolved, action.method)
+        return Requested(address=resolved.address, method=action.method)
 
-        attributes["hx_target"] = target_selector(self.target)
-        attributes["hx_swap"] = self.swap
-        attributes["hx_confirm"] = self.confirm
-        attributes["hx_include"] = self.include
-        attributes["hx_disable"] = self.disable
-        attributes["hx_push_url"] = self.push_url
-        attributes["hx_trigger"] = self.trigger
-        # the values are sent as a plain form, whatever the form around the control sends its own
-        # submit as: a ``multipart`` form would make this request multipart too, which the
-        # endpoints reading a form (``read_form``) refuse
-        attributes["hx_encoding"] = "application/x-www-form-urlencoded"
-        return attributes
+    if methods is None:
+        raise MarkupError(
+            f"The route {resolved.address!r} does not tell its methods (a class based "
+            "endpoint), so the method has to be given"
+        )
+
+    if len(methods) != 1:
+        raise MarkupError(
+            f"The route {resolved.address!r} takes {', '.join(methods) or 'no method'}, so "
+            "the method has to be given"
+        )
+
+    return Requested(address=resolved.address, method=_method_named(methods[0]))
+
+
+def relative_hint(current: Address, hrefs: Sequence[Address], /) -> str:
+    """What to add to the refusal of a ``current`` no item leads to (internal).
+
+    A handler resolves to a root-absolute address, which a relative text address never equals: when
+    a handler is involved and a text address is relative, this says so - else it is empty.
+    """
+    texts: Sequence[str] = [href for href in hrefs if isinstance(href, str)]
+    relative: bool = any(
+        (parts := urlsplit(text)).scheme == "" and not parts.netloc and not text.startswith("/")
+        for text in texts
+    )
+    if not relative or (isinstance(current, str) and len(texts) == len(hrefs)):
+        return ""
+
+    return (
+        ". Relative text addresses never match a handler; pass the handler, or the root-absolute "
+        "address"
+    )
+
+
+def attributes_of(action: Action, sent: Requested, /) -> HxAttributes:
+    """The attributes of ``action.attributes()``, for a request already found by ``requested``."""
+    endpoint, method = sent.address, sent.method
+    # one case for each method, so the key of the endpoint is one the type checker knows
+    attributes: HxAttributes = {}
+    match method:
+        case "get":
+            attributes["hx_get"] = endpoint
+
+        case "post":
+            attributes["hx_post"] = endpoint
+
+        case "put":
+            attributes["hx_put"] = endpoint
+
+        case "patch":
+            attributes["hx_patch"] = endpoint
+
+        case "delete":
+            attributes["hx_delete"] = endpoint
+
+        case _:
+            assert_never(method)
+
+    attributes["hx_target"] = target_selector(action.target)
+    attributes["hx_swap"] = action.swap
+    attributes["hx_confirm"] = action.confirm
+    attributes["hx_include"] = action.include
+    attributes["hx_disable"] = action.disable
+    attributes["hx_push_url"] = action.push_url
+    attributes["hx_trigger"] = action.trigger
+    # the values are sent as a plain form, whatever the form around the control sends its own
+    # submit as: a ``multipart`` form would make this request multipart too, which the
+    # endpoints reading a form (``read_form``) refuse
+    attributes["hx_encoding"] = "application/x-www-form-urlencoded"
+    return attributes

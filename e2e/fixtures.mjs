@@ -6,7 +6,7 @@ const FAILED_RESOURCE =
   /^Failed to load resource: the server responded with a status of (?<status>\d{3})/u;
 
 // the statuses a spec names
-const HTTP = { notFound: 404, ok: 200, tooLarge: 413, unprocessable: 422 };
+const HTTP = { notFound: 404, ok: 200, serverError: 500, tooLarge: 413, unprocessable: 422 };
 const BASE36 = 36;
 
 const REPORT_CSP = "__pvReportCspViolation";

@@ -38,6 +38,7 @@ const partsOf = (root) => ({
   native: part(root, "native"),
   status: part(root, "status"),
   template: part(root, "chip"),
+  value: part(root, "value"),
 });
 
 const rootOf = (node) => node?.closest?.(ROOT) ?? null;
@@ -81,9 +82,9 @@ const chosenOptions = (native) =>
   [...native.options].filter((option) => option.selected && option.value !== "");
 
 const chosenValues = (root) => {
-  const { kind, native, input } = partsOf(root);
+  const { kind, native, value } = partsOf(root);
   return kind === "input"
-    ? new Set([input.value])
+    ? new Set([value.value])
     : new Set(chosenOptions(native).map((o) => o.value));
 };
 
@@ -282,6 +283,12 @@ const showValue = (root) => {
   }
 };
 
+// what the text of an input which takes any text shows for the value it holds: the label the server
+// wrote, which is the value itself where it has none
+const showLabel = (input) => {
+  input.value = input.getAttribute("data-combobox-label") ?? input.defaultValue;
+};
+
 // the list, the chips and the text as the native control has them
 const sync = (root) => {
   const { kind } = partsOf(root);
@@ -311,9 +318,11 @@ const optionFor = (native, value, label) => {
 };
 
 const choose = (root, value, label) => {
-  const { input, kind, native } = partsOf(root);
+  const { input, kind, native, value: sent } = partsOf(root);
   if (kind === "input") {
-    input.value = value;
+    // the text shows the label; the value is what is sent
+    input.value = label;
+    sent.value = value;
     typed.delete(input);
     changed(input);
     close(root);
@@ -356,6 +365,13 @@ const unchoose = (root, value) => {
   sync(root);
 };
 
+// the option of a control which takes any text which the text names: by its value or, whatever
+// the case, by its label
+const knownFor = (root, text) =>
+  entriesOf(root).find(
+    (entry) => entry.value === text || entry.label.toLowerCase() === text.toLowerCase(),
+  );
+
 // Enter in a multi-select which takes any text: the text is a choice of its own when it is none
 // of the options
 const addTyped = (root) => {
@@ -364,9 +380,7 @@ const addTyped = (root) => {
   if (text === "") {
     return false;
   }
-  const known = entriesOf(root).find(
-    (entry) => entry.value === text || entry.label.toLowerCase() === text.toLowerCase(),
-  );
+  const known = knownFor(root, text);
   if (known?.disabled) {
     return true;
   }
@@ -375,7 +389,7 @@ const addTyped = (root) => {
 };
 
 const clear = (root) => {
-  const { input, kind, native } = partsOf(root);
+  const { input, kind, native, value } = partsOf(root);
   input.value = "";
   if (kind === "select") {
     const before = native.value;
@@ -384,6 +398,7 @@ const clear = (root) => {
       changed(native);
     }
   } else if (kind === "input") {
+    value.value = "";
     changed(input);
   }
   sync(root);
@@ -492,7 +507,14 @@ const onInput = (event) => {
     return;
   }
   typed.add(input);
-  const { kind, native } = partsOf(root);
+  const { kind, native, value } = partsOf(root);
+  // a typed text is the value, and no option is chosen any more - unless it names an option, which
+  // is then the choice, as in a multi-select; a disabled option is none, its text is only a text
+  if (kind === "input") {
+    const text = input.value.trim();
+    const known = text === "" ? undefined : knownFor(root, text);
+    value.value = known && !known.disabled ? known.value : input.value;
+  }
   // a text which is gone is a choice which is gone
   if (kind === "select" && input.value === "" && native.value !== "") {
     native.value = "";
@@ -558,8 +580,18 @@ const onFocusOut = (event) => {
 // the endpoint of the suggestions is asked with the text, as the query
 const onConfig = (event) => {
   const source = event.detail.ctx.sourceElement;
-  if (source instanceof Element && source.matches(`[${PART}=input][hx-get]`)) {
+  if (!(source instanceof Element && source.matches(`[${PART}=input]`))) {
+    return;
+  }
+  if (source.hasAttribute("hx-get")) {
     event.detail.ctx.request.body.set(QUERY_PARAM, source.value);
+  } else {
+    // the value of an input which takes any text is held by its hidden input; a control outside a
+    // form does not send that along on its own
+    const { value } = partsOf(rootOf(source));
+    if (value) {
+      event.detail.ctx.request.body.set(value.name, value.value);
+    }
   }
 };
 
@@ -598,6 +630,21 @@ const enhance = (root) => {
   enhanced.add(root);
   if (kind === "input") {
     datalists.set(input, document.getElementById(input.getAttribute("list")));
+    // the text shows the label of the value, and a hidden input sends the value in its place; it
+    // is what a form reads, so the text is not named
+    const value = document.createElement("input");
+    value.type = "hidden";
+    value.setAttribute(PART, "value");
+    value.name = input.name;
+    value.value = input.value;
+    value.disabled = input.disabled;
+    input.removeAttribute("name");
+    input.after(value);
+    // the hidden input is as disabled as the text is, whenever that changes
+    new MutationObserver(() => {
+      value.disabled = input.disabled;
+    }).observe(input, { attributeFilter: ["disabled"], attributes: true });
+    showLabel(input);
     // the browser's own list would be a second one
     input.removeAttribute("list");
     input.setAttribute("role", "combobox");
@@ -651,6 +698,11 @@ const onReset = (form) => {
   for (const root of form.querySelectorAll(ROOT)) {
     if (enhanced.has(root)) {
       close(root);
+      const { input, kind, value } = partsOf(root);
+      if (kind === "input") {
+        value.value = input.defaultValue;
+        showLabel(input);
+      }
       sync(root);
     }
   }

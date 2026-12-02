@@ -5,10 +5,21 @@ Never executed. The lines carrying ``pyright: ignore`` are the ones which must n
 them stops being refused. Each is mirrored by a runtime check in ``tests/test_markup_*``.
 """
 
-from paive.components import Action
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive.components import Action, Endpoint
 from paive.markup import HxAttributes, htmx, svg
 
-__all__ = ("accepted", "refused")
+__all__ = ("accepted", "refused", "refused_actions")
+
+
+async def _handler(request: Request) -> Response:
+    return Response()
+
+
+def _sync_handler(request: Request) -> Response:
+    return Response()
 
 
 def accepted() -> None:
@@ -39,6 +50,10 @@ def accepted() -> None:
     sent: HxAttributes = {"hx_get": "items", "hx_swap": htmx.swap("none"), "hx_boost": True}
     htmx.button("Go", **sent)
     htmx.form(**Action(endpoint="items", method="put", swap="outerHTML").attributes())
+    Action(endpoint=_handler)
+    Action(endpoint=_handler, method="post")
+    Action(endpoint=Endpoint(_handler, item_id=1, query={"tag": ["a", "b"]}))
+    Action(endpoint=_sync_handler)
     htmx.figure(
         svg.svg(
             svg.title("Sales"),
@@ -51,6 +66,12 @@ def accepted() -> None:
             focusable=False,
         )
     )
+
+
+def refused_actions() -> None:
+    # a text address names its method; a callable which is no handler is no address
+    Action(endpoint="items")  # pyright: ignore[reportArgumentType]
+    Action(endpoint=len)  # pyright: ignore[reportArgumentType]
 
 
 def refused() -> None:

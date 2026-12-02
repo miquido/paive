@@ -14,7 +14,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, Target, fragment_response, page, shared_routes, ui
+from paive import Action, Branding, Target, fragment_response, page, routing, shared_routes, ui
 from paive.markup import Styles, htmx
 
 GREETING = Target(id="greeting")
@@ -32,7 +32,7 @@ async def home(request: Request) -> Response:
             htmx.p("Nothing loaded yet.", id=GREETING.id, css=NOTE),
             ui.button(
                 "Greet",
-                Action(endpoint="greet", method="get", target=GREETING, swap="outerHTML"),
+                Action(endpoint=greet, target=GREETING, swap="outerHTML"),
             ),
         ),
     )
@@ -45,6 +45,7 @@ async def greet(request: Request) -> Response:
 app = application(
     ServerContext(Branding(), STYLES),
     routes=(Route("/", home), Route("/greet", greet), *shared_routes()),
+    middleware=[routing()],
 )
 ```
 
@@ -91,7 +92,9 @@ async def signup(request: Request) -> Response:
         return fragment_response(signup_form(email, "Enter an email address."), status_code=422)
 
     return fragment_response(
-        htmx.fragment(htmx.p(f"Welcome, {email}.", id=SIGNUP.id), ui.toast("Signed up.", tone="success"))
+        htmx.fragment(
+            htmx.p(f"Welcome, {email}.", id=SIGNUP.id), ui.toast("Signed up.", tone="success")
+        )
     )
 ```
 
@@ -238,7 +241,7 @@ async def users(request: Request) -> Response:
             number=int(request.query_params.get(PAGE_PARAM, 1)),
         )
 
-    except (ValueError, ValidationError):
+    except ValueError, ValidationError:
         return Response(status_code=404)
 
     return fragment_response(users_view(paging, paging.slice(matching), query))
@@ -331,7 +334,10 @@ from paive.components import NavTab
 from paive.markup import Node, htmx
 
 VIEW = Target(id="view")
-SECTIONS = [NavTab(label="Overview", href="overview"), NavTab(label="Activity", href="activity")]
+SECTIONS = [
+    NavTab(label="Overview", endpoint="overview"),
+    NavTab(label="Activity", endpoint="activity"),
+]
 
 
 def view(current: str) -> Node:
@@ -381,7 +387,7 @@ def name_error(name: str) -> str | None:
 
 
 def email_field(email: str = "", error: str | None = None) -> Node:
-    # one function for the page, the live answer and the refused form: the same `validate` and id
+    # one function for the page, the live answer and the refused form: the same `validate_endpoint` and id
     return ui.field(
         "Email",
         name="email",
@@ -389,7 +395,7 @@ def email_field(email: str = "", error: str | None = None) -> Node:
         required=True,
         value=email,
         error=error,
-        validate="register/email",
+        validate_endpoint="register/email",
     )
 
 
@@ -400,7 +406,11 @@ def register_form(values: Mapping[str, str], errors: Mapping[str, str]) -> Node:
         ui.form(
             email_field(values.get("email", ""), errors.get("email")),
             ui.field(
-                "Name", name="name", required=True, value=values.get("name", ""), error=errors.get("name")
+                "Name",
+                name="name",
+                required=True,
+                value=values.get("name", ""),
+                error=errors.get("name"),
             ),
             ui.form_actions(ui.button("Register", "submit")),
             endpoint="register",
@@ -438,7 +448,9 @@ async def register(request: Request) -> Response:
         return fragment_response(register_form(values, errors), status_code=422)
 
     return fragment_response(
-        htmx.fragment(ui.message("Registered.", tone="success"), ui.toast("Welcome!", tone="success"))
+        htmx.fragment(
+            ui.message("Registered.", tone="success"), ui.toast("Welcome!", tone="success")
+        )
     )
 
 
@@ -480,7 +492,10 @@ def chat_page() -> Node:
             id=LOG,
         ),
         ui.chat_composer(
-            endpoint="chat/send", target=LOG, label="Your message", hint="Enter sends, Shift+Enter adds a line."
+            endpoint="chat/send",
+            target=LOG,
+            label="Your message",
+            hint="Enter sends, Shift+Enter adds a line.",
         ),
     )
 
@@ -488,17 +503,19 @@ def chat_page() -> Node:
 async def send(request: Request) -> Response:
     values = await read_form(request, limit=8_192)
     if values is None:
-        return fragment_response(ui.toast("The message is too long.", tone="error"), status_code=413)
+        return fragment_response(htmx.fragment("The message is too long."), status_code=413)
 
     text = values.get("message", "").strip()
     if not text:
-        # the server refuses an empty message; a refused answer puts the typed text back
-        return fragment_response(ui.toast("Write a message first.", tone="warning"), status_code=422)
+        # an answer which is not 2xx goes into the error of the composer, nothing into the log
+        return fragment_response(htmx.fragment("Write a message first."), status_code=422)
 
     now = datetime.now(UTC)
     return fragment_response(
         htmx.fragment(
-            ui.chat_message(text, author="You", side="outgoing", at=now, status=ChatStatus(text="Sent")),
+            ui.chat_message(
+                text, author="You", side="outgoing", at=now, status=ChatStatus(text="Sent")
+            ),
             # the reply in the same answer; for a slow one answer with a placeholder which asks
             # for it when it appears, and is replaced by it
             htmx.div(
@@ -513,13 +530,16 @@ async def send(request: Request) -> Response:
 
 async def reply(request: Request) -> Response:
     asked = request.query_params.get("to", "")
-    return fragment_response(ui.chat_message(f"You said: {asked}", author="Support", at=datetime.now(UTC)))
+    return fragment_response(
+        ui.chat_message(f"You said: {asked}", author="Support", at=datetime.now(UTC))
+    )
 ```
 
 The log keeps the reader's place: it follows new messages only while they are at the end. The
 composer's text area has its own id (`id=`) when two composers share a page; the text area is
-cleared as soon as the request is built, and put back only when the answer is not 2xx while the area
-is still empty.
+cleared as soon as the request is built, and put back when the request fails (an answer which is
+not 2xx, or none) while the area is still empty; the body of such an answer is the error of the
+composer, shown under the text area, and the text is kept.
 
 ## A live feed with server-sent events
 
@@ -784,9 +804,9 @@ async def save(request: Request) -> Response:
             return fragment_response(ui.message("Saved.", tone="success"))
 ```
 
-Keep the text input in view of the user's words: `placeholder`, `empty`, `remove_label`, `added`
-and `removed` (or the `Texts` fields `combobox_empty`, `multi_select_empty`, `suggested_empty`,
-`multi_select_remove_label`, `multi_select_added`, `multi_select_removed`) are the words of the
+Keep the text input in view of the user's words: `placeholder`, `empty`, `remove_label`, `added_text`
+and `removed_text` (or the `Texts` fields `combobox_empty`, `multi_select_empty`, `suggested_empty`,
+`multi_select_remove_label`, `multi_select_added_text`, `multi_select_removed_text`) are the words of the
 widget. An `Option(value="u-7", label="Ada")` carries the label of a value which is none of the
 options. The enhancement keeps the focus in the input; do not move it from the answer of the
 suggestions.
@@ -914,7 +934,7 @@ def users_table(names: Mapping[int, str]) -> Node:
                                     target=USERS,
                                     confirm=f"Delete {name}?",
                                 ),
-                                danger=True,
+                                variant="danger",
                             ),
                         ],
                         id=f"user-{uid}-menu",
@@ -931,7 +951,9 @@ def users_table(names: Mapping[int, str]) -> Node:
 
 async def delete_user(request: Request) -> Response:
     NAMES.pop(int(request.path_params["uid"]), None)
-    return fragment_response(htmx.fragment(users_table(NAMES), ui.toast("User deleted.", tone="success")))
+    return fragment_response(
+        htmx.fragment(users_table(NAMES), ui.toast("User deleted.", tone="success"))
+    )
 
 
 def users_panel() -> Node:
@@ -962,7 +984,9 @@ def events_after(start: int) -> Node:
     end = start + SIZE
     return htmx.fragment(
         (htmx.li(name) for name in EVENTS[start:end]),
-        ui.load_more(endpoint=f"events?{urlencode({'after': end})}", container="li") if end < len(EVENTS) else None,
+        ui.load_more(endpoint=f"events?{urlencode({'after': end})}", container="li")
+        if end < len(EVENTS)
+        else None,
     )
 
 
@@ -1016,7 +1040,7 @@ def person_row(uid: int, name: str) -> Node:
     removal = Target(id=f"delete-{uid}")  # made once: the opener, the dialog and its id agree
     return ui.list_row(
         name,
-        subtitle="Engineer",
+        description="Engineer",
         leading=ui.avatar(name, decorative=True),
         trailing=ui.hstack(
             ui.tag("active", tone="success"),
@@ -1054,7 +1078,7 @@ async def people(request: Request) -> Response:
         "People",
         ui.header_bar(
             "People",
-            subtitle="Everyone on the team",
+            description="Everyone on the team",
             actions=ui.hstack(
                 ui.icon_button(
                     "refresh",
@@ -1196,7 +1220,9 @@ POLISH = Texts(
     pagination_status="Strona {number} z {count}",
     tag_remove_label="Usuń {label}",
     page_skip_label="Przejdź do treści",
-    chart=ChartText(category_head="Kategoria", value_head="Wartość", categories="{count} kategorii"),
+    chart=ChartText(
+        category_head="Kategoria", value_head="Wartość", categories="{count} kategorii"
+    ),
     binding=BindingText(missing="Podaj wartość", invalid_int="Podaj liczbę całkowitą"),
 )
 

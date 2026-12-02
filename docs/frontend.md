@@ -67,10 +67,10 @@ images refuses) raises haiway's `ValidationError`, and one with only one of `wid
 `ValueError`, when it is made.
 
 Both are addresses of files which the application serves itself, with `static_route` and linked with
-`static_version`, so a browser keeps them for good until they change. The addresses are absolute
-below `mount_base(request)`, which is known only per request; an application mounted under a prefix
-gives the `Branding` of its pages there, with `ctx.updating(branding)`, taken from the one of its
-context so the token overrides stay:
+`static_version`, so a browser keeps them for good until they change. They stay text, as static
+assets do ([Addresses](#addresses)): absolute below `mount_base(request)`, which is known only per
+request; an application mounted under a prefix gives the `Branding` of its pages there, with
+`ctx.updating(branding)`, taken from the one of its context so the token overrides stay:
 
 ```python
 from haiway import ctx
@@ -79,7 +79,9 @@ from starlette.requests import Request
 from paive import Branding, Logo, mount_base, static_route, static_version
 
 # the content of the files of the application, read from where it keeps them
-LOGO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 1"><rect width="4" height="1"/></svg>'
+LOGO = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 1"><rect width="4" height="1"/></svg>'
+)
 LOGO_DARK = LOGO.replace("<rect", '<rect fill="#fff"')
 ROUTES = (
     static_route("/logo.svg", LOGO, "image/svg+xml"),
@@ -100,9 +102,9 @@ def branding_of(request: Request) -> Branding:
     )
 
 
-# in the view which builds a page:
+# in the view which builds a page, `home` being the handler of the route of the first page:
 #     with ctx.updating(branding_of(request)):
-#         return page(request, "Title", ui.header_bar("Title", leading=ui.logo(href=mount_base(request))))
+#         return page(request, "Title", ui.header_bar("Title", leading=ui.logo(href=home)))
 ```
 
 An application served at the root gives the `Branding` once, in its context, with its token
@@ -247,27 +249,33 @@ components mark their elements with `data-` attributes and the script finds them
 are exported by `paive.components` for components built elsewhere which want the same behaviour;
 each is the name of the attribute without `data-`:
 
-| Constant        | Attribute          | What the client script does with it                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| --------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FORM_RESET`    | `reset-on-success` | Clears the form once its request succeeded (`form(reset=True)`)                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `TOAST`         | `toast`            | Marks every toast element; a fading status toast carries its duration in ms and is removed once its fade (CSS, paused while hovered or focused) ended; empty on alerts and persistent toasts                                                                                                                                                                                                                                                                           |
-| `TOAST_DISMISS` | `dismiss-toast`    | The Dismiss button of a toast which stays (an alert, or a toast with `duration="persistent"`); the focus goes to the dismiss button of the first other toast, else back to the element focused before, else to `main`                                                                                                                                                                                                                                                  |
-| `TABS`          | `tabs`             | A tab list: arrow keys, `Home`, `End`; sends `SHOW` to the panel it shows                                                                                                                                                                                                                                                                                                                                                                                              |
-| `MENU`          | `menu`             | Marks the list (the popover) of a `menu`, its value the alignment (`align`); its button carries `command="toggle-popover"`: focus, arrow keys, closing; positions the list where CSS anchor positioning is missing                                                                                                                                                                                                                                                     |
-| `LOAD_MORE`     | `load-more`        | The button of `load_more`: moves the focus into the loaded items after a click                                                                                                                                                                                                                                                                                                                                                                                         |
-| `SLIDER_OUTPUT` | `slider-output`    | On a range input, the id of the `output` which follows its value                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `ERROR_SUMMARY` | `error-summary`    | A click on a link of the summary focuses the control (htmx focuses the summary itself: it has `autofocus`)                                                                                                                                                                                                                                                                                                                                                             |
-| `JSON_EDITOR`   | `json-editor`      | On a text area, the id of the message which tells whether it parses                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `JSON_FORMAT`   | `json-format`      | On the Format button, the id of the text area to format                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `JSON_INVALID`  | `json-invalid`     | On the message, the `{reason}` template of the text of an invalid JSON                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `CHAT_LOG`      | `chat-log`         | A log which is kept scrolled to its end while the reader is there                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `CHAT_COMPOSER` | `chat-composer`    | Sends on Enter, a new line on Shift+Enter                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `EDIT_FORM`     | `edit-form`        | Escape in an `edit_form` activates its Cancel button (`EDIT_CANCEL`, `edit-cancel`)                                                                                                                                                                                                                                                                                                                                                                                    |
-| `COPY_CODE`     | `copy-code`        | The copy button of a `code_block`; its value is the text announced once copied                                                                                                                                                                                                                                                                                                                                                                                         |
-| `TOOLTIP`       | `tooltip`          | Marks the wrapper of a `tooltip`, its value the side (`placement`): the script shows the tip (a manual popover) on hover and focus, places it, and hides it on Escape                                                                                                                                                                                                                                                                                                  |
-| `POPOVER`       | `popover`          | Marks the panel of a `popover`, its value the alignment (`align`): the script keeps `aria-expanded` of its buttons, moves the focus into it, and positions it where CSS anchor positioning is missing                                                                                                                                                                                                                                                                  |
-| `COMBOBOX`      | `combobox`         | Marks the wrapper of a `combobox` or `multi_select`, its value the kind (`select`, `multiple`, `input`): the script puts the widget (input, listbox popup, chips) in place of the native control, which keeps the value; its parts are `data-combobox-part`, `<hook>-custom`, `<hook>-empty`, `<hook>-added` and `<hook>-removed` the options and texts; `QUERY_PARAM` (`query`) is the parameter in which the text typed is sent to the endpoint of the `Suggestions` |
-| `SEARCH`        | `live-search`      | Marks the form of a `search`: the script drops a request which repeats the query of one still running, or of the Enter just sent                                                                                                                                                                                                                                                                                                                                       |
+| Constant        | Attribute          | What the client script does with it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FORM_RESET`    | `reset-on-success` | Clears the form once its request succeeded (`form(reset=True)`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `TOAST`         | `toast`            | Marks every toast element; a fading status toast carries its duration in ms and is removed once its fade (CSS, paused while hovered or focused) ended; empty on alerts and persistent toasts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `TOAST_DISMISS` | `dismiss-toast`    | The Dismiss button of a toast which stays (an alert, or a toast with `duration="persistent"`); the focus goes to the dismiss button of the first other toast, else back to the element focused before, else to `main`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `TABS`          | `tabs`             | A tab list: arrow keys, `Home`, `End`; sends `SHOW` to the panel it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `MENU`          | `menu`             | Marks the list (the popover) of a `menu`, its value the alignment (`align`); its button carries `command="toggle-popover"`: focus, arrow keys, closing; positions the list where CSS anchor positioning is missing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `LOAD_MORE`     | `load-more`        | The button of `load_more`: moves the focus into the loaded items after a click                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `SLIDER_OUTPUT` | `slider-output`    | On a range input, the id of the `output` which follows its value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `ERROR_SUMMARY` | `error-summary`    | A click on a link of the summary focuses the control (htmx focuses the summary itself: it has `autofocus`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `JSON_EDITOR`   | `json-editor`      | On a text area, the id of the message which tells whether it parses                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `JSON_FORMAT`   | `json-format`      | On the Format button, the id of the text area to format                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `JSON_INVALID`  | `json-invalid`     | On the message, the `{reason}` template of the text of an invalid JSON                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `CHAT_LOG`      | `chat-log`         | A log which is kept scrolled to its end while the reader is there                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `CHAT_COMPOSER` | `chat-composer`    | Sends on Enter, a new line on Shift+Enter; clears the area when it sends and puts the text back after a failed send; marks the area `aria-invalid` after an answer which is not `2xx`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `EDIT_FORM`     | `edit-form`        | Escape in an `edit_form` activates its Cancel button (`EDIT_CANCEL`, `edit-cancel`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `COPY_CODE`     | `copy-code`        | The copy button of a `code_block`; its value is the text announced once copied                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `TOOLTIP`       | `tooltip`          | Marks the wrapper of a `tooltip`, its value the side (`placement`): the script shows the tip (a manual popover) on hover and focus, places it, and hides it on Escape                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `POPOVER`       | `popover`          | Marks the panel of a `popover`, its value the alignment (`align`): the script keeps `aria-expanded` of its buttons, moves the focus into it, and positions it where CSS anchor positioning is missing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `COMBOBOX`      | `combobox`         | Marks the wrapper of a `combobox` or `multi_select`, its value the kind (`select`, `multiple`, `input`): the script puts the widget (input, listbox popup, chips) in place of the native control, which keeps the value; its parts are `data-combobox-part`, `<hook>-custom`, `<hook>-empty`, `<hook>-added` and `<hook>-removed` the options and texts, `<hook>-label` the label of the value of a `custom` one (whose hidden `value` part the script adds and which takes the `name` from the text input, so an `hx-include` of the text input's id sends nothing: include the wrapper or the form); `QUERY_PARAM` (`query`) is the only parameter in which the text typed is sent to the endpoint of the `Suggestions` |
+| `SEARCH`        | `live-search`      | Marks the form of a `search`: the script drops a request which repeats the query of one still running, or of the Enter just sent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+Two more hooks of the toast region are internal (no constant): `data-toast-region` marks the
+container `toast_region` writes, which the script searches from a toast for the dismiss buttons to
+hand the focus to, and `data-toast-statuses` marks its polite live region, where status toasts are
+put (a `toast` of a status tone is sent to `<target>>[data-toast-statuses]`, an alert to the
+target).
 
 `SHOW` is the event `pv:show` (it bubbles) sent to a tab panel when `tabs` shows it, which the lazy
 panels and the Markdown preview load on. Besides the hooks, the script marks the target of a request
@@ -291,12 +299,13 @@ is relative (`--pv-size` is a percentage), so the font size of the browser is re
 
 `paive.formatting` formats what views show alike: `number(value)` separates the thousands of a whole
 number (`1 234 567`), `decimal(value, places=3, grouped=True)` writes a number with up to `places`
-decimals, trailing zeros dropped (`1 234.5`, `0.25`, `-3`), `percent(fraction)` a whole percentage
-with halves rounded up (`0.125` is `13%`, the rule of `ui.progress` and `ui.meter`), `day(date)` a
-date (`2026-11-24`), `moment(at)` a moment (`2026-11-24 09:30 UTC`) and `time_of(at)` a `time`
-element holding `moment(at)`, its `datetime` attribute written to whole seconds in UTC
-(`2026-11-24T09:30:00+00:00`) whatever the conventions. A `datetime` without a time zone is taken as
-UTC.
+decimals, trailing zeros dropped (`1 234.5`, `0.25`, `-3`), `percent(fraction, places=0)` a
+percentage with halves rounded away from zero, from the decimal the fraction is written as (`0.125`
+is `13%`, `0.285` is `29%`; with `places=1`, `0.1225` is `12.3%` in the marks of the `Formats`): the
+rule of `ui.progress`, `ui.meter` and the charts, `day(date)` a date (`2026-11-24`), `moment(at)` a
+moment (`2026-11-24 09:30 UTC`) and `time_of(at)` a `time` element holding `moment(at)`, its
+`datetime` attribute written to whole seconds in UTC (`2026-11-24T09:30:00+00:00`) whatever the
+conventions. A `datetime` without a time zone is taken as UTC.
 
 The conventions are a `Formats` value (`from paive import Formats`):
 
@@ -348,7 +357,9 @@ texts_pl = Texts(
     pagination_status="Strona {number} z {count}",
     tag_remove_label="Usuń {label}",
     page_skip_label="Przejdź do treści",
-    chart=ChartText(category_head="Kategoria", value_head="Wartość", categories="{count} kategorii"),
+    chart=ChartText(
+        category_head="Kategoria", value_head="Wartość", categories="{count} kategorii"
+    ),
     binding=BindingText(missing="Podaj wartość", invalid_int="Podaj liczbę całkowitą"),
 )
 
@@ -362,13 +373,12 @@ A field is named `<component>_<parameter>`: `ui.table(empty=...)` is `table_empt
 `ui.dialog(close_label=...)` is `dialog_close_label`. The text parameters of the components are
 `str | None`, and `None` - the default - means the field; a text given to a call always wins, and
 where the context holds no `Texts` (or there is no context) the English defaults apply, written as
-they always were. A parameter in which `None` means that there is none (`copy_label` of
-`ui.code_block`) has no field. The texts of the charts are the `chart` field (a `ChartText`, also
-taken by `text=` of a chart) and those of `bind_form` the `binding` field (a `BindingText`, one
-message by what went wrong); `page_skip_label` is the skip link of `page`, `page_menu_label` its
-Menu button (the one of `PageSide`) and `guard_no_script` the notice of a `Guard`. The message of a
-field of `bind_form` is, first that applies: the `FieldError` of its verifier, `messages=` of the
-call, then `Texts.binding`.
+they always were. The texts of the charts are the `chart` field (a `ChartText`, also taken by
+`text=` of a chart) and those of `bind_form` the `binding` field (a `BindingText`, one message by
+what went wrong); `page_skip_label` is the skip link of `page`, `page_menu_label` its Menu button
+(the one of `PageSide`) and `guard_no_script` the notice of a `Guard`. The message of a field of
+`bind_form` is, first that applies: the `FieldError` of its verifier, `messages=` of the call, then
+`Texts.binding`.
 
 A text with placeholders in braces (`{count}`, `{number}`, `{label}`) is a template: it may use only
 the names its field documents, and nothing else of the format syntax; `{{` and `}}` write braces.
@@ -554,15 +564,83 @@ in a fragment too, with a `MarkupError`.
 
 ### Addresses
 
-A relative address (`hx_get="items"`, `Action(endpoint="items", method="get")`, `href="items"`)
-resolves against the URL of the page, so it points at the same place only from pages at the same
-depth: `tasks` from `/tasks/3` is `/tasks/tasks`, from `/tasks` it is `/tasks`. Addresses between
-the same level of pages are fine as relative ones. A link or an endpoint on a page at another depth
-is built from the mount base, `f"{mount_base(request)}tasks/{id}"`, which keeps the application
-working under any mount point (`/app/tasks/3`, not `/tasks/3`). A root-absolute address (`/tasks`)
-is right only for an application which is never mounted anywhere but the root; the examples of this
-documentation write `/...` addresses for brevity, and an application which may be mounted builds
-them with `mount_base`.
+Add `middleware=[routing()]` to `haiway.starlette.application(...)`, and anywhere paive takes an
+address (the `Address` type, `str | Handler | Endpoint`) you may pass the handler of a route instead
+of text. paive resolves it from the current request to the root-absolute address of its route: the
+root path, the mount the request came through and the path of the route, so it is right from a page
+at any depth and under any mount point. A route with path parameters or a query is given as an
+`Endpoint`: the handler, a keyword for each path parameter, and `query` (values are a text, a number
+or a sequence of them for a repeated key).
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+
+from paive import Action, Endpoint, address, fragment_response, ui
+from paive.markup import Location, htmx
+
+
+async def tasks(request: Request) -> Response:
+    return fragment_response(htmx.div("Tasks"))
+
+
+async def task_detail(request: Request) -> Response:
+    return fragment_response(htmx.div("Task"))
+
+
+ROUTES = (Route("/tasks", tasks), Route("/tasks/{task_id}", task_detail))
+
+
+async def overview(request: Request) -> Response:
+    history = Endpoint(task_detail, task_id=7, query={"tab": "history"})  # /tasks/7?tab=history
+    return fragment_response(
+        htmx.div(
+            ui.link("All tasks", href=tasks),
+            ui.button("History", Action(endpoint=history, target="#detail")),
+            htmx.div(hx_get=address(history)),
+        )
+    )
+
+
+async def done(request: Request) -> Response:
+    return htmx.respond(htmx.fragment(), navigate=Location(url=address(tasks)))
+```
+
+- `Action(endpoint=handler)` takes the method of the route when it takes exactly one (`HEAD` is
+    ignored); a method the route does not take is refused. With a text `endpoint` the `method` is
+    required
+- `address(target)` returns the address as text, for the places which stay text: `Redirect`,
+    `Location`, `PushUrl`, `ReplaceUrl` and the raw attributes of `htmx.*` elements
+    (`hx_get=address(handler)`). It returns a text as it is
+- The `current` of `ui.nav_list` and `ui.nav_tabs` may be a handler: it is compared as text with the
+    `href`s after both are resolved, so a handler matches the same handler or the root-absolute
+    address it resolves to (with mount and root path) - never a relative text address, which the
+    error says when it may be the cause
+- A link (`href`), `ui.filters`, `ui.pagination`, `NavTab` and `LazyTab` request with `GET`: a
+    handler whose route is known not to take it is refused when rendered. A handler is resolved
+    while a request is served, so the `ui` functions are called inside the handler
+- Static assets stay text: the `src` of `ui.image`, the sources of `Branding` and `Logo`, the
+    favicon, and the absolute URLs of `PageMeta`. Build them below the mount base,
+    `f"{mount_base(request)}logo.svg"`, as in [Icon and logo](#icon-and-logo)
+
+Some routes are not addresses, and `address` and the components raise a `MarkupError` which names
+why: a handler without a route; a handler wrapped when it was routed
+(`Route("/x", guard(handler))`); `static_route`, which is a text address; a route below a `Mount`
+with path parameters (`Mount("/{tenant}")`) or a `Host`; a handler with several matching routes. A
+path parameter named `query`, `handler` or `params` cannot be given to an `Endpoint`: rename it.
+Without `routing()` in the application, or outside a request, a handler as an address raises a
+`MarkupError` which says so. A handler routed as a bound method (`Route("/x", obj.handle)`) is found
+as well.
+
+An address as text still works, and then the rules of the URL apply. A relative address
+(`hx_get="items"`, `href="items"`) resolves against the URL of the page, so it points at the same
+place only from pages at the same depth: `tasks` from `/tasks/3` is `/tasks/tasks`, from `/tasks` it
+is `/tasks`. A text address to a page at another depth is built from the mount base,
+`f"{mount_base(request)}tasks/{id}"`, which keeps the application working under any mount point
+(`/app/tasks/3`, not `/tasks/3`). A root-absolute address (`/tasks`) is right only for an
+application which is never mounted anywhere but the root; the examples of this documentation write
+`/...` addresses for brevity. Prefer handlers, which have none of these limits.
 
 Mounting a haiway application inside another Starlette application: `Mount` does not run the
 lifespan of the mounted application, and haiway needs its `ServerContext` lifespan, so pass it on -

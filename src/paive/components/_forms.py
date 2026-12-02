@@ -2,13 +2,16 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from typing import Final, Literal, get_args
 
 from paive._context import state_of
+from paive._routing import Address, address_for
 from paive.components._base import (
     HEADINGS,
     SYNC_REPLACE,
     Action,
     Heading,
     Target,
-    element_id,
+    accessible_name,
+    optional_name,
+    own_id,
     styled,
     target_selector,
 )
@@ -21,10 +24,12 @@ from paive.markup import (
     HxAttributes,
     MarkupError,
     Node,
+    Poll,
     Style,
     Styles,
     Swap,
     SwapStyle,
+    Trigger,
     htmx,
 )
 from paive.markup._nodes import flatten
@@ -112,7 +117,7 @@ def _holds_file_input(children: Sequence[Child], /) -> bool:
 
 def form(
     *children: Child,
-    endpoint: str,
+    endpoint: Address,
     method: FormMethod = "post",
     target: str | Target | None = None,
     swap: SwapStyle | Swap | None = None,
@@ -126,6 +131,9 @@ def form(
     data: Mapping[str, str] | None = None,
 ) -> Node:
     """A form which sends its fields to ``endpoint`` and places the answer in ``target``.
+
+    The ``endpoint`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware.
 
     Buttons in it are ``"submit"`` buttons. A second submit is dropped while the request runs, which
     stops a double submit; a ``disable`` selector is disabled meanwhile when given - nothing
@@ -144,11 +152,46 @@ def form(
     ``min``...) before it sends a form: an invalid field is reported and focused and nothing is
     sent. ``native_validation=False`` writes ``novalidate``, and the server is the only check
     then, answering with the ``error`` of each field. A control which sends a request of its own
-    (the ``validate`` of a field) is no form, so htmx checks no constraints before it.
+    (the ``validate_endpoint`` of a field) is no form, so htmx checks no constraints before it.
 
     ``data`` are further ``data-`` attributes of the form (without their prefix), for the hooks of
     the components made of one.
     """
+    return form_answering(
+        *children,
+        endpoint=endpoint,
+        method=method,
+        target=target,
+        swap=swap,
+        disable=disable,
+        label=label,
+        class_=class_,
+        id=id,
+        reset=reset,
+        multipart=multipart,
+        native_validation=native_validation,
+        data=data,
+    )
+
+
+def form_answering(  # noqa: PLR0913 - the attributes of a form, each one optional
+    *children: Child,
+    endpoint: Address,
+    method: FormMethod = "post",
+    target: str | Target | None = None,
+    swap: SwapStyle | Swap | None = None,
+    disable: str | None = None,
+    label: str | None = None,
+    class_: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
+    reset: bool = False,
+    multipart: bool = False,
+    native_validation: bool = True,
+    data: Mapping[str, str] | None = None,
+    statuses: Mapping[int | str, str] | None = None,
+) -> Node:
+    # ``form`` with ``statuses``, the ``hx-status:*`` attributes: where the answers of some statuses
+    # go instead of ``target`` (the chat composer shows an error answer as its own error)
     if method not in _FORM_METHODS:
         raise MarkupError(f"A form sends with {', '.join(_FORM_METHODS)}, not {method!r}")
 
@@ -163,12 +206,15 @@ def form(
     if multipart:
         sent["hx_encoding"] = "multipart/form-data"
 
+    if statuses is not None:
+        sent["hx_status"] = statuses
+
     return htmx.form(
         *children,
-        id=None if id is None else element_id(id, what="Form id"),
+        id=own_id(id, what="Form id"),
         class_=class_,
         css=_FORM,
-        aria_label=label,
+        aria_label=optional_name(label, what="A form label"),
         data={**(data or {}), **({FORM_RESET: ""} if reset else {})} or None,
         enctype="multipart/form-data" if multipart else None,
         novalidate=not native_validation,
@@ -178,12 +224,15 @@ def form(
 
 def filters(
     *children: Child,
-    endpoint: str,
+    endpoint: Address,
     target: str | Target,
     label: str,
-    trigger: str = _FILTERS_TRIGGER,
+    trigger: str | Trigger | Poll = _FILTERS_TRIGGER,
 ) -> Node:
     """Filters: a ``GET`` form sending its fields to ``endpoint`` whenever one changes.
+
+    The ``endpoint`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware.
 
     Its answer goes to ``target``. A choice (a select, a checkbox, a radio button, a range) sends
     as soon as it changes; a text, number or date field sends on ``submit`` - Enter - only. Enter
@@ -195,8 +244,8 @@ def filters(
     return htmx.form(
         *children,
         role="search",
-        aria_label=label,
-        hx_get=endpoint,
+        aria_label=accessible_name(label, what="A filters label"),
+        hx_get=address_for(endpoint, "get"),
         hx_target=target_selector(target),
         hx_trigger=trigger,
         # a newer filter makes an older answer stale - the newest request replaces any running
@@ -223,7 +272,7 @@ def fieldset(
     return field_group(
         legend,
         children,
-        group_id=element_id(id, what="Fieldset id") if id is not None else None,
+        group_id=own_id(id, what="Fieldset id"),
         required=False,
         hint=hint,
         error=error,
@@ -240,7 +289,7 @@ def error_summary(
     *,
     title: str | None = None,
     heading_level: Heading = 2,
-    ids: Mapping[str, str] | None = None,
+    ids: Mapping[str, str | Target] | None = None,
 ) -> Node:
     """The list of the errors of a form, to put above it - a link to the control of each.
 
@@ -254,11 +303,13 @@ def error_summary(
     it found.
     """
     texts: Texts = state_of(Texts)
-    title = texts.error_summary_title if title is None else title
+    title = accessible_name(
+        texts.error_summary_title if title is None else title, what="An error summary title"
+    )
     if not errors:
         return None
 
-    given: Mapping[str, str] = ids or {}
+    given: Mapping[str, str | Target] = ids or {}
     title_id: str = f"{_ERROR_SUMMARY_ID}-title"
     return htmx.div(
         HEADINGS[heading_level](title, id=title_id),

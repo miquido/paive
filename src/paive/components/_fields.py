@@ -5,15 +5,22 @@ from typing import Annotated, Final, Literal, get_args
 
 from haiway import State, Verifier
 
+from paive._context import state_of
+from paive._routing import Address
 from paive.components._base import (
     Action,
     Target,
+    accessible_name,
     element_id,
+    named,
+    named_or_none,
     picked,
+    refuse_unused,
     selectable_id,
     selectable_part,
 )
 from paive.components._buttons import live_attributes
+from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import (
     Child,
     HxAttributes,
@@ -23,6 +30,7 @@ from paive.markup import (
     Styles,
     htmx,
 )
+from paive.texts import Texts
 
 # the ``data-`` attribute (without its prefix) which marks a range input to show its value in the
 # ``output`` of the id it holds; the client script reads the same name, test_fields.py keeps
@@ -48,6 +56,8 @@ _SUGGESTED_TYPES: Final[Sequence[str]] = tuple(
 ERROR_SUFFIX: Final = "-error"
 _ACCEPTED: Final = re.compile(r"\.[A-Za-z0-9]+|[a-z]+/(?:[a-z0-9][a-z0-9.+_-]*|\*)")
 
+# what the label of a field is called in the refusal of a blank one - the one text for every field
+FIELD_LABEL_WHAT: Final = "A field label"
 FIELD: Final = htmx.style(display="grid", gap="0.25rem", font_size="0.92rem")
 FIELD_LABEL: Final = htmx.style(font_weight=500)
 # the mark of a required field, after its label - the native attribute is the signal for assistive
@@ -174,6 +184,7 @@ STYLES: Final = Styles.of(
     FIELD,
     FIELD_LABEL,
     _REQUIRED_MARK,
+    VISUALLY_HIDDEN,
     _FIELD_HINT,
     FIELD_INPUT,
     FIELD_MONOSPACE,
@@ -217,7 +228,7 @@ class Option(State):
     """
 
     value: Annotated[str, Verifier(_verified_option_value)]
-    label: str | None = None
+    label: Annotated[str | None, Verifier(named_or_none("An option label"))] = None
     disabled: bool = False
 
 
@@ -239,7 +250,7 @@ class OptionGroup(State):
         Its choices - a text is the ``value`` and the label of one.
     """
 
-    label: str
+    label: Annotated[str, Verifier(named("An option group label"))]
     options: Annotated[Sequence[str | Option], Verifier(_verified_group_options)]
 
 
@@ -259,24 +270,36 @@ def field_id(id: str | Target | None, name: str) -> str:  # noqa: A002
     return selectable_id(f"pv-{selectable_part(name)}", what="Field id")
 
 
-def described(control_id: str, *, hint: str | None, error: str | None) -> str | None:
-    """The value of ``aria-describedby`` of a control with the ``hint`` and the ``error``."""
+def described(
+    control_id: str, *, hint: str | None, error: str | None, error_slot: bool = False
+) -> str | None:
+    """The value of ``aria-describedby`` of a control with the ``hint`` and the ``error``.
+
+    With ``error_slot`` the error is named also while there is none: its element is written
+    empty (see ``field_notes``), for a script to fill.
+    """
     ids: Sequence[str] = (
         *([f"{control_id}-hint"] if hint else []),
-        *([f"{control_id}{ERROR_SUFFIX}"] if error else []),
+        *([f"{control_id}{ERROR_SUFFIX}"] if error or error_slot else []),
     )
     return " ".join(ids) or None
 
 
 def field_notes(
-    control_id: str, *, hint: str | None, error: str | None, live: bool = False
+    control_id: str,
+    *,
+    hint: str | None,
+    error: str | None,
+    live: bool = False,
+    error_slot: bool = False,
 ) -> Child:
     """The hint and the error of a control, by the ids ``described`` names.
 
     An error is plain text which the control is described by: a screen reader reads it with the
     control, and the error summary - which takes the focus - announces the list. Only an error of a
     field which validates live (``live``) is a ``role="alert"``: it appears while the user is
-    elsewhere, and nothing else tells of it.
+    elsewhere, and nothing else tells of it. With ``error_slot`` the element of the error is written
+    also when there is no error, empty and a ``role="alert"``, where a response is put.
     """
     return (
         htmx.span(hint, id=f"{control_id}-hint", css=_FIELD_HINT) if hint else None,
@@ -284,9 +307,9 @@ def field_notes(
             error,
             id=f"{control_id}{ERROR_SUFFIX}",
             css=FIELD_ERROR,
-            role="alert" if live else None,
+            role="alert" if live or error_slot else None,
         )
-        if error
+        if error or error_slot
         else None,
     )
 
@@ -295,35 +318,50 @@ def required_mark(required: bool) -> Node | None:
     return htmx.span("*", aria_hidden=True, css=_REQUIRED_MARK) if required else None
 
 
+def chosen_value(value: str | None, /) -> str | None:
+    """The value a single-choice control shows chosen: an empty text is none.
+
+    A refused form echoes what the browser sent, and a select or a radio group left at its
+    placeholder sends nothing or ``""`` - which the control writes as no choice, not as an error.
+    """
+    return None if value == "" else value
+
+
 def field_target(control_id: str, /) -> Target:
     """The ``Target`` of the wrapper of a field whose control has the id ``control_id``.
 
-    The wrapper of a field with ``validate`` has the id ``<control id>-field``. A server answering
-    a validation request returns the same field, built the same way, with or without an ``error``:
+    The wrapper of a field with ``validate_endpoint`` has the id ``<control id>-field``. A server
+    answering a validation request returns the same field, built the same way, with or without an
+    ``error``:
 
         # the page
-        ui.field("Email", name="email", type="email", validate="check/email")
+        ui.field("Email", name="email", type="email", validate_endpoint="check/email")
         # the endpoint "check/email" answers the same field, echoing what was sent - the control
         # id is ``pv-email``
         ui.field(
-            "Email", name="email", type="email", validate="check/email", value=sent, error=message
+            "Email",
+            name="email",
+            type="email",
+            validate_endpoint="check/email",
+            value=sent,
+            error=message,
         )
     """
     return Target(id=f"{control_id}-field")
 
 
-def live_validation(validate: str | None, control_id: str) -> HxAttributes:
+def live_validation(validate_endpoint: Address | None, control_id: str) -> HxAttributes:
     # the control asks the server once its value is committed (``change``: on leaving a text
     # control, at once for a select) and never while typing, so a screen reader is not
     # interrupted. The answer replaces the whole field, which keeps the id of the control, so
     # htmx puts the focus back. A newer request replaces the running one. A control is no form,
     # so htmx runs no native validation before it
-    if validate is None:
+    if validate_endpoint is None:
         return {}
 
     return live_attributes(
         Action(
-            endpoint=validate,
+            endpoint=validate_endpoint,
             method="post",
             target=field_target(control_id),
             swap="outerHTML",
@@ -332,8 +370,22 @@ def live_validation(validate: str | None, control_id: str) -> HxAttributes:
     )
 
 
-def wrapper_id(validate: str | None, control_id: str) -> str | None:
-    return field_target(control_id).id if validate is not None else None
+def wrapper_id(validate_endpoint: Address | None, control_id: str) -> str | None:
+    return field_target(control_id).id if validate_endpoint is not None else None
+
+
+def _is_number(value: object, /) -> bool:
+    # a subclass of a number (an ``IntEnum``) is one; a bool is not
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _verified_step(step: int | float | Literal["any"] | None, what: str, /) -> None:
+    if step is None or step == "any":
+        return
+
+    # a text other than "any" (or a bool) is refused here too, not by isfinite
+    if not _is_number(step) or not isfinite(step) or step <= 0:
+        raise MarkupError(f"The step of {what} is a number above zero, or 'any'")
 
 
 def _plain(number: float, /) -> str:
@@ -349,7 +401,7 @@ def _refuse_unfit_attributes(
     *,
     min: str | int | float | None,  # noqa: A002
     max: str | int | float | None,  # noqa: A002
-    step: str | int | float | None,
+    step: int | float | Literal["any"] | None,
     pattern: str | None,
     min_length: int | None,
     max_length: int | None,
@@ -395,7 +447,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     value: str | None = None,
     hint: str | None = None,
     error: str | None = None,
-    step: str | int | float | None = None,
+    step: int | float | Literal["any"] | None = None,
     max_length: int | None = None,
     min_length: int | None = None,
     pattern: str | None = None,
@@ -405,7 +457,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     readonly: bool = False,
     disabled: bool = False,
     suggestions: Sequence[str] | None = None,
-    validate: str | None = None,
+    validate_endpoint: Address | None = None,
 ) -> Node:
     """A labelled input - the label, the hint and the error are connected to it by ids.
 
@@ -425,18 +477,20 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     ``input_mode`` picks the keyboard of a phone. ``suggestions`` are offered by the browser (a
     ``datalist``, not for a password) while any text may still be typed.
 
-    ``validate`` is the endpoint which checks the value live, once it is committed (``change``,
-    never while typing, so a screen reader is not interrupted). The field then has the id
-    ``<control id>-field``, see ``field_target``, and the endpoint answers the same field, with or
-    without an ``error``. htmx sends the control with the form around it, as for any request of a
+    ``validate_endpoint`` is the endpoint which checks the value live, once it is committed
+    (``change``, never while typing, so a screen reader is not interrupted): an address - a path, or
+    a handler or ``Endpoint`` resolved through the ``routing()`` middleware. The field then has the
+    id ``<control id>-field``, see ``field_target``, and the endpoint answers the same field, with
+    or without an ``error``. htmx sends the control with the form around it, as for any request of a
     control. The answer replaces the whole wrapper (``outerHTML``, which is exact - a morph would
     keep what the browser holds and not what the server says), so the endpoint must echo the
-    submitted value as ``value=``, or the field is empty again; the focus is put back by the id.
-    The error of such a field is a ``role="alert"`` - the only error which is, see ``field_notes``:
-    the answer replaces the whole wrapper, so a live region on the wrapper would be new every time,
-    which is not announced reliably, while an alert inserted is. One which stays is announced
-    again - the answer to a value the user just committed.
+    submitted value as ``value=``, or the field is empty again; the focus is put back by the id. The
+    error of such a field is a ``role="alert"`` - the only error which is, see ``field_notes``: the
+    answer replaces the whole wrapper, so a live region on the wrapper would be new every time,
+    which is not announced reliably, while an alert inserted is. One which stays is announced again
+    - the answer to a value the user just committed.
     """
+    _verified_step(step, "a field")
     _refuse_unfit_attributes(
         type,
         min=min,
@@ -450,7 +504,12 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     control_id: str = field_id(id, name)
     suggestions_id: str = f"{control_id}-suggestions"
     return htmx.div(
-        htmx.label(label, required_mark(required), for_=control_id, css=FIELD_LABEL),
+        htmx.label(
+            accessible_name(label, what=FIELD_LABEL_WHAT),
+            required_mark(required),
+            for_=control_id,
+            css=FIELD_LABEL,
+        ),
         htmx.input(
             id=control_id,
             name=name,
@@ -473,7 +532,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
             aria_describedby=described(control_id, hint=hint, error=error),
             aria_invalid=True if error else None,
             css=FIELD_INPUT,
-            **live_validation(validate, control_id),
+            **live_validation(validate_endpoint, control_id),
         ),
         htmx.datalist(
             (htmx.option(value=suggestion) for suggestion in suggestions),
@@ -481,8 +540,8 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
         )
         if suggestions
         else None,
-        field_notes(control_id, hint=hint, error=error, live=validate is not None),
-        id=wrapper_id(validate, control_id),
+        field_notes(control_id, hint=hint, error=error, live=validate_endpoint is not None),
+        id=wrapper_id(validate_endpoint, control_id),
         css=FIELD,
     )
 
@@ -494,10 +553,15 @@ def checkbox(
     id: str | Target | None = None,  # noqa: A002
     checked: bool = False,
     value: str = "true",
+    required: bool = False,
+    disabled: bool = False,
     hint: str | None = None,
     error: str | None = None,
 ) -> Node:
     """A labelled checkbox - sends ``value`` under ``name`` only while checked.
+
+    ``required`` makes the browser refuse a form with the box unchecked and shows the mark of a
+    ``field`` after the label; ``disabled`` is as for a ``field``.
 
     The ``id`` of the input is ``id``, or ``pv-<name>`` when not given, as for every field - so the
     error summary finds it. Give an ``id`` when the same ``name`` appears twice in a page, as for
@@ -513,11 +577,17 @@ def checkbox(
                 type="checkbox",
                 value=value,
                 checked=checked,
+                required=required,
+                disabled=disabled,
                 aria_describedby=described(control_id, hint=hint, error=error),
                 aria_invalid=True if error else None,
                 css=_CHOICE_INPUT,
             ),
-            htmx.span(label, css=FIELD_LABEL),
+            htmx.span(
+                accessible_name(label, what=FIELD_LABEL_WHAT),
+                required_mark(required),
+                css=FIELD_LABEL,
+            ),
             css=_CHOICE,
         ),
         field_notes(control_id, hint=hint, error=error),
@@ -532,17 +602,30 @@ def switch(
     id: str | Target | None = None,  # noqa: A002
     checked: bool = False,
     value: str = "true",
+    required: bool = False,
     disabled: bool = False,
+    action: Action | None = None,
     hint: str | None = None,
     error: str | None = None,
 ) -> Node:
     """A labelled switch - a checkbox with ``role="switch"``, sending ``value`` under ``name``
     only while on.
 
-    Use it for a setting which applies at once, a ``checkbox`` for a choice sent with a form. The
+    Use it for a setting which applies at once, a ``checkbox`` for a choice sent with a form: with
+    an ``action`` a change sends it; the newest request replaces a running one, and ``include`` of
+    the action adds more values. A ``GET`` or ``DELETE`` sends the switch alone (``name`` and
+    ``value`` while it is on, nothing while it is off); a ``POST``, ``PUT`` or ``PATCH`` sends the
+    form around it, which holds the switch the same way, or the switch alone outside of a form. The
     state shows by the place of the thumb as well as by the color, and the motion stops with
-    ``prefers-reduced-motion``. The ``id`` is as for a ``checkbox``.
+    ``prefers-reduced-motion``. The ``id``, ``required`` and ``disabled`` are as for a
+    ``checkbox``.
     """
+    sent: HxAttributes = {}
+    if action is not None:
+        sent = live_attributes(
+            action.updating(trigger="change" if action.trigger is None else action.trigger)
+        )
+
     control_id: str = field_id(id, name)
     return htmx.div(
         htmx.label(
@@ -553,12 +636,18 @@ def switch(
                 role="switch",
                 value=value,
                 checked=checked,
+                required=required,
                 disabled=disabled,
                 aria_describedby=described(control_id, hint=hint, error=error),
                 aria_invalid=True if error else None,
                 css=_SWITCH,
+                **sent,
             ),
-            htmx.span(label, css=FIELD_LABEL),
+            htmx.span(
+                accessible_name(label, what=FIELD_LABEL_WHAT),
+                required_mark(required),
+                css=FIELD_LABEL,
+            ),
             css=_CHOICE,
         ),
         field_notes(control_id, hint=hint, error=error),
@@ -609,14 +698,14 @@ def _option(option: str | Option, /) -> Option:
     return option
 
 
-def _option_label(option: Option, /) -> str:
+def option_label(option: Option, /) -> str:
     return option.value if option.label is None else option.label
 
 
 def _select_option(option: str | Option, /, *, value: str | None) -> Node:
     resolved: Option = _option(option)
     return htmx.option(
-        _option_label(resolved),
+        option_label(resolved),
         value=resolved.value,
         selected=resolved.value == value,
         disabled=resolved.disabled,
@@ -631,11 +720,11 @@ def select(
     id: str | Target | None = None,  # noqa: A002
     value: str | None = None,
     required: bool = False,
-    placeholder: str = "",
+    placeholder: str | None = None,
     disabled: bool = False,
     hint: str | None = None,
     error: str | None = None,
-    validate: str | None = None,
+    validate_endpoint: Address | None = None,
 ) -> Node:
     """A labelled choice of one of ``options``, ``value`` selected.
 
@@ -643,19 +732,25 @@ def select(
     empty first option, worded ``placeholder``, allows choosing nothing. A ``value`` which is not
     the value of an enabled option is an error, and so is a repeated option value. The empty
     option is there whenever no value is chosen, so a ``required`` select is invalid until the user
-    chooses (with ``placeholder`` as its text, empty when not given). An empty ``Option`` value or
+    chooses (with ``placeholder`` as its text, empty when ``None``). An empty ``Option`` value or
     an empty ``OptionGroup`` is refused when it is made.
     The ``id`` of the select is ``id``, or ``pv-<name>`` when not given - give an ``id`` when the
-    same ``name`` appears twice in a page. ``validate`` checks the choice live, as for a
+    same ``name`` appears twice in a page. ``validate_endpoint`` checks the choice live, as for a
     ``field``.
     """
+    value = chosen_value(value)
     known: Sequence[Option] = resolved_options(options)
     if value is not None and value not in (option.value for option in known if not option.disabled):
         raise MarkupError(f"Select value {value!r} is not one of its enabled options")
 
     control_id: str = field_id(id, name)
     return htmx.div(
-        htmx.label(label, required_mark(required), for_=control_id, css=FIELD_LABEL),
+        htmx.label(
+            accessible_name(label, what=FIELD_LABEL_WHAT),
+            required_mark(required),
+            for_=control_id,
+            css=FIELD_LABEL,
+        ),
         htmx.select(
             # a select without a chosen value shows the empty option, required or not: the first
             # option is otherwise selected by the browser and ``required`` could never fail. A
@@ -680,10 +775,10 @@ def select(
             aria_describedby=described(control_id, hint=hint, error=error),
             aria_invalid=True if error else None,
             css=FIELD_INPUT,
-            **live_validation(validate, control_id),
+            **live_validation(validate_endpoint, control_id),
         ),
-        field_notes(control_id, hint=hint, error=error, live=validate is not None),
-        id=wrapper_id(validate, control_id),
+        field_notes(control_id, hint=hint, error=error, live=validate_endpoint is not None),
+        id=wrapper_id(validate_endpoint, control_id),
         css=FIELD,
     )
 
@@ -705,7 +800,7 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
     readonly: bool = False,
     disabled: bool = False,
     autogrow: bool = False,
-    validate: str | None = None,
+    validate_endpoint: Address | None = None,
 ) -> Node:
     """A labelled multi-line text input; ``monospace`` for code and data such as JSON.
 
@@ -713,8 +808,8 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
     same ``name`` appears twice in a page. ``min_length`` and ``max_length`` limit the text the
     browser accepts - they write no hint, give the ``hint`` from the same constant. With
     ``autogrow`` the area grows with its text, between 4.5rem and 24rem, where the browser
-    supports ``field-sizing`` (the others keep ``rows``). ``validate`` checks the text live, as
-    for a ``field``.
+    supports ``field-sizing`` (the others keep ``rows``). ``validate_endpoint`` checks the text
+    live, as for a ``field``.
     """
     return unlabelled_text_area(
         label,
@@ -732,7 +827,7 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
         readonly=readonly,
         disabled=disabled,
         autogrow=autogrow,
-        validate=validate,
+        validate_endpoint=validate_endpoint,
     )
 
 
@@ -753,16 +848,24 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
     readonly: bool = False,
     disabled: bool = False,
     autogrow: bool = False,
-    validate: str | None = None,
+    validate_endpoint: Address | None = None,
+    error_slot: bool = False,
 ) -> Node:
     # ``text_area`` itself; ``label=None`` leaves the label out, for a component which writes the
-    # ``label`` of the id of the area elsewhere (the Markdown editor, above its tabs)
+    # ``label`` of the id of the area elsewhere (the Markdown editor, above its tabs);
+    # ``error_slot`` keeps the element of the error, and the reference to it, for a response to fill
+    # (the chat)
     control_id: str = field_id(id, name)
     return htmx.div(
         (
             None
             if label is None
-            else htmx.label(label, required_mark(required), for_=control_id, css=FIELD_LABEL)
+            else htmx.label(
+                accessible_name(label, what=FIELD_LABEL_WHAT),
+                required_mark(required),
+                for_=control_id,
+                css=FIELD_LABEL,
+            )
         ),
         htmx.textarea(
             value,
@@ -776,17 +879,23 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
             readonly=readonly,
             disabled=disabled,
             spellcheck=False if monospace else None,
-            aria_describedby=described(control_id, hint=hint, error=error),
+            aria_describedby=described(control_id, hint=hint, error=error, error_slot=error_slot),
             aria_invalid=True if error else None,
             css=[
                 FIELD_INPUT,
                 *([FIELD_MONOSPACE] if monospace else []),
                 *([_FIELD_AUTOGROW] if autogrow else []),
             ],
-            **live_validation(validate, control_id),
+            **live_validation(validate_endpoint, control_id),
         ),
-        field_notes(control_id, hint=hint, error=error, live=validate is not None),
-        id=wrapper_id(validate, control_id),
+        field_notes(
+            control_id,
+            hint=hint,
+            error=error,
+            live=validate_endpoint is not None,
+            error_slot=error_slot,
+        ),
+        id=wrapper_id(validate_endpoint, control_id),
         css=FIELD,
     )
 
@@ -797,13 +906,22 @@ def field_group(
     *,
     group_id: str | None,
     required: bool,
+    required_text: str | None = None,
     hint: str | None,
     error: str | None,
 ) -> Node:
+    # ``required_text`` is said by a screen reader in place of the mark, which is hidden from it:
+    # for a group whose inputs carry no native ``required`` to announce
     # the legend names the group, and the hint and the error describe it - the screen reader
     # reads them when the focus enters the group
     return htmx.fieldset(
-        htmx.legend(legend, required_mark(required)),
+        htmx.legend(
+            accessible_name(legend, what="A legend"),
+            required_mark(required),
+            htmx.span(f" ({required_text})", css=VISUALLY_HIDDEN)
+            if required and required_text
+            else None,
+        ),
         None if group_id is None else field_notes(group_id, hint=hint, error=error),
         children,
         id=group_id,
@@ -822,6 +940,7 @@ def _choice_group(
     id: str | Target | None,  # noqa: A002
     required: bool,
     native_required: bool,
+    required_text: str | None = None,
     hint: str | None,
     error: str | None,
     layout: Layout,
@@ -835,6 +954,12 @@ def _choice_group(
     )
     if unknown:
         raise MarkupError(f"Selected {unknown[0]!r} is not one of the options")
+
+    disabled: Sequence[str] = tuple(
+        option.value for option in known if option.disabled and option.value in selected
+    )
+    if disabled:
+        raise MarkupError(f"Selected {disabled[0]!r} is not one of the enabled options")
 
     group_id: str = field_id(id, name)
     return field_group(
@@ -850,9 +975,10 @@ def _choice_group(
                         checked=option.value in selected,
                         disabled=option.disabled,
                         required=native_required,
+                        aria_invalid=True if error else None,
                         css=_CHOICE_INPUT,
                     ),
-                    htmx.span(_option_label(option)),
+                    htmx.span(accessible_name(option_label(option), what="An option label")),
                     css=_CHOICE,
                 )
                 for index, option in enumerate(known)
@@ -861,6 +987,7 @@ def _choice_group(
         ),
         group_id=group_id,
         required=required,
+        required_text=None if native_required else required_text,
         hint=hint,
         error=error,
     )
@@ -874,21 +1001,27 @@ def checkbox_group(
     values: Collection[str] = (),
     id: str | Target | None = None,  # noqa: A002
     required: bool = False,
+    required_text: str | None = None,
     hint: str | None = None,
     error: str | None = None,
     layout: Layout = "stack",
 ) -> Node:
     """A group of checkboxes sharing ``name`` - a choice of any number of ``options``.
 
-    The ``values`` are the selected ones, each has to be the value of an option. The group is a
-    ``fieldset`` named by the ``legend`` with the id ``id``, or ``pv-<name>`` when not given;
+    The ``values`` are the selected ones, each has to be the value of an enabled option. The group
+    is a ``fieldset`` named by the ``legend`` with the id ``id``, or ``pv-<name>`` when not given;
     its options have the ids ``<id>-0``, ``<id>-1`` and so on. The ``hint`` and the ``error``
     describe the fieldset. ``required`` writes the mark only: HTML cannot require "at least one"
-    of checkboxes, so the server checks it and answers with an ``error``. ``layout`` is one
-    option under another, or side by side.
+    of checkboxes, so the server checks it and answers with an ``error``; as the mark is hidden
+    from assistive technology, the legend of a required group also says ``required_text`` there,
+    ``checkbox_group_required_text`` of ``Texts`` when not given; a ``required_text`` given for a
+    group which is not ``required`` is a ``MarkupError``, as nothing would show it. ``layout`` is
+    one option under another, or side by side.
     """
     if isinstance(values, str):
         raise MarkupError("The selected values are a collection of texts, not one text")
+
+    refuse_unused("required_text", required_text, required, needs="required=True")
 
     return _choice_group(
         "checkbox",
@@ -899,6 +1032,9 @@ def checkbox_group(
         id=id,
         required=required,
         native_required=False,
+        required_text=(
+            state_of(Texts).checkbox_group_required_text if required_text is None else required_text
+        ),
         hint=hint,
         error=error,
         layout=layout,
@@ -919,16 +1055,18 @@ def radio_group(
 ) -> Node:
     """A group of radio buttons sharing ``name`` - a choice of one of ``options``.
 
-    ``value`` is the selected one, none when not given; it has to be the value of an option. The
-    group is a ``fieldset`` named by the ``legend``, with ids as for a ``checkbox_group``.
+    ``value`` is the selected one, none when not given or empty; it has to be the value of an
+    enabled option. The group is a ``fieldset`` named by the ``legend``, with ids as for a
+    ``checkbox_group``.
     ``required`` is the native one: the browser asks for a choice before the form is sent.
     """
+    chosen: str | None = chosen_value(value)
     return _choice_group(
         "radio",
         legend,
         name=name,
         options=options,
-        selected=() if value is None else (value,),
+        selected=() if chosen is None else (chosen,),
         id=id,
         required=required,
         native_required=required,
@@ -961,8 +1099,7 @@ def slider(
     if not (isfinite(min) and isfinite(max)) or min > max:
         raise MarkupError("A slider needs a finite min which is not above its max")
 
-    if step is not None and step != "any" and not (isfinite(step) and step > 0):
-        raise MarkupError("The step of a slider is a number above zero, or 'any'")
+    _verified_step(step, "a slider")
 
     if value is None:
         value = _middle(min, max, step)
@@ -974,7 +1111,9 @@ def slider(
     output_id: str = f"{control_id}-output"
     return htmx.div(
         htmx.div(
-            htmx.label(label, for_=control_id, css=FIELD_LABEL),
+            htmx.label(
+                accessible_name(label, what=FIELD_LABEL_WHAT), for_=control_id, css=FIELD_LABEL
+            ),
             htmx.output(
                 _plain(value), id=output_id, for_=control_id, aria_live="off", css=_SLIDER_VALUE
             ),
@@ -1040,7 +1179,12 @@ def file_field(
 
     control_id: str = field_id(id, name)
     return htmx.div(
-        htmx.label(label, required_mark(required), for_=control_id, css=FIELD_LABEL),
+        htmx.label(
+            accessible_name(label, what=FIELD_LABEL_WHAT),
+            required_mark(required),
+            for_=control_id,
+            css=FIELD_LABEL,
+        ),
         htmx.input(
             id=control_id,
             name=name,

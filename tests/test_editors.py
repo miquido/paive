@@ -234,7 +234,7 @@ def test_markdown_editor_refuses_what_it_cannot_point_at_and_escapes() -> None:
 def test_the_tabs_still_load_their_panels_once_as_before() -> None:
     html = render(
         tabs(
-            [Tab(key="a", label="A", content=None), LazyTab(key="b", label="B", load="/b")],
+            [Tab(key="a", label="A", content=None), LazyTab(key="b", label="B", endpoint="/b")],
             label="x",
             id="t",
         )
@@ -253,15 +253,15 @@ def test_the_live_requests_are_urlencoded_whatever_the_form_around_them_sends() 
 
     encoding = 'hx-encoding="application/x-www-form-urlencoded"'
     for control in (
-        ui.field("F", name="f", validate="/check"),
-        ui.select("S", name="s", options=["a"], validate="/check"),
-        ui.text_area("T", name="t", validate="/check"),
+        ui.field("F", name="f", validate_endpoint="/check"),
+        ui.select("S", name="s", options=["a"], validate_endpoint="/check"),
+        ui.text_area("T", name="t", validate_endpoint="/check"),
         ui.markdown_editor("M", name="m", preview_endpoint="/p"),
         ui.segmented("V", name="v", options=["a"], action=Action(endpoint="/v", method="post")),
     ):
         assert encoding in render(control)
     inside = render(
-        ui.form(ui.field("F", name="f", validate="/check"), endpoint="/x", multipart=True)
+        ui.form(ui.field("F", name="f", validate_endpoint="/check"), endpoint="/x", multipart=True)
     )
     assert 'enctype="multipart/form-data"' in inside
     assert inside.count(encoding) == 1

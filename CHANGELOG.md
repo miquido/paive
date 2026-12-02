@@ -4,6 +4,52 @@
 
 ### Added
 
+- Route handlers as addresses. Where paive takes an address, an application may pass the handler
+    of a route instead of text: `Action(endpoint=greet)` for `Route("/greet", greet)`, or
+    `Endpoint(task_detail, task_id=7, query={"tab": "history"})` for
+    `Route("/tasks/{task_id}", task_detail)`. The new `routing()` middleware (given to
+    `application(..., middleware=[routing()])`, below the context middleware of haiway) keeps the
+    routes of the request in its context, and `address(target)` resolves a handler or an `Endpoint`
+    to the path of its route - below the mount prefix and the root path - with the query encoded,
+    refusing with a `MarkupError` a handler without a route (a wrapped one, for instance), routed
+    more than once with the same path parameters, mounted with path parameters, or an application
+    without `routing()`. Exported: `Endpoint`, `Address` (`str | Handler | Endpoint`, the type of
+    every address parameter), `Handler`, `address` and `routing`. `Action` and `Suggestions` take
+    an `Address` as `endpoint`; the `method` of an `Action` is inferred from the route of a
+    handler or an `Endpoint` when it takes exactly one (`HEAD` apart), and is still required for an
+    address as text - now refused by a `MarkupError` where it was a `ValidationError`, and for a
+    text a type checker refuses it as before. Addresses as text work as before. A `Handler` is a
+    coroutine function, a function (which Starlette runs in a thread) or a class based endpoint.
+    The `query` of an `Endpoint` is a mapping, empty for none, whose values are a text, a number
+    or a sequence of them for a repeated key (`{"tag": ["a", "b"]}` is `?tag=a&tag=b`);
+    `Endpoint.updating(name=...)` replaces a path parameter. A path parameter is written as one
+    segment - a text with a `/` is refused - and a route with a path parameter named `handler`,
+    `params` or `query` is not an address. The same handler routed under several mounts is
+    resolved below the mount serving the request; routes below a `Host` are refused.
+- Every address parameter of the components is an `Address`: it takes a handler or an `Endpoint`
+    as well as text, resolved through the `routing()` middleware where the attribute is written.
+    The `endpoint` of `ui.form`, `ui.filters`, `ui.search`, `ui.pagination`, `ui.load_more`,
+    `ui.chat_composer` and `ui.editable`, the `endpoint` and `cancel_endpoint` of `ui.edit_form`,
+    the `preview_endpoint` of `ui.markdown_editor`, the `validate_endpoint` of `ui.field`, `ui.select`,
+    `ui.text_area`, `ui.combobox` and the other fields, the `href` of `ui.link`, `ui.link_button`,
+    `ui.list_row`, `ui.logo`, `NavItem`, `Crumb` and `MenuLink`, the `endpoint` of `NavTab` and
+    `LazyTab`, and the `current` of `ui.nav_list` and `ui.nav_tabs`, which is compared as text with the
+    `href`s as resolved: a handler matches the same handler or the root-absolute address it
+    resolves to (with mount and root path), and never a relative text address such as `"tasks"` -
+    a `current` no item leads to is refused with a hint when that may be the cause. Text works as
+    before; the
+    `method` of a `form` is still given. The showcase uses handlers for its addresses. Left as
+    text: static assets (`ui.image`'s `src`, the `src` and `icon` of `Branding` and `Logo`), the
+    URLs of `Redirect`, `Location`, `PushUrl` and `ReplaceUrl` (`address(...)` writes one from a
+    handler), `Action.push_url` and the absolute URLs of `PageMeta`.
+- A handler is checked against the method its request uses: besides `Action`, the `endpoint` of
+    `ui.filters` and `ui.pagination`, the `endpoint` of `NavTab` and `LazyTab` and every
+    `href` (`ui.link`, `ui.link_button`, `ui.list_row`, `ui.logo`, `NavItem`, `Crumb`, `MenuLink`)
+    are `GET`s, and a handler whose route is known not to take `GET` (a `POST` only one) is refused
+    with a `MarkupError` when rendered, not answered with `405` at the click. A handler routed as a
+    bound method (`Route("/x", obj.handle)`) is found by `address`. Outside a request a handler
+    says it is resolved only while a request is served; without the `routing()` middleware it
+    names the middleware. `ui.nav_list` resolves each item once.
 - A page-level side column for the main navigation: `page(side=PageSide(...))` and `PageSide`
     (exported by `paive` and `paive.pages`; `content`, `menu_label`). Applications had to put
     their main navigation in the side pane of a `ui.split_view`, which is inside `<main>`, so the
@@ -35,8 +81,8 @@
     hidden native `required` would stop the form silently), so the server checks it. The label
     belongs to the control the user sees: the script gives the widget input the `id` of the field.
     New texts: `combobox_empty`, `multi_select_empty`, `suggested_empty` ("No results"),
-    `multi_select_remove_label` ("Remove {label}"), `multi_select_added` and
-    `multi_select_removed` ("{label} added", "{label} removed"); new constants `COMBOBOX` and
+    `multi_select_remove_label` ("Remove {label}"), `multi_select_added_text` and
+    `multi_select_removed_text` ("{label} added", "{label} removed"); new constants `COMBOBOX` and
     `QUERY_PARAM`, new value `Suggestions`. A value given twice to `multi_select(values=)` is chosen
     once, the first counting, as in a `checkbox_group`. The script moves `aria-invalid` and
     `aria-describedby` from the hidden native control to the input of the widget, and the focus
@@ -105,9 +151,70 @@
     one in the context (`ctx.scope(..., Texts(...))`), per request or for a server, to write the
     library in another language. A template (`{count}`, `{number}`, `{label}`, `{reason}`) is checked
     when the `Texts` is made: only the placeholders its field documents, no format specification.
+- `formatting.percent` takes `places` (0 by default), so a percentage may have decimals, written
+    by `decimal` (not grouped) with the decimal mark of the `Formats` of the context. The charts use
+    it (`places=1`), so every percentage paive writes follows one rule.
+
+- `ui.checkbox` takes `required` (the native attribute and the mark of a `ui.field`) and
+    `disabled`; `ui.switch` takes `required` and `action`: a change sends the request with the
+    switch, the newest request replacing a running one, as for `ui.segmented`.
+- `ui.multi_select` takes `placeholder`, as `ui.combobox` does.
+- `ui.icon_button` takes `class_`, and `ui.link_button` takes `id` and `data`, so the three buttons
+    offer the same keywords where HTML allows; `ui.open_dialog` takes `size`, `class_`, `id` and
+    `data`, as the other buttons do - no `disabled`, as a disabled invoker would never open the
+    dialog.
+- `ui.filters(trigger=)` takes a `Trigger` or a `Poll`, as `Action.trigger` does, and
+    `ui.error_summary(ids=)` takes a `Target` as well as an id.
+- `Term(name, value)`, the item of `ui.key_values` for a name which repeats, and
+    `DiffGutter(old, change, new)`, the headings of the gutter of `ui.text_diff`, both exported;
+    `Texts.code_block_copy_label` (`"Copy"`).
+- `ui.region(*children, id, label=None, live="polite")`: the element a request swaps into (the
+    `target` of a `ui.search`, a list a filter replaces) - a `div` with the id and `aria-live` (none
+    for `"off"`), a named `role="region"` only when given a `label`. `Collapse` (`"never"` or
+    `"narrow"`), the type of `collapse`, is exported.
+- The containers take an `id` of their own (`str | Target | None`, checked by the one rule of
+    ids): `card`, `columns`, `stats`, `button_group`, `scroll_area`, `vstack`, `hstack`, `flow`,
+    `grid`, `disclosure`, `accordion`, `toolbar`, `header_bar`, `split_view`, `list_view`, `message`
+    and `empty_state`.
+- `ui.steps(current="finished")`: a finished process, every step done. `current` is
+    `int | Literal["finished"]`; a `bool`, or an index outside of the steps, is a `MarkupError`.
+- `NavTab(push_url=)`: the page address of a tab, pushed into the history when the tab is chosen,
+    so the tab survives a reload and Back and Forward; the route at that address renders the whole
+    page with the tab current. `ui.nav_tabs(current=)` matches a tab by its `push_url` as well as by
+    its `endpoint`.
 
 ### Changed
 
+- The fields `NavItem.href`, `Crumb.href` and `MenuLink.href`, and `NavTab.endpoint` and
+    `LazyTab.endpoint` (see below), are typed `Address`: code which reads them gets a handler or an
+    `Endpoint` where one was given, and turns it into text with `address(...)`.
+- **Breaking:** the addresses of the components follow one rule - the main address is `endpoint`,
+    others `<what>_endpoint`. `validate` of `ui.field`, `ui.select` and `ui.text_area` is
+    `validate_endpoint` (so is the one of the new `ui.combobox`); `NavTab.href` is `NavTab.endpoint` (the tab is a button
+    sending a `GET`, not a link) and `LazyTab.load` is `LazyTab.endpoint`.
+- **Breaking:** one size scale, `"medium"` in the middle. `Size` (`"normal"`, `"small"`) is
+    `ButtonSize` (`"small"`, `"medium"`), the type of `size` of `ui.button`, `ui.icon_button`,
+    `ui.link_button`, `ui.menu`, `ui.popover` and `ui.tooltip`, whose default is `"medium"` (`"small"` for
+    `ui.tooltip`, as before); the
+    export `Size` is gone. `TextSize` is `"small"`, `"medium"`, `"large"` (it was `"normal"` in the
+    middle) and the default of `ui.text(size=)` is `"medium"`.
+- **Breaking:** the muted line under a title is `description`: `ui.header_bar(subtitle=)` and
+    `ui.list_row(subtitle=)` are `description=`, as `ui.section(description=)` is.
+- **Breaking:** a reference to another element is `target`: `ui.toast(region=)` is
+    `ui.toast(target=)`, a `str | Target` - a text is a CSS selector, a `Target` the element with
+    its id - where it took only a `Target`. A text which holds a `:` (`#a:not(.b)`) is a
+    `MarkupError`: htmx 4 splits the out-of-band swap at the last colon and would misroute the toast;
+    give the element as a `Target`.
+- **Breaking:** what is destructive is the `"danger"` variant, no flag: `ui.confirm_dialog(danger=)`
+    is `ui.confirm_dialog(variant=)` (a `Variant`, `"danger"` by default: the look of the confirm
+    button, and the focus starts on Cancel for `"danger"` only - `danger=False` is
+    `variant="primary"`), and `MenuAction.danger` and `MenuLink.danger` are `variant`, a
+    `MenuVariant` (`"default"` or `"danger"`, exported).
+- **Breaking:** the controls at the end of a header are one name and type, `actions: Child`, as of
+    `ui.section` and `ui.header_bar`: `ui.empty_state(action=)` is `actions=` and
+    `ui.toolbar(end=)` (a sequence) is `actions=` (a child, still at the end of the row).
+- `ui.select(placeholder=)` is `str | None = None`, as of `ui.field`, `ui.text_area` and
+    `ui.combobox`; `None` is the empty first option written as before.
 - A table (`ui.table`, a Markdown table, `ui.text_diff`) which scrolls sideways fades at an edge
     with more content beyond it, so on a phone the columns past the edge no longer look cut off. A
     mask on the scrolling region driven by a scroll-driven animation (`base.css`, the
@@ -183,6 +290,76 @@
     `bulk_actions(status=)` accepted it and the script left it unfilled). The `MarkupError` words
     it as the `ValidationError` of `Texts` does.
 - `ChartText` is defined in `paive.texts`; `from paive.components import ChartText` still works.
+- **Breaking:** `ui.field(step=)` is typed `int | float | Literal["any"] | None`, as
+    `ui.slider(step=)` is, and checked the same way (above zero, finite): a step as text or a `bool`
+    is refused; a subclass of a number (an `IntEnum`) is taken.
+- **Breaking:** `ui.key_values` takes a mapping or a sequence of `Term`; the sequence of
+    `(name, value)` tuples is gone.
+- **Breaking:** `ui.text_diff(gutter=)` and `Texts.text_diff_gutter` are a `DiffGutter`, not a tuple
+    of three texts. `ui.text_diff(added=, removed=, changed=)` are `added_text=`, `removed_text=` and
+    `changed_text=`, and the `Texts` fields `text_diff_added`, `text_diff_removed` and
+    `text_diff_changed` are `text_diff_added_text`, `text_diff_removed_text` and
+    `text_diff_changed_text`.
+- **Breaking:** the copy button of `ui.code_block` is switched on by `copy=True`; `copy_label=None`
+    no longer means "no button" but the text of `Texts.code_block_copy_label`.
+- **Breaking:** a text override given for a part which is not written is a `MarkupError`, no
+    longer ignored: `copy_label` and `copied_label` of `ui.code_block` without `copy=True`,
+    `new_tab_text` of `ui.link` without `external=True`, `remove_label` of `ui.tag` without `remove`,
+    `select_label` and `select_all_label` of `ui.table` (and `select_label` of `ui.table_rows`)
+    without a `selection`, `required_text` of `ui.checkbox_group` without `required=True`,
+    `dismiss_label` of a `ui.toast` which fades, and `folded` of `ui.text_diff` with `context=None`.
+- A negative `context` of `ui.text_diff` is a `MarkupError` (it was a `ValueError`), and so is a
+    chart whose values span too small a range to draw (such as `5e-324`).
+- `ui.json_block` and `ui.json_view` refuse `NaN` and the infinities with a `MarkupError`, as their
+    documentation said, instead of writing them.
+- The data table of a chart names its rows: its first column is `th scope="row"`. A numeric row
+    header of a `ui.table` gets the tabular digits of a numeric cell.
+- **Breaking:** every accessible name a component writes is refused with a `MarkupError` when it
+    is empty or only whitespace, with one wording ("<what> needs a name, not an empty text"): the
+    labels of groups, toolbars, regions, tables, lists, navigations and fields, the legends, the
+    titles of cards, sections, dialogs and charts, and the texts of icon-only, close, remove, copy
+    and send buttons. Before, some components refused an empty name each in its own words and
+    others wrote an empty `aria-label` or `<label>`, leaving the element unnamed;
+    `ui.card(title="")` raises where it dropped the heading. An optional name is checked only when
+    given: leave it out instead of passing an empty text. The name of an item is checked where it
+    is owned, by its type, so a blank one cannot be built (a `ValidationError`): `Option.label`,
+    `OptionGroup.label`, `NavItem.label`, `NavSection.title`, `Crumb.label`, `Tab.label`,
+    `LazyTab.label`, `NavTab.label`, `BulkAction.label`, `AccordionItem.title`, and the `label` of
+    `MenuAction` and `MenuLink` (when a text). The label of `ui.button`, `ui.link_button`,
+    `ui.menu`, `ui.popover`, `ui.open_dialog` and `ui.tooltip`, the title of `ui.header_bar`, the
+    summary of `ui.disclosure` and the text of a `ui.tooltip`, the labels of `ui.spinner`,
+    `ui.skeleton` and `ui.loading` are refused when they are a blank text; a node is not looked into.
+- **Breaking:** a refused message of `ui.chat_composer` is an error of the composer, not an answer
+    in the log: `ui.chat_composer` takes `error`, and the body of any answer which is not `2xx`
+    (`4xx` and `5xx`) is put into the error element of its text area (`<area id>-error`,
+    `hx-status:4xx` and `hx-status:5xx`), never into the log or over
+    the text typed. Answer a refusal with
+    `fragment_response(htmx.fragment("Write a message first."), status_code=422)`. The composer is
+    now the `form` itself (it was a `div` around it) and always writes the empty error element,
+    which the text area is described by; the page script marks the area `aria-invalid` after an
+    answer which is not `2xx`, and after a `2xx` empties the element and removes the mark. A failed send (an answer which is not
+    `2xx`, no answer) puts the sent text back into the area when it is still empty, the caret at its
+    end.
+- A `ui.combobox` always shows the label of an option, its value only when it has none: in the
+    `custom` mode too, where the script adds a hidden input which takes the `name` and sends the
+    value of the chosen option, or the text typed. Without the script a `custom` combobox shows and
+    sends the value, as before. The text input of a `custom` combobox carries
+    `data-combobox-label`, the label of its value. With the script that text input has no `name`
+    (the hidden input has it): an `hx-include` aimed at its id sends nothing - include the wrapper
+    or the form - and the request for suggestions sends the text as `query` only. Typing the label
+    of an enabled option (in any case) or its value chooses that option, as in
+    `ui.multi_select(custom=True)`; the hidden input follows the `disabled` state of the text
+    input.
+- **Breaking:** `ui.toast_region` is no longer one polite live region: an alert (`role="alert"`)
+    inside it was a live region nested in another, which browsers announce inconsistently. The
+    region is a container with no `aria-live`, holding one polite live region
+    (`data-toast-statuses`, present from the start) where status toasts go; alerts are put into the
+    container itself, beside it. `ui.toast` sends a status to `<target>>[data-toast-statuses]` and
+    an alert to the target, so a `target` given as text must hold no `,` as well as no `:` (a
+    `MarkupError`); a `Target` always works. The `target` has to be a `ui.toast_region`: a status toast sent to any other element is dropped. Styles and scripts of an application which relied on
+    the region being the live element (a `#toasts[aria-live]` selector) need the new structure.
+- `ui.chat_composer` shows the answer of a `5xx` as its error too (`hx-status:5xx`), as it does a
+    `4xx`: a server failure is never appended to the log as a message.
 
 ### Fixed
 
@@ -200,6 +377,45 @@
     policy or lose their place when htmx swaps the region around them.
 - A popover closed by Escape gives the focus back to its button in WebKit too, which does not
     focus a button on a click and so had no element to restore the focus to.
+- `ui.select` and `ui.radio_group` raised a `MarkupError` on `value=""`, which is what a refused
+    form echoes for a control left at its placeholder. An empty text is now no value for every
+    single-choice control (`ui.select`, `ui.radio_group`, `ui.combobox`, `ui.segmented`), by one rule.
+- `ui.checkbox_group` and `ui.radio_group` accepted a selected value whose option is disabled and
+    wrote it `checked disabled`, which a browser does not submit, so the value was lost on save.
+    They refuse it with a `MarkupError`, as `ui.select` and `ui.combobox` do; a locked choice which
+    has to be sent goes in a hidden input.
+- `ui.open_dialog(load=...)` opens the dialog at once while the request is still running, so a
+    reused dialog showed its previous content until the answer arrived (and its docstring said the
+    dialog is filled before it opens). The page script now puts the content the dialog was written
+    with (its `ui.loading()`) back when the request starts, the body stays `aria-busy` until the
+    answer is swapped in, and the docstring says so.
+- Escape in an open popover, menu or dialog within a `ui.edit_form` cancelled the whole edit. It
+    now closes the layer only.
+- A required `ui.checkbox_group` was never announced as required, as its mark is hidden from
+    assistive technology and HTML cannot require one of several checkboxes. Its legend now also says
+    the new `required_text` (`checkbox_group_required_text` of `Texts`, `"required"`) to a screen
+    reader. A `ui.radio_group` has the native `required` and says nothing more.
+- The inputs of a `ui.checkbox_group` or `ui.radio_group` with an `error` are now `aria-invalid`,
+    as the control of every other field is.
+- Long texts no longer break a chart. The margins for tick texts and for the value labels beside
+    horizontal bars are limited to a third of the drawing's width, and longer texts are cut with an
+    ellipsis. Before, `ui.bar_chart` with a long `format` raised a `MarkupError`, and
+    `ui.line_chart` drew outside its viewBox. The tables still hold the whole values.
+- The `id` of a chart is now the `id` of its `figure`, so a `Target` of it points at an element.
+    Before, only `<id>-title` and `<id>-desc` were written; they still derive from it.
+- `formatting.percent` rounds the decimal number the fraction is written as, so `percent(0.285)`
+    is `29%` and no longer `28%` by the error of a float. A negative half is rounded away from zero
+    (`-0.125` is `-13%`).
+- Percentages in the charts followed their own rule (`12.25` gave `12.2%`); they now follow
+    `percent` (`12.3%`). The `ui.donut_chart` docstring no longer claims the shown percentages add
+    up to 100.
+- `ui.vstack`, `ui.hstack`, `ui.flow` and `ui.grid` with `element="ul"` or `"ol"` are written with
+    `role="list"`: Safari drops the list semantics of a list without bullets.
+- `ui.text_diff` named both its table and its region, so a screen reader announced the name twice.
+    The name is now on the region only.
+- A table of `ui.markdown` can be scrolled with the keyboard: it is wrapped in a focusable, named
+    region, as `ui.table` is - named by the new `table_label` (`markdown_table_label` of `Texts`,
+    `"Table"`), the tables after the first numbered (`"Table 2"`, `"Table 3"`).
 
 
 ## 0.1.0
