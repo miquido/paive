@@ -5,8 +5,8 @@ the package: the wheel and the source distribution do not ship them.
 
 ## `hello.py`
 
-The quick start of the main README, verbatim: a page, a fragment and the shared assets. From the
-root of the repository:
+The quick start of the main README, verbatim: a page, a view replaced by `update` and the shared
+assets. From the root of the repository:
 
 ```bash
 uv run --with uvicorn uvicorn examples.hello:app
@@ -22,13 +22,16 @@ once and the main features of the library:
 
 - navigation: `nav_list` in the side column of the page (`page(side=PageSide(...))`, collapsed
     behind a Menu button on narrow screens), `breadcrumbs`, `nav_tabs`, a side `search`
-- a list with `filters`, a sortable `table`, `pagination`, and an activity `timeline` grouped by day,
-    with older entries paged in (`more_endpoint`) and new ones streamed (`live_endpoint`)
+- a list with `filters`, a sortable `table`, `pagination`, and an activity `timeline` grouped by
+    day, with older entries paged in (`more_endpoint`) and new ones streamed (`live_endpoint`)
 - a form answered with a `422` of a summary and the form (`bind_form`), a field checked live
     (`validate_endpoint`), a due date (`date_field`), attachments dragged in (`drop_zone`,
     `read_multipart`), a title edited in place (`editable`, `edit_form`)
 - dialogs, sheets and confirmations, a `menu` for every row, a `popover` and a `tooltip`
 - tabs with a lazily loaded one, toasts and a list refreshing itself on `changed`
+- answers placed by `update`: the list of tasks and the task form are `@view`s which the handlers
+    replace whole, a deleted task's row (`Row(id=)`) is taken out with `Remove`, and `Action(busy=)`
+    marks the list while a sort or a bulk action runs
 - charts, a text diff, Markdown with a preview, a JSON editor and viewer
 - a chat with a composer, and live feeds of server-sent events
 - `application` with its error pages, `page(theme=...)`, `Guard`, `PageMeta`, `static_route` with
@@ -68,6 +71,6 @@ npx playwright install chromium webkit
 ```
 
 and then `make e2e`, which starts the showcase on port 8765 itself (or reuses one already running
-there, outside CI) and runs Chromium and WebKit against it. The tasks are kept in memory, so the tests run one
-at a time and each asserts only on the tasks it made. CI runs them in the `browser` job and keeps
-`playwright-report/` and `test-results/` as artifacts.
+there, outside CI) and runs Chromium and WebKit against it. The tasks are kept in memory, so the
+tests run one at a time and each asserts only on the tasks it made. CI runs them in the `browser`
+job and keeps `playwright-report/` and `test-results/` as artifacts.

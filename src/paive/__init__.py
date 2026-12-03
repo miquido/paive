@@ -1,5 +1,6 @@
 from paive._application import application
 from paive._origin import same_origin
+from paive._placement import KeyedView, Remove, View, update, view
 from paive._routing import Address, Endpoint, Handler, address, routing
 from paive.binding import FieldError, FormErrors, bind_form
 from paive.branding import Branding, Logo
@@ -52,16 +53,19 @@ __all__ = (
     "Formats",
     "Guard",
     "Handler",
+    "KeyedView",
     "Logo",
     "MultipartForm",
     "PageMeta",
     "PageSide",
     "Paging",
+    "Remove",
     "ServerEvent",
     "Target",
     "Texts",
     "Theme",
     "UploadedFile",
+    "View",
     "address",
     "application",
     "bind_form",
@@ -89,4 +93,6 @@ __all__ = (
     "static_route",
     "static_version",
     "ui",
+    "update",
+    "view",
 )

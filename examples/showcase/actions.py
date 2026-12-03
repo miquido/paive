@@ -14,6 +14,7 @@ from paive import (
     Endpoint,
     FormErrors,
     Paging,
+    Remove,
     address,
     bind_form,
     fragment_response,
@@ -22,10 +23,10 @@ from paive import (
     read_multipart,
     refusal,
     ui,
+    update,
 )
 from paive.components import QUERY_PARAM, ChatStatus
 from paive.markup import Redirect, htmx
-from paive.pages import changed
 
 UPLOAD_LIMIT = 5_000_000  # bytes of a whole form, files included
 TEXT_LIMIT = 65_536
@@ -44,10 +45,8 @@ async def save_task(request: Request) -> Response:
 
     match bind_form(TaskForm, form.fields, messages={"title": "Enter a title"}):
         case FormErrors() as refused:
-            # the summary and the form, which replace the content of the target together
-            return fragment_response(
-                views.task_form(task, form.fields, refused.fields), status_code=422
-            )
+            # the summary and the form, which replace each other together
+            return update(views.task_form(task, form.fields, refused.fields), status_code=422)
 
         case valid:
             names = [
@@ -109,19 +108,21 @@ async def mark_done(request: Request) -> Response:
 
     data.save(task.updating(status="done"))
     # only the notice is answered; the views of the tasks refresh on the event
-    return htmx.respond(
-        ui.toast(f"{task.title} is done.", tone="success"), trigger=changed("tasks")
-    )
+    return update(ui.toast(f"{task.title} is done.", tone="success"), changed="tasks")
 
 
 async def delete_task(request: Request) -> Response:
-    """The row is removed by the swap of the request; the answer is the notice alone."""
+    """The answer removes the row, says so, and has the views of the tasks refresh."""
     task = pages.task_of(request)
     if task is None:
         return refusal("No such task.", status_code=404)
 
     del data.TASKS[task.id]
-    return htmx.respond(ui.toast("Task deleted.", tone="success"), trigger=changed("tasks"))
+    return update(
+        Remove(target=views.row_target(task.id)),
+        ui.toast("Task deleted.", tone="success"),
+        changed="tasks",
+    )
 
 
 class BulkForm(State):
@@ -162,7 +163,7 @@ async def bulk_answer(request: Request, notice: str) -> Response:
     found = data.find(query)
     paging = Paging(total=len(found), per_page=data.PER_PAGE, number=1)
     shown = query.updating(page=min(query.page, paging.count))
-    return fragment_response(views.tasks_view(shown, found, notice=notice))
+    return update(views.tasks_panel(shown, found, notice=notice))
 
 
 async def bulk_done(request: Request) -> Response:

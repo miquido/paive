@@ -46,6 +46,7 @@ they use. The components are described by area in [Components](../components.md)
         - VISUALLY_HIDDEN
         - AccordionItem
         - Action
+        - ActionAttributes
         - ActionsAlign
         - Address
         - Align

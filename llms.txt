@@ -26,14 +26,17 @@ fallback without them.
 3. **Styles are Python values** (`htmx.style(...)`), declared by the application as `Styles` state.
     A style of the application which is not declared is missing from the page. The styles of the
     library are always there: declare only your own.
-4. **A page is written with `page(request, title, *content)`**, a fragment leaves through
-    `fragment_response` (or `htmx.respond` to steer htmx). A `Document` of another shape leaves
+4. **A page is written with `page(request, title, *content)`**, and the answer to a request of htmx
+    leaves through `update(...)`: application code writes no element id and no swap, see Placing
+    answers. `fragment_response` (or `htmx.respond` to steer htmx) is the lower-level way, for an
+    answer placed by the request (`Action(target=, swap=)`). A `Document` of another shape leaves
     only through `page_response` (or `document_response` of `paive.markup`, with a policy of your
     own).
 5. **Bad input raises `MarkupError`** (unknown attribute, unsafe URL, refused CSS, ...). Do not
     catch it to render anyway: fix the value.
 6. **Names in code are the contract**: tokens are `--pv-*`, generated classes `pv-<hash>`, events
-    `pv:ready` and `pv:release`. Use `Target`, `ON_READY`, `changed(...)` instead of retyping them.
+    `pv:ready` and `pv:release`. Use `view`, `Target`, `ON_READY`, `changed(...)` instead of
+    retyping them.
 7. The library knows nothing of users, sessions or permissions. Those are the application's.
 
 ## Setup
@@ -48,14 +51,13 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, Target, application, fragment_response, page, ui
+from paive import Action, Branding, application, page, ui, update, view
 from paive.markup import Child, Node
 
-GREETING = Target(id="greeting")
 
-
+@view()
 def greeting(*content: Child) -> Node:
-    return ui.section(*content, title="Greeting", id=GREETING)
+    return ui.section(*content, title="Greeting")
 
 
 async def home(request: Request) -> Response:
@@ -65,16 +67,13 @@ async def home(request: Request) -> Response:
         ui.header_bar("Hello", description="A page and a fragment, written in Python"),
         ui.card(
             greeting(ui.text("Nothing loaded yet.", tone="muted")),
-            ui.button(
-                "Greet",
-                Action(endpoint=greet, target=GREETING, swap="outerHTML"),
-            ),
+            ui.button("Greet", Action(endpoint=greet)),
         ),
     )
 
 
 async def greet(request: Request) -> Response:
-    return fragment_response(greeting(ui.message("Hello from the server.", tone="success")))
+    return update(greeting(ui.message("Hello from the server.", tone="success")))
 
 
 app = application(
@@ -323,12 +322,101 @@ async def done(request: Request) -> Response:
 - `changed(key)` and `on_changed(key)` name the event "data of `key` changed" once, so a typo cannot
     silence a refresh.
 
+## Placing answers: `update` and `view`
+
+- `update(*changes, status_code=200, navigate=None, changed=None) -> Response` (`paive`) answers a
+    request of htmx by changing parts of the page, wherever they are. Each element with an `id`
+    replaces the element of that id in the page (htmx 4 `hx-partial`, `outerHTML`);
+    `Remove(target=Target)` deletes one; an element which places itself (`ui.toast`,
+    `hx-swap-oob`) is passed on. The element which sent the request is left alone
+    (`HX-Reswap: none`), also with a `target` of its own. The changes are placed whatever the
+    `status_code` is: a refused form is `update(form_view(...), status_code=422)`, and the focus,
+    when it was in what was replaced, goes to the error summary (`autofocus`) or else to the first
+    invalid field. `navigate` is as in `htmx.respond`; `changed="key"` announces `changed(key)`, so
+    the elements with `on_changed("key")` refresh. Nothing to change, an id twice, and an element
+    without an id, a text or a fragment are a `MarkupError`. The response is never cached.
+- `@view(name=None)` turns a function returning one element into a `View`: called as the function
+    is (its parameter types are kept), it returns the element with an `id` of its own. The id is the
+    name of the function and a short hash of its module and qualified name (`greeting-2fd13b`), the
+    same in every request. A view rendered more than once is keyed in a second step:
+    `@view()` over `def _task_row(task: Task, ...)`, then `task_row = _task_row.keyed(lambda task:
+    task.id)` - the key function receives the first argument of the view (its type is inferred),
+    and the key is written after the id (`task-row-1a2b3c-7`). A key is an `int` (not a `bool`), a
+    `str` or a tuple of them, joined with `-`: a short text of letters, digits, `-` and `_` is
+    written as it is, any other text as a hash of its bytes, the same in every process; anything
+    else, and keying a view with no first positional parameter, is a `MarkupError`. `name="x"` pins
+    the id: do it where the id must outlive a rename or a move of the function or a deploy - a
+    derived id changes with them, and a page loaded before the deploy then holds the old id, so the
+    new answers stop updating it. `View.target()` is the `Target` of its element and
+    `KeyedView.target(key)` takes the key, for `Remove`, `Action(busy=)` and `target=`. `View` and
+    `KeyedView` are exported types, made only by `view()` and `.keyed()`.
+- The root of a view: a component with an optional `id` (`ui.section`, `ui.card`...) is made again
+    with the id of the view, so what it derives from it (`<id>-title`, `aria-labelledby`) is right,
+    and the function runs once; a component which needs an `id` (`ui.region`) gets
+    `id=view.target()`; any other root has the id set. A root with another id, or a function which
+    does not return one element, is a `MarkupError`. So is a component whose `id` names its control
+    (the fields, the checkbox and radio groups, the selects, the editors, `switch`, `slider`,
+    `drop_zone`, `chat_composer`; the list is in `docs/frontend.md`, "Answering with `update`"): put
+    it inside a container such as `ui.vstack(...)`. Components inside the root are untouched.
+    `update` also
+    refuses an out-of-band element (a toast) nested in a changed element: pass it as its own change.
+- `Action(busy=Target)` marks that element `aria-busy` while the request runs, in place of the
+    target of the request, or of the element which sent it when there is none (an `update` has no
+    target): name the region which the answer replaces. It is written as `data-busy`, so
+    `Action.attributes()` is an `ActionAttributes` (`HxAttributes` with `data`; **breaking**: merge
+    it with a `data` of your own, or the keyword is given twice). `busy` may be combined with
+    `target`. `Row(id=str | Target)` gives a table row an id, to `Remove` it. When an answer
+    updates several views, the focus returns to the view which held it.
+- The client script warns in the console, naming the selector, when an element to replace is not in
+    the page.
+- `Action(target=, swap=)`, `htmx.place`, `htmx.respond` and `fragment_response` remain as the
+    lower-level way: the request names where the answer goes.
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, Remove, page, ui, update, view
+from paive.markup import Child, Node
+
+
+@view()
+def summary(*content: Child) -> Node:
+    return ui.section(*content, title="Summary")
+
+
+@view()
+def _order_row(number: int) -> Node:
+    return ui.card(
+        f"Order {number}",
+        ui.button("Cancel", Action(endpoint=f"orders/{number}", method="delete")),
+    )
+
+
+order_row = _order_row.keyed(lambda number: number)
+
+
+async def orders(request: Request) -> Response:
+    return page(request, "Orders", summary(ui.text("2 orders")), order_row(1), order_row(2))
+
+
+async def cancel(request: Request) -> Response:
+    number = int(request.path_params["number"])  # the key is in the address, `orders/{number}`
+    return update(
+        summary(ui.text("1 order")),
+        Remove(target=order_row.target(number)),
+        ui.toast(f"Order {number} cancelled.", tone="success"),
+        changed="orders",
+    )
+```
+
 ## Serving and CSP
 
 - `page(request, ...)`: a whole page under the CSP, no-referrer, no-store (see Setup).
 - `page_response(document, status_code=200)`: a `Document` of another shape
     (`page_head(title, base=mount_base(request))` with `htmx.document`) under the same CSP.
-- `fragment_response(node, status_code=200)`: a fragment for htmx, never cached. A node holding an
+- `fragment_response(node, status_code=200)`: a fragment for htmx to place where the request asked
+    (`Action(target=, swap=)`), never cached. A node holding an
     inline script or style raises `MarkupError` (so do `html_response` and `htmx.respond`): the
     policy of the page would block it.
 - `page_policy(page)`: the content security policy of a rendered page (a `Document`), with the
@@ -521,7 +609,8 @@ async def create(request: Request) -> Response:
 the namespace `ui`, as the elements are of `htmx` - `ui.button("Save", "submit")`,
 `ui.card(ui.stat("open", value="3"), title="Tickets")`. Each returns a `Node`. Types and constants
 (`Target`, `Action`, `Tab`, `Series`, `Column`, `Gap`, `STYLES`...) come from `paive.components`;
-`paive` also exports `Target`, `Action`, `Paging` and `TOASTS`. Their styles are always in
+`paive` also exports `Target`, `Action`, `Paging`, `TOASTS`, `update`, `Remove`, `view`, `View` and `KeyedView`;
+`ActionAttributes` comes from `paive.components`. Their styles are always in
 `assets/paive.css`. Arguments after `*` are keyword only, and so are the fields of every `State`
 here: `Tab(key="a", label="A", content=...)`, `Series(name="n", values=[1, 2])`,
 `MenuAction(label="Edit", action=...)`, `Option(value="x")`.
@@ -566,9 +655,10 @@ Buttons and menus:
     an icon alone, `label` (required) is its name. `icon=` is a decorative icon before the label.
     `ui.button_group(*buttons, label=)`.
 - `Action(*, endpoint, method=None, target=None, swap=None, confirm=None, include=None,
-      disable=None, push_url=None, trigger=None)`:
-    what an element asks the server for; `endpoint` is an `Address`. `method` is
-    `get|post|put|patch|delete`: inferred from the route of a handler when it takes exactly one
+      disable=None, push_url=None, trigger=None, busy=None)`:
+    what an element asks the server for; `endpoint` is an `Address`. Answered with `update`, it
+    needs no `target` and no `swap`; `busy` is the `Target` marked `aria-busy` meanwhile. `method`
+    is `get|post|put|patch|delete`: inferred from the route of a handler when it takes exactly one
     (`HEAD` ignored), required for a text `endpoint`. Nothing
     is disabled while it runs; `disable=` asks for it. `attributes()` sets no `hx_sync`:
     `ui.button`, `ui.form`, `ui.menu` and the action of `ui.open_dialog` drop a repeat while one
@@ -691,8 +781,8 @@ Layout and content:
   inline=False, truncate=False)`
     (`inline=True` is a `span`), `ui.link(label, *, href, external=False, new_tab_text=)`,
     `ui.divider(label=None)`, `ui.tag(text, *, tone="info", remove=None, remove_label=None)`
-    (`remove` is an `Action`; to remove an element make its `target` that element with
-    `swap="delete"` and answer with a toast),
+    (`remove` is an `Action`; to remove an element answer with `update(Remove(target=...))` and a
+    toast, or make its `target` that element with `swap="delete"`),
     `ui.avatar(name, *, image=None, size="small"|"medium"|"large", decorative=False)` (initials and
     tint come from the name),
     `ui.image(src, alt, *, width=, height=, ratio="auto"|"square"|"video"|"wide",
@@ -713,7 +803,7 @@ Layout and content:
     `MarkupError`; a `NavSection` needs the `id`),
     `ui.steps(*labels, current=<index from 0 or "finished">, label=None, done_text=None)` (`current="finished"`: all done; a `bool` or an index outside the steps is a `MarkupError`).
 - `ui.table(head, rows, *, label, empty=..., row_headers=False)` with
-    `Column(name=, numeric=False, sort=None)` and `Row(cells=, current=False, data=None, key=None)`;
+    `Column(name=, numeric=False, sort=None)` and `Row(cells=, current=False, data=None, key=None, id=None)`;
     `row_headers=True` makes the first cell of a row a `th scope="row"`. A table sits in a region
     which scrolls sideways when too wide (with a fade at an edge with more columns beyond it); the
     required `label` names that region, which is focusable. A sortable column has
@@ -818,9 +908,11 @@ Navigation, overlays and updates:
     error or warning; `duration="persistent"` keeps a toast of any tone until dismissed (with a
     Dismiss button; `dismiss_label` for a fading toast is a `MarkupError`). A `target` given as
     text must be a `ui.toast_region` (a status toast sent to another element is dropped) and must not hold a `:` or a `,` (htmx 4 cuts the swap there; a status toast goes to a child of the target): a `MarkupError`, use a `Target`. A
-    toast-only answer needs the request `swap="none"`; to remove an element and
-    say so, make the request target it with `swap="delete"` and answer with the toast alone (the
-    default swap leaves the target when only an out-of-band toast comes back).
+    toast-only answer is `update(ui.toast(...))`; with `fragment_response` the request needs
+    `swap="none"`. To remove an element and say so, answer with
+    `update(Remove(target=...), ui.toast(...))`, or make the request target it with
+    `swap="delete"` and answer with the toast alone (the default swap leaves the target when only
+    an out-of-band toast comes back).
 - `ui.dialog(*content, id, title=, close_label=None, heading_level=2)` and
     `ui.open_dialog(label, *, target, load=None, variant="primary", size="medium", class_=None, id=None, data=None)`: with `load=Action(...)` the action must target
     `ui.dialog_body(id)`.
@@ -828,9 +920,11 @@ Navigation, overlays and updates:
     dialog docked to an edge (a side panel fills a narrow screen), opened the same way.
     `ui.confirm_dialog(*, id, title=, message=, action=Action, confirm_label=None,
   cancel_label=None, variant="danger", heading_level=2)`:
-    confirm sends `action` and closes (an `action` without a `target`, or with `confirm` or
-    `disable`, raises `MarkupError`; to remove an element target it with `swap="delete"` and answer
-    with a toast); with the `danger` variant the focus starts on Cancel.
+    confirm sends `action` and closes (an `action` with `confirm` or `disable` raises `MarkupError`;
+    one without a `target` is answered with `update(...)`: the confirm button swaps nothing, and a
+    swap other than `none` without a `target` is a `MarkupError`; to remove an element answer with
+    `update(Remove(target=...), toast)`, or target it with `swap="delete"` and answer with a
+    toast); with the `danger` variant the focus starts on Cancel.
     `ui.popover(label, *content, id=, variant=, size=, align="start"|"end", title=None)`: a
     non-modal panel which may hold controls, its button carries `aria-expanded`.
     `ui.tooltip(label, text, *, id=, placement="top"|"bottom", action=None)`: it makes the button
@@ -1000,7 +1094,10 @@ documents; another is a `ValidationError` naming the field when the `Texts` is m
     button): every component refuses it with a `MarkupError`; leave an optional one out (`None`).
 - Two fields of one `name`, two composers, two menus or one chart shown twice without distinct
     `id`s; rendering refuses a repeated id with a `MarkupError` naming both elements.
-- A request meant to show only a toast without `swap="none"`: its answer is swapped into the target.
+- A request meant to show only a toast answered with `fragment_response` without `swap="none"`: the
+    answer is swapped into the target. `update(ui.toast(...))` needs no swap.
+- Writing an element id and `swap="outerHTML"` by hand to place an answer: write a `view` and answer
+    with `update`. Leaving the id of a `view` derived where it must outlive a rename or a deploy.
 - Parsing a form into a typed object by hand, one error at a time: `bind_form` collects them all.
 - `read_form` for a `checkbox_group` (it keeps the last value): use `read_form_values`; for a form
     with a `file_field` use `read_multipart` (and `form(multipart=True)`).

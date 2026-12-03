@@ -3,14 +3,13 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, Target, application, fragment_response, page, ui
+from paive import Action, Branding, application, page, ui, update, view
 from paive.markup import Child, Node
 
-GREETING = Target(id="greeting")
 
-
+@view()
 def greeting(*content: Child) -> Node:
-    return ui.section(*content, title="Greeting", id=GREETING)
+    return ui.section(*content, title="Greeting")
 
 
 async def home(request: Request) -> Response:
@@ -20,16 +19,13 @@ async def home(request: Request) -> Response:
         ui.header_bar("Hello", description="A page and a fragment, written in Python"),
         ui.card(
             greeting(ui.text("Nothing loaded yet.", tone="muted")),
-            ui.button(
-                "Greet",
-                Action(endpoint=greet, target=GREETING, swap="outerHTML"),
-            ),
+            ui.button("Greet", Action(endpoint=greet)),
         ),
     )
 
 
 async def greet(request: Request) -> Response:
-    return fragment_response(greeting(ui.message("Hello from the server.", tone="success")))
+    return update(greeting(ui.message("Hello from the server.", tone="success")))
 
 
 app = application(

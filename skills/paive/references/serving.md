@@ -12,7 +12,8 @@ Starlette routes; the context (`Branding`, `Styles`, `Texts`, all optional) come
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `page(request, title, *content, ...)`      | A whole page (head, `main`, toast region) under the content security policy derived from it, `Referrer-Policy: no-referrer`, `no-store` - see `pages.md` |
 | `page_response(document, status_code=200)` | A `Document` of another shape, answered the same way                                                                                                     |
-| `fragment_response(node, status_code=200)` | A fragment for htmx to place, never cached                                                                                                               |
+| `update(*changes, status_code=200, navigate=None, changed=None)` | The answer to a request of htmx: each element with an `id` replaces the element of that id in the page, `Remove(target=)` deletes one, a toast is passed on; `HX-Reswap: none`, so the sender is left alone, see "Placing answers" |
+| `fragment_response(node, status_code=200)` | A fragment for htmx to place where the request asked (`Action(target=, swap=)`), never cached                                                                                                               |
 | `htmx.respond(node, ...)`                  | A fragment that steers htmx (retarget, trigger, redirect), see `markup.md`                                                                               |
 | `event_stream_response(messages)`          | A stream of server-sent events from an async iterable of nodes and `ServerEvent`s, see below                                                             |
 | `no_store(response)`                       | The same response marked `Cache-Control: no-store` and `nosniff`                                                                                         |
@@ -43,6 +44,46 @@ from paive import fragment_response, ui
 async def not_found(request: Request) -> Response:
     return fragment_response(ui.message("No such item.", tone="error"), status_code=404)
 ```
+
+## Placing answers
+
+`update` (`paive`) is the way to answer a request of htmx: the handler says where the answer goes,
+application code writes no element id and no swap.
+
+- `update(*changes, status_code=200, navigate=None, changed=None)`: an element with an `id` replaces
+    the element of that id in the page (htmx 4 `hx-partial`, `outerHTML`), `Remove(target=)` takes
+    one out, an element which places itself (`ui.toast`) is passed on. The sender is left alone
+    (`HX-Reswap: none`), also with a `target` of its own. The changes are placed whatever the
+    `status_code` is, so a refused form is `update(form_view(...), status_code=422)`. `navigate`
+    is as in `htmx.respond`; `changed="key"` announces `changed(key)`. Nothing to change, an id
+    twice, an element without an id, a text or a fragment are a `MarkupError`. The response is
+    never cached.
+- `@view(name=None)` makes a function returning one element a `View` with an id of its own
+    (`greeting-2fd13b`: the name of the function and a short hash of its module and qualified
+    name); a repeated view is keyed in a second step, `_row.keyed(lambda item: item.id)` over a
+    `@view()` function (the key function gets its first argument; a key is an `int`, a `str` or a
+    tuple of them, any other is a `MarkupError`; a text which is no id is hashed from its bytes).
+    `View.target()` is the `Target` of the element, `KeyedView.target(key)` takes the key; `View`
+    and `KeyedView` are exported types. `name=` pins the id: a derived id changes
+    when the function is renamed or moved, and a page loaded before a deploy then holds the old id,
+    so the new answers stop updating it.
+- The root of a view: a component with an optional `id` (`ui.section`, `ui.card`) is made again with
+    the id, so what it derives from it is right; a component which needs one (`ui.region`) takes
+    `id=view.target()`; another root gets the id set; one with a different id is a `MarkupError`.
+    A component whose `id` names its control (the fields, the choice groups, the selects, the
+    editors, `switch`, `slider`, `drop_zone`, `chat_composer`; the list is in `docs/frontend.md`,
+    "Answering with `update`") cannot be a root: put it in a container such as `ui.vstack(...)`.
+    `update` refuses a toast
+    nested inside a changed element: pass it as a change of its own.
+- `Action(busy=view.target())` marks the region which the answer replaces `aria-busy` meanwhile,
+    in place of the target of the request (the sender when there is none); it may be combined with
+    a `target`. `Row(id=)` names a table
+    row for `Remove`.
+- When the focus was in what a form refused by `update(..., status_code=422)` replaced, the client
+  script moves it to the error summary (`autofocus`) or else to the first invalid field. It warns
+  in the console when an element to replace is not in the page.
+- `Action(target=, swap=)`, `htmx.place`, `htmx.respond` and `fragment_response` remain as the
+    lower-level way.
 
 ## Server-sent events
 

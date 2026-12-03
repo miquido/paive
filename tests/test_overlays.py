@@ -106,10 +106,24 @@ def test_a_confirm_dialog_disables_nothing_and_asks_once() -> None:
     with pytest.raises(MarkupError):
         confirm_dialog(id=TARGET, title="T", message="m", action=sent.updating(confirm="Sure?"))
 
-    with pytest.raises(MarkupError):
+    with pytest.raises(MarkupError, match="places nothing by itself"):
+        confirm_dialog(
+            id=TARGET,
+            title="T",
+            message="m",
+            action=Action(endpoint="/d", method="post", swap="outerHTML"),
+        )
+
+
+def test_a_confirm_dialog_without_a_target_asks_for_no_swap() -> None:
+    html = render(
         confirm_dialog(
             id=TARGET, title="T", message="m", action=Action(endpoint="/d", method="post")
         )
+    )
+    assert 'hx-post="/d"' in html
+    assert 'hx-swap="none"' in html
+    assert "hx-target" not in html
 
 
 def test_a_confirm_dialog_can_remove_its_target_by_the_delete_swap() -> None:

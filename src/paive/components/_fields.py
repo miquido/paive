@@ -11,11 +11,13 @@ from paive._moments import local_moment, utc_moment
 from paive._routing import Address
 from paive.components._base import (
     Action,
+    ActionAttributes,
     Target,
     accessible_name,
     element_id,
     named,
     named_or_none,
+    names_control,
     picked,
     refuse_unused,
     selectable_id,
@@ -457,6 +459,7 @@ def _refuse_unfit_attributes(
         raise MarkupError(f"A {type!r} field takes no suggestions")
 
 
+@names_control
 def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     label: str,
     *,
@@ -601,6 +604,7 @@ def _refuse_reversed[Value: (date, datetime)](
         raise MarkupError(f"The min of {what} is after its max")
 
 
+@names_control
 def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     label: str,
     *,
@@ -669,6 +673,7 @@ def _day_text(at: date | None, /) -> str | None:
     return None if day is None else day.isoformat()
 
 
+@names_control
 def time_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     label: str,
     *,
@@ -724,6 +729,7 @@ def time_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     )
 
 
+@names_control
 def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     label: str,
     *,
@@ -793,6 +799,7 @@ def _moment_text(at: datetime, /, *, seconds: bool) -> str:
     return at.isoformat(timespec="seconds" if seconds else "minutes")
 
 
+@names_control
 def checkbox(
     label: str,
     *,
@@ -842,6 +849,7 @@ def checkbox(
     )
 
 
+@names_control
 def switch(
     label: str,
     *,
@@ -867,7 +875,7 @@ def switch(
     ``prefers-reduced-motion``. The ``id``, ``required`` and ``disabled`` are as for a
     ``checkbox``.
     """
-    sent: HxAttributes = {}
+    sent: ActionAttributes = {}
     if action is not None:
         sent = live_attributes(
             action.updating(trigger="change" if action.trigger is None else action.trigger)
@@ -959,6 +967,7 @@ def _select_option(option: str | Option, /, *, value: str | None) -> Node:
     )
 
 
+@names_control
 def select(
     label: str,
     *,
@@ -1030,6 +1039,7 @@ def select(
     )
 
 
+@names_control
 def text_area(  # noqa: PLR0913 - the attributes of a text area, each one optional
     label: str,
     *,
@@ -1240,6 +1250,7 @@ def _choice_group(
     )
 
 
+@names_control
 def checkbox_group(
     legend: str,
     *,
@@ -1288,6 +1299,7 @@ def checkbox_group(
     )
 
 
+@names_control
 def radio_group(
     legend: str,
     *,
@@ -1323,6 +1335,7 @@ def radio_group(
     )
 
 
+@names_control
 def slider(
     label: str,
     *,
@@ -1398,6 +1411,7 @@ def _middle(
     return snapped - size if snapped > high else snapped
 
 
+@names_control
 def file_field(
     label: str,
     *,

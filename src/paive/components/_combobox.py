@@ -6,7 +6,13 @@ from haiway import State, Verifier
 
 from paive._context import state_of
 from paive._routing import Address
-from paive.components._base import ANCHORED_PANEL, Action, Target, accessible_name
+from paive.components._base import (
+    ANCHORED_PANEL,
+    Action,
+    Target,
+    accessible_name,
+    names_control,
+)
 from paive.components._buttons import live_attributes
 from paive.components._fields import (
     FIELD,
@@ -398,6 +404,7 @@ def _root(
     )
 
 
+@names_control
 def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
     label: str,
     *,
@@ -574,6 +581,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
     )
 
 
+@names_control
 def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optional
     label: str,
     *,

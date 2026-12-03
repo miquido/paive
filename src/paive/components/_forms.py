@@ -7,21 +7,22 @@ from paive.components._base import (
     HEADINGS,
     SYNC_REPLACE,
     Action,
+    ActionAttributes,
     Heading,
     Target,
     accessible_name,
+    adopts_id,
     optional_name,
     own_id,
     styled,
     target_selector,
 )
-from paive.components._buttons import action_attributes
+from paive.components._buttons import action_attributes, split_data
 from paive.components._fields import field_group, field_id
 from paive.markup import (
     Child,
     Element,
     Fragment,
-    HxAttributes,
     MarkupError,
     Node,
     Poll,
@@ -115,6 +116,7 @@ def _holds_file_input(children: Sequence[Child], /) -> bool:
     return False
 
 
+@adopts_id
 def form(
     *children: Child,
     endpoint: Address,
@@ -200,8 +202,9 @@ def form_answering(  # noqa: PLR0913 - the attributes of a form, each one option
             "A form with a file field sends only the names of the files: pass multipart=True"
         )
 
-    sent: HxAttributes = action_attributes(
-        Action(endpoint=endpoint, method=method, target=target, swap=swap, disable=disable)
+    sent: ActionAttributes = action_attributes(
+        Action(endpoint=endpoint, method=method, target=target, swap=swap, disable=disable),
+        data={**(data or {}), **({FORM_RESET: ""} if reset else {})},
     )
     if multipart:
         sent["hx_encoding"] = "multipart/form-data"
@@ -209,16 +212,19 @@ def form_answering(  # noqa: PLR0913 - the attributes of a form, each one option
     if statuses is not None:
         sent["hx_status"] = statuses
 
+    # written where it always was, before the attributes of the request
+    rest, written = split_data(sent)
+
     return htmx.form(
         *children,
         id=own_id(id, what="Form id"),
         class_=class_,
         css=_FORM,
         aria_label=optional_name(label, what="A form label"),
-        data={**(data or {}), **({FORM_RESET: ""} if reset else {})} or None,
+        data=written,
         enctype="multipart/form-data" if multipart else None,
         novalidate=not native_validation,
-        **sent,
+        **rest,
     )
 
 
@@ -254,6 +260,7 @@ def filters(
     )
 
 
+@adopts_id
 def fieldset(
     legend: str,
     *children: Child,

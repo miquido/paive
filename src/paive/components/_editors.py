@@ -4,7 +4,7 @@ from typing import Final, NoReturn
 
 from paive._context import state_of
 from paive._routing import Address
-from paive.components._base import Action, Target, accessible_name
+from paive.components._base import Action, Target, accessible_name, names_control
 from paive.components._buttons import button_styles, live_attributes
 from paive.components._feedback import loading as loading_placeholder
 from paive.components._fields import (
@@ -90,6 +90,7 @@ def _invalid_template(invalid: str, /) -> str:
         raise MarkupError(str(exc)) from exc
 
 
+@names_control
 def json_editor(
     label: str,
     *,
@@ -180,6 +181,7 @@ def json_editor(
     )
 
 
+@names_control
 def markdown_editor(
     label: str,
     *,

@@ -6,6 +6,7 @@ from paive.components._base import (
     Heading,
     Target,
     accessible_name,
+    adopts_id,
     element_id,
     optional_name,
     own_id,
@@ -232,6 +233,7 @@ def _layout(
     )
 
 
+@adopts_id
 def card(
     *children: Child,
     title: str | None = None,
@@ -258,6 +260,7 @@ def card(
     )
 
 
+@adopts_id
 def columns(
     *children: Child,
     layout: Literal["sidebar", "even"] = "sidebar",
@@ -287,6 +290,7 @@ def stat(label: str, *, value: Child) -> Node:
     return htmx.div(htmx.strong(value), htmx.span(label), css=_STAT)
 
 
+@adopts_id
 def stats(*tiles: Child, id: str | Target | None = None) -> Node:  # noqa: A002
     """A row of ``stat`` tiles, wrapping on narrow screens.
 
@@ -301,6 +305,7 @@ def stats(*tiles: Child, id: str | Target | None = None) -> Node:  # noqa: A002
     return htmx.div(*tiles, id=own_id(id, what="Stats id"), css=_STATS)
 
 
+@adopts_id
 def button_group(
     *buttons: Child,
     label: str,
@@ -317,6 +322,7 @@ def button_group(
     )
 
 
+@adopts_id
 def scroll_area(
     *children: Child,
     label: str,
@@ -341,6 +347,7 @@ def scroll_area(
     )
 
 
+@adopts_id
 def vstack(
     *children: Child,
     gap: Gap = "medium",
@@ -372,6 +379,7 @@ def vstack(
     )
 
 
+@adopts_id
 def hstack(
     *children: Child,
     gap: Gap = "medium",
@@ -406,6 +414,7 @@ def hstack(
     )
 
 
+@adopts_id
 def flow(
     *children: Child,
     gap: Gap = "small",
@@ -431,6 +440,7 @@ def flow(
     )
 
 
+@adopts_id
 def grid(
     *children: Child,
     min: Literal["small", "medium", "large"] = "medium",  # noqa: A002

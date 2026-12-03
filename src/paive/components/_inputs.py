@@ -2,8 +2,8 @@ from collections.abc import Sequence
 from typing import Final
 
 from paive._routing import Address
-from paive.components._base import Action, Target, accessible_name
-from paive.components._buttons import live_attributes
+from paive.components._base import Action, ActionAttributes, Target, accessible_name
+from paive.components._buttons import live_attributes, split_data
 from paive.components._fields import (
     FIELD_INPUT,
     Option,
@@ -15,7 +15,7 @@ from paive.components._fields import (
 )
 from paive.components._icons import icon
 from paive.components._layout import VISUALLY_HIDDEN
-from paive.markup import HxAttributes, MarkupError, Node, Styles, htmx
+from paive.markup import MarkupError, Node, Styles, htmx
 
 # the ``data-`` attribute (without its prefix) of the form of a live search; the client script
 # reads the same name to drop a request which repeats the query of one before it - test_inputs.py
@@ -147,7 +147,7 @@ def search(
         raise MarkupError(f"The delay of a search is between 0 and {MAX_DELAY:g} seconds")
 
     control_id: str = field_id(None, name)
-    sent: HxAttributes = live_attributes(
+    sent: ActionAttributes = live_attributes(
         Action(
             endpoint=endpoint,
             method="get",
@@ -159,8 +159,10 @@ def search(
             trigger="input, submit"
             if delay == 0
             else f"input delay:{round(delay * 1000)}ms, submit",
-        )
+        ),
+        data={SEARCH: ""},
     )
+    rest, written = split_data(sent)
     label = accessible_name(label, what="A search label")
     return htmx.form(
         htmx.label(label, for_=control_id, css=VISUALLY_HIDDEN),
@@ -180,9 +182,9 @@ def search(
         ),
         role="search",
         aria_label=label,
-        data={SEARCH: ""},
+        data=written,
         css=_SEARCH,
-        **sent,
+        **rest,
     )
 
 
@@ -215,7 +217,7 @@ def segmented(
     if value is not None and value not in (option.value for option in known if not option.disabled):
         raise MarkupError(f"Segmented value {value!r} is not one of its enabled options")
 
-    sent: HxAttributes = {}
+    sent: ActionAttributes = {}
     if action is not None:
         # the request is made by the group, which is no form: it names itself to be sent with the
         # choice made, as the radios are within it

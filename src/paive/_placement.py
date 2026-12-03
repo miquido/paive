@@ -1,0 +1,452 @@
+import inspect
+import re
+from collections.abc import Callable, Hashable, Mapping, MutableSequence, MutableSet, Sequence
+from hashlib import sha256
+from typing import Any, Concatenate, Final, Literal, cast
+
+from haiway import State
+from starlette.responses import Response
+
+from paive.components._base import (
+    Target,
+    provenance_of,
+    recording_provenance,
+    selectable_id,
+)
+from paive.markup import (
+    Element,
+    Fragment,
+    Location,
+    MarkupError,
+    Node,
+    PushUrl,
+    Redirect,
+    ReplaceUrl,
+    htmx,
+)
+from paive.pages import changed as changed_event
+
+__all__ = (
+    "KeyedView",
+    "Remove",
+    "View",
+    "update",
+    "view",
+)
+
+_OOB: Final = "hx-swap-oob"
+_SLUG_UNSAFE: Final = re.compile(r"[^a-z0-9]+")
+# a key which is written into the id as it is: short, and only what an id may hold
+_KEY_TEXT: Final = re.compile(r"[A-Za-z0-9_-]{1,32}")
+_DIGEST_LENGTH: Final = 6
+_KEY_DIGEST_LENGTH: Final = 10
+_POSITIONAL: Final = (
+    inspect.Parameter.POSITIONAL_ONLY,
+    inspect.Parameter.POSITIONAL_OR_KEYWORD,
+    inspect.Parameter.VAR_POSITIONAL,
+)
+
+
+class Remove(State):
+    """An element which an answer takes out of the page - see ``update``.
+
+    Parameters
+    ----------
+    target : Target
+        The element to remove, as ``View.target`` gives it for a view.
+    """
+
+    target: Target
+
+
+def _shown(change: object, /) -> str:
+    return type(change).__name__
+
+
+def update(
+    *changes: Node | Remove,
+    status_code: int = 200,
+    navigate: (
+        Redirect | Location | PushUrl | ReplaceUrl | Literal["refresh", "keep"] | None
+    ) = None,
+    changed: str | None = None,
+) -> Response:
+    """Answer a request by changing the parts of the page, wherever they are.
+
+    The handler decides where its answer goes, and application code writes no element id and no
+    swap: each element with an ``id`` (every view made by ``view`` has one) replaces the element
+    of that id in the page, whichever element sent the request. The sender is left as it is
+    unless it is one of the elements replaced. A toast (``ui.toast``), which places itself, is
+    passed on as it is.
+
+    Parameters
+    ----------
+    *changes : Node | Remove
+        What changes: an element with an ``id`` replaces the element of that id, a ``Remove``
+        takes one out, an element which places itself (``hx-swap-oob``, as a toast does) is
+        passed on. At least one is needed, and one id is given only once.
+    status_code : int
+        Status of the response. The answer is placed whatever the status is, so a refused form is
+        answered with ``status_code=422`` and the form again.
+    navigate : Redirect | Location | PushUrl | ReplaceUrl | Literal["refresh", "keep"] | None
+        Where the browser goes, as in ``htmx.respond``.
+    changed : str | None
+        A key of ``changed``: the answer announces that the data of this key changed, so the
+        elements listening with ``on_changed`` refresh.
+
+    Returns
+    -------
+    Response
+        The response, never cached, with ``X-Content-Type-Options: nosniff``. It tells htmx not to
+        place the answer in the element which sent the request (``HX-Reswap: none``): every
+        change has its place of its own.
+
+    Raises
+    ------
+    MarkupError
+        When nothing changes, an id is given twice or is not one a selector can hold, or a change
+        is not an element with an ``id`` - an element without one, a text or a fragment. Give the
+        element an id, or make it with ``view``.
+    """
+    if not changes:
+        raise MarkupError("update needs at least one change")
+
+    seen: MutableSet[str] = set()
+    parts: MutableSequence[Node] = []
+    for change in changes:
+        if isinstance(change, Remove):
+            identifier: str = change.target.id
+            parts.append(htmx.place(change.target.selector, swap="delete"))
+
+        elif isinstance(change, Element):
+            attributes = change.parts()[1]
+            if _OOB in attributes:
+                # a toast places itself - out of band, so it has to stay at the top level
+                parts.append(change)
+                continue
+
+            if "id" not in attributes:
+                raise MarkupError(
+                    "update replaces the element of an id, but this element has none: make it "
+                    "with a view, or give it an id"
+                )
+
+            if _holds_oob(change):
+                # htmx swaps an element placed out of band inside a partial where it stands
+                raise MarkupError(
+                    "An element placed out of band (a toast) is inside the element with the id "
+                    f"{attributes['id']!r}: pass it to update as a change of its own"
+                )
+
+            identifier = selectable_id(str(attributes["id"]), what="The id of an updated element")
+            parts.append(htmx.place(f"#{identifier}", change, swap="outerHTML"))
+
+        else:
+            raise MarkupError(
+                f"update takes elements with an id and Remove, not {_shown(change)}: give the "
+                "element an id, or make it with a view"
+            )
+
+        if identifier in seen:
+            raise MarkupError(f"update changes {identifier!r} twice")
+
+        seen.add(identifier)
+
+    return htmx.respond(
+        htmx.fragment(*parts),
+        status_code=status_code,
+        navigate=navigate,
+        # each change is a partial of its own: the main swap gets nothing, also when the sender
+        # has a target of its own
+        reswap="none",
+        trigger=None if changed is None else changed_event(changed),
+    )
+
+
+def _holds_oob(element: Element, /) -> bool:
+    pending: MutableSequence[Node] = [*element.parts()[2]]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, Element):
+            if _OOB in node.parts()[1]:
+                return True
+
+            pending.extend(node.parts()[2])
+
+        elif isinstance(node, Fragment):
+            pending.extend(node.children)
+
+    return False
+
+
+def _slug(name: str, /) -> str:
+    slug: str = _SLUG_UNSAFE.sub("-", name.lower()).strip("-") or "view"
+    return f"view-{slug}" if slug[0].isdigit() else slug
+
+
+def _key_text(part: int | str, /) -> str:
+    if isinstance(part, int):
+        return str(part)
+
+    # a text which is no id is written as the hash of its bytes: the same in every process
+    if _KEY_TEXT.fullmatch(part):
+        return part
+
+    return sha256(part.encode("utf-8")).hexdigest()[:_KEY_DIGEST_LENGTH]
+
+
+def _key_part(key: object, /) -> str:
+    kind: str = type(key).__name__
+    if isinstance(key, int | str) and not isinstance(key, bool):
+        return _key_text(key)
+
+    if isinstance(key, tuple) and key:
+        parts: Sequence[object] = cast("Sequence[object]", key)
+        if all(isinstance(part, int | str) and not isinstance(part, bool) for part in parts):
+            return "-".join(_key_text(cast("int | str", part)) for part in parts)
+
+    raise MarkupError(
+        f"The key of a view is a number, a text or a tuple of them, not {kind}: "
+        "anything else has no text which is the same in every request"
+    )
+
+
+class _Made:
+    """What only ``view`` and ``View.keyed`` hold: proof that a view is made by them."""
+
+
+_MADE: Final = _Made()
+
+
+def _digest_base(function: Callable[..., Node], name: str | None, /) -> str:
+    if name is None:
+        digest: str = sha256(f"{function.__module__}:{function.__qualname__}".encode()).hexdigest()[
+            :_DIGEST_LENGTH
+        ]
+        base: str = f"{_slug(function.__name__)}-{digest}"
+
+    else:
+        base = name
+
+    return selectable_id(base, what="The id of a view")
+
+
+def _written(
+    function: Callable[..., Node],
+    target: Callable[[], Target],
+    args: Sequence[object],
+    kwargs: Mapping[str, object],
+    /,
+) -> Element:
+    # ``target`` is asked for before the function runs: a key which cannot be written fails first
+    wanted: Target = target()
+    with recording_provenance() as records:
+        node: Node = function(*args, **kwargs)
+
+    if not isinstance(node, Element):
+        raise MarkupError(
+            f"A view writes one element, not {_shown(node)}: wrap what it writes in one"
+        )
+
+    made = provenance_of(records, node)
+    attributes = node.parts()[1]
+    if attributes.get("id") == wanted.id:
+        # given by the function, to a component which has to have one
+        return node
+
+    if made is not None and made.control is not None:
+        raise MarkupError(
+            f"ui.{made.control} cannot be the root of a view: its id names its control, not "
+            "the element - put it inside a container such as ui.vstack(...)"
+        )
+
+    if "id" in attributes:
+        raise MarkupError(
+            f"The element of a view takes its id from the view: remove id={attributes['id']!r}"
+        )
+
+    # the component which made the root is made again with the id, so what it derives from its
+    # id is written for it; any other element has the id set
+    if made is not None and made.again is not None:
+        again: Node = made.again(wanted)
+        if not isinstance(again, Element) or again.parts()[1].get("id") != wanted.id:
+            raise MarkupError(
+                "The component at the root of a view does not put the id of the view on its "
+                "root element: wrap it in a container such as ui.vstack(...)"
+            )
+
+        return again
+
+    return node.updating(attributes={**attributes, "id": wanted.id})
+
+
+class View[**P]:
+    """A function which writes the same element wherever it is used, with an id of its own.
+
+    Made by ``view`` only. Called as the function is, it returns the element the function wrote
+    with its ``id`` set, so one view in a page is one place an answer of ``update`` can replace.
+    A view which is repeated (a row for each item) is made one for each by ``keyed``.
+    """
+
+    def __init__(self, function: Callable[P, Node], name: str | None, *, made: _Made) -> None:
+        if made is not _MADE:
+            raise MarkupError("A view is made by view(), not by its class")
+
+        self._function: Final = function
+        # checked once, here: the id of a view is the base of the id of its keyed ones as well
+        self._base: Final = _digest_base(function, name)
+
+    def target(self) -> Target:
+        """The ``Target`` of the element of this view, for ``Remove``, ``Action`` and the like.
+
+        Returns
+        -------
+        Target
+            The element the view writes, with the same id the call gives it.
+        """
+        return Target(id=self._base)
+
+    def keyed[A, K: Hashable, **Q](
+        self: View[Concatenate[A, Q]],
+        key: Callable[[A], K],
+    ) -> KeyedView[K, Concatenate[A, Q]]:
+        """The view for the elements of a list: the id of each is the id of the view and its key.
+
+        ::
+
+            @view()
+            def _task_row(task: Task, selected: bool = False) -> Node: ...
+
+            task_row = _task_row.keyed(lambda task: task.id)
+
+        Only a view whose function takes a first positional parameter has one to key by - the type
+        checker refuses any other.
+
+        Parameters
+        ----------
+        key : Callable[[A], K]
+            Gives the key from the first argument of a call. A number, a text or a tuple of them:
+            a number or a text of letters, digits, ``-`` and ``_`` (32 at most) is written as it
+            is, any other text as a hash of its bytes, a tuple joined with ``-``; anything else is
+            a ``MarkupError`` when the id is made.
+
+        Returns
+        -------
+        KeyedView[K, Concatenate[A, Q]]
+            The view, called as the function is, with ``target(key)`` for the element of a key.
+
+        Raises
+        ------
+        MarkupError
+            When the function takes no first positional parameter.
+        """
+        return KeyedView(self._function, self._base, key, made=_MADE)
+
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> Element:
+        return _written(self._function, self.target, args, kwargs)
+
+
+class KeyedView[K, **P]:
+    """A view for the elements of a list, each with the id of the view and its own key.
+
+    Made by ``View.keyed`` only. Called as the function is; the key comes from the first argument.
+    The same key twice in a page is refused when rendering, as any repeated id.
+    """
+
+    def __init__(
+        self,
+        function: Callable[P, Node],
+        base: str,
+        key: Callable[[Any], K],
+        *,
+        made: _Made,
+    ) -> None:
+        if made is not _MADE:
+            raise MarkupError("A keyed view is made by View.keyed(), not by its class")
+
+        parameters = list(inspect.signature(function).parameters.values())
+        if not parameters or parameters[0].kind not in _POSITIONAL:
+            raise MarkupError(
+                f"{function.__qualname__} takes no first positional parameter: there is nothing "
+                "to key it by"
+            )
+
+        self._function: Final = function
+        self._base: Final = base
+        self._key: Final = key
+        self._first: Final = parameters[0]
+
+    def target(self, key: K) -> Target:
+        """The ``Target`` of the element of ``key``, for ``Remove``, ``Action`` and the like.
+
+        Parameters
+        ----------
+        key : K
+            What the key function gives for the element.
+
+        Returns
+        -------
+        Target
+            The element the view writes for it, with the same id a call gives it.
+
+        Raises
+        ------
+        MarkupError
+            When the key cannot be written into an id the same way in every request.
+        """
+        return Target(id=selectable_id(f"{self._base}-{_key_part(key)}", what="The id of a view"))
+
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> Element:
+        if args:
+            first: object = args[0]
+
+        elif self._first.name in kwargs:
+            first = kwargs[self._first.name]
+
+        else:
+            raise MarkupError(
+                f"A keyed view is called with its first argument ({self._first.name}): it gives "
+                "the key"
+            )
+
+        return _written(self._function, lambda: self.target(self._key(first)), args, kwargs)
+
+
+def view[**P](*, name: str | None = None) -> Callable[[Callable[P, Node]], View[P]]:
+    """Make a function which writes one element a view: the element gets an id of its own.
+
+    ::
+
+        @view()
+        def greeting(*content: Child) -> Node:
+            return ui.section(*content, title="Greeting")
+
+    The id is made of the name of the function and a short hash of where it is defined, as in
+    ``greeting-2fd13b``, so it is stable between requests and deploys of the same code. Pin it
+    with ``name`` where an id has to outlive a rename or a move of the function. A view which is
+    repeated - a row for each item - is made one for each by ``View.keyed``.
+
+    The element is the one the function returns. A component with an optional ``id`` at its root
+    is made again with the id of the view, so what it derives from it is written for it; a
+    component which must have an ``id`` is given ``id=view.target()`` in the function; any other
+    root has the id set. A root with another id is a ``MarkupError``, as is one of the components
+    whose ``id`` names its control (a field, a choice, an editor), which goes inside a container.
+
+    Parameters
+    ----------
+    name : str | None
+        The id, instead of the derived one - the same rule as every id of the library. A keyed
+        view of it has it as the base of its ids.
+
+    Returns
+    -------
+    Callable[[Callable[P, Node]], View[P]]
+        The decorator.
+
+    Raises
+    ------
+    MarkupError
+        On a ``name`` which is not a valid id. A function decorated returns an element without an
+        id of its own, else calling it is a ``MarkupError`` - the view owns the id.
+    """
+    return lambda function: View(function, name, made=_MADE)

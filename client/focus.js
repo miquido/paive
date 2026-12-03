@@ -47,7 +47,10 @@ const onBefore = (event) => {
 // source itself (editable, edit_form) leaves nowhere to be found from there. The content which
 // went in is told by "htmx:after:settle" ("newContent", of every task of the swap), so the main
 // task's is kept on the context for the event after the swap. The tasks are mapped to their
-// context before the swap, as the settle event carries only the task.
+// context before the swap, as the settle event carries only the task. An answer which places its
+// parts by itself (update: one partial for each, no main swap) has the new content of its partials
+// treated as the main swap's is: where the focus was, what takes it and the invalid field it goes
+// to are the same, whichever way the answer placed the content.
 const taskContext = new WeakMap();
 
 const holdsFocus = (element) =>
@@ -59,7 +62,14 @@ const onBeforeSwap = (event) => {
   const { ctx, tasks } = event.detail;
   // the focus is looked for where the swap begins: a user who moved it away while the request
   // was on its way (to the body, by a click on plain text) does not have it taken back
-  ctx.pvFocusHeld = holdsFocus(ctx.sourceElement) || holdsFocus(ctx.target);
+  ctx.pvFocusHeld =
+    holdsFocus(ctx.sourceElement) ||
+    holdsFocus(ctx.target) ||
+    (tasks ?? []).some((task) => task.type === "partial" && holdsFocus(task.target));
+  ctx.pvSwapped = [];
+  // with several partials, the content of the one which held the focus is looked at first
+  ctx.pvHeldTask = (tasks ?? []).find((task) => task.type === "partial" && holdsFocus(task.target));
+  ctx.pvHeld = [];
   for (const task of tasks ?? []) {
     taskContext.set(task, ctx);
   }
@@ -68,8 +78,15 @@ const onBeforeSwap = (event) => {
 const onSettle = (event) => {
   const { task, newContent } = event.detail;
   const ctx = taskContext.get(task);
-  if (ctx && task.type === "main") {
-    ctx.pvSwapped = (newContent ?? []).filter((node) => node instanceof Element);
+  if (ctx && (task.type === "main" || task.type === "partial")) {
+    const swapped = (newContent ?? []).filter((node) => node instanceof Element);
+    if (task === ctx.pvHeldTask) {
+      ctx.pvHeld = swapped;
+    } else {
+      // the main swap's first, as it is where the answer was asked to go
+      ctx.pvSwapped =
+        task.type === "main" ? [...swapped, ...ctx.pvSwapped] : [...ctx.pvSwapped, ...swapped];
+    }
   }
 };
 
@@ -129,7 +146,7 @@ const onAfterSwap = (event) => {
   if (ctx.target === document.body) {
     return;
   }
-  const swapped = ctx.pvSwapped ?? [];
+  const swapped = [...(ctx.pvHeld ?? []), ...(ctx.pvSwapped ?? [])];
   if (swapped.length === 0) {
     focusTarget(ctx, swapped);
     if (document.activeElement === document.body || !document.activeElement) {

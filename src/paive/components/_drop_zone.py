@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence, Set
 from typing import Final
 
 from paive._context import state_of
-from paive.components._base import Target, accessible_name
+from paive.components._base import Target, accessible_name, names_control
 from paive.components._fields import (
     described,
     field_id,
@@ -109,6 +109,7 @@ def _verified_limit(value: int | None, what: str, minimum: int, /) -> None:
         raise MarkupError(f"{what} is a whole number of {minimum} or more, not {value!r}")
 
 
+@names_control
 def drop_zone(
     label: str,
     *,

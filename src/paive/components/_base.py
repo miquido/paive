@@ -1,6 +1,10 @@
+import inspect
 import re
-from collections.abc import Callable, Mapping, Sequence
-from typing import Annotated, Any, Final, Literal, Self, assert_never, cast, overload
+from collections.abc import Callable, Generator, Iterator, Mapping, MutableMapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import wraps
+from typing import Annotated, Any, Final, Literal, NamedTuple, Self, assert_never, cast, overload
 from urllib.parse import urlsplit
 
 from haiway import State, Verifier, Verifying
@@ -8,6 +12,7 @@ from haiway import State, Verifier, Verifying
 from paive._routing import Address, Endpoint, Handler, Resolved, checked_method, resolve
 from paive.markup import (
     Child,
+    Element,
     HxAttributes,
     MarkupError,
     Node,
@@ -311,12 +316,16 @@ class Requested(State):
 
 
 class Action(State):
-    """What an element asks the server for - and where htmx places the answer.
+    """What an element asks the server for.
 
     One value for every element which sends a request, so the options which only a request
     needs exist only together with its endpoint. It is what a ``button``, a ``segmented`` control
     or a sortable ``Column`` carries, and what ``Action.attributes`` turns into the ``hx_*``
     attributes of the element.
+
+    Where the answer goes is the business of the handler: answer with ``update(...)``, which
+    places each view by its id, and give the action neither ``target`` nor ``swap``. ``target``
+    and ``swap`` are the lower level, for an answer which is one fragment placed in one element.
 
     Parameters
     ----------
@@ -349,6 +358,12 @@ class Action(State):
         Put the request address (or the given one) in the browser history.
     trigger : str | Trigger | Poll | None
         What sends the request, the natural event of the element when not given.
+    busy : Target | None
+        The element which is marked busy (``aria-busy``) while the request runs, in place of the
+        target of the request - for an answer which places its parts by itself (``update``) and
+        has no target. Without it, the target is marked, or the element sending the request
+        where there is none. It may be given together with a ``target``: the region which is busy
+        need not be the one a component places its answer in.
 
     Notes
     -----
@@ -366,6 +381,7 @@ class Action(State):
     disable: str | None = None
     push_url: bool | str | None = None
     trigger: str | Trigger | Poll | None = None
+    busy: Target | None = None
 
     @overload
     def __init__(
@@ -380,6 +396,7 @@ class Action(State):
         disable: str | None = None,
         push_url: bool | str | None = None,
         trigger: str | Trigger | Poll | None = None,
+        busy: Target | None = None,
     ) -> None: ...
 
     @overload
@@ -395,6 +412,7 @@ class Action(State):
         disable: str | None = None,
         push_url: bool | str | None = None,
         trigger: str | Trigger | Poll | None = None,
+        busy: Target | None = None,
     ) -> None: ...
 
     def __init__(
@@ -409,6 +427,7 @@ class Action(State):
         disable: str | None = None,
         push_url: bool | str | None = None,
         trigger: str | Trigger | Poll | None = None,
+        busy: Target | None = None,
     ) -> None:
         """Make the value from its fields, by keyword.
 
@@ -436,6 +455,7 @@ class Action(State):
             disable=disable,
             push_url=push_url,
             trigger=trigger,
+            busy=busy,
         )
 
     def updating(self, **values: Any) -> Self:
@@ -456,8 +476,8 @@ class Action(State):
     def __replace__(self, **values: Any) -> Self:
         return self.updating(**values)
 
-    def attributes(self) -> HxAttributes:
-        """The ``hx_*`` attributes of an element sending this request.
+    def attributes(self) -> ActionAttributes:
+        """The attributes of an element sending this request: ``hx_*``, and ``data`` for ``busy``.
 
         The key of the endpoint is the one of its method (``hx_get``, ``hx_post``...); the options
         which are not given are ``None``, which the element leaves out. Coordination of requests
@@ -467,8 +487,9 @@ class Action(State):
 
         Returns
         -------
-        HxAttributes
+        ActionAttributes
             Attributes to spread into an element: ``htmx.button(..., **action.attributes())``.
+            An element which has a ``data`` of its own merges it with the one given here.
         """
         return attributes_of(self, requested(self))
 
@@ -530,11 +551,21 @@ def relative_hint(current: Address, hrefs: Sequence[Address], /) -> str:
     )
 
 
-def attributes_of(action: Action, sent: Requested, /) -> HxAttributes:
+# the data attribute which tells the client script what to mark busy in place of the target
+BUSY: Final = "busy"
+
+
+class ActionAttributes(HxAttributes, total=False):
+    """What ``Action.attributes`` gives: the ``hx_*`` attributes, and ``data`` where it has any."""
+
+    data: Mapping[str, str]
+
+
+def attributes_of(action: Action, sent: Requested, /) -> ActionAttributes:
     """The attributes of ``action.attributes()``, for a request already found by ``requested``."""
     endpoint, method = sent.address, sent.method
     # one case for each method, so the key of the endpoint is one the type checker knows
-    attributes: HxAttributes = {}
+    attributes: ActionAttributes = {}
     match method:
         case "get":
             attributes["hx_get"] = endpoint
@@ -565,4 +596,127 @@ def attributes_of(action: Action, sent: Requested, /) -> HxAttributes:
     # submit as: a ``multipart`` form would make this request multipart too, which the
     # endpoints reading a form (``read_form``) refuse
     attributes["hx_encoding"] = "application/x-www-form-urlencoded"
+    if action.busy is not None:
+        attributes["data"] = {BUSY: action.busy.id}
+
     return attributes
+
+
+# What a view learns of the components its function called, by the identity of the element each
+# returned - the record keeps the element alive, so the identity stays its own. ``None`` outside
+# of a view, where nothing is recorded at all.
+class Provenance(NamedTuple):
+    """How a component made an element: ``again`` makes it with another id, ``control`` its name
+    where its ``id`` names its control and not the element (internal)."""
+
+    element: Element
+    again: Callable[[Target], Node] | None = None
+    control: str | None = None
+
+
+_Provenances = MutableMapping[int, Provenance]
+_PROVENANCES: ContextVar[_Provenances | None] = ContextVar("paive_view_provenances", default=None)
+_NESTING_DEPTH: Final = 8
+
+
+@contextmanager
+def recording_provenance() -> Generator[_Provenances]:
+    """What the components called inside are recorded in, for ``provenance_of`` (internal)."""
+    records: _Provenances = {}
+    token = _PROVENANCES.set(records)
+    try:
+        yield records
+
+    finally:
+        _PROVENANCES.reset(token)
+
+
+def provenance_of(records: _Provenances, element: Element, /) -> Provenance | None:
+    """What is recorded of how ``element`` was made, by the very element (internal)."""
+    found = records.get(id(element))
+    return found if found is not None and found.element is element else None
+
+
+def _used_up(value: object, depth: int = 0, /) -> bool:
+    # a one-shot iterator, anywhere in what a component was given: a second call would find it empty
+    if isinstance(value, Iterator) and not isinstance(value, Sequence):
+        return True
+
+    if depth >= _NESTING_DEPTH or isinstance(value, str | bytes):
+        return False
+
+    if isinstance(value, Mapping):
+        return any(
+            _used_up(item, depth + 1) for item in cast("Mapping[object, object]", value).values()
+        )
+
+    if isinstance(value, Sequence):
+        return any(_used_up(item, depth + 1) for item in cast("Sequence[object]", value))
+
+    return False
+
+
+def adopts_id[**P, R](function: Callable[P, R], /) -> Callable[P, R]:
+    """Let a view give its id to the component its function returns, whole (internal).
+
+    A component with an optional ``id`` which is called without one inside a view is recorded as
+    the call which can be made again with an id: the view makes its root again with its own id, so
+    everything derived from the id (``<id>-title``, ``aria-labelledby``) is written for it, and no
+    function of the application runs twice. A call is not recorded when an argument holds a
+    one-shot iterator at any depth. A component without an optional ``id`` is returned as it is.
+    """
+    signature = inspect.signature(function)
+    parameter = signature.parameters.get("id")
+    if parameter is None or parameter.default is not None:
+        return function
+
+    names: Sequence[str] = [
+        name
+        for name, item in signature.parameters.items()
+        if item.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+    ]
+    position: int | None = names.index("id") if "id" in names else None
+
+    @wraps(function)
+    def adopting(*args: P.args, **kwargs: P.kwargs) -> R:
+        built: R = function(*args, **kwargs)
+        records: _Provenances | None = _PROVENANCES.get()
+        if records is None or not isinstance(built, Element):
+            return built
+
+        given: bool = kwargs.get("id") is not None or (
+            position is not None and len(args) > position and args[position] is not None
+        )
+        if not given and not _used_up((args, kwargs)):
+
+            def again(target: Target, /) -> Node:
+                # bound only now: most calls are never made again
+                rebound = inspect.BoundArguments(
+                    signature, {**signature.bind(*args, **kwargs).arguments, "id": target}
+                )
+                return cast(Node, function(*rebound.args, **rebound.kwargs))
+
+            records[id(built)] = Provenance(element=built, again=again)
+
+        return built
+
+    return adopting
+
+
+def names_control[**P, R](function: Callable[P, R], /) -> Callable[P, R]:
+    """Mark a component whose ``id`` names its control, not its root element (internal).
+
+    A field, a choice, an editor: the element it returns is a wrapper around the control which the
+    ``id`` names, so it cannot be the root of a view, which gives its id to the root.
+    """
+
+    @wraps(function)
+    def marking(*args: P.args, **kwargs: P.kwargs) -> R:
+        built: R = function(*args, **kwargs)
+        records: _Provenances | None = _PROVENANCES.get()
+        if records is not None and isinstance(built, Element):
+            records[id(built)] = Provenance(element=built, control=function.__name__)
+
+        return built
+
+    return marking

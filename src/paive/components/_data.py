@@ -8,12 +8,14 @@ from haiway import State, Verifier
 from paive._context import state_of
 from paive.components._base import (
     Action,
+    ActionAttributes,
     Requested,
     Target,
     Variant,
     accessible_name,
     named,
     optional_name,
+    own_id,
     refuse_unused,
     requested,
     selectable_key,
@@ -21,7 +23,7 @@ from paive.components._base import (
 from paive.components._buttons import action_attributes, button_styles
 from paive.components._icons import icon
 from paive.components._layout import MUTED
-from paive.markup import Child, HxAttributes, JsonValue, MarkupError, Node, Style, Styles, htmx
+from paive.markup import Child, JsonValue, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts, checked_text, is_blank
 
 type SortOrder = Literal["ascending", "descending", "none"]
@@ -313,6 +315,16 @@ def _verified_row_key(value: str | None) -> str | None:
         raise ValueError(f"Invalid row key: {exc}") from exc
 
 
+def _verified_row_id(value: str | Target | None) -> str | Target | None:
+    try:
+        own_id(value, what="Row id")
+
+    except MarkupError as exc:
+        raise ValueError(f"Invalid row id: {exc}") from exc
+
+    return value
+
+
 class Row(State):
     """A row of ``table`` - its cells, and whether it is the current one.
 
@@ -328,12 +340,16 @@ class Row(State):
         Identifies the row for the selection of the table - what its checkbox sends, and a part of
         the ids of the checkbox and of the first cell. Required where the table has a
         ``Selection``; unique in the table; only letters, digits, ``-`` and ``_``.
+    id : str | Target | None
+        The ``id`` of the row element, by the one rule of ids - so an answer can name the row
+        (``Remove(target=...)``). Unique in the page.
     """
 
     cells: Annotated[Sequence[Child], Verifier(_verified_cells)]
     current: bool = False
     data: Mapping[str, str] | None = None
     key: Annotated[str | None, Verifier(_verified_row_key)] = None
+    id: Annotated[str | Target | None, Verifier(_verified_row_id)] = None
 
 
 def _verified_selection_name(value: str) -> str:
@@ -518,6 +534,7 @@ def _row_node(
     return htmx.tr(
         box,
         cells,
+        id=own_id(row.id, what="Row id"),
         aria_current="true" if row.current else None,
         data=row.data,
     )
@@ -732,7 +749,7 @@ def table_rows(
     )
 
 
-def _bulk_action_attributes(action: BulkAction, form: str, /) -> HxAttributes:
+def _bulk_action_attributes(action: BulkAction, form: str, /) -> ActionAttributes:
     sent: Action = action.action
     # found once, for the method and for the attributes
     request: Requested = requested(sent)

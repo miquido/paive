@@ -20,16 +20,19 @@ The root package re-exports the names applications use most.
         - Formats
         - Guard
         - Handler
+        - KeyedView
         - Logo
         - MultipartForm
         - PageMeta
         - PageSide
         - Paging
+        - Remove
         - ServerEvent
         - Target
         - Texts
         - Theme
         - UploadedFile
+        - View
         - address
         - application
         - bind_form
@@ -57,3 +60,5 @@ The root package re-exports the names applications use most.
         - static_route
         - static_version
         - ui
+        - update
+        - view

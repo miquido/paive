@@ -11,6 +11,7 @@ from paive.components._base import (
     Target,
     Tone,
     accessible_name,
+    adopts_id,
     own_id,
     styled,
     tone_role,
@@ -133,6 +134,7 @@ STYLES: Final = Styles.of(
 )
 
 
+@adopts_id
 def message(
     text: Child,
     *,
@@ -330,6 +332,7 @@ def spinner(label: str | None = None) -> Node:
     )
 
 
+@adopts_id
 def empty_state(
     *children: Child,
     title: str,

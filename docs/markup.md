@@ -95,7 +95,9 @@ more when it is written into an element. The `root`, `root_margin` and `threshol
 belong to the `intersect` and `revealed` events and are refused for any other with a `MarkupError`.
 `Action.attributes()` of `paive.components` is an `HxAttributes`, the typed dictionary of the `hx_*`
 keywords which every element takes (exported from `paive.markup`), so that a set of htmx attributes
-can be spread into an element - `htmx.div(**attributes)` - and type checked.
+can be spread into an element - `htmx.div(**attributes)` - and type checked. It is an
+`ActionAttributes`, which also holds `data` (`data-busy`) when the `Action` has `busy`: merge it
+with a `data` of your own instead of giving the element both.
 
 ### htmx Attributes
 

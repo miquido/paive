@@ -114,6 +114,8 @@ Styles: `innerHTML`, `outerHTML`, `outerSync`, `innerMorph`, `outerMorph`, `text
     main swap, and `swap="delete"` removes the target
     (`htmx.fragment(view, htmx.place("#count", "3"), htmx.place("#row-3", swap="delete"))`).
     Preferred over out-of-band for explicit targeting; `htmx.partial(...)` is the bare element.
+    `update(...)` of `paive` writes the partials for an application: each element with an `id`
+    replaces the element of that id (`outerHTML`), with `HX-Reswap: none` - see `serving.md`.
 4. **Events**: a response announces `htmx.respond(..., trigger="name")` and elements listen with
     `hx_trigger="name from:document"` - paive wraps this as `changed(key)` and `on_changed(key)`
     (`pages.md`).

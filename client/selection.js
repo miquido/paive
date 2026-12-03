@@ -144,17 +144,25 @@ const onChange = (event) => {
 const nameOf = (form) => (inputs(form, ROW)[0] ?? inputs(form, KEPT)[0])?.name;
 
 const onBeforeSwap = (event) => {
-  const { ctx } = event.detail;
+  const { ctx, tasks } = event.detail;
   const source = ctx.sourceElement;
   const answered = ctx.response?.raw?.ok === true;
+  // the elements the answer is placed in: the target, and the one of each partial of an answer
+  // which places its parts by itself (update)
+  const targets = [
+    ctx.target,
+    ...(tasks ?? []).map((task) => (task.type === "partial" ? task.target : null)),
+  ].filter((target) => target instanceof Element);
   // what the server answered to the bar is not overridden: the page it sent is the selection. A
-  // bar which the swap does not touch - neither it nor its inputs are in the target - is left alone
+  // bar which the swap does not touch - neither it nor its inputs are in a target - is left alone
   const touched = (form) =>
-    ctx.target instanceof Element &&
-    (ctx.target.contains(form) ||
-      [...inputs(form, ROW), ...inputs(form, KEPT), ...inputs(form, ALL)].some((input) =>
-        ctx.target.contains(input),
-      ));
+    targets.some(
+      (target) =>
+        target.contains(form) ||
+        [...inputs(form, ROW), ...inputs(form, KEPT), ...inputs(form, ALL)].some((input) =>
+          target.contains(input),
+        ),
+    );
   ctx.pvSelection = [...document.querySelectorAll(BAR)]
     .filter((form) => touched(form))
     .map((form) => ({

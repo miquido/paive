@@ -9,6 +9,7 @@ from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
     Action,
+    ActionAttributes,
     Anchor,
     ButtonSize,
     Target,
@@ -21,7 +22,6 @@ from paive.components._base import (
 from paive.components._buttons import action_attributes, button_styles
 from paive.markup import (
     Child,
-    HxAttributes,
     MarkupError,
     Node,
     Style,
@@ -131,7 +131,7 @@ def _item(item: MenuAction | MenuLink) -> Node:
     match item:
         case MenuAction():
             # a disabled entry carries no request - aria-disabled alone would not stop the click
-            sent: HxAttributes = {} if item.disabled else action_attributes(item.action)
+            sent: ActionAttributes = {} if item.disabled else action_attributes(item.action)
 
             return htmx.button(
                 item.label,

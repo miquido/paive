@@ -8,6 +8,7 @@ from paive.components._base import (
     Heading,
     Target,
     accessible_name,
+    adopts_id,
     named_child,
     own_id,
     picked,
@@ -168,6 +169,7 @@ def _title_element(level: TitleHeading) -> Callable[..., Node]:
     return htmx.h1 if level == 1 else HEADINGS[level]
 
 
+@adopts_id
 def section(
     *children: Child,
     title: str,
@@ -241,6 +243,7 @@ def _disclosure(
     )
 
 
+@adopts_id
 def disclosure(
     summary: Child,
     *children: Child,
@@ -282,6 +285,7 @@ class AccordionItem(State):
     open: bool = False
 
 
+@adopts_id
 def accordion(
     *items: AccordionItem,
     name: str | None = None,
@@ -318,6 +322,7 @@ def accordion(
     )
 
 
+@adopts_id
 def toolbar(
     *children: Child,
     label: str,
@@ -341,6 +346,7 @@ def toolbar(
     )
 
 
+@adopts_id
 def header_bar(
     title: Child,
     *,
@@ -375,6 +381,7 @@ def header_bar(
     )
 
 
+@adopts_id
 def split_view(
     side_content: Child,
     *content: Child,

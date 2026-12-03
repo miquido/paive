@@ -42,6 +42,7 @@ from paive import (
     page,
     static_version,
     ui,
+    view,
 )
 from paive.components import (
     VISUALLY_HIDDEN,
@@ -79,7 +80,6 @@ LOGO_DARK = (Path(__file__).parent / "logo-dark.svg").read_text(encoding="utf-8"
 LOGO_PATH = f"logo.svg?v={static_version(LOGO)}"
 LOGO_DARK_PATH = f"logo-dark.svg?v={static_version(LOGO_DARK)}"
 
-TASKS = Target(id="tasks")  # the list of tasks: what filters, tabs, sorting and paging replace
 BULK = Target(id="tasks-bulk")  # the form of the bulk actions, which the row checkboxes join
 FOUND = Target(id="found")  # the answer of the search of the side menu
 TONES: Mapping[str, Tone] = {"open": "info", "in progress": "warning", "done": "success"}
@@ -213,16 +213,22 @@ def sort_of(query: Query, name: str, key: SortKey, /) -> Column:
         sort=ColumnSort(
             action=Action(
                 endpoint=Endpoint(pages.tasks_list, query=query.params(sort=key, order=next_order)),
-                target=TASKS,
+                busy=tasks_panel.target(),
             ),
             order=query.order if ordered else "none",
         ),
     )
 
 
+def row_target(task_id: int, /) -> Target:
+    """The row of a task in the list: what the row is made with, and an answer removes."""
+    return Target(id=f"task-{task_id}-row")
+
+
 def task_row(task: Task, /) -> Row:
     return Row(
         key=str(task.id),
+        id=row_target(task.id),
         cells=[
             ui.link(task.title, href=Endpoint(pages.task_page, task_id=task.id)),
             ui.hstack(ui.avatar(task.assignee, size="small", decorative=True), task.assignee),
@@ -239,9 +245,7 @@ def task_row(task: Task, /) -> Row:
                         MenuLink(label="Edit", href=Endpoint(pages.edit_task, task_id=task.id)),
                         MenuAction(
                             label="Mark as done",
-                            action=Action(
-                                endpoint=Endpoint(actions.mark_done, task_id=task.id), swap="none"
-                            ),
+                            action=Action(endpoint=Endpoint(actions.mark_done, task_id=task.id)),
                             disabled=task.status == "done",
                         ),
                         "separator",
@@ -249,8 +253,6 @@ def task_row(task: Task, /) -> Row:
                             label="Delete",
                             action=Action(
                                 endpoint=Endpoint(actions.delete_task, task_id=task.id),
-                                target="closest tr",
-                                swap="delete",
                                 confirm=f"Delete {task.title}?",
                             ),
                             variant="danger",
@@ -263,14 +265,15 @@ def task_row(task: Task, /) -> Row:
     )
 
 
-def tasks_view(
+@view(name="tasks")  # the list of tasks, which every control of it answers with whole
+def tasks_panel(
     query: Query,
     found: Sequence[Task],
     /,
     *,
     notice: str | None = None,
 ) -> Node:
-    """The content of the list: every request of its controls is answered with all of it.
+    """The list: every request of its controls is answered with all of it.
 
     The selection of the rows is kept by the client script while the list is sorted, filtered and
     paged - ``all`` keeps the keys of the rows which are not shown. A bulk action answers with the
@@ -278,7 +281,7 @@ def tasks_view(
     """
     paging = Paging(total=len(found), per_page=PER_PAGE, number=query.page)
     selection = Selection(form=BULK, scope="all")
-    return htmx.fragment(
+    return ui.region(
         ui.message(notice, tone="success") if notice else None,
         ui.nav_tabs(
             [
@@ -291,7 +294,7 @@ def tasks_view(
                 for status in ("all", *STATUSES)
             ],
             current=Endpoint(pages.tasks, query=query.params()),
-            target=TASKS,
+            target=tasks_panel.target(),
             label="Status",
         ),
         ui.filters(
@@ -312,7 +315,7 @@ def tasks_view(
             ),
             ui.hidden(name="status", value=query.status),
             endpoint=pages.tasks_list,
-            target=TASKS,
+            target=tasks_panel.target(),
             label="Filter tasks",
         ),
         ui.bulk_actions(
@@ -321,14 +324,14 @@ def tasks_view(
                     label="Mark done",
                     action=Action(
                         endpoint=Endpoint(actions.bulk_done, query=query.params(page=query.page)),
-                        target=TASKS,
+                        busy=tasks_panel.target(),
                     ),
                 ),
                 BulkAction(
                     label="Delete",
                     action=Action(
                         endpoint=Endpoint(actions.bulk_delete, query=query.params(page=query.page)),
-                        target=TASKS,
+                        busy=tasks_panel.target(),
                         confirm="Delete the selected tasks?",
                     ),
                     variant="danger",
@@ -351,22 +354,18 @@ def tasks_view(
             selection=selection,
         ),
         ui.pagination(
-            paging, endpoint=Endpoint(pages.tasks_list, query=query.params()), target=TASKS
+            paging,
+            endpoint=Endpoint(pages.tasks_list, query=query.params()),
+            target=tasks_panel.target(),
         ),
         # The list refreshes itself whenever a response announces that the tasks changed
         htmx.div(
             hx_get=address(Endpoint(pages.tasks_list, query=query.params(page=query.page))),
             hx_trigger=on_changed("tasks"),
-            hx_target=f"#{TASKS.id}",
         ),
+        id=tasks_panel.target(),
+        live="off",
     )
-
-
-def tasks_panel(query: Query, found: Sequence[Task], /) -> Node:
-    return ui.region(tasks_view(query, found), id=TASKS, live="off")
-
-
-TASK_FORM = Target(id="task-form")  # holds the summary of the errors and the form
 
 
 def title_field(title: str, error: str | None) -> Node:
@@ -405,13 +404,14 @@ def team_field(team: str, error: str | None, /) -> Node:
     )
 
 
+@view(name="task-form")
 def task_form(
     task: Task | None,
     values: Mapping[str, Sequence[str]],
     errors: Mapping[str, str],
     /,
 ) -> Node:
-    """The content of ``#task-form``: the summary above the form, which a refusal replaces together.
+    """The summary of the errors above the form, which a refusal replaces together.
 
     Built from what was sent (or from the task, to start with), so the page, the refused form and
     the live check are the same markup.
@@ -422,7 +422,7 @@ def task_form(
 
     save = Endpoint(actions.save_task, task_id=task.id) if task else actions.save_task
 
-    return htmx.fragment(
+    return ui.region(
         ui.error_summary(errors),
         ui.form(
             title_field(sent("title"), errors.get("title")),
@@ -526,11 +526,12 @@ def task_form(
             ),
             endpoint=save,
             method="put" if task else "post",
-            target=TASK_FORM,
             label="Task",
             multipart=True,
             native_validation=False,  # the server answers with every error, summary included
         ),
+        id=task_form.target(),
+        live="off",
     )
 
 
