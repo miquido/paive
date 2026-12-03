@@ -7,6 +7,8 @@ The root package re-exports the names applications use most.
       members:
         - CSS
         - JS
+        - MAIN_CSS
+        - MAIN_JS
         - STREAM_END
         - TOASTS
         - Action
@@ -15,18 +17,23 @@ The root package re-exports the names applications use most.
         - Branding
         - Endpoint
         - ErrorText
+        - ErrorWording
         - FieldError
         - FormErrors
         - Formats
         - Guard
         - Handler
+        - HtmxLoading
+        - HtmxSettings
         - KeyedView
         - Logo
         - MultipartForm
         - PageMeta
         - PageSide
+        - PageWidth
         - Paging
         - Remove
+        - SameOrigin
         - ServerEvent
         - Target
         - Texts
@@ -36,6 +43,7 @@ The root package re-exports the names applications use most.
         - address
         - application
         - bind_form
+        - changed
         - error_handlers
         - error_response
         - event_stream_response
@@ -45,6 +53,7 @@ The root package re-exports the names applications use most.
         - mount_base
         - mount_base_of
         - no_store
+        - on_changed
         - page
         - page_policy
         - page_response

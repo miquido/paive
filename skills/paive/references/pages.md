@@ -23,7 +23,7 @@ async def orders(request: Request) -> Response:
     )
 ```
 
-`page(request, title, *content, script=None, guard=None, lang="en", htmx_config=HtmxLoading(),
+`page(request, title, *content, script=None, guard=None, lang=None, htmx_config=HtmxLoading(),
 meta=PageMeta(), status_code=200, width="normal", theme="system", skip_label=None, side=None)`
 answers with a whole page: the head of `page_head`, a skip link, a `main` holding `content` (the
 base styles lay it out; `width` is the widest it grows: `"normal"` 72rem, `"wide"` 96rem, `"full"`

@@ -7,6 +7,7 @@ from typing import Any, Concatenate, Final, Literal, cast, overload
 from haiway import State
 from starlette.responses import Response
 
+from paive._events import changed as changed_event
 from paive.components._base import (
     Target,
     provenance_of,
@@ -24,7 +25,6 @@ from paive.markup import (
     ReplaceUrl,
     htmx,
 )
-from paive.pages import changed as changed_event
 
 __all__ = (
     "KeyedView",

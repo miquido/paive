@@ -246,7 +246,7 @@ def test_utc_needs_no_time_zone_database(monkeypatch: pytest.MonkeyPatch) -> Non
     def refuse(key: str) -> None:
         raise AssertionError("UTC is not read from the database")
 
-    monkeypatch.setattr("paive.formatting.ZoneInfo", refuse)
+    monkeypatch.setattr("paive._zones.ZoneInfo", refuse)
     assert moment(datetime(2026, 1, 31, 8, 5), formats=Formats()) == "2026-01-31 08:05 UTC"
 
 

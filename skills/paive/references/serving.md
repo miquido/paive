@@ -1,8 +1,7 @@
 # Serving - responses, the content security policy and shared assets
 
 Everything here is in `paive` (defined in `paive.serving`, apart from `application` and
-`same_origin`), except `MAIN_CSS` and `MAIN_JS`, which are only in `paive.serving`, and
-`htmx.respond` and `html_response`, which are in `paive.markup` (see `markup.md`). Routes are plain
+`same_origin`), except `htmx.respond` and `html_response`, which are in `paive.markup` (see `markup.md`). Routes are plain
 Starlette routes; the context (`Branding`, `Styles`, `Texts`, all optional) comes from Haiway, as in
 `haiway.starlette.application`, which `paive.application` wraps.
 
@@ -291,15 +290,15 @@ telemetry of haiway; add their own records with `ctx.record_info(...)` inside th
 - a request not made by htmx, a boosted one (`HX-Boosted: true`) or one which replaces the body
     (`HX-Request-Type: full` with an `HX-Target` of `body` or `body#<id>`) gets an error page:
     `page` with the title of the failure, the message and a link to the start of the application
-    (`mount_base`), in the `lang` of the `ErrorText`
+    (`mount_base`), in the `lang` of the `Texts`
 - any other request of htmx (one which only selects with `hx-select` too) gets `refusal(text,
     status_code=...)`: an error toast, `HX-Reswap: none`, moved into the toast region of the page
     (htmx 4 swaps an error body like any other, so an empty one would wipe the target)
 
-The words are `Texts.errors`, an `ErrorText`: `not_found_*` (404), `forbidden_*` (403),
-`method_not_allowed_*` (405), `too_large_*` (413), `client_error_*` (other 4xx), `server_error_*`
-(5xx), each a `_title` and a `_message`, `home_label` and `lang` (`"en"`, the `lang` of an error
-page: translate the `errors` with it). `text` replaces the message. The answers use the `Texts` of
+The words are `Texts.errors`, an `ErrorText`: `not_found` (404), `forbidden` (403),
+`method_not_allowed` (405), `too_large` (413), `client_error` (other 4xx), `server_error` (5xx),
+each an `ErrorWording(title, message)`, and `home_label`; an error page is in the `Texts.lang` of
+the context (`"en"`: set it with the translation). `text` replaces the message. The answers use the `Texts` of
 the `ServerContext` (a middleware's for the 404 and 405 of the router); the cross-origin `403` is
 answered before the middleware of the application, so it has only those of the `ServerContext`.
 `error_handlers()` is a mapping for `exception_handlers`: one handler for `HTTPException` (what the
@@ -357,8 +356,8 @@ exception_handler=None, **extra)` is `haiway.starlette.application` with the rou
 `middleware` given, and `error_handlers()` merged with the `exception_handlers` given (the
 application's own win) and `server_error` as the `exception_handler`. `extra` (`debug`,
 `max_body_size`...) goes to Starlette unchanged; `debug` is `False` unless given. It raises
-`ValueError` for an `origin_check` which is no `same_origin(...)`, `routing()` or `same_origin()` in
-`middleware`, a route of `shared_routes()` in `routes`, an `Exception` or `500` key in
+`ValueError` for an `origin_check` which is not a `SameOrigin` (what `same_origin(...)` returns) or
+`None`, a `routing()` or `same_origin()` in `middleware`, a route of `shared_routes()` in `routes`, an `Exception` or `500` key in
 `exception_handlers` (use `exception_handler=`), and a `lifespan` (the context owns it: put what
 starts and stops with the server into the `ServerContext`). For a setup of your own, wire the same
 parts into Haiway's application by hand:

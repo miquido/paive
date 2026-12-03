@@ -349,11 +349,12 @@ server, and every component which was given no text of its own writes the text o
 ```python
 from haiway import ctx
 
-from paive import BindingText, ErrorText, Texts, ui
+from paive import BindingText, ErrorText, ErrorWording, Texts, ui
 from paive.components import ChartText
 from paive.markup import render
 
 texts_pl = Texts(
+    lang="pl",
     table_empty="Brak danych.",
     dialog_close_label="Zamknij",
     pagination_status="Strona {number} z {count}",
@@ -364,7 +365,8 @@ texts_pl = Texts(
     ),
     binding=BindingText(missing="Podaj wartość", invalid_int="Podaj liczbę całkowitą"),
     errors=ErrorText(
-        lang="pl", not_found_title="Nie znaleziono strony", home_label="Wróć na start"
+        not_found=ErrorWording(title="Nie znaleziono strony", message="Pod tym adresem nic nie ma."),
+        home_label="Wróć na start",
     ),
 )
 
@@ -393,14 +395,14 @@ not when a page is rendered. The client script has no texts of its own: it reads
 `data-` attributes the components write. The details of the `HTTPException`s of `read_form` and the
 other readers stay English, as they are not part of a page: `error_handlers` (and so `application`)
 does not show them, an error answer says what `Texts.errors` says. The language of the page itself
-is the `lang` of `page`; that of an error page is `ErrorText.lang`, so translate the `errors` with
-it.
+is `Texts.lang`, the default `lang` of `page` and the language of an error page, so set it with the
+translation.
 
 ## Pages
 
 `paive.pages` has what every page needs:
 
-- `page(request, title, *content, script=None, guard=None, lang="en", ...)` answers with a whole
+- `page(request, title, *content, script=None, guard=None, lang=None, ...)` answers with a whole
     page, and is the way to write one (every parameter is in the
     [API reference](reference/pages.md)). The Starlette `Request` comes first: the addresses of the
     assets are made from its mount base. The page has the head of `page_head`, a `main` holding
@@ -411,17 +413,18 @@ it.
     page - one given `guard=Guard()` - is rendered `hidden` for its script to show it and holds
     `no_script_notice(guard.no_script)`; `Guard(no_script=...)` (exported by `paive` and
     `paive.pages`) carries the text of the notice (not blank). `htmx_config` configures htmx,
-    `status_code` is the status of the response, `meta` what the page tells about itself
-    (`PageMeta`, below), `width` the widest the `main` grows: `"normal"` 72rem, `"wide"` 96rem or
-    `"full"`, the whole window, for a page of a `split_view`. `theme` is the colour scheme:
-    `"system"` (the default) follows the user's system, `"light"` and `"dark"` write `data-theme` on
-    the `html` element to force one. Every page starts with a skip link, the first focusable element
-    of the body, which leads to `main#main` and shows only while it has the focus; `skip_label` is
-    its text, in the language of the page. `side=PageSide(content=..., menu_label=None)` is the side
-    column of the page, the place for the main navigation: written before the `main`, outside it, in
-    a `header#side`, the banner landmark (so the ids `main` and `side` are taken by the page), where
-    a `ui.nav_list` is the `nav` landmark itself. From 900px it is a sticky column of 16rem beside
-    the `main`; under 900px it is hidden behind a Menu button (the text is `menu_label`,
+    `status_code` is the status of the response, `lang` the language of the page (the `Texts.lang`
+    of the context when not given), `meta` what the page tells about itself (`PageMeta`, below),
+    `width` the widest the `main` grows: `"normal"` 72rem, `"wide"` 96rem or `"full"`, the whole
+    window, for a page of a `split_view`. `theme` is the colour scheme: `"system"` (the default)
+    follows the user's system, `"light"` and `"dark"` write `data-theme` on the `html` element to
+    force one. Every page starts with a skip link, the first focusable element of the body, which
+    leads to `main#main` and shows only while it has the focus; `skip_label` is its text, in the
+    language of the page. `side=PageSide(content=..., menu_label=None)` is the side column of the
+    page, the place for the main navigation: written before the `main`, outside it, in a
+    `header#side`, the banner landmark (so the ids `main` and `side` are taken by the page), where a
+    `ui.nav_list` is the `nav` landmark itself. From 900px it is a sticky column of 16rem beside the
+    `main`; under 900px it is hidden behind a Menu button (the text is `menu_label`,
     `page_menu_label` of `Texts` by default), written after the skip link, which opens it as a
     drawer from the start edge - a native popover, so Escape and a click outside close it, with
     `aria-expanded` and the focus handled by the page script. `PageSide` (exported by `paive` and
@@ -774,11 +777,11 @@ with the server (connections, pools) belongs to the `ServerContext`. `debug` is 
 given, where Haiway turns it on by default: while it is on Starlette answers an unhandled failure
 with its own debugging response, which shows the traceback, not with `server_error`.
 
-The application refuses with a `ValueError` an `origin_check` which is not a `same_origin()` (or
-`None`), a `routing()` or a `same_origin()` in `middleware` (the application adds the first, and
-`origin_check` is the second), a route of `shared_routes()` in `routes` at the top level, a
-`lifespan` in the keywords for Starlette, and a handler of `Exception` or `500` in
-`exception_handlers` (use `exception_handler=`).
+The `origin_check` is a `SameOrigin` (what `same_origin(...)` returns) or `None`. The application
+refuses with a `ValueError` any other `origin_check`, a `routing()` or a `same_origin()` in
+`middleware` (the application adds the first, and `origin_check` is the second), a route of
+`shared_routes()` in `routes` at the top level, a `lifespan` in the keywords for Starlette, and a
+handler of `Exception` or `500` in `exception_handlers` (use `exception_handler=`).
 
 The application serves the assets at the root only. A router mounted below it which serves pages
 includes `shared_routes()` itself, so that the page finds its stylesheet and script below the mount
@@ -862,7 +865,7 @@ A failed request is answered in the shape the request can take, by
 - a request which is not made by htmx, a boosted one (`HX-Boosted: true`) and one which replaces the
     body (`HX-Request-Type: full` with an `HX-Target` of `body` or `body#<id>`) is answered with an
     error page: `page` with the title of the failure as its heading, the message, and a link to the
-    start of the application (the mount base of the request), in the `lang` of the `ErrorText`
+    start of the application (the mount base of the request), in the `lang` of the `Texts`
 - any other request of htmx replaces a part of a page - one which only selects a part of the answer
     with `hx-select` too - and a page would be placed into the element it asked to update. It is
     answered with `refusal(text, /, *, status_code)`: an error toast with `HX-Reswap: none`, so
@@ -874,12 +877,12 @@ when not given. Use `refusal` directly where a handler of a request of htmx refu
 place in the page to say so: htmx 4 swaps an error response like any other, so an empty body would
 wipe the target (the table of a bulk action, the form being typed in).
 
-The words are `Texts.errors`, an `ErrorText`: a title (the heading of the page) and a message (the
-text under it, and the text of the toast) for `404` (`not_found_title`, `not_found_message`), `403`
-(`forbidden_*`, also the answer to a refused cross-origin request), `405` (`method_not_allowed_*`),
-`413` (`too_large_*`), any other `4xx` (`client_error_*`) and `5xx` (`server_error_*`), and
-`home_label`, the text of the link of the page. None has a placeholder or is blank. `lang` (`"en"`)
-is the language of these texts, a language tag, and the `lang` of an error page.
+The words are `Texts.errors`, an `ErrorText`: an `ErrorWording`, a `title` (the heading of the page)
+and a `message` (the text under it, and the text of the toast), for `404` (`not_found`), `403`
+(`forbidden`, also the answer to a refused cross-origin request), `405` (`method_not_allowed`),
+`413` (`too_large`), any other `4xx` (`client_error`) and `5xx` (`server_error`), and `home_label`,
+the text of the link of the page. None has a placeholder or is blank. The language of these texts is
+`Texts.lang`, a language tag, and the `lang` of an error page.
 
 The answers use the `Texts` of the `ServerContext` of the application, or those of a middleware
 which enters its own `Texts` for the `404` and `405` of the router. The `403` of a refused
@@ -887,15 +890,16 @@ cross-origin request is answered before the middleware of the application runs, 
 `Texts` of the `ServerContext`.
 
 ```python
-from paive import ErrorText, Texts
+from paive import ErrorText, ErrorWording, Texts
 
 texts_pl = Texts(
+    lang="pl",
     errors=ErrorText(
-        lang="pl",
-        not_found_title="Nie znaleziono strony",
-        not_found_message="Pod tym adresem nic nie ma.",
+        not_found=ErrorWording(
+            title="Nie znaleziono strony", message="Pod tym adresem nic nie ma."
+        ),
         home_label="Wróć na początek",
-    )
+    ),
 )
 ```
 

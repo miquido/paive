@@ -90,9 +90,9 @@ app = application(
     given (the application's own win) and `server_error` as the `exception_handler`. `extra`
     (`debug`, `max_body_size`...) goes to Starlette unchanged; `debug` is `False` unless given (with
     `debug` on, Starlette's debug page answers an unhandled failure instead of `server_error`). A
-    `ValueError` for an `origin_check` which is no `same_origin(...)`, `routing()` or
-    `same_origin()` in `middleware`, a route of `shared_routes()` in `routes`, an `Exception` or
-    `500` key in `exception_handlers` (use `exception_handler=`), and a `lifespan` (the context owns
+    `ValueError` for an `origin_check` which is not a `SameOrigin` (what `same_origin(...)` returns) or
+    `None`, a `routing()` or `same_origin()` in `middleware`, a route of `shared_routes()` in
+    `routes`, an `Exception` or `500` key in `exception_handlers` (use `exception_handler=`), and a `lifespan` (the context owns
     it: put what starts and stops with the server into the `ServerContext`). A Starlette setup of
     your own wires the same parts into Haiway's application by hand (`routes=(*routes,
     *shared_routes())`, `middleware=[routing(), same_origin()]`,
@@ -109,11 +109,12 @@ app = application(
     `assets/fonts/<file>.woff2`: Fira Sans and Fira Code are the default of `--pv-font` and
     `--pv-mono`, and a `Branding` overriding both never downloads them. Addresses are below the
     mount base, so the routes can be mounted anywhere.
-- `page(request, title, *content, script=None, guard=None, lang="en",
+- `page(request, title, *content, script=None, guard=None, lang=None,
       htmx_config=HtmxLoading(), meta=PageMeta(), status_code=200, width="normal",
       theme="system", skip_label=None, side=None)`
     answers with a whole page: the head, a skip link (the first focusable element) to the `main`
-    (`main#main`) holding the content (at most `width` wide: `"normal"` 72rem, `"wide"` 96rem,
+    (`main#main`) holding the content (`lang` is the `Texts.lang` of the context when not given; at most `width`
+    wide: `"normal"` 72rem, `"wide"` 96rem,
     `"full"` the window), then a toast region, under the CSP. The Starlette `request` comes first:
     asset addresses are made from `mount_base(request)`. `script` is an `htmx.inline_script` (a
     script inside a fragment is refused: the policy is hashes only). `theme` is `"system"` (follows
@@ -466,10 +467,11 @@ async def cancel(request: Request) -> Response:
     /, *, status_code)` (also for a request which only selects with `hx-select`), an error toast
     with `HX-Reswap: none` (htmx 4 swaps an error body, so an empty one would wipe the target; use
     `refusal` in a handler of a request of htmx which has no place in the page to say so). Never
-    cached. The words are `Texts.errors`, an `ErrorText` (`not_found_*`, `forbidden_*`,
-    `method_not_allowed_*`, `too_large_*`, `client_error_*`, `server_error_*`, each a `_title` and a
-    `_message`, `home_label`, and `lang`, `"en"`, the `lang` of an error page: translate them
-    together); `text` replaces the message. They are those of the `ServerContext` (a middleware's
+    cached. The words are `Texts.errors`, an `ErrorText` (`not_found`, `forbidden`,
+    `method_not_allowed`, `too_large`, `client_error`, `server_error`, each an
+    `ErrorWording(title, message)`, and `home_label`; an error page is in the `Texts.lang` of the
+    context: set it with the translation); `text` replaces the message. They are those of the
+    `ServerContext` (a middleware's
     for the 404 and 405 of the router); the cross-origin 403 is answered before the middleware of
     the application, so it has only those of the `ServerContext`. `error_handlers()` (for
     `exception_handlers`) answers `HTTPException` (the router's 404 and 405, the readers' 400,
@@ -1040,7 +1042,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `BindingText` (`missing`, `missing_choice`, `invalid`, `invalid_int`, `invalid_float`,
 `invalid_date`, `invalid_datetime`, `invalid_time`, `invalid_choice`, `ambiguous_datetime`,
 `nonexistent_datetime`: the messages of `bind_form`, after the `FieldError` of a verifier and
-`messages=`). The `lang` of `errors` is the `lang` of an error page: translate `errors` with it.
+`messages=`). `lang` of `Texts` (`"en"`) is the language of the texts: the default `lang` of `page` and of an error page.
 A text parameter of a component is `str | None`; `None` is the field, a given text always wins, and
 without a `Texts` in the context the English defaults apply. Set the language per request:
 `async with ctx.scope("request", Texts(table_empty="Brak danych.", dialog_close_label="Zamknij")):`.
