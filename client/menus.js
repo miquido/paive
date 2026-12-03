@@ -100,8 +100,10 @@ const DIRECTIONS = new Map([
   ["End", "last"],
 ]);
 
-const target = (event, all) =>
-  moved(all, all.indexOf(document.activeElement), DIRECTIONS.get(event.key));
+const target = (event, all) => {
+  const direction = DIRECTIONS.get(event.key);
+  return direction && moved(all, all.indexOf(document.activeElement), direction);
+};
 
 const onKeyDown = (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) {

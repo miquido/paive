@@ -122,7 +122,7 @@ const focusTarget = (ctx, swapped) => {
   if (!element) {
     return;
   }
-  focusScripted(element);
+  focusScripted(element, { temporary: true });
 };
 
 // a control which was replaced by a disabled one of its own id (the Next button on the last page,

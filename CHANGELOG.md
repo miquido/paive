@@ -580,6 +580,10 @@
 - A table of `ui.markdown` can be scrolled with the keyboard: it is wrapped in a focusable, named
     region, as `ui.table` is - named by the new `table_label` (`markdown_table_label` of `Texts`,
     `"Table"`), the tables after the first numbered (`"Table 2"`, `"Table 3"`).
+- A combobox, a multi-select and a combobox over a datalist no longer act on Enter, Escape or
+    the arrow keys while an input method composes text (Safari reports those keys with a key code
+    of 229).
+- In a menu, ArrowUp with no entry focused goes to the last entry (it went to the one before it).
 
 
 ## 0.1.0

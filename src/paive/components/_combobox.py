@@ -24,6 +24,7 @@ from paive._hooks import (
     COMBOBOX_WIDGET,
     OPTION_ACTIVE,
     OPTION_EMPTY,
+    OPTION_VALUE,
 )
 from paive._routing import Address
 from paive.components._base import (
@@ -734,7 +735,7 @@ def suggested(options: Sequence[str | Option], *, empty: str | None = None) -> N
                 option_label(option),
                 role="option",
                 aria_disabled=True if option.disabled else None,
-                data={"value": option.value},
+                data={OPTION_VALUE: option.value},
             )
             for option in known
         )

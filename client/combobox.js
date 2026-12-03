@@ -22,22 +22,27 @@ import {
   COMBOBOX_CUSTOM,
   COMBOBOX_EMPTY,
   COMBOBOX_INPUT,
+  COMBOBOX_INPUT_KIND,
   COMBOBOX_LABEL,
   COMBOBOX_LIST,
+  COMBOBOX_MULTIPLE,
   COMBOBOX_NATIVE,
   COMBOBOX_PART,
   COMBOBOX_REMOVE,
   COMBOBOX_REMOVED,
+  COMBOBOX_SELECT,
   COMBOBOX_STATUS,
   COMBOBOX_VALUE,
   COMBOBOX_WIDGET,
   OPTION_ACTIVE,
   OPTION_EMPTY,
+  OPTION_VALUE,
   QUERY_PARAM,
 } from "./hooks.js";
 
 const ROOT = `[data-${COMBOBOX}]`;
 const PART = `data-${COMBOBOX_PART}`;
+const VALUE = `data-${OPTION_VALUE}`;
 const ACTIVE = `data-${OPTION_ACTIVE}`;
 const EMPTY = `data-${OPTION_EMPTY}`;
 // marks the item of a group of options, which only this script writes and reads
@@ -75,7 +80,7 @@ const hasSuggestions = (input) => input.hasAttribute("hx-get");
 // group it is in; those of a datalist are read the same way
 const entriesOf = (root) => {
   const { kind, native, input } = partsOf(root);
-  const source = kind === "input" ? datalists.get(input) : native;
+  const source = kind === COMBOBOX_INPUT_KIND ? datalists.get(input) : native;
   const entries = [];
   const add = (option, group) => {
     if (option.value !== "") {
@@ -104,7 +109,7 @@ const chosenOptions = (native) =>
 
 const chosenValues = (root) => {
   const { kind, native, value } = partsOf(root);
-  return kind === "input"
+  return kind === COMBOBOX_INPUT_KIND
     ? new Set([value.value])
     : new Set(chosenOptions(native).map((o) => o.value));
 };
@@ -118,7 +123,7 @@ const changed = (control) => {
 const optionOf = (entry) => {
   const item = document.createElement("li");
   item.setAttribute("role", "option");
-  item.dataset.value = entry.value;
+  item.setAttribute(VALUE, entry.value);
   item.textContent = entry.label;
   if (entry.disabled) {
     item.setAttribute("aria-disabled", "true");
@@ -204,10 +209,10 @@ const refresh = (root) => {
   for (const item of optionsOf(list)) {
     counter += 1;
     item.id ||= `${list.id}-option-${counter}`;
-    const isChosen = chosen.has(item.dataset.value);
+    const isChosen = chosen.has(item.getAttribute(VALUE));
     item.setAttribute("aria-selected", String(isChosen));
     item.hidden =
-      (kind === "multiple" && isChosen) || !item.textContent.toLowerCase().includes(query);
+      (kind === COMBOBOX_MULTIPLE && isChosen) || !item.textContent.toLowerCase().includes(query);
   }
   for (const group of list.querySelectorAll(`[${GROUP}]`)) {
     group.hidden = !group.querySelector("[role=option]:not([hidden])");
@@ -227,7 +232,7 @@ const refresh = (root) => {
 
 const position = (root) => {
   const { input, kind, list, chips } = partsOf(root);
-  const anchor = kind === "multiple" ? chips.parentElement : input;
+  const anchor = kind === COMBOBOX_MULTIPLE ? chips.parentElement : input;
   place(list, anchor, { gap: GAP, minWidth: anchor.getBoundingClientRect().width });
 };
 
@@ -274,7 +279,7 @@ const renderChips = (root) => {
   chips.replaceChildren(
     ...chosenOptions(native).map((option) => {
       const chip = template.content.firstElementChild.cloneNode(true);
-      chip.dataset.value = option.value;
+      chip.setAttribute(VALUE, option.value);
       part(chip, COMBOBOX_CHIP_TEXT).textContent = labelOf(option);
       const remove = part(chip, COMBOBOX_REMOVE);
       for (const name of ["aria-label", "title"]) {
@@ -290,10 +295,10 @@ const renderChips = (root) => {
 const showValue = (root) => {
   const { input, kind, native } = partsOf(root);
   typed.delete(input);
-  if (kind === "select") {
+  if (kind === COMBOBOX_SELECT) {
     const [chosen] = chosenOptions(native);
     input.value = chosen ? labelOf(chosen) : "";
-  } else if (kind === "multiple") {
+  } else if (kind === COMBOBOX_MULTIPLE) {
     input.value = "";
   }
 };
@@ -313,7 +318,7 @@ const sync = (root) => {
     }
   }
   showValue(root);
-  if (kind === "multiple") {
+  if (kind === COMBOBOX_MULTIPLE) {
     renderChips(root);
   }
   build(root);
@@ -334,7 +339,7 @@ const optionFor = (native, value, label) => {
 
 const choose = (root, value, label) => {
   const { input, kind, native, value: sent } = partsOf(root);
-  if (kind === "input") {
+  if (kind === COMBOBOX_INPUT_KIND) {
     // the text shows the label; the value is what is sent
     input.value = label;
     sent.value = value;
@@ -348,7 +353,7 @@ const choose = (root, value, label) => {
     .map((item) => item.value)
     .join("\n");
   option.selected = true;
-  if (kind === "multiple") {
+  if (kind === COMBOBOX_MULTIPLE) {
     tell(root, filled(root.getAttribute(`data-${COMBOBOX_ADDED}`), { label }));
   }
   if (
@@ -406,13 +411,13 @@ const addTyped = (root) => {
 const clear = (root) => {
   const { input, kind, native, value } = partsOf(root);
   input.value = "";
-  if (kind === "select") {
+  if (kind === COMBOBOX_SELECT) {
     const before = native.value;
     native.value = "";
     if (before !== "") {
       changed(native);
     }
-  } else if (kind === "input") {
+  } else if (kind === COMBOBOX_INPUT_KIND) {
     value.value = "";
     changed(input);
   }
@@ -453,8 +458,8 @@ const onEnter = (event, root) => {
   const item = isOpen(list) ? activeItem(root) : null;
   if (item) {
     event.preventDefault();
-    choose(root, item.dataset.value, item.textContent);
-  } else if (kind === "multiple" && root.hasAttribute(`data-${COMBOBOX_CUSTOM}`)) {
+    choose(root, item.getAttribute(VALUE), item.textContent);
+  } else if (kind === COMBOBOX_MULTIPLE && root.hasAttribute(`data-${COMBOBOX_CUSTOM}`)) {
     if (addTyped(root)) {
       event.preventDefault();
     }
@@ -471,7 +476,7 @@ const onEscape = (event, root) => {
     event.preventDefault();
     event.stopPropagation();
     close(root);
-  } else if (input.value !== "" || (kind === "select" && chosenValues(root).size > 0)) {
+  } else if (input.value !== "" || (kind === COMBOBOX_SELECT && chosenValues(root).size > 0)) {
     event.preventDefault();
     event.stopPropagation();
     clear(root);
@@ -480,7 +485,7 @@ const onEscape = (event, root) => {
 
 const onBackspace = (root) => {
   const { input, kind, native } = partsOf(root);
-  if (kind === "multiple" && input.value === "") {
+  if (kind === COMBOBOX_MULTIPLE && input.value === "") {
     const last = chosenOptions(native).at(-1);
     if (last) {
       unchoose(root, last.value);
@@ -526,13 +531,13 @@ const onInput = (event) => {
   const { kind, native, value } = partsOf(root);
   // a typed text is the value, and no option is chosen any more - unless it names an option, which
   // is then the choice, as in a multi-select; a disabled option is none, its text is only a text
-  if (kind === "input") {
+  if (kind === COMBOBOX_INPUT_KIND) {
     const text = input.value.trim();
     const known = text === "" ? undefined : knownFor(root, text);
     value.value = known && !known.disabled ? known.value : input.value;
   }
   // a text which is gone is a choice which is gone
-  if (kind === "select" && input.value === "" && native.value !== "") {
+  if (kind === COMBOBOX_SELECT && input.value === "" && native.value !== "") {
     native.value = "";
     changed(native);
   }
@@ -555,14 +560,14 @@ const onClick = (event) => {
   const { input, list } = partsOf(root);
   if (item && list.contains(item)) {
     if (item.getAttribute("aria-disabled") !== "true") {
-      choose(root, item.dataset.value, item.textContent);
+      choose(root, item.getAttribute(VALUE), item.textContent);
     }
     input.focus();
     return;
   }
   const remove = target.closest(`[${PART}=${COMBOBOX_REMOVE}]`);
   if (remove) {
-    unchoose(root, remove.closest("li").dataset.value);
+    unchoose(root, remove.closest("li").getAttribute(VALUE));
     input.focus();
     return;
   }
@@ -587,7 +592,7 @@ const onFocusOut = (event) => {
   }
   if (!(event.relatedTarget instanceof Node && root.contains(event.relatedTarget))) {
     close(root);
-    if (partsOf(root).kind !== "input") {
+    if (partsOf(root).kind !== COMBOBOX_INPUT_KIND) {
       showValue(root);
     }
   }
@@ -648,7 +653,7 @@ const enhance = (root) => {
     return;
   }
   enhanced.add(root);
-  if (kind === "input") {
+  if (kind === COMBOBOX_INPUT_KIND) {
     datalists.set(input, document.getElementById(input.getAttribute("list")));
     // the text shows the label of the value, and a hidden input sends the value in its place; it
     // is what a form reads, so the text is not named
@@ -719,7 +724,7 @@ const onReset = (form) => {
     if (enhanced.has(root)) {
       close(root);
       const { input, kind, value } = partsOf(root);
-      if (kind === "input") {
+      if (kind === COMBOBOX_INPUT_KIND) {
         value.value = input.defaultValue;
         showLabel(input);
       }

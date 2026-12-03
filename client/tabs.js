@@ -84,7 +84,8 @@ const neighbour = (event, list, tabs, tab) => {
     ["Home", "first"],
     ["End", "last"],
   ]);
-  return moved(tabs, tabs.indexOf(tab), directions.get(event.key));
+  const direction = directions.get(event.key);
+  return direction && moved(tabs, tabs.indexOf(tab), direction);
 };
 
 const onKeyDown = (event) => {

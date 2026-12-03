@@ -77,3 +77,20 @@ def test_the_generator_refuses_an_event_which_is_gone(monkeypatch: pytest.Monkey
     monkeypatch.delattr(_events, "SHOW")
     with pytest.raises(SystemExit, match="lacks"):
         generated()
+
+
+def test_the_values_the_client_compares_are_the_members_of_the_literals_of_the_components() -> None:
+    from typing import get_args
+
+    from paive.components import _base, _combobox, _overlays
+
+    assert set(get_args(_combobox._Kind.__value__)) == {  # pyright: ignore[reportPrivateUsage]
+        _hooks.COMBOBOX_SELECT,
+        _hooks.COMBOBOX_MULTIPLE,
+        _hooks.COMBOBOX_INPUT_KIND,
+    }
+    assert set(get_args(_overlays.TooltipPlacement.__value__)) == {
+        _hooks.TOOLTIP_TOP,
+        _hooks.TOOLTIP_BOTTOM,
+    }
+    assert set(get_args(_base.Anchor.__value__)) == {_hooks.ANCHOR_START, _hooks.ANCHOR_END}

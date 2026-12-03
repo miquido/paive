@@ -9,7 +9,7 @@
 // on this Escape, and is not swallowed otherwise.
 import { perFrame, place, reset } from "./anchor.js";
 import { composing } from "./dom.js";
-import { TOOLTIP } from "./hooks.js";
+import { TOOLTIP, TOOLTIP_BOTTOM, TOOLTIP_TOP } from "./hooks.js";
 
 // how long a tip stays after the pointer left, for it to be reached
 const GRACE = 300;
@@ -29,7 +29,8 @@ const isOpen = (tip) => tip?.matches(":popover-open") ?? false;
 const wanted = (wrapper) => hovered.has(wrapper) || wrapper.contains(document.activeElement);
 
 const position = (wrapper, tip) => {
-  const side = wrapper.getAttribute(`data-${TOOLTIP}`) === "bottom" ? "bottom" : "top";
+  const side =
+    wrapper.getAttribute(`data-${TOOLTIP}`) === TOOLTIP_BOTTOM ? TOOLTIP_BOTTOM : TOOLTIP_TOP;
   place(tip, wrapper, { gap: GAP, side });
 };
 

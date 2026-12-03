@@ -825,7 +825,7 @@ def checkbox(
         disabled=disabled,
         hint=hint,
         error=error,
-        css=_CHOICE_INPUT,
+        kind="checkbox",
         attributes={},
     )
 
@@ -872,8 +872,7 @@ def switch(
         disabled=disabled,
         hint=hint,
         error=error,
-        role="switch",
-        css=_SWITCH,
+        kind="switch",
         attributes=sent,
     )
 
@@ -889,8 +888,7 @@ def _toggle(
     disabled: bool,
     hint: str | None,
     error: str | None,
-    css: Style,
-    role: Literal["switch"] | None = None,
+    kind: Literal["checkbox", "switch"],
     attributes: ActionAttributes,
 ) -> Node:
     # what a checkbox and a switch share: a checkbox input in its label, with the notes below
@@ -901,14 +899,14 @@ def _toggle(
                 id=control_id,
                 name=name,
                 type="checkbox",
-                role=role,
+                role="switch" if kind == "switch" else None,
                 value=value,
                 checked=checked,
                 required=required,
                 disabled=disabled,
                 aria_describedby=described(control_id, hint=hint, error=error),
                 aria_invalid=True if error else None,
-                css=css,
+                css=_SWITCH if kind == "switch" else _CHOICE_INPUT,
                 **attributes,
             ),
             htmx.span(

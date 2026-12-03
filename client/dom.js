@@ -19,11 +19,14 @@ const isHidden = (element) =>
   element.closest("[hidden]") !== null || element.checkVisibility?.() === false;
 
 // Focus by script an element which is not focusable by itself (a main, a panel, a list item): it
-// gets a tabindex of -1 until the focus leaves it, so a click in the page does not focus it later.
-const focusScripted = (element) => {
+// gets a tabindex of -1, which it keeps - or, with "temporary", loses once the focus leaves it,
+// so a click in the page does not focus it later. A tabindex it has already is left as it is.
+const focusScripted = (element, { temporary = false } = {}) => {
   if (!(element.matches(FOCUSABLE) || element.hasAttribute("tabindex"))) {
     element.tabIndex = -1;
-    element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
+    if (temporary) {
+      element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
+    }
   }
   element.focus();
 };
@@ -68,7 +71,7 @@ const filled = (template, values) =>
 
 // where a key which moves through the items of a list goes - "next" or "previous" from the item at
 // the index (-1 when none is reached yet), both wrapping around the ends of the list, or the
-// "first" or the "last" one
+// "first" or the "last" one; any other direction is a mistake of the caller
 const moved = (items, index, direction) => {
   const last = items.length - 1;
   switch (direction) {
@@ -81,7 +84,7 @@ const moved = (items, index, direction) => {
     case "last":
       return items[last];
     default:
-      return;
+      throw new Error(`unknown direction ${direction}`);
   }
 };
 

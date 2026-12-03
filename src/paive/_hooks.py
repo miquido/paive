@@ -44,6 +44,12 @@ COMBOBOX_CHIP_TEXT: Final = "chip-text"
 COMBOBOX_REMOVE: Final = "remove"
 COMBOBOX_NATIVE: Final = "native"
 COMBOBOX_VALUE: Final = "value"
+# the values of ``COMBOBOX``, the kinds of control; the option of a list carries its value in
+# ``OPTION_VALUE`` (the chip of a chosen one as well)
+COMBOBOX_SELECT: Final = "select"
+COMBOBOX_MULTIPLE: Final = "multiple"
+COMBOBOX_INPUT_KIND: Final = "input"
+OPTION_VALUE: Final = "value"
 # the option of the list the keys have reached, and the option which tells the list is empty (its
 # value says whether the endpoint or the script wrote it)
 OPTION_ACTIVE: Final = "active"
@@ -166,6 +172,13 @@ TOAST_STATUSES: Final = "toast-statuses"
 # the attribute which marks the wrapper of a ``tooltip``; its value is the side of the wrapper the
 # tip is placed on. The tip is a manual popover which the client script shows, places and hides
 TOOLTIP: Final = "tooltip"
+# the values of ``TOOLTIP``, the side of the wrapper the tip is placed on
+TOOLTIP_TOP: Final = "top"
+TOOLTIP_BOTTOM: Final = "bottom"
+
+# the values of ``MENU`` and ``POPOVER``, the edge of the invoker the panel lines up with
+ANCHOR_START: Final = "start"
+ANCHOR_END: Final = "end"
 
 # the name of the animation a status toast fades by - defined as keyframes in base.css (styles in
 # code cannot hold at-rules), referred to by the style of the toast; the client script reacts to
