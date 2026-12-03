@@ -41,10 +41,32 @@ def changed(key: str) -> str:
 
     Send it with ``htmx.respond(..., trigger=changed(key))``, listen to it with ``on_changed(key)``
     - one name, written once, so a typo cannot make a view stop refreshing silently.
+
+    Parameters
+    ----------
+    key : str
+        What changed, as the application names it (``"tasks"``).
+
+    Returns
+    -------
+    str
+        The name of the event, ``<key>:changed``.
     """
     return f"{key}:changed"
 
 
 def on_changed(key: str) -> str:
-    """The trigger part which refreshes an element when ``changed(key)`` is announced."""
+    """The trigger part which refreshes an element when ``changed(key)`` is announced.
+
+    Parameters
+    ----------
+    key : str
+        What changed, the same ``key`` as given to ``changed``.
+
+    Returns
+    -------
+    str
+        The trigger, ``<key>:changed from:document``: the event is listened to on the document,
+        as a response announces it there.
+    """
     return f"{changed(key)} from:document"
