@@ -15,13 +15,17 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, Target, application, fragment_response, page, ui
-from paive.markup import Styles, htmx
+from paive import Action, Branding, application, page, ui, update, view
+from paive.markup import Node, Styles, htmx
 
-GREETING = Target(id="greeting")
 NOTE = htmx.style(color="var(--pv-muted)", font_style="italic")
 
 STYLES = Styles.of(NOTE)
+
+
+@view
+def greeting(text: str) -> Node:
+    return htmx.p(text, css=NOTE)
 
 
 async def home(request: Request) -> Response:
@@ -30,17 +34,14 @@ async def home(request: Request) -> Response:
         "Hello",
         htmx.h1("Hello"),
         ui.card(
-            htmx.p("Nothing loaded yet.", id=GREETING.id, css=NOTE),
-            ui.button(
-                "Greet",
-                Action(endpoint=greet, target=GREETING, swap="outerHTML"),
-            ),
+            greeting("Nothing loaded yet."),
+            ui.button("Greet", Action(endpoint=greet)),
         ),
     )
 
 
 async def greet(request: Request) -> Response:
-    return fragment_response(htmx.p("Hello from the server.", id=GREETING.id))
+    return update(greeting("Hello from the server."))
 
 
 app = application(
@@ -52,8 +53,14 @@ app = application(
 `page` writes the head, a `main` holding the content, then a toast region, so the content is only
 what is inside `main`.
 
-The button's request replaces the element `#greeting` (`swap="outerHTML"`), so the answer is the
-whole element with the same id. Without `swap` the answer would be placed *inside* the target.
+`@view` gives `greeting` an element id of its own (`greeting-` and a short hash of where the
+function is defined), and `update` replaces the element of that id in the page with the one the
+answer holds. The handler decides where its answer goes: the `Action` names no target and no swap,
+and the button which asked is left as it is. A view calls like the function it decorates. Pin the
+id with `@view(name="greeting")` where it has to outlive a rename or a move of the function: a page
+loaded before a deploy holds the old id, and the answers of the new code stop finding it.
+`Action(target=..., swap=...)` with `fragment_response` is the lower-level way, which names the
+element and the swap itself.
 
 `application` is Haiway's application with the routes of `shared_routes()`, the `routing()`
 middleware, `same_origin()` and the error handlers wired in: a request which changes something and
@@ -74,10 +81,13 @@ the new state and a toast.
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Target, fragment_response, read_form, refusal, ui
-from paive.markup import Node, htmx
+from paive import read_form, refusal, ui, update, view
+from paive.markup import Child, Node, htmx
 
-SIGNUP = Target(id="signup")
+
+@view
+def signup_panel(*content: Child) -> Node:
+    return htmx.div(*content)
 
 
 def signup_form(email: str = "", error: str | None = None) -> Node:
@@ -85,9 +95,6 @@ def signup_form(email: str = "", error: str | None = None) -> Node:
         ui.field("Email", name="email", type="email", required=True, value=email, error=error),
         ui.button("Sign up", "submit"),
         endpoint="signup",
-        target=SIGNUP,
-        swap="outerHTML",
-        id=SIGNUP,
         label="Sign up",
     )
 
@@ -99,18 +106,18 @@ async def signup(request: Request) -> Response:
 
     email = values.get("email", "")
     if "@" not in email:
-        return fragment_response(signup_form(email, "Enter an email address."), status_code=422)
+        return update(signup_panel(signup_form(email, "Enter an email address.")), status_code=422)
 
-    return fragment_response(
-        htmx.fragment(
-            htmx.p(f"Welcome, {email}.", id=SIGNUP.id), ui.toast("Signed up.", tone="success")
-        )
+    return update(
+        signup_panel(htmx.p(f"Welcome, {email}.")), ui.toast("Signed up.", tone="success")
     )
 ```
 
-The form is its own target (`id`, `swap="outerHTML"`): a refused answer replaces it with the same
-form carrying the input and the error, and a success replaces it with the new state. The toast rides
-along out of band, so it needs no place of its own in the answer.
+The page holds `signup_panel(signup_form())`. Both answers replace the panel, whichever way the form
+went: a refused one with the same form carrying the input and the error, and `status_code=422`, a
+success with the new state. When the focus was in the replaced panel, it goes to the error summary
+of the form (`autofocus`) or else to the first invalid field. The toast
+rides along, so it needs no place of its own in the answer.
 
 ## A form bound to a `State`
 
@@ -268,16 +275,16 @@ number that is not a number raises `ValueError` from `int(...)`, which the same 
 
 ## Refreshing a view after a change
 
-Name the data once with `changed(key)`; the response that changes it announces the event and every
-view of it listens.
+Name the data once by a key; the response that changes it announces the event (`changed=` of
+`update`) and every view of it listens (`on_changed(key)`).
 
 ```python
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import ui
+from paive import ui, update
 from paive.markup import Node, htmx
-from paive.pages import changed, on_changed
+from paive.pages import on_changed
 
 COUNT = "count"
 
@@ -287,10 +294,122 @@ def counter() -> Node:
 
 
 async def increment(request: Request) -> Response:
-    return htmx.respond(ui.toast("Counted.", tone="success"), reswap="none", trigger=changed(COUNT))
+    return update(ui.toast("Counted.", tone="success"), changed=COUNT)
 ```
 
-`reswap="none"` skips the main swap while the out-of-band toast and the event still run.
+`update` leaves the element which sent the request alone, while the toast and the event still run;
+`changed=` is the key of `changed(key)`.
+
+## Updating several parts of a page from one answer
+
+Give each part of the page a view, and name the parts the answer changes: each replaces the element
+of its id, wherever it is. Toasts ride along, and `Action(busy=...)` marks the region which changes
+while the request runs (the button which sent it has no target to mark).
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, page, ui, update, view
+from paive.markup import Child, Node
+
+
+@view
+def summary(*content: Child) -> Node:
+    return ui.section(*content, title="Summary")
+
+
+@view
+def history(*content: Child) -> Node:
+    return ui.section(*content, title="History")
+
+
+async def board(request: Request) -> Response:
+    return page(
+        request,
+        "Board",
+        summary(ui.text("0 orders")),
+        history(ui.text("Nothing yet.", tone="muted")),
+        ui.button("Order", Action(endpoint=order, busy=summary.target())),
+    )
+
+
+async def order(request: Request) -> Response:
+    return update(
+        summary(ui.text("1 order")),
+        history(ui.text("Ordered just now.")),
+        ui.toast("Ordered.", tone="success"),
+    )
+```
+
+An element without an id, the same id twice and an answer with nothing in it are a `MarkupError`.
+A view whose id is not in the page is warned of in the browser console, naming the selector
+(`#id`).
+
+## Removing a row
+
+Give the row an id and answer with `Remove`. A keyed view (`_row.keyed(lambda item: item.id)`)
+gives each row its own id, and `KeyedView.target(key)` names it again in the handler; `Row(id=...)`
+does the same for a row of a
+`table`, with one function which gives the `Target`.
+
+```python
+from collections.abc import MutableMapping
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, Remove, Target, page, ui, update, view
+from paive.components import Row
+from paive.markup import Node
+
+ORDERS: MutableMapping[int, str] = {1: "Tea", 2: "Coffee"}
+
+
+def row_target(number: int) -> Target:
+    # one place which names the row of a table: `Row(id=...)` and `Remove(target=...)` use it
+    return Target(id=f"order-{number}")
+
+
+@view
+def _order_line(number: int, item: str) -> Node:
+    return ui.list_row(
+        item,
+        trailing=ui.button(
+            "Delete",
+            Action(endpoint=f"orders/{number}", method="delete", confirm=f"Delete {item}?"),
+            variant="danger",
+        ),
+    )
+
+
+order_line = _order_line.keyed(lambda number: number)
+
+
+async def orders(request: Request) -> Response:
+    return page(
+        request,
+        "Orders",
+        ui.list_view((order_line(number, item) for number, item in ORDERS.items()), label="Orders"),
+    )
+
+
+async def delete_order(request: Request) -> Response:
+    number = int(request.path_params["number"])
+    ORDERS.pop(number, None)
+    return update(Remove(target=order_line.target(number)), ui.toast("Deleted.", tone="success"))
+
+
+def table_of(rows: MutableMapping[int, str]) -> Node:
+    # a table row is not a view: it takes its id as a field
+    return ui.table(
+        ["Order"],
+        [Row(cells=[item], id=row_target(number)) for number, item in rows.items()],
+        label="Orders",
+    )
+```
+
+A row of a table is named by its `Row.id`: `Remove(target=row_target(2))`.
 
 ## Page scripts and styles from packaged files
 
@@ -713,13 +832,13 @@ content. Save is an ordinary form, validated by the server.
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Target, fragment_response, read_form, refusal, ui
+from paive import fragment_response, read_form, refusal, ui, update, view
 from paive.markup import Node, htmx
 
-POST = Target(id="post")
 LIMIT = 20_000
 
 
+@view
 def post_form(body: str = "", error: str | None = None) -> Node:
     return ui.form(
         ui.markdown_editor(
@@ -727,9 +846,6 @@ def post_form(body: str = "", error: str | None = None) -> Node:
         ),
         ui.form_actions(ui.button("Save", "submit")),
         endpoint="posts",
-        target=POST,
-        swap="outerHTML",
-        id=POST,
         label="Post",
         native_validation=False,  # a `required` area cannot be reported while Preview is shown
     )
@@ -754,9 +870,10 @@ async def save(request: Request) -> Response:
 
     body = values.get("body", "")
     if not body.strip():
-        return fragment_response(post_form(body, "Write something."), status_code=422)
+        return update(post_form(body, "Write something."), status_code=422)
 
-    return fragment_response(htmx.div(ui.markdown(body), id=POST.id))
+    # the saved post takes the place of the form: the element of the same id
+    return update(htmx.div(ui.markdown(body), id=post_form.target().id))
 ```
 
 ## A dashboard: stats, charts and layout primitives
@@ -1135,10 +1252,11 @@ A screen is a `page` with `side=PageSide(content=...)` holding a `nav_list` (the
 column beside the `main`, behind a Menu button under 900px; any `width` works, the `main` fills the
 column; its links should be full or boosted navigations, so the drawer closes), and in the `main` a
 `header_bar` (the page's `h1`) and a `section` of a `list_view`. A `sheet` or a
-`confirm_dialog` is opened by `open_dialog` and its answer goes into the target of the page; a
-delete removes its target with `swap="delete"` and answers with the toast alone (the default swap
-would leave the row). Give each repeated button a name which says whose row it is (the extra words
-are visually hidden), and each dialog an id of its own.
+`confirm_dialog` is opened by `open_dialog`; its `Action` needs no `target` when the answer is an
+`update`; the click closes the dialog before the answer comes. A delete answers with
+`update(Remove(...), toast)`,
+naming the row by its view. Give each repeated button a name which says whose row it is (the extra
+words are visually hidden), and each dialog an id of its own.
 
 ```python
 from collections.abc import Mapping, MutableMapping
@@ -1146,7 +1264,7 @@ from collections.abc import Mapping, MutableMapping
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Action, PageSide, Target, fragment_response, page, ui
+from paive import Action, PageSide, Remove, Target, page, ui, update, view
 from paive.components import VISUALLY_HIDDEN, NavItem, NavSection, Option
 from paive.markup import Node, htmx
 
@@ -1155,7 +1273,8 @@ FILTERS = Target(id="people-filters")
 NAMES: MutableMapping[int, str] = {1: "Ada Lovelace", 2: "Grace Hopper"}
 
 
-def person_row(uid: int, name: str) -> Node:
+@view
+def _person_row(uid: int, name: str) -> Node:
     removal = Target(id=f"delete-{uid}")  # made once: the opener, the dialog and its id agree
     return ui.list_row(
         name,
@@ -1172,17 +1291,18 @@ def person_row(uid: int, name: str) -> Node:
                 id=removal,
                 title=f"Delete {name}?",
                 message="The person and their assignments are removed for good.",
-                # the answer is the toast alone: `swap="delete"` removes the row (the dialog sits
-                # within it, so `closest li` is the row) whatever the response holds
-                action=Action(
-                    endpoint=f"people/{uid}", method="delete", target="closest li", swap="delete"
-                ),
+                # no `target`: the answer removes the row by `update` and tells so; the click
+                # closes the dialog before it comes
+                action=Action(endpoint=f"people/{uid}", method="delete"),
                 confirm_label="Delete",
             ),
             gap="small",
         ),
         href=f"people/{uid}",
     )
+
+
+person_row = _person_row.keyed(lambda uid: uid)
 
 
 def people_list(names: Mapping[int, str]) -> Node:
@@ -1241,9 +1361,9 @@ async def people(request: Request) -> Response:
 
 
 async def delete_person(request: Request) -> Response:
-    NAMES.pop(int(request.path_params["uid"]), None)
-    # the row is removed by the request's swap, the answer is only the notice
-    return fragment_response(ui.toast("Person deleted.", tone="success"))
+    uid = int(request.path_params["uid"])
+    NAMES.pop(uid, None)
+    return update(Remove(target=person_row.target(uid)), ui.toast("Person deleted.", tone="success"))
 ```
 
 ## Redirect after an action

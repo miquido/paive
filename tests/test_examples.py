@@ -116,7 +116,8 @@ async def test_hello_serves_its_page_the_fragment_and_the_assets() -> None:
 
         status, _, body = await request(hello, "GET", "/greet")
         assert status == 200
-        assert body.startswith('<section id="greeting"')
+        assert body.startswith('<hx-partial hx-target="#greeting-')
+        assert 'hx-swap="outerHTML"' in body
         assert "Hello from the server." in body
 
         for asset in ("/assets/paive.css", "/assets/paive.js"):

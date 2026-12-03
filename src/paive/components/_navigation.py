@@ -12,6 +12,7 @@ from paive.components._base import (
     Action,
     Target,
     accessible_name,
+    adopts_id,
     element_id,
     named,
     own_id,
@@ -321,6 +322,7 @@ def _pagination_id(target: str | Target, /) -> str | None:
         return None
 
 
+@adopts_id
 def pagination(
     page: Paging,
     *,

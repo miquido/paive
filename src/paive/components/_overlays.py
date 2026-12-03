@@ -7,22 +7,23 @@ from paive.components._base import (
     ANCHORED_PANEL,
     HEADINGS,
     Action,
+    ActionAttributes,
     Anchor,
     ButtonSize,
     Heading,
     Target,
     Variant,
     accessible_name,
+    adopts_id,
     element_id,
     optional_name,
     own_id,
     picked,
     plain_name,
 )
-from paive.components._buttons import action_attributes, button_styles
+from paive.components._buttons import action_attributes, button_styles, split_data
 from paive.markup import (
     Child,
-    HxAttributes,
     MarkupError,
     Node,
     Style,
@@ -294,15 +295,17 @@ def confirm_dialog(
     The ``message`` describes the dialog for assistive technology, which reads it when the dialog
     opens. The button ``confirm_label`` sends ``action`` and closes the dialog, ``cancel_label``
     only closes it. The focus starts on cancel when the ``variant`` is ``danger`` - the safer
-    choice, as the pattern asks - and on confirm otherwise. The answer of ``action`` has to go to
-    a ``target`` of the page: the dialog is closed when it comes. ``action`` takes no ``confirm``
+    choice, as the pattern asks - and on confirm otherwise. The click closes the dialog before the
+    answer comes, so the answer is not for the dialog: answer ``action`` with ``update(...)``,
+    which places each view where it belongs and leaves the button alone (the action has no
+    ``target``, and the button asks for no swap), or send it to a ``target`` of the page.
+    ``action`` takes no ``confirm``
     (it would ask twice) and disables nothing, as a disabled button does not close the dialog -
     either is a ``MarkupError``.
 
-    To remove the element the action deletes, send it with ``target`` the element and
-    ``swap="delete"`` and answer with a ``toast`` alone: the swap removes the target whatever the
-    response holds. The default swap would leave it, as nothing of the response is for it - the
-    toast is placed out of band.
+    To remove the element the action deletes, answer with ``update(Remove(target=...), toast)``.
+    At a lower level, send it with ``target`` the element and ``swap="delete"`` and answer with a
+    ``toast`` alone: the swap removes the target whatever the response holds.
 
     Parameters
     ----------
@@ -340,13 +343,20 @@ def confirm_dialog(
     if action.disable is not None:
         raise MarkupError("The action of a confirm dialog disables nothing - the dialog closes")
 
-    if action.target is None:
-        raise MarkupError("The action of a confirm dialog needs a target - the dialog is closed")
+    if action.target is None and action.swap not in (None, "none"):
+        raise MarkupError(
+            "The action of a confirm dialog has no target, so it places nothing by itself: "
+            "answer it with update(...) and give it no swap, or give it a target"
+        )
 
     element: str = element_id(id, what="Dialog id")
     title_id: str = _title_id(element)
     message_id: str = f"{element}-message"
-    sent: HxAttributes = action_attributes(action)
+    sent: ActionAttributes = action_attributes(action)
+    if action.target is None:
+        # the button is in the dialog which the click closes: nothing of the answer goes into it
+        sent["hx_swap"] = "none"
+
     return htmx.dialog(
         htmx.header(HEADINGS[heading_level](title, id=title_id), css=_DIALOG_HEAD),
         htmx.div(message, id=message_id, css=_CONFIRM_MESSAGE),
@@ -460,7 +470,7 @@ def tooltip(
     if placement not in _TOOLTIP_PLACEMENTS:
         raise MarkupError(f"Unknown tooltip placement: {placement!r}")
 
-    sent: HxAttributes = action_attributes(action)
+    sent: ActionAttributes = action_attributes(action)
     return htmx.span(
         htmx.button(
             plain_name(label, what="A tooltip button label"),
@@ -481,6 +491,7 @@ def tooltip(
     )
 
 
+@adopts_id
 def open_dialog(
     label: Child,
     *,
@@ -524,7 +535,8 @@ def open_dialog(
     """
     element: str = target.id
     body: Target = dialog_body(element)
-    sent: HxAttributes = {}
+    marked: Mapping[str, str] = {**(data or {}), **({DIALOG_LOAD: ""} if load is not None else {})}
+    sent: ActionAttributes = action_attributes(None, data=marked)
     if load is not None:
         if load.target not in (body, body.selector):
             raise MarkupError(f"The request of a dialog has to load {body.selector}")
@@ -532,8 +544,9 @@ def open_dialog(
         # never disabled while it runs: a disabled invoker does not run its command, so the dialog
         # would never open (found in a browser, the button is disabled before the click acts)
         # a second click while the content loads is dropped, as it is for any button of a request
-        sent = action_attributes(load.updating(disable=None))
+        sent = action_attributes(load.updating(disable=None), data=marked)
 
+    rest, written = split_data(sent)
     return htmx.button(
         plain_name(label, what="A button label"),
         id=own_id(id, what="Button id"),
@@ -541,7 +554,7 @@ def open_dialog(
         command="show-modal",
         commandfor=element,
         class_=class_,
-        data={**(data or {}), **({DIALOG_LOAD: ""} if load is not None else {})} or None,
+        data=written,
         css=button_styles(variant, size, False),
-        **sent,
+        **rest,
     )

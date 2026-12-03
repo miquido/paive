@@ -1,0 +1,79 @@
+"""One call of every ``ui`` component which takes an optional ``id``, for the tests of views."""
+
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
+
+from paive import Action, Target, ui
+from paive.components import (
+    AccordionItem,
+    Datum,
+    NavItem,
+    Paging,
+    Series,
+    TimelineEntry,
+)
+from paive.markup import Node
+
+GO = Action(endpoint="/go", method="post")
+DATA = [Datum(label="a", value=1), Datum(label="b", value=2)]
+SERIES = [Series(name="s", values=(1, 2))]
+OPTIONS = ["a", "b"]
+
+ROOTS: Mapping[str, Callable[[], Node]] = {
+    "accordion": lambda: ui.accordion(AccordionItem(title="T", content="C")),
+    "bar_chart": lambda: ui.bar_chart("T", data=DATA),
+    "button": lambda: ui.button("Go", GO),
+    "button_group": lambda: ui.button_group(ui.button("A"), label="L"),
+    "card": lambda: ui.card("x"),
+    "chat_composer": lambda: ui.chat_composer(endpoint="/c", target="log"),
+    "chat_message": lambda: ui.chat_message("hi", author="A"),
+    "checkbox": lambda: ui.checkbox("L", name="n"),
+    "checkbox_group": lambda: ui.checkbox_group("L", name="n", options=OPTIONS),
+    "columns": lambda: ui.columns("x"),
+    "combobox": lambda: ui.combobox("L", name="n", options=OPTIONS),
+    "date_field": lambda: ui.date_field("L", name="n"),
+    "datetime_field": lambda: ui.datetime_field("L", name="n"),
+    "disclosure": lambda: ui.disclosure("S", "x"),
+    "donut_chart": lambda: ui.donut_chart("T", data=DATA),
+    "drop_zone": lambda: ui.drop_zone("L", name="n"),
+    "empty_state": lambda: ui.empty_state("x", title="T"),
+    "field": lambda: ui.field("L", name="n"),
+    "fieldset": lambda: ui.fieldset("L", "x"),
+    "file_field": lambda: ui.file_field("L", name="n"),
+    "flow": lambda: ui.flow("x"),
+    "form": lambda: ui.form("x", endpoint="/f", method="post"),
+    "grid": lambda: ui.grid("x"),
+    "grouped_bar_chart": lambda: ui.grouped_bar_chart("T", labels=["p", "q"], series=SERIES),
+    "header_bar": lambda: ui.header_bar("T"),
+    "heading": lambda: ui.heading("T"),
+    "hstack": lambda: ui.hstack("x"),
+    "icon_button": lambda: ui.icon_button("refresh", "L", GO),
+    "json_editor": lambda: ui.json_editor("L", name="n"),
+    "line_chart": lambda: ui.line_chart("T", labels=["p", "q"], series=SERIES),
+    "link_button": lambda: ui.link_button("L", href="/x"),
+    "list_view": lambda: ui.list_view(ui.list_row("a")),
+    "logo": ui.logo,
+    "markdown_editor": lambda: ui.markdown_editor("L", name="n", preview_endpoint="/p"),
+    "message": lambda: ui.message("x"),
+    "multi_select": lambda: ui.multi_select("L", name="n", options=OPTIONS),
+    "nav_list": lambda: ui.nav_list(NavItem(label="a", href="/a"), label="L"),
+    "open_dialog": lambda: ui.open_dialog("L", target=Target(id="dlg")),
+    "pagination": lambda: ui.pagination(
+        Paging(total=30, per_page=10, number=2), endpoint="/p", target=Target(id="t")
+    ),
+    "radio_group": lambda: ui.radio_group("L", name="n", options=OPTIONS),
+    "scroll_area": lambda: ui.scroll_area("x", label="L"),
+    "section": lambda: ui.section("x", title="T"),
+    "select": lambda: ui.select("L", name="n", options=OPTIONS),
+    "slider": lambda: ui.slider("L", name="n", min=0, max=5),
+    "split_view": lambda: ui.split_view("side", "x", label="L"),
+    "stats": lambda: ui.stats(ui.stat("a", value="1")),
+    "switch": lambda: ui.switch("L", name="n"),
+    "text_area": lambda: ui.text_area("L", name="n"),
+    "time_field": lambda: ui.time_field("L", name="n"),
+    "timeline": lambda: ui.timeline(
+        TimelineEntry(title="t", at=datetime(2026, 1, 1, tzinfo=UTC)), label="L"
+    ),
+    "toolbar": lambda: ui.toolbar("x", label="L"),
+    "vstack": lambda: ui.vstack("x"),
+}

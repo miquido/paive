@@ -16,6 +16,7 @@ import { install as installForms } from "./forms.js";
 import { install as installJsonEditor } from "./json_editor.js";
 import { install as installLoadMore } from "./load_more.js";
 import { install as installMenus } from "./menus.js";
+import { install as installPartials } from "./partials.js";
 import { install as installPopovers } from "./popovers.js";
 import { install as installReady } from "./ready.js";
 import { install as installSearch } from "./search.js";
@@ -28,6 +29,7 @@ import { install as installTooltip } from "./tooltip.js";
 
 installReady();
 installBusy();
+installPartials();
 installDialogs();
 installForms();
 // before installSelection(): the focus module focuses a clicked control in a capture listener which

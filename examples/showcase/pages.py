@@ -25,6 +25,7 @@ from paive import (
     fragment_response,
     refusal,
     ui,
+    update,
 )
 from paive.components import (
     Crumb,
@@ -209,7 +210,7 @@ async def tasks_list(request: Request) -> Response:
         # an answer to a request of htmx is swapped in: a refusal which says nothing there
         return refusal("The list has no such page.", status_code=404)
 
-    return fragment_response(views.tasks_view(query, data.find(query)))
+    return update(views.tasks_panel(query, data.find(query)))
 
 
 async def search(request: Request) -> Response:
@@ -236,7 +237,7 @@ async def new_task(request: Request) -> Response:
     return views.shell(
         request,
         "New task",
-        ui.region(views.task_form(None, {}, {}), id=views.TASK_FORM, live="off"),
+        views.task_form(None, {}, {}),
         current=tasks,
         crumbs=[Crumb(label="Tasks", href=tasks), Crumb(label="New task")],
     )
@@ -250,9 +251,7 @@ async def edit_task(request: Request) -> Response:
     return views.shell(
         request,
         f"Edit {task.title}",
-        ui.region(
-            views.task_form(task, views.form_values(task), {}), id=views.TASK_FORM, live="off"
-        ),
+        views.task_form(task, views.form_values(task), {}),
         current=tasks,
         crumbs=[
             Crumb(label="Tasks", href=tasks),
@@ -384,9 +383,7 @@ async def task_page(request: Request) -> Response:
             id=removal,
             title="Delete the task?",
             message=f"{task.title} is removed for good.",
-            action=Action(
-                endpoint=Endpoint(actions.delete_and_leave, task_id=task.id), target="main"
-            ),
+            action=Action(endpoint=Endpoint(actions.delete_and_leave, task_id=task.id)),
             confirm_label="Delete",
         ),
         current=tasks,

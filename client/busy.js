@@ -5,12 +5,23 @@
 // target is still in flight (a request replaced by a newer one finishes after the newer began).
 const busy = new WeakMap();
 
+// what the request marks: the element which its source names by data-busy (the "busy" of an
+// Action) when the page holds it - an answer which places its parts by itself has no target to
+// mark - else the target, which is the source itself when it has none
+const markedBy = (ctx) => {
+  const { sourceElement } = ctx;
+  const hint = sourceElement instanceof Element ? sourceElement.getAttribute("data-busy") : null;
+  const hinted = hint ? document.getElementById(hint) : null;
+  return hinted ?? (ctx.target instanceof Element ? ctx.target : null);
+};
+
 const onBefore = (event) => {
   const { ctx } = event.detail;
-  if (ctx.target instanceof Element) {
-    ctx.pvBusyTarget = ctx.target;
-    busy.set(ctx.target, (busy.get(ctx.target) ?? 0) + 1);
-    ctx.target.setAttribute("aria-busy", "true");
+  const marked = markedBy(ctx);
+  if (marked) {
+    ctx.pvBusyTarget = marked;
+    busy.set(marked, (busy.get(marked) ?? 0) + 1);
+    marked.setAttribute("aria-busy", "true");
   }
 };
 

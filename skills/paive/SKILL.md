@@ -51,8 +51,28 @@ knows every element, attribute and CSS property: let it correct you.
 - A page is written with `page(request, title, *content)`: head, a skip link, a `main` holding the
     content, then a toast region, answered under the policy. A document of another shape is a
     `Document` from `page_head` and `htmx.document(head, body, lang=...)` (`lang` is required;
-    `page_head` takes `base=mount_base(request)`) and leaves only through `page_response`. A
-    fragment is any other node and leaves through `fragment_response` or `htmx.respond`.
+    `page_head` takes `base=mount_base(request)`) and leaves only through `page_response`. The
+    answer to a request of htmx leaves through `update(...)`; any other fragment through
+    `fragment_response` or `htmx.respond`.
+
+**Placing answers**
+
+- A handler decides where its answer goes, and application code writes no element id and no swap.
+    `@view` (`.keyed(...)` for a repeated one, `name=` to pin the id) gives a function returning
+    one element an id of its own; `update(*changes, status_code=200, navigate=None, changed=None)`
+    replaces the element of each id it is given, wherever it is in the page, takes out each
+    `Remove(target=view.target(key))`, passes a toast on and leaves the element which asked alone.
+    An element without an id, an id twice and nothing to change are a `MarkupError`; a refused form
+    is `update(form_view(...), status_code=422)`.
+- Pin the id of a view with `name=` where it must outlive a rename or a move of the function: a
+    derived id (`greeting-2fd13b`) changes with them, and a page loaded before a deploy then holds
+    the old id, so the answers stop updating it.
+- The root of a view is made again with its id when it is a component with an optional `id`
+    (`ui.section`); a component which needs one (`ui.region`) takes `id=view.target()`; another
+    root gets the id set. `Action(busy=view.target())` marks the region which the answer replaces
+    while the request runs; `Row(id=)` names a table row for `Remove`.
+- `Action(target=, swap=)`, `htmx.place`, `htmx.respond` and `fragment_response` remain as the
+    lower-level way. See `references/serving.md` and `references/recipes.md`.
 
 **Styles**
 
@@ -131,7 +151,8 @@ knows every element, attribute and CSS property: let it correct you.
     a handler as `endpoint` infers from its route), given as `action` (`ui.button(label, action)`,
     `MenuAction(action=)`, `confirm_dialog(action=)`). A
     Starlette `Request` is a different type: import it from `starlette.requests`.
-- Root `paive` exports only its `__all__`: `page`, `ui`, `Action`, `Target`, `Paging`, `TOASTS`,
+- Root `paive` exports only its `__all__`: `page`, `ui`, `update`, `view`, `View`, `KeyedView`, `Remove`,
+    `Action`, `Target`, `Paging`, `TOASTS`,
     `Address`, `Endpoint`, `Handler`, `address`, `routing`, `application`, `same_origin`,
     `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `Theme`, `Guard`, `Branding`, `Logo`,
     `PageMeta`, `PageSide`, `bind_form`, `FormErrors`,
@@ -181,7 +202,7 @@ body parser or a URL check.
 2. Build the view with the `htmx` namespace and the components; define `Style` constants at module
     level, next to the markup that uses them.
 3. Declare the application's own styles in the one `Styles`; provide `Branding` next to it.
-4. Answer with `page`, `fragment_response` or `htmx.respond`; serve them with `paive.application`
+4. Answer with `page`, `update`, `fragment_response` or `htmx.respond`; serve them with `paive.application`
     (by hand, add the routes of `shared_routes()`).
 5. Test by rendering: `render(node)` and assert on the string, the `Content-Security-Policy` header
     of a page response (or `page_policy(document)`) for the policy, no browser needed for the
@@ -200,7 +221,8 @@ body parser or a URL check.
 - Absolute or hand-prefixed URLs where a relative one works?
 - An error answered with `200`, a body read with no limit, or a refusal of a request of htmx with an
     empty body (which htmx swaps in) instead of `refusal`?
-- A `Target` id repeated as a string on both sides, an event name typed twice?
+- A `Target` id repeated as a string on both sides, an event name typed twice? An element id and
+    `swap="outerHTML"` written by hand where a `view` and `update` fit?
 - `htmx.respond` given a `Cache-Control` which caches user data?
 - A page-shaped answer to an htmx request, or a fragment sent as a page?
 - A `style=` where `ui.vstack`/`ui.hstack`/`ui.grid` fit, a repeated id (field names, menus,

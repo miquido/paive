@@ -547,32 +547,187 @@ with `ON_READY` loads again; nothing else the page's script set up is repeated.
 `paive.serving` answers pages and fragments and serves the shared assets; `paive.application` wires
 them up, see [Application](#application):
 
-| Helper                                           | Purpose                                                                                                                                                               |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page_response(page, status_code=)`              | A whole `Document` under the content security policy, `Referrer-Policy: no-referrer`, no-store                                                                        |
-| `fragment_response(node, status_code=)`          | A fragment for htmx to place; never cached. A node holding an inline script or style is a `MarkupError`, as the policy would block it                                 |
-| `page_policy(page)`                              | The content security policy of a page, with the hashes of its inline code                                                                                             |
-| `shared_routes()`                                | Routes for `assets/paive.css`, `assets/paive.js` and the bundled `assets/fonts/*`                                                                                     |
-| `main_css_src(base)`, `main_js_src(base)`        | The addresses of the two assets below the mount base, versioned by their content                                                                                      |
-| `static_route(path, content, media_type)`        | A route serving fixed content, cacheable                                                                                                                              |
-| `static_version(content)`                        | The version of content, 12 hex characters of its hash - the `?v=` of the assets: link `f"{path}?v={static_version(content)}"` to a `static_route`                     |
-| `no_store(response)`                             | Marks a response uncacheable and not sniffable                                                                                                                        |
-| `mount_base(request)`, `mount_base_of(scope)`    | The path prefix a router is mounted at, with a trailing slash                                                                                                         |
-| `read_body(request, limit=)`                     | The body of a request, `None` when above the limit - never held whole                                                                                                 |
-| `read_form(request, limit=, keep_blank_values=)` | An urlencoded form as a mapping, `None` when above the limit                                                                                                          |
-| `read_form_values(request, limit=, ...)`         | The same with every value of a repeated key: `Mapping[str, Sequence[str]]`                                                                                            |
-| `read_multipart(request, limit=)`                | A `multipart/form-data` body as `MultipartForm` (`fields`, `files` of `UploadedFile`), `None` above the limit; `HTTPException` 400 when it is not one or is malformed |
-| `event_stream_response(messages)`                | A stream of server-sent events (haiway's `StreamResponse`) from an async iterable of nodes and `ServerEvent`s, see [Server-Sent Events](#server-sent-events)          |
-| `error_response(request, status_code, text=)`    | An error page, or a toast for a partial request of htmx, see [Error Pages and Toasts](#error-pages-and-toasts)                                                        |
-| `refusal(text, status_code=)`                    | An error toast with `HX-Reswap: none`: for a handler which refuses a request of htmx                                                                                  |
-| `error_handlers()`, `server_error`               | The `exception_handlers` and the `exception_handler` answering with `error_response`                                                                                  |
+| Helper                                           | Purpose                                                                                                                                                                                         |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page_response(page, status_code=)`              | A whole `Document` under the content security policy, `Referrer-Policy: no-referrer`, no-store                                                                                                  |
+| `fragment_response(node, status_code=)`          | A fragment for htmx to place where the request asked for it (`Action(target=, swap=)`); never cached. A node holding an inline script or style is a `MarkupError`, as the policy would block it |
+| `page_policy(page)`                              | The content security policy of a page, with the hashes of its inline code                                                                                                                       |
+| `shared_routes()`                                | Routes for `assets/paive.css`, `assets/paive.js` and the bundled `assets/fonts/*`                                                                                                               |
+| `main_css_src(base)`, `main_js_src(base)`        | The addresses of the two assets below the mount base, versioned by their content                                                                                                                |
+| `static_route(path, content, media_type)`        | A route serving fixed content, cacheable                                                                                                                                                        |
+| `static_version(content)`                        | The version of content, 12 hex characters of its hash - the `?v=` of the assets: link `f"{path}?v={static_version(content)}"` to a `static_route`                                               |
+| `no_store(response)`                             | Marks a response uncacheable and not sniffable                                                                                                                                                  |
+| `mount_base(request)`, `mount_base_of(scope)`    | The path prefix a router is mounted at, with a trailing slash                                                                                                                                   |
+| `read_body(request, limit=)`                     | The body of a request, `None` when above the limit - never held whole                                                                                                                           |
+| `read_form(request, limit=, keep_blank_values=)` | An urlencoded form as a mapping, `None` when above the limit                                                                                                                                    |
+| `read_form_values(request, limit=, ...)`         | The same with every value of a repeated key: `Mapping[str, Sequence[str]]`                                                                                                                      |
+| `read_multipart(request, limit=)`                | A `multipart/form-data` body as `MultipartForm` (`fields`, `files` of `UploadedFile`), `None` above the limit; `HTTPException` 400 when it is not one or is malformed                           |
+| `event_stream_response(messages)`                | A stream of server-sent events (haiway's `StreamResponse`) from an async iterable of nodes and `ServerEvent`s, see [Server-Sent Events](#server-sent-events)                                    |
+| `error_response(request, status_code, text=)`    | An error page, or a toast for a partial request of htmx, see [Error Pages and Toasts](#error-pages-and-toasts)                                                                                  |
+| `refusal(text, status_code=)`                    | An error toast with `HX-Reswap: none`: for a handler which refuses a request of htmx                                                                                                            |
+| `error_handlers()`, `server_error`               | The `exception_handlers` and the `exception_handler` answering with `error_response`                                                                                                            |
 
 `CSS` and `JS` are the media types for `static_route`, `MAIN_CSS` and `MAIN_JS` the unversioned
 addresses of the two assets (`assets/paive.css`, `assets/paive.js`). `page` is the usual way to
-answer a page; `page_response` sends a `Document` built by hand.
+answer a page; `page_response` sends a `Document` built by hand. `update` (exported by `paive`, see
+[Answering with `update`](#answering-with-update)) is the usual way to answer a request of htmx;
+`fragment_response` leaves the place of the answer to the request.
 
 `html_response` and `htmx.respond` of [`paive.markup`](markup.md) refuse an inline script or style
 in a fragment too, with a `MarkupError`.
+
+### Answering with `update`
+
+A handler of a request of htmx decides where its answer goes, and application code writes no element
+id and no swap. `update(*changes, status_code=200, navigate=None, changed=None)` takes the changes
+of the page and answers with them:
+
+- an element with an `id` replaces the element of that id in the page (`outerHTML`), wherever it is
+    and whichever element sent the request
+- `Remove(target=...)` takes an element out of the page
+- an element which places itself, as `ui.toast` does (`hx-swap-oob`), is passed on as it is
+- the element which sent the request is left alone, unless it is one of those replaced: the response
+    carries `HX-Reswap: none`, also for a control with a `target` of its own
+- `status_code` is the status of the response, and the changes are placed whatever it is: a refused
+    form is answered with `status_code=422` and the form again. When the focus was in what the
+    answer replaced, it goes to what asks for it (`autofocus`, as the error summary of a form does),
+    or else to the first invalid field of the new form
+- `navigate` is the redirect, location or history change of `htmx.respond`, and `changed` the key of
+    a `changed` event: the elements listening with `on_changed` refresh. The response is never
+    cached and carries `X-Content-Type-Options: nosniff`, as with `fragment_response`
+
+An `update` which has nothing to change, names an id twice, or holds an element without an `id`, a
+text or a fragment is a `MarkupError`, and so is one which holds an element placed out of band (a
+toast) inside a changed element: pass the toast as a change of its own.
+
+The element which holds an id is the one a view writes. `@view` turns a function which returns one
+element into a `View`, which is called as the function is, and returns the element with an `id` of
+its own:
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, Remove, page, ui, update, view
+from paive.markup import Child, Node
+
+
+@view
+def summary(*content: Child) -> Node:
+    return ui.section(*content, title="Summary")
+
+
+@view
+def _order_row(number: int) -> Node:
+    return ui.card(
+        f"Order {number}",
+        ui.button("Cancel", Action(endpoint=f"orders/{number}", method="delete")),
+    )
+
+
+order_row = _order_row.keyed(lambda number: number)
+
+
+async def orders(request: Request) -> Response:
+    return page(
+        request,
+        "Orders",
+        summary(ui.text("2 orders")),
+        order_row(1),
+        order_row(2),
+    )
+
+
+async def cancel(request: Request) -> Response:
+    # the key is in the address, `orders/{number}`; one answer, three parts: the summary is
+    # replaced, a row goes, a toast tells it
+    number = int(request.path_params["number"])
+    return update(
+        summary(ui.text("1 order")),
+        Remove(target=order_row.target(number)),
+        ui.toast(f"Order {number} cancelled.", tone="success"),
+        changed="orders",
+    )
+```
+
+- The id of a view is the name of the function and a short hash of the module and the qualified name
+    of the function, as in `summary-2fd13b`, so it is the same in every request and every process of
+    the same code. A view for the elements of a list is made in two steps: `@view` over the
+    function, then `.keyed(...)` with a function of the first argument of the view, as
+    `_order_row.keyed(lambda number: number)` above (a type checker infers the type of the argument,
+    and refuses a view with no first positional parameter). The key is written after the id
+    (`order-row-1a2b3c-2`). It is an `int` (not a `bool`), a `str` or a tuple of them, joined with
+    `-`; a text of letters, digits, `-` and `_` up to 32 characters is written as it is, any other
+    text as a short hash of its bytes, the same in every process. Any other key is a `MarkupError`.
+    A view rendered more than once in a page needs distinct keys: the same id twice is a
+    `MarkupError`. `View` and `KeyedView` are types for annotations; only `view()` and `.keyed()`
+    make them
+- `view(name="...")` pins the id. Leave the derived id to what lives for one request; pin it where
+    it must outlive a change of the code. The derived id changes when the function is renamed or
+    moved to another module, and a page loaded before a deploy then holds the old id: the answers of
+    the new code find no element in it and stop updating it (the console of the browser warns of it)
+    until the page is loaded again
+- `View.target()` is the `Target` of the element, for `Remove`, `Action(busy=...)` and a `target`;
+    `KeyedView.target(key)` takes the key itself (what the key function returns), typed
+- The root of a view takes the id as the component allows. A root component with an optional `id`
+    (every other `ui` component with an optional `id`, such as `ui.section` and `ui.card`) is made
+    again with the id of the view, so what it derives from its id is right: the `<id>-title` of a
+    `ui.section` and its `aria-labelledby`, the ids of a field. The function of the view still runs
+    once. A component which needs an `id` (`ui.region`) is given `id=view.target()` in the function;
+    any other root element has the id set. A root which already has another id is a `MarkupError`,
+    and so is a function which returns anything but one element. The components inside the root are
+    not touched. A component whose `id` names its control and not its element cannot be the root,
+    and a view with one at its root is a `MarkupError`: `ui.field`, `ui.text_area`, `ui.date_field`,
+    `ui.time_field`, `ui.datetime_field`, `ui.checkbox`, `ui.checkbox_group`, `ui.radio_group`,
+    `ui.select`, `ui.combobox`, `ui.multi_select`, `ui.switch`, `ui.slider`, `ui.file_field`,
+    `ui.drop_zone`, `ui.json_editor`, `ui.markdown_editor` and `ui.chat_composer`. Put it inside a
+    container such as `ui.vstack(...)`
+- A view is a function of its arguments, so what an answer replaces is built from the same arguments
+    as the page was: have one function write the page's part and the answer's part
+
+The client script warns in the console, naming the selector, when an element which an answer
+replaces is not in the page. While a request is in flight, the element which sent it is marked
+`aria-busy`, or its `target` when it has one. An `update` has no target to mark, so
+`Action(busy=...)` names the element to mark instead: the region the answer will replace. It may be
+combined with a `target`.
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, page, ui, update, view
+from paive.markup import Child, Node
+
+
+@view
+def totals(*content: Child) -> Node:
+    return ui.section(*content, title="Totals")
+
+
+async def dashboard(request: Request) -> Response:
+    return page(
+        request,
+        "Dashboard",
+        totals(ui.text("Not counted yet.")),
+        ui.button("Recount", Action(endpoint=recount, busy=totals.target())),
+    )
+
+
+async def recount(request: Request) -> Response:
+    return update(totals(ui.text("Counted.")))
+```
+
+`Action.attributes()` gives `ActionAttributes`, an `HxAttributes` which also holds `data` where
+`busy` is set (`data-busy`, which the client script reads). Spread into an element which has a
+`data` of its own, merge the two: the element is given `data` twice otherwise, and a type checker
+refuses it.
+
+When an answer replaces several views, the focus returns to the view which held it.
+
+`Action(target=..., swap=...)`, `htmx.place`, `htmx.respond` and `fragment_response` stay the
+lower-level way: they put an answer into the place the request names, with the swap it names, for
+the cases `update` does not cover, such as an answer placed inside its target (`innerHTML`) or
+appended to it (`beforeend`).
 
 ### Application
 

@@ -257,9 +257,67 @@
     are put at the top; the new client module `timeline.js` keeps the day headings right after every
     swap and announces the newest live entry through a hidden polite status beside the list. The
     showcase `/activity` page uses it in place of its hand built feed.
+- Placement: a handler decides where its answer goes, and application code writes no element id and
+    no swap. `update(*changes, status_code=200, navigate=None, changed=None)` answers with
+    `<hx-partial>` elements: each element with an `id` replaces the element of that id
+    (`outerHTML`), `Remove(target=...)` takes one out, and an element which places itself (a
+    `ui.toast`, `hx-swap-oob`) is passed on at the top level. The response carries `HX-Reswap:
+    none`, so the element which asked, with a target of its own or without, is left alone, and the
+    headers of `fragment_response`; `changed` is the key of `changed(key)`, announced as the event
+    `on_changed` listens to. Nothing to change, an id twice, an element without an id, a text and a
+    fragment are a `MarkupError`. `@view` (or `@view(name=...)`) turns a function returning one
+    element into a `View`, callable as the function is (the types of its parameters are kept) and
+    returning the element with its `id` set: the name of the function and a short hash of its
+    module and qualified name (`greeting-2fd13b`), `name` where the id has to be pinned.
+    `View.keyed(key)` makes a `KeyedView`: `key` computes the key from the first argument of the
+    view (`task_row.keyed(lambda task: task.id)`; its type is taken from the parameter), and the id
+    has the key after it (`task-row-1a2b3c-7`) - a number, or a text of letters, digits,
+    `-` and `_` (32 at most), as it is, and any other text the hash of its bytes (the same in every
+    process); a tuple of numbers and texts is joined with `-`, anything else is a `MarkupError`, as
+    is keying a view without a first positional parameter. `KeyedView.target(key)` takes the key
+    itself, of the type `key` returns.
+    A component which is the root of a view is
+    made again with the id of the view (every other `ui` component with an optional `id` does it),
+    so
+    what it derives from its id is written for it - `ui.section` as a root has its `<id>-title`
+    and `aria-labelledby` - and the function of the view runs once; a component which must have an
+    `id` (`ui.region`) is given `id=view.target(...)`, and any other root gets the id set. An
+    element with another id, or not an element, is a `MarkupError`; so is a component whose `id`
+    names its control and not its root (`ui.field`, `checkbox`, `select`, `combobox`, the editors
+    and the other fields), which goes inside a container instead. `update` refuses an element
+    placed out of band inside a changed element. `View.target()` and `KeyedView.target(key)` give
+    the `Target` of the element, for `Remove`, `Action(busy=...)` and the like. Exported: `update`,
+    `Remove`, `view`, `View`, `KeyedView`. A partial whose target is not in the page is warned of in
+    the console, naming the selector.
+- `Action(busy=Target)`: the element which is marked `aria-busy` while the request runs, instead of
+    the target of the request - for an answer which places its parts by itself. Written as
+    `data-busy` of the control; `Action.attributes()` gives it as `data`, so it returns the new
+    `ActionAttributes` (exported by `paive.components`), a `HxAttributes` with `data`.
+- `Row(id=...)` of `ui.table`: the `id` of the row element (`str | Target`, by the one rule of ids),
+    so an answer can take a row out with `Remove(target=...)`.
 
 ### Changed
 
+- **Breaking:** `Action.attributes()` returns `ActionAttributes`, a `HxAttributes` which may also hold
+    `data` (the `busy` hint), where it returned `HxAttributes`. Code which spreads it into an
+    element together with a `data` of its own, as in
+    `htmx.button(data={"k": "v"}, **action.attributes())`, is refused by a type checker whether
+    or not the action has `busy` (pyright: "Parameter data is already assigned"), and fails at
+    runtime (the keyword is given twice) when it has `busy`. Migrate by merging:
+    `attributes = action.attributes()`, then `htmx.button(**{**attributes, "data": {"k": "v",
+    **attributes.get("data", {})}})`, or pass the `data` of the action and your own as one
+    mapping. An `Action` without `busy` gives no `data`, so only code which uses `busy` and its
+    own `data` together fails at runtime; the type checker asks for the merge in every case.
+- `ui.confirm_dialog` accepts an `Action` without a `target`, to be answered with `update(...)`:
+    its confirm button then asks for no swap (`hx-swap="none"`), so nothing of an answer is written
+    into the dialog, which the click closes. An action without a target which asks for a swap
+    other than `"none"` is a `MarkupError`.
+- The client script treats the content which an answer placed by partials brings as it does the
+    main swap's: when the focus was in what the answer replaced, it goes to what asks for it
+    (`autofocus`: the error summary of a refused form) or else to the first invalid field, as
+    for a form answered with `update(..., status_code=422)`, and the selection of a table is kept
+    when the answer replaces
+    the table by a partial. The new module `partials.js` warns of a partial without a target.
 - **Breaking:** `bind_form` reads a `datetime` field sent without an offset (what `datetime-local`
     and `ui.datetime_field` send) as the wall clock of the `time_zone` of the `Formats` of the
     context, and binds an aware `datetime` in that zone - it was a datetime without a time zone

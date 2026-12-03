@@ -8,6 +8,7 @@ from paive._routing import Address, address, address_for
 from paive.components._base import (
     Target,
     accessible_name,
+    adopts_id,
     named,
     optional_name,
     own_id,
@@ -221,6 +222,7 @@ STYLES: Final = Styles.of(
 )
 
 
+@adopts_id
 def list_view(
     *rows: Child,
     label: str | None = None,
@@ -348,6 +350,7 @@ def _nav_item(item: NavItem, link: str, current: str | None) -> Node:
     )
 
 
+@adopts_id
 def nav_list(
     *entries: NavItem | NavSection,
     label: str,

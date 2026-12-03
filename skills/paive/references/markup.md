@@ -163,7 +163,8 @@ async def save(request: Request) -> Response:
 
 `HxAttributes` (from `paive.markup`) is the typed dictionary of the `hx_*` keywords which every
 element takes; `Action(...).attributes()` returns one, to spread into an element
-(`htmx.div(**attributes)`) with type checking.
+(`htmx.div(**attributes)`) with type checking. It is an `ActionAttributes`, which also holds `data`
+when the `Action` has `busy`: merge it with a `data` of your own.
 
 The other exported types: `Child` (a node or an iterable of them, what an element takes as a child),
 `JsonValue` (the data of `htmx.json_script` and the details of `trigger=` in `htmx.respond`), `Head`

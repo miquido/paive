@@ -6,7 +6,7 @@ from typing import Annotated, Final, Literal, NamedTuple
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._base import Target, accessible_name, element_id
+from paive.components._base import Target, accessible_name, adopts_id, element_id
 from paive.components._data import Column, table
 from paive.components._layout import MUTED
 from paive.formatting import Formats, decimal, percent
@@ -1005,6 +1005,7 @@ def _bar_figure(
     )
 
 
+@adopts_id
 def bar_chart(
     title: str,
     *,
@@ -1062,6 +1063,7 @@ def bar_chart(
     )
 
 
+@adopts_id
 def grouped_bar_chart(
     title: str,
     *,
@@ -1208,6 +1210,7 @@ def _line_group(
     return svg.g(*parts)
 
 
+@adopts_id
 def line_chart(
     title: str,
     *,
@@ -1463,6 +1466,7 @@ def _donut_shapes(
     return shapes
 
 
+@adopts_id
 def donut_chart(
     title: str,
     *,

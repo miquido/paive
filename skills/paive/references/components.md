@@ -12,8 +12,8 @@ from paive.formatting import decimal, number, percent, moment, time_of
 ```
 
 The package `paive.components` is made of private modules by area; never import
-`paive.components._x`. The top-level `paive` exports `ui`, `Action`, `Target`, `Paging` and
-`TOASTS`.
+`paive.components._x`. The top-level `paive` exports `ui`, `Action`, `Target`, `Paging`, `TOASTS`, `update`, `Remove`,
+`view`, `View` and `KeyedView`.
 
 Every component is a function returning a `Node`. Texts a reader sees (labels, hints, errors, the
 words of buttons, `empty` and `loading` texts) are parameters, to be given in the language of the
@@ -33,7 +33,7 @@ it. A `target` given as text is always a CSS selector (`"#list"`, `"closest li"`
 the id of an element.
 
 `Action(*, endpoint, method=None, target=None, swap=None, confirm=None, include=None, disable=None,
-push_url=None, trigger=None)`
+push_url=None, trigger=None, busy=None)`
 is what an element asks the server for, keyword arguments only:
 
 - `endpoint` is an `Address`: a route handler, an `Endpoint(handler, task_id=7, query=...)` (with
@@ -49,8 +49,15 @@ is what an element asks the server for, keyword arguments only:
     Left out, nothing is disabled: a disabled control loses the focus. `ui.button`, `ui.form`,
     `ui.menu` and the action of `ui.open_dialog` drop a repeat while a request runs
     (`hx_sync="this:drop"`) by themselves.
+- `busy` is the `Target` of the element marked `aria-busy` while the request runs, in place of the
+    target of the request (the sender when there is none): for an answer made with `update`, which
+    has no target - name the region which it replaces.
 - `Action.attributes()` returns the `hx_*` attributes, to put a request on an element of your own:
     `htmx.div(**action.attributes())`. It sets no `hx_sync`: an element of your own adds it itself.
+    It is an `ActionAttributes` (`paive.components`), which also holds `data` (`data-busy`) when
+    `busy` is set: merge it with a `data` of your own.
+- Answered with `update`, an `Action` needs no `target` and no `swap`: the handler places the
+    answer (see `serving.md`); `target` and `swap` are the lower-level way.
 
 A component takes an `Action` as `action` (`button(label, action)`, `segmented(action=)`, `switch(action=)`,
 `MenuAction.action`, `confirm_dialog(action=)`), and a sortable `Column` as `sort.action`.
@@ -163,20 +170,17 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
     usually `ui.markdown(text)`. A `required` area cannot be reported while Preview is shown.
 
 ```python
-from paive import Action, Target, ui
+from paive import Action, ui, view
 from paive.markup import Node
 
-NOTES = Target(id="notes")
 
-
+@view
 def new_note(error: str | None = None) -> Node:
+    # an answer of `update(new_note(...))` replaces the form, wherever it was sent from
     return ui.form(
         ui.field("Title", name="title", required=True, error=error, max_length=80),
         ui.button("Add", "submit"),
         endpoint="notes",
-        target=NOTES,
-        swap="outerHTML",
-        id=NOTES,
         reset=True,
         label="New note",
     )
@@ -239,7 +243,7 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.text(*content, ...)`                      | `size="medium"` (`small`, `large`), `tone="default"` (`muted`, `accent`, or a `Tone`: `info`, `success`, `warning`, `error`), `weight="normal"` (`medium`, `bold`), `mono=False`, `inline=False` (`True` is a `span`), `truncate=False` |
 | `ui.link(label, *, href, ...)`                | `external=False` (new tab, `noopener noreferrer`, said in `new_tab_text=None`, a small icon)                                                                                                                          |
 | `ui.divider(label=None)`                      | A line, or a labelled separator                                                                                                                                                                                                         |
-| `ui.tag(text, *, ...)`                        | `tone="info"`, `remove=None` (an `Action`: adds a button; to remove the element use `target` and `swap="delete"`), `remove_label=None` (followed by a string text; for other children name what is removed)                         |
+| `ui.tag(text, *, ...)`                        | `tone="info"`, `remove=None` (an `Action`: adds a button; to remove the element answer with `update(Remove(target=...))`, or use `target` and `swap="delete"`), `remove_label=None` (followed by a string text; for other children name what is removed)                         |
 | `ui.avatar(name, *, ...)`                     | `image=None` (else initials on a tint which follows the name), `size="medium"` (`small`, `large`), `decorative=False` (hidden from assistive technology; else an image named `name`)                                                    |
 | `ui.image(src, alt, *, ...)`                  | `width=None`, `height=None` (give both), `ratio="auto"` (`square`, `video`, `wide`), `fit="cover"` or `"contain"`, `rounded=False`, `lazy=True`. `alt=""` marks decoration                                                              |
 | `ui.logo(*, ...)`                             | `href=None` (a link named by the logo's `alt`), `size="medium"` (`small`, `large`: `1.5`, `2`, `3rem` high), `id=None`. Shows `Branding.logo`: not lazy; with a `dark_src` one image per scheme (the other `display: none`, one `alt` read); nothing without a logo. Fits `header_bar(leading=)` |
@@ -275,7 +279,7 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 
 | Component                                                                                              | Purpose                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ui.table(head, rows, *, label, empty=None, row_headers=False, selection=None, ...)`                         | `head` is names or `Column(name=, numeric=False, sort=None)`; `rows` are `Row(cells=, current=False, data=None, key=None)` or sequences of cells, one per column (else `MarkupError`). Scrolls sideways, in a focusable `role="region"` which the required `label` names (the table has no name of its own); `row_headers=True` makes the first cell of each row a `th scope="row"` |
+| `ui.table(head, rows, *, label, empty=None, row_headers=False, selection=None, ...)`                         | `head` is names or `Column(name=, numeric=False, sort=None)`; `rows` are `Row(cells=, current=False, data=None, key=None, id=None)` (`id`: the id of the row element, for `Remove`) or sequences of cells, one per column (else `MarkupError`). Scrolls sideways, in a focusable `role="region"` which the required `label` names (the table has no name of its own); `row_headers=True` makes the first cell of each row a `th scope="row"` |
 | `ui.table_rows(head, rows, *, row_headers=False, selection=None, select_label=None)` | The `tr` rows of a table alone, for an answer which adds rows to its `tbody` (`load_more(container="tr")`); the same cells and checkboxes as `ui.table` |
 | `ui.bulk_actions(actions, *, selection, label=None, status=None, clear_label=None)` | The bar of actions on the selected rows of a table: the form `selection.form.id`, with a polite count and a button for each `BulkAction(label=, action=, variant="secondary")`; see below |
 | `ui.code_block(text, *, label=None, language=None, copy=False, copy_label=None, copied_label=None)`            | Preformatted text; a long one scrolls, with a `label` it is a focusable region; `copy=True` adds a button (`copy_label`) which copies the text, `copied_label` is announced politely                                                                                                                      |
@@ -350,11 +354,13 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     is a `MarkupError` for an error or warning. `duration="persistent"` keeps a toast of any tone
     until it is dismissed, with a Dismiss button (`dismiss_label` for a toast which fades is a `MarkupError`). A `target` given as text must be a `ui.toast_region` (a status toast sent to another element is dropped) and must not hold a `:` or a `,`
     (htmx 4 cuts the out-of-band swap there; a status toast goes to a child of the target): a `MarkupError`, use a `Target`. `TOASTS` is the default `Target(id="toasts")`. To
-    answer with a toast only, make the request `swap="none"` and answer `ui.toast(...)` alone: htmx
-    places no main content and still moves the toast. To remove an element and say so, send the
-    request with the element as `target` and `swap="delete"` (htmx deletes the target whatever the
-    response holds) and answer with the toast alone; the default swap with only an out-of-band toast
-    in the response leaves the target in place.
+    answer with a toast only, answer `update(ui.toast(...))`: the sender is left alone. With
+    `fragment_response` make the request `swap="none"` and answer `ui.toast(...)` alone: htmx
+    places no main content and still moves the toast. To remove an element and say so, answer
+    `update(Remove(target=...), ui.toast(...))`; or send the request with the element as `target`
+    and `swap="delete"` (htmx deletes the target whatever the response holds) and answer with the
+    toast alone; the default swap with only an out-of-band toast in the response leaves the target
+    in place.
 
 ```python
 from paive import ui
@@ -450,9 +456,14 @@ async def orders(request: Request) -> Response:
 - `ui.confirm_dialog(*, id, title, message, action, confirm_label=None,
       cancel_label=None, variant="danger", heading_level=2)`:
     an alert dialog opened by `open_dialog`. Confirm sends `action` and closes; Cancel only closes.
-    With the `danger` variant the focus starts on Cancel. `action` needs a `target` and takes no `confirm` and
-    no `disable` (each a `MarkupError`). To remove an element, make the `action` target it with
-    `swap="delete"` and answer with a `ui.toast(...)` alone: the default swap would leave it.
+    With the `danger` variant the focus starts on Cancel. `action` may have no `target` (answered
+    by `update(...)`: the confirm button swaps nothing; a swap
+    other than `none` without a `target` is a `MarkupError`). The click closes the dialog before
+    the answer comes and takes no `confirm` and no `disable`
+    (each a `MarkupError`). To remove an element, answer `update(Remove(target=...),
+    ui.toast(...))`; or make
+    the `action` target it with `swap="delete"` and answer with a `ui.toast(...)` alone: the default
+    swap would leave it.
 - `ui.popover(label, *content, id, variant="secondary", size="medium", align="start", title=None)`:
     a button which opens a non-modal panel next to it (Escape and a click outside close it), lined
     up with the `start` or `end` edge of the button like `ui.menu(align=)`; the button has

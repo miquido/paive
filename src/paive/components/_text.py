@@ -16,6 +16,7 @@ from paive.components._base import (
     Target,
     Tone,
     accessible_name,
+    adopts_id,
     own_id,
     picked,
     refuse_unused,
@@ -271,6 +272,7 @@ STYLES: Final = Styles.of(
 )
 
 
+@adopts_id
 def heading(
     text: Child,
     *,
@@ -590,6 +592,7 @@ def image(
     )
 
 
+@adopts_id
 def logo(
     *,
     href: Address | None = None,

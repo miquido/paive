@@ -29,6 +29,7 @@ from paive.components import (
 )
 from paive.components._base import (
     Action,
+    ActionAttributes,
     Anchor,
     ButtonSize,
     Heading,
@@ -162,6 +163,7 @@ __all__ = (
     "VISUALLY_HIDDEN",
     "AccordionItem",
     "Action",
+    "ActionAttributes",
     "ActionsAlign",
     "Address",
     "Align",

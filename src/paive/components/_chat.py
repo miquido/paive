@@ -12,7 +12,9 @@ from paive.components._base import (
     Target,
     Tone,
     accessible_name,
+    adopts_id,
     element_id,
+    names_control,
     picked,
     styled,
     target_selector,
@@ -187,6 +189,7 @@ class ChatStatus(State):
     tone: Tone = "info"
 
 
+@adopts_id
 def chat_message(
     content: Child,
     *,
@@ -235,6 +238,7 @@ def chat_message(
     )
 
 
+@names_control
 def chat_composer(
     *,
     endpoint: Address,

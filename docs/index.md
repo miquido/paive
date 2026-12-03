@@ -51,33 +51,29 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, Target, application, fragment_response, page, ui
+from paive import Action, Branding, application, page, ui, update, view
 from paive.markup import Child, Node
 
-GREETING = Target(id="greeting")
 
-
+@view
 def greeting(*content: Child) -> Node:
-    return ui.section(*content, title="Greeting", id=GREETING)
+    return ui.section(*content, title="Greeting")
 
 
 async def home(request: Request) -> Response:
     return page(
         request,
         "Hello",
-        ui.header_bar("Hello", description="A page and a fragment, written in Python"),
+        ui.header_bar("Hello", description="A page and its updates, written in Python"),
         ui.card(
             greeting(ui.text("Nothing loaded yet.", tone="muted")),
-            ui.button(
-                "Greet",
-                Action(endpoint=greet, target=GREETING, swap="outerHTML"),
-            ),
+            ui.button("Greet", Action(endpoint=greet)),
         ),
     )
 
 
 async def greet(request: Request) -> Response:
-    return fragment_response(greeting(ui.message("Hello from the server.", tone="success")))
+    return update(greeting(ui.message("Hello from the server.", tone="success")))
 
 
 app = application(
@@ -102,9 +98,12 @@ uvicorn app:app
     the bundled Fira Sans and Fira Code fonts. It serves them at the root only: a router mounted
     below it which serves pages includes `shared_routes()` itself
 - `ui` is the namespace of every component (`ui.card`, `ui.button`, `ui.field`...), see
-    [Components](components.md); `Action` says what a button or form asks the server for, and
-    `Target` names where the answer goes - here the `section` with the id `greeting`, which the
-    answer of `/greet` replaces whole (`swap="outerHTML"`)
+    [Components](components.md); `Action` says what a button or form asks the server for. `@view`
+    gives the function `greeting` an element id of its own, and `update` answers by replacing the
+    element of each id it is given, wherever it is in the page: the `section` which the answer of
+    `/greet` returns replaces the `section` of the page, and the button, which asked, is left as it
+    is. Application code writes no element id and no swap; see
+    [Answering with `update`](frontend.md#answering-with-update)
 - `paive.application` also wires `routing()`, which lets a route handler stand for its address:
     `Action(endpoint=greet)` resolves the address of `Route("/greet", greet)` from the request,
     under any mount point, and infers the method when the route takes exactly one. It adds as well
@@ -112,8 +111,9 @@ uvicorn app:app
     something and the [error pages and toasts](frontend.md#error-pages-and-toasts); it is Haiway's
     application with these added, see [Application](frontend.md#application)
 - `page(request, title, *content)` answers with a whole page: the head, a `main` holding the
-    content, then a toast region, under the content security policy derived from it.
-    `fragment_response` sends what htmx places into it
+    content, then a toast region, under the content security policy derived from it. `update`
+    answers a request of htmx; `fragment_response` is the lower-level way, for a handler which
+    places the answer itself (`Action(target=..., swap=...)`)
 
 ## Stability
 

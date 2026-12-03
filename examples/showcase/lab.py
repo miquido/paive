@@ -13,13 +13,16 @@ from paive import (
     Action,
     Endpoint,
     Guard,
+    Remove,
     Target,
     fragment_response,
     mount_base,
     read_form_values,
     refusal,
     ui,
+    update,
 )
+from paive import view as view_of
 from paive.components import AccordionItem, BulkAction, Option, Row, Selection
 from paive.markup import Node, htmx
 from paive.pages import RELEASE
@@ -192,6 +195,12 @@ def pages_table(part: int, dismissed: Set[str] = frozenset(), /) -> Node:
     )
 
 
+@view_of()
+def removable_tag() -> Node:
+    # the answer names the tag by its view and removes it: no id and no swap written here
+    return ui.tag("removable", remove=Action(endpoint=forget_tag))
+
+
 def sections(base: str) -> Node:
     return htmx.fragment(
         ui.section(
@@ -205,16 +214,7 @@ def sections(base: str) -> Node:
                 ui.flow(
                     ui.icon("star", label="Starred"),
                     ui.badge("beta", tone="warning"),
-                    ui.tag(
-                        "removable",
-                        # the tag is removed by the swap, whatever the answer holds
-                        remove=Action(
-                            endpoint=notice,
-                            method="delete",
-                            target="closest span",
-                            swap="delete",
-                        ),
-                    ),
+                    removable_tag(),
                     ui.image(
                         f"{base}{FAVICON_PATH}", "The logo of the application", width=32, height=32
                     ),
@@ -469,6 +469,10 @@ async def check_reviewer(request: Request) -> Response:
 
 async def notice(request: Request) -> Response:
     return fragment_response(ui.toast("Done.", tone="success", target=NOTICES))
+
+
+async def forget_tag(request: Request) -> Response:
+    return update(Remove(target=removable_tag.target()))
 
 
 # A guarded page is rendered hidden: its own script has to show it, then announce `pv:release`,

@@ -14,6 +14,7 @@ from paive.components._base import (
     Target,
     Tone,
     accessible_name,
+    adopts_id,
     named,
     own_id,
     picked,
@@ -240,6 +241,7 @@ def timeline_entries(*entries: TimelineEntry, more_endpoint: Address | None = No
     return htmx.fragment(*_entries(entries, more_endpoint, None))
 
 
+@adopts_id
 def timeline(
     *entries: TimelineEntry,
     label: str,
