@@ -265,7 +265,7 @@
     none`, so the element which asked, with a target of its own or without, is left alone, and the
     headers of `fragment_response`; `changed` is the key of `changed(key)`, announced as the event
     `on_changed` listens to. Nothing to change, an id twice, an element without an id, a text and a
-    fragment are a `MarkupError`. `@view(name=None)` turns a function returning one
+    fragment are a `MarkupError`. `@view` (or `@view(name=...)`) turns a function returning one
     element into a `View`, callable as the function is (the types of its parameters are kept) and
     returning the element with its `id` set: the name of the function and a short hash of its
     module and qualified name (`greeting-2fd13b`), `name` where the id has to be pinned.

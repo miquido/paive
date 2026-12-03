@@ -2,7 +2,7 @@ import inspect
 import re
 from collections.abc import Callable, Hashable, Mapping, MutableSequence, MutableSet, Sequence
 from hashlib import sha256
-from typing import Any, Concatenate, Final, Literal, cast
+from typing import Any, Concatenate, Final, Literal, cast, overload
 
 from haiway import State
 from starlette.responses import Response
@@ -314,7 +314,7 @@ class View[**P]:
 
         ::
 
-            @view()
+            @view
             def _task_row(task: Task, selected: bool = False) -> Node: ...
 
             task_row = _task_row.keyed(lambda task: task.id)
@@ -412,12 +412,25 @@ class KeyedView[K, **P]:
         return _written(self._function, lambda: self.target(self._key(first)), args, kwargs)
 
 
-def view[**P](*, name: str | None = None) -> Callable[[Callable[P, Node]], View[P]]:
+@overload
+def view[**P](function: Callable[P, Node], /) -> View[P]: ...
+
+
+@overload
+def view[**P](*, name: str | None = None) -> Callable[[Callable[P, Node]], View[P]]: ...
+
+
+def view[**P](
+    function: Callable[P, Node] | None = None,
+    /,
+    *,
+    name: str | None = None,
+) -> View[P] | Callable[[Callable[P, Node]], View[P]]:
     """Make a function which writes one element a view: the element gets an id of its own.
 
     ::
 
-        @view()
+        @view
         def greeting(*content: Child) -> Node:
             return ui.section(*content, title="Greeting")
 
@@ -432,16 +445,20 @@ def view[**P](*, name: str | None = None) -> Callable[[Callable[P, Node]], View[
     root has the id set. A root with another id is a ``MarkupError``, as is one of the components
     whose ``id`` names its control (a field, a choice, an editor), which goes inside a container.
 
+    Written bare (``@view``) or called (``@view(name="tasks")``) when it takes a ``name``.
+
     Parameters
     ----------
+    function : Callable[P, Node] | None
+        The function, when the decorator is written bare (``@view``).
     name : str | None
         The id, instead of the derived one - the same rule as every id of the library. A keyed
         view of it has it as the base of its ids.
 
     Returns
     -------
-    Callable[[Callable[P, Node]], View[P]]
-        The decorator.
+    View[P] | Callable[[Callable[P, Node]], View[P]]
+        The view, for ``@view``; the decorator, for ``@view(...)``.
 
     Raises
     ------
@@ -449,4 +466,7 @@ def view[**P](*, name: str | None = None) -> Callable[[Callable[P, Node]], View[
         On a ``name`` which is not a valid id. A function decorated returns an element without an
         id of its own, else calling it is a ``MarkupError`` - the view owns the id.
     """
-    return lambda function: View(function, name, made=_MADE)
+    if function is not None:
+        return View(function, name, made=_MADE)
+
+    return lambda decorated: View(decorated, name, made=_MADE)

@@ -7,7 +7,7 @@ from paive import Action, Branding, application, page, ui, update, view
 from paive.markup import Child, Node
 
 
-@view()
+@view
 def greeting(*content: Child) -> Node:
     return ui.section(*content, title="Greeting")
 

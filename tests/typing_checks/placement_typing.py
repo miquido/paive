@@ -19,7 +19,7 @@ def greeting(*content: Child) -> Node:
     return htmx.section(*content)
 
 
-@view()
+@view
 def _task_row(task: Task, selected: bool = False) -> Node:
     return htmx.li(str(task.id), str(selected))
 
@@ -28,7 +28,7 @@ def _task_row(task: Task, selected: bool = False) -> Node:
 task_row = _task_row.keyed(lambda task: task.id)
 
 
-@view()
+@view(name="alone")
 def alone() -> Node:
     return htmx.p()
 

@@ -61,7 +61,7 @@ application code writes no element id and no swap.
 - `@view(name=None)` makes a function returning one element a `View` with an id of its own
     (`greeting-2fd13b`: the name of the function and a short hash of its module and qualified
     name); a repeated view is keyed in a second step, `_row.keyed(lambda item: item.id)` over a
-    `@view()` function (the key function gets its first argument; a key is an `int`, a `str` or a
+    `@view` function (the key function gets its first argument; a key is an `int`, a `str` or a
     tuple of them, any other is a `MarkupError`; a text which is no id is hashed from its bytes).
     `View.target()` is the `Target` of the element, `KeyedView.target(key)` takes the key; `View`
     and `KeyedView` are exported types. `name=` pins the id: a derived id changes

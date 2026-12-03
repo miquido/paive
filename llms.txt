@@ -55,7 +55,7 @@ from paive import Action, Branding, application, page, ui, update, view
 from paive.markup import Child, Node
 
 
-@view()
+@view
 def greeting(*content: Child) -> Node:
     return ui.section(*content, title="Greeting")
 
@@ -339,7 +339,7 @@ async def done(request: Request) -> Response:
     is (its parameter types are kept), it returns the element with an `id` of its own. The id is the
     name of the function and a short hash of its module and qualified name (`greeting-2fd13b`), the
     same in every request. A view rendered more than once is keyed in a second step:
-    `@view()` over `def _task_row(task: Task, ...)`, then `task_row = _task_row.keyed(lambda task:
+    `@view` over `def _task_row(task: Task, ...)`, then `task_row = _task_row.keyed(lambda task:
     task.id)` - the key function receives the first argument of the view (its type is inferred),
     and the key is written after the id (`task-row-1a2b3c-7`). A key is an `int` (not a `bool`), a
     `str` or a tuple of them, joined with `-`: a short text of letters, digits, `-` and `_` is
@@ -380,12 +380,12 @@ from paive import Action, Remove, page, ui, update, view
 from paive.markup import Child, Node
 
 
-@view()
+@view
 def summary(*content: Child) -> Node:
     return ui.section(*content, title="Summary")
 
 
-@view()
+@view
 def _order_row(number: int) -> Node:
     return ui.card(
         f"Order {number}",

@@ -23,7 +23,7 @@ NOTE = htmx.style(color="var(--pv-muted)", font_style="italic")
 STYLES = Styles.of(NOTE)
 
 
-@view()
+@view
 def greeting(text: str) -> Node:
     return htmx.p(text, css=NOTE)
 
@@ -53,7 +53,7 @@ app = application(
 `page` writes the head, a `main` holding the content, then a toast region, so the content is only
 what is inside `main`.
 
-`@view()` gives `greeting` an element id of its own (`greeting-` and a short hash of where the
+`@view` gives `greeting` an element id of its own (`greeting-` and a short hash of where the
 function is defined), and `update` replaces the element of that id in the page with the one the
 answer holds. The handler decides where its answer goes: the `Action` names no target and no swap,
 and the button which asked is left as it is. A view calls like the function it decorates. Pin the
@@ -85,7 +85,7 @@ from paive import read_form, refusal, ui, update, view
 from paive.markup import Child, Node, htmx
 
 
-@view()
+@view
 def signup_panel(*content: Child) -> Node:
     return htmx.div(*content)
 
@@ -314,12 +314,12 @@ from paive import Action, page, ui, update, view
 from paive.markup import Child, Node
 
 
-@view()
+@view
 def summary(*content: Child) -> Node:
     return ui.section(*content, title="Summary")
 
 
-@view()
+@view
 def history(*content: Child) -> Node:
     return ui.section(*content, title="History")
 
@@ -371,7 +371,7 @@ def row_target(number: int) -> Target:
     return Target(id=f"order-{number}")
 
 
-@view()
+@view
 def _order_line(number: int, item: str) -> Node:
     return ui.list_row(
         item,
@@ -838,7 +838,7 @@ from paive.markup import Node, htmx
 LIMIT = 20_000
 
 
-@view()
+@view
 def post_form(body: str = "", error: str | None = None) -> Node:
     return ui.form(
         ui.markdown_editor(
@@ -1273,7 +1273,7 @@ FILTERS = Target(id="people-filters")
 NAMES: MutableMapping[int, str] = {1: "Ada Lovelace", 2: "Grace Hopper"}
 
 
-@view()
+@view
 def _person_row(uid: int, name: str) -> Node:
     removal = Target(id=f"delete-{uid}")  # made once: the opener, the dialog and its id agree
     return ui.list_row(

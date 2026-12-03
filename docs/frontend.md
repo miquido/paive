@@ -600,7 +600,7 @@ An `update` which has nothing to change, names an id twice, or holds an element 
 text or a fragment is a `MarkupError`, and so is one which holds an element placed out of band (a
 toast) inside a changed element: pass the toast as a change of its own.
 
-The element which holds an id is the one a view writes. `@view()` turns a function which returns one
+The element which holds an id is the one a view writes. `@view` turns a function which returns one
 element into a `View`, which is called as the function is, and returns the element with an `id` of
 its own:
 
@@ -612,12 +612,12 @@ from paive import Action, Remove, page, ui, update, view
 from paive.markup import Child, Node
 
 
-@view()
+@view
 def summary(*content: Child) -> Node:
     return ui.section(*content, title="Summary")
 
 
-@view()
+@view
 def _order_row(number: int) -> Node:
     return ui.card(
         f"Order {number}",
@@ -652,7 +652,7 @@ async def cancel(request: Request) -> Response:
 
 - The id of a view is the name of the function and a short hash of the module and the qualified name
     of the function, as in `summary-2fd13b`, so it is the same in every request and every process of
-    the same code. A view for the elements of a list is made in two steps: `@view()` over the
+    the same code. A view for the elements of a list is made in two steps: `@view` over the
     function, then `.keyed(...)` with a function of the first argument of the view, as
     `_order_row.keyed(lambda number: number)` above (a type checker infers the type of the argument,
     and refuses a view with no first positional parameter). The key is written after the id
@@ -699,7 +699,7 @@ from paive import Action, page, ui, update, view
 from paive.markup import Child, Node
 
 
-@view()
+@view
 def totals(*content: Child) -> Node:
     return ui.section(*content, title="Totals")
 

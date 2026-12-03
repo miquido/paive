@@ -558,7 +558,7 @@ from paive import Action, Remove, ui, update, view
 from paive.markup import Node
 
 
-@view()
+@view
 def _order_line(number: int) -> Node:
     return ui.card(
         f"Order {number}",

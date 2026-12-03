@@ -58,7 +58,7 @@ knows every element, attribute and CSS property: let it correct you.
 **Placing answers**
 
 - A handler decides where its answer goes, and application code writes no element id and no swap.
-    `@view()` (`.keyed(...)` for a repeated one, `name=` to pin the id) gives a function returning
+    `@view` (`.keyed(...)` for a repeated one, `name=` to pin the id) gives a function returning
     one element an id of its own; `update(*changes, status_code=200, navigate=None, changed=None)`
     replaces the element of each id it is given, wherever it is in the page, takes out each
     `Remove(target=view.target(key))`, passes a toast on and leaves the element which asked alone.

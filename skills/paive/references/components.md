@@ -174,7 +174,7 @@ from paive import Action, ui, view
 from paive.markup import Node
 
 
-@view()
+@view
 def new_note(error: str | None = None) -> Node:
     # an answer of `update(new_note(...))` replaces the form, wherever it was sent from
     return ui.form(

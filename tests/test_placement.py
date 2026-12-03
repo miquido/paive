@@ -7,7 +7,7 @@ from collections.abc import Callable, Hashable, MutableSequence, Sequence
 import pytest
 from haiway import ValidationError
 
-from paive import Action, Remove, Target, ui, update, view
+from paive import Action, Remove, Target, View, ui, update, view
 from paive.components._base import BUSY
 from paive.markup import Child, MarkupError, Node, Redirect, htmx, render
 from tests._client import client_source
@@ -180,6 +180,19 @@ def test_the_hash_tells_two_functions_of_one_name_apart() -> None:
         return htmx.p()
 
     assert greeting.target().id != globals()["greeting"].target().id
+
+
+def test_view_written_bare_is_view_called_without_a_name() -> None:
+    def note() -> Node:
+        return ui.section(ui.text("note"), title="Note")
+
+    bare = view(note)
+    called = view()(note)
+
+    assert isinstance(bare, View)
+    assert bare.target() == called.target()
+    assert render(bare()) == render(called())
+    assert f'aria-labelledby="{bare.target().id}-title"' in render(bare())
 
 
 def test_a_name_is_the_id_as_it_is() -> None:
