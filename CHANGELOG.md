@@ -585,7 +585,6 @@
     of 229).
 - In a menu, ArrowUp with no entry focused goes to the last entry (it went to the one before it).
 
-
 ## 0.1.0
 
 First public release.
