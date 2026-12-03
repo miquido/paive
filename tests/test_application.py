@@ -223,6 +223,37 @@ def test_the_origin_check_is_a_starlette_middleware_which_is_a_same_origin() -> 
     assert check.kwargs == {"trusted": frozenset({"https://a.test"})}
 
 
+def test_the_origin_check_is_a_same_origin_or_none() -> None:
+    async def other(request: Request) -> Response:
+        return PlainTextResponse("x")
+
+    with pytest.raises(ValueError, match="origin_check"):
+        application(ServerContext(), origin_check=routing())  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(ValueError, match="origin_check"):
+        application(
+            ServerContext(),
+            origin_check=Middleware(BaseHTTPMiddleware, dispatch=other),  # pyright: ignore[reportArgumentType]
+        )
+
+    # the plain specification of the same class is no SameOrigin either
+    with pytest.raises(ValueError, match="origin_check"):
+        application(
+            ServerContext(),
+            origin_check=Middleware(SameOriginMiddleware, trusted=frozenset()),  # pyright: ignore[reportArgumentType]
+        )
+
+
+def test_what_a_same_origin_holds_cannot_be_changed() -> None:
+    check = same_origin(trusted_origins=["https://a.test"])
+    with pytest.raises(TypeError):
+        check.kwargs["trusted"] = frozenset({"https://evil.test"})  # pyright: ignore[reportIndexIssue]
+
+    default = inspect.signature(application).parameters["origin_check"].default
+    with pytest.raises(TypeError):
+        default.kwargs["trusted"] = frozenset({"https://evil.test"})
+
+
 def test_the_same_origin_middleware_is_not_given_twice() -> None:
     with pytest.raises(ValueError, match="same_origin"):
         application(ServerContext(), middleware=[same_origin()])
@@ -230,7 +261,7 @@ def test_the_same_origin_middleware_is_not_given_twice() -> None:
     with pytest.raises(ValueError, match="same_origin"):
         application(ServerContext(), middleware=[same_origin(trusted_origins=["https://a.test"])])
 
-    # also the plain specification of the same class
+    # the plain specification of the same class
     with pytest.raises(ValueError, match="same_origin"):
         application(
             ServerContext(),

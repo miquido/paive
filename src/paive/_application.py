@@ -24,7 +24,7 @@ def application(
     *,
     routes: Sequence[BaseRoute] = (),
     middleware: Iterable[Middleware] = (),
-    origin_check: SameOrigin | None = same_origin(),  # noqa: B008 - an immutable specification
+    origin_check: SameOrigin | None = same_origin(),  # noqa: B008 - read-only, see SameOrigin
     exception_handler: Callable[[Request, Exception], Awaitable[Response] | Response] | None = None,
     **extra: Any,
 ) -> Starlette:
@@ -80,8 +80,9 @@ def application(
     Raises
     ------
     ValueError
-        When ``routes`` or ``middleware`` hold what the application adds itself (including a
-        ``same_origin``), when ``exception_handlers`` hold ``Exception`` or ``500``, or when
+        When ``origin_check`` is not a ``SameOrigin`` or ``None``, when ``routes`` or
+        ``middleware`` hold what the application adds itself (including a ``same_origin``), when
+        ``exception_handlers`` hold ``Exception`` or ``500``, or when
         ``lifespan`` is given.
 
     Examples
@@ -98,8 +99,12 @@ def application(
             "stop with the server into the ServerContext"
         )
 
+    if origin_check is not None and not isinstance(origin_check, SameOrigin):  # pyright: ignore[reportUnnecessaryIsInstance]
+        # a security control: refused also where no type checker is
+        raise ValueError("origin_check has to be same_origin(...) or None")
+
     middleware = tuple(middleware)
-    if any(isinstance(item, SameOrigin) or item.cls is SameOriginMiddleware for item in middleware):
+    if any(item.cls is SameOriginMiddleware for item in middleware):
         raise ValueError(
             "The application adds the same_origin() middleware itself: remove it from middleware, "
             "and give it as origin_check= to set its trusted origins"

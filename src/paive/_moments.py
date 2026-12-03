@@ -1,9 +1,8 @@
 from datetime import UTC, datetime
 from typing import Final, Literal
 
-from paive._context import state_of
 from paive._zones import local_in, utc_of, zone_of
-from paive.formatting import Formats
+from paive.formatting import Formats, formats_of
 
 __all__ = (
     "WallClock",
@@ -22,7 +21,7 @@ _NONEXISTENT: Final[WallClock] = "nonexistent"
 
 
 def _time_zone(formats: Formats | None, /) -> str:
-    return (formats if formats is not None else state_of(Formats)).time_zone
+    return formats_of(formats).time_zone
 
 
 def utc_moment(at: datetime, /) -> datetime:

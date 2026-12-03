@@ -83,3 +83,30 @@ def test_the_modules_which_everything_imports_import_nothing_of_paive() -> None:
     edges = graph()
     assert not edges["_events"]
     assert not edges["_zones"]
+
+
+# the imports of ``paive`` made within a function, which are the way out of an import cycle - not
+# allowed in the core modules, so the cycle cannot be hidden again. None is allowed now
+ALLOWED_LOCAL: Set[tuple[str, str]] = frozenset()
+
+
+def test_the_core_modules_import_paive_at_the_top_only() -> None:
+    found: MutableSequence[tuple[str, str]] = []
+    for path in sorted(SOURCE.glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                for inner in ast.walk(node):
+                    match inner:
+                        case ast.ImportFrom(module=str() as module, level=0) if module.startswith(
+                            "paive"
+                        ):
+                            found.append((path.name, module))
+
+                        case ast.Import(names=names):
+                            found.extend(
+                                (path.name, alias.name)
+                                for alias in names
+                                if alias.name.startswith("paive")
+                            )
+
+    assert not set(found) - ALLOWED_LOCAL

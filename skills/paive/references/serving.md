@@ -356,8 +356,8 @@ exception_handler=None, **extra)` is `haiway.starlette.application` with the rou
 `middleware` given, and `error_handlers()` merged with the `exception_handlers` given (the
 application's own win) and `server_error` as the `exception_handler`. `extra` (`debug`,
 `max_body_size`...) goes to Starlette unchanged; `debug` is `False` unless given. It raises
-`ValueError` for a `routing()` or `same_origin()` in `middleware` (`origin_check` is a `SameOrigin`,
-what `same_origin(...)` returns, or `None`), a route of `shared_routes()` in `routes`, an `Exception` or `500` key in
+`ValueError` for an `origin_check` which is not a `SameOrigin` (what `same_origin(...)` returns) or
+`None`, a `routing()` or `same_origin()` in `middleware`, a route of `shared_routes()` in `routes`, an `Exception` or `500` key in
 `exception_handlers` (use `exception_handler=`), and a `lifespan` (the context owns it: put what
 starts and stops with the server into the `ServerContext`). For a setup of your own, wire the same
 parts into Haiway's application by hand:

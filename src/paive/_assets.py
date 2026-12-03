@@ -39,6 +39,8 @@ MAIN_JS: Final = "assets/paive.js"
 # the bundled fonts, below the stylesheet - its @font-face rules point at them relative to it
 _FONTS: Final = "assets/fonts"
 _WOFF2: Final = "font/woff2"
+# the characters of the sha256 which are the version of content
+_VERSION_LENGTH: Final = 12
 _NOSNIFF: Final = {"X-Content-Type-Options": "nosniff"}
 
 
@@ -73,7 +75,7 @@ class _Asset(State):
     @property
     def version(self) -> str:
         """The version of the content, as ``static_version`` gives it."""
-        return self.digest[:12]
+        return self.digest[:_VERSION_LENGTH]
 
     @property
     def tag(self) -> str:
@@ -109,7 +111,7 @@ def static_version(content: str | bytes, /) -> str:
         Twelve hexadecimal characters.
     """
     body: bytes = content.encode() if isinstance(content, str) else content
-    return sha256(body).hexdigest()[:12]
+    return sha256(body).hexdigest()[:_VERSION_LENGTH]
 
 
 def _asset_of(content: str | bytes, /) -> _Asset:

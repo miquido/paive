@@ -96,7 +96,7 @@ knows every element, attribute and CSS property: let it correct you.
     application with `shared_routes()`, `routing()`, `same_origin()` and the error answers added -
     give it none of those yourself (a `routing()` or `same_origin()` in `middleware` or a shared
     route in `routes` is a `ValueError`). `origin_check=` is the `same_origin()` (a
-    `SameOrigin`) it adds:
+    `SameOrigin`, any other is a `ValueError`) it adds:
     `same_origin(trusted_origins=[...])` lists other sites whose requests may change something and
     `None` leaves the check out. `exception_handler=` replaces `server_error`, `exception_handlers=`
     is merged with `error_handlers()` (an `Exception` or `500` key is refused: use

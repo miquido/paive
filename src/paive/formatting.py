@@ -107,7 +107,8 @@ class Formats(State):
         return self.updating(**values)
 
 
-def _formats_of(formats: Formats | None, /) -> Formats:
+def formats_of(formats: Formats | None, /) -> Formats:
+    # the one rule of "None is the Formats of the context", for the module and ``_moments``
     return formats if formats is not None else state_of(Formats)
 
 
@@ -126,7 +127,7 @@ def number(value: int, *, formats: Formats | None = None) -> str:
     str
         The number with the ``group_mark`` between each group of three digits.
     """
-    marks: Formats = _formats_of(formats)
+    marks: Formats = formats_of(formats)
     return f"{value:,}".replace(",", marks.group_mark)
 
 
@@ -167,7 +168,7 @@ def decimal(
     if places < 0:
         raise ValueError("The places of a decimal are not negative")
 
-    marks: Formats = _formats_of(formats)
+    marks: Formats = formats_of(formats)
     text: str = f"{value:,.{places}f}" if grouped else f"{value:.{places}f}"
     if "." in text:
         text = text.rstrip("0").rstrip(".")
@@ -254,7 +255,7 @@ def day(value: date, *, formats: Formats | None = None) -> str:
         The date as ``2026-01-31``, ``31.01.2026`` or ``01/31/2026``, by ``date_order`` and
         ``date_mark``, every part padded.
     """
-    marks: Formats = _formats_of(formats)
+    marks: Formats = formats_of(formats)
     parts: Mapping[str, str] = {
         "y": f"{value.year:04d}",
         "m": f"{value.month:02d}",
@@ -291,7 +292,7 @@ def moment(at: datetime, *, formats: Formats | None = None) -> str:
     str
         The date (``day``), the time of day to the minute, seconds dropped, and the zone.
     """
-    marks: Formats = _formats_of(formats)
+    marks: Formats = formats_of(formats)
     local: datetime = _local(at, marks)
     text: str = f"{day(local, formats=marks)} {_clock(local, marks)}"
     if not marks.zone_shown:

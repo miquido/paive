@@ -1,4 +1,5 @@
 from collections.abc import Mapping, Sequence, Set
+from types import MappingProxyType
 from typing import Final, final
 from urllib.parse import urlsplit
 
@@ -133,6 +134,8 @@ class SameOrigin(Middleware):
     def __init__(self, *, trusted_origins: Sequence[str] = ()) -> None:
         trusted: Set[str] = frozenset(_checked(origin) for origin in trusted_origins)
         super().__init__(SameOriginMiddleware, trusted=trusted)
+        # read-only: what the origins were checked into cannot be replaced after
+        self.kwargs = MappingProxyType(self.kwargs)
 
 
 def same_origin(*, trusted_origins: Sequence[str] = ()) -> SameOrigin:

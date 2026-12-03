@@ -104,7 +104,7 @@ WORDINGS = (
 
 
 def flat(texts: type[State], /) -> Sequence[str]:
-    # the groups, and the language of ``ErrorText``, which is a tag and no text
+    # the groups, the wordings of ``ErrorText``, and the language, which is a tag and no text
     groups = {"chart", "binding", "errors", "lang", *WORDINGS}
     return [item.name for item in texts.__FIELDS__ if item.name not in groups]
 

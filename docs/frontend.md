@@ -778,10 +778,10 @@ given, where Haiway turns it on by default: while it is on Starlette answers an 
 with its own debugging response, which shows the traceback, not with `server_error`.
 
 The `origin_check` is a `SameOrigin` (what `same_origin(...)` returns) or `None`. The application
-refuses with a `ValueError` a `routing()` or a `same_origin()` in `middleware` (the application adds
-the first, and `origin_check` is the second), a route of `shared_routes()` in `routes` at the top
-level, a `lifespan` in the keywords for Starlette, and a handler of `Exception` or `500` in
-`exception_handlers` (use `exception_handler=`).
+refuses with a `ValueError` any other `origin_check`, a `routing()` or a `same_origin()` in
+`middleware` (the application adds the first, and `origin_check` is the second), a route of
+`shared_routes()` in `routes` at the top level, a `lifespan` in the keywords for Starlette, and a
+handler of `Exception` or `500` in `exception_handlers` (use `exception_handler=`).
 
 The application serves the assets at the root only. A router mounted below it which serves pages
 includes `shared_routes()` itself, so that the page finds its stylesheet and script below the mount

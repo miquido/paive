@@ -6,8 +6,9 @@
 
 - `Texts.lang` (`"en"`), the language of the texts: the default `lang` of a page and the language
     of an error page.
-- Exported from `paive`: `on_changed` and `changed`, `HtmxLoading`, `HtmxSettings` and
-    `PageWidth` (the types of `page(htmx_config=, width=)`), `MAIN_CSS` and `MAIN_JS`.
+- Exported from `paive`: `on_changed` and `changed`, `HtmxLoading` (`page(htmx_config=)`),
+    `HtmxSettings` (the type of `HtmxLoading.config`), `PageWidth` (`page(width=)`), `MAIN_CSS` and
+    `MAIN_JS`.
 - `ui.drop_zone`: a file field to which files are dragged, over a real `<input type="file">` - the
     files go with the form as with `ui.file_field` (`form(..., multipart=True)`, `read_multipart`),
     and without the script it is exactly that. With the script the chosen files are listed with
@@ -235,8 +236,8 @@
     other sites, `None` to leave the check out), `error_handlers()` merged with the
     `exception_handlers` given (the application's own win) and `server_error` as the
     `exception_handler`. `debug` is `False` unless given - Haiway turns it on by default, and
-    Starlette's debugging response shows the traceback. It refuses with a `ValueError`
-    `routes` or `middleware` which already hold `routing()`, `same_origin()` or a route of `shared_routes()`, `exception_handlers` of
+    Starlette's debugging response shows the traceback. It refuses with a `ValueError` an
+    `origin_check` which is not a `SameOrigin` (or `None`), `routes` or `middleware` which already hold `routing()`, `same_origin()` or a route of `shared_routes()`, `exception_handlers` of
     `Exception` or `500` (use `exception_handler`), and a `lifespan` (the context owns it: put
     what starts and stops with the server into the `ServerContext`).
 - Typed date and time fields: `ui.date_field(label, *, name, value: date | None, min, max, step: int
