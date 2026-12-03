@@ -64,7 +64,7 @@ async def home(request: Request) -> Response:
     return page(
         request,
         "Hello",
-        ui.header_bar("Hello", description="A page and a fragment, written in Python"),
+        ui.header_bar("Hello", description="A page and its updates, written in Python"),
         ui.card(
             greeting(ui.text("Nothing loaded yet.", tone="muted")),
             ui.button("Greet", Action(endpoint=greet)),

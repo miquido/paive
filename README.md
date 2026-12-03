@@ -53,7 +53,7 @@ An application also needs an ASGI server to run on, for example `pip install uvi
 
 ## 🚀 Quick start
 
-A page, a fragment and the shared assets, served as one Starlette application:
+A page, an update of it and the shared assets, served as one Starlette application:
 
 ```python
 from haiway.starlette import ServerContext
@@ -74,7 +74,7 @@ async def home(request: Request) -> Response:
     return page(
         request,
         "Hello",
-        ui.header_bar("Hello", description="A page and a fragment, written in Python"),
+        ui.header_bar("Hello", description="A page and its updates, written in Python"),
         ui.card(
             greeting(ui.text("Nothing loaded yet.", tone="muted")),
             ui.button("Greet", Action(endpoint=greet)),
