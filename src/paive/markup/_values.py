@@ -19,6 +19,7 @@ __all__ = (
     "has_hidden_characters",
     "json_depth",
     "scrubbed",
+    "verified_children",
 )
 
 # longest values of attributes which are read by a grammar, which keeps a hostile one from taking
@@ -99,6 +100,16 @@ def scrubbed(value: str, /) -> str:
     instead (``check_text``) - they are written by code, not read from data.
     """
     return _UNENCODABLE.sub("\ufffd", _FORBIDDEN.sub("\ufffd", value))
+
+
+def verified_children[Item](value: Sequence[Item]) -> Sequence[Item]:
+    """The children of an element: a boolean refused, text scrubbed."""
+    for child in value:
+        if isinstance(child, bool):
+            raise MarkupError("A boolean is not a valid child")
+
+    # text is content, which comes from outside - what cannot be shown is replaced
+    return tuple(scrubbed(child) if isinstance(child, str) else child for child in value)
 
 
 def check_text(value: str, /, *, what: str = "Text") -> str:

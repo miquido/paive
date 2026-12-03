@@ -8,7 +8,7 @@ import pytest
 from paive.markup import HxAttributes, htmx, render
 from paive.markup._css_spec import PROPERTIES, UNITLESS
 from paive.markup._elements import GlobalAttributes
-from paive.markup._kinds import ImageSet, Json, PushUrl, Url, UrlList
+from paive.markup._kinds import HistoryUrlKind, ImageSet, Json, Url, UrlList
 from paive.markup._spec import SPECS, VOID
 from tools import css_spec, html_spec
 from tools.generate_markup import PACKAGE, SNAPSHOT, _refuse_helper_names, generated  # pyright: ignore[reportPrivateUsage]
@@ -106,11 +106,11 @@ def test_attributes_named_like_urls_are_checked_as_urls() -> None:
     for tag, spec in SPECS.items():
         for name, kind in spec.attributes.items():
             if name.endswith(("url", "uri", "href", "src")):
-                assert isinstance(kind, Url | UrlList | ImageSet | PushUrl), (tag, name)
+                assert isinstance(kind, Url | UrlList | ImageSet | HistoryUrlKind), (tag, name)
 
 
 def test_void_elements_are_the_standard_ones() -> None:
-    assert VOID == html_spec.VOID_ELEMENTS
+    assert VOID == {tag for tag, content in html_spec.ELEMENT_CONTENT.items() if content == "void"}
     assert all(SPECS[tag].content == "void" for tag in VOID)
     assert not any(spec.content == "void" for tag, spec in SPECS.items() if tag not in VOID)
 

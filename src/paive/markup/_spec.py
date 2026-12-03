@@ -11,6 +11,7 @@ from paive.markup._kinds import (
     Content,
     EventKind,
     Flag,
+    HistoryUrlKind,
     HxConfig,
     HxHeaders,
     Identifier,
@@ -21,7 +22,6 @@ from paive.markup._kinds import (
     Kind,
     Number,
     OobSwap,
-    PushUrl,
     SelectOob,
     Selector,
     SwapKind,
@@ -91,7 +91,7 @@ _K31: Final = Choice(
 )
 _K32: Final = HxHeaders()
 _K33: Final = Choice(values=("get", "post", "put", "patch", "delete", "query"))
-_K34: Final = PushUrl()
+_K34: Final = HistoryUrlKind()
 _K35: Final = SelectOob()
 _K36: Final = EventKind()
 _K37: Final = SwapKind()

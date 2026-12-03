@@ -17,8 +17,12 @@ from paive.markup import (
     JsonScript,
     Location,
     MarkupError,
+    PushUrl,
     Redirect,
+    ReplaceUrl,
     ScrollTo,
+    Swap,
+    Trigger,
     document_response,
     html_response,
     htmx,
@@ -475,6 +479,67 @@ def test_status_attributes_are_held_to_a_grammar() -> None:
     for key in ("\u0664\u0660\u0664", "abc", "4", "4xxx", "40", "-404", "4 4"):
         with pytest.raises(MarkupError):
             htmx.div(hx_status={key: "swap:none"})
+
+
+def test_history_addresses_are_of_this_site_only() -> None:
+    other_origins = ("https://example.com/x", "http://example.com/", "//example.com/x")
+    for address in other_origins:
+        with pytest.raises(MarkupError):
+            htmx.div(hx_push_url=address)
+
+        with pytest.raises(MarkupError):
+            htmx.div(hx_replace_url=address)
+
+        for modifier in ("push", "replace"):
+            with pytest.raises(MarkupError):
+                htmx.div(hx_status={404: f"{modifier}:{address}"})
+
+        with pytest.raises(ValidationError):
+            PushUrl(url=address)
+
+        with pytest.raises(ValidationError):
+            ReplaceUrl(url=address)
+
+    for address in ("/x?a=1", "x/y", "?tab=2", "#top"):
+        assert f'hx-push-url="{address}"' in render(htmx.div(hx_push_url=address))
+        assert f'hx-replace-url="{address}"' in render(htmx.div(hx_replace_url=address))
+        assert f'hx-status:404="push:{address}"' in render(
+            htmx.div(hx_status={404: f"push:{address}"})
+        )
+
+    # the switches stay what they were
+    assert 'hx-push-url="true"' in render(htmx.div(hx_push_url=True))
+    assert 'hx-replace-url="false"' in render(htmx.div(hx_replace_url="false"))
+
+
+def test_code_is_refused_in_a_trigger_by_every_prefix_in_any_case() -> None:
+    # events are named by any word, so only the check for code refuses these
+    events = ("a:js:b", "a:JS:b", "a:Js:b", "a:javascript:b", "a:JavaScript:b", "a:JAVASCRIPT:b")
+    for event in events:
+        with pytest.raises(MarkupError):
+            htmx.div(hx_trigger=event)
+
+        with pytest.raises(MarkupError):
+            htmx.trigger(event)
+
+    for modifier in ("JS:x", "javascript:x", "JavaScript:x"):
+        with pytest.raises(MarkupError):
+            htmx.div(hx_trigger=f"click delay:{modifier}")
+
+    for prefix in ("JavaScript:x", "JS:x"):
+        with pytest.raises(ValidationError):
+            Trigger(event="click", target=prefix)
+
+    assert 'hx-trigger="a:b"' in render(htmx.div(hx_trigger="a:b"))
+
+
+def test_a_swap_state_and_its_function_refuse_in_their_own_ways() -> None:
+    # the function reports the refusal itself, the state as the validation error it is made of
+    with pytest.raises(MarkupError):
+        htmx.swap(swap_delay="zz")
+
+    with pytest.raises(ValidationError):
+        Swap(swap_delay="zz")
 
 
 def test_a_document_is_made_of_a_head_and_a_body() -> None:

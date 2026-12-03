@@ -12,6 +12,7 @@ from typing import Annotated, ClassVar, Final, Literal, TypedDict, Unpack, final
 from haiway import Verifier, Verifying
 
 from paive.markup._attributes import (
+    STATUS_PREFIX,
     Attributes,
     TagSpec,
     attributes_verifier,
@@ -33,11 +34,9 @@ from paive.markup._svg_kinds import (
     Transform,
     ViewBox,
 )
-from paive.markup._values import scrubbed
+from paive.markup._values import verified_children
 
 __all__ = ("svg",)
-
-_HX_STATUS: Final = "hx-status:"
 
 # what every element takes, the identity and accessibility attributes as HTML elements take them
 _HTML: Final[Mapping[str, Kind]] = SPECS["div"].attributes
@@ -187,7 +186,7 @@ def _attributes(tag: str, /) -> Verifying[Attributes]:
     def verified(value: Attributes) -> Attributes:
         # open names are the one thing which the spec does not list: data-* are written by every
         # element, hx-status:* is htmx and has no place here
-        if any(name.startswith(_HX_STATUS) for name in value):
+        if any(name.startswith(STATUS_PREFIX) for name in value):
             raise MarkupError(f"Attribute 'hx-status' is not allowed on <{tag}>")
 
         return verify(value)
@@ -203,11 +202,9 @@ def _children(tag: str, /) -> Verifying[Sequence[Node]]:
         if empty and value:
             raise MarkupError(f"<{tag}> takes no children")
 
+        children: Sequence[Node] = verified_children(value)
         allowed: AbstractSet[type] = _CHILDREN[tag]
-        for child in value:
-            if isinstance(child, bool):
-                raise MarkupError("A boolean is not a valid child")
-
+        for child in children:
             if child is None:
                 continue
 
@@ -218,7 +215,7 @@ def _children(tag: str, /) -> Verifying[Sequence[Node]]:
             elif type(child) not in allowed:
                 raise MarkupError(f"<{tag}> does not take {type(child).__name__}")
 
-        return tuple(scrubbed(child) if isinstance(child, str) else child for child in value)
+        return children
 
     return verified
 

@@ -1055,7 +1055,7 @@ documents; another is a `ValidationError` naming the field when the `Texts` is m
     bundles, the official `hx-sse` (no other can be added); never link a CDN script. Attributes are
     typed keywords: `hx_get`, `hx_post`, `hx_put`, `hx_patch`, `hx_delete`, `hx_target`, `hx_swap`,
     `hx_trigger`, `hx_include`, `hx_vals`, `hx_headers`, `hx_indicator`, `hx_confirm`,
-    `hx_push_url`, `hx_replace_url`, `hx_disable`, `hx_config`, `hx_sse_connect` and `hx_sse_close`
+    `hx_push_url`, `hx_replace_url` (relative addresses of this site, never absolute URLs), `hx_disable`, `hx_config`, `hx_sse_connect` and `hx_sse_close`
     (`hx-sse:connect`, `hx-sse:close`).
 - Typed values: `htmx.swap("outerHTML", transition=True, scroll="top")`,
     `htmx.trigger("input", changed=True, delay="300ms")`, `htmx.every("5s")` (a whole interval,

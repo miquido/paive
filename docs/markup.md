@@ -111,7 +111,7 @@ with a `data` of your own instead of giving the element both.
 | During the request       | `hx_sync="this:drop"` (repeats are dropped while it runs), `hx_disable="this"`, `hx_indicator="#spinner"` |
 | Confirmation             | `hx_confirm="Delete?"`                                                                                    |
 | Server-sent events       | `hx_sse_connect="feed"` (`hx-sse:connect`), `hx_sse_close=STREAM_END` (`hx-sse:close`)                    |
-| History                  | `hx_push_url=True`, `hx_replace_url="/x"`                                                                 |
+| History                  | `hx_push_url=True`, `hx_replace_url="/x"` - addresses of this site, relative; absolute URLs are refused   |
 | Inheritance (explicit)   | `hx_target_inherited="#out"` is `hx-target:inherited`                                                     |
 | Per element fetch        | `hx_config={"timeout": 5000}` - only safe `fetch` options                                                 |
 
@@ -337,8 +337,8 @@ refuses most of it before the code runs.
     whitespace is refused, as it would be read back differently
 - Limits: documents deeper than 128 levels or longer than 8,388,608 characters (8 Mi - a page that
     large should be paginated, see [Serving](frontend.md#serving)), more than 100,000 children in
-    one element call (`max_children` of `flatten` is per call, not per document), JSON nested more
-    than 64 levels, grammar attributes longer than 2048 characters, URLs longer than 8192
+    one element call (counted per call, not per document), JSON nested more than 64 levels, grammar
+    attributes longer than 2048 characters, URLs longer than 8192
 - Headers given to `html_response`, `document_response` or `htmx.respond` which the response sets
     itself (`HX-*`, content type and length, `X-Content-Type-Options`), and any header holding line
     breaks or characters headers cannot carry. `HX-*` headers are written only by `htmx.respond`,

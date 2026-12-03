@@ -517,6 +517,13 @@
 - `ui.chat_composer` shows the answer of a `5xx` as its error too (`hx-status:5xx`), as it does a
     `4xx`: a server failure is never appended to the log as a message.
 - The example showcase uses `paive.refusal(text, status_code=...)` in place of its own helper.
+- Any absolute URL in `hx_push_url`, `hx_replace_url` and the `push:`/`replace:` settings of
+    `hx-status` is now refused, one of the site itself too - the `local` policy allows no scheme,
+    and browsers refuse an address of another origin. Only a relative or root-relative address is
+    accepted (and `true`/`false` where they apply), as `PushUrl` and `ReplaceUrl` already did.
+- A trigger (`hx_trigger`, `htmx.trigger`) is refused when `js:` or `javascript:` appears anywhere
+    inside a part, in any case. A part which started with either was refused before, in any case;
+    inside a part only a lower-case `js:` was, and `javascript:` was not.
 
 ### Fixed
 

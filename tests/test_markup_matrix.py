@@ -103,7 +103,7 @@ def test_every_attribute_refuses_what_is_dangerous_for_its_kind(  # noqa: C901, 
         hostile = [[url] for url in DANGEROUS_URLS]
     elif isinstance(kind, kinds.ImageSet):
         hostile = [[(url, "1x")] for url in DANGEROUS_URLS] + [[("/a,", "1x")], [("/a", "big")]]
-    elif isinstance(kind, kinds.PushUrl):
+    elif isinstance(kind, kinds.HistoryUrlKind):
         hostile = DANGEROUS_URLS
     elif isinstance(kind, kinds.Selector):
         hostile = DANGEROUS_SELECTORS
@@ -233,7 +233,7 @@ def test_every_attribute_accepts_what_is_valid_for_its_kind(  # noqa: C901, PLR0
         valid = [SAFE_URLS[:2]]
     elif isinstance(kind, kinds.ImageSet):
         valid = [[("/a.png", "1x"), ("https://x.test/b.png", ".5x"), "/c.png"]]
-    elif isinstance(kind, kinds.PushUrl):
+    elif isinstance(kind, kinds.HistoryUrlKind):
         valid = [True, False, "/a"]
     elif isinstance(kind, kinds.Url):
         valid = SAFE_URLS

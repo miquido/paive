@@ -355,7 +355,8 @@ class Action(State):
         Left out, nothing is disabled. A disabled control loses the focus, so ask for it only where
         that does not matter.
     push_url : bool | str | None
-        Put the request address (or the given one) in the browser history.
+        Put the request address (or the given one) in the browser history. An address of this
+        site, relative or root-relative: an absolute URL is refused.
     trigger : str | Trigger | Poll | None
         What sends the request, the natural event of the element when not given.
     busy : Target | None
