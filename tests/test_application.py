@@ -15,6 +15,7 @@ from starlette.routing import Route
 
 from paive import (
     Endpoint,
+    SameOrigin,
     Texts,
     address,
     application,
@@ -24,6 +25,7 @@ from paive import (
     shared_routes,
     ui,
 )
+from paive._origin import SameOriginMiddleware
 from tests._asgi import ask
 
 CROSS = {"Sec-Fetch-Site": "cross-site"}
@@ -214,15 +216,11 @@ def test_an_application_without_a_context_is_made() -> None:
     assert application().routes
 
 
-def test_the_origin_check_is_a_same_origin_middleware_or_none() -> None:
-    async def other(request: Request) -> Response:
-        return PlainTextResponse("x")
-
-    with pytest.raises(ValueError, match="origin_check"):
-        application(ServerContext(), origin_check=Middleware(BaseHTTPMiddleware, dispatch=other))  # pyright: ignore[reportArgumentType]
-
-    with pytest.raises(ValueError, match="origin_check"):
-        application(ServerContext(), origin_check=routing())
+def test_the_origin_check_is_a_starlette_middleware_which_is_a_same_origin() -> None:
+    check = same_origin(trusted_origins=["https://a.test"])
+    assert isinstance(check, SameOrigin)
+    assert isinstance(check, Middleware)
+    assert check.kwargs == {"trusted": frozenset({"https://a.test"})}
 
 
 def test_the_same_origin_middleware_is_not_given_twice() -> None:
@@ -231,6 +229,13 @@ def test_the_same_origin_middleware_is_not_given_twice() -> None:
 
     with pytest.raises(ValueError, match="same_origin"):
         application(ServerContext(), middleware=[same_origin(trusted_origins=["https://a.test"])])
+
+    # also the plain specification of the same class
+    with pytest.raises(ValueError, match="same_origin"):
+        application(
+            ServerContext(),
+            middleware=[Middleware(SameOriginMiddleware, trusted=frozenset())],
+        )
 
 
 @pytest.mark.asyncio

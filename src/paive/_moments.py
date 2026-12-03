@@ -1,13 +1,9 @@
 from datetime import UTC, datetime
 from typing import Final, Literal
 
-from paive.formatting import (
-    Formats,
-    _formats_of,  # pyright: ignore[reportPrivateUsage]
-    _local,  # pyright: ignore[reportPrivateUsage]
-    _utc,  # pyright: ignore[reportPrivateUsage]
-    _zone_of,  # pyright: ignore[reportPrivateUsage]
-)
+from paive._context import state_of
+from paive._zones import local_in, utc_of, zone_of
+from paive.formatting import Formats
 
 __all__ = (
     "WallClock",
@@ -25,13 +21,17 @@ _AMBIGUOUS: Final[WallClock] = "ambiguous"
 _NONEXISTENT: Final[WallClock] = "nonexistent"
 
 
+def _time_zone(formats: Formats | None, /) -> str:
+    return (formats if formats is not None else state_of(Formats)).time_zone
+
+
 def utc_moment(at: datetime, /) -> datetime:
     """A moment in UTC, to compare with another: a datetime without a time zone is UTC.
 
     Converted, not only labelled: two datetimes of one ``ZoneInfo`` are compared by their wall
     clock, which ignores the ``fold`` of the hour the clocks repeat.
     """
-    return _utc(at)
+    return utc_of(at)
 
 
 def local_moment(at: datetime, /, *, formats: Formats | None = None) -> datetime:
@@ -39,7 +39,7 @@ def local_moment(at: datetime, /, *, formats: Formats | None = None) -> datetime
 
     A datetime without a time zone is taken as UTC, as ``moment`` does.
     """
-    return _local(at, _formats_of(formats))
+    return local_in(at, _time_zone(formats))
 
 
 def zoned_moment(at: datetime, /, *, formats: Formats | None = None) -> datetime:
@@ -51,7 +51,7 @@ def zoned_moment(at: datetime, /, *, formats: Formats | None = None) -> datetime
     if at.tzinfo is not None:
         return at
 
-    return at.replace(tzinfo=_zone_of(_formats_of(formats).time_zone))
+    return at.replace(tzinfo=zone_of(_time_zone(formats)))
 
 
 def wall_clock(at: datetime, /, *, formats: Formats | None = None) -> WallClock | None:
@@ -65,7 +65,7 @@ def wall_clock(at: datetime, /, *, formats: Formats | None = None) -> WallClock 
     if at.tzinfo is not None:
         return None
 
-    zone = _zone_of(_formats_of(formats).time_zone)
+    zone = zone_of(_time_zone(formats))
     first: datetime = at.replace(tzinfo=zone, fold=0)
     second: datetime = at.replace(tzinfo=zone, fold=1)
     if first.utcoffset() == second.utcoffset():

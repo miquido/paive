@@ -4,6 +4,10 @@
 
 ### Added
 
+- `Texts.lang` (`"en"`), the language of the texts: the default `lang` of a page and the language
+    of an error page.
+- Exported from `paive`: `on_changed` and `changed`, `HtmxLoading`, `HtmxSettings` and
+    `PageWidth` (the types of `page(htmx_config=, width=)`), `MAIN_CSS` and `MAIN_JS`.
 - `ui.drop_zone`: a file field to which files are dragged, over a real `<input type="file">` - the
     files go with the form as with `ui.file_field` (`form(..., multipart=True)`, `read_multipart`),
     and without the script it is exactly that. With the script the chosen files are listed with
@@ -208,10 +212,11 @@
     of the exception (`Allow` of a `405`); `server_error(request, exc)` is for the
     `exception_handler` of Haiway's application, answering `500` without the exception and with a
     plain text `500` should the error page itself fail. The words are `Texts.errors`, the new
-    `ErrorText` (a title and a message for `404`, `403`, `405`, `413`, any other `4xx` and `5xx`,
-    `home_label`, and the `lang` of these texts - `"en"` - which is the `lang` of an error page).
-    Exported: `ErrorText`, `error_response`, `refusal`, `error_handlers` and `server_error` (the
-    last four also from `paive.serving`).
+    `ErrorText` (an `ErrorWording` - `title` and `message` - for `not_found` `404`, `forbidden`
+    `403`, `method_not_allowed` `405`, `too_large` `413`, `client_error` any other `4xx` and
+    `server_error` `5xx`, and `home_label`); an error page is in the `Texts.lang` of the context.
+    Exported: `ErrorText`, `ErrorWording`, `error_response`, `refusal`, `error_handlers` and
+    `server_error` (the last four also from `paive.serving`).
 - `same_origin(*, trusted_origins=())`, a middleware which refuses a request which changes
     something and which another site sent - the check of Go's `http.CrossOriginProtection`:
     `GET`, `HEAD` and `OPTIONS` pass; otherwise `Sec-Fetch-Site` decides (`same-origin` and `none`
@@ -220,16 +225,18 @@
     `403` answered by `error_response`. A malformed trusted origin is a `ValueError` when the
     middleware is made, as is one with the default port of its scheme (`https://x:443`, which a
     browser never sends) or a host which is not ASCII (write it in punycode). Behind a proxy over
-    plain HTTP the proxy has to forward the original `Host`.
+    plain HTTP the proxy has to forward the original `Host`. It returns `SameOrigin`, a
+    `starlette.middleware.Middleware` of its own type (exported), which is what `application` takes
+    as `origin_check`.
 - `application(context, /, *, routes, middleware, origin_check=same_origin(), exception_handler,
     **extra)`, Haiway's application with what paive needs wired in: the `shared_routes()`, the
-    `routing()` middleware and the `origin_check` (`same_origin(trusted_origins=(...))` to trust
+    `routing()` middleware and the `origin_check: SameOrigin | None`
+    (`same_origin(trusted_origins=(...))` to trust
     other sites, `None` to leave the check out), `error_handlers()` merged with the
     `exception_handlers` given (the application's own win) and `server_error` as the
     `exception_handler`. `debug` is `False` unless given - Haiway turns it on by default, and
-    Starlette's debugging response shows the traceback. It refuses with a `ValueError` an
-    `origin_check` which is not a `same_origin` middleware, `routes` or `middleware` which already
-    hold `routing()`, `same_origin()` or a route of `shared_routes()`, `exception_handlers` of
+    Starlette's debugging response shows the traceback. It refuses with a `ValueError`
+    `routes` or `middleware` which already hold `routing()`, `same_origin()` or a route of `shared_routes()`, `exception_handlers` of
     `Exception` or `500` (use `exception_handler`), and a `lifespan` (the context owns it: put
     what starts and stops with the server into the `ServerContext`).
 - Typed date and time fields: `ui.date_field(label, *, name, value: date | None, min, max, step: int
@@ -298,6 +305,9 @@
 
 ### Changed
 
+- `page(lang=)` is `str | None`: `None`, the new default, is the `Texts.lang` of the context (`"en"`
+    unless set), so a page written with `lang="en"` or without it is unchanged. An explicit value
+    wins.
 - **Breaking:** `Action.attributes()` returns `ActionAttributes`, a `HxAttributes` which may also hold
     `data` (the `busy` hint), where it returned `HxAttributes`. Code which spreads it into an
     element together with a `data` of its own, as in

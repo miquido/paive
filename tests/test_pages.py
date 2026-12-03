@@ -144,6 +144,15 @@ async def test_page_answers_a_page_with_toasts_and_a_main() -> None:
     assert response.headers["cache-control"] == "no-store"
 
 
+@pytest.mark.asyncio
+async def test_a_page_is_in_the_language_of_the_texts_unless_given_its_own() -> None:
+    async with ctx.scope("test", Texts(lang="pl")):
+        assert '<html lang="pl">' in bytes(page(request_of(), "T").body).decode()
+        assert '<html lang="de">' in bytes(page(request_of(), "T", lang="de").body).decode()
+
+    assert '<html lang="en">' in bytes(page(request_of(), "T").body).decode()
+
+
 def test_page_takes_a_language_a_status_and_a_guard() -> None:
     response = page(request_of(), "T", lang="pl", status_code=404, guard=Guard())
     body = bytes(response.body).decode()

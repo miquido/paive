@@ -1440,18 +1440,20 @@ the skip link of a page, the messages of `bind_form` - and is English. Put a `Te
 in the context, per request, and every text you did not give to a component yourself follows it. A
 field is named by the component and the parameter (`ui.table(empty=)` is `table_empty`); the texts
 of the charts are the `chart` field (a `ChartText`) and those of the form binding the `binding`
-field (a `BindingText`), and those of the error answers the `errors` field (an `ErrorText`, whose
-`lang` is the `lang` of an error page). Only the fields you give change; the others stay English.
+field (a `BindingText`), and those of the error answers the `errors` field (an `ErrorText` of
+`ErrorWording`s). `lang` of `Texts` is the language of the texts: the default `lang` of a page and
+of an error page. Only the fields you give change; the others stay English.
 
 ```python
 from haiway import ctx
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import BindingText, ErrorText, Texts, page, ui
+from paive import BindingText, ErrorText, ErrorWording, Texts, page, ui
 from paive.components import ChartText
 
 POLISH = Texts(
+    lang="pl",
     table_empty="Brak danych.",
     dialog_close_label="Zamknij",
     toast_dismiss_label="Odrzuć",
@@ -1465,7 +1467,8 @@ POLISH = Texts(
     ),
     binding=BindingText(missing="Podaj wartość", invalid_int="Podaj liczbę całkowitą"),
     errors=ErrorText(
-        lang="pl", not_found_title="Nie znaleziono strony", home_label="Wróć na start"
+        not_found=ErrorWording(title="Nie znaleziono strony", message="Pod tym adresem nic nie ma."),
+        home_label="Wróć na start",
     ),
 )
 
@@ -1481,8 +1484,7 @@ async def tasks(request: Request) -> Response:
             request,
             "Zadania",
             ui.table(["Zadanie"], [], label="Zadania"),  # Brak danych.
-            lang="pl",
-        )
+        )  # lang="pl" of the Texts
 ```
 
 A text given to one call wins over the context (`ui.table(..., empty="Pusto.")`), and the context
@@ -1490,7 +1492,8 @@ wins over the default; where there is no `Texts` the English ones apply. A text 
 (`{count}`, `{number}`, `{label}`, `{reason}`) may use only those its field documents - another is
 refused when the `Texts` is made, so a bad translation fails where it is loaded, not in the middle
 of a page. For a whole server, put the `Texts` in the `ServerContext` next to `Branding`. `lang` of
-`page` is the language of the document itself, which the browser reads. The details of the `HTTP`
+`page` is the language of the document itself, which the browser reads: the `Texts.lang` of the
+context when not given. The details of the `HTTP`
 errors the readers of a body raise are not part of a page and stay English. The error answers use
 the `Texts` of the `ServerContext` (a middleware's for the `404` and `405` of the router); the
 cross-origin `403` is answered before the middleware of the application, so it has only those of the

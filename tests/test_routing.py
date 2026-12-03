@@ -24,7 +24,7 @@ from starlette.types import ASGIApp, Message
 from starlette.websockets import WebSocket
 
 from paive import Action, Address, Branding, Endpoint, Target, address, routing
-from paive._routing import _RoutingMiddleware  # pyright: ignore[reportPrivateUsage]
+from paive._routing import RoutingMiddleware
 from paive.components import BulkAction, Selection, Suggestions, ui
 from paive.components._base import Requested, requested  # pyright: ignore[reportPrivateUsage]
 from paive.markup import MarkupError, Trigger, check_url, render
@@ -556,7 +556,7 @@ async def test_resolution_outside_of_a_request_names_the_middleware() -> None:
 async def test_the_middleware_runs_within_the_context_middleware_of_haiway(serve: Serve) -> None:
     app = await serve()
     order = [middleware.cls for middleware in app.user_middleware]
-    assert order.index(ContextMiddleware) < order.index(_RoutingMiddleware)
+    assert order.index(ContextMiddleware) < order.index(RoutingMiddleware)
     assert await resolved(app, "plain") == "/plain"
 
     async def state(request: Request) -> Response:

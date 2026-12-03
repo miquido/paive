@@ -9,7 +9,11 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from paive._errors import error_response
 
-__all__ = ("same_origin",)
+__all__ = (
+    "SameOrigin",
+    "SameOriginMiddleware",
+    "same_origin",
+)
 
 # the methods which only read: never refused
 _SAFE: Final[Set[str]] = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -69,7 +73,7 @@ def _host_of(origin: str, /) -> str | None:
 
 
 @final
-class _SameOriginMiddleware:
+class SameOriginMiddleware:
     def __init__(self, app: ASGIApp, trusted: Set[str]) -> None:
         self._app: Final[ASGIApp] = app
         self._trusted: Final[Set[str]] = trusted
@@ -106,7 +110,32 @@ class _SameOriginMiddleware:
         await response(scope, receive, send)
 
 
-def same_origin(*, trusted_origins: Sequence[str] = ()) -> Middleware:
+@final
+class SameOrigin(Middleware):
+    """The middleware of ``same_origin``, a Starlette ``Middleware`` of a type of its own.
+
+    Make it with ``same_origin(...)``. It is a type of its own so that ``application`` accepts as
+    ``origin_check`` this middleware and no other.
+
+    Parameters
+    ----------
+    trusted_origins : Sequence[str]
+        Origins of other sites which may send requests changing something, as ``same_origin``
+        takes them.
+
+    Raises
+    ------
+    ValueError
+        When one of ``trusted_origins`` is not an origin of that form, names the default port of its
+        scheme, or has a host which is not ASCII.
+    """
+
+    def __init__(self, *, trusted_origins: Sequence[str] = ()) -> None:
+        trusted: Set[str] = frozenset(_checked(origin) for origin in trusted_origins)
+        super().__init__(SameOriginMiddleware, trusted=trusted)
+
+
+def same_origin(*, trusted_origins: Sequence[str] = ()) -> SameOrigin:
     """The middleware which refuses a request changing something that another site sent.
 
     A cross-site request forgery makes the browser of a user send a request to the application
@@ -143,8 +172,8 @@ def same_origin(*, trusted_origins: Sequence[str] = ()) -> Middleware:
 
     Returns
     -------
-    Middleware
-        The Starlette middleware to give as ``middleware``.
+    SameOrigin
+        The Starlette middleware, to give as ``origin_check`` of ``application``.
 
     Raises
     ------
@@ -152,5 +181,4 @@ def same_origin(*, trusted_origins: Sequence[str] = ()) -> Middleware:
         When one of ``trusted_origins`` is not an origin of that form, names the default port of its
         scheme, or has a host which is not ASCII.
     """
-    trusted: Set[str] = frozenset(_checked(origin) for origin in trusted_origins)
-    return Middleware(_SameOriginMiddleware, trusted=trusted)
+    return SameOrigin(trusted_origins=trusted_origins)

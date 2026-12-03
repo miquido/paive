@@ -1,13 +1,13 @@
 from collections.abc import Mapping
-from datetime import UTC, date, datetime, tzinfo
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Context, Decimal
 from math import isfinite
 from typing import Annotated, Any, Literal, Self
-from zoneinfo import ZoneInfo
 
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._zones import UTC_ZONE, local_in, utc_of, zone_of
 from paive.markup import Node, htmx
 
 __all__ = (
@@ -20,21 +20,14 @@ __all__ = (
     "time_of",
 )
 
-# the zone "UTC" is `datetime.UTC`, never a ZoneInfo - it needs no time zone database, which
-# Windows does not have; any other key is read from it
-_UTC: str = "UTC"
 _HALF_DAY: int = 12
 # the digits of a percentage of the largest float, 1.8e308 times 100
 _PERCENT_DIGITS: int = 400
 
 
-def _zone_of(key: str, /) -> tzinfo:
-    return UTC if key == _UTC else ZoneInfo(key)
-
-
 def _verified_time_zone(value: str) -> str:
     try:
-        _zone_of(value)
+        zone_of(value)
 
     except (KeyError, ValueError, OSError) as exc:
         # a key which is not there is a KeyError, a malformed one a ValueError
@@ -82,7 +75,7 @@ class Formats(State):
         not keep unambiguous nor always spell.
     """
 
-    time_zone: Annotated[str, Verifier(_verified_time_zone)] = _UTC
+    time_zone: Annotated[str, Verifier(_verified_time_zone)] = UTC_ZONE
     decimal_mark: Literal[".", ","] = "."
     group_mark: Literal[" ", "\u00a0", "\u202f", ",", ".", "'", ""] = " "
     date_order: Literal["ymd", "dmy", "mdy"] = "ymd"
@@ -230,13 +223,8 @@ def percent(fraction: float, /, *, places: int = 0) -> str:
     return f"{decimal(float(rounded), places=places, grouped=False)}%"
 
 
-def _utc(at: datetime) -> datetime:
-    # a datetime without a time zone is UTC, never the local time of the process
-    return at.replace(tzinfo=UTC) if at.tzinfo is None else at.astimezone(UTC)
-
-
 def _local(at: datetime, marks: Formats, /) -> datetime:
-    return _utc(at).astimezone(_zone_of(marks.time_zone))
+    return local_in(at, marks.time_zone)
 
 
 def _offset(at: datetime, /) -> str:
@@ -309,7 +297,7 @@ def moment(at: datetime, *, formats: Formats | None = None) -> str:
     if not marks.zone_shown:
         return text
 
-    return f"{text} {'UTC' if marks.time_zone == _UTC else _offset(local)}"
+    return f"{text} {'UTC' if marks.time_zone == UTC_ZONE else _offset(local)}"
 
 
 def time_of(at: datetime, *, formats: Formats | None = None) -> Node:
@@ -331,7 +319,7 @@ def time_of(at: datetime, *, formats: Formats | None = None) -> Node:
     Node
         A ``time`` element holding ``moment(at)``.
     """
-    normalised: datetime = _utc(at)
+    normalised: datetime = utc_of(at)
     return htmx.time(
         moment(normalised, formats=formats),
         datetime=normalised.isoformat(timespec="seconds"),

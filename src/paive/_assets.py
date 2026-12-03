@@ -23,7 +23,6 @@ __all__ = (
     "JS",
     "MAIN_CSS",
     "MAIN_JS",
-    "_NOSNIFF",
     "main_css_src",
     "main_js_src",
     "no_store",
@@ -69,8 +68,12 @@ class _Asset(State):
 
     body: bytes
     digest: str
-    version: str
     gzipped: bytes | None
+
+    @property
+    def version(self) -> str:
+        """The version of the content, as ``static_version`` gives it."""
+        return self.digest[:12]
 
     @property
     def tag(self) -> str:
@@ -117,7 +120,6 @@ def _asset_of(content: str | bytes, /) -> _Asset:
     return _Asset(
         body=body,
         digest=sha256(body).hexdigest(),
-        version=static_version(body),
         gzipped=gzipped if len(gzipped) < len(body) else None,
     )
 

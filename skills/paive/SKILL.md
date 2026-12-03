@@ -95,7 +95,8 @@ knows every element, attribute and CSS property: let it correct you.
 - Build the application with `paive.application(ServerContext(...), routes=[...], ...)`: Haiway's
     application with `shared_routes()`, `routing()`, `same_origin()` and the error answers added -
     give it none of those yourself (a `routing()` or `same_origin()` in `middleware` or a shared
-    route in `routes` is a `ValueError`). `origin_check=` is the `same_origin()` it adds:
+    route in `routes` is a `ValueError`). `origin_check=` is the `same_origin()` (a
+    `SameOrigin`) it adds:
     `same_origin(trusted_origins=[...])` lists other sites whose requests may change something and
     `None` leaves the check out. `exception_handler=` replaces `server_error`, `exception_handlers=`
     is merged with `error_handlers()` (an `Exception` or `500` key is refused: use
@@ -124,8 +125,8 @@ knows every element, attribute and CSS property: let it correct you.
     page to say so (an error toast, `HX-Reswap: none`, nothing swapped); `error_response(request,
     status_code, /, *, text=None)` (`400` to `599`) picks an error page or that toast by the request
     headers, and `error_handlers()` and `server_error` (which `application` registers) answer
-    `HTTPException` and unhandled failures with it. The words are `Texts.errors` (an `ErrorText`,
-    with the `lang` of the error page), those of the `ServerContext`.
+    `HTTPException` and unhandled failures with it. The words are `Texts.errors` (an `ErrorText`
+    of `ErrorWording`s; the page is in `Texts.lang`), those of the `ServerContext`.
 - `same_origin(trusted_origins=())` refuses an unsafe request which another site sent (`403`; the
     check of Go's `http.CrossOriginProtection`, no token): `Sec-Fetch-Site`, else `Origin` against
     `Host`; with neither header the request passes.
@@ -153,17 +154,17 @@ knows every element, attribute and CSS property: let it correct you.
     Starlette `Request` is a different type: import it from `starlette.requests`.
 - Root `paive` exports only its `__all__`: `page`, `ui`, `update`, `view`, `View`, `KeyedView`, `Remove`,
     `Action`, `Target`, `Paging`, `TOASTS`,
-    `Address`, `Endpoint`, `Handler`, `address`, `routing`, `application`, `same_origin`,
-    `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `Theme`, `Guard`, `Branding`, `Logo`,
+    `Address`, `Endpoint`, `Handler`, `address`, `routing`, `application`, `same_origin`, `SameOrigin`,
+    `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `ErrorWording`, `Theme`, `Guard`, `Branding`, `Logo`,
     `PageMeta`, `PageSide`, `bind_form`, `FormErrors`,
     `FieldError`, `Formats`,
     `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
-    `JS`, `fragment_response`, `page_response`, `page_policy`, `shared_routes`, `static_route`,
+    `JS`, `MAIN_CSS`, `MAIN_JS`, `changed`, `on_changed`, `HtmxLoading`, `HtmxSettings`, `PageWidth`, `fragment_response`, `page_response`, `page_policy`, `shared_routes`, `static_route`,
     `static_version`, `main_css_src`, `main_js_src`, `mount_base`, `mount_base_of`, `no_store`,
     `read_body`, `read_form`, `read_form_values` and `read_multipart`. The other types and constants
     (`Tab`, `Series`, `Column`, `Option`, `MenuAction`, `Gap`, `STYLES`...) come from
     `paive.components`; `page_head`, `HtmxLoading`, `READY`, `ON_READY`, `RELEASE`, `changed`,
-    `on_changed` from `paive.pages`; `Document`, `Style`, `Styles`, `render`, `MarkupError` from
+    `on_changed` from `paive.pages` (`changed`, `on_changed`, `HtmxLoading` also from `paive`); `Document`, `Style`, `Styles`, `render`, `MarkupError` from
     `paive.markup`. Never import the private modules (`paive.components._x`).
 - The `State` types of the components are keyword-only: `Tab(key=..., label=..., content=...)`.
 - `Paging` raises for a page beyond the last one (`ValidationError` for a bad field, `ValueError`

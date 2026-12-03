@@ -3,10 +3,10 @@ from functools import cache
 from importlib.resources import files
 from typing import Annotated, Final, Literal
 
-from haiway import State, Verifier, Verifying
+from haiway import State, Verifier
 
+from paive._verifiers import verified_url
 from paive.markup import MarkupError, check_declaration
-from paive.markup._urls import UrlPolicy, check_url
 from paive.texts import is_blank
 
 __all__ = (
@@ -152,13 +152,6 @@ SPIN: Final = "pv-spin"
 PULSE: Final = "pv-pulse"
 
 
-def _verified_url(policy: UrlPolicy, what: str, /) -> Verifying[str | None]:
-    def verify(value: str | None) -> str | None:
-        return None if value is None else check_url(value, policy, what=what)
-
-    return verify
-
-
 def _verified_alt(value: str) -> str:
     if is_blank(value):
         raise ValueError("The alt of a logo cannot be blank - it names the application")
@@ -192,9 +185,9 @@ class Logo(State):
         space and does not shift when the image loads. One of them alone cannot be given.
     """
 
-    src: Annotated[str, Verifier(_verified_url("image", "Logo address"))]
+    src: Annotated[str, Verifier(verified_url("image", "Logo address"))]
     alt: Annotated[str, Verifier(_verified_alt)]
-    dark_src: Annotated[str | None, Verifier(_verified_url("image", "Dark logo address"))] = None
+    dark_src: Annotated[str | None, Verifier(verified_url("image", "Dark logo address"))] = None
     size: Annotated[tuple[int, int] | None, Verifier(_verified_size)] = None
 
 
@@ -220,7 +213,7 @@ class Branding(State):
 
     variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = {}
     dark_variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = {}
-    icon: Annotated[str | None, Verifier(_verified_url("icon", "Icon"))] = None
+    icon: Annotated[str | None, Verifier(verified_url("icon", "Icon"))] = None
     logo: Logo | None = None
 
     def stylesheet(self) -> str:

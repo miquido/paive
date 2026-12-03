@@ -8,7 +8,7 @@ from starlette.responses import PlainTextResponse, Response
 from starlette.routing import Mount, Route
 from starlette.types import Message, Receive, Scope, Send
 
-from paive import ErrorText, Texts, application, same_origin
+from paive import ErrorText, ErrorWording, Texts, application, same_origin
 from tests._asgi import ask
 
 HOST = {"Host": "example.com"}
@@ -215,7 +215,7 @@ async def test_a_refusal_is_an_error_page_for_a_page_and_a_toast_for_a_partial_r
 
 @pytest.mark.asyncio
 async def test_a_refusal_is_written_in_the_texts_of_the_context() -> None:
-    texts = Texts(errors=ErrorText(forbidden_title="Zabronione", forbidden_message="Odmowa."))
+    texts = Texts(errors=ErrorText(forbidden=ErrorWording(title="Zabronione", message="Odmowa.")))
     status, _, body = await ask(
         app_of(texts=texts), "POST", "/act", headers={"Sec-Fetch-Site": "cross-site"}
     )

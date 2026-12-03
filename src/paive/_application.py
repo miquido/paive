@@ -12,8 +12,8 @@ from starlette.routing import BaseRoute
 
 from paive._assets import shared_routes
 from paive._errors import error_handlers, server_error
-from paive._origin import same_origin
-from paive._routing import routing
+from paive._origin import SameOrigin, SameOriginMiddleware, same_origin
+from paive._routing import RoutingMiddleware, routing
 
 __all__ = ("application",)
 
@@ -24,7 +24,7 @@ def application(
     *,
     routes: Sequence[BaseRoute] = (),
     middleware: Iterable[Middleware] = (),
-    origin_check: Middleware | None = same_origin(),  # noqa: B008 - an immutable specification
+    origin_check: SameOrigin | None = same_origin(),  # noqa: B008 - an immutable specification
     exception_handler: Callable[[Request, Exception], Awaitable[Response] | Response] | None = None,
     **extra: Any,
 ) -> Starlette:
@@ -58,12 +58,12 @@ def application(
     middleware : Iterable[Middleware]
         The middleware of the application, after the ones above; each runs within the context of
         its request. Not ``routing()``: it is added.
-    origin_check : Middleware | None
+    origin_check : SameOrigin | None
         The check of the origin of a request, ``same_origin()`` by default; give
         ``same_origin(trusted_origins=(...))`` to let other sites change something, or ``None``
         to leave it out, for an application which checks the origin of a request itself or sits
-        behind something which does. Only a ``same_origin`` middleware; it is added before the
-        ``middleware`` given, which must not hold one.
+        behind something which does. It is added before the ``middleware`` given, which must not
+        hold one.
     exception_handler : Callable[[Request, Exception], Awaitable[Response] | Response] | None
         The answer to a failure nothing handled; ``server_error`` when not given.
     **extra : Any
@@ -80,9 +80,9 @@ def application(
     Raises
     ------
     ValueError
-        When ``origin_check`` is not a ``same_origin`` middleware, when ``routes`` or
-        ``middleware`` hold what the application adds itself (including a ``same_origin``), when
-        ``exception_handlers`` hold ``Exception`` or ``500``, or when ``lifespan`` is given.
+        When ``routes`` or ``middleware`` hold what the application adds itself (including a
+        ``same_origin``), when ``exception_handlers`` hold ``Exception`` or ``500``, or when
+        ``lifespan`` is given.
 
     Examples
     --------
@@ -98,18 +98,14 @@ def application(
             "stop with the server into the ServerContext"
         )
 
-    origin_cls = same_origin().cls
-    if origin_check is not None and origin_check.cls is not origin_cls:
-        raise ValueError("origin_check has to be same_origin(...) or None")
-
     middleware = tuple(middleware)
-    if any(item.cls is origin_cls for item in middleware):
+    if any(isinstance(item, SameOrigin) or item.cls is SameOriginMiddleware for item in middleware):
         raise ValueError(
             "The application adds the same_origin() middleware itself: remove it from middleware, "
             "and give it as origin_check= to set its trusted origins"
         )
 
-    if any(item.cls is routing().cls for item in middleware):
+    if any(item.cls is RoutingMiddleware for item in middleware):
         raise ValueError(
             "The application adds the routing() middleware itself: remove it from middleware"
         )
