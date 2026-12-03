@@ -1,4 +1,4 @@
-// a form marked to be reset (FORM_RESET in components/_forms.py) is cleared once its own submit
+// a form marked to be reset (FORM_RESET) is cleared once its own submit
 // succeeded; a refused one keeps what was typed next to its error. Only a request whose source
 // IS the form counts - a live validation of one field, the preview of an editor or a button with
 // a request of its own, all inside the form, never clear it. What the form held when the request
@@ -6,6 +6,8 @@
 // the request succeeded - something was typed meanwhile, in any field - the form is not reset at
 // all, so what the user wrote in the meantime is not thrown away with the values sent. A file input
 // is told by its name and size, which is all a snapshot needs.
+import { FORM_RESET } from "./hooks.js";
+
 const snapshot = (form) =>
   JSON.stringify(
     [...new FormData(form)].map(([name, value]) =>
@@ -14,7 +16,7 @@ const snapshot = (form) =>
   );
 
 const resetting = (source) =>
-  source instanceof Element && source.matches("form[data-reset-on-success]");
+  source instanceof Element && source.matches(`form[data-${FORM_RESET}]`);
 
 // the "reset" event comes before the values are put back: what depends on them is brought up to
 // date once it is done - a slider's output (SLIDER_OUTPUT) and a JSON editor's invalid mark

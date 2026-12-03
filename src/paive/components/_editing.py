@@ -1,6 +1,7 @@
 from typing import Final, Literal, get_args
 
 from paive._context import state_of
+from paive._hooks import EDIT_CANCEL, EDIT_FORM
 from paive._routing import Address
 from paive.components._base import Action, Target, accessible_name, element_id
 from paive.components._buttons import button
@@ -8,11 +9,6 @@ from paive.components._forms import form
 from paive.markup import Child, MarkupError, Node, Styles, htmx
 from paive.texts import Texts
 
-# the ``data-`` attribute (without its prefix) which marks an edit form; the client script reads the
-# same name and, on Escape in the form, activates the button marked by ``EDIT_CANCEL``;
-# test_editing.py keeps them equal
-EDIT_FORM: Final = "edit-form"
-EDIT_CANCEL: Final = "edit-cancel"
 type EditMethod = Literal["put", "patch", "post"]
 
 _EDITABLE: Final = htmx.style(display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem")

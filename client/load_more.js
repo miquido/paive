@@ -1,11 +1,12 @@
-// a button which loads more of a list (LOAD_MORE in components/_navigation.py) is replaced by the
+// a button which loads more of a list (LOAD_MORE) is replaced by the
 // answer, so the focus it held would be lost: it moves to the first item the answer brought.
 import { FOCUSABLE, focusMain } from "./dom.js";
+import { LOAD_MORE } from "./hooks.js";
 
 const onBefore = (event) => {
   const { ctx } = event.detail;
   const source = ctx.sourceElement;
-  if (source instanceof Element && source.matches("[data-load-more]")) {
+  if (source instanceof Element && source.matches(`[data-${LOAD_MORE}]`)) {
     // the button sits in a wrapper (div, li or tr - the one the request replaces), and it is the
     // wrapper's place in the list that is kept, the items of the answer come in it
     const wrapper = source.closest("li, tr, div");

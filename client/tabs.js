@@ -1,4 +1,4 @@
-// tabs (TABS in components/_navigation.py): the tab list is marked and its parts found by their
+// tabs (TABS): the tab list is marked and its parts found by their
 // roles. A click or an arrow key selects a tab - the selection follows the focus, as the pattern
 // allows for panels which are at hand - and the panel it shows is sent "pv:show" (SHOW), which
 // a lazy panel loads on. Without this script the selected panel is shown and nothing else.
@@ -7,6 +7,9 @@
 // it the panel gives the stop up (the pattern's advice), as the first Tab from the tab goes into
 // the content. Decided once the page is parsed and after a swap which brings content into a panel.
 import { FOCUSABLE } from "./dom.js";
+import { SHOW, TABS } from "./hooks.js";
+
+const LIST = `[data-${TABS}]`;
 
 const syncPanel = (panel) => {
   if (panel.querySelector(FOCUSABLE)) {
@@ -38,7 +41,7 @@ const syncPanels = () => {
 };
 
 const selectTab = (tab, focus) => {
-  const list = tab.closest("[data-tabs]");
+  const list = tab.closest(LIST);
   if (!list) {
     return;
   }
@@ -60,13 +63,13 @@ const selectTab = (tab, focus) => {
     tab.focus();
   }
   if (!wasSelected) {
-    shown?.dispatchEvent(new CustomEvent("pv:show", { bubbles: true }));
+    shown?.dispatchEvent(new CustomEvent(SHOW, { bubbles: true }));
   }
 };
 
 const onClick = (event) => {
   const tab = event.target.closest("[role=tab]");
-  if (tab?.closest("[data-tabs]")) {
+  if (tab?.closest(LIST)) {
     selectTab(tab, false);
   }
 };
@@ -92,7 +95,7 @@ const neighbour = (event, list, tabs, tab) => {
 
 const onKeyDown = (event) => {
   const tab = event.target.closest?.("[role=tab]");
-  const list = tab?.closest("[data-tabs]");
+  const list = tab?.closest(LIST);
   if (!list || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
     return;
   }

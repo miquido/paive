@@ -7,6 +7,7 @@ from haiway import State, Verifier
 
 from paive._context import state_of
 from paive._events import SHOW
+from paive._hooks import LOAD_MORE, TABS
 from paive._routing import Address, address, address_for
 from paive.components._base import (
     Action,
@@ -28,15 +29,6 @@ from paive.texts import Texts, checked_text
 # the query parameter which carries the page number - the links of the pagination and the routes
 # which read it
 PAGE_PARAM: Final = "page"
-
-# the ``data-`` attribute (without its prefix) which marks the tablist of ``tabs``; the client
-# script reads the same name, test_navigation.py keeps them equal
-TABS: Final = "tabs"
-
-# the ``data-`` attribute (without its prefix) which marks the button of ``load_more``, the one
-# the client script moves the focus on from, to the first item loaded; test_navigation.py keeps
-# them equal
-LOAD_MORE: Final = "load-more"
 
 _TABS: Final = htmx.style(
     display="flex",

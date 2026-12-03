@@ -250,7 +250,6 @@ def test_a_target_of_a_sheet_has_to_be_an_identifier() -> None:
 
 def test_the_tooltip_hooks_are_the_ones_the_client_script_reads() -> None:
     script = client_source()
-    assert f"[data-{TOOLTIP}]" in script
     assert "showPopover()" in script
     assert "hidePopover()" in script
     # Escape hides a tooltip and is not passed on to a dialog or a popover around it
@@ -264,8 +263,6 @@ def test_the_tooltip_hooks_are_the_ones_the_client_script_reads() -> None:
 
 def test_the_popover_hook_is_the_one_the_client_script_reads() -> None:
     script = client_source()
-    assert f"[data-{POPOVER}]" in script
-    assert "panel.dataset.popover" in script
     # the invoker of a panel is found by either way of invoking it, the placement is shared
     assert '[popovertarget="${id}"]' in script
     assert 'commandfor="${id}"' in script
@@ -330,6 +327,4 @@ def test_a_loading_dialog_button_is_marked_for_the_script_which_empties_the_body
     )
     assert f"data-{DIALOG_LOAD}" not in plain
     assert f"data-{DIALOG_LOAD}" in loading
-    script = client_source()
-    assert f"data-{DIALOG_LOAD}" in script
-    assert "replaceChildren(..." in script
+    assert "replaceChildren(..." in client_source()

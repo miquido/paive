@@ -2,6 +2,7 @@ from collections.abc import Mapping, Sequence
 from typing import Final, Literal, get_args
 
 from paive._context import state_of
+from paive._hooks import DIALOG_LOAD, POPOVER, TOOLTIP
 from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
@@ -31,18 +32,6 @@ from paive.markup import (
     htmx,
 )
 from paive.texts import Texts
-
-# the ``data-`` attribute (without its prefix) which marks the wrapper of a ``tooltip``; its value
-# is the side of the wrapper the tip is placed on. The tip is a manual popover which the client
-# script shows, places (``client/anchor.js``) and hides - on Escape as well
-TOOLTIP: Final = "tooltip"
-# the ``data-`` attribute (without its prefix) which marks the panel of a ``popover``; its value is
-# where the panel is placed, for the browsers without CSS anchor positioning, as for ``MENU``
-POPOVER: Final = "popover"
-# the ``data-`` attribute (without its prefix) which marks the button of an ``open_dialog`` that
-# loads: the client script puts the first content back in the body of the dialog when the request
-# starts
-DIALOG_LOAD: Final = "dialog-load"
 
 type SheetSide = Literal["end", "start", "bottom"]
 type TooltipPlacement = Literal["top", "bottom"]

@@ -2,6 +2,22 @@ from collections.abc import Mapping, Sequence, Set
 from typing import Final
 
 from paive._context import state_of
+from paive._hooks import (
+    DROP_ZONE,
+    DROP_ZONE_ACCEPT,
+    DROP_ZONE_DRAGGING,
+    DROP_ZONE_ITEM,
+    DROP_ZONE_LIST,
+    DROP_ZONE_MAX_FILES,
+    DROP_ZONE_MAX_SIZE,
+    DROP_ZONE_NAME,
+    DROP_ZONE_PART,
+    DROP_ZONE_REMOVE,
+    DROP_ZONE_SIZE,
+    DROP_ZONE_TOO_LARGE,
+    DROP_ZONE_TOO_MANY,
+    DROP_ZONE_WRONG_TYPE,
+)
 from paive.components._base import Target, accessible_name, names_control
 from paive.components._fields import (
     described,
@@ -13,13 +29,6 @@ from paive.components._fields import (
 from paive.components._icons import icon
 from paive.markup import MarkupError, Node, Styles, htmx
 from paive.texts import Texts, client_template
-
-# the ``data-`` attribute (without its prefix) which marks the wrapper of a ``drop_zone`` and
-# prefixes the others it carries (``-accept``, ``-max-size``, ``-max-files`` and the texts of the
-# messages) and the parts the client script works with (``-part``); the client script reads the
-# same name, test_drop_zone.py keeps them equal
-DROP_ZONE: Final = "drop-zone"
-_PART: Final = f"{DROP_ZONE}-part"
 
 _NAME: Final = "name"
 _LIMIT: Final = "limit"
@@ -35,7 +44,7 @@ _ZONE: Final = htmx.style(
     border_radius="var(--pv-radius)",
     when={
         ":focus-within": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
-        "[data-dragging]": {
+        f"[data-{DROP_ZONE_DRAGGING}]": {
             "border-color": "var(--pv-accent)",
             "background": "var(--pv-accent-soft, var(--pv-surface))",
         },
@@ -171,12 +180,12 @@ def drop_zone(
 
     carried: Mapping[str, str | None] = {
         DROP_ZONE: "",
-        f"{DROP_ZONE}-accept": ",".join(accept) if accept else None,
-        f"{DROP_ZONE}-max-size": None if max_size is None else str(max_size),
-        f"{DROP_ZONE}-max-files": None if max_files is None else str(max_files),
-        f"{DROP_ZONE}-wrong-type": _template(texts.drop_zone_wrong_type, frozenset({_NAME})),
-        f"{DROP_ZONE}-too-large": _template(texts.drop_zone_too_large, frozenset({_NAME, _LIMIT})),
-        f"{DROP_ZONE}-too-many": _template(texts.drop_zone_too_many, frozenset({_LIMIT})),
+        DROP_ZONE_ACCEPT: ",".join(accept) if accept else None,
+        DROP_ZONE_MAX_SIZE: None if max_size is None else str(max_size),
+        DROP_ZONE_MAX_FILES: None if max_files is None else str(max_files),
+        DROP_ZONE_WRONG_TYPE: _template(texts.drop_zone_wrong_type, frozenset({_NAME})),
+        DROP_ZONE_TOO_LARGE: _template(texts.drop_zone_too_large, frozenset({_NAME, _LIMIT})),
+        DROP_ZONE_TOO_MANY: _template(texts.drop_zone_too_many, frozenset({_LIMIT})),
     }
     notes: str | None = described(control_id, hint=hint, error=error, error_slot=True)
     return htmx.div(
@@ -194,22 +203,24 @@ def drop_zone(
             aria_invalid=True if error else None,
             css=_INPUT,
         ),
-        htmx.ul(hidden=True, id=f"{control_id}-files", data={_PART: "list"}, css=_LIST),
+        htmx.ul(
+            hidden=True, id=f"{control_id}-files", data={DROP_ZONE_PART: DROP_ZONE_LIST}, css=_LIST
+        ),
         htmx.template(
             htmx.li(
-                htmx.span(data={_PART: "name"}, css=_ITEM_NAME),
-                htmx.span(data={_PART: "size"}, css=_ITEM_SIZE),
+                htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=_ITEM_NAME),
+                htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=_ITEM_SIZE),
                 htmx.button(
                     icon("x", size="small"),
                     type="button",
                     aria_label=remove,
                     title=remove,
-                    data={_PART: "remove"},
+                    data={DROP_ZONE_PART: DROP_ZONE_REMOVE},
                     css=_REMOVE,
                 ),
                 css=_ITEM,
             ),
-            data={_PART: "item"},
+            data={DROP_ZONE_PART: DROP_ZONE_ITEM},
         ),
         field_notes(control_id, hint=hint, error=error, error_slot=True),
         data={key: value for key, value in carried.items() if value is not None},

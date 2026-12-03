@@ -95,9 +95,6 @@ def test_tabs_escape_hostile_text() -> None:
 
 
 def test_the_tab_hook_is_the_one_the_client_script_reads() -> None:
-    script = client_source()
-    assert f"[data-{TABS}]" in script
-    assert f'"{SHOW}"' in script
     assert SHOW == "pv:show"
 
 
@@ -164,10 +161,6 @@ def test_load_more_without_auto_loads_on_click_only() -> None:
     assert 'hx-trigger="click"' in html
     assert "intersect" not in html
     assert ">Więcej</button>" in html
-
-
-def test_the_load_more_hook_is_the_one_the_client_script_reads() -> None:
-    assert f"[data-{LOAD_MORE}]" in client_source()
 
 
 def test_a_scroll_area_is_a_named_focusable_region() -> None:

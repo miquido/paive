@@ -17,6 +17,7 @@
 // is not focused moves the focus to it by script, as the other browsers do; it shows no ring, as
 // :focus-visible stays false after a pointer click. A click by script is left alone.
 import { FOCUSABLE, focusMain, isHidden } from "./dom.js";
+import { LOAD_MORE } from "./hooks.js";
 
 // registered first by install(): it runs before the capture listener of selection.js, which stops
 // the click of a control which is aria-disabled, so install() of this module precedes it in index.js
@@ -38,7 +39,7 @@ const onBefore = (event) => {
   ctx.pvSourceHadFocus =
     source instanceof Element &&
     source !== document.body &&
-    !source.matches("[data-load-more]") &&
+    !source.matches(`[data-${LOAD_MORE}]`) &&
     source.contains(document.activeElement);
 };
 

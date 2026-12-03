@@ -1,4 +1,4 @@
-// popovers (POPOVER in components/_overlays.py): the browser opens the panel from its button,
+// popovers (POPOVER): the browser opens the panel from its button,
 // closes it on Escape and a click outside and puts the focus back. What is left to do is the
 // placement of the panel in a browser which cannot do it (anchor.js), "aria-expanded" on its
 // buttons, which Chromium does not derive from "popovertarget", and the focus: a panel is a
@@ -9,9 +9,10 @@
 
 import { invokersOf, reset, settle } from "./anchor.js";
 import { FOCUSABLE } from "./dom.js";
+import { PAGE_SIDE, POPOVER } from "./hooks.js";
 
-const PANEL = "[data-popover]";
-const SIDE = "[data-page-side]";
+const PANEL = `[data-${POPOVER}]`;
+const SIDE = `[data-${PAGE_SIDE}]`;
 const PANELS = `${PANEL}, ${SIDE}`;
 
 const expanded = (invokers, open) => {
@@ -90,7 +91,7 @@ const onToggle = (event) => {
     return;
   }
   if (invoker && panel.matches(PANEL)) {
-    settle(panel, invoker, panel.dataset.popover);
+    settle(panel, invoker, panel.getAttribute(`data-${POPOVER}`));
   }
   focusInto(panel);
 };

@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from haiway import State, Verifier, Verifying
 
+from paive._hooks import BUSY
 from paive._routing import Address, Endpoint, Handler, Resolved, checked_method, resolve
 from paive.markup import (
     Child,
@@ -550,10 +551,6 @@ def relative_hint(current: Address, hrefs: Sequence[Address], /) -> str:
         ". Relative text addresses never match a handler; pass the handler, or the root-absolute "
         "address"
     )
-
-
-# the data attribute which tells the client script what to mark busy in place of the target
-BUSY: Final = "busy"
 
 
 class ActionAttributes(HxAttributes, total=False):

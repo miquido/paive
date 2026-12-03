@@ -16,7 +16,6 @@ from paive.components._feedback import (
     spinner,
 )
 from paive.markup import MarkupError, render
-from tests._client import client_source
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -199,11 +198,6 @@ def test_a_code_block_with_copy_keeps_its_label_and_escapes() -> None:
 def test_a_copy_button_needs_both_texts(copy: str, copied: str) -> None:
     with pytest.raises(MarkupError):
         code_block("x", copy=True, copy_label=copy, copied_label=copied)
-
-
-def test_the_copy_hook_is_the_one_the_client_script_reads() -> None:
-    assert f"[data-{COPY_CODE}]" in client_source()
-    assert COPY_CODE == "copy-code"
 
 
 def test_a_spinner_and_a_skeleton_keep_the_space_of_a_message_below_them() -> None:

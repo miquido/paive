@@ -1,4 +1,3 @@
-import re
 from collections.abc import Sequence
 
 import pytest
@@ -7,7 +6,6 @@ from haiway import State, ValidationError, ctx
 from paive import FormErrors, Texts, bind_form, ui
 from paive.components import (
     COMBOBOX,
-    QUERY_PARAM,
     STYLES,
     Option,
     OptionGroup,
@@ -448,25 +446,6 @@ def test_a_multi_select_sends_a_key_which_repeats_and_bind_form_reads_it() -> No
     )
     # nothing chosen sends nothing, and the field which is needed says so
     assert isinstance(bind_form(Choice, {"labels": ["a"], "assignee": ""}), FormErrors)
-
-
-def test_the_hooks_are_the_ones_the_client_script_reads() -> None:
-    script = client_source()
-    assert COMBOBOX == "combobox"
-    assert f'const ROOT = "[data-{COMBOBOX}]"' in script
-    assert f'const PART = "data-{COMBOBOX}-part"' in script
-    for attribute in ("custom", "empty", "added", "removed", "label"):
-        assert f"data-{COMBOBOX}-{attribute}" in script, attribute
-
-    names = set(re.findall(r'_PART: "([a-z-]+)"', open(combobox.__file__, encoding="utf-8").read()))
-    assert names
-    for name in names:
-        assert f'"{name}"' in script, name
-
-    assert QUERY_PARAM == "query"
-    assert f'const QUERY_PARAM = "{QUERY_PARAM}"' in script
-    for kind in ("select", "multiple", "input"):
-        assert f'"{kind}"' in script
 
 
 def test_the_client_script_keeps_the_focus_in_the_text_and_closes_on_escape() -> None:

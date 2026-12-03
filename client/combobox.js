@@ -1,4 +1,4 @@
-// a combobox and a multi-select (COMBOBOX in components/_combobox.py): the native control - a
+// a combobox and a multi-select (COMBOBOX in _hooks.py): the native control - a
 // select, a select multiple or an input with a datalist - owns the value and is what the form
 // sends; this module puts a widget in its place once the script is there, the WAI-ARIA combobox
 // with a listbox popup: a text input which keeps the focus, a list of options which the arrow
@@ -12,11 +12,35 @@
 // of the text input: the text is its query, written in "htmx:config:request".
 import { perFrame, place, reset } from "./anchor.js";
 import { afterReset } from "./forms.js";
+import {
+  COMBOBOX,
+  COMBOBOX_ADDED,
+  COMBOBOX_CHIP,
+  COMBOBOX_CHIP_TEXT,
+  COMBOBOX_CHIPS,
+  COMBOBOX_CUSTOM,
+  COMBOBOX_EMPTY,
+  COMBOBOX_INPUT,
+  COMBOBOX_LABEL,
+  COMBOBOX_LIST,
+  COMBOBOX_NATIVE,
+  COMBOBOX_PART,
+  COMBOBOX_REMOVE,
+  COMBOBOX_REMOVED,
+  COMBOBOX_STATUS,
+  COMBOBOX_VALUE,
+  COMBOBOX_WIDGET,
+  OPTION_ACTIVE,
+  OPTION_EMPTY,
+  QUERY_PARAM,
+} from "./hooks.js";
 
-const ROOT = "[data-combobox]";
-const PART = "data-combobox-part";
-// the query parameter of the endpoint of the suggestions (QUERY_PARAM in components/_combobox.py)
-const QUERY_PARAM = "query";
+const ROOT = `[data-${COMBOBOX}]`;
+const PART = `data-${COMBOBOX_PART}`;
+const ACTIVE = `data-${OPTION_ACTIVE}`;
+const EMPTY = `data-${OPTION_EMPTY}`;
+// marks the item of a group of options, which only this script writes and reads
+const GROUP = "data-combobox-group";
 const GAP = 2;
 const ANNOUNCE_DELAY = 50;
 
@@ -31,14 +55,14 @@ let counter = 0;
 const part = (root, name) => root.querySelector(`[${PART}=${name}]`);
 
 const partsOf = (root) => ({
-  chips: part(root, "chips"),
-  input: part(root, "input"),
-  kind: root.getAttribute("data-combobox"),
-  list: part(root, "list"),
-  native: part(root, "native"),
-  status: part(root, "status"),
-  template: part(root, "chip"),
-  value: part(root, "value"),
+  chips: part(root, COMBOBOX_CHIPS),
+  input: part(root, COMBOBOX_INPUT),
+  kind: root.getAttribute(`data-${COMBOBOX}`),
+  list: part(root, COMBOBOX_LIST),
+  native: part(root, COMBOBOX_NATIVE),
+  status: part(root, COMBOBOX_STATUS),
+  template: part(root, COMBOBOX_CHIP),
+  value: part(root, COMBOBOX_VALUE),
 });
 
 const rootOf = (node) => node?.closest?.(ROOT) ?? null;
@@ -109,7 +133,7 @@ const groupOf = (list, label, items) => {
   counter += 1;
   const item = document.createElement("li");
   item.setAttribute("role", "presentation");
-  item.setAttribute("data-combobox-group", "");
+  item.setAttribute(GROUP, "");
   const name = document.createElement("span");
   name.id = `${list.id}-group-${counter}`;
   name.textContent = label;
@@ -121,7 +145,7 @@ const groupOf = (list, label, items) => {
   return item;
 };
 
-const optionsOf = (list) => [...list.querySelectorAll("[role=option]:not([data-empty])")];
+const optionsOf = (list) => [...list.querySelectorAll(`[role=option]:not([${EMPTY}])`)];
 
 // the options which the keys reach: shown and enabled
 const reachable = (list) =>
@@ -131,11 +155,11 @@ const isOpen = (list) => list.matches(":popover-open");
 
 const setActive = (root, item) => {
   const { input, list } = partsOf(root);
-  for (const old of list.querySelectorAll("[data-active]")) {
-    old.removeAttribute("data-active");
+  for (const old of list.querySelectorAll(`[${ACTIVE}]`)) {
+    old.removeAttribute(ACTIVE);
   }
   if (item) {
-    item.setAttribute("data-active", "");
+    item.setAttribute(ACTIVE, "");
     input.setAttribute("aria-activedescendant", item.id);
     item.scrollIntoView({ block: "nearest" });
   } else {
@@ -183,7 +207,7 @@ const refresh = (root) => {
   const { input, kind, list } = partsOf(root);
   const query = typed.has(input) && !hasSuggestions(input) ? input.value.trim().toLowerCase() : "";
   const chosen = chosenValues(root);
-  for (const item of list.querySelectorAll("[data-empty=client]")) {
+  for (const item of list.querySelectorAll(`[${EMPTY}=client]`)) {
     item.remove();
   }
   for (const item of optionsOf(list)) {
@@ -194,17 +218,17 @@ const refresh = (root) => {
     item.hidden =
       (kind === "multiple" && isChosen) || !item.textContent.toLowerCase().includes(query);
   }
-  for (const group of list.querySelectorAll("[data-combobox-group]")) {
+  for (const group of list.querySelectorAll(`[${GROUP}]`)) {
     group.hidden = !group.querySelector("[role=option]:not([hidden])");
   }
   // what the endpoint says for no options is there already; otherwise the list says it. It is an
   // option which is disabled: a list holds nothing else, and the keys skip it
-  if (!(list.querySelector("[data-empty]") || optionsOf(list).some((item) => !item.hidden))) {
+  if (!(list.querySelector(`[${EMPTY}]`) || optionsOf(list).some((item) => !item.hidden))) {
     const empty = document.createElement("li");
     empty.setAttribute("role", "option");
     empty.setAttribute("aria-disabled", "true");
-    empty.setAttribute("data-empty", "client");
-    empty.textContent = root.getAttribute("data-combobox-empty");
+    empty.setAttribute(EMPTY, "client");
+    empty.textContent = root.getAttribute(`data-${COMBOBOX_EMPTY}`);
     list.append(empty);
   }
   setActive(root, null);
@@ -230,7 +254,7 @@ const open = (root) => {
   window.addEventListener("resize", onScroll, { passive: true });
   window.addEventListener("scroll", onScroll, { capture: true, passive: true });
   input.setAttribute("aria-expanded", "true");
-  const empty = list.querySelector("[data-empty]");
+  const empty = list.querySelector(`[${EMPTY}]`);
   if (empty && !optionsOf(list).some((item) => !item.hidden)) {
     announce(root, empty.textContent);
   }
@@ -242,7 +266,7 @@ const close = (root) => {
     list.hidePopover();
   }
   reset(list);
-  if (!document.querySelector(`[${PART}=list]:popover-open`)) {
+  if (!document.querySelector(`[${PART}=${COMBOBOX_LIST}]:popover-open`)) {
     window.removeEventListener("resize", onScroll);
     window.removeEventListener("scroll", onScroll, { capture: true });
   }
@@ -260,8 +284,8 @@ const renderChips = (root) => {
     ...chosenOptions(native).map((option) => {
       const chip = template.content.firstElementChild.cloneNode(true);
       chip.dataset.value = option.value;
-      part(chip, "chip-text").textContent = labelOf(option);
-      const remove = part(chip, "remove");
+      part(chip, COMBOBOX_CHIP_TEXT).textContent = labelOf(option);
+      const remove = part(chip, COMBOBOX_REMOVE);
       for (const name of ["aria-label", "title"]) {
         remove.setAttribute(name, filled(remove.getAttribute(name), labelOf(option)));
       }
@@ -286,13 +310,13 @@ const showValue = (root) => {
 // what the text of an input which takes any text shows for the value it holds: the label the server
 // wrote, which is the value itself where it has none
 const showLabel = (input) => {
-  input.value = input.getAttribute("data-combobox-label") ?? input.defaultValue;
+  input.value = input.getAttribute(`data-${COMBOBOX_LABEL}`) ?? input.defaultValue;
 };
 
 // the list, the chips and the text as the native control has them
 const sync = (root) => {
   const { kind } = partsOf(root);
-  for (const added of root.querySelectorAll("option[data-combobox-added]")) {
+  for (const added of root.querySelectorAll(`option[data-${COMBOBOX_ADDED}]`)) {
     if (!added.selected) {
       added.remove();
     }
@@ -311,7 +335,7 @@ const optionFor = (native, value, label) => {
   let option = [...native.options].find((item) => item.value === value);
   if (!option) {
     option = new Option(label, value, false, false);
-    option.setAttribute("data-combobox-added", "");
+    option.setAttribute(`data-${COMBOBOX_ADDED}`, "");
     native.append(option);
   }
   return option;
@@ -334,7 +358,7 @@ const choose = (root, value, label) => {
     .join("\n");
   option.selected = true;
   if (kind === "multiple") {
-    announce(root, filled(root.getAttribute("data-combobox-added"), label));
+    announce(root, filled(root.getAttribute(`data-${COMBOBOX_ADDED}`), label));
   }
   if (
     before !==
@@ -355,12 +379,12 @@ const unchoose = (root, value) => {
     return;
   }
   const label = labelOf(option);
-  if (option.hasAttribute("data-combobox-added")) {
+  if (option.hasAttribute(`data-${COMBOBOX_ADDED}`)) {
     option.remove();
   } else {
     option.selected = false;
   }
-  announce(root, filled(root.getAttribute("data-combobox-removed"), label));
+  announce(root, filled(root.getAttribute(`data-${COMBOBOX_REMOVED}`), label));
   changed(native);
   sync(root);
 };
@@ -441,7 +465,7 @@ const onEnter = (event, root) => {
   if (item) {
     event.preventDefault();
     choose(root, item.dataset.value, item.textContent);
-  } else if (kind === "multiple" && root.hasAttribute("data-combobox-custom")) {
+  } else if (kind === "multiple" && root.hasAttribute(`data-${COMBOBOX_CUSTOM}`)) {
     if (addTyped(root)) {
       event.preventDefault();
     }
@@ -477,7 +501,10 @@ const onBackspace = (root) => {
 
 const onKeyDown = (event) => {
   const input = event.target;
-  if (!(input instanceof Element && input.matches(`[${PART}=input]`)) || event.isComposing) {
+  if (
+    !(input instanceof Element && input.matches(`[${PART}=${COMBOBOX_INPUT}]`)) ||
+    event.isComposing
+  ) {
     return;
   }
   const root = rootOf(input);
@@ -499,7 +526,7 @@ const onKeyDown = (event) => {
 
 const onInput = (event) => {
   const input = event.target;
-  if (!(input instanceof Element && input.matches(`[${PART}=input]`))) {
+  if (!(input instanceof Element && input.matches(`[${PART}=${COMBOBOX_INPUT}]`))) {
     return;
   }
   const root = rootOf(input);
@@ -544,7 +571,7 @@ const onClick = (event) => {
     input.focus();
     return;
   }
-  const remove = target.closest(`[${PART}=remove]`);
+  const remove = target.closest(`[${PART}=${COMBOBOX_REMOVE}]`);
   if (remove) {
     unchoose(root, remove.closest("li").dataset.value);
     input.focus();
@@ -559,14 +586,14 @@ const onClick = (event) => {
 
 // the list is no place for the focus: pressing on it leaves it in the text
 const onMouseDown = (event) => {
-  if (event.target instanceof Element && event.target.closest(`[${PART}=list]`)) {
+  if (event.target instanceof Element && event.target.closest(`[${PART}=${COMBOBOX_LIST}]`)) {
     event.preventDefault();
   }
 };
 
 const onFocusOut = (event) => {
   const root = rootOf(event.target);
-  if (!(root && event.target.matches?.(`[${PART}=input]`))) {
+  if (!(root && event.target.matches?.(`[${PART}=${COMBOBOX_INPUT}]`))) {
     return;
   }
   if (!(event.relatedTarget instanceof Node && root.contains(event.relatedTarget))) {
@@ -580,7 +607,7 @@ const onFocusOut = (event) => {
 // the endpoint of the suggestions is asked with the text, as the query
 const onConfig = (event) => {
   const source = event.detail.ctx.sourceElement;
-  if (!(source instanceof Element && source.matches(`[${PART}=input]`))) {
+  if (!(source instanceof Element && source.matches(`[${PART}=${COMBOBOX_INPUT}]`))) {
     return;
   }
   if (source.hasAttribute("hx-get")) {
@@ -598,7 +625,8 @@ const onConfig = (event) => {
 // an answer of the endpoint is the content of the list: it opens while the user is typing
 const onSwap = (event) => {
   const list = event.detail.ctx?.target;
-  const root = list instanceof Element && list.matches(`[${PART}=list]`) ? rootOf(list) : null;
+  const root =
+    list instanceof Element && list.matches(`[${PART}=${COMBOBOX_LIST}]`) ? rootOf(list) : null;
   if (root) {
     const { input } = partsOf(root);
     refresh(root);
@@ -609,7 +637,7 @@ const onSwap = (event) => {
 };
 
 const onScroll = perFrame(() => {
-  for (const list of document.querySelectorAll(`[${PART}=list]:popover-open`)) {
+  for (const list of document.querySelectorAll(`[${PART}=${COMBOBOX_LIST}]:popover-open`)) {
     const root = rootOf(list);
     if (root) {
       position(root);
@@ -623,7 +651,10 @@ const enhance = (root) => {
   if (enhanced.has(root)) {
     return;
   }
-  const { input, kind, list, native, widget } = { ...partsOf(root), widget: part(root, "widget") };
+  const { input, kind, list, native, widget } = {
+    ...partsOf(root),
+    widget: part(root, COMBOBOX_WIDGET),
+  };
   if (!(input && list)) {
     return;
   }
@@ -634,7 +665,7 @@ const enhance = (root) => {
     // is what a form reads, so the text is not named
     const value = document.createElement("input");
     value.type = "hidden";
-    value.setAttribute(PART, "value");
+    value.setAttribute(PART, COMBOBOX_VALUE);
     value.name = input.name;
     value.value = input.value;
     value.disabled = input.disabled;

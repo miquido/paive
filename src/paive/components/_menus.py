@@ -4,6 +4,7 @@ from typing import Annotated, Final, Literal
 
 from haiway import State, Verifier
 
+from paive._hooks import MENU
 from paive._routing import Address, address_for
 from paive.components._base import (
     ANCHOR_AREAS,
@@ -28,11 +29,6 @@ from paive.markup import (
     Styles,
     htmx,
 )
-
-# the ``data-`` attribute (without its prefix) which marks the popover of ``menu`` - the one
-# the client script manages; it reads the same name, test_menus.py keeps them equal. Its value is
-# where the menu is placed, for the browsers without CSS anchor positioning
-MENU: Final = "menu"
 
 _MENU: Final = htmx.style(display="inline-block")
 # the list is the shared anchored panel of ``_base``, as the panel of a ``popover`` is

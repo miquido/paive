@@ -1,0 +1,173 @@
+# the names the client script reads, in one place which imports nothing of paive: the components
+# and the pages write them into the markup, ``client/hooks.js`` - generated from this module and
+# from ``_events.py`` by ``tools/client_hooks.py`` (``make assets``) - holds the same names for the
+# modules of ``client/``, so none of them is written twice. The events are in ``_events.py``.
+#
+# A name of a ``data-`` attribute is given without its prefix: the markup takes it as the key of
+# ``data=``, the script writes ``data-${NAME}``. The names which components export (``COMBOBOX``,
+# ``TOAST``, ...) are exported from ``components`` as before; the others are private to the
+# package. A name is a plain string constant: the generator writes every upper case name of this
+# module, in the order of the module
+
+from typing import Final
+
+# the data attribute which tells the client script what to mark busy in place of the target
+BUSY: Final = "busy"
+
+# the attributes which mark the log of a chat, kept at the bottom while it grows, and the composer
+# whose text area sends on Enter
+CHAT_LOG: Final = "chat-log"
+CHAT_COMPOSER: Final = "chat-composer"
+
+# the attribute of the wrapper of a combobox or a multi-select, which the client script enhances;
+# its value is the kind - ``select`` (a ``select`` and the widget which stands for it),
+# ``multiple`` (the same, of a ``select multiple``) or ``input`` (a text input of a ``datalist``).
+# The other attributes are named after it: ``-custom``, ``-empty``, ``-added``, ``-removed`` on the
+# wrapper (the texts the script writes and whether any text is a choice) and ``-part`` on the
+# parts, ``-label`` on the text input of ``input``, which holds the label of its value. ``-added``
+# also marks an option the script made of a typed text
+COMBOBOX: Final = "combobox"
+COMBOBOX_PART: Final = f"{COMBOBOX}-part"
+COMBOBOX_EMPTY: Final = f"{COMBOBOX}-empty"
+COMBOBOX_CUSTOM: Final = f"{COMBOBOX}-custom"
+COMBOBOX_ADDED: Final = f"{COMBOBOX}-added"
+COMBOBOX_REMOVED: Final = f"{COMBOBOX}-removed"
+COMBOBOX_LABEL: Final = f"{COMBOBOX}-label"
+# the values of ``COMBOBOX_PART``, the parts of the widget
+COMBOBOX_WIDGET: Final = "widget"
+COMBOBOX_INPUT: Final = "input"
+COMBOBOX_LIST: Final = "list"
+COMBOBOX_STATUS: Final = "status"
+COMBOBOX_CHIPS: Final = "chips"
+COMBOBOX_CHIP: Final = "chip"
+COMBOBOX_CHIP_TEXT: Final = "chip-text"
+COMBOBOX_REMOVE: Final = "remove"
+COMBOBOX_NATIVE: Final = "native"
+COMBOBOX_VALUE: Final = "value"
+# the option of the list the keys have reached, and the option which tells the list is empty (its
+# value says whether the endpoint or the script wrote it)
+OPTION_ACTIVE: Final = "active"
+OPTION_EMPTY: Final = "empty"
+# the query parameter which carries what was typed to the endpoint of ``Suggestions``
+QUERY_PARAM: Final = "query"
+
+# the attribute which marks the copy button of a ``code_block``; its value is what is announced
+# once the text was copied
+COPY_CODE: Final = "copy-code"
+
+# the attribute which marks the button of an ``open_dialog`` that loads: the client script puts the
+# first content back in the body of the dialog when the request starts
+DIALOG_LOAD: Final = "dialog-load"
+
+# the attribute which marks the wrapper of a ``drop_zone`` and prefixes the others it carries
+# (``-accept``, ``-max-size``, ``-max-files`` and the texts of the messages) and the parts the
+# client script works with (``-part``); the wrapper carries ``-dragging`` while files are dragged
+# over it
+DROP_ZONE: Final = "drop-zone"
+DROP_ZONE_PART: Final = f"{DROP_ZONE}-part"
+DROP_ZONE_ACCEPT: Final = f"{DROP_ZONE}-accept"
+DROP_ZONE_MAX_SIZE: Final = f"{DROP_ZONE}-max-size"
+DROP_ZONE_MAX_FILES: Final = f"{DROP_ZONE}-max-files"
+DROP_ZONE_WRONG_TYPE: Final = f"{DROP_ZONE}-wrong-type"
+DROP_ZONE_TOO_LARGE: Final = f"{DROP_ZONE}-too-large"
+DROP_ZONE_TOO_MANY: Final = f"{DROP_ZONE}-too-many"
+DROP_ZONE_DRAGGING: Final = "dragging"
+# the values of ``DROP_ZONE_PART``
+DROP_ZONE_LIST: Final = "list"
+DROP_ZONE_ITEM: Final = "item"
+DROP_ZONE_NAME: Final = "name"
+DROP_ZONE_SIZE: Final = "size"
+DROP_ZONE_REMOVE: Final = "remove"
+
+# the attribute which marks an edit form; the client script activates the button marked by
+# ``EDIT_CANCEL`` on Escape in it
+EDIT_FORM: Final = "edit-form"
+EDIT_CANCEL: Final = "edit-cancel"
+
+# the attribute which marks a form to be cleared once its request succeeded
+FORM_RESET: Final = "reset-on-success"
+
+# the attribute of an error summary; the client script moves the focus to the control of a clicked
+# error (htmx itself focuses the summary, by its ``autofocus``)
+ERROR_SUMMARY: Final = "error-summary"
+
+# the suffix of the id of the error of a control: ``<control id>-error``. The error summary and the
+# client script (the chat composer, the drop zone, the JSON editor) find the element by it
+ERROR_SUFFIX: Final = "-error"
+
+# the attributes of the JSON editor: on the text area, the id of the element its message is written
+# to; on the message, the text of it with ``{reason}``; on the Format button, the id of the area
+JSON_EDITOR: Final = "json-editor"
+JSON_INVALID: Final = "json-invalid"
+JSON_FORMAT: Final = "json-format"
+
+# the attribute which marks the button of ``load_more``, the one the client script moves the focus
+# on from, to the first item loaded
+LOAD_MORE: Final = "load-more"
+
+# the attribute which marks the popover of ``menu``; its value is where the menu is placed, for the
+# browsers without CSS anchor positioning
+MENU: Final = "menu"
+
+# the attribute which marks the side column of a page, a popover of its own
+PAGE_SIDE: Final = "page-side"
+
+# the attribute which marks the panel of a ``popover``; its value is where the panel is placed, for
+# the browsers without CSS anchor positioning, as for ``MENU``
+POPOVER: Final = "popover"
+
+# the attribute of the form of a live search; the client script drops a request which repeats the
+# query of one before it
+SEARCH: Final = "live-search"
+
+# the attribute of the parts of a table's row selection. On the ``bulk_actions`` form its value is
+# the text of the count (with ``{count}``); on an input it is the part it plays - ``row`` (the
+# checkbox of a row), ``all`` (the select-all checkbox), ``kept`` (a hidden input of a selected key
+# whose row is not shown); on the clear button it is ``clear``. The form also carries the scope in
+# ``SELECTION_SCOPE``; ``SELECTION_RESTORED`` marks a ``kept`` input which the script wrote
+SELECTION: Final = "selection"
+SELECTION_SCOPE: Final = "selection-scope"
+SELECTION_RESTORED: Final = "selection-restored"
+SELECTION_ROW: Final = "row"
+SELECTION_ALL: Final = "all"
+SELECTION_KEPT: Final = "kept"
+SELECTION_CLEAR: Final = "clear"
+
+# the attribute which marks a range input to show its value in the ``output`` of the id it holds
+SLIDER_OUTPUT: Final = "slider-output"
+
+# the attribute which marks the tablist of ``tabs``
+TABS: Final = "tabs"
+
+# the attribute which marks the list of ``timeline``, the one the client script keeps the day
+# headings of, and announces the live entries of; its entries carry their day (``-day``, and
+# ``-day-label`` for the heading), the headings ``-day-heading`` (the day) and the list the level of
+# the headings it holds (``-heading-level``); the title of an entry and the hidden status beside
+# the list are marked ``-title`` and ``-status``
+TIMELINE: Final = "timeline"
+TIMELINE_DAY: Final = "day"
+TIMELINE_DAY_LABEL: Final = "day-label"
+TIMELINE_DAY_HEADING: Final = "day-heading"
+TIMELINE_HEADING_LEVEL: Final = "heading-level"
+TIMELINE_TITLE: Final = f"{TIMELINE}-title"
+TIMELINE_STATUS: Final = f"{TIMELINE}-status"
+
+# the attribute which marks every toast - the element the client script finds from its dismiss
+# button and removes once its fade ended. Its value is the duration of the fade in milliseconds for
+# a toast which fades, empty for one which stays. The roles say how a toast is announced, not what
+# it is: a status toast has none. ``TOAST_DISMISS`` marks the button dismissing a toast;
+# ``TOAST_REGION`` the container of every toast (found by the client script from a toast) and
+# ``TOAST_STATUSES`` its polite child, which holds the status toasts
+TOAST: Final = "toast"
+TOAST_DISMISS: Final = "dismiss-toast"
+TOAST_REGION: Final = "toast-region"
+TOAST_STATUSES: Final = "toast-statuses"
+
+# the attribute which marks the wrapper of a ``tooltip``; its value is the side of the wrapper the
+# tip is placed on. The tip is a manual popover which the client script shows, places and hides
+TOOLTIP: Final = "tooltip"
+
+# the name of the animation a status toast fades by - defined as keyframes in base.css (styles in
+# code cannot hold at-rules), referred to by the style of the toast; the client script reacts to
+# this one only, by the name of its keyframes. ``branding`` exports it
+TOAST_FADE: Final = "pv-toast-fade"

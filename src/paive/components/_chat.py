@@ -5,6 +5,7 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._hooks import CHAT_COMPOSER, CHAT_LOG, ERROR_SUFFIX
 from paive._routing import Address
 from paive.branding import PULSE
 from paive.components._base import (
@@ -20,7 +21,7 @@ from paive.components._base import (
     target_selector,
 )
 from paive.components._buttons import button
-from paive.components._fields import ERROR_SUFFIX, field_id, unlabelled_text_area
+from paive.components._fields import field_id, unlabelled_text_area
 from paive.components._forms import form_actions, form_answering
 from paive.formatting import time_of
 from paive.markup import Child, Node, Style, Styles, htmx
@@ -28,11 +29,6 @@ from paive.texts import Texts, is_blank
 
 type Side = Literal["incoming", "outgoing"]
 
-# the ``data-`` attributes (without their prefix) which mark the log of a chat, kept at the bottom
-# while it grows, and the composer whose text area sends on Enter; the client script reads the same
-# names, test_chat.py keeps them equal
-CHAT_LOG: Final = "chat-log"
-CHAT_COMPOSER: Final = "chat-composer"
 
 _LOG: Final = htmx.style(
     display="flex",

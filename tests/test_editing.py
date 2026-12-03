@@ -23,7 +23,7 @@ from paive.components._overlays import (
     dialog_body,
     open_dialog,
 )
-from paive.components._toasts import _REGION, _TOAST_FADING, toast, toast_region
+from paive.components._toasts import _TOAST_FADING, toast, toast_region
 from paive.markup import MarkupError, htmx, render
 from paive.pages import page_head
 from tests._client import client_source
@@ -93,10 +93,6 @@ def test_toast_goes_out_of_band_into_the_region() -> None:
     assert render(toast("x", target="#elsewhere")) == render(toast("x", target=other))
 
 
-def test_the_client_script_finds_the_region_by_its_hook() -> None:
-    assert f'const REGION = "[data-{_REGION}]"' in client_source()
-
-
 def test_a_toast_takes_only_its_text_by_position() -> None:
     with pytest.raises(TypeError):
         toast("x", "error")  # pyright: ignore[reportCallIssue]
@@ -144,13 +140,6 @@ def test_every_toast_is_marked_and_only_a_fading_one_carries_a_duration() -> Non
     assert f'data-{TOAST}="8000"' in render(toast("Fine"))
     suffixes = {rule.suffix for rule in _TOAST_FADING.rules}  # pyright: ignore[reportPrivateUsage]
     assert {":hover", ":focus-within"} <= suffixes
-    assert f'"[data-{TOAST}]"' in client_source()
-
-
-def test_the_client_script_finds_a_toast_by_its_hook() -> None:
-    script = client_source()
-    assert f'const NOTICE = "[data-{TOAST}]"' in script
-    assert "notice = button.closest(NOTICE)" in script
 
 
 def test_a_status_toast_of_the_default_duration_carries_it_in_milliseconds() -> None:
@@ -190,17 +179,6 @@ def test_an_alert_takes_no_duration_but_none_or_persistent() -> None:
         for duration in (3, 0, 8, float("nan")):
             with pytest.raises(MarkupError, match="stays until it is dismissed"):
                 toast("Oops", tone=tone, duration=duration)  # pyright: ignore[reportArgumentType]
-
-
-def test_the_client_script_times_a_toast_of_another_duration_when_its_fade_begins() -> None:
-    script = client_source()
-    assert '"animationstart"' in script
-    assert f'getAttribute("data-{TOAST}")' in script
-    assert "style.animationDuration" in script
-
-
-def test_the_dismiss_marker_is_the_one_the_client_script_reads() -> None:
-    assert f'"[data-{TOAST_DISMISS}]"' in client_source()
 
 
 def test_an_alert_toast_is_an_alert_and_a_status_one_leaves_it_to_the_polite_region() -> None:
@@ -551,7 +529,6 @@ def test_the_dialog_head_style_matches_a_title_of_any_level() -> None:
 def test_the_client_script_returns_the_focus_of_a_dismissed_toast_to_where_it_was() -> None:
 
     script = client_source()
-    assert f"[data-{TOAST_DISMISS}]" in script
     assert '"focusin"' in script
     assert "lastOutside" in script
 
@@ -568,8 +545,6 @@ def test_edit_form_marks_itself_and_its_cancel_for_the_escape_key() -> None:
 
 def test_the_client_cancels_an_edit_form_on_escape_unless_handled_or_composing() -> None:
     script = client_source()
-    assert f"[data-{EDIT_FORM}]" in script
-    assert f"[data-{EDIT_CANCEL}]" in script
     assert "event.defaultPrevented" in script
     assert "event.isComposing" in script
     assert 'event.key !== "Escape"' in script

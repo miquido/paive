@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from typing import Final
 
+from paive._hooks import SEARCH
 from paive._routing import Address
 from paive.components._base import Action, ActionAttributes, Target, accessible_name
 from paive.components._buttons import live_attributes, split_data
@@ -17,10 +18,6 @@ from paive.components._icons import icon
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import MarkupError, Node, Styles, htmx
 
-# the ``data-`` attribute (without its prefix) of the form of a live search; the client script
-# reads the same name to drop a request which repeats the query of one before it - test_inputs.py
-# keeps them equal
-SEARCH: Final = "live-search"
 # how long a search waits for the user to stop typing, in seconds - above it the results would
 # seem not to follow the typing at all
 MAX_DELAY: Final = 5.0

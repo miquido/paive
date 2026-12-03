@@ -35,7 +35,6 @@ from paive.components._layout import card, columns, stat, stats
 from paive.components._navigation import nav_tabs
 from paive.markup import MarkupError, Style, htmx, render
 from paive.pages import page_head
-from tests._client import client_source
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -463,7 +462,6 @@ def test_a_form_asks_to_be_reset_by_the_marker_the_client_script_reads() -> None
 
     assert f"data-{FORM_RESET}" in render(form(endpoint="x", reset=True))
     assert "data-" not in render(form(endpoint="x"))
-    assert f'"form[data-{FORM_RESET}]"' in client_source()
 
 
 def test_card_and_dialog_titles_take_the_level_of_their_place() -> None:

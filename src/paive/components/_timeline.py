@@ -5,6 +5,15 @@ from typing import Annotated, Final
 from haiway import State, Verifier
 
 from paive._events import ON_READY, STREAM_END
+from paive._hooks import (
+    TIMELINE,
+    TIMELINE_DAY,
+    TIMELINE_DAY_HEADING,
+    TIMELINE_DAY_LABEL,
+    TIMELINE_HEADING_LEVEL,
+    TIMELINE_STATUS,
+    TIMELINE_TITLE,
+)
 from paive._moments import local_moment
 from paive._routing import Address, address_for
 from paive.components._base import (
@@ -24,11 +33,6 @@ from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.components._navigation import load_more
 from paive.formatting import day, time_of
 from paive.markup import Child, Node, Style, Styles, htmx
-
-# the ``data-`` attribute (without its prefix) which marks the list of ``timeline``, the one the
-# client script keeps the day headings of, and announces the live entries of; test_timeline.py
-# keeps it equal to the one the client script reads
-TIMELINE: Final = "timeline"
 
 _ICON_SIZE: Final = "1.5rem"
 _DOT_SIZE: Final = "0.75rem"
@@ -51,12 +55,12 @@ _TIMELINE: Final = htmx.style(
             "width": "2px",
             "background": "var(--pv-border)",
         },
-        " > [data-day-heading]": {
+        f" > [data-{TIMELINE_DAY_HEADING}]": {
             "position": "relative",
             "padding-inline-start": "2.5rem",
             "padding-block": "0.25rem 0.5rem",
         },
-        " > [data-day-heading] > *": {
+        f" > [data-{TIMELINE_DAY_HEADING}] > *": {
             "margin": 0,
             "font-size": "0.8rem",
             "font-weight": 600,
@@ -65,7 +69,7 @@ _TIMELINE: Final = htmx.style(
             "color": "var(--pv-muted)",
         },
         # the button which loads older entries lines up with the entries
-        " > li:not([data-day]):not([data-day-heading])": {
+        f" > li:not([data-{TIMELINE_DAY}]):not([data-{TIMELINE_DAY_HEADING}])": {
             "position": "relative",
             "padding-inline-start": "2.5rem",
         },
@@ -182,7 +186,7 @@ def _entry(entry: TimelineEntry, local_day: date) -> Node:
         marker,
         htmx.div(
             htmx.div(
-                htmx.span(entry.title, data={f"{TIMELINE}-title": ""}, css=_TITLE),
+                htmx.span(entry.title, data={TIMELINE_TITLE: ""}, css=_TITLE),
                 htmx.span(entry.actor, css=_META) if entry.actor is not None else None,
                 htmx.span(time_of(entry.at), css=_META),
                 css=_HEAD,
@@ -191,7 +195,7 @@ def _entry(entry: TimelineEntry, local_day: date) -> Node:
             htmx.div(entry.content, css=_CONTENT) if entry.content is not None else None,
             css=_BODY,
         ),
-        data={"day": local_day.isoformat(), "day-label": day(local_day)},
+        data={TIMELINE_DAY: local_day.isoformat(), TIMELINE_DAY_LABEL: day(local_day)},
         css=_ENTRY,
     )
 
@@ -199,7 +203,7 @@ def _entry(entry: TimelineEntry, local_day: date) -> Node:
 def _heading(local_day: date, heading: Callable[..., Node]) -> Node:
     return htmx.li(
         heading(day(local_day)),
-        data={"day-heading": local_day.isoformat()},
+        data={TIMELINE_DAY_HEADING: local_day.isoformat()},
     )
 
 
@@ -286,7 +290,7 @@ def timeline(
         id=list_id,
         role="list",
         aria_label=list_label,
-        data={TIMELINE: "", "heading-level": str(heading_level)},
+        data={TIMELINE: "", TIMELINE_HEADING_LEVEL: str(heading_level)},
         css=_TIMELINE,
         hx_sse_connect=live_address,
         hx_trigger=ON_READY if live_address is not None else None,
@@ -298,5 +302,5 @@ def timeline(
 
     return htmx.div(
         items,
-        htmx.div(role="status", data={"timeline-status": ""}, css=VISUALLY_HIDDEN),
+        htmx.div(role="status", data={TIMELINE_STATUS: ""}, css=VISUALLY_HIDDEN),
     )

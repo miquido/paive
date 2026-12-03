@@ -7,6 +7,7 @@ from typing import Annotated, Final, Literal, get_args
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._hooks import ERROR_SUFFIX, SLIDER_OUTPUT
 from paive._moments import local_moment, utc_moment
 from paive._routing import Address
 from paive.components._base import (
@@ -36,11 +37,6 @@ from paive.markup import (
 )
 from paive.texts import Texts
 
-# the ``data-`` attribute (without its prefix) which marks a range input to show its value in the
-# ``output`` of the id it holds; the client script reads the same name, test_fields.py keeps
-# them equal
-SLIDER_OUTPUT: Final = "slider-output"
-
 type TextType = Literal["text", "password", "email", "search", "url", "tel"]
 type RangedType = Literal["number", "date", "time", "datetime-local", "month", "week"]
 type InputMode = Literal["none", "text", "tel", "url", "email", "numeric", "decimal", "search"]
@@ -54,10 +50,6 @@ _RANGED_TYPES: Final[Sequence[str]] = get_args(RangedType.__value__)
 _SUGGESTED_TYPES: Final[Sequence[str]] = tuple(
     kind for kind in (*_TEXT_TYPES, *_RANGED_TYPES) if kind != "password"
 )
-# the suffix of the id of the error of a control: ``<control id>-error``. The error summary and
-# the client script (the JSON editor) find the element by it - test_fields.py keeps the client
-# script and this equal
-ERROR_SUFFIX: Final = "-error"
 _ACCEPTED: Final = re.compile(r"\.[A-Za-z0-9]+|[a-z]+/(?:[a-z0-9][a-z0-9.+_-]*|\*)")
 
 # what the label of a field is called in the refusal of a blank one - the one text for every field

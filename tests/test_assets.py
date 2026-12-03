@@ -552,7 +552,7 @@ const popover = (area, dir, { size = [150, 100], rect = BELOW } = {}) => {
   direction = dir;
   const invoker = new Element({ attrs: { popovertarget: "p" }, rect });
   const panel = new Element({ sel: ["[data-popover]"], attrs: { id: "p" }, size });
-  panel.dataset.popover = area;
+  panel.attrs["data-popover"] = area;
   panel.focusables = [];
   const querySelectorAll = document.querySelectorAll;
   document.querySelectorAll = (selector) => (selector.includes('"p"') ? [invoker] : []);
@@ -590,7 +590,7 @@ direction = "ltr";
   panel.focusables = [control];
   panel.contains = (other) => other === control;
   document.querySelectorAll = (selector) => (selector.includes('"p"') ? [invoker] : []);
-  panel.dataset.popover = "start";
+  panel.attrs["data-popover"] = "start";
   fire("toggle", { target: panel, newState: "open" });
   result.popoverFocus = control.focused;
   document.querySelectorAll = () => [];
@@ -851,11 +851,6 @@ def _client_behaviour() -> Mapping[str, Any]:
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
 def test_a_toast_is_timed_by_its_own_duration_once_its_animation_begins() -> None:
     assert _client_behaviour()["toast"] == ["3000ms", None, None]
-
-
-def test_the_client_script_names_the_toast_animation_of_the_stylesheet() -> None:
-    # the script reacts to the fade only, by the name of its keyframes
-    assert f'const FADE = "{TOAST_FADE}"' in client_source()
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")

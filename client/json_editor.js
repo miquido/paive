@@ -1,4 +1,4 @@
-// a JSON editor (JSON_EDITOR in components/_editors.py): shortly after the typing stops - not on
+// a JSON editor (JSON_EDITOR): shortly after the typing stops - not on
 // every keystroke, a screen reader would be told each time - the text is parsed. A text which
 // does not parse marks the area invalid and writes the message, from the template of the element
 // the area names, into that polite live element; a text which parses (or is empty) clears both.
@@ -6,7 +6,9 @@
 // it takes the message and the mark away, so a corrected text is not told invalid. The server stays
 // the authority - the next answer says again.
 import { afterReset } from "./forms.js";
+import { ERROR_SUFFIX, JSON_EDITOR, JSON_FORMAT, JSON_INVALID } from "./hooks.js";
 
+const EDITOR = `[data-${JSON_EDITOR}]`;
 const pending = new WeakMap();
 
 const reasonOf = (area) => {
@@ -22,18 +24,20 @@ const reasonOf = (area) => {
 };
 
 const check = (area) => {
-  const message = document.getElementById(area.getAttribute("data-json-editor"));
+  const message = document.getElementById(area.getAttribute(`data-${JSON_EDITOR}`));
   const reason = reasonOf(area);
   const text =
     reason === null
       ? ""
-      : (message?.getAttribute("data-json-invalid") ?? "{reason}").split("{reason}").join(reason);
+      : (message?.getAttribute(`data-${JSON_INVALID}`) ?? "{reason}")
+          .split("{reason}")
+          .join(reason);
   if (message && message.textContent !== text) {
     message.textContent = text;
   }
   if (reason !== null) {
     area.setAttribute("aria-invalid", "true");
-  } else if (!document.getElementById(`${area.id}-error`)) {
+  } else if (!document.getElementById(`${area.id}${ERROR_SUFFIX}`)) {
     area.removeAttribute("aria-invalid");
   }
   return reason === null;
@@ -42,7 +46,7 @@ const check = (area) => {
 // the message of the server is stale once the text is edited: it goes, and the area no longer
 // points at it
 const dropServerError = (area) => {
-  const id = `${area.id}-error`;
+  const id = `${area.id}${ERROR_SUFFIX}`;
   const error = document.getElementById(id);
   if (!error) {
     return;
@@ -61,7 +65,7 @@ const dropServerError = (area) => {
 
 const onInput = (event) => {
   const area = event.target;
-  if (area.matches?.("[data-json-editor]")) {
+  if (area.matches?.(EDITOR)) {
     dropServerError(area);
     clearTimeout(pending.get(area));
     pending.set(
@@ -78,7 +82,7 @@ const onInput = (event) => {
 
 // a reset empties the area (or restores its first text): the message and the mark follow
 const onReset = (form) => {
-  for (const area of form.querySelectorAll("[data-json-editor]")) {
+  for (const area of form.querySelectorAll(EDITOR)) {
     clearTimeout(pending.get(area));
     check(area);
   }
@@ -87,8 +91,8 @@ const onReset = (form) => {
 // the Format button rewrites a valid text with an indent of 2 and gives the focus back to the
 // area, with the selection kept as far as the new text reaches; a message of the server stays
 const onClick = (event) => {
-  const button = event.target.closest?.("[data-json-format]");
-  const area = button && document.getElementById(button.getAttribute("data-json-format"));
+  const button = event.target.closest?.(`[data-${JSON_FORMAT}]`);
+  const area = button && document.getElementById(button.getAttribute(`data-${JSON_FORMAT}`));
   if (!area) {
     return;
   }

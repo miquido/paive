@@ -5,6 +5,7 @@ from typing import Annotated, Final, Literal
 
 from haiway import State, Verifier
 
+from paive._hooks import TOAST_FADE
 from paive._verifiers import verified_url
 from paive.markup import MarkupError, check_declaration
 from paive.texts import is_blank
@@ -143,9 +144,6 @@ def _block(selector: str, values: Mapping[str, str], scheme: str) -> str:
     return f"{selector} {{\n{declarations}  color-scheme: {scheme};\n}}\n"
 
 
-# the name of the animation a status toast fades by - defined as keyframes in base.css (styles in
-# code cannot hold at-rules), referred to by the style of the toast
-TOAST_FADE: Final = "pv-toast-fade"
 # the names of the animations of a spinner and of the pulse of a typing indicator or a skeleton -
 # keyframes of base.css, held still by the styles under prefers-reduced-motion
 SPIN: Final = "pv-spin"

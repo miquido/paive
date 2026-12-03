@@ -42,11 +42,8 @@ def request_of(root_path: str = "") -> Request:
     )
 
 
-def test_the_client_script_announces_ready_after_the_release() -> None:
-    client = client_source()
+def test_the_ready_trigger_waits_for_the_event_on_the_body() -> None:
     assert ON_READY == f"{READY} from:body"
-    assert f'"{READY}"' in client
-    assert f'"{RELEASE}"' in client
     assert READY != RELEASE
 
 

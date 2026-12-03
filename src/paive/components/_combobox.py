@@ -5,6 +5,26 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._hooks import (
+    COMBOBOX,
+    COMBOBOX_ADDED,
+    COMBOBOX_CHIP,
+    COMBOBOX_CHIP_TEXT,
+    COMBOBOX_CHIPS,
+    COMBOBOX_CUSTOM,
+    COMBOBOX_EMPTY,
+    COMBOBOX_INPUT,
+    COMBOBOX_LABEL,
+    COMBOBOX_LIST,
+    COMBOBOX_NATIVE,
+    COMBOBOX_PART,
+    COMBOBOX_REMOVE,
+    COMBOBOX_REMOVED,
+    COMBOBOX_STATUS,
+    COMBOBOX_WIDGET,
+    OPTION_ACTIVE,
+    OPTION_EMPTY,
+)
 from paive._routing import Address
 from paive.components._base import (
     ANCHORED_PANEL,
@@ -36,20 +56,6 @@ from paive.components._inputs import MAX_DELAY
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import HxAttributes, MarkupError, Node, Styles, htmx
 from paive.texts import Texts, checked_text, is_blank
-
-# the ``data-`` attribute (without its prefix) of the wrapper of a combobox or a multi-select,
-# which the client script enhances; its value is the kind - ``select`` (a ``select`` and the widget
-# which stands for it), ``multiple`` (the same, of a ``select multiple``) or ``input`` (a text
-# input of a ``datalist``). The other attributes it reads are named after it: ``<hook>-custom``,
-# ``<hook>-empty``, ``<hook>-added``, ``<hook>-removed`` on the wrapper and ``<hook>-part`` on the
-# parts, ``<hook>-label`` on the text input of ``input``, which holds the label of its value; the
-# client script reads the same names, test_combobox.py keeps them equal
-COMBOBOX: Final = "combobox"
-# the query parameter which carries what was typed to the endpoint of ``Suggestions``; the client
-# script writes the same name, test_combobox.py keeps them equal
-QUERY_PARAM: Final = "query"
-
-_PART: Final = f"{COMBOBOX}-part"
 
 type _Kind = Literal["select", "multiple", "input"]
 
@@ -131,7 +137,7 @@ _LISTBOX: Final = htmx.style(
             "cursor": "pointer",
             "border-radius": "calc(var(--pv-radius) / 2)",
         },
-        " [role=option][data-active]": {
+        f" [role=option][data-{OPTION_ACTIVE}]": {
             "background": "var(--pv-surface-2)",
             "outline": "2px solid var(--pv-accent)",
             "outline-offset": "-2px",
@@ -305,14 +311,14 @@ def _listbox(control_id: str, kind: _Kind, /) -> Node:
         popover="manual",
         aria_labelledby=f"{control_id}-label",
         aria_multiselectable=True if kind == "multiple" else None,
-        data={_PART: "list"},
+        data={COMBOBOX_PART: COMBOBOX_LIST},
         css=[ANCHORED_PANEL, _LISTBOX],
     )
 
 
 def _status() -> Node:
     # there from the start and empty: a live region added later is not announced reliably
-    return htmx.div(role="status", data={_PART: "status"}, css=VISUALLY_HIDDEN)
+    return htmx.div(role="status", data={COMBOBOX_PART: COMBOBOX_STATUS}, css=VISUALLY_HIDDEN)
 
 
 def _widget(
@@ -345,13 +351,17 @@ def _widget(
         aria_required=True if required else None,
         aria_describedby=described_by,
         aria_invalid=True if error else None,
-        data={_PART: "input"},
+        data={COMBOBOX_PART: COMBOBOX_INPUT},
         css=_BARE_INPUT if multiple else FIELD_INPUT,
         **_suggesting(suggestions, control_id),
     )
     return htmx.div(
         htmx.div(
-            htmx.ul(aria_labelledby=f"{control_id}-label", data={_PART: "chips"}, css=_CHIPS),
+            htmx.ul(
+                aria_labelledby=f"{control_id}-label",
+                data={COMBOBOX_PART: COMBOBOX_CHIPS},
+                css=_CHIPS,
+            ),
             text,
             css=[FIELD_INPUT, _BOX],
         )
@@ -361,7 +371,7 @@ def _widget(
         _status(),
         chip,
         hidden=True,
-        data={_PART: "widget"},
+        data={COMBOBOX_PART: COMBOBOX_WIDGET},
     )
 
 
@@ -380,13 +390,13 @@ def _root(
     validate_endpoint: Address | None,
     children: Sequence[Node],
 ) -> Node:
-    data: MutableMapping[str, str] = {COMBOBOX: kind, f"{COMBOBOX}-empty": empty}
+    data: MutableMapping[str, str] = {COMBOBOX: kind, COMBOBOX_EMPTY: empty}
     if custom:
-        data[f"{COMBOBOX}-custom"] = ""
+        data[COMBOBOX_CUSTOM] = ""
 
     if added is not None and removed is not None:
-        data[f"{COMBOBOX}-added"] = added
-        data[f"{COMBOBOX}-removed"] = removed
+        data[COMBOBOX_ADDED] = added
+        data[COMBOBOX_REMOVED] = removed
 
     return htmx.div(
         htmx.label(
@@ -496,7 +506,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
         # the label is what is shown (written in ``<hook>-label``), and a hidden input takes over
         # the name and holds the value
         label_data: Mapping[str, str] = (
-            {f"{COMBOBOX}-label": shown}
+            {COMBOBOX_LABEL: shown}
             if chosen is not None and shown is not None and shown != chosen.value
             else {}
         )
@@ -525,7 +535,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
                     aria_required=True if required else None,
                     aria_describedby=described_by,
                     aria_invalid=True if error else None,
-                    data={_PART: "input", **label_data},
+                    data={COMBOBOX_PART: COMBOBOX_INPUT, **label_data},
                     css=FIELD_INPUT,
                     **asking,
                 ),
@@ -561,7 +571,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
                 aria_required=True if required else None,
                 aria_describedby=described_by,
                 aria_invalid=True if error else None,
-                data={_PART: "native"},
+                data={COMBOBOX_PART: COMBOBOX_NATIVE},
                 css=FIELD_INPUT,
                 **live_validation(validate_endpoint, control_id),
             ),
@@ -649,18 +659,18 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
     )
     chip: Node = htmx.template(
         htmx.li(
-            htmx.span(data={_PART: "chip-text"}),
+            htmx.span(data={COMBOBOX_PART: COMBOBOX_CHIP_TEXT}),
             htmx.button(
                 icon("x", size="small"),
                 type="button",
                 aria_label=remove,
                 title=remove,
-                data={_PART: "remove"},
+                data={COMBOBOX_PART: COMBOBOX_REMOVE},
                 css=_CHIP_REMOVE,
             ),
             css=_CHIP,
         ),
-        data={_PART: "chip"},
+        data={COMBOBOX_PART: COMBOBOX_CHIP},
     )
     described_by: str | None = described(control_id, hint=hint, error=error)
     return _root(
@@ -686,7 +696,7 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
                 aria_required=True if required else None,
                 aria_describedby=described_by,
                 aria_invalid=True if error else None,
-                data={_PART: "native"},
+                data={COMBOBOX_PART: COMBOBOX_NATIVE},
                 css=FIELD_INPUT,
             ),
             _widget(
@@ -721,7 +731,7 @@ def suggested(options: Sequence[str | Option], *, empty: str | None = None) -> N
             state_of(Texts).suggested_empty if empty is None else empty, "empty"
         )
         # a list holds options: this one says there are none, and cannot be chosen
-        return htmx.li(text, role="option", aria_disabled=True, data={"empty": ""})
+        return htmx.li(text, role="option", aria_disabled=True, data={OPTION_EMPTY: ""})
 
     return htmx.fragment(
         *(

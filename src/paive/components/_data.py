@@ -6,6 +6,15 @@ from typing import Annotated, Final, Literal, cast
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._hooks import (
+    COPY_CODE,
+    SELECTION,
+    SELECTION_ALL,
+    SELECTION_CLEAR,
+    SELECTION_KEPT,
+    SELECTION_ROW,
+    SELECTION_SCOPE,
+)
 from paive.components._base import (
     Action,
     ActionAttributes,
@@ -28,20 +37,6 @@ from paive.texts import Texts, checked_text, is_blank
 
 type SortOrder = Literal["ascending", "descending", "none"]
 type SelectionScope = Literal["shown", "all"]
-
-# the ``data-`` attribute (without its prefix) which marks the copy button of a ``code_block``; its
-# value is what is announced once the text was copied. The client script reads the same name,
-# test_feedback.py keeps them equal
-COPY_CODE: Final = "copy-code"
-
-# the ``data-`` attribute (without its prefix) of the parts of a table's row selection. On the
-# ``bulk_actions`` form its value is the text of the count (with ``{count}``); on an input it is
-# the part it plays - ``row`` (the checkbox of a row), ``all`` (the select-all checkbox), ``kept``
-# (a hidden input of a selected key whose row is not shown); on the clear button it is ``clear``.
-# The form also carries the scope in ``data-selection-scope``. The client script reads the same
-# names, test_selection.py keeps them equal
-SELECTION: Final = "selection"
-SELECTION_SCOPE: Final = "selection-scope"
 
 # the ``data-`` attribute (without its prefix) of a region which scrolls sideways and shows a fade
 # at an edge with more content beyond it; base.css holds the rules (the markup library has no
@@ -525,7 +520,7 @@ def _row_node(
                 # not in
                 aria_label=select_label,
                 aria_labelledby=f"{own} {first_id}" if row.cells else None,
-                data={SELECTION: "row"},
+                data={SELECTION: SELECTION_ROW},
                 css=_SELECT_INPUT,
             ),
             css=_SELECT_CELL,
@@ -578,7 +573,7 @@ def _kept_inputs(selection: Selection, shown: Sequence[Row], /) -> Node:
                 name=selection.name,
                 value=key,
                 form=selection.form.id,
-                data={SELECTION: "kept"},
+                data={SELECTION: SELECTION_KEPT},
             )
             for key in kept
         ),
@@ -663,7 +658,7 @@ def table(
                             form=selection.form.id,
                             checked=all(row.key in selection.selected for row in shown),
                             aria_label=select_all,
-                            data={SELECTION: "all"},
+                            data={SELECTION: SELECTION_ALL},
                             css=_SELECT_INPUT,
                         ),
                         scope="col",
@@ -827,7 +822,7 @@ def bulk_actions(
             type="button",
             aria_disabled=idle,
             css=button_styles("ghost", "small", False),
-            data={SELECTION: "clear"},
+            data={SELECTION: SELECTION_CLEAR},
         ),
         id=form,
         aria_label=label,
