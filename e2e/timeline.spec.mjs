@@ -12,6 +12,7 @@ const PAGE_BOUNDARY_DAY = "2026-03-10";
 const FIRST = 0;
 const THIRD = 2;
 const MAX_PAGES = 6;
+const SCROLL_TIMEOUT = 2000;
 // 40 older entries and the 3 of the stream
 const ENTRIES = 43;
 
@@ -123,7 +124,9 @@ test("every page loaded keeps the days in order, to the last entry", async ({ pa
   const button = page.getByRole("button", { name: LOAD_MORE });
   for (let loaded = 0; loaded < MAX_PAGES && (await button.count()) > 0; loaded += 1) {
     const count = (await children(timeline)).length;
-    await button.click();
+    // the button loads as it comes into view (auto): scrolling to it is what loads the page, and
+    // a click could find it already replaced - WebKit swaps it during the scroll of a click
+    await button.scrollIntoViewIfNeeded({ timeout: SCROLL_TIMEOUT }).catch(() => undefined);
     await expect.poll(async () => (await children(timeline)).length).toBeGreaterThan(count);
   }
   await expect(button).toHaveCount(0);
