@@ -310,6 +310,7 @@ async def test_values_of_read_form_values_and_a_plain_dict() -> None:
     from starlette.requests import Request
 
     from paive import read_form, read_form_values
+    from tests._asgi import request_of
 
     body = b"tags=a&tags=b&note=x&note=y&csrf=1"
 
@@ -317,13 +318,10 @@ async def test_values_of_read_form_values_and_a_plain_dict() -> None:
         return {"type": "http.request", "body": body, "more_body": False}
 
     def request() -> Request:
-        return Request(
-            {
-                "type": "http",
-                "method": "POST",
-                "headers": [(b"content-type", b"application/x-www-form-urlencoded")],
-            },
-            receive,  # type: ignore[arg-type]
+        return request_of(
+            method="POST",
+            headers={"content-type": "application/x-www-form-urlencoded"},
+            receive=receive,
         )
 
     many = await read_form_values(request(), limit=1024)

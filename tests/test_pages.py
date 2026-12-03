@@ -33,13 +33,13 @@ from paive.pages import (
     page_head,
 )
 from paive.serving import main_css_src, main_js_src
+from tests._asgi import request_of as shared_request_of
 from tests._client import client_source
+from tests._helpers import compact
 
 
 def request_of(root_path: str = "") -> Request:
-    return Request(
-        {"type": "http", "method": "GET", "path": "/", "headers": [], "root_path": root_path}
-    )
+    return shared_request_of(scope={"root_path": root_path})
 
 
 def test_the_ready_trigger_waits_for_the_event_on_the_body() -> None:
@@ -231,7 +231,7 @@ def test_the_width_of_a_page_is_a_style_of_its_main() -> None:
     wide = bytes(page(request_of(), "T", width="wide").body).decode()
     full = bytes(page(request_of(), "T", width="full").body).decode()
     assert '<main id="main">' in normal
-    sheet = CONTAINER_STYLES.stylesheet().replace(": ", ":")
+    sheet = compact(CONTAINER_STYLES)
     pages: Mapping[PageWidth, tuple[str, str]] = {
         "wide": (wide, "max-width:96rem"),
         "full": (full, "max-width:none"),

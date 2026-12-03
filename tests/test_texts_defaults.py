@@ -10,7 +10,6 @@ import pytest
 import pytest_asyncio
 from haiway import State, ctx
 from starlette.applications import Starlette
-from starlette.requests import Request
 
 from examples.showcase import data, pages
 from examples.showcase.app import create_app
@@ -30,7 +29,7 @@ from paive.components import (
 )
 from paive.markup import render
 from paive.pages import no_script_notice
-from tests._asgi import call
+from tests._asgi import call, request_of
 from tests.test_examples import VALID, multipart_of
 
 BASELINE = Path(__file__).with_name("texts_baseline.json")
@@ -193,8 +192,8 @@ def components() -> Mapping[str, str]:
 def errors() -> Mapping[str, str]:
     """The answers to failed requests, as a page and as a toast, with every default text."""
     written: MutableMapping[str, str] = {}
-    for kind, headers in (("page", []), ("toast", [(b"hx-request", b"true")])):
-        request = Request({"type": "http", "method": "GET", "path": "/", "headers": headers})
+    for kind, headers in (("page", {}), ("toast", {"hx-request": "true"})):
+        request = request_of(headers=headers)
         for status in (403, 404, 405, 413, 418, 500):
             written[f"error {kind} {status}"] = bytes(error_response(request, status).body).decode()
 

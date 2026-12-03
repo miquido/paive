@@ -1,9 +1,11 @@
 import asyncio
-from collections.abc import Mapping, MutableSequence
-from typing import Any
+from collections.abc import Mapping, MutableSequence, Sequence
+from typing import Any, Protocol
 from urllib.parse import unquote
 
 from starlette.applications import Starlette
+from starlette.requests import Request, empty_receive
+from starlette.routing import BaseRoute
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 
@@ -103,3 +105,34 @@ async def ask(
             body=body,
             root_path=root_path,
         )
+
+
+def request_of(
+    *,
+    method: str = "GET",
+    path: str = "/",
+    query: bytes = b"",
+    headers: Mapping[str, str] | None = None,
+    scope: Mapping[str, object] | None = None,
+    receive: Receive | None = None,
+) -> Request:
+    """A request which was never sent anywhere, ``scope`` overriding or adding to its scope."""
+    return Request(
+        {
+            "type": "http",
+            "method": method,
+            "path": path,
+            "query_string": query,
+            "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+            **(scope or {}),
+        },
+        empty_receive if receive is None else receive,
+    )
+
+
+class Serve(Protocol):
+    """The ``serve`` fixture: an application of haiway with its lifespan running during the test."""
+
+    async def __call__(
+        self, routes: Sequence[BaseRoute], *, middleware: bool = True
+    ) -> Starlette: ...

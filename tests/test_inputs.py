@@ -5,6 +5,7 @@ import pytest
 from paive.components import Action, Option, Target
 from paive.components._inputs import SEARCH, STYLES, search, segmented
 from paive.markup import MarkupError, render
+from tests._helpers import compact
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -90,7 +91,7 @@ def test_the_radios_of_a_segmented_control_are_hidden_but_not_removed() -> None:
 
 
 def test_a_segmented_control_shows_the_choice_beyond_color_and_the_focus() -> None:
-    sheets = STYLES.stylesheet().replace(": ", ":")
+    sheets = compact(STYLES)
     assert ":has(> input:checked)" in sheets
     assert "font-weight:600" in sheets
     assert "box-shadow:inset 0 -3px 0" in sheets

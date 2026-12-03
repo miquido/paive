@@ -40,6 +40,7 @@ from paive.markup._htmx_values import (
     triggers_text,
 )
 from paive.markup._spec import SPECS
+from tests._asgi import request_of
 
 BUILD = Path(__file__).parent.parent / "src" / "paive" / "htmx.min.js"
 SSE_BUILD = Path(__file__).parent.parent / "src" / "paive" / "hx-sse.min.js"
@@ -205,14 +206,7 @@ def test_json_attributes_are_built_from_data() -> None:
 
 
 def _request(headers: Mapping[str, str]) -> Request:
-    return Request(
-        {
-            "type": "http",
-            "method": "GET",
-            "path": "/",
-            "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()],
-        }
-    )
+    return request_of(headers=headers)
 
 
 def test_requests_are_read_from_the_headers() -> None:

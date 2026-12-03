@@ -1,5 +1,4 @@
 import re
-from collections.abc import Iterable, Mapping, Sequence
 from typing import cast, get_args
 
 import pytest
@@ -8,7 +7,8 @@ from paive.components import _buttons, _icons
 from paive.components._base import Action
 from paive.components._buttons import button, icon_button, link_button
 from paive.components._icons import ICON_NAMES, IconName, icon
-from paive.markup import MarkupError, Style, Styles, render
+from paive.markup import MarkupError, Styles, render
+from tests._helpers import styles_of
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -77,28 +77,10 @@ def test_the_decorative_icons_are_built_once() -> None:
     assert icon("check") is icon("check")
 
 
-def _styles_of(module: object) -> Iterable[Style]:
-    for value in vars(module).values():
-        if isinstance(value, Style):
-            yield value
-
-        elif isinstance(value, Mapping):
-            yield from (
-                style
-                for style in cast(Mapping[object, object], value).values()
-                if isinstance(style, Style)
-            )
-
-        elif isinstance(value, tuple):
-            yield from (
-                style for style in cast(Sequence[object], value) if isinstance(style, Style)
-            )
-
-
 @pytest.mark.parametrize("module", [_icons, _buttons], ids=["icons", "buttons"])
 def test_every_style_of_the_module_is_declared(module: object) -> None:
     declared = cast(Styles, vars(module)["STYLES"]).styles
-    assert {style.name for style in _styles_of(module)} <= {style.name for style in declared}
+    assert {style.name for style in styles_of(module)} <= {style.name for style in declared}
 
 
 def test_a_button_shows_its_icon_before_its_label() -> None:

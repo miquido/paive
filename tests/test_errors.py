@@ -22,7 +22,7 @@ from paive import (
     server_error,
 )
 from paive import serving as serving_module
-from tests._asgi import ask
+from tests._asgi import ask, request_of
 
 PLAIN: Mapping[str, str] = {}
 BOOSTED: Mapping[str, str] = {"HX-Request": "true", "HX-Boosted": "true"}
@@ -327,15 +327,7 @@ async def test_the_start_of_the_application_is_its_mount_base() -> None:
 @pytest.mark.parametrize("code", [403, 404, 405, 413, 418, 500, 503])
 async def test_every_answer_is_never_cached(code: int) -> None:
     for headers in (PLAIN, PARTIAL):
-        request = Request(
-            {
-                "type": "http",
-                "method": "GET",
-                "path": "/",
-                "query_string": b"",
-                "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
-            }
-        )
+        request = request_of(headers=headers)
         response = error_response(request, code)
         assert response.status_code == code
         assert response.headers["cache-control"] == "no-store"
@@ -353,7 +345,7 @@ def test_a_refusal_is_an_error_toast_which_swaps_nothing() -> None:
 
 
 def test_a_status_which_is_no_error_is_refused() -> None:
-    request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
+    request = request_of()
     for code in (200, 302, 399, 600):
         with pytest.raises(ValueError, match="not the status of an error"):
             error_response(request, code)
@@ -366,7 +358,7 @@ async def test_the_handlers_are_those_of_http_exceptions_only() -> None:
     assert Exception not in handlers
     assert 500 not in handlers
     # the handler is only given the exception of its class, anything else is raised again
-    request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
+    request = request_of()
     with pytest.raises(RuntimeError, match="other"):
         await handlers[HTTPException](request, RuntimeError("other"))
 
