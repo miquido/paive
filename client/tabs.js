@@ -6,7 +6,7 @@
 // focusable - then it is the one thing the keyboard can reach in it; with a focusable element in
 // it the panel gives the stop up (the pattern's advice), as the first Tab from the tab goes into
 // the content. Decided once the page is parsed and after a swap which brings content into a panel.
-import { FOCUSABLE } from "./dom.js";
+import { FOCUSABLE, moved } from "./dom.js";
 import { SHOW, TABS } from "./hooks.js";
 
 const LIST = `[data-${TABS}]`;
@@ -75,22 +75,16 @@ const onClick = (event) => {
 };
 
 const neighbour = (event, list, tabs, tab) => {
-  const index = tabs.indexOf(tab);
   // the arrow of the direction the text runs in goes to the next tab
   const forward = getComputedStyle(list).direction === "rtl" ? "ArrowLeft" : "ArrowRight";
   const backward = forward === "ArrowRight" ? "ArrowLeft" : "ArrowRight";
-  if (event.key === forward) {
-    return tabs[(index + 1) % tabs.length];
-  }
-  if (event.key === backward) {
-    return tabs[(index - 1 + tabs.length) % tabs.length];
-  }
-  if (event.key === "Home") {
-    return tabs[0];
-  }
-  if (event.key === "End") {
-    return tabs.at(-1);
-  }
+  const directions = new Map([
+    [forward, "next"],
+    [backward, "previous"],
+    ["Home", "first"],
+    ["End", "last"],
+  ]);
+  return moved(tabs, tabs.indexOf(tab), directions.get(event.key));
 };
 
 const onKeyDown = (event) => {

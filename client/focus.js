@@ -16,7 +16,7 @@
 // back to what had it) would find anything to work with. So a click of the user on a control which
 // is not focused moves the focus to it by script, as the other browsers do; it shows no ring, as
 // :focus-visible stays false after a pointer click. A click by script is left alone.
-import { FOCUSABLE, focusMain, isHidden } from "./dom.js";
+import { FOCUSABLE, focusMain, focusScripted, isHidden } from "./dom.js";
 import { LOAD_MORE } from "./hooks.js";
 
 // registered first by install(): it runs before the capture listener of selection.js, which stops
@@ -122,11 +122,7 @@ const focusTarget = (ctx, swapped) => {
   if (!element) {
     return;
   }
-  if (!(element.matches(FOCUSABLE) || element.hasAttribute("tabindex"))) {
-    element.tabIndex = -1;
-    element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
-  }
-  element.focus();
+  focusScripted(element);
 };
 
 // a control which was replaced by a disabled one of its own id (the Next button on the last page,

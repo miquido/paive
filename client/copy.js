@@ -2,6 +2,7 @@
 // which is the element before its row, on the clipboard and tells so in the status beside it -
 // whose text is cleared first, so a second copy is announced again too. Where the clipboard is
 // not reachable (an insecure page, a refusal) the text is selected for the user to copy.
+import { announce } from "./dom.js";
 import { COPY_CODE } from "./hooks.js";
 
 const clearing = new WeakMap();
@@ -14,15 +15,11 @@ const select = (block) => {
   selection?.addRange(range);
 };
 
-const announce = (row, button) => {
+const confirm = (row, button) => {
   const status = row.querySelector("[role=status]");
   if (status) {
     clearTimeout(clearing.get(status));
-    status.textContent = "";
-    const copied = button.getAttribute(`data-${COPY_CODE}`);
-    setTimeout(() => {
-      status.textContent = copied;
-    }, 50);
+    announce(status, button.getAttribute(`data-${COPY_CODE}`));
     clearing.set(
       status,
       setTimeout(() => {
@@ -45,7 +42,7 @@ const onClick = async (event) => {
     select(block);
     return;
   }
-  announce(row, button);
+  confirm(row, button);
 };
 
 export const install = () => {

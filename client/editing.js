@@ -8,14 +8,14 @@
 // or an autocomplete list, calls preventDefault, which is "defaultPrevented" here. A key with a
 // modifier is none of this. Nor when the key is pressed in an open layer within the form - a
 // popover, a menu panel or a dialog: Escape closes that natively, and cancels nothing.
+import { composing } from "./dom.js";
 import { EDIT_CANCEL, EDIT_FORM } from "./hooks.js";
 
 const onKeyDown = (event) => {
   if (
     event.key !== "Escape" ||
     event.defaultPrevented ||
-    event.isComposing ||
-    event.keyCode === 229 ||
+    composing(event) ||
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||

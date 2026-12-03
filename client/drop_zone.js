@@ -7,6 +7,7 @@
 // button which removes each. Files the browser puts back in an input (a page restored from the
 // back-forward cache, a form restored on reload) are listed and checked like a choice when a zone
 // appears and on "pageshow". Without this script the zone is a plain file input.
+import { part as domPart, filled, onContent } from "./dom.js";
 import { afterReset } from "./forms.js";
 import {
   DROP_ZONE,
@@ -24,7 +25,6 @@ import {
   DROP_ZONE_TOO_MANY,
   DROP_ZONE_WRONG_TYPE,
   ERROR_SUFFIX,
-  READY,
 } from "./hooks.js";
 
 const ROOT = `[data-${DROP_ZONE}]`;
@@ -42,7 +42,7 @@ const entered = new WeakMap();
 // the inputs a "change" is being dispatched on by this script, which it does not answer
 const dispatching = new WeakSet();
 
-const part = (root, name) => root.querySelector(`[${PART}="${name}"]`);
+const part = (root, name) => domPart(root, PART, name);
 const inputOf = (root) => root.querySelector("input[type=file]");
 const textOf = (root, name) => root.getAttribute(`data-${name}`);
 const numberOf = (root, name) => {
@@ -67,10 +67,6 @@ const sized = (bytes) => {
     unitDisplay: "short",
   }).format(bytes / divisor);
 };
-
-// a template is filled in one pass: a name which holds "{limit}" is left as it is
-const filled = (template, values) =>
-  template.replace(/\{(?<key>name|limit)\}/gu, (match, key) => values[key] ?? match);
 
 const keyOf = (file) => `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
 
@@ -342,9 +338,7 @@ export const install = () => {
   document.addEventListener("dragend", onDragEnd);
   document.addEventListener("change", onChange);
   document.addEventListener("click", onClick);
-  document.addEventListener("htmx:after:swap", restoreAll);
-  // "pv:ready" does not bubble: caught on its way down to the body
-  document.addEventListener(READY, restoreAll, true);
+  onContent(restoreAll);
   // the event of a page shown is fired at the document, on its way to the window
   document.addEventListener("pageshow", onPageShow);
   afterReset.push(onReset);

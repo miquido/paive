@@ -11,6 +11,7 @@
 // by the endpoint of the suggestions (ui.suggested) once the text is typed, which is the "hx-get"
 // of the text input: the text is its query, written in "htmx:config:request".
 import { perFrame, place, reset } from "./anchor.js";
+import { announce, composing, part as domPart, filled, moved } from "./dom.js";
 import { afterReset } from "./forms.js";
 import {
   COMBOBOX,
@@ -42,7 +43,6 @@ const EMPTY = `data-${OPTION_EMPTY}`;
 // marks the item of a group of options, which only this script writes and reads
 const GROUP = "data-combobox-group";
 const GAP = 2;
-const ANNOUNCE_DELAY = 50;
 
 const enhanced = new WeakSet();
 // what the user did to the text since the list was last built: the text filters the options only
@@ -52,7 +52,7 @@ const typed = new WeakSet();
 const datalists = new WeakMap();
 let counter = 0;
 
-const part = (root, name) => root.querySelector(`[${PART}=${name}]`);
+const part = (root, name) => domPart(root, PART, name);
 
 const partsOf = (root) => ({
   chips: part(root, COMBOBOX_CHIPS),
@@ -68,9 +68,6 @@ const partsOf = (root) => ({
 const rootOf = (node) => node?.closest?.(ROOT) ?? null;
 
 const hasSuggestions = (input) => input.hasAttribute("hx-get");
-
-// the text with its "{label}" filled
-const filled = (template, label) => template.split("{label}").join(label);
 
 // ---- what the native control holds --------------------------------------------------------
 
@@ -190,14 +187,8 @@ const build = (root) => {
   );
 };
 
-const announce = (root, text) => {
-  const { status } = partsOf(root);
-  status.textContent = "";
-  setTimeout(() => {
-    if (status.isConnected) {
-      status.textContent = text;
-    }
-  }, ANNOUNCE_DELAY);
+const tell = (root, text) => {
+  announce(partsOf(root).status, text);
 };
 
 // the options shown: those the text matches - where the options are the page's own; what an
@@ -256,7 +247,7 @@ const open = (root) => {
   input.setAttribute("aria-expanded", "true");
   const empty = list.querySelector(`[${EMPTY}]`);
   if (empty && !optionsOf(list).some((item) => !item.hidden)) {
-    announce(root, empty.textContent);
+    tell(root, empty.textContent);
   }
 };
 
@@ -287,7 +278,7 @@ const renderChips = (root) => {
       part(chip, COMBOBOX_CHIP_TEXT).textContent = labelOf(option);
       const remove = part(chip, COMBOBOX_REMOVE);
       for (const name of ["aria-label", "title"]) {
-        remove.setAttribute(name, filled(remove.getAttribute(name), labelOf(option)));
+        remove.setAttribute(name, filled(remove.getAttribute(name), { label: labelOf(option) }));
       }
       remove.disabled = native.disabled;
       return chip;
@@ -358,7 +349,7 @@ const choose = (root, value, label) => {
     .join("\n");
   option.selected = true;
   if (kind === "multiple") {
-    announce(root, filled(root.getAttribute(`data-${COMBOBOX_ADDED}`), label));
+    tell(root, filled(root.getAttribute(`data-${COMBOBOX_ADDED}`), { label }));
   }
   if (
     before !==
@@ -384,7 +375,7 @@ const unchoose = (root, value) => {
   } else {
     option.selected = false;
   }
-  announce(root, filled(root.getAttribute(`data-${COMBOBOX_REMOVED}`), label));
+  tell(root, filled(root.getAttribute(`data-${COMBOBOX_REMOVED}`), { label }));
   changed(native);
   sync(root);
 };
@@ -437,9 +428,7 @@ const move = (root, key) => {
     return;
   }
   const index = items.findIndex((item) => item.id === input.getAttribute("aria-activedescendant"));
-  const down = key === "ArrowDown";
-  const next = down ? (index + 1) % items.length : (index - 1 + items.length) % items.length;
-  setActive(root, items[index === -1 && !down ? items.length - 1 : next]);
+  setActive(root, moved(items, index, key === "ArrowDown" ? "next" : "previous"));
 };
 
 const activeItem = (root) => {
@@ -503,7 +492,7 @@ const onKeyDown = (event) => {
   const input = event.target;
   if (
     !(input instanceof Element && input.matches(`[${PART}=${COMBOBOX_INPUT}]`)) ||
-    event.isComposing
+    composing(event)
   ) {
     return;
   }

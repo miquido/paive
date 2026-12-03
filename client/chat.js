@@ -6,6 +6,7 @@
 // reader who scrolled up is not pulled down. The geometry is read once, before the swap, and
 // only of the logs the swap touches; it travels on the context to the event after. Smooth
 // scrolling is left out for a user who asks for less motion.
+import { composing } from "./dom.js";
 import { CHAT_COMPOSER, CHAT_LOG, ERROR_SUFFIX, SHOW } from "./hooks.js";
 
 const LOG = `[data-${CHAT_LOG}]`;
@@ -139,8 +140,7 @@ const onKeyDown = (event) => {
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||
-    event.isComposing ||
-    event.keyCode === 229 ||
+    composing(event) ||
     !(area instanceof HTMLTextAreaElement) ||
     !area.closest(COMPOSER)
   ) {

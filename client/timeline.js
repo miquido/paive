@@ -11,8 +11,8 @@
 // the list (data-timeline-status) gets its title. The list is not an aria-live region, as that
 // would read the older entries paged in as well; only a swap which the list itself requested - its
 // stream, not the load more button of its end - is announced.
+import { announce, onContent } from "./dom.js";
 import {
-  READY,
   TIMELINE,
   TIMELINE_DAY,
   TIMELINE_DAY_HEADING,
@@ -31,8 +31,6 @@ const STATUS = `[data-${TIMELINE_STATUS}]`;
 const DEFAULT_LEVEL = 3;
 const MIN_LEVEL = 2;
 const MAX_LEVEL = 6;
-// the status is emptied first, so a title said twice in a row is announced again
-const ANNOUNCE_DELAY = 50;
 const announced = new WeakMap();
 
 const dayOf = (entry) => entry.getAttribute(`data-${TIMELINE_DAY}`);
@@ -86,7 +84,7 @@ const normaliseAll = () => {
   }
 };
 
-const announce = (list) => {
+const announceNewest = (list) => {
   const status = list.nextElementSibling;
   const newest = list.querySelector(ENTRY);
   if (!(status?.matches(STATUS) && newest) || announced.get(list) === newest) {
@@ -94,22 +92,17 @@ const announce = (list) => {
   }
   announced.set(list, newest);
   const title = newest.querySelector(TITLE)?.textContent ?? "";
-  status.textContent = "";
-  setTimeout(() => {
-    status.textContent = title;
-  }, ANNOUNCE_DELAY);
+  announce(status, title);
 };
 
 const onAfterSwap = (event) => {
-  normaliseAll();
   const source = event.detail.ctx?.sourceElement;
   if (source instanceof Element && source.matches(LIST)) {
-    announce(source);
+    announceNewest(source);
   }
 };
 
 export const install = () => {
+  onContent(normaliseAll);
   document.addEventListener("htmx:after:swap", onAfterSwap);
-  // "pv:ready" does not bubble: caught on its way down to the body
-  document.addEventListener(READY, normaliseAll, true);
 };

@@ -4,6 +4,7 @@
 // travel down. The entries are found by role, disabled ones included: they stay focusable. Where
 // the menu is placed by script is shared with popovers (anchor.js).
 import { invokerOf, reset, settle } from "./anchor.js";
+import { moved } from "./dom.js";
 import { MENU } from "./hooks.js";
 
 const MENU_PANEL = `[data-${MENU}]`;
@@ -92,21 +93,15 @@ const onClick = (event) => {
   }
 };
 
-const target = (event, all) => {
-  const index = all.indexOf(document.activeElement);
-  if (event.key === "ArrowDown") {
-    return all[(index + 1) % all.length];
-  }
-  if (event.key === "ArrowUp") {
-    return all[(index - 1 + all.length) % all.length];
-  }
-  if (event.key === "Home") {
-    return all[0];
-  }
-  if (event.key === "End") {
-    return all.at(-1);
-  }
-};
+const DIRECTIONS = new Map([
+  ["ArrowDown", "next"],
+  ["ArrowUp", "previous"],
+  ["Home", "first"],
+  ["End", "last"],
+]);
+
+const target = (event, all) =>
+  moved(all, all.indexOf(document.activeElement), DIRECTIONS.get(event.key));
 
 const onKeyDown = (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) {

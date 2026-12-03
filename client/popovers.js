@@ -8,7 +8,7 @@
 // too and gets the same "aria-expanded" and focus, but no placement: base.css lays it out.
 
 import { invokersOf, reset, settle } from "./anchor.js";
-import { FOCUSABLE } from "./dom.js";
+import { FOCUSABLE, focusScripted } from "./dom.js";
 import { PAGE_SIDE, POPOVER } from "./hooks.js";
 
 const PANEL = `[data-${POPOVER}]`;
@@ -61,10 +61,7 @@ const focusInto = (panel) => {
     first.focus();
     return;
   }
-  if (!panel.hasAttribute("tabindex")) {
-    panel.tabIndex = -1;
-  }
-  panel.focus();
+  focusScripted(panel);
 };
 
 // a closed panel gives the focus back to its button where the focus was left nowhere (the body)

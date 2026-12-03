@@ -1,6 +1,6 @@
 // a button which loads more of a list (LOAD_MORE) is replaced by the
 // answer, so the focus it held would be lost: it moves to the first item the answer brought.
-import { FOCUSABLE, focusMain } from "./dom.js";
+import { FOCUSABLE, focusMain, focusScripted } from "./dom.js";
 import { LOAD_MORE } from "./hooks.js";
 
 const onBefore = (event) => {
@@ -29,12 +29,7 @@ const onAfterSwap = (event) => {
     return;
   }
   const control = first.matches(FOCUSABLE) ? first : first.querySelector(FOCUSABLE);
-  if (control) {
-    control.focus();
-  } else {
-    first.tabIndex = -1;
-    first.focus();
-  }
+  focusScripted(control ?? first);
 };
 
 export const install = () => {

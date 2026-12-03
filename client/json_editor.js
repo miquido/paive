@@ -5,6 +5,7 @@
 // A server error (the element "<id>-error") is about the text as it was sent: the first edit after
 // it takes the message and the mark away, so a corrected text is not told invalid. The server stays
 // the authority - the next answer says again.
+import { filled } from "./dom.js";
 import { afterReset } from "./forms.js";
 import { ERROR_SUFFIX, JSON_EDITOR, JSON_FORMAT, JSON_INVALID } from "./hooks.js";
 
@@ -29,9 +30,7 @@ const check = (area) => {
   const text =
     reason === null
       ? ""
-      : (message?.getAttribute(`data-${JSON_INVALID}`) ?? "{reason}")
-          .split("{reason}")
-          .join(reason);
+      : filled(message?.getAttribute(`data-${JSON_INVALID}`) ?? "{reason}", { reason });
   if (message && message.textContent !== text) {
     message.textContent = text;
   }

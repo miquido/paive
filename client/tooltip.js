@@ -8,10 +8,9 @@
 // key is taken only when a tip was open, so a dialog or a popover around the tooltip stays open
 // on this Escape, and is not swallowed otherwise.
 import { perFrame, place, reset } from "./anchor.js";
+import { composing } from "./dom.js";
 import { TOOLTIP } from "./hooks.js";
 
-// the key code of a key which an input method editor takes while it composes
-const IME_KEY_CODE = 229;
 // how long a tip stays after the pointer left, for it to be reached
 const GRACE = 300;
 // the distance between the trigger and the tip
@@ -121,8 +120,7 @@ const onKeyDown = (event) => {
   if (
     event.key !== "Escape" ||
     event.defaultPrevented ||
-    event.isComposing ||
-    event.keyCode === IME_KEY_CODE ||
+    composing(event) ||
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||
