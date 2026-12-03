@@ -27,9 +27,6 @@ jobs:
           version-file: pyproject.toml
           python-version: "3.15"
 
-      - name: Install docs dependencies
-        run: uv sync --no-default-groups --group docs --frozen
-
       - name: Build MkDocs site
         env:
           NO_MKDOCS_2_WARNING: "1"
