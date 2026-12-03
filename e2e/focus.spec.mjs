@@ -1,7 +1,6 @@
 import { expect } from "@playwright/test";
-import { createTask, createTasks, HTTP, test, uniqueTitle } from "./fixtures.mjs";
+import { createTask, createTasks, HTTP, LOAD_MORE, test, uniqueTitle } from "./fixtures.mjs";
 
-const LOAD_MORE = /load more/iu;
 const FIRST_PAGE = /^Page 1 of/u;
 const SECOND_PAGE = /^Page 2 of/u;
 const LAST_PAGE = /^Page 2 of 2/u;

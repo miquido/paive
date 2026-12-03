@@ -1,9 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import { createTasks, test } from "./fixtures.mjs";
+import { createTasks, PER_PAGE, scan, test } from "./fixtures.mjs";
 
-const TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
-const PER_PAGE = 8;
 const FIRST = 0;
 const SECOND = 1;
 const THIRD = 2;
@@ -414,11 +411,5 @@ test("a selection has no violations of accessibility", async ({ page }) => {
   await row(page, titles[FIRST]).check();
   await row(page, titles[SECOND]).check();
   await expect(count(page)).toHaveText("Selected: 2");
-  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  expect(
-    violations.map(({ id, nodes }) => ({
-      id,
-      targets: nodes.map((node) => node.target.join(" ")),
-    })),
-  ).toEqual([]);
+  expect(await scan(page)).toEqual([]);
 });

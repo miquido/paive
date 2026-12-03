@@ -1,10 +1,16 @@
 import { expect } from "@playwright/test";
-import { createTask, createTasks, HTTP, test, uniqueTitle } from "./fixtures.mjs";
+import {
+  createTask,
+  createTasks,
+  HTTP,
+  PER_PAGE,
+  TASK_PAGE,
+  TITLE,
+  test,
+  uniqueTitle,
+} from "./fixtures.mjs";
 
 const UPDATE_ANSWER = /<hx-partial /u;
-const TITLE = /^Title/u;
-const PER_PAGE = 8;
-const TASK_PAGE = /\/tasks\/\d+$/u;
 const REMOVABLE = /removable/iu;
 const NOWHERE = "#nowhere";
 
