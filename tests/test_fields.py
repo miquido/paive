@@ -1,9 +1,12 @@
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from enum import IntEnum
 from typing import get_args
+from zoneinfo import ZoneInfo
 
 import pytest
 from haiway import ValidationError, ctx
 
+from paive import Formats, ui
 from paive.components import SLIDER_OUTPUT, STYLES, Action, Option, OptionGroup, Target
 from paive.components import _fields as fields
 from paive.components._editors import json_editor, markdown_editor
@@ -13,6 +16,8 @@ from paive.components._fields import (
     _SWITCH,
     checkbox,
     checkbox_group,
+    date_field,
+    datetime_field,
     field,
     field_id,
     field_target,
@@ -23,6 +28,7 @@ from paive.components._fields import (
     slider,
     switch,
     text_area,
+    time_field,
 )
 from paive.components._forms import error_summary
 from paive.components._inputs import segmented
@@ -562,3 +568,220 @@ def test_select_placeholder_none_is_the_empty_first_option_as_before() -> None:
     assert '<option value="" selected>Pick</option>' in render(
         select("S", name="s", options=("a",), placeholder="Pick")
     )
+
+
+def test_a_date_field_is_a_date_input_with_the_values_written() -> None:
+    html = render(
+        date_field(
+            "Due",
+            name="due",
+            value=date(2026, 1, 31),
+            min=date(2026, 1, 1),
+            max=datetime(2026, 12, 31, 23, 59),
+            step=7,
+            hint="h",
+            error="e",
+            required=True,
+        )
+    )
+    assert 'type="date"' in html
+    assert 'value="2026-01-31"' in html
+    assert 'min="2026-01-01"' in html
+    assert 'max="2026-12-31"' in html
+    assert 'step="7"' in html
+    assert html == render(
+        field(
+            "Due",
+            name="due",
+            type="date",
+            value="2026-01-31",
+            min="2026-01-01",
+            max="2026-12-31",
+            step=7,
+            hint="h",
+            error="e",
+            required=True,
+        )
+    )
+    bare = render(date_field("Due", name="due"))
+    for absent in ("value=", "min=", "max=", "step="):
+        assert absent not in bare
+
+
+def test_a_value_outside_the_range_is_written_as_it_is() -> None:
+    html = render(date_field("D", name="d", value=date(2030, 1, 1), max=date(2026, 1, 1)))
+    assert 'value="2030-01-01"' in html
+
+
+def test_a_time_field_writes_seconds_only_when_they_matter() -> None:
+    html = render(time_field("T", name="t", value=time(9, 5), min=time(8), max=time(18, 30)))
+    assert 'type="time"' in html
+    assert 'value="09:05"' in html
+    assert 'min="08:00"' in html
+    assert 'max="18:30"' in html
+    assert "step=" not in html
+
+    assert 'value="09:05:07"' in render(time_field("T", name="t", value=time(9, 5, 7)))
+    # one of them has seconds: all are written alike
+    html = render(time_field("T", name="t", value=time(9, 5), max=time(18, 30, 1)))
+    assert 'value="09:05:00"' in html
+    assert 'max="18:30:01"' in html
+
+    # a step below a minute asks for seconds, one of a minute or more does not
+    html = render(time_field("T", name="t", value=time(9, 5), step=30))
+    assert 'value="09:05:00"' in html
+    assert 'step="30"' in html
+    assert 'value="09:05"' in render(time_field("T", name="t", value=time(9, 5), step=300.0))
+    assert 'step="0.5"' in render(time_field("T", name="t", step=0.5))
+    # a zone and the fractions of a second are dropped
+    html = render(time_field("T", name="t", value=time(9, 5, tzinfo=timezone(timedelta(hours=2)))))
+    assert 'value="09:05"' in html
+    assert 'value="09:05"' in render(time_field("T", name="t", value=time(9, 5, 0, 900)))
+
+
+@pytest.mark.asyncio
+async def test_a_datetime_field_writes_the_wall_clock_of_the_time_zone_of_the_formats() -> None:
+    naive = datetime(2026, 1, 31, 8, 5)
+    aware = datetime(2026, 7, 1, 8, 5, tzinfo=UTC)
+    offset = datetime(2026, 1, 31, 12, 0, tzinfo=timezone(timedelta(hours=-5)))
+    html = render(datetime_field("At", name="at", value=naive, min=offset, max=aware))
+    assert 'type="datetime-local"' in html
+    assert 'value="2026-01-31T08:05"' in html
+    assert 'max="2026-07-01T08:05"' in html
+    assert 'min="2026-01-31T17:00"' in html
+
+    async with ctx.scope("test", Formats(time_zone="Europe/Warsaw")):
+        html = render(datetime_field("At", name="at", value=naive, min=offset, max=aware))
+        assert 'value="2026-01-31T09:05"' in html
+        # summer time is two hours
+        assert 'max="2026-07-01T10:05"' in html
+        # an offset is converted: 12:00 at UTC-5 is 17:00 UTC, 18:00 in Warsaw
+        assert 'min="2026-01-31T18:00"' in html
+        html = render(datetime_field("At", name="at", value=offset, step=1))
+        assert 'value="2026-01-31T18:00:00"' in html
+        assert 'step="1"' in html
+
+    assert 'value="2026-01-31T08:05:09"' in render(
+        datetime_field("At", name="at", value=datetime(2026, 1, 31, 8, 5, 9))
+    )
+
+
+def test_the_typed_fields_refuse_a_range_turned_around_and_a_step_below_one() -> None:
+    with pytest.raises(MarkupError, match="min"):
+        date_field("D", name="d", min=date(2026, 2, 1), max=date(2026, 1, 1))
+
+    with pytest.raises(MarkupError, match="min"):
+        datetime_field(
+            "A",
+            name="a",
+            min=datetime(2026, 1, 1, 12, tzinfo=UTC),
+            max=datetime(2026, 1, 1, 12, tzinfo=timezone(timedelta(hours=2))),
+        )
+
+    # moments of different kinds are compared as moments
+    datetime_field("A", name="a", min=datetime(2026, 1, 1), max=datetime(2026, 1, 2, tzinfo=UTC))
+    # a time with a zone and one without are accepted too
+    time_field("T", name="t", min=time(9), max=time(10, tzinfo=UTC))
+
+
+def test_a_time_field_takes_a_range_over_midnight() -> None:
+    html = render(time_field("T", name="t", min=time(22), max=time(6)))
+    assert 'min="22:00"' in html
+    assert 'max="06:00"' in html
+
+
+@pytest.mark.asyncio
+async def test_a_datetime_range_is_compared_as_moments_not_as_wall_clocks() -> None:
+    # the clocks of Warsaw go back at 01:00 UTC on 2026-10-25: 00:45Z is 02:45 and 01:15Z is 02:15
+    first = datetime(2026, 10, 25, 0, 45, tzinfo=UTC)
+    last = datetime(2026, 10, 25, 1, 15, tzinfo=UTC)
+    async with ctx.scope("test", Formats(time_zone="Europe/Warsaw")):
+        html = render(datetime_field("At", name="at", min=first, max=last))
+        assert 'min="2026-10-25T02:45"' in html
+        assert 'max="2026-10-25T02:15"' in html
+
+        with pytest.raises(MarkupError, match="min"):
+            datetime_field("At", name="at", min=last, max=first)
+
+
+@pytest.mark.asyncio
+async def test_a_date_field_writes_the_date_on_the_wall_clock_of_the_time_zone() -> None:
+    late = datetime(2026, 3, 1, 23, 30, tzinfo=UTC)
+    async with ctx.scope("test", Formats(time_zone="Europe/Warsaw")):
+        html = render(date_field("D", name="d", value=late, min=late, max=late))
+        assert 'value="2026-03-02"' in html
+        assert 'min="2026-03-02"' in html
+        assert 'max="2026-03-02"' in html
+        # a datetime without a time zone is UTC
+        assert 'value="2026-03-02"' in render(
+            date_field("D", name="d", value=datetime(2026, 3, 1, 23, 30))
+        )
+        # an offset is converted: 00:30 at UTC+3 is 21:30 UTC of the day before, 22:30 in Warsaw
+        zoned = datetime(2026, 3, 2, 0, 30, tzinfo=timezone(timedelta(hours=3)))
+        assert 'value="2026-03-01"' in render(date_field("D", name="d", value=zoned))
+        # a date is written as it is
+        assert 'value="2026-03-01"' in render(date_field("D", name="d", value=date(2026, 3, 1)))
+
+    assert 'value="2026-03-01"' in render(date_field("D", name="d", value=late))
+
+    for step in (0, -1, 1.5, True, float("nan")):
+        with pytest.raises(MarkupError, match="step"):
+            date_field("D", name="d", step=step)  # pyright: ignore[reportArgumentType]
+
+    for step in (0, -1, float("inf"), float("nan"), True):
+        with pytest.raises(MarkupError, match="step"):
+            time_field("T", name="t", step=step)
+
+        with pytest.raises(MarkupError, match="step"):
+            datetime_field("A", name="a", step=step)
+
+
+def test_a_typed_field_takes_the_attributes_of_a_field() -> None:
+    html = render(
+        date_field(
+            "D",
+            name="d",
+            id="mine",
+            autocomplete="bday",
+            autofocus=True,
+            readonly=True,
+            disabled=True,
+            validate_endpoint="check/d",
+        )
+    )
+    assert 'id="mine"' in html
+    assert 'autocomplete="bday"' in html
+    assert "autofocus" in html
+    assert "readonly" in html
+    assert "disabled" in html
+    assert 'hx-post="check/d"' in html or "hx-" in html
+    assert 'id="mine-field"' in html
+    assert 'id="pv-d"' in render(date_field("D", name="d"))
+    assert 'id="pv-t"' in render(time_field("T", name="t"))
+    assert 'id="pv-a"' in render(datetime_field("A", name="a"))
+
+    with pytest.raises(MarkupError):
+        date_field("D", name="d", id="1a")
+
+    with pytest.raises(MarkupError):
+        time_field("", name="t")
+
+
+def test_the_typed_fields_are_in_the_namespace() -> None:
+    assert ui.date_field is date_field
+    assert ui.time_field is time_field
+    assert ui.datetime_field is datetime_field
+
+
+@pytest.mark.asyncio
+async def test_the_folds_of_one_zone_are_compared_as_moments() -> None:
+    zone = ZoneInfo("Europe/Warsaw")
+    first = datetime(2026, 10, 25, 2, 45, tzinfo=zone, fold=0)  # 00:45 UTC
+    last = datetime(2026, 10, 25, 2, 15, tzinfo=zone, fold=1)  # 01:15 UTC
+    async with ctx.scope("test", Formats(time_zone="Europe/Warsaw")):
+        html = render(datetime_field("At", name="at", min=first, max=last))
+        assert 'min="2026-10-25T02:45"' in html
+        assert 'max="2026-10-25T02:15"' in html
+
+        with pytest.raises(MarkupError, match="min"):
+            datetime_field("At", name="at", min=last, max=first)

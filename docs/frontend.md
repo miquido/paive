@@ -270,6 +270,8 @@ each is the name of the attribute without `data-`:
 | `POPOVER`       | `popover`          | Marks the panel of a `popover`, its value the alignment (`align`): the script keeps `aria-expanded` of its buttons, moves the focus into it, and positions it where CSS anchor positioning is missing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `COMBOBOX`      | `combobox`         | Marks the wrapper of a `combobox` or `multi_select`, its value the kind (`select`, `multiple`, `input`): the script puts the widget (input, listbox popup, chips) in place of the native control, which keeps the value; its parts are `data-combobox-part`, `<hook>-custom`, `<hook>-empty`, `<hook>-added` and `<hook>-removed` the options and texts, `<hook>-label` the label of the value of a `custom` one (whose hidden `value` part the script adds and which takes the `name` from the text input, so an `hx-include` of the text input's id sends nothing: include the wrapper or the form); `QUERY_PARAM` (`query`) is the only parameter in which the text typed is sent to the endpoint of the `Suggestions` |
 | `SEARCH`        | `live-search`      | Marks the form of a `search`: the script drops a request which repeats the query of one still running, or of the Enter just sent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `TIMELINE`      | `timeline`         | Marks the list of a `timeline`: after every swap into it the script puts the day headings right (one before the first entry of each day, at the level the list holds as `data-heading-level`), and the title of an entry which its live stream put at the top is announced politely in the hidden `status` beside the list (`data-timeline-status`)                                                                                                                                                                                                                                                                                                                                                                       |
+| `DROP_ZONE`     | `drop-zone`        | Marks the wrapper of a `drop_zone`: the script takes files dropped on it, lists the chosen ones with a button which removes each, and refuses a file of a type, a size or beyond a number the zone does not take, saying why in the error of the field; the limits and texts it reads are `data-drop-zone-accept`, `-max-size`, `-max-files`, `-wrong-type`, `-too-large` and `-too-many`, its parts `data-drop-zone-part`                                                                                                                                                                                                                                                                                                |
 
 Two more hooks of the toast region are internal (no constant): `data-toast-region` marks the
 container `toast_region` writes, which the script searches from a toast for the dismiss buttons to
@@ -347,7 +349,7 @@ server, and every component which was given no text of its own writes the text o
 ```python
 from haiway import ctx
 
-from paive import BindingText, Texts, ui
+from paive import BindingText, ErrorText, Texts, ui
 from paive.components import ChartText
 from paive.markup import render
 
@@ -361,6 +363,9 @@ texts_pl = Texts(
         category_head="Kategoria", value_head="Wartość", categories="{count} kategorii"
     ),
     binding=BindingText(missing="Podaj wartość", invalid_int="Podaj liczbę całkowitą"),
+    errors=ErrorText(
+        lang="pl", not_found_title="Nie znaleziono strony", home_label="Wróć na start"
+    ),
 )
 
 
@@ -375,18 +380,21 @@ A field is named `<component>_<parameter>`: `ui.table(empty=...)` is `table_empt
 where the context holds no `Texts` (or there is no context) the English defaults apply, written as
 they always were. The texts of the charts are the `chart` field (a `ChartText`, also taken by
 `text=` of a chart) and those of `bind_form` the `binding` field (a `BindingText`, one message by
-what went wrong); `page_skip_label` is the skip link of `page`, `page_menu_label` its Menu button
-(the one of `PageSide`) and `guard_no_script` the notice of a `Guard`. The message of a field of
-`bind_form` is, first that applies: the `FieldError` of its verifier, `messages=` of the call, then
-`Texts.binding`.
+what went wrong) and those of the answers to a failed request the `errors` field (an `ErrorText`,
+see [Error Pages and Toasts](#error-pages-and-toasts)); `page_skip_label` is the skip link of
+`page`, `page_menu_label` its Menu button (the one of `PageSide`) and `guard_no_script` the notice
+of a `Guard`. The message of a field of `bind_form` is, first that applies: the `FieldError` of its
+verifier, `messages=` of the call, then `Texts.binding`.
 
 A text with placeholders in braces (`{count}`, `{number}`, `{label}`) is a template: it may use only
 the names its field documents, and nothing else of the format syntax; `{{` and `}}` write braces.
 One which does not is refused with a `ValidationError` naming the field when the `Texts` is made,
 not when a page is rendered. The client script has no texts of its own: it reads them from the
-`data-` attributes the components write. Texts of the server - the details of the `HTTP` errors of
-`read_body` and the other readers - stay English, as they are not part of a page; the language of
-the page itself is the `lang` of `page`.
+`data-` attributes the components write. The details of the `HTTPException`s of `read_form` and the
+other readers stay English, as they are not part of a page: `error_handlers` (and so `application`)
+does not show them, an error answer says what `Texts.errors` says. The language of the page itself
+is the `lang` of `page`; that of an error page is `ErrorText.lang`, so translate the `errors` with
+it.
 
 ## Pages
 
@@ -536,7 +544,8 @@ with `ON_READY` loads again; nothing else the page's script set up is repeated.
 
 ## Serving
 
-`paive.serving` answers pages and fragments and serves the shared assets:
+`paive.serving` answers pages and fragments and serves the shared assets; `paive.application` wires
+them up, see [Application](#application):
 
 | Helper                                           | Purpose                                                                                                                                                               |
 | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -554,6 +563,9 @@ with `ON_READY` loads again; nothing else the page's script set up is repeated.
 | `read_form_values(request, limit=, ...)`         | The same with every value of a repeated key: `Mapping[str, Sequence[str]]`                                                                                            |
 | `read_multipart(request, limit=)`                | A `multipart/form-data` body as `MultipartForm` (`fields`, `files` of `UploadedFile`), `None` above the limit; `HTTPException` 400 when it is not one or is malformed |
 | `event_stream_response(messages)`                | A stream of server-sent events (haiway's `StreamResponse`) from an async iterable of nodes and `ServerEvent`s, see [Server-Sent Events](#server-sent-events)          |
+| `error_response(request, status_code, text=)`    | An error page, or a toast for a partial request of htmx, see [Error Pages and Toasts](#error-pages-and-toasts)                                                        |
+| `refusal(text, status_code=)`                    | An error toast with `HX-Reswap: none`: for a handler which refuses a request of htmx                                                                                  |
+| `error_handlers()`, `server_error`               | The `exception_handlers` and the `exception_handler` answering with `error_response`                                                                                  |
 
 `CSS` and `JS` are the media types for `static_route`, `MAIN_CSS` and `MAIN_JS` the unversioned
 addresses of the two assets (`assets/paive.css`, `assets/paive.js`). `page` is the usual way to
@@ -562,15 +574,203 @@ answer a page; `page_response` sends a `Document` built by hand.
 `html_response` and `htmx.respond` of [`paive.markup`](markup.md) refuse an inline script or style
 in a fragment too, with a `MarkupError`.
 
+### Application
+
+`paive.application` is the one call which sets an application up. It is
+`haiway.starlette.application` with what paive needs added, so that none of it is forgotten:
+
+```python
+from haiway.starlette import ServerContext
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+
+from paive import Branding, Texts, application, page, same_origin, ui
+
+
+async def start(request: Request) -> Response:
+    return page(request, "Start", ui.header_bar("Start"))
+
+
+app = application(
+    ServerContext(Texts(), Branding()),
+    routes=[Route("/", start)],
+    origin_check=same_origin(trusted_origins=["https://app.example.com"]),
+    debug=False,
+)
+```
+
+- the routes of `shared_routes()`, after the `routes` given
+- the `routing()` middleware, so a route handler can stand for its address, see
+    [Addresses](#addresses)
+- the `origin_check` middleware, `same_origin()` by default, which refuses a request changing
+    something that came from another site, see [Cross-Origin Protection](#cross-origin-protection);
+    `same_origin(trusted_origins=[...])` lets other sites through, and `None` leaves the check out
+    (for an application which checks the origin itself, or sits behind something which does)
+- the answers to a failed request, see [Error Pages and Toasts](#error-pages-and-toasts):
+    `error_handlers()` merged into the `exception_handlers` (those given by the application win) and
+    `server_error` as the `exception_handler`, unless `exception_handler=` gives another
+
+The context is a `ServerContext` as in Haiway: put the `Texts` and the `Branding` of the application
+there. `middleware` is the application's own, and runs after the ones above, within the context of
+each request. Everything else (`debug`, `max_body_size`...) is given to Starlette unchanged, except
+`lifespan`: Haiway uses it to enter the context, so it cannot be given. What must start and stop
+with the server (connections, pools) belongs to the `ServerContext`. `debug` is `False` unless
+given, where Haiway turns it on by default: while it is on Starlette answers an unhandled failure
+with its own debugging response, which shows the traceback, not with `server_error`.
+
+The application refuses with a `ValueError` an `origin_check` which is not a `same_origin()` (or
+`None`), a `routing()` or a `same_origin()` in `middleware` (the application adds the first, and
+`origin_check` is the second), a route of `shared_routes()` in `routes` at the top level, a
+`lifespan` in the keywords for Starlette, and a handler of `Exception` or `500` in
+`exception_handlers` (use `exception_handler=`).
+
+The application serves the assets at the root only. A router mounted below it which serves pages
+includes `shared_routes()` itself, so that the page finds its stylesheet and script below the mount
+point; that is allowed, only a top-level duplicate is refused.
+
+For a Starlette setup of your own, wire the same parts by hand into Haiway's application:
+
+```python
+from haiway.starlette import ServerContext
+from haiway.starlette import application as haiway_application
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+
+from paive import (
+    Branding,
+    Texts,
+    error_handlers,
+    page,
+    routing,
+    same_origin,
+    server_error,
+    shared_routes,
+    ui,
+)
+
+
+async def start(request: Request) -> Response:
+    return page(request, "Start", ui.header_bar("Start"))
+
+
+custom = haiway_application(
+    ServerContext(Texts(), Branding()),
+    routes=(Route("/", start), *shared_routes()),
+    middleware=[routing(), same_origin()],
+    exception_handlers=error_handlers(),
+    exception_handler=server_error,
+    debug=False,
+)
+```
+
+Register no handler for `Exception` or `500` among the `exception_handlers`: the framework would
+install it above the context of the request, where the `Texts` are not known. `server_error` is for
+that.
+
+### Cross-Origin Protection
+
+A page of another site can make the browser of a user send a request to the application, with the
+cookies of the user. `same_origin(*, trusted_origins=())` is the middleware which refuses such a
+request when it changes something, with no token and no state - the check of Go's
+`http.CrossOriginProtection`. `application` adds it as its `origin_check`: `same_origin()` by
+default, `same_origin(trusted_origins=[...])` to trust other sites, `None` to leave it out. A
+request passes or is refused by the first of these which applies:
+
+- the method is `GET`, `HEAD` or `OPTIONS` (these must not change anything), or the request is not
+    HTTP (a lifespan, a WebSocket): it passes
+- there is a `Sec-Fetch-Site` header (an empty header counts as absent): `same-origin` and `none`
+    (the user typed the address) pass; any other value is refused unless the `Origin` is one of the
+    `trusted_origins`
+- there is an `Origin` header: it passes when its host and port are those of the `Host` header (the
+    scheme is not compared, as it may differ behind a proxy which ends TLS) or when it is one of the
+    `trusted_origins`; `Origin: null` and any other is refused
+- neither header: the request does not come from a browser, and passes
+
+`trusted_origins` are the origins of other sites which may send such requests, as
+`https://app.example.com` or `http://localhost:3000`: a scheme (`http` or `https`), a host and
+optionally a port, no path, query or trailing slash, compared without regard to case. One which is
+not of that form is a `ValueError` when the middleware is made, as is one with the default port of
+its scheme (`https://x:443`, which a browser never sends - write it without the port) or a host
+which is not ASCII (write it in punycode). Behind a proxy over plain HTTP the proxy has to forward
+the original `Host`, else an unsafe request is refused. A refused request is answered with `403` by
+[`error_response`](#error-pages-and-toasts): an error page, or a toast for a partial request of
+htmx. The answer is written before the middleware of the application runs, so its words are those of
+the `ServerContext` only.
+
+### Error Pages and Toasts
+
+A failed request is answered in the shape the request can take, by
+`error_response(request, status_code, /, *, text=None)`:
+
+- a request which is not made by htmx, a boosted one (`HX-Boosted: true`) and one which replaces the
+    body (`HX-Request-Type: full` with an `HX-Target` of `body` or `body#<id>`) is answered with an
+    error page: `page` with the title of the failure as its heading, the message, and a link to the
+    start of the application (the mount base of the request), in the `lang` of the `ErrorText`
+- any other request of htmx replaces a part of a page - one which only selects a part of the answer
+    with `hx-select` too - and a page would be placed into the element it asked to update. It is
+    answered with `refusal(text, /, *, status_code)`: an error toast with `HX-Reswap: none`, so
+    nothing is swapped and the toast is moved into the toast region of the page
+
+Both carry `status_code` (`400` to `599` for `error_response`, a `ValueError` otherwise) and are
+never cached. `text` is what the message says for the failure at hand, the message of the status
+when not given. Use `refusal` directly where a handler of a request of htmx refuses it and has no
+place in the page to say so: htmx 4 swaps an error response like any other, so an empty body would
+wipe the target (the table of a bulk action, the form being typed in).
+
+The words are `Texts.errors`, an `ErrorText`: a title (the heading of the page) and a message (the
+text under it, and the text of the toast) for `404` (`not_found_title`, `not_found_message`), `403`
+(`forbidden_*`, also the answer to a refused cross-origin request), `405` (`method_not_allowed_*`),
+`413` (`too_large_*`), any other `4xx` (`client_error_*`) and `5xx` (`server_error_*`), and
+`home_label`, the text of the link of the page. None has a placeholder or is blank. `lang` (`"en"`)
+is the language of these texts, a language tag, and the `lang` of an error page.
+
+The answers use the `Texts` of the `ServerContext` of the application, or those of a middleware
+which enters its own `Texts` for the `404` and `405` of the router. The `403` of a refused
+cross-origin request is answered before the middleware of the application runs, so it has only the
+`Texts` of the `ServerContext`.
+
+```python
+from paive import ErrorText, Texts
+
+texts_pl = Texts(
+    errors=ErrorText(
+        lang="pl",
+        not_found_title="Nie znaleziono strony",
+        not_found_message="Pod tym adresem nic nie ma.",
+        home_label="Wróć na początek",
+    )
+)
+```
+
+`error_handlers()` is the mapping to give as `exception_handlers`. It holds one handler for
+`starlette.exceptions.HTTPException`, which is what the router raises for `404` and `405`, what the
+readers of a body raise for `400` (another content type, a malformed multipart body), what Starlette
+raises for `413` when a body is above the `max_body_size` of the route, and what a handler raises
+with `raise HTTPException(status_code=...)`. The readers answer a body above their `limit` with
+`None`, not an exception: answer that yourself, with `refusal(..., status_code=413)`, for instance.
+It answers `error_response(request, exc.status_code)`: the detail of the exception is not shown. The
+headers of the exception are kept (`Allow` of a `405`), and a status with no body (`204`, `304`) is
+answered without one.
+
+`server_error(request, exc)` is the `exception_handler` of the application, for a failure nothing
+handled: it answers `error_response(request, 500)`, never the exception or its trace. Should that
+fail too - the page cannot be written, the `Texts` of the context are broken - the answer is a plain
+text `500`, so a failure of the error page never hides the failure it was written for. The server
+raises the exception again after sending the response, which is where it is reported. While `debug`
+is on, Starlette's own debugging response is given instead, see [Application](#application).
+
 ### Addresses
 
-Add `middleware=[routing()]` to `haiway.starlette.application(...)`, and anywhere paive takes an
-address (the `Address` type, `str | Handler | Endpoint`) you may pass the handler of a route instead
-of text. paive resolves it from the current request to the root-absolute address of its route: the
-root path, the mount the request came through and the path of the route, so it is right from a page
-at any depth and under any mount point. A route with path parameters or a query is given as an
-`Endpoint`: the handler, a keyword for each path parameter, and `query` (values are a text, a number
-or a sequence of them for a repeated key).
+`paive.application` adds the `routing()` middleware itself; with `haiway.starlette.application(...)`
+add `middleware=[routing()]`. Then anywhere paive takes an address (the `Address` type,
+`str | Handler | Endpoint`) you may pass the handler of a route instead of text. paive resolves it
+from the current request to the root-absolute address of its route: the root path, the mount the
+request came through and the path of the route, so it is right from a page at any depth and under
+any mount point. A route with path parameters or a query is given as an `Endpoint`: the handler, a
+keyword for each path parameter, and `query` (values are a text, a number or a sequence of them for
+a repeated key).
 
 ```python
 from starlette.requests import Request

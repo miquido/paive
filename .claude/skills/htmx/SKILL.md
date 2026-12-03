@@ -38,7 +38,10 @@ src/paive/
 ├── branding.py        # Branding(State), TOKENS (--pv-*) -> stylesheet()
 ├── components/        # the `ui` namespace (button, form, field, table, toast, dialog...) styled with htmx.style(...)
 ├── pages.py           # page_head, READY / RELEASE, changed / on_changed
-└── serving.py         # page_policy, page_response, fragment_response, no_store, static_route, shared_routes()
+├── serving.py         # page_policy, page_response, fragment_response, no_store; re-exports the three below
+├── _assets.py         # static_route, shared_routes(), the main stylesheet and script
+├── _bodies.py         # read_body, read_form, read_multipart
+└── _streams.py        # ServerEvent, event_stream_response
 ```
 
 - `page_head(...)` links `assets/paive.css`, writes the `htmx-config` meta and loads `assets/paive.js`

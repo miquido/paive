@@ -4,28 +4,42 @@
 
 ### Added
 
-- Route handlers as addresses. Where paive takes an address, an application may pass the handler
-    of a route instead of text: `Action(endpoint=greet)` for `Route("/greet", greet)`, or
-    `Endpoint(task_detail, task_id=7, query={"tab": "history"})` for
-    `Route("/tasks/{task_id}", task_detail)`. The new `routing()` middleware (given to
-    `application(..., middleware=[routing()])`, below the context middleware of haiway) keeps the
+- `ui.drop_zone`: a file field to which files are dragged, over a real `<input type="file">` - the
+    files go with the form as with `ui.file_field` (`form(..., multipart=True)`, `read_multipart`),
+    and without the script it is exactly that. With the script the chosen files are listed with
+    their size and a button which removes each (also the files a browser restores in the input on
+    Back/Forward), and a file of a type `accept` does not list, above `max_size`
+    bytes or beyond `max_files` is refused with the reason in the error of the field.
+    `max_files` is the number of files: `1`, the default, a single-file input (choosing again
+    replaces the file, unless the choice is refused, which keeps it), `n > 1` an input which takes
+    several, up to `n`, and `None` several without a limit; `0`, a negative number and a `bool` are
+    refused. Texts: `prompt` and `remove_label` and the new `Texts` fields `drop_zone_prompt`,
+    `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large` and
+    `drop_zone_too_many`, whose placeholders are checked when the `Texts` is made (a literal
+    `{{name}}` is refused, as in `json_editor_invalid`). Exported: `DROP_ZONE`, the `data-`
+    attribute of the client script.
+- Route handlers as addresses. Where paive takes an address, an application may pass the handler of
+    a route instead of text: `Action(endpoint=greet)` for `Route("/greet", greet)`, or
+    `Endpoint(task_detail, task_id=7, query={"tab": "history"})` for `Route("/tasks/{task_id}",
+    task_detail)`. The new `routing()` middleware (`paive.application` adds it itself; an
+    application built with `haiway.starlette.application` gives `middleware=[routing()]`) keeps the
     routes of the request in its context, and `address(target)` resolves a handler or an `Endpoint`
     to the path of its route - below the mount prefix and the root path - with the query encoded,
     refusing with a `MarkupError` a handler without a route (a wrapped one, for instance), routed
     more than once with the same path parameters, mounted with path parameters, or an application
     without `routing()`. Exported: `Endpoint`, `Address` (`str | Handler | Endpoint`, the type of
-    every address parameter), `Handler`, `address` and `routing`. `Action` and `Suggestions` take
-    an `Address` as `endpoint`; the `method` of an `Action` is inferred from the route of a
-    handler or an `Endpoint` when it takes exactly one (`HEAD` apart), and is still required for an
-    address as text - now refused by a `MarkupError` where it was a `ValidationError`, and for a
-    text a type checker refuses it as before. Addresses as text work as before. A `Handler` is a
-    coroutine function, a function (which Starlette runs in a thread) or a class based endpoint.
-    The `query` of an `Endpoint` is a mapping, empty for none, whose values are a text, a number
-    or a sequence of them for a repeated key (`{"tag": ["a", "b"]}` is `?tag=a&tag=b`);
+    every address parameter), `Handler`, `address` and `routing`. `Action` and `Suggestions` take an
+    `Address` as `endpoint`; the `method` of an `Action` is inferred from the route of a handler or
+    an `Endpoint` when it takes exactly one (`HEAD` apart), and is still required for an address as
+    text - now refused by a `MarkupError` where it was a `ValidationError`, and for a text a type
+    checker refuses it as before. Addresses as text work as before. A `Handler` is a coroutine
+    function, a function (which Starlette runs in a thread) or a class based endpoint. The `query`
+    of an `Endpoint` is a mapping, empty for none, whose values are a text, a number or a sequence
+    of them for a repeated key (`{"tag": ["a", "b"]}` is `?tag=a&tag=b`);
     `Endpoint.updating(name=...)` replaces a path parameter. A path parameter is written as one
     segment - a text with a `/` is refused - and a route with a path parameter named `handler`,
-    `params` or `query` is not an address. The same handler routed under several mounts is
-    resolved below the mount serving the request; routes below a `Host` are refused.
+    `params` or `query` is not an address. The same handler routed under several mounts is resolved
+    below the mount serving the request; routes below a `Host` are refused.
 - Every address parameter of the components is an `Address`: it takes a handler or an `Endpoint`
     as well as text, resolved through the `routing()` middleware where the attribute is written.
     The `endpoint` of `ui.form`, `ui.filters`, `ui.search`, `ui.pagination`, `ui.load_more`,
@@ -182,9 +196,81 @@
     so the tab survives a reload and Back and Forward; the route at that address renders the whole
     page with the tab current. `ui.nav_tabs(current=)` matches a tab by its `push_url` as well as by
     its `endpoint`.
+- Error answers. `error_response(request, status_code, /, *, text=None)` is the one place which
+    decides how a failed request is answered: a request which is not made by htmx, a boosted one
+    (`HX-Boosted: true`) or one which replaces the body (`HX-Request-Type: full` with an `HX-Target`
+    of `body` or `body#<id>`) gets an error page (`page` with a heading, the message and a link to
+    the start of the application), any other request of htmx - a partial one, also one which only
+    selects with `hx-select` - gets `refusal(...)`, and both carry the status and are never cached.
+    `refusal(text, /, *, status_code)` is an error toast answered with `HX-Reswap: none`, so htmx 4
+    swaps nothing and the toast lands in the toast region of the page. `error_handlers()` is what to
+    give as `exception_handlers`: one for `starlette.exceptions.HTTPException`, keeping the headers
+    of the exception (`Allow` of a `405`); `server_error(request, exc)` is for the
+    `exception_handler` of Haiway's application, answering `500` without the exception and with a
+    plain text `500` should the error page itself fail. The words are `Texts.errors`, the new
+    `ErrorText` (a title and a message for `404`, `403`, `405`, `413`, any other `4xx` and `5xx`,
+    `home_label`, and the `lang` of these texts - `"en"` - which is the `lang` of an error page).
+    Exported: `ErrorText`, `error_response`, `refusal`, `error_handlers` and `server_error` (the
+    last four also from `paive.serving`).
+- `same_origin(*, trusted_origins=())`, a middleware which refuses a request which changes
+    something and which another site sent - the check of Go's `http.CrossOriginProtection`:
+    `GET`, `HEAD` and `OPTIONS` pass; otherwise `Sec-Fetch-Site` decides (`same-origin` and `none`
+    pass, anything else only for a trusted `Origin`), else `Origin` must have the host and port of
+    `Host` or be trusted, and a request with neither header (not a browser) passes. A refusal is a
+    `403` answered by `error_response`. A malformed trusted origin is a `ValueError` when the
+    middleware is made, as is one with the default port of its scheme (`https://x:443`, which a
+    browser never sends) or a host which is not ASCII (write it in punycode). Behind a proxy over
+    plain HTTP the proxy has to forward the original `Host`.
+- `application(context, /, *, routes, middleware, origin_check=same_origin(), exception_handler,
+    **extra)`, Haiway's application with what paive needs wired in: the `shared_routes()`, the
+    `routing()` middleware and the `origin_check` (`same_origin(trusted_origins=(...))` to trust
+    other sites, `None` to leave the check out), `error_handlers()` merged with the
+    `exception_handlers` given (the application's own win) and `server_error` as the
+    `exception_handler`. `debug` is `False` unless given - Haiway turns it on by default, and
+    Starlette's debugging response shows the traceback. It refuses with a `ValueError` an
+    `origin_check` which is not a `same_origin` middleware, `routes` or `middleware` which already
+    hold `routing()`, `same_origin()` or a route of `shared_routes()`, `exception_handlers` of
+    `Exception` or `500` (use `exception_handler`), and a `lifespan` (the context owns it: put
+    what starts and stops with the server into the `ServerContext`).
+- Typed date and time fields: `ui.date_field(label, *, name, value: date | None, min, max, step: int
+    | None, ...)`, `ui.time_field(..., value: time | None, min, max, step: float | None)` and
+    `ui.datetime_field(..., value: datetime | None, min, max, step: float | None)`. They are
+    `ui.field(type="date" | "time" | "datetime-local")` with the values written for you
+    (`2026-01-31`, `09:05`, `2026-01-31T09:05`), and take the `id`, `required`, `autocomplete`,
+    `autofocus`, `hint`, `error`, `readonly`, `disabled` and `validate_endpoint` of `ui.field`.
+    `step` is in days for a date and in seconds for the others; seconds are written when the `step`
+    is below a minute or a value has some. A `datetime` without a time zone is UTC and one with a
+    time zone is converted, both written as the wall clock of the `time_zone` of the `Formats` of
+    the context, as `datetime-local` has no zone, and `date_field` writes the date on that wall
+    clock too. A `min` after the `max` (compared as moments, so an hour which the clocks repeat is
+    no reversed range) and a `step` which is not above zero are refused with a `MarkupError`; a
+    `value` outside the range is written as it is. A `time_field` takes a `min` after its `max`: a
+    range over midnight (22:00 to 06:00). `ui.field(type="date")` with text values works as before.
+    The showcase uses them: a due date of a task, and the lab.
+- `ui.timeline` and `ui.timeline_entries`, with `TimelineEntry` (`title`, `at`, `description`,
+    `actor`, `icon`, `tone` - a `Tone`, `"info"` by default - and `content`) and the `TIMELINE`
+    constant: a list of dated entries, newest first, grouped by day (the days of the time zone of
+    the `Formats` in the context), with a heading of `heading_level` before the first entry of each
+    day. `more_endpoint` ends the list in a `ui.load_more` which pages in older entries - the
+    address answers with `ui.timeline_entries(..., more_endpoint=...)` - and `live_endpoint`
+    connects it to a server-sent event stream whose messages, each a `ui.timeline_entries(entry)`,
+    are put at the top; the new client module `timeline.js` keeps the day headings right after every
+    swap and announces the newest live entry through a hidden polite status beside the list. The
+    showcase `/activity` page uses it in place of its hand built feed.
 
 ### Changed
 
+- **Breaking:** `bind_form` reads a `datetime` field sent without an offset (what `datetime-local`
+    and `ui.datetime_field` send) as the wall clock of the `time_zone` of the `Formats` of the
+    context, and binds an aware `datetime` in that zone - it was a datetime without a time zone
+    before. With the default `Formats` (UTC) the value is the same moment, now aware; a text with
+    an offset is kept as it was sent. A text without an offset which the clocks of that zone show
+    twice (they go back) or never (they go forward) is refused as a field error, with the new
+    `BindingText` messages `ambiguous_datetime` and `nonexistent_datetime`, not guessed.
+- A failure of the server answered by `server_error` to a request of `ui.chat_composer` is a toast
+    now (an error `refusal` with `HX-Reswap: none`): the toast is shown, the error under the text
+    area is left empty and the area is not marked invalid, where the body of such an answer was put
+    into that error and the area marked invalid.
 - The fields `NavItem.href`, `Crumb.href` and `MenuLink.href`, and `NavTab.endpoint` and
     `LazyTab.endpoint` (see below), are typed `Address`: code which reads them gets a handler or an
     `Endpoint` where one was given, and turns it into text with `address(...)`.
@@ -356,10 +442,12 @@
     (`data-toast-statuses`, present from the start) where status toasts go; alerts are put into the
     container itself, beside it. `ui.toast` sends a status to `<target>>[data-toast-statuses]` and
     an alert to the target, so a `target` given as text must hold no `,` as well as no `:` (a
-    `MarkupError`); a `Target` always works. The `target` has to be a `ui.toast_region`: a status toast sent to any other element is dropped. Styles and scripts of an application which relied on
+    `MarkupError`); a `Target` always works. The `target` has to be a `ui.toast_region`: a status
+    toast sent to any other element is dropped. Styles and scripts of an application which relied on
     the region being the live element (a `#toasts[aria-live]` selector) need the new structure.
 - `ui.chat_composer` shows the answer of a `5xx` as its error too (`hx-status:5xx`), as it does a
     `4xx`: a server failure is never appended to the log as a message.
+- The example showcase uses `paive.refusal(text, status_code=...)` in place of its own helper.
 
 ### Fixed
 

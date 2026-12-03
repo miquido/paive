@@ -611,11 +611,14 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "columns",
         "combobox",
         "confirm_dialog",
+        "date_field",
+        "datetime_field",
         "dialog",
         "dialog_body",
         "disclosure",
         "divider",
         "donut_chart",
+        "drop_zone",
         "edit_form",
         "editable",
         "empty_state",
@@ -687,6 +690,9 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "text",
         "text_area",
         "text_diff",
+        "time_field",
+        "timeline",
+        "timeline_entries",
         "toast",
         "toast_region",
         "toolbar",
@@ -733,7 +739,7 @@ def test_styles_of_the_components_hold_the_styles_of_every_module() -> None:
             found += 1
             assert {style.name for style in own.styles} <= declared, info.name
 
-    assert found == 22
+    assert found == 24
 
 
 def test_filters_and_nav_tabs_keep_the_behaviour_of_toolbar_and_tabs() -> None:
@@ -906,6 +912,7 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
         "switch": lambda i: ui.switch("S", name="s", id=i),
         "slider": lambda i: ui.slider("S", name="s", min=0, max=1, id=i),
         "file_field": lambda i: ui.file_field("F", name="f", id=i),
+        "drop_zone": lambda i: ui.drop_zone("F", name="f", id=i),
         "fieldset": lambda i: ui.fieldset("L", id=i),
         "json_editor": lambda i: ui.json_editor("J", name="j", id=i),
         "markdown_editor": lambda i: ui.markdown_editor("M", name="m", preview_endpoint="/p", id=i),

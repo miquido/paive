@@ -28,6 +28,7 @@ from paive.components._data import (
     table_rows,
 )
 from paive.components._diff import text_diff
+from paive.components._drop_zone import drop_zone
 from paive.components._editing import edit_form, editable
 from paive.components._editors import json_editor, markdown_editor
 from paive.components._feedback import (
@@ -43,6 +44,8 @@ from paive.components._feedback import (
 from paive.components._fields import (
     checkbox,
     checkbox_group,
+    date_field,
+    datetime_field,
     field,
     field_target,
     file_field,
@@ -52,6 +55,7 @@ from paive.components._fields import (
     slider,
     switch,
     text_area,
+    time_field,
 )
 from paive.components._forms import (
     error_summary,
@@ -90,6 +94,7 @@ from paive.components._overlays import (
     tooltip,
 )
 from paive.components._text import avatar, divider, heading, image, link, logo, tag, text
+from paive.components._timeline import timeline, timeline_entries
 from paive.components._toasts import toast, toast_region
 
 
@@ -132,11 +137,14 @@ class ui:
     columns = staticmethod(columns)
     combobox = staticmethod(combobox)
     confirm_dialog = staticmethod(confirm_dialog)
+    date_field = staticmethod(date_field)
+    datetime_field = staticmethod(datetime_field)
     dialog = staticmethod(dialog)
     dialog_body = staticmethod(dialog_body)
     disclosure = staticmethod(disclosure)
     divider = staticmethod(divider)
     donut_chart = staticmethod(donut_chart)
+    drop_zone = staticmethod(drop_zone)
     edit_form = staticmethod(edit_form)
     editable = staticmethod(editable)
     empty_state = staticmethod(empty_state)
@@ -208,6 +216,9 @@ class ui:
     text = staticmethod(text)
     text_area = staticmethod(text_area)
     text_diff = staticmethod(text_diff)
+    time_field = staticmethod(time_field)
+    timeline = staticmethod(timeline)
+    timeline_entries = staticmethod(timeline_entries)
     toast = staticmethod(toast)
     toast_region = staticmethod(toast_region)
     toolbar = staticmethod(toolbar)

@@ -13,6 +13,8 @@ Responses, the shared assets and reading request bodies.
         - MultipartForm
         - ServerEvent
         - UploadedFile
+        - error_handlers
+        - error_response
         - event_stream_response
         - fragment_response
         - main_css_src
@@ -26,6 +28,8 @@ Responses, the shared assets and reading request bodies.
         - read_form
         - read_form_values
         - read_multipart
+        - refusal
+        - server_error
         - shared_routes
         - static_route
         - static_version

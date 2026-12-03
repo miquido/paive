@@ -1,11 +1,13 @@
 import re
 from collections.abc import Collection, Mapping, Sequence
+from datetime import date, datetime, time
 from math import floor, isfinite
 from typing import Annotated, Final, Literal, get_args
 
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._moments import local_moment, utc_moment
 from paive._routing import Address
 from paive.components._base import (
     Action,
@@ -58,6 +60,7 @@ _ACCEPTED: Final = re.compile(r"\.[A-Za-z0-9]+|[a-z]+/(?:[a-z0-9][a-z0-9.+_-]*|\
 
 # what the label of a field is called in the refusal of a blank one - the one text for every field
 FIELD_LABEL_WHAT: Final = "A field label"
+_SECONDS_IN_MINUTE: Final = 60
 FIELD: Final = htmx.style(display="grid", gap="0.25rem", font_size="0.92rem")
 FIELD_LABEL: Final = htmx.style(font_weight=500)
 # the mark of a required field, after its label - the native attribute is the signal for assistive
@@ -314,6 +317,26 @@ def field_notes(
     )
 
 
+def field_label(label: str, control_id: str, *, required: bool) -> Node:
+    """The label of the control ``control_id``: its name and the mark of a required one."""
+    return htmx.label(
+        accessible_name(label, what=FIELD_LABEL_WHAT),
+        required_mark(required),
+        for_=control_id,
+        css=FIELD_LABEL,
+    )
+
+
+def verified_accept(accept: Sequence[str] | None, /) -> None:
+    """Refuse an ``accept`` of a file input which is not a list of extensions and types."""
+    if isinstance(accept, str):
+        raise MarkupError("accept is a list of extensions and types, not one text")
+
+    for entry in accept or ():
+        if _ACCEPTED.fullmatch(entry) is None:
+            raise MarkupError(f"{entry!r} is neither an extension nor a type of files")
+
+
 def required_mark(required: bool) -> Node | None:
     return htmx.span("*", aria_hidden=True, css=_REQUIRED_MARK) if required else None
 
@@ -544,6 +567,230 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
         id=wrapper_id(validate_endpoint, control_id),
         css=FIELD,
     )
+
+
+def _verified_span(step: int | float | None, what: str, /, *, whole: bool = False) -> None:
+    # the step of a date or a time: a number above zero, whole days for a date
+    if step is None:
+        return
+
+    if not _is_number(step) or not isfinite(step) or step <= 0 or (whole and step != floor(step)):
+        unit: str = "a whole number of days" if whole else "a number of seconds"
+        raise MarkupError(f"The step of {what} is {unit} above zero")
+
+
+def _clock_text(at: time, /, *, seconds: bool) -> str:
+    # the wall clock as ``HH:MM`` or ``HH:MM:SS``, a zone and the fractions of a second dropped
+    return at.replace(tzinfo=None).isoformat(timespec="seconds" if seconds else "minutes")
+
+
+def _wants_seconds(step: float | None, *given: time | datetime | None) -> bool:
+    # a step below a minute needs the seconds written, so does a value which has some
+    return (step is not None and step < _SECONDS_IN_MINUTE) or any(
+        at is not None and at.second != 0 for at in given
+    )
+
+
+def _refuse_reversed[Value: (date, datetime)](
+    first: Value | None,
+    last: Value | None,
+    what: str,
+    /,
+) -> None:
+    if first is not None and last is not None and first > last:
+        raise MarkupError(f"The min of {what} is after its max")
+
+
+def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
+    label: str,
+    *,
+    name: str,
+    id: str | Target | None = None,  # noqa: A002
+    required: bool = False,
+    autocomplete: str | None = None,
+    autofocus: bool = False,
+    value: date | None = None,
+    hint: str | None = None,
+    error: str | None = None,
+    step: int | None = None,
+    min: date | None = None,  # noqa: A002
+    max: date | None = None,  # noqa: A002
+    readonly: bool = False,
+    disabled: bool = False,
+    validate_endpoint: Address | None = None,
+) -> Node:
+    """A labelled input for a date - ``ui.field(type="date")`` with the values written for you.
+
+    Everything but the values is the one of ``field``: the ids, the ``hint``, the ``error`` and
+    the live check by ``validate_endpoint``. ``value``, ``min`` and ``max`` are written as
+    ``2026-01-31`` (a ``datetime`` is written as its date on the wall clock of the ``time_zone`` of
+    the ``Formats`` of the context: one with a time zone is converted, one without is UTC, as for
+    ``datetime_field``). ``step`` is in days. A ``value`` outside
+    ``min`` and ``max`` is written as it is - the browser shows it as invalid.
+
+    Raises
+    ------
+    MarkupError
+        When ``min`` is after ``max``, or ``step`` is not a whole number above zero.
+    """
+    _verified_span(step, "a date field", whole=True)
+    _refuse_reversed(_whole_day(min), _whole_day(max), "a date field")
+    return field(
+        label,
+        name=name,
+        id=id,
+        type="date",
+        required=required,
+        autocomplete=autocomplete,
+        autofocus=autofocus,
+        value=_day_text(value),
+        hint=hint,
+        error=error,
+        step=step,
+        min=_day_text(min),
+        max=_day_text(max),
+        readonly=readonly,
+        disabled=disabled,
+        validate_endpoint=validate_endpoint,
+    )
+
+
+def _whole_day(at: date | None, /) -> date | None:
+    # the date of a datetime is the one on the wall clock of the ``time_zone`` of the ``Formats``,
+    # as for a ``datetime_field``: the time of day is not part of a date
+    if isinstance(at, datetime):
+        return local_moment(at).date()
+
+    return None if at is None else date(at.year, at.month, at.day)
+
+
+def _day_text(at: date | None, /) -> str | None:
+    day: date | None = _whole_day(at)
+    return None if day is None else day.isoformat()
+
+
+def time_field(  # noqa: PLR0913 - the attributes of an input, each one optional
+    label: str,
+    *,
+    name: str,
+    id: str | Target | None = None,  # noqa: A002
+    required: bool = False,
+    autocomplete: str | None = None,
+    autofocus: bool = False,
+    value: time | None = None,
+    hint: str | None = None,
+    error: str | None = None,
+    step: float | None = None,
+    min: time | None = None,  # noqa: A002
+    max: time | None = None,  # noqa: A002
+    readonly: bool = False,
+    disabled: bool = False,
+    validate_endpoint: Address | None = None,
+) -> Node:
+    """A labelled input for a time of day - ``ui.field(type="time")`` with the values written.
+
+    Everything but the values is the one of ``field``. ``value``, ``min`` and ``max`` are written as
+    ``HH:MM``, or ``HH:MM:SS`` when ``step`` is below a minute or one of them has seconds; a time
+    zone and the fractions of a second are dropped, the input holds a wall clock. ``step`` is in
+    seconds. A ``value`` outside ``min`` and ``max`` is written as it is - the browser shows it as
+    invalid. A ``min`` after the ``max`` is a range over midnight, which a time input allows (22:00
+    to 06:00 for a night shift): it is written as given, and the browser takes the times from
+    ``min`` to midnight and from midnight to ``max``.
+
+    Raises
+    ------
+    MarkupError
+        When ``step`` is not a number of seconds above zero.
+    """
+    _verified_span(step, "a time field")
+    seconds: bool = _wants_seconds(step, value, min, max)
+    return field(
+        label,
+        name=name,
+        id=id,
+        type="time",
+        required=required,
+        autocomplete=autocomplete,
+        autofocus=autofocus,
+        value=None if value is None else _clock_text(value, seconds=seconds),
+        hint=hint,
+        error=error,
+        step=step,
+        min=None if min is None else _clock_text(min, seconds=seconds),
+        max=None if max is None else _clock_text(max, seconds=seconds),
+        readonly=readonly,
+        disabled=disabled,
+        validate_endpoint=validate_endpoint,
+    )
+
+
+def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one optional
+    label: str,
+    *,
+    name: str,
+    id: str | Target | None = None,  # noqa: A002
+    required: bool = False,
+    autocomplete: str | None = None,
+    autofocus: bool = False,
+    value: datetime | None = None,
+    hint: str | None = None,
+    error: str | None = None,
+    step: float | None = None,
+    min: datetime | None = None,  # noqa: A002
+    max: datetime | None = None,  # noqa: A002
+    readonly: bool = False,
+    disabled: bool = False,
+    validate_endpoint: Address | None = None,
+) -> Node:
+    """A labelled input for a moment - ``ui.field(type="datetime-local")`` with the values written.
+
+    Everything but the values is the one of ``field``. The input has no time zone, so ``value``,
+    ``min`` and ``max`` are written as the wall clock of the ``time_zone`` of the ``Formats`` of
+    the context: a datetime without a time zone is UTC (as in ``paive.formatting``), one with a
+    time zone is converted, and the text is ``2026-01-31T08:05``, with ``:SS`` when ``step`` is
+    below a minute or one of them has seconds. ``bind_form`` reads such a text back in the same
+    zone. ``step`` is in seconds. A ``value`` outside ``min`` and ``max`` is written as it is - the
+    browser shows it as invalid. ``min`` and ``max`` are compared as moments, before they are
+    written, so an hour which the clocks repeat does not make a range look reversed.
+
+    Raises
+    ------
+    MarkupError
+        When ``min`` is after ``max`` (as moments), or ``step`` is not a number of seconds above
+        zero.
+    """
+    _verified_span(step, "a datetime field")
+    _refuse_reversed(
+        None if min is None else utc_moment(min),
+        None if max is None else utc_moment(max),
+        "a datetime field",
+    )
+    local_value, local_min, local_max = (
+        None if at is None else local_moment(at).replace(tzinfo=None) for at in (value, min, max)
+    )
+    seconds: bool = _wants_seconds(step, local_value, local_min, local_max)
+    return field(
+        label,
+        name=name,
+        id=id,
+        type="datetime-local",
+        required=required,
+        autocomplete=autocomplete,
+        autofocus=autofocus,
+        value=None if local_value is None else _moment_text(local_value, seconds=seconds),
+        hint=hint,
+        error=error,
+        step=step,
+        min=None if local_min is None else _moment_text(local_min, seconds=seconds),
+        max=None if local_max is None else _moment_text(local_max, seconds=seconds),
+        readonly=readonly,
+        disabled=disabled,
+        validate_endpoint=validate_endpoint,
+    )
+
+
+def _moment_text(at: datetime, /, *, seconds: bool) -> str:
+    return at.isoformat(timespec="seconds" if seconds else "minutes")
 
 
 def checkbox(
@@ -1170,21 +1417,11 @@ def file_field(
     The form which sends it has to be ``form(..., multipart=True)``: nothing here can tell which
     form a field is put in, and a form of another encoding sends only the names of the files.
     """
-    if isinstance(accept, str):
-        raise MarkupError("accept is a list of extensions and types, not one text")
-
-    for entry in accept or ():
-        if _ACCEPTED.fullmatch(entry) is None:
-            raise MarkupError(f"{entry!r} is neither an extension nor a type of files")
+    verified_accept(accept)
 
     control_id: str = field_id(id, name)
     return htmx.div(
-        htmx.label(
-            accessible_name(label, what=FIELD_LABEL_WHAT),
-            required_mark(required),
-            for_=control_id,
-            css=FIELD_LABEL,
-        ),
+        field_label(label, control_id, required=required),
         htmx.input(
             id=control_id,
             name=name,

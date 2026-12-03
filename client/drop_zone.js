@@ -1,0 +1,335 @@
+// a drop zone (DROP_ZONE in components/_drop_zone.py): the wrapper "[data-drop-zone]" holds a real
+// file input, which sends the files with the form, and the parts "[data-drop-zone-part]". Files
+// dropped on the zone and files chosen in the dialog of the input are checked against what the
+// wrapper says (the types it accepts, the size of a file, the number of files); the ones which pass
+// are put in the input, the others are told in its error element ("<id>-error") and the input
+// is marked invalid until the next choice which is all valid. The files held are listed with a
+// button which removes each. Files the browser puts back in an input (a page restored from the
+// back-forward cache, a form restored on reload) are listed and checked like a choice when a zone
+// appears and on "pageshow". Without this script the zone is a plain file input.
+import { afterReset } from "./forms.js";
+
+const ROOT = "[data-drop-zone]";
+const PART = "data-drop-zone-part";
+const PREFIX = "data-drop-zone-";
+const ERROR_SUFFIX = "-error";
+const KILOBYTE = 1000;
+const MEGABYTE = KILOBYTE * KILOBYTE;
+const LAST_CHARACTER = -1;
+const FIRST = 0;
+
+// the files each input holds, as the script left them: choosing again in the dialog replaces
+// "files" of the input, so what was held before is kept here
+const held = new WeakMap();
+// the zones the files are being dragged over, by the number of elements of them entered
+const entered = new WeakMap();
+// the inputs a "change" is being dispatched on by this script, which it does not answer
+const dispatching = new WeakSet();
+
+const part = (root, name) => root.querySelector(`[${PART}="${name}"]`);
+const inputOf = (root) => root.querySelector("input[type=file]");
+const textOf = (root, name) => root.getAttribute(`${PREFIX}${name}`);
+const numberOf = (root, name) => {
+  const value = Number.parseInt(root.getAttribute(`${PREFIX}${name}`) ?? "", 10);
+  return Number.isFinite(value) ? value : null;
+};
+
+const language = () => document.documentElement.lang || undefined;
+
+// a size as a number and a unit, in the language of the page: bytes, kB or MB, one decimal
+const sized = (bytes) => {
+  const [unit, divisor] =
+    bytes >= MEGABYTE
+      ? ["megabyte", MEGABYTE]
+      : bytes >= KILOBYTE
+        ? ["kilobyte", KILOBYTE]
+        : ["byte", 1];
+  return new Intl.NumberFormat(language(), {
+    maximumFractionDigits: unit === "byte" ? 0 : 1,
+    style: "unit",
+    unit,
+    unitDisplay: "short",
+  }).format(bytes / divisor);
+};
+
+// a template is filled in one pass: a name which holds "{limit}" is left as it is
+const filled = (template, values) =>
+  template.replace(/\{(?<key>name|limit)\}/gu, (match, key) => values[key] ?? match);
+
+const keyOf = (file) => `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
+
+const accepts = (accept, file) => {
+  const tokens = accept
+    .split(",")
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+  if (tokens.length === FIRST) {
+    return true;
+  }
+  const name = file.name.toLowerCase();
+  const type = file.type.toLowerCase();
+  return tokens.some((token) => {
+    if (token.startsWith(".")) {
+      return name.endsWith(token);
+    }
+    // "image/*" is every type which starts with "image/"
+    return token.endsWith("/*")
+      ? type.startsWith(token.slice(FIRST, LAST_CHARACTER))
+      : type === token;
+  });
+};
+
+const heldBy = (input) => held.get(input) ?? [...input.files];
+
+const setFiles = (input, files) => {
+  const transfer = new DataTransfer();
+  for (const file of files) {
+    transfer.items.add(file);
+  }
+  input.files = transfer.files;
+  held.set(input, files);
+};
+
+const sameFiles = (first, second) =>
+  first.length === second.length &&
+  first.every((file, index) => keyOf(file) === keyOf(second[index]));
+
+const notify = (input) => {
+  dispatching.add(input);
+  try {
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  } finally {
+    dispatching.delete(input);
+  }
+};
+
+// the message of the refused files, or the end of it: the element the input is described by
+const say = (input, messages) => {
+  const slot = document.getElementById(`${input.id}${ERROR_SUFFIX}`);
+  if (slot) {
+    slot.textContent = messages.join(" ");
+  }
+  if (messages.length > FIRST) {
+    input.setAttribute("aria-invalid", "true");
+  } else {
+    input.removeAttribute("aria-invalid");
+  }
+};
+
+const render = (root) => {
+  const input = inputOf(root);
+  const list = part(root, "list");
+  const template = part(root, "item");
+  if (!(input && list && template)) {
+    return;
+  }
+  list.replaceChildren();
+  for (const file of heldBy(input)) {
+    const item = template.content.firstElementChild.cloneNode(true);
+    part(item, "name").textContent = file.name;
+    part(item, "size").textContent = sized(file.size);
+    const remove = part(item, "remove");
+    for (const attribute of ["aria-label", "title"]) {
+      remove.setAttribute(
+        attribute,
+        filled(remove.getAttribute(attribute) ?? "", { name: file.name }),
+      );
+    }
+    list.append(item);
+  }
+  list.hidden = list.childElementCount === FIRST;
+};
+
+// the files given joined to the ones held, the valid ones only; what is refused is told
+const take = (root, incoming) => {
+  const input = inputOf(root);
+  // not what the dialog just put in the input: that is what is being chosen
+  const before = held.get(input) ?? [];
+  const accept = textOf(root, "accept") ?? "";
+  const maxSize = numberOf(root, "max-size");
+  // one is a single-file input, no attribute is no limit
+  const maxFiles = numberOf(root, "max-files");
+  const single = maxFiles === 1;
+  const messages = [];
+  const kept = single ? [] : [...before];
+  const known = new Set(kept.map(keyOf));
+  let tooMany = false;
+  for (const file of incoming) {
+    if (!accepts(accept, file)) {
+      messages.push(filled(textOf(root, "wrong-type") ?? "", { name: file.name }));
+    } else if (maxSize !== null && file.size > maxSize) {
+      messages.push(
+        filled(textOf(root, "too-large") ?? "", { limit: sized(maxSize), name: file.name }),
+      );
+    } else if (!known.has(keyOf(file))) {
+      if (maxFiles !== null && kept.length >= maxFiles) {
+        tooMany = true;
+      } else {
+        known.add(keyOf(file));
+        kept.push(file);
+      }
+    }
+  }
+  if (tooMany) {
+    messages.push(filled(textOf(root, "too-many") ?? "", { limit: String(maxFiles) }));
+  }
+  // a choice which gave nothing to hold does not empty a single-file input
+  return { kept: single && kept.length === FIRST ? [...before] : kept, messages };
+};
+
+// what the user chose or dropped, taken in: put in the input, listed, and the refused ones told
+const choose = (root, incoming, { changed }) => {
+  const input = inputOf(root);
+  const before = [...input.files];
+  const { kept, messages } = take(root, incoming);
+  setFiles(input, kept);
+  say(input, messages);
+  render(root);
+  // a change of the dialog was already told, with the files it chose
+  if (!(changed && sameFiles(before, kept))) {
+    notify(input);
+  }
+};
+
+const rootOf = (event) => event.target.closest?.(ROOT) ?? null;
+
+const hasFiles = (event) => event.dataTransfer?.types?.includes("Files") ?? false;
+
+const onDragEnter = (event) => {
+  const root = rootOf(event);
+  if (root && hasFiles(event)) {
+    event.preventDefault();
+    entered.set(root, (entered.get(root) ?? FIRST) + 1);
+    if (!inputOf(root).matches(":disabled")) {
+      root.setAttribute("data-dragging", "");
+    }
+  }
+};
+
+const onDragOver = (event) => {
+  const root = rootOf(event);
+  if (root && hasFiles(event)) {
+    // allowed to drop here, unless the input is disabled
+    event.preventDefault();
+    event.dataTransfer.dropEffect = inputOf(root).matches(":disabled") ? "none" : "copy";
+  }
+};
+
+const stopDragging = (root) => {
+  entered.delete(root);
+  root.removeAttribute("data-dragging");
+};
+
+const onDragLeave = (event) => {
+  const root = rootOf(event);
+  if (root) {
+    const count = (entered.get(root) ?? FIRST) - 1;
+    if (count > FIRST) {
+      entered.set(root, count);
+    } else {
+      stopDragging(root);
+    }
+  }
+};
+
+const onDrop = (event) => {
+  const root = rootOf(event);
+  if (!(root && hasFiles(event))) {
+    return;
+  }
+  // the browser would open the file in place of the page
+  event.preventDefault();
+  stopDragging(root);
+  const input = inputOf(root);
+  if (!input.matches(":disabled")) {
+    choose(root, [...(event.dataTransfer.files ?? [])], { changed: false });
+  }
+};
+
+const onDragEnd = () => {
+  for (const root of document.querySelectorAll("[data-dragging]")) {
+    stopDragging(root);
+  }
+};
+
+const onChange = (event) => {
+  const input = event.target;
+  const root = input.closest?.(ROOT);
+  if (root && input === inputOf(root) && !dispatching.has(input)) {
+    choose(root, [...input.files], { changed: true });
+  }
+};
+
+const onClick = (event) => {
+  const button = event.target.closest?.(`[${PART}="remove"]`);
+  const root = button?.closest(ROOT);
+  if (!root) {
+    return;
+  }
+  const input = inputOf(root);
+  const items = [...part(root, "list").children];
+  const index = items.indexOf(button.closest("li"));
+  const files = heldBy(input).filter((_, at) => at !== index);
+  setFiles(input, files);
+  say(input, []);
+  render(root);
+  const buttons = [...root.querySelectorAll(`[${PART}="remove"]`)];
+  // the button which took the place of the one removed, else the last one, else the input
+  (buttons[Math.min(index, buttons.length - 1)] ?? input).focus();
+  notify(input);
+};
+
+// a reset empties the input: the list and the message follow
+const onReset = (form) => {
+  for (const root of form.querySelectorAll(ROOT)) {
+    const input = inputOf(root);
+    held.delete(input);
+    say(input, []);
+    render(root);
+  }
+};
+
+// the files an input holds without a choice of the user - put back by the browser - listed, and
+// told if they break a limit; the files already listed are only listed again, so it may run twice
+const restore = (root) => {
+  const input = inputOf(root);
+  if (!input) {
+    return;
+  }
+  const files = [...input.files];
+  const before = held.get(input);
+  if (before && sameFiles(before, files)) {
+    render(root);
+  } else if (files.length > FIRST) {
+    held.delete(input);
+    choose(root, files, { changed: true });
+  }
+};
+
+const restoreAll = () => {
+  for (const root of document.querySelectorAll(ROOT)) {
+    restore(root);
+  }
+};
+
+const onPageShow = (event) => {
+  if (event.persisted) {
+    restoreAll();
+  }
+};
+
+export const install = () => {
+  document.addEventListener("dragenter", onDragEnter);
+  document.addEventListener("dragover", onDragOver);
+  document.addEventListener("dragleave", onDragLeave);
+  document.addEventListener("drop", onDrop);
+  document.addEventListener("dragend", onDragEnd);
+  document.addEventListener("change", onChange);
+  document.addEventListener("click", onClick);
+  document.addEventListener("htmx:after:swap", restoreAll);
+  // "pv:ready" does not bubble: caught on its way down to the body
+  document.addEventListener("pv:ready", restoreAll, true);
+  // the event of a page shown is fired at the document, on its way to the window
+  document.addEventListener("pageshow", onPageShow);
+  afterReset.push(onReset);
+};

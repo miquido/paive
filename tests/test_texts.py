@@ -11,11 +11,11 @@ from haiway import State, ValidationError, ctx
 
 from examples.showcase import data, pages
 from examples.showcase.app import create_app
-from paive import BindingText, Guard, Texts, bind_form, ui
+from paive import BindingText, ErrorText, Guard, Texts, bind_form, ui
 from paive.components import Action, ChartText, Datum, DiffGutter, LazyTab, Paging, Tab
 from paive.markup import MarkupError, render
 from paive.pages import no_script_notice
-from tests.test_texts_defaults import bound, components, pages_of
+from tests.test_texts_defaults import bound, bound_in_a_zone, components, errors, pages_of
 
 SHOWCASE = Path(__file__).resolve().parents[1] / "examples" / "showcase"
 
@@ -57,21 +57,45 @@ NOT_ON_A_PAGE = {
     "binding.invalid_float",
     "binding.invalid_date",
     "binding.invalid_datetime",
+    "binding.ambiguous_datetime",
+    "binding.nonexistent_datetime",
     "binding.invalid_time",
     "binding.invalid_choice",
+    # the showcase answers its failures with the pages of ``error_response`` only by the library
+    # and does not use ``paive.application``
+    "errors.not_found_title",
+    "errors.not_found_message",
+    "errors.forbidden_title",
+    "errors.forbidden_message",
+    "errors.method_not_allowed_title",
+    "errors.method_not_allowed_message",
+    "errors.too_large_title",
+    "errors.too_large_message",
+    "errors.client_error_title",
+    "errors.client_error_message",
+    "errors.server_error_title",
+    "errors.server_error_message",
+    "errors.home_label",
 }
 # the fields of ``Texts`` which are not the text of a parameter of a component of ``ui``
 OUTSIDE_UI = {
+    # the messages the client script says of a file which a drop zone refuses
+    "drop_zone_wrong_type",
+    "drop_zone_too_large",
+    "drop_zone_too_many",
     "page_skip_label",
     "page_menu_label",
     "guard_no_script",
     "chart",
     "binding",
+    "errors",
 }
 
 
 def flat(texts: type[State], /) -> Sequence[str]:
-    return [item.name for item in texts.__FIELDS__ if item.name not in {"chart", "binding"}]
+    # the groups, and the language of ``ErrorText``, which is a tag and no text
+    groups = {"chart", "binding", "errors", "lang"}
+    return [item.name for item in texts.__FIELDS__ if item.name not in groups]
 
 
 def parameters() -> Mapping[tuple[str, str], inspect.Parameter]:
@@ -145,6 +169,7 @@ def markers() -> Texts:
         },
         chart=ChartText(**marked(ChartText, "chart.")),
         binding=BindingText(**marked(BindingText, "binding.")),
+        errors=ErrorText(**marked(ErrorText, "errors.")),
     )
 
 
@@ -201,6 +226,7 @@ def defaults() -> Mapping[str, str]:
 
     found.update({f"chart.{name}": getattr(english.chart, name) for name in flat(ChartText)})
     found.update({f"binding.{name}": getattr(english.binding, name) for name in flat(BindingText)})
+    found.update({f"errors.{name}": getattr(english.errors, name) for name in flat(ErrorText)})
     return found
 
 
@@ -223,7 +249,7 @@ def leftovers(rendered: Mapping[str, str], skip: str = "", /) -> Sequence[str]:
 async def test_a_context_with_texts_translates_every_component_and_binding_message() -> None:
     texts = markers()
     async with ctx.scope("test", texts):
-        written = {**components(), **bound()}
+        written = {**components(), **bound(), **await bound_in_a_zone(), **errors()}
 
     assert not leftovers(written)
 
@@ -237,7 +263,13 @@ async def test_a_context_with_texts_translates_the_whole_showcase() -> None:
     pages.PAUSE = 0
     try:
         async with ctx.scope("test", texts):
-            written = {**components(), **bound(), **await pages_of(app)}
+            written = {
+                **components(),
+                **bound(),
+                **await bound_in_a_zone(),
+                **errors(),
+                **await pages_of(app),
+            }
 
     finally:
         pages.PAUSE = shown
@@ -361,6 +393,8 @@ def test_a_text_which_names_a_control_or_is_a_message_is_not_blank() -> None:
         "invalid_datetime",
         "invalid_time",
         "invalid_choice",
+        "ambiguous_datetime",
+        "nonexistent_datetime",
     ):
         with pytest.raises(ValidationError, match=field):
             BindingText(**{field: " "})

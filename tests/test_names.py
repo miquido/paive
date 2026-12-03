@@ -117,6 +117,7 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "text_area": lambda name: ui.text_area(name, name="n"),
     "slider": lambda name: ui.slider(name, name="n", min=0, max=10),
     "file_field": lambda name: ui.file_field(name, name="n"),
+    "drop_zone": lambda name: ui.drop_zone(name, name="n"),
     "checkbox_group": lambda name: ui.checkbox_group(name, name="n", options=_OPTIONS),
     "radio_group": lambda name: ui.radio_group(name, name="n", options=_OPTIONS),
     "segmented": lambda name: ui.segmented(name, name="n", options=_OPTIONS),

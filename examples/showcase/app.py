@@ -5,14 +5,14 @@ Run it from the root of the repository: ``uvicorn examples.showcase.app:app --re
 
 from collections.abc import Sequence
 
-from haiway.starlette import ServerContext, application
+from haiway.starlette import ServerContext
 from starlette.applications import Starlette
 from starlette.routing import BaseRoute, Route
 
 from examples.showcase import actions, lab, pages
 from examples.showcase.common import FAVICON
 from examples.showcase.views import LOGO, LOGO_DARK, STYLES
-from paive import Branding, routing, shared_routes, static_route
+from paive import Branding, application, static_route
 
 
 def create_app() -> Starlette:
@@ -28,9 +28,8 @@ def create_app() -> Starlette:
             ),
             STYLES,
         ),
-        routes=routes(),
         # handlers are addresses: `Action(endpoint=handler)`, `Endpoint(handler, task_id=7)`
-        middleware=[routing()],
+        routes=routes(),
     )
 
 
@@ -71,6 +70,7 @@ def routes() -> Sequence[BaseRoute]:
         Route("/lab/view", lab.view),
         Route("/lab/people", lab.people),
         Route("/lab/people/more", lab.more_people),
+        Route("/lab/names", lab.more_names),
         Route("/lab/pages", lab.pages),
         Route("/lab/pages/dismiss", lab.dismiss, methods=["POST"]),
         Route("/lab/people/chosen", lab.chosen, methods=["GET", "DELETE"]),
@@ -78,10 +78,10 @@ def routes() -> Sequence[BaseRoute]:
         Route("/lab/reviewer", lab.check_reviewer, methods=["POST"]),
         Route("/guarded", lab.guarded),
         Route("/lab/notice", lab.notice, methods=["POST", "DELETE"]),
+        Route("/lab/refuse", lab.refuse, methods=["POST"]),
         static_route("/favicon.svg", FAVICON, "image/svg+xml"),
         static_route("/logo.svg", LOGO, "image/svg+xml"),
         static_route("/logo-dark.svg", LOGO_DARK, "image/svg+xml"),
-        *shared_routes(),
     )
 
 

@@ -1,15 +1,16 @@
 import copy
 from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
 import pytest
-from haiway import State, Verifier
+from haiway import State, Verifier, ctx
 
-from paive import FieldError, FormErrors, bind_form
+from paive import FieldError, Formats, FormErrors, bind_form, ui
+from paive.markup import render
 
 
 class Color(StrEnum):
@@ -52,7 +53,8 @@ def test_every_supported_scalar_is_coerced() -> None:
     assert result.count == 4
     assert result.ratio == 2.5
     assert result.day == date(2026, 1, 31)
-    assert result.moment == datetime(2026, 1, 31, 10, 30)
+    # a text without an offset is the wall clock of the time zone of the formats, UTC by default
+    assert result.moment == datetime(2026, 1, 31, 10, 30, tzinfo=UTC)
     assert result.clock == time(10, 30)
     assert result.ident == UUID("12345678-1234-5678-1234-567812345678")
     assert result.color is Color.BLUE
@@ -503,3 +505,132 @@ def test_a_group_holding_a_programming_error_propagates() -> None:
 
     with pytest.raises(ExceptionGroup):
         bind_form(Broken, {"text": "x"})
+
+
+class Moments(State):
+    at: datetime
+    later: datetime | None = None
+    several: Sequence[datetime] = ()
+
+
+@pytest.mark.asyncio
+async def test_a_datetime_without_an_offset_is_read_in_the_time_zone_of_the_formats() -> None:
+    async with ctx.scope("test", Formats(time_zone="Europe/Warsaw")):
+        result = bind_form(
+            Moments,
+            {
+                "at": "2026-01-31T10:30",
+                "later": "2026-07-01T10:30:15",
+                "several": ["2026-01-31T10:30", "2026-01-31T10:30+00:00"],
+            },
+        )
+
+    assert isinstance(result, Moments)
+    # the offset is the one of that moment: winter and summer time
+    assert result.at == datetime(2026, 1, 31, 9, 30, tzinfo=UTC)
+    assert result.at.utcoffset() == timedelta(hours=1)
+    assert result.later == datetime(2026, 7, 1, 8, 30, 15, tzinfo=UTC)
+    assert result.later is not None
+    assert result.later.utcoffset() == timedelta(hours=2)
+    # a text with an offset keeps it
+    assert result.several[0] == datetime(2026, 1, 31, 9, 30, tzinfo=UTC)
+    assert result.several[1] == datetime(2026, 1, 31, 10, 30, tzinfo=UTC)
+    assert result.several[1].tzinfo == timezone.utc  # noqa: UP017
+
+
+@pytest.mark.asyncio
+async def test_the_datetime_field_and_bind_form_round_trip() -> None:
+    at = datetime(2026, 7, 1, 8, 30, tzinfo=UTC)
+    async with ctx.scope("test", Formats(time_zone="Europe/Warsaw")):
+        html = render(ui.datetime_field("At", name="at", value=at))
+        assert 'value="2026-07-01T10:30"' in html
+        result = bind_form(Moments, {"at": "2026-07-01T10:30"})
+
+    assert isinstance(result, Moments)
+    assert result.at == at
+
+
+def test_an_invalid_datetime_is_still_refused() -> None:
+    assert bind_form(Moments, {"at": "yesterday"}) == FormErrors(
+        fields={"at": "Enter a date and time"}
+    )
+
+
+WARSAW = Formats(time_zone="Europe/Warsaw")
+
+
+@pytest.mark.asyncio
+async def test_a_time_the_clocks_show_twice_is_refused() -> None:
+    async with ctx.scope("test", WARSAW):
+        result = bind_form(Moments, {"at": "2026-10-25T02:30"})
+
+    assert result == FormErrors(
+        fields={
+            "at": "This time occurs twice on that day because the clocks go back - "
+            "enter another time."
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_time_the_clocks_skip_is_refused() -> None:
+    async with ctx.scope("test", WARSAW):
+        result = bind_form(Moments, {"at": "2026-03-29T02:30"})
+
+    assert result == FormErrors(
+        fields={"at": "This time does not exist on that day because the clocks go forward."}
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_times_next_to_a_change_of_the_clocks_are_bound() -> None:
+    async with ctx.scope("test", WARSAW):
+        before = bind_form(Moments, {"at": "2026-03-29T01:59"})
+        after = bind_form(Moments, {"at": "2026-03-29T03:00"})
+        back_before = bind_form(Moments, {"at": "2026-10-25T01:59"})
+        back_after = bind_form(Moments, {"at": "2026-10-25T03:00"})
+        another_day = bind_form(Moments, {"at": "2026-10-24T02:30"})
+
+    assert isinstance(before, Moments)
+    assert before.at == datetime(2026, 3, 29, 0, 59, tzinfo=UTC)
+    assert isinstance(after, Moments)
+    assert after.at == datetime(2026, 3, 29, 1, 0, tzinfo=UTC)
+    assert isinstance(back_before, Moments)
+    assert back_before.at == datetime(2026, 10, 24, 23, 59, tzinfo=UTC)
+    assert isinstance(back_after, Moments)
+    assert back_after.at == datetime(2026, 10, 25, 2, 0, tzinfo=UTC)
+    assert isinstance(another_day, Moments)
+    assert another_day.at == datetime(2026, 10, 24, 0, 30, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
+async def test_a_text_with_an_offset_is_not_checked_against_the_clocks() -> None:
+    async with ctx.scope("test", WARSAW):
+        result = bind_form(
+            Moments, {"at": "2026-10-25T02:30+01:00", "later": "2026-03-29T02:30+00:00"}
+        )
+
+    assert isinstance(result, Moments)
+    assert result.at == datetime(2026, 10, 25, 1, 30, tzinfo=UTC)
+    assert result.later == datetime(2026, 3, 29, 2, 30, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
+async def test_the_times_of_a_sequence_are_each_checked_and_utc_has_no_such_time() -> None:
+    async with ctx.scope("test", WARSAW):
+        result = bind_form(Moments, {"at": "2026-01-31T10:00", "several": ["2026-10-25T02:30"]})
+
+    assert isinstance(result, FormErrors)
+    assert set(result.fields) == {"several"}
+
+    result = bind_form(Moments, {"at": "2026-10-25T02:30"})
+    assert isinstance(result, Moments)
+    assert result.at == datetime(2026, 10, 25, 2, 30, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
+async def test_the_messages_of_the_call_come_before_the_words_of_the_clocks() -> None:
+    async with ctx.scope("test", WARSAW):
+        result = bind_form(Moments, {"at": "2026-10-25T02:30"}, messages={"at": "Pick another"})
+
+    assert result == FormErrors(fields={"at": "Pick another"})

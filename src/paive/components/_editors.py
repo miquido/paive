@@ -23,7 +23,7 @@ from paive.components._fields import (
 )
 from paive.components._navigation import SHOW, Tab, tab_panel_id, tabs
 from paive.markup import JsonValue, MarkupError, Node, Styles, htmx
-from paive.texts import Texts, reason_template
+from paive.texts import Texts, client_template
 
 # the ``data-`` attributes (without their prefix) of the JSON editor which the client script reads,
 # kept equal to it by test_editors.py: on the text area, the id of the element its message is
@@ -84,7 +84,7 @@ def _editor_text(value: str | JsonValue, /) -> str | None:
 def _invalid_template(invalid: str, /) -> str:
     # the text goes to the client with the place of the reason left in it, which the client fills
     try:
-        return reason_template(invalid)
+        return client_template(invalid, frozenset({"reason"}))
 
     except ValueError as exc:
         raise MarkupError(str(exc)) from exc

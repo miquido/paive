@@ -39,15 +39,16 @@ fallback without them.
 ## Setup
 
 `Branding` (design tokens) and `Styles` (the application's own styles) are `State` of the Haiway
-context, both optional. `haiway.starlette.application` provides them to every request.
+context, both optional. `paive.application` (Haiway's application with what paive needs wired in)
+provides them to every request.
 
 ```python
-from haiway.starlette import ServerContext, application
+from haiway.starlette import ServerContext
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, Target, fragment_response, page, routing, shared_routes, ui
+from paive import Action, Branding, Target, application, fragment_response, page, ui
 from paive.markup import Child, Node
 
 GREETING = Target(id="greeting")
@@ -78,19 +79,34 @@ async def greet(request: Request) -> Response:
 
 app = application(
     ServerContext(Branding(variables={"--pv-accent": "#0a7"})),
-    routes=(Route("/", home), Route("/greet", greet), *shared_routes()),
-    middleware=[routing()],
+    routes=(Route("/", home), Route("/greet", greet)),
 )
 ```
 
-- `routing()` is the middleware which lets a route handler stand for its address: give it as
-    `middleware=[routing()]` to `application(...)`. Then `Action(endpoint=greet, ...)` resolves the
-    address of `Route("/greet", greet)` from the request and infers the method, see Addresses.
-- `shared_routes()` serves the two assets every page loads: `assets/paive.css` (the `@font-face`
-    rules of the bundled fonts, the `Branding` tokens, `base.css` (with the htmx indicator styles),
-    the styles of every component, then the `Styles` of the context, last) and `assets/paive.js`
-    (vendored htmx, its `hx-sse` extension and the client script, shipped built in the package: no
-    Node or JavaScript tooling is needed). It also serves the font files at
+- `application(context=None, /, *, routes=(), middleware=(), origin_check=same_origin(),
+      exception_handler=None, **extra)` is `haiway.starlette.application` with these added: the
+    routes of `shared_routes()` (after `routes`), the `routing()` middleware, the `origin_check`
+    (`same_origin()`; `same_origin(trusted_origins=[...])` to trust other sites, `None` to leave it
+    out), then the `middleware` given, and `error_handlers()` merged with the `exception_handlers`
+    given (the application's own win) and `server_error` as the `exception_handler`. `extra`
+    (`debug`, `max_body_size`...) goes to Starlette unchanged; `debug` is `False` unless given (with
+    `debug` on, Starlette's debug page answers an unhandled failure instead of `server_error`). A
+    `ValueError` for an `origin_check` which is no `same_origin(...)`, `routing()` or
+    `same_origin()` in `middleware`, a route of `shared_routes()` in `routes`, an `Exception` or
+    `500` key in `exception_handlers` (use `exception_handler=`), and a `lifespan` (the context owns
+    it: put what starts and stops with the server into the `ServerContext`). A Starlette setup of
+    your own wires the same parts into Haiway's application by hand (`routes=(*routes,
+    *shared_routes())`, `middleware=[routing(), same_origin()]`,
+    `exception_handlers=error_handlers()`, `exception_handler=server_error`).
+- `routing()` is the middleware which lets a route handler stand for its address (`application`
+    adds it). Then `Action(endpoint=greet, ...)` resolves the address of `Route("/greet", greet)`
+    from the request and infers the method, see Addresses.
+- `shared_routes()` (added by `application` at its root only; a router mounted below it which serves
+    pages includes them itself) serves the two assets every page loads: `assets/paive.css` (the
+    `@font-face` rules of the bundled fonts, the `Branding` tokens, `base.css` (with the htmx
+    indicator styles), the styles of every component, then the `Styles` of the context, last) and
+    `assets/paive.js` (vendored htmx, its `hx-sse` extension and the client script, shipped built in
+    the package: no Node or JavaScript tooling is needed). It also serves the font files at
     `assets/fonts/<file>.woff2`: Fira Sans and Fira Code are the default of `--pv-font` and
     `--pv-mono`, and a `Branding` overriding both never downloads them. Addresses are below the
     mount base, so the routes can be mounted anywhere.
@@ -326,16 +342,18 @@ async def done(request: Request) -> Response:
     link it as `f"{path}?v={static_version(content)}"` to have it kept for a year.
 - `no_store(response)`: uncacheable and not sniffable.
 - `mount_base(request)`, `mount_base_of(scope)`: path prefix of a mounted router, trailing slash.
-    For static assets (`static_route`, the `src` of `ui.image`, `Branding`, `Logo`), which stay text.
-- Addresses: with `middleware=[routing()]` on the application, wherever paive takes an address (type
-    `Address = str | Handler | Endpoint`: every `endpoint`, `<what>_endpoint`, `href`, `current`)
-    pass the route handler, or `Endpoint(handler, task_id=7, query={"tab": "history"})` for path
-    parameters and a query (values: text, number, or a sequence for a repeated key). It is resolved
-    from the current request to the root-absolute address (root path, current mount, route path), so
-    no `mount_base` prefix is needed. A `current` of `nav_list`/`nav_tabs` matches a handler by that
-    root-absolute address, never a relative text one. Links, `filters`, `pagination`, `NavTab` and
-    `LazyTab` use `GET`: a handler whose route lacks it is refused. Text addresses still work; a relative one resolves against
-    the page URL (`tasks` from `/tasks/3` is `/tasks/tasks`).
+    For static assets (`static_route`, the `src` of `ui.image`, `Branding`, `Logo`), which stay
+    text.
+- Addresses: with `routing()` in the application (`paive.application` adds it), wherever paive takes
+    an address (type `Address = str | Handler | Endpoint`: every `endpoint`, `<what>_endpoint`,
+    `href`, `current`) pass the route handler, or `Endpoint(handler, task_id=7, query={"tab":
+    "history"})` for path parameters and a query (values: text, number, or a sequence for a repeated
+    key). It is resolved from the current request to the root-absolute address (root path, current
+    mount, route path), so no `mount_base` prefix is needed. A `current` of `nav_list`/`nav_tabs`
+    matches a handler by that root-absolute address, never a relative text one. Links, `filters`,
+    `pagination`, `NavTab` and `LazyTab` use `GET`: a handler whose route lacks it is refused. Text
+    addresses still work; a relative one resolves against the page URL (`tasks` from `/tasks/3` is
+    `/tasks/tasks`).
 - `address(target)`: the address as text, for what stays text: `Redirect`, `Location`, `PushUrl`,
     `ReplaceUrl` and raw `htmx.*` attributes (`hx_get=address(handler)`). Static assets and the URLs
     of `PageMeta` stay text.
@@ -343,6 +361,37 @@ async def done(request: Request) -> Response:
     routed (`Route("/x", guard(h))`), `static_route`, a parametrised mount (`Mount("/{tenant}")`), a
     `Host` route, an ambiguous match; a path parameter named `query`, `handler` or `params` cannot
     be given; a missing `routing()` raises, naming the fix.
+- `same_origin(*, trusted_origins=())`: a middleware refusing a request which changes something and
+    which another site sent, with no token (Go's `http.CrossOriginProtection`); `application` adds
+    it. `GET`, `HEAD`, `OPTIONS` and non-HTTP pass; otherwise `Sec-Fetch-Site` decides when present
+    (`same-origin` and `none` pass, any other value only for a trusted `Origin`), else `Origin` when
+    present (its host and port equal those of `Host`, the scheme is not compared, or it is
+    trusted; `null` is refused), and with neither header the request passes. A refusal is a `403`
+    from `error_response`. `trusted_origins` are `https://app.example.com` or
+    `http://localhost:3000` (scheme, host, optional port, nothing else; a `ValueError` otherwise,
+    also for the default port of the scheme and a host which is not ASCII: write punycode). Behind a
+    proxy over plain HTTP the proxy has to forward the original `Host`.
+- Error answers: `error_response(request, status_code, /, *, text=None)` (400 to 599) answers a
+    failed request: an error page (`page` with the title, the message and a link to the start) for a
+    request which is not made by htmx, a boosted one (`HX-Boosted: true`) or one which replaces the
+    body (`HX-Request-Type: full` with an `HX-Target` of `body` or `body#<id>`), else `refusal(text,
+    /, *, status_code)` (also for a request which only selects with `hx-select`), an error toast
+    with `HX-Reswap: none` (htmx 4 swaps an error body, so an empty one would wipe the target; use
+    `refusal` in a handler of a request of htmx which has no place in the page to say so). Never
+    cached. The words are `Texts.errors`, an `ErrorText` (`not_found_*`, `forbidden_*`,
+    `method_not_allowed_*`, `too_large_*`, `client_error_*`, `server_error_*`, each a `_title` and a
+    `_message`, `home_label`, and `lang`, `"en"`, the `lang` of an error page: translate them
+    together); `text` replaces the message. They are those of the `ServerContext` (a middleware's
+    for the 404 and 405 of the router); the cross-origin 403 is answered before the middleware of
+    the application, so it has only those of the `ServerContext`. `error_handlers()` (for
+    `exception_handlers`) answers `HTTPException` (the router's 404 and 405, the readers' 400,
+    Starlette's 413 for a body above `max_body_size`) with `error_response(request,
+    exc.status_code)`, the detail not shown, the headers of the exception kept, 204 and 304 with no
+    body; the readers return `None` above their `limit` and raise nothing, so answer that 413
+    yourself (`refusal(..., status_code=413)`); `server_error(request, exc)` (the
+    `exception_handler`) answers an unhandled failure with a 500, or a plain text 500 should that
+    fail. Register no `Exception` or `500` handler among the `exception_handlers`: it would run
+    above the context of the request.
 - `read_body(request, *, limit)`: body bytes, `None` above the limit (never held whole).
 - `read_form(request, *, limit, keep_blank_values=...)`: urlencoded form as a mapping, `None` above
     the limit.
@@ -390,13 +439,16 @@ async def create(request: Request) -> Response:
     or `MultipartForm.fields` into a `State`, or returns `FormErrors` (`fields`: name to message,
     `form`: a failure of the whole). Supported: `str`, `int`, `float`, `bool`, `date`, `datetime`,
     `time`, `UUID`, enumerations, `Literal` of `str`/`int`, optional (not `bool`) or as a
-    `Sequence`/`Set` (not of `bool`), else `TypeError`. A blank value (empty or whitespace) is
-    absent, a `bool` is a checkbox (`False` when absent), `int`/`float` take ASCII notation only
-    (finite), only `ValueError`, `TypeError` and `ValidationError` of verifiers are collected, every
-    error is collected; a message is the `FieldError` of a verifier, else `messages` of the field,
-    else a default by type. `FieldError(message, field=None)` may also come from `__init__` (without
-    a field, or naming none, it is an error of the form). It reads a form, it does not fill one
-    (fields take `value=`).
+    `Sequence`/`Set` (not of `bool`), else `TypeError`. A `datetime` sent without an offset (what
+    `datetime-local` and `ui.datetime_field` send) is the wall clock of the `time_zone` of the
+    `Formats` of the context and is bound aware, in that zone (a time the clocks of the zone show
+    twice or never is a field error: `BindingText.ambiguous_datetime`, `nonexistent_datetime`). A
+    blank value (empty or whitespace) is absent, a `bool` is a checkbox (`False` when absent),
+    `int`/`float` take ASCII notation only (finite), only `ValueError`, `TypeError` and
+    `ValidationError` of verifiers are collected, every error is collected; a message is the
+    `FieldError` of a verifier, else `messages` of the field, else a default by type.
+    `FieldError(message, field=None)` may also come from `__init__` (without a field, or naming
+    none, it is an error of the form). It reads a form, it does not fill one (fields take `value=`).
 
     ```python
     from collections.abc import Mapping
@@ -405,7 +457,7 @@ async def create(request: Request) -> Response:
     from starlette.requests import Request
     from starlette.responses import Response
 
-    from paive import FormErrors, Target, bind_form, fragment_response, read_form, ui
+    from paive import FormErrors, Target, bind_form, fragment_response, read_form, refusal, ui
     from paive.markup import Node, htmx
 
     SIGNUP = Target(id="signup")
@@ -435,7 +487,7 @@ async def create(request: Request) -> Response:
     async def signup(request: Request) -> Response:
         values = await read_form(request, limit=16_384)
         if values is None:
-            return Response(status_code=413)
+            return refusal("The form is too large.", status_code=413)
 
         match bind_form(Signup, values):
             case FormErrors() as errors:
@@ -534,7 +586,7 @@ Forms and fields:
     data=None)`:
     a second submit is dropped while running; `id=Target` is the form's own id, for a form which is
     its own target; `reset=True` clears it once its own submit succeeded (not for a request of a
-    control inside it, not when it was edited meanwhile); `multipart=True` for `file_field` (a file
+    control inside it, not when it was edited meanwhile); `multipart=True` for `file_field` and `drop_zone` (a file
     input in a form without it raises `MarkupError`); `native_validation=False` leaves the checks to
     the server. `ui.filters(*children, endpoint, target, label, trigger=)` is a `GET` form (`role="search"`):
     choices send on change, text fields on Enter; `trigger` is a text, a `Trigger` or a `Poll`.
@@ -567,7 +619,28 @@ Forms and fields:
     (`"query"`), which answers `ui.suggested(options, empty=None)`; `required` is the mark and
     `aria-required` only, the server checks it,
     `ui.radio_group(legend, *, name, options, value=)`, `ui.slider(label, *, name, min, max, ...)`,
-    `ui.file_field(label, *, name, accept=, multiple=)`, `ui.hidden(*, name, value)`.
+    `ui.date_field(label, *, name, value=None, min=None, max=None, step=None, ...)`,
+    `ui.time_field(...)`, `ui.datetime_field(...)`: `ui.field(type="date"|"time"|"datetime-local")`
+    with `date`, `time` and `datetime` values written for you (`2026-01-31`, `09:05`,
+    `2026-01-31T09:05`, with seconds when the `step` is below a minute or a value has some; `step` in
+    days for a date, whole, else seconds); a `datetime_field` writes the wall clock of the
+    `time_zone` of the `Formats` of the context (no time zone is UTC), and `bind_form` reads such a
+    text back in the same zone as an aware `datetime` (`date_field` takes the date of a `datetime`
+    on that wall clock too); a `min` after the `max` (of a date, or compared as moments for a
+    `datetime_field`) or a `step` not above zero is a `MarkupError`, but a `time_field` takes a
+    `min` after its `max` (a range over midnight); the other arguments are those of `field`;
+    `ui.file_field(label, *, name, accept=, multiple=)`,
+    `ui.drop_zone(label, *, name, accept=None, max_size=None, max_files=1, id=, required=,
+    disabled=, hint=, error=, prompt=None, remove_label=None)`: a real file input in a box files
+    are dragged to, listing the files chosen with a remove button each (without script it is the
+    input as it is; the form needs `multipart=True`); `max_files` is the number of files (`1` a
+    single file, replaced when chosen again unless the choice is refused; `n > 1` up to `n`; `None`
+    any number; `0`, a negative number and a `bool` are refused); the script refuses a file which is
+    not of `accept`, above `max_size` bytes or beyond `max_files` and says why in the error of the
+    field - a help, never a check; `prompt` and `remove_label` (`{name}`) default
+    to the `Texts` fields `drop_zone_prompt` and `drop_zone_remove_label`, the messages are
+    `drop_zone_wrong_type`, `drop_zone_too_large` and `drop_zone_too_many`; the hook is
+    `DROP_ZONE`; `ui.hidden(*, name, value)`.
 - **Control ids**: the id is `id` or `pv-<name>` (other characters of the name become `-`). Give an
     `id` when a `name` appears twice in a page. The label is connected by `for`, `hint` and `error`
     by `aria-describedby`. Errors are plain text, except the error of a field with `validate_endpoint`, a
@@ -720,6 +793,19 @@ Navigation, overlays and updates:
     `Target`, or of a `#id` selector) so the focus stays on the one used - on the last page, on
     Previous; two paginations of one target repeat the ids, which rendering refuses - give each its
     own `id` (on its `nav`) and the ids of the buttons come from it.
+- `ui.timeline(*entries, label, id=None, heading_level=3, more_endpoint=None, live_endpoint=None)`
+    with `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info",
+    content=None)`
+    (`paive.components`): dated entries, newest first, in an `ol` grouped by day (the days of the
+    `time_zone` of the `Formats`; no time zone is UTC), a heading before each day's first entry.
+    `more_endpoint` is the address of older entries (a text, a handler or an `Endpoint`): the list
+    ends in a `load_more`, and the address answers `ui.timeline_entries(*older,
+    more_endpoint=...)` (no `more_endpoint` at the end). `live_endpoint` is the address of a
+    server-sent event stream: once the page is ready the list connects and puts each message, a
+    `ui.timeline_entries(entry)`, at the top (a finite stream ends with `STREAM_END`, which the list
+    closes on). The entries of `more_endpoint` and `live_endpoint` come with no heading: the client script puts the day headings right after each swap (the hook is
+    `TIMELINE`). The list is no `aria-live` region: a hidden `status` beside it announces the title
+    of the newest live entry.
 - `ui.load_more(*, endpoint, label=None, auto=True, container="div"|"li"|"tr", columns=1)`:
     the endpoint answers the next items **and a new `load_more`** (items alone at the end); the
     answer replaces the wrapper. `container="li"` as the last child of a `ul`.
@@ -767,12 +853,15 @@ Chat and charts:
     `ui.chat_message(content, *, author, side="incoming"|"outgoing", at=None, status=None)`
     (`status` is `ChatStatus(text=, tone="info")`),
     `ui.chat_composer(*, endpoint, target, name="message", label=, send_label=, hint=, error=,
-    id=None)`
-    (`target` is a CSS selector such as `"#chat"`, or the `Target` of the log; Enter sends, Shift+Enter a new line; the answer is the new messages, put at the end of the
-    log; the text area is cleared as soon as the request is built and put back, caret at its end, when the request fails (4xx, 5xx, no answer) while the area is still empty;
-    a refusal is answered with a 4xx and the error text as the body, `fragment_response(
-    htmx.fragment("Write a message first."), status_code=422)`: the body of any answer which is not 2xx (a 5xx too) goes into the error
-    element of the area (`<area id>-error`), never into the log or over the text),
+    id=None)` (`target` is a CSS selector such as `"#chat"`, or the `Target` of the log; Enter
+    sends, Shift+Enter a new line; the answer is the new messages, put at the end of the log; the
+    text area is cleared as soon as the request is built and put back, caret at its end, when the
+    request fails (4xx, 5xx, no answer) while the area is still empty; a refusal is answered with a
+    4xx and the error text as the body, `fragment_response(htmx.fragment("Write a message first."),
+    status_code=422)`: the body of any 4xx or 5xx answer goes into the error element of the area
+    (`<area id>-error`), never into the log or over the text; the answer of `server_error` to a
+    failure of the server is a toast alone: shown, the error element stays empty and the area is not
+    marked invalid),
     `ui.typing(text=None)`.
 - `ui.bar_chart(title, *, data=[Datum(label=, value=)], ...)`,
     `ui.grouped_bar_chart(title, *, labels=, series=[Series(name=, values=)], stacked=False, ...)`,
@@ -849,11 +938,15 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 (`"Remove {label}"`), `combobox_empty`, `multi_select_empty`, `suggested_empty`,
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added_text` (`"{label} added"`),
 `multi_select_removed_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
-(`PageSide(menu_label=)`) and `guard_no_script` (`Guard`, `no_script_notice`). `chart` is a
+(`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`) and the `drop_zone_*` texts
+(`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
+`drop_zone_too_many`: `ui.drop_zone`). `errors` is an `ErrorText`, the words of the error answers
+(see Serving and CSP). `chart` is a
 `ChartText` (what `text=` of a chart takes; import it from `paive.components`) and `binding` a
 `BindingText` (`missing`, `missing_choice`, `invalid`, `invalid_int`, `invalid_float`,
-`invalid_date`, `invalid_datetime`, `invalid_time`, `invalid_choice`: the messages of `bind_form`,
-after the `FieldError` of a verifier and `messages=`).
+`invalid_date`, `invalid_datetime`, `invalid_time`, `invalid_choice`, `ambiguous_datetime`,
+`nonexistent_datetime`: the messages of `bind_form`, after the `FieldError` of a verifier and
+`messages=`). The `lang` of `errors` is the `lang` of an error page: translate `errors` with it.
 A text parameter of a component is `str | None`; `None` is the field, a given text always wins, and
 without a `Texts` in the context the English defaults apply. Set the language per request:
 `async with ctx.scope("request", Texts(table_empty="Brak danych.", dialog_close_label="Zamknij")):`.
@@ -911,6 +1004,12 @@ documents; another is a `ValidationError` naming the field when the `Texts` is m
 - Parsing a form into a typed object by hand, one error at a time: `bind_form` collects them all.
 - `read_form` for a `checkbox_group` (it keeps the last value): use `read_form_values`; for a form
     with a `file_field` use `read_multipart` (and `form(multipart=True)`).
+- Wiring `shared_routes()`, `routing()`, `same_origin()` and the error handlers by hand where
+    `paive.application` does it; giving `application` a `routing()`, a `same_origin()` or a shared
+    route at the top level of `routes` (a `ValueError`; a router mounted below the application which
+    serves pages does include `shared_routes()` itself).
+- Answering a refused request of htmx with an empty body (htmx swaps it into the target): use
+    `refusal(text, status_code=...)` or `error_response`.
 - Expecting `reset=True` to clear a form after a live check, a preview or a request of a button
     inside it, or when it was edited while the request ran: it resets after its own successful
     submit of the unchanged form only.

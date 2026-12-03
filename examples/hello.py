@@ -1,9 +1,9 @@
-from haiway.starlette import ServerContext, application
+from haiway.starlette import ServerContext
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, Target, fragment_response, page, routing, shared_routes, ui
+from paive import Action, Branding, Target, application, fragment_response, page, ui
 from paive.markup import Child, Node
 
 GREETING = Target(id="greeting")
@@ -34,6 +34,5 @@ async def greet(request: Request) -> Response:
 
 app = application(
     ServerContext(Branding(variables={"--pv-accent": "#0a7"})),
-    routes=(Route("/", home), Route("/greet", greet), *shared_routes()),
-    middleware=[routing()],
+    routes=(Route("/", home), Route("/greet", greet)),
 )

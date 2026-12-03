@@ -1,9 +1,10 @@
 # Serving - responses, the content security policy and shared assets
 
-Everything here is in `paive` (defined in `paive.serving`), except `MAIN_CSS` and `MAIN_JS`, which
-are only in `paive.serving`, and `htmx.respond` and `html_response`, which are in `paive.markup`
-(see `markup.md`). Routes are plain Starlette routes; the context (`Branding`, `Styles`, both
-optional) comes from Haiway, as in `haiway.starlette.application`.
+Everything here is in `paive` (defined in `paive.serving`, apart from `application` and
+`same_origin`), except `MAIN_CSS` and `MAIN_JS`, which are only in `paive.serving`, and
+`htmx.respond` and `html_response`, which are in `paive.markup` (see `markup.md`). Routes are plain
+Starlette routes; the context (`Branding`, `Styles`, `Texts`, all optional) comes from Haiway, as in
+`haiway.starlette.application`, which `paive.application` wraps.
 
 ## Responses
 
@@ -15,6 +16,8 @@ optional) comes from Haiway, as in `haiway.starlette.application`.
 | `htmx.respond(node, ...)`                  | A fragment that steers htmx (retarget, trigger, redirect), see `markup.md`                                                                               |
 | `event_stream_response(messages)`          | A stream of server-sent events from an async iterable of nodes and `ServerEvent`s, see below                                                             |
 | `no_store(response)`                       | The same response marked `Cache-Control: no-store` and `nosniff`                                                                                         |
+| `refusal(text, status_code=)`              | An error toast with `HX-Reswap: none`, for a request of htmx which a handler refuses; nothing is swapped                                                 |
+| `error_response(request, status_code, /, *, text=None)` | An error page, or `refusal` for a partial request of htmx, see "Error answers"                                                                           |
 
 - A page is rendered completely before anything is sent, so a failure is an error and never a half
     page.
@@ -27,7 +30,8 @@ optional) comes from Haiway, as in `haiway.starlette.application`.
 - One route, two representations when needed: `htmx.request(request)` is `None` for a plain
     navigation (answer a page) and an `HtmxRequest` for htmx (answer a fragment).
 - Errors keep their status: htmx 4 swaps 4xx and 5xx bodies (only 204 and 304 are not), so answer
-    `fragment_response(error_view, status_code=404)`, not `200`.
+    `fragment_response(error_view, status_code=404)`, not `200` - and for a refusal with no place in
+    the page, `refusal("No such task.", status_code=404)`, which swaps nothing.
 
 ```python
 from starlette.requests import Request
@@ -89,10 +93,12 @@ that is not in the page is allowed:
 - `shared_routes()` returns the routes of the two assets every page loads: `/assets/paive.css` and
     `/assets/paive.js`, and one route per bundled font file (`/assets/fonts/<file>.woff2`, Fira Sans
     and Fira Code, the defaults of `--pv-font` and `--pv-mono`; a `Branding` overriding both never
-    downloads them). Include them in every router that serves pages, so each stays mountable on its
-    own. Pages link them below the mount base, as `page_head(base=...)` does (`main_css_src(base)`
-    and `main_js_src(base)` give the addresses, versioned by content; `MAIN_CSS` and `MAIN_JS`
-    without).
+    downloads them). `paive.application` includes them at its root only; by hand, and in a router
+    mounted below the application, include them in every router that serves pages, so each stays
+    mountable on its own (a top-level duplicate in `routes` of `paive.application` is refused, one
+    in a mounted router is not). Pages link them below the mount base, as `page_head(base=...)` does
+    (`main_css_src(base)` and `main_js_src(base)` give the addresses, versioned by content;
+    `MAIN_CSS` and `MAIN_JS` without).
 - `paive.css` is the `@font-face` rules of the bundled fonts, the `Branding` tokens of the context,
     `base.css`, the styles of every component, then the application's own `Styles`, last. It follows
     the context, so a changed `Branding` or `Styles` is a new address. `paive.js` is the vendored
@@ -108,6 +114,8 @@ that is not in the page is allowed:
     `304` without a body; linked as `f"{path}?v={static_version(content)}"` (`static_version` is the
     first 12 hex characters of the sha256 of the content), it is kept for a year. Do not rely on it
     for code the page must run - that is `htmx.inline_script`.
+
+A setup by hand (with `paive.application` leave `*shared_routes()` out: it adds them):
 
 ```python
 from collections.abc import Sequence
@@ -129,8 +137,9 @@ ROUTES: Sequence[BaseRoute] = [
 Pages work under any mount point because their addresses resolve from the request (see Addresses)
 and `page` links its assets below the mount base. `mount_base(request)` and `mount_base_of(scope)`
 return the prefix the router is mounted at with a trailing slash (`/app/`, `/` when not mounted),
-for static assets. Note the page itself must be served at an address whose relative URLs resolve as intended: a page served
-without the trailing slash of its mount resolves `hx_get="items"` one level up.
+for static assets. Note the page itself must be served at an address whose relative URLs resolve as
+intended: a page served without the trailing slash of its mount resolves `hx_get="items"` one level
+up.
 
 Mounting a haiway application inside another Starlette application: `Mount` does not run the
 lifespan of the mounted application, and haiway needs its `ServerContext` lifespan, so pass it on -
@@ -141,18 +150,19 @@ Rendering refuses a repeated id with a `MarkupError` naming both elements.
 
 ## Addresses
 
-With `middleware=[routing()]` on the application (below haiway's context middleware), anywhere paive
-takes an address (`Address = str | Handler | Endpoint`) the route handler may be passed instead of
-text, or `Endpoint(handler, task_id=7, query={"tab": "history"})` for a route with path parameters
-and a query (values: text, number, or a sequence for a repeated key). It resolves from the current
-request to the root-absolute address: root path, current mount, route path. That is right from a
-page at any depth and under any mount point. `Action(endpoint=handler)` infers the `method` when the
-route takes exactly one (`HEAD` ignored) and refuses one it does not take; with a text `endpoint`
-`method` is required. The `current` of `ui.nav_list` and `ui.nav_tabs` may be a handler: it is
-compared as text with the `href`s after both are resolved, so it matches the same handler or the
-root-absolute address (with mount and root path), never a relative text address. Links, `ui.filters`,
-`ui.pagination`, `NavTab` and `LazyTab` send `GET`: a handler whose route lacks it is refused. A
-bound method (`Route("/x", obj.handle)`) is found; resolve while a request is served.
+With the `routing()` middleware on the application (`paive.application` adds it; by hand, below
+haiway's context middleware), anywhere paive takes an address (`Address = str | Handler | Endpoint`)
+the route handler may be passed instead of text, or `Endpoint(handler, task_id=7, query={"tab":
+"history"})` for a route with path parameters and a query (values: text, number, or a sequence for a
+repeated key). It resolves from the current request to the root-absolute address: root path, current
+mount, route path. That is right from a page at any depth and under any mount point.
+`Action(endpoint=handler)` infers the `method` when the route takes exactly one (`HEAD` ignored) and
+refuses one it does not take; with a text `endpoint` `method` is required. The `current` of
+`ui.nav_list` and `ui.nav_tabs` may be a handler: it is compared as text with the `href`s after both
+are resolved, so it matches the same handler or the root-absolute address (with mount and root
+path), never a relative text address. Links, `ui.filters`, `ui.pagination`, `NavTab` and `LazyTab`
+send `GET`: a handler whose route lacks it is refused. A bound method (`Route("/x", obj.handle)`) is
+found; resolve while a request is served.
 
 `address(target)` returns the text, for what stays text: `Redirect`, `Location`, `PushUrl`,
 `ReplaceUrl` and raw attributes (`hx_get=address(handler)`). Static assets (`ui.image` `src`,
@@ -196,8 +206,9 @@ root-absolute `/tasks` is right only for an application which is never mounted.
 - `read_body(request, limit=...)` returns the raw bytes, `None` when larger. Use it when the raw
     bytes matter.
 - Both refuse a declared `Content-Length` over the limit, or one that is not a non-negative number,
-    without reading; otherwise they stream and stop as soon as the limit is exceeded. The caller
-    answers `413` (or its own refusal) for `None`.
+    without reading; otherwise they stream and stop as soon as the limit is exceeded. They return
+    `None` and raise nothing for it: the caller answers `413` itself, for instance with
+    `refusal("The form is too large.", status_code=413)`.
 - Starlette's `request.form()` needs `python-multipart`; for `application/x-www-form-urlencoded` use
     `read_form`.
 
@@ -231,18 +242,60 @@ fails to render and a refused body. The names and values are public API and list
 <https://miquido.github.io/paive/frontend/#telemetry>. Application endpoints get the request
 telemetry of haiway; add their own records with `ctx.record_info(...)` inside the handler.
 
+## Error answers
+
+`error_response(request, status_code, /, *, text=None)` (`status_code` 400 to 599, else
+`ValueError`) answers a failed request in the shape it can take, never cached:
+
+- a request not made by htmx, a boosted one (`HX-Boosted: true`) or one which replaces the body
+    (`HX-Request-Type: full` with an `HX-Target` of `body` or `body#<id>`) gets an error page:
+    `page` with the title of the failure, the message and a link to the start of the application
+    (`mount_base`), in the `lang` of the `ErrorText`
+- any other request of htmx (one which only selects with `hx-select` too) gets `refusal(text,
+    status_code=...)`: an error toast, `HX-Reswap: none`, moved into the toast region of the page
+    (htmx 4 swaps an error body like any other, so an empty one would wipe the target)
+
+The words are `Texts.errors`, an `ErrorText`: `not_found_*` (404), `forbidden_*` (403),
+`method_not_allowed_*` (405), `too_large_*` (413), `client_error_*` (other 4xx), `server_error_*`
+(5xx), each a `_title` and a `_message`, `home_label` and `lang` (`"en"`, the `lang` of an error
+page: translate the `errors` with it). `text` replaces the message. The answers use the `Texts` of
+the `ServerContext` (a middleware's for the 404 and 405 of the router); the cross-origin `403` is
+answered before the middleware of the application, so it has only those of the `ServerContext`.
+`error_handlers()` is a mapping for `exception_handlers`: one handler for `HTTPException` (what the
+router raises for 404 and 405, the readers of a body for 400, Starlette's `max_body_size` for 413;
+a body above the `limit` of a reader is `None`, not an exception) answering
+`error_response(request, exc.status_code)` - the detail is not shown, the headers of the exception
+(`Allow`) are kept, 204 and 304 get no body. `server_error(request, exc)` is the `exception_handler`
+for an unhandled failure: `error_response(request, 500)`, or a plain text 500 should that fail. Do
+not register `Exception` or `500` in `exception_handlers` (it would run above the context): that is
+what `server_error` is for. While `debug` is on Starlette's debug page replaces `server_error`;
+`paive.application` leaves it off unless given.
+
+## Cross-origin protection
+
+`same_origin(*, trusted_origins=())` is a middleware refusing a request which changes something and
+which another site sent, with no token (the check of Go's `http.CrossOriginProtection`). It answers
+`403` through `error_response`. A request passes when its method is `GET`, `HEAD` or `OPTIONS` (or
+it is not HTTP); otherwise by `Sec-Fetch-Site` when present (`same-origin` and `none` pass, any
+other value only for a trusted `Origin`), else by `Origin` when present (its host and port equal
+those of `Host`, the scheme is not compared, or it is trusted; `null` is refused), and with neither
+header (no browser) it passes. `trusted_origins` are `https://app.example.com` or
+`http://localhost:3000`: scheme, host and optional port, nothing else, else `ValueError` - also for
+the default port of the scheme (`https://x:443`) and a host which is not ASCII (write punycode).
+Behind a proxy over plain HTTP the proxy has to forward the original `Host`.
+
 ## Wiring an application
 
 Provide `Branding` (and the one `Styles` of the application, if it has styles of its own) as state
-of the context, and include `shared_routes()`:
+of the context, and build the application with `paive.application`:
 
 ```python
-from haiway.starlette import ServerContext, application
+from haiway.starlette import ServerContext
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Branding, page, shared_routes
+from paive import Branding, application, page
 from paive.markup import htmx
 
 
@@ -252,9 +305,24 @@ async def home(request: Request) -> Response:
 
 app = application(
     ServerContext(Branding()),
-    routes=(Route("/", home), *shared_routes()),
+    routes=(Route("/", home),),
 )
 ```
+
+`application(context=None, /, *, routes=(), middleware=(), origin_check=same_origin(),
+exception_handler=None, **extra)` is `haiway.starlette.application` with the routes of
+`shared_routes()` (after `routes`), the `routing()` middleware, the `origin_check` (`same_origin()`;
+`same_origin(trusted_origins=[...])` to trust other sites, `None` to leave it out), then the
+`middleware` given, and `error_handlers()` merged with the `exception_handlers` given (the
+application's own win) and `server_error` as the `exception_handler`. `extra` (`debug`,
+`max_body_size`...) goes to Starlette unchanged; `debug` is `False` unless given. It raises
+`ValueError` for an `origin_check` which is no `same_origin(...)`, `routing()` or `same_origin()` in
+`middleware`, a route of `shared_routes()` in `routes`, an `Exception` or `500` key in
+`exception_handlers` (use `exception_handler=`), and a `lifespan` (the context owns it: put what
+starts and stops with the server into the `ServerContext`). For a setup of your own, wire the same
+parts into Haiway's application by hand:
+`routes=(*routes, *shared_routes())`, `middleware=[routing(), same_origin()]`,
+`exception_handlers=error_handlers()`, `exception_handler=server_error`.
 
 `ServerContext` state is propagated into every request scope; `ctx.state(Branding)` and
 `ctx.state(Styles)` read it inside handlers.

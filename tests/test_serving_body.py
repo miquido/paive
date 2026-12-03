@@ -10,7 +10,7 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 
 from paive import MultipartForm, read_body, read_form, read_form_values, read_multipart
-from paive.serving import _grouped  # pyright: ignore[reportPrivateUsage]
+from paive._bodies import _grouped  # pyright: ignore[reportPrivateUsage]
 
 pytestmark = pytest.mark.asyncio
 

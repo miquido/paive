@@ -9,6 +9,7 @@ from paive.components import (
     _containers,
     _data,
     _diff,
+    _drop_zone,
     _editing,
     _editors,
     _feedback,
@@ -23,6 +24,7 @@ from paive.components import (
     _navigation,
     _overlays,
     _text,
+    _timeline,
     _toasts,
 )
 from paive.components._base import (
@@ -58,6 +60,7 @@ from paive.components._data import (
     SortOrder,
     Term,
 )
+from paive.components._drop_zone import DROP_ZONE
 from paive.components._editing import EDIT_CANCEL, EDIT_FORM, EditMethod
 from paive.components._editors import JSON_EDITOR, JSON_FORMAT, JSON_INVALID, parse_json_field
 from paive.components._fields import (
@@ -115,6 +118,7 @@ from paive.components._text import (
     TextTone,
     TextWeight,
 )
+from paive.components._timeline import TIMELINE, TimelineEntry
 from paive.components._toasts import TOAST, TOAST_DISMISS, TOASTS
 from paive.markup import Styles
 from paive.texts import ChartText, DiffGutter
@@ -124,6 +128,7 @@ __all__ = (
     "CHAT_LOG",
     "COMBOBOX",
     "COPY_CODE",
+    "DROP_ZONE",
     "EDIT_CANCEL",
     "EDIT_FORM",
     "ERROR_SUMMARY",
@@ -149,6 +154,7 @@ __all__ = (
     "SLIDER_OUTPUT",
     "STYLES",
     "TABS",
+    "TIMELINE",
     "TOAST",
     "TOASTS",
     "TOAST_DISMISS",
@@ -220,6 +226,7 @@ __all__ = (
     "TextTone",
     "TextType",
     "TextWeight",
+    "TimelineEntry",
     "TitleHeading",
     "Tone",
     "TooltipPlacement",
@@ -239,6 +246,7 @@ STYLES: Final[Styles] = _layout.STYLES.merged(
     _chat.STYLES,
     _forms.STYLES,
     _fields.STYLES,
+    _drop_zone.STYLES,
     _combobox.STYLES,
     _feedback.STYLES,
     _data.STYLES,
@@ -251,4 +259,5 @@ STYLES: Final[Styles] = _layout.STYLES.merged(
     _editing.STYLES,
     _charts.STYLES,
     _editors.STYLES,
+    _timeline.STYLES,
 )

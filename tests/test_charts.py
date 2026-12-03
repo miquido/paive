@@ -7,6 +7,7 @@ import pytest
 from haiway import ValidationError
 
 from paive import Branding
+from paive._assets import _main_css  # pyright: ignore[reportPrivateUsage]
 from paive.branding import TOKENS
 from paive.components import STYLES, ChartText, Datum, Series, Target, _charts, ui  # pyright: ignore[reportPrivateUsage]
 from paive.components._charts import (
@@ -14,7 +15,6 @@ from paive.components._charts import (
     _nice_ticks,  # pyright: ignore[reportPrivateUsage]
 )
 from paive.markup import MarkupError, Styles, render
-from paive.serving import _main_css  # pyright: ignore[reportPrivateUsage]
 
 HOSTILE = '"><script>alert(1)</script>'
 

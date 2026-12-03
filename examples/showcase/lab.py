@@ -1,12 +1,13 @@
 """The components page: what the other pages have no use for, each in a small realistic piece."""
 
 from collections.abc import Sequence, Set
+from datetime import UTC, datetime, time
 
 from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import views
-from examples.showcase.common import FAVICON_PATH, MUTED_NOTE, refusal
+from examples.showcase.common import FAVICON_PATH, MUTED_NOTE
 from examples.showcase.data import ASSIGNEES
 from paive import (
     Action,
@@ -16,12 +17,14 @@ from paive import (
     fragment_response,
     mount_base,
     read_form_values,
+    refusal,
     ui,
 )
 from paive.components import AccordionItem, BulkAction, Option, Row, Selection
 from paive.markup import Node, htmx
 from paive.pages import RELEASE
 
+REFUSED = Target(id="lab-refused")  # what the refused action targets, which a refusal leaves be
 NOTICES = Target(id="lab-notices")  # a toast region of its own, besides the one of the page
 VIEW = Target(id="lab-view")
 PEOPLE = Target(id="lab-people")  # the table: what the buttons above it replace, not the bar
@@ -37,6 +40,7 @@ TEAM: Sequence[tuple[str, str]] = (
     ("barbara", "Barbara Liskov"),
 )
 TEAM_SHOWN = 4
+NAMES_SHOWN = 2  # of the scientists, before the button which loads the rest
 LIMIT = 4_096  # bytes of the keys of an action
 
 # a second table with a selection of its own, which reaches across its pages ("all")
@@ -227,11 +231,16 @@ def sections(base: str) -> Node:
                     Action(endpoint=view, target=VIEW),
                 ),
                 ui.button("Notify", Action(endpoint=notice, method="post", swap="none")),
+                ui.button(
+                    "Refuse",
+                    Action(endpoint=refuse, method="post", target=REFUSED, swap="innerHTML"),
+                ),
                 ui.spacer(),
                 label="Actions",
                 actions=ui.link_button("Docs", href="https://example.com", icon="external"),
             ),
             ui.toast_region(id=NOTICES),
+            ui.message("Nothing was refused.", tone="info", id=REFUSED),
             title="Toasts",
             description="A notice lands in a region of its own",
         ),
@@ -277,6 +286,33 @@ def sections(base: str) -> Node:
             title="Views",
         ),
         ui.section(
+            ui.time_field(
+                "Stand-up",
+                name="standup",
+                value=time(9, 30),
+                min=time(8),
+                max=time(18),
+                step=300,
+                hint="Between 08:00 and 18:00, in steps of 5 minutes",
+            ),
+            ui.datetime_field(
+                "Release",
+                name="release",
+                value=datetime(2026, 3, 2, 14, 0, tzinfo=UTC),
+                min=datetime(2026, 1, 1, tzinfo=UTC),
+                hint="In the time zone of the formats of the application",
+            ),
+            title="Times",
+        ),
+        ui.section(
+            ui.list_view(
+                *(ui.list_row(name) for _, name in SCIENTISTS[:NAMES_SHOWN]),
+                ui.load_more(endpoint=more_names, container="li", auto=False),
+                label="Scientists",
+            ),
+            title="Load more",
+        ),
+        ui.section(
             ui.checkbox_group(
                 "Notify me by",
                 name="channels",
@@ -293,6 +329,7 @@ def sections(base: str) -> Node:
             ),
             ui.region(owner_form("usr_42"), id=OWNER, live="off"),
             reviewers(),
+            ui.file_field("Document", name="document", accept=[".pdf"], hint="A PDF file"),
             title="Choices",
         ),
         ui.section(
@@ -371,9 +408,16 @@ async def dismiss(request: Request) -> Response:
     """The table again without the people dismissed: the keys were acted on."""
     values = await read_form_values(request, limit=LIMIT)
     if values is None:
-        return refusal("Too many people selected.", 413)
+        return refusal("Too many people selected.", status_code=413)
 
     return fragment_response(pages_table(part_of(request), set(values.get("scientists", ()))))
+
+
+async def more_names(request: Request) -> Response:
+    """The rest of the list, which replaces the button that loaded it."""
+    return fragment_response(
+        htmx.fragment(*(ui.list_row(name) for _, name in SCIENTISTS[NAMES_SHOWN:]))
+    )
 
 
 async def more_people(request: Request) -> Response:
@@ -392,7 +436,7 @@ async def chosen(request: Request) -> Response:
     """What a ``GET`` or a ``DELETE`` of the bar was sent: the keys, in the address or the form."""
     values = await read_form_values(request, limit=LIMIT)
     if values is None:
-        return refusal("Too many people selected.", 413)
+        return refusal("Too many people selected.", status_code=413)
 
     keys = [*values.get("people", ()), *request.query_params.getlist("people")]
     verb = "Removed" if request.method == "DELETE" else "Chosen"
@@ -402,7 +446,7 @@ async def chosen(request: Request) -> Response:
 async def set_owner(request: Request) -> Response:
     values = await read_form_values(request, limit=LIMIT)
     if values is None:
-        return refusal("The form is too large.", 413)
+        return refusal("The form is too large.", status_code=413)
 
     sent = next(iter(values.get("owner", ())), "")
     # a person is written again with the name, any other text as it was typed
@@ -415,12 +459,12 @@ async def check_reviewer(request: Request) -> Response:
     """The live check of a reviewer: the whole field again, with what was sent."""
     values = await read_form_values(request, limit=LIMIT)
     if values is None:
-        return refusal("The form is too large.", 413)
+        return refusal("The form is too large.", status_code=413)
 
     for name in ("reviewer", "approver"):
         if name in values:
             return fragment_response(reviewer_field(name, next(iter(values[name]), "")))
-    return refusal("Nobody was sent.", 422)
+    return refusal("Nobody was sent.", status_code=422)
 
 
 async def notice(request: Request) -> Response:
@@ -468,3 +512,8 @@ async def view(request: Request) -> Response:
     return fragment_response(
         ui.list_view(*(ui.list_row(name) for name in ASSIGNEES), label="People")
     )
+
+
+async def refuse(request: Request) -> Response:
+    """An action which is always refused: the toast says so and the target stays as it is."""
+    return refusal("This action is refused.", status_code=422)

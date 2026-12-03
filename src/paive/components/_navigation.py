@@ -6,6 +6,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._events import SHOW
 from paive._routing import Address, address, address_for
 from paive.components._base import (
     Action,
@@ -26,10 +27,6 @@ from paive.texts import Texts, checked_text
 # the query parameter which carries the page number - the links of the pagination and the routes
 # which read it
 PAGE_PARAM: Final = "page"
-
-# the event a panel of ``tabs`` receives when it is shown (it bubbles); a lazy panel loads on it.
-# It lives here, not in pages.py with READY, as the components cannot import the pages
-SHOW: Final = "pv:show"
 
 # the ``data-`` attribute (without its prefix) which marks the tablist of ``tabs``; the client
 # script reads the same name, test_navigation.py keeps them equal

@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from haiway import ValidationError
 from starlette.exceptions import HTTPException
@@ -10,8 +10,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import actions, data, views
-from examples.showcase.common import MUTED_NOTE, refusal
-from examples.showcase.data import ACTIVITY, ASSIGNEES, STATUSES, Query, Task
+from examples.showcase.common import MUTED_NOTE
+from examples.showcase.data import ACTIVITY, ASSIGNEES, LATEST, STATUSES, Query, Task
 from paive import (
     STREAM_END,
     Action,
@@ -21,7 +21,9 @@ from paive import (
     Target,
     address,
     event_stream_response,
+    formatting,
     fragment_response,
+    refusal,
     ui,
 )
 from paive.components import (
@@ -30,12 +32,14 @@ from paive.components import (
     LazyTab,
     Series,
     Tab,
+    TimelineEntry,
     parse_json_field,
 )
 from paive.markup import Node, htmx
 from paive.pages import ON_READY
 
 PAUSE = 0.5  # seconds between the entries of the live feed
+PAGE = 10  # entries of the activity timeline in a page
 CHAT_LOG = Target(id="chat-log")
 
 
@@ -203,7 +207,7 @@ async def tasks_list(request: Request) -> Response:
 
     except HTTPException:
         # an answer to a request of htmx is swapped in: a refusal which says nothing there
-        return refusal("The list has no such page.", 404)
+        return refusal("The list has no such page.", status_code=404)
 
     return fragment_response(views.tasks_view(query, data.find(query)))
 
@@ -283,6 +287,7 @@ async def task_page(request: Request) -> Response:
                                     "Status": views.status_badge(task),
                                     "Assignee": task.assignee,
                                     "Estimate": f"{task.estimate} h",
+                                    "Due": formatting.day(task.due) if task.due else "-",
                                     "Labels": ui.flow(*(ui.tag(label) for label in task.labels)),
                                     "Notes": task.notes or "-",
                                 }
@@ -392,7 +397,7 @@ async def task_page(request: Request) -> Response:
 async def task_details(request: Request) -> Response:
     task = task_of(request)
     if task is None:
-        return refusal("No such task.", 404)
+        return refusal("No such task.", status_code=404)
 
     return fragment_response(
         ui.key_values({"Number": str(task.id), "Priority": task.priority}, layout="columns")
@@ -402,7 +407,7 @@ async def task_details(request: Request) -> Response:
 async def task_history(request: Request) -> Response:
     task = task_of(request)
     if task is None:
-        return refusal("No such task.", 404)
+        return refusal("No such task.", status_code=404)
 
     return fragment_response(
         ui.list_view(
@@ -416,7 +421,7 @@ async def task_history(request: Request) -> Response:
 async def task_title_edit(request: Request) -> Response:
     task = task_of(request)
     if task is None:
-        return refusal("No such task.", 404)
+        return refusal("No such task.", status_code=404)
 
     return fragment_response(views.title_edit(task, task.title, None))
 
@@ -425,7 +430,7 @@ async def task_title(request: Request) -> Response:
     """Cancel of the title form: the title as it is."""
     task = task_of(request)
     if task is None:
-        return refusal("No such task.", 404)
+        return refusal("No such task.", status_code=404)
 
     return fragment_response(views.title_view(task))
 
@@ -434,23 +439,13 @@ async def activity(request: Request) -> Response:
     return views.shell(
         request,
         "Activity",
-        ui.section(
-            htmx.ul(
-                *(htmx.li(entry) for entry in ACTIVITY[:10]),
-                ui.load_more(endpoint=Endpoint(activity_more, query={"after": 10}), container="li"),
-            ),
-            title="Earlier",
-        ),
-        ui.section(
-            htmx.div(
-                ui.message("Waiting for news."),
-                id="feed",
-                hx_sse_connect=address(activity_events),
-                hx_trigger=ON_READY,  # not "load": a guarded page is released only when ready
-                hx_swap="beforeend",
-                hx_sse_close=STREAM_END,  # a finite stream ends there instead of being replayed
-            ),
-            title="Live",
+        ui.timeline(
+            *ACTIVITY[:PAGE],
+            label="Activity",
+            id="activity",
+            heading_level=2,
+            more_endpoint=Endpoint(activity_more, query={"after": PAGE}),
+            live_endpoint=activity_events,
         ),
         current=activity,
     )
@@ -461,25 +456,42 @@ async def activity_more(request: Request) -> Response:
         after = int(request.query_params.get("after", 0))
 
     except ValueError:
-        return refusal("There is nothing after that.", 404)
+        return refusal("There is nothing after that.", status_code=404)
 
-    chunk = ACTIVITY[after : after + 10]
-    more = (
-        ui.load_more(endpoint=Endpoint(activity_more, query={"after": after + 10}), container="li"),
-    )
+    following = after + PAGE
     return fragment_response(
-        htmx.fragment(
-            *(htmx.li(entry) for entry in chunk), *(more if after + 10 < len(ACTIVITY) else ())
+        ui.timeline_entries(
+            *ACTIVITY[after:following],
+            more_endpoint=Endpoint(activity_more, query={"after": following})
+            if following < len(ACTIVITY)
+            else None,
         )
     )
 
 
 async def news() -> AsyncIterator[Node | ServerEvent]:
-    for text in ("Build started.", "Tests passed.", "Deployed."):
+    # the first two are on the day of the newest entry, the last one on the next day
+    for entry in (
+        TimelineEntry(title="Build started.", at=LATEST + timedelta(hours=1), actor="CI"),
+        TimelineEntry(
+            title="Tests passed.",
+            at=LATEST + timedelta(hours=2),
+            actor="CI",
+            icon="check",
+            tone="success",
+        ),
+        TimelineEntry(
+            title="Deployed.",
+            at=LATEST + timedelta(hours=9),
+            actor="CI",
+            icon="success",
+            tone="success",
+        ),
+    ):
         await asyncio.sleep(PAUSE)
-        yield ui.message(text, tone="success")  # swapped in at the end of #feed
+        yield ui.timeline_entries(entry)  # swapped in at the top of the list
 
-    # the stream ends here: `pv:end` is written and #feed closes it
+    # the stream ends here: `pv:end` is written and the list closes it
 
 
 async def activity_events(request: Request) -> Response:

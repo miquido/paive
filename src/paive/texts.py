@@ -14,11 +14,13 @@ from typing import Annotated
 from haiway import State, Verifier, Verifying
 
 from paive.markup import MarkupError
+from paive.markup._attributes import _LANGUAGE  # pyright: ignore[reportPrivateUsage]
 
 __all__ = (
     "BindingText",
     "ChartText",
     "DiffGutter",
+    "ErrorText",
     "Texts",
 )
 
@@ -74,6 +76,14 @@ def is_blank(value: str, /) -> bool:
     return not value.strip()
 
 
+def _language(value: str) -> str:
+    # the rule of the ``lang`` of a page
+    if _LANGUAGE.fullmatch(value) is None:
+        raise ValueError(f"{value!r} is not a language tag, such as 'en' or 'pt-BR'")
+
+    return value
+
+
 def _filled(value: str) -> str:
     if is_blank(value):
         raise ValueError("The text must not be empty")
@@ -90,38 +100,61 @@ def _filled_template(*allowed: str) -> Verifying[str]:
     return verify
 
 
-def reason_template(invalid: str, /) -> str:
-    """The template of the text of ``json_editor`` which says why a text is not JSON, with the place
-    of the reason left in it, for the client script to fill.
+def client_template(template: str, names: Set[str], /) -> str:
+    """The template of a text the client script fills, with the places of ``names`` left in it.
 
-    Filling it has to give what formatting does - a text which uses the reason in any other way
-    (``{reason[0]}``, a literal ``{{reason}}``) would be filled differently, so it is refused.
+    A text of ``Texts`` which the script fills in the browser (the reason of ``json_editor``, the
+    name and the limit of a ``drop_zone``) goes to it as written with the plain placeholders
+    ``{name}`` kept and ``{{`` and ``}}`` made single braces. Filling it has to give what
+    formatting does - a text which uses a name in any other way (``{reason[0]}``, a literal
+    ``{{reason}}``) would be filled differently, so it is refused, as is a name which is not in
+    ``names``.
 
     Raises
     ------
     ValueError
-        When ``invalid`` uses anything but the plain ``{reason}``.
+        When ``template`` uses anything but the plain placeholders ``names``.
     """
     probe: str = "\x00"
+    allowed: str = ", ".join(f"{{{item}}}" for item in sorted(names)) or "no placeholder"
     try:
-        # the plain {reason}, as the fields of Texts are checked; "{{" and "}}" stay literal braces
-        _checked_template(invalid, frozenset({"reason"}))
-        template: str = invalid.format(reason="{reason}")
-        formatted: str = invalid.format(reason=probe)
+        # the plain placeholders, as the fields of Texts are checked; "{{" and "}}" stay braces
+        _checked_template(template, names)
+        written: str = template.format(**{item: f"{{{item}}}" for item in names})
+        formatted: str = template.format(**dict.fromkeys(names, probe))
 
     except ValueError as exc:
-        raise ValueError(f"The invalid text {invalid!r} can only use {{reason}}") from exc
+        raise ValueError(f"The text {template!r} can only use {allowed}") from exc
 
-    # a literal "{{reason}}" would be filled by the client as the reason, which formatting does not
-    if template.replace("{reason}", probe) != formatted:
-        raise ValueError(f"The invalid text {invalid!r} can only use {{reason}}")
+    # a literal "{{name}}" would be filled by the client as a placeholder, which formatting does not
+    placeheld: str = written
+    for item in names:
+        placeheld = placeheld.replace(f"{{{item}}}", probe)
 
-    return template
+    if placeheld != formatted:
+        raise ValueError(f"The text {template!r} can only use {allowed}")
+
+    return written
 
 
-def _reason(value: str) -> str:
-    reason_template(value)
-    return value
+def _client_template(*allowed: str) -> Verifying[str]:
+    names: Set[str] = frozenset(allowed)
+
+    def verify(value: str) -> str:
+        client_template(value, names)
+        return value
+
+    return verify
+
+
+def _filled_client_template(*allowed: str) -> Verifying[str]:
+    names: Set[str] = frozenset(allowed)
+
+    def verify(value: str) -> str:
+        client_template(_filled(value), names)
+        return value
+
+    return verify
 
 
 class ChartText(State):
@@ -225,6 +258,9 @@ class BindingText(State):
         A value which is not a whole number, a number, a date, a date and time, a time.
     invalid_choice : str
         A value which is not one of the options.
+    ambiguous_datetime, nonexistent_datetime : str
+        A date and time without an offset which the clocks of the ``time_zone`` of the ``Formats``
+        show twice (they go back), or never (they go forward).
     """
 
     missing: Annotated[str, Verifier(_filled_template())] = "Enter a value"
@@ -236,6 +272,64 @@ class BindingText(State):
     invalid_datetime: Annotated[str, Verifier(_filled_template())] = "Enter a date and time"
     invalid_time: Annotated[str, Verifier(_filled_template())] = "Enter a time"
     invalid_choice: Annotated[str, Verifier(_filled_template())] = "Choose one of the options"
+    ambiguous_datetime: Annotated[str, Verifier(_filled_template())] = (
+        "This time occurs twice on that day because the clocks go back - enter another time."
+    )
+    nonexistent_datetime: Annotated[str, Verifier(_filled_template())] = (
+        "This time does not exist on that day because the clocks go forward."
+    )
+
+
+class ErrorText(State):
+    """The words of the answers to a request which failed - see ``error_response``.
+
+    Each kind of failure has a title, which is the heading of an error page, and a message, which
+    is the text under it and the text of the toast an htmx request gets. None of the texts has a
+    placeholder, and none is blank.
+
+    Parameters
+    ----------
+    not_found_title, not_found_message : str
+        ``404``: nothing at the address.
+    forbidden_title, forbidden_message : str
+        ``403``, also the answer to a request refused by ``same_origin``.
+    method_not_allowed_title, method_not_allowed_message : str
+        ``405``: the address does not take the method of the request.
+    too_large_title, too_large_message : str
+        ``413``: what was sent is too large.
+    client_error_title, client_error_message : str
+        Any other ``4xx``.
+    server_error_title, server_error_message : str
+        ``500`` and any other ``5xx``.
+    home_label : str
+        The link on an error page which leads to the start of the application.
+    lang : str
+        The language of all of these texts, as a language tag (``en``, ``pt-BR``): the ``lang`` of
+        an error page, as ``page`` takes it.
+    """
+
+    not_found_title: Annotated[str, Verifier(_filled_template())] = "Page not found"
+    not_found_message: Annotated[str, Verifier(_filled_template())] = (
+        "There is nothing at this address."
+    )
+    forbidden_title: Annotated[str, Verifier(_filled_template())] = "Not allowed"
+    forbidden_message: Annotated[str, Verifier(_filled_template())] = "This request is not allowed."
+    method_not_allowed_title: Annotated[str, Verifier(_filled_template())] = "Not supported"
+    method_not_allowed_message: Annotated[str, Verifier(_filled_template())] = (
+        "This address does not take this kind of request."
+    )
+    too_large_title: Annotated[str, Verifier(_filled_template())] = "Too large"
+    too_large_message: Annotated[str, Verifier(_filled_template())] = "What was sent is too large."
+    client_error_title: Annotated[str, Verifier(_filled_template())] = "Request not accepted"
+    client_error_message: Annotated[str, Verifier(_filled_template())] = (
+        "The request could not be handled."
+    )
+    server_error_title: Annotated[str, Verifier(_filled_template())] = "Something went wrong"
+    server_error_message: Annotated[str, Verifier(_filled_template())] = (
+        "The server could not handle the request. Try again later."
+    )
+    home_label: Annotated[str, Verifier(_filled_template())] = "Back to the start"
+    lang: Annotated[str, Verifier(_language)] = "en"
 
 
 class Texts(State):
@@ -338,6 +432,16 @@ class Texts(State):
         ``ui.pagination``: its two buttons and the name of the navigation.
     pagination_status : str
         ``ui.pagination``: where the reader is - ``{number}`` and ``{count}``.
+    drop_zone_prompt : str
+        ``ui.drop_zone``: the invitation above the input; not empty.
+    drop_zone_remove_label : str
+        ``ui.drop_zone``: the name of the button which removes a file from the list - ``{name}``
+        is the name of the file. A text without it is followed by the name.
+    drop_zone_wrong_type, drop_zone_too_large, drop_zone_too_many : str
+        ``ui.drop_zone``: what the script says of a file which is refused - of a type the zone does
+        not accept (``{name}``), above the size it takes (``{name}`` and ``{limit}``, the size as a
+        number and a unit, in the language of the page) and beyond the number of files it takes
+        (``{limit}``).
     tabs_loading : str
         ``ui.tabs``: a panel of a ``LazyTab`` until it is loaded.
     breadcrumbs_label, load_more_label : str
@@ -370,6 +474,8 @@ class Texts(State):
         The words of the charts which are not their data.
     binding : BindingText
         The messages of ``bind_form``.
+    errors : ErrorText
+        The answers to a failed request, see ``error_response``.
     """
 
     table_empty: str = "Nothing to show."
@@ -422,6 +528,19 @@ class Texts(State):
     pagination_status: Annotated[str, Verifier(_template("number", "count"))] = (
         "Page {number} of {count}"
     )
+    drop_zone_prompt: Annotated[str, Verifier(_filled)] = "Drag files here or choose them"
+    drop_zone_remove_label: Annotated[str, Verifier(_filled_client_template("name"))] = (
+        "Remove {name}"
+    )
+    drop_zone_wrong_type: Annotated[str, Verifier(_filled_client_template("name"))] = (
+        "{name} is not a type of file this field takes."
+    )
+    drop_zone_too_large: Annotated[str, Verifier(_filled_client_template("name", "limit"))] = (
+        "{name} is larger than {limit}."
+    )
+    drop_zone_too_many: Annotated[str, Verifier(_filled_client_template("limit"))] = (
+        "Too many files - the limit is {limit}."
+    )
     tabs_loading: str = "Loading…"
     breadcrumbs_label: Annotated[str, Verifier(_filled)] = "Breadcrumb"
     load_more_label: Annotated[str, Verifier(_filled)] = "Load more"
@@ -437,7 +556,9 @@ class Texts(State):
     line_chart_empty: str = "No data to show."
     donut_chart_data_label: Annotated[str, Verifier(_filled)] = "Show data"
     donut_chart_empty: str = "No data to show."
-    json_editor_invalid: Annotated[str, Verifier(_reason)] = "Not valid JSON: {reason}"
+    json_editor_invalid: Annotated[str, Verifier(_client_template("reason"))] = (
+        "Not valid JSON: {reason}"
+    )
     json_editor_format_label: Annotated[str, Verifier(_filled)] = "Format"
     markdown_editor_write_label: Annotated[str, Verifier(_filled)] = "Write"
     markdown_editor_preview_label: Annotated[str, Verifier(_filled)] = "Preview"
@@ -447,3 +568,4 @@ class Texts(State):
     guard_no_script: Annotated[str, Verifier(_filled)] = "JavaScript is required to use this page."
     chart: ChartText = ChartText()
     binding: BindingText = BindingText()
+    errors: ErrorText = ErrorText()

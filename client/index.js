@@ -8,6 +8,7 @@ import { install as installChat } from "./chat.js";
 import { install as installCombobox } from "./combobox.js";
 import { install as installCopy } from "./copy.js";
 import { install as installDialogs } from "./dialogs.js";
+import { install as installDropZone } from "./drop_zone.js";
 import { install as installEditing } from "./editing.js";
 import { install as installErrorSummary } from "./error_summary.js";
 import { install as installFocus } from "./focus.js";
@@ -21,6 +22,7 @@ import { install as installSearch } from "./search.js";
 import { install as installSelection } from "./selection.js";
 import { install as installSlider } from "./slider.js";
 import { install as installTabs } from "./tabs.js";
+import { install as installTimeline } from "./timeline.js";
 import { install as installToasts } from "./toasts.js";
 import { install as installTooltip } from "./tooltip.js";
 
@@ -35,12 +37,16 @@ installToasts();
 installTabs();
 installMenus();
 installLoadMore();
+// after the load more module, which puts the focus on the first item a swap brought before the
+// timeline module puts a day heading in front of it - the focus lands on an entry, not a heading
+installTimeline();
 installSelection();
 installSearch();
 installCombobox();
 installSlider();
 installErrorSummary();
 installJsonEditor();
+installDropZone();
 installChat();
 installEditing();
 installCopy();

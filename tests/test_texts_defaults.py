@@ -8,12 +8,13 @@ from uuid import UUID
 
 import pytest
 import pytest_asyncio
-from haiway import State
+from haiway import State, ctx
 from starlette.applications import Starlette
+from starlette.requests import Request
 
 from examples.showcase import data, pages
 from examples.showcase.app import create_app
-from paive import bind_form, ui
+from paive import Formats, bind_form, error_response, ui
 from paive.components import (
     Action,
     BulkAction,
@@ -105,6 +106,7 @@ def choices() -> Mapping[str, str]:
         "combobox": render(ui.combobox("C", name="c", options=["a"])),
         "multi_select": render(ui.multi_select("M", name="m", options=["a"])),
         "suggested empty": render(ui.suggested([])),
+        "drop_zone": render(ui.drop_zone("D", name="d")),
         "checkbox_group required": render(
             ui.checkbox_group("G", name="g", options=["a"], required=True)
         ),
@@ -188,6 +190,17 @@ def components() -> Mapping[str, str]:
     return written
 
 
+def errors() -> Mapping[str, str]:
+    """The answers to failed requests, as a page and as a toast, with every default text."""
+    written: MutableMapping[str, str] = {}
+    for kind, headers in (("page", []), ("toast", [(b"hx-request", b"true")])):
+        request = Request({"type": "http", "method": "GET", "path": "/", "headers": headers})
+        for status in (403, 404, 405, 413, 418, 500):
+            written[f"error {kind} {status}"] = bytes(error_response(request, status).body).decode()
+
+    return written
+
+
 def bound() -> Mapping[str, str]:
     """The messages of a form which is bound with what its fields refuse, by default."""
     values: Mapping[str, str] = {
@@ -201,6 +214,18 @@ def bound() -> Mapping[str, str]:
     }
     result = bind_form(Probe, values)
     return {} if isinstance(result, Probe) else dict(result.fields)
+
+
+async def bound_in_a_zone() -> Mapping[str, str]:
+    """The messages of a moment which the clocks of a time zone show twice, and never."""
+    written: MutableMapping[str, str] = {}
+    async with ctx.scope("zone", Formats(time_zone="Europe/Warsaw")):
+        for name, text in (("twice", "2026-10-25T02:30"), ("never", "2026-03-29T02:30")):
+            result = bind_form(Probe, {"moment": text})
+            if not isinstance(result, Probe):
+                written[f"moment {name}"] = result.fields["moment"]
+
+    return written
 
 
 async def pages_of(app: Starlette) -> Mapping[str, str]:
