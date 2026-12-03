@@ -40,8 +40,9 @@ MODULES = (
     "paive.components._toasts",
 )
 
-# the modules which define no style of their own: a module not listed here which does turns up
-# as a failure instead of passing unchecked
+# the modules which define no style of their own to check: ``_base`` and ``_namespace`` define none,
+# ``_editors`` has one which another module declares as well (the same style, the same name). A
+# module not listed here which finds none fails instead of passing unchecked
 WITHOUT_STYLES: Set[str] = {
     "paive.components._base",
     "paive.components._editors",

@@ -297,9 +297,9 @@ def test_a_failing_render_never_leaks_a_half_response() -> None:
     with pytest.raises(MarkupError):
         html_response(node)
 
-    response = html_response(htmx.p("x"), headers={"X-A": "b"})
-    assert response.status_code == 200
-    assert response.headers["X-A"] == "b"
+    # the same with headers: still the failure, never a response
+    with pytest.raises(MarkupError):
+        html_response(node, headers={"X-A": "b"})
 
 
 def test_size_limit_counts_every_piece() -> None:
