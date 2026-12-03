@@ -9,6 +9,7 @@ from paive.components._base import (
     Target,
     accessible_name,
     adopts_id,
+    focus_ring,
     named,
     optional_name,
     own_id,
@@ -22,7 +23,6 @@ from paive.texts import Texts
 type Orientation = Literal["vertical", "horizontal"]
 type StepState = Literal["done", "current", "upcoming"]
 
-_FOCUS_RING: Final = {"outline": "2px solid var(--pv-accent)", "outline-offset": "-2px"}
 _LIST_VIEW: Final = htmx.style(list_style="none", margin=0, padding=0)
 _LIST_DIVIDED: Final = htmx.style(when={" > li + li": {"border-top": "1px solid var(--pv-border)"}})
 _LIST_INSET: Final = htmx.style(
@@ -74,7 +74,7 @@ _ROW_ANCHOR: Final = htmx.style(
     when={
         "::after": {"content": '""', "position": "absolute", "inset": 0},
         ":focus-visible": {"outline": "none"},
-        ":focus-visible::after": _FOCUS_RING,
+        ":focus-visible::after": focus_ring(-2),
         '[aria-current="page"]': {"font-weight": 600},
     },
 )
@@ -111,7 +111,7 @@ _NAV: Final = htmx.style(
             "border-radius": "calc(var(--pv-radius) / 2)",
         },
         " a:hover": {"background": "var(--pv-surface-2)"},
-        " a:focus-visible": _FOCUS_RING,
+        " a:focus-visible": focus_ring(-2),
         ' a[aria-current="page"]': {
             "font-weight": 600,
             "background": "var(--pv-accent-soft)",

@@ -15,6 +15,7 @@ from paive.components._base import (
     accessible_name,
     adopts_id,
     element_id,
+    focus_ring,
     named,
     own_id,
     relative_hint,
@@ -53,7 +54,7 @@ _TAB: Final = htmx.style(
     margin_bottom="-1px",
     when={
         ":hover": {"color": "var(--pv-text)"},
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "-2px"},
+        ":focus-visible": focus_ring(-2),
         # the current tab of ``nav_tabs`` and the selected one of ``tabs``
         '[aria-current="true"]': _TAB_ACTIVE,
         '[aria-selected="true"]': _TAB_ACTIVE,
@@ -61,7 +62,7 @@ _TAB: Final = htmx.style(
 )
 _TAB_PANEL: Final = htmx.style(
     padding_top="1rem",
-    when={":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"}},
+    when={":focus-visible": focus_ring(2)},
 )
 _BREADCRUMBS: Final = htmx.style(
     display="flex",

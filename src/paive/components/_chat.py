@@ -15,6 +15,7 @@ from paive.components._base import (
     accessible_name,
     adopts_id,
     element_id,
+    focus_ring,
     names_control,
     picked,
     styled,
@@ -43,7 +44,7 @@ _LOG: Final = htmx.style(
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
     border_radius="var(--pv-radius)",
-    when={":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"}},
+    when={":focus-visible": focus_ring(2)},
 )
 # a message is as wide as its text, up to a share of the log, and its words wrap where they must
 _MESSAGE: Final = htmx.style(

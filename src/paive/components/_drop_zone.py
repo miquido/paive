@@ -18,7 +18,7 @@ from paive._hooks import (
     DROP_ZONE_TOO_MANY,
     DROP_ZONE_WRONG_TYPE,
 )
-from paive.components._base import Target, accessible_name, names_control
+from paive.components._base import Target, accessible_name, focus_ring, names_control
 from paive.components._fields import (
     described,
     field_id,
@@ -27,6 +27,7 @@ from paive.components._fields import (
     verified_accept,
 )
 from paive.components._icons import icon
+from paive.components._layout import MUTED
 from paive.markup import MarkupError, Node, Styles, htmx
 from paive.texts import Texts, client_template
 
@@ -43,7 +44,7 @@ _ZONE: Final = htmx.style(
     border="2px dashed var(--pv-border-strong)",
     border_radius="var(--pv-radius)",
     when={
-        ":focus-within": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+        ":focus-within": focus_ring(2),
         f"[data-{DROP_ZONE_DRAGGING}]": {
             "border-color": "var(--pv-accent)",
             "background": "var(--pv-accent-soft, var(--pv-surface))",
@@ -51,7 +52,6 @@ _ZONE: Final = htmx.style(
         ":has(input:disabled)": {"opacity": 0.6},
     },
 )
-_PROMPT: Final = htmx.style(color="var(--pv-muted)")
 # the zone shows the focus, so the input shows none of its own
 _INPUT: Final = htmx.style(
     width="100%",
@@ -85,13 +85,13 @@ _REMOVE: Final = htmx.style(
     cursor="pointer",
     when={
         ":hover": {"background": "var(--pv-border)"},
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "1px"},
+        ":focus-visible": focus_ring(1),
     },
     media={"(forced-colors: active)": {"border": "1px solid ButtonText"}},
 )
 STYLES: Final = Styles.of(
     _ZONE,
-    _PROMPT,
+    MUTED,
     _INPUT,
     _LIST,
     _ITEM,
@@ -190,7 +190,7 @@ def drop_zone(
     notes: str | None = described(control_id, hint=hint, error=error, error_slot=True)
     return htmx.div(
         field_label(label, control_id, required=required),
-        htmx.span(prompt_text, id=prompt_id, css=_PROMPT),
+        htmx.span(prompt_text, id=prompt_id, css=MUTED),
         htmx.input(
             id=control_id,
             name=name,

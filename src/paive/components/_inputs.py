@@ -3,7 +3,7 @@ from typing import Final
 
 from paive._hooks import SEARCH
 from paive._routing import Address
-from paive.components._base import Action, ActionAttributes, Target, accessible_name
+from paive.components._base import Action, ActionAttributes, Target, accessible_name, focus_ring
 from paive.components._buttons import live_attributes, split_data
 from paive.components._fields import (
     FIELD_INPUT,
@@ -21,6 +21,20 @@ from paive.markup import MarkupError, Node, Styles, htmx
 # how long a search waits for the user to stop typing, in seconds - above it the results would
 # seem not to follow the typing at all
 MAX_DELAY: Final = 5.0
+
+
+def verified_delay(value: float, what: str, /) -> float:
+    """The delay of ``what``, in seconds, when it is 0 to ``MAX_DELAY``; else a ``MarkupError``."""
+    if isinstance(value, bool) or not 0 <= value <= MAX_DELAY:
+        raise MarkupError(f"The delay of {what} is between 0 and {MAX_DELAY:g} seconds")
+
+    return value
+
+
+def delayed(events: str, delay: float, /) -> str:
+    """The trigger of ``events`` which waits ``delay`` seconds for the typing to pause, if any."""
+    return events if delay == 0 else f"{events} delay:{round(delay * 1000)}ms"
+
 
 _SEARCH: Final = htmx.style(margin=0)
 # the search icon sits inside the field, at its start edge, and the text is padded past it; the
@@ -81,8 +95,7 @@ _SEGMENT: Final = htmx.style(
             "box-shadow": "inset 0 -3px 0 var(--seg-bar)",
         },
         ":has(> input:focus-visible)": {
-            "outline": "2px solid var(--seg-focus)",
-            "outline-offset": "2px",
+            **focus_ring(2, color="var(--seg-focus)"),
             "z-index": 1,
         },
         ":first-child": {
@@ -140,8 +153,7 @@ def search(
     label; the field shows a decorative search icon at its start. The input has the id ``pv-<name>``
     and sends ``name``.
     """
-    if isinstance(delay, bool) or not 0 <= delay <= MAX_DELAY:
-        raise MarkupError(f"The delay of a search is between 0 and {MAX_DELAY:g} seconds")
+    verified_delay(delay, "a search")
 
     control_id: str = field_id(None, name)
     sent: ActionAttributes = live_attributes(
@@ -153,9 +165,7 @@ def search(
             # is left out: it fires on Enter as well, and the second request would abort the
             # first. The delayed ``input`` which still waits when Enter is pressed would send the
             # same query once more: the client script (``client/search.js``) drops that request
-            trigger="input, submit"
-            if delay == 0
-            else f"input delay:{round(delay * 1000)}ms, submit",
+            trigger=f"{delayed('input', delay)}, submit",
         ),
         data={SEARCH: ""},
     )

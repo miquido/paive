@@ -13,6 +13,7 @@ from paive.components._base import (
     Target,
     accessible_name,
     adopts_id,
+    focus_ring,
     optional_name,
     own_id,
     styled,
@@ -75,7 +76,7 @@ _ERROR_SUMMARY: Final = htmx.style(
     border="2px solid var(--pv-bad)",
     border_radius="var(--pv-radius)",
     when={
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+        ":focus-visible": focus_ring(2),
         " > :is(h2, h3, h4, h5, h6)": {"margin": "0 0 0.5rem", "font-size": "1.05rem"},
         " > ul": {"margin": 0, "padding-left": "1.25rem"},
         " a": {"color": "var(--pv-bad)", "font-weight": 600},

@@ -16,6 +16,7 @@ from paive.components._base import (
     Target,
     Variant,
     element_id,
+    focus_ring,
     named_child,
     picked,
     plain_name,
@@ -49,7 +50,7 @@ _MENU_ITEM: Final = htmx.style(
     when={
         ":hover": {"background": "var(--pv-surface-2)", "text-decoration": "none"},
         ":focus": {"background": "var(--pv-surface-2)"},
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "-2px"},
+        ":focus-visible": focus_ring(-2),
         '[aria-disabled="true"]': {"color": "var(--pv-muted)", "cursor": "default"},
         '[aria-disabled="true"]:hover': {"background": "transparent"},
     },

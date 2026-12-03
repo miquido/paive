@@ -31,6 +31,7 @@ from paive.components._base import (
     Action,
     Target,
     accessible_name,
+    focus_ring,
     names_control,
 )
 from paive.components._buttons import live_attributes
@@ -52,7 +53,7 @@ from paive.components._fields import (
     wrapper_id,
 )
 from paive.components._icons import icon
-from paive.components._inputs import MAX_DELAY
+from paive.components._inputs import delayed, verified_delay
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import HxAttributes, MarkupError, Node, Styles, htmx
 from paive.texts import Texts, checked_text, is_blank
@@ -67,7 +68,7 @@ _BOX: Final = htmx.style(
     padding="0.3rem 0.5rem",
     min_height="2.4rem",
     when={
-        ":focus-within": {"outline": "2px solid var(--pv-accent)", "outline-offset": "-1px"},
+        ":focus-within": focus_ring(-1),
         ':has(> input[aria-invalid="true"])': {"border-color": "var(--pv-bad)"},
         ":has(> input:disabled)": {"opacity": 0.6, "cursor": "not-allowed"},
     },
@@ -117,7 +118,7 @@ _CHIP_REMOVE: Final = htmx.style(
     cursor="pointer",
     when={
         ":hover": {"background": "var(--pv-border)"},
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "1px"},
+        ":focus-visible": focus_ring(1),
         ":disabled": {"cursor": "not-allowed", "opacity": 0.6},
     },
     media={"(forced-colors: active)": {"border": "1px solid ButtonText"}},
@@ -139,8 +140,7 @@ _LISTBOX: Final = htmx.style(
         },
         f" [role=option][data-{OPTION_ACTIVE}]": {
             "background": "var(--pv-surface-2)",
-            "outline": "2px solid var(--pv-accent)",
-            "outline-offset": "-2px",
+            **focus_ring(-2),
         },
         ' [role=option][aria-selected="true"]': {"font-weight": 600},
         ' [role=option][aria-disabled="true"]': {"color": "var(--pv-muted)", "cursor": "default"},
@@ -162,10 +162,7 @@ STYLES: Final = Styles.of(
 
 
 def _verified_delay(value: float) -> float:
-    if isinstance(value, bool) or not 0 <= value <= MAX_DELAY:
-        raise ValueError(f"The delay of suggestions is between 0 and {MAX_DELAY:g} seconds")
-
-    return value
+    return verified_delay(value, "suggestions")
 
 
 class Suggestions(State):
@@ -296,9 +293,7 @@ def _suggesting(suggestions: Suggestions | None, control_id: str, /) -> HxAttrib
             endpoint=suggestions.endpoint,
             method="get",
             target=Target(id=_list_id(control_id)),
-            trigger="input changed"
-            if suggestions.delay == 0
-            else f"input changed delay:{round(suggestions.delay * 1000)}ms",
+            trigger=delayed("input changed", suggestions.delay),
         )
     )
 

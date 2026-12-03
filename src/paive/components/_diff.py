@@ -6,7 +6,7 @@ from typing import Annotated, Final, assert_never
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._base import accessible_name, optional_name, refuse_unused
+from paive.components._base import accessible_name, focus_ring, optional_name, refuse_unused
 from paive.components._data import SCROLL_CUE, TABLE_WRAP
 from paive.components._layout import MONO, MUTED, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
@@ -120,8 +120,7 @@ _FOLD: Final = htmx.style(
         },
         " details[open] > summary::before": {"transform": "rotate(45deg)"},
         " details > summary:focus-visible": {
-            "outline": "2px solid var(--pv-accent)",
-            "outline-offset": "-2px",
+            **focus_ring(-2),
         },
     },
 )

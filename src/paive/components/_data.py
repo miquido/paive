@@ -22,6 +22,7 @@ from paive.components._base import (
     Target,
     Variant,
     accessible_name,
+    focus_ring,
     named,
     optional_name,
     own_id,
@@ -102,7 +103,7 @@ _SELECT_INPUT: Final = htmx.style(
     height="max(1.5rem, 24px)",
     margin=0,
     accent_color="var(--pv-accent)",
-    when={":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"}},
+    when={":focus-visible": focus_ring(2)},
 )
 # the bar of the bulk actions: the count, the buttons, the clear button. A button without a
 # selection is dimmed by aria-disabled - it keeps the focus, and the client script drops its request
@@ -136,7 +137,7 @@ _SORT: Final = htmx.style(
     border=0,
     when={
         ":hover": {"color": "var(--pv-text)"},
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+        ":focus-visible": focus_ring(2),
         '[class~="htmx-request"]': {"cursor": "progress", "opacity": 0.7},
     },
 )
@@ -195,7 +196,6 @@ _JSON_STRING: Final = htmx.style(
 )
 _JSON_NUMBER: Final = htmx.style(color="var(--pv-accent)", font_variant_numeric="tabular-nums")
 _JSON_LITERAL: Final = htmx.style(color="var(--pv-bad)", font_style="italic", font_weight=600)
-_JSON_HINT: Final = htmx.style(color="var(--pv-muted)")
 _KEY_VALUES: Final = htmx.style(
     display="grid",
     grid_template_columns="minmax(8rem, 14rem) minmax(0, 1fr)",
@@ -245,7 +245,6 @@ STYLES: Final = Styles.of(
     _JSON_STRING,
     _JSON_NUMBER,
     _JSON_LITERAL,
-    _JSON_HINT,
     _KEY_VALUES,
     _KEY_VALUES_COLUMNS,
 )
@@ -843,8 +842,8 @@ def code_block(
     """Preformatted text - payloads, attributes, code - wrapping long lines.
 
     A long one scrolls; a ``label`` names it as a region reachable by keyboard. The text is a
-    ``code`` element within the ``pre``; a ``language`` is its ``data-language``, nothing is
-    highlighted by it.
+    ``code`` element within the ``pre``; a ``language`` is its ``data-language``, which no script
+    of paive reads - nothing is highlighted by it, an application may use it for its highlighter.
 
     With ``copy`` a button under the block copies its text to the clipboard - ``copy_label`` is
     its text and ``copied_label`` what is announced politely once it did (the client script, by
@@ -937,7 +936,7 @@ def _json_text(value: str | int | float | bool | None) -> Node:
 
 def _json_key(key: str, *, index: bool) -> Node:
     if index:
-        return htmx.span(f"{key}:", css=_JSON_HINT)
+        return htmx.span(f"{key}:", css=MUTED)
 
     return htmx.span(json.dumps(key, ensure_ascii=False), ":", css=_JSON_KEY)
 
@@ -978,12 +977,12 @@ def _json_node(
         raise MarkupError(f"{type(value).__name__} is not a JSON value")
 
     size = len(value)
-    hint = htmx.span(f"{{{size}}}" if isinstance(value, Mapping) else f"[{size}]", css=_JSON_HINT)
+    hint = htmx.span(f"{{{size}}}" if isinstance(value, Mapping) else f"[{size}]", css=MUTED)
     if size == 0:
         return htmx.div(*lead, hint, css=_JSON_ROW)
 
     if depth >= max_depth:
-        return htmx.div(*lead, hint, " ", htmx.span(truncated, css=_JSON_HINT), css=_JSON_ROW)
+        return htmx.div(*lead, hint, " ", htmx.span(truncated, css=MUTED), css=_JSON_ROW)
 
     rows: Sequence[Node] = tuple(
         _json_node(
@@ -1002,9 +1001,7 @@ def _json_node(
         htmx.summary(*lead, hint),
         htmx.div(
             rows,
-            htmx.div(more.format(count=size - max_items), css=_JSON_HINT)
-            if size > max_items
-            else None,
+            htmx.div(more.format(count=size - max_items), css=MUTED) if size > max_items else None,
         ),
         open=depth < expanded,
     )

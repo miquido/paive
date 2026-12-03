@@ -6,7 +6,7 @@ from typing import Annotated, Final, Literal, NamedTuple
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._base import Target, accessible_name, adopts_id, element_id
+from paive.components._base import Target, accessible_name, adopts_id, own_id
 from paive.components._data import Column, table
 from paive.components._layout import MUTED
 from paive.formatting import Formats, decimal, percent
@@ -43,7 +43,6 @@ _FEW_BARS: Final = 12
 _LABEL_ROOM: Final = 0.15
 _FEW_POINTS: Final = 12
 _TICKS: Final = 5
-_PAIR: Final = 2
 # the leaps of a round step: below the fraction, the step of a power of ten times the factor
 _STEPS: Final[Sequence[tuple[float, int]]] = ((1.5, 1), (3, 2), (7, 5))
 _FULL: Final = 360.0
@@ -396,13 +395,6 @@ def _id_of(*parts: str) -> str:
     # ids, which a page must not repeat - they are given an ``id`` of their own
     digest: str = sha256("\x00".join(parts).encode()).hexdigest()
     return f"pv-chart-{digest[:12]}"
-
-
-def _checked_id(value: str | Target | None, /) -> str | None:
-    if value is None:
-        return None
-
-    return element_id(value, what="Chart id")
 
 
 def _truncate(text: str, limit: int, /) -> str:
@@ -1046,7 +1038,7 @@ def bar_chart(
     words: ChartText = _checked_text(texts.chart if text is None else text)
     data_label = texts.bar_chart_data_label if data_label is None else data_label
     empty = texts.bar_chart_empty if empty is None else empty
-    ident: str | None = _checked_id(id)
+    ident: str | None = own_id(id, what="Chart id")
     categories, values = _pairs_input(data)
     return _bar_figure(
         heading,
@@ -1092,7 +1084,7 @@ def grouped_bar_chart(
     words: ChartText = _checked_text(texts.chart if text is None else text)
     data_label = texts.grouped_bar_chart_data_label if data_label is None else data_label
     empty = texts.grouped_bar_chart_empty if empty is None else empty
-    ident: str | None = _checked_id(id)
+    ident: str | None = own_id(id, what="Chart id")
     categories, groups = _grouped_input(labels, series)
     return _bar_figure(
         heading,
@@ -1245,7 +1237,7 @@ def line_chart(
     words: ChartText = _checked_text(texts.chart if text is None else text)
     data_label = texts.line_chart_data_label if data_label is None else data_label
     empty = texts.line_chart_empty if empty is None else empty
-    ident: str | None = _checked_id(id)
+    ident: str | None = own_id(id, what="Chart id")
     names: Sequence[str] = _checked_labels(labels)
     lines: Sequence[Series] = _checked_series(series)
     if len(names) > _MAX_POINTS:
@@ -1503,7 +1495,7 @@ def donut_chart(
     words: ChartText = _checked_text(texts.chart if text is None else text)
     data_label = texts.donut_chart_data_label if data_label is None else data_label
     empty = texts.donut_chart_empty if empty is None else empty
-    ident: str | None = _checked_id(id)
+    ident: str | None = own_id(id, what="Chart id")
     if isinstance(data, str):
         raise MarkupError("Data is a sequence of Datum")
 

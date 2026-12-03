@@ -58,6 +58,11 @@ ANCHOR_AREAS: Final[Mapping[Anchor, Style]] = {
 }
 
 
+def focus_ring(offset: int, /, *, color: str = "var(--pv-accent)") -> Mapping[str, str]:
+    """The declarations of the focus outline: 2px of ``color``, ``offset`` pixels from the box."""
+    return {"outline": f"2px solid {color}", "outline-offset": f"{offset}px"}
+
+
 # the heading elements by level - the title of a card or a dialog sits at the level of its place in
 # the page, so the outline of headings has no gap; the page's own title is the h1
 class _Headings(dict[Heading, Callable[..., Node]]):
