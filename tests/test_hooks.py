@@ -65,3 +65,15 @@ def test_the_toast_animation_is_the_one_of_the_hooks() -> None:
 
 def test_the_events_the_client_script_reads_keep_their_names() -> None:
     assert (_events.READY, _events.RELEASE, _events.SHOW) == ("pv:ready", "pv:release", "pv:show")
+
+
+def test_the_generator_refuses_a_name_both_modules_define(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_hooks, "READY", "x", raising=False)
+    with pytest.raises(SystemExit, match="both"):
+        generated()
+
+
+def test_the_generator_refuses_an_event_which_is_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(_events, "SHOW")
+    with pytest.raises(SystemExit, match="lacks"):
+        generated()

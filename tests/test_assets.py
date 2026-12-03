@@ -613,6 +613,11 @@ direction = "ltr";
   fire("pointerover", { target: wrapper });
   await sleep(200);
   const stillOpen = tip.open;
+  const composed = [
+    fire("keydown", { key: "Escape", keyCode: 229 }),
+    fire("keydown", { key: "Escape", isComposing: true }),
+  ];
+  const openAfterComposing = tip.open;
   const swallowed = escape();
   fire("pointerover", { target: wrapper });
   const reshown = tip.open;
@@ -628,6 +633,7 @@ direction = "ltr";
     placed,
     stays,
     stillOpen,
+    composing: [...composed.map((event) => event.prevented ?? false), openAfterComposing],
     swallowed: [...taken(swallowed), tip.open],
     reshown,
     closedAfterGrace: !tip.open,
@@ -932,6 +938,8 @@ def test_a_tooltip_takes_escape_only_while_it_is_open_and_waits_for_the_pointer_
     assert tooltip["placed"]
     assert tooltip["stays"] is True
     assert tooltip["stillOpen"] is True
+    # Escape which an input method takes (Safari: key code 229) is none of the tooltip's
+    assert tooltip["composing"] == [False, False, True]
     assert tooltip["swallowed"] == [True, True, False]
     # dismissed: the pointer which stays over it does not show it again
     assert tooltip["reshown"] is False

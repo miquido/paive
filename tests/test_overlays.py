@@ -255,7 +255,6 @@ def test_the_tooltip_hooks_are_the_ones_the_client_script_reads() -> None:
     # Escape hides a tooltip and is not passed on to a dialog or a popover around it
     assert 'event.key !== "Escape"' in script
     assert "event.stopPropagation()" in script
-    assert "composing(event)" in script
     assert "pointerover" in script
     assert "pointerout" in script
     assert "focusout" in script
