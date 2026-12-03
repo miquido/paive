@@ -72,10 +72,12 @@ def record_response(kind: ResponseKind, /) -> None:
 
 
 _OWNED_HEADERS: Final = frozenset({"content-type", "content-length", "x-content-type-options"})
+# every response the library writes is sent with it: a browser never guesses another type
+NOSNIFF: Final[Mapping[str, str]] = {"X-Content-Type-Options": "nosniff"}
 # what a fragment carries unless the caller gives its own: never cached, as it may carry user
 # data, and a policy under which it runs nothing when opened on its own - its inline code is
 # allowed only by the policy of the page it is placed in
-_FRAGMENT_DEFAULTS: Final[Mapping[str, str]] = {
+FRAGMENT_DEFAULTS: Final[Mapping[str, str]] = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": (
         "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -241,7 +243,7 @@ def _response(
     # everything leaving is checked once more, the headers the response writes itself included
     checked: Mapping[str, str] = dict(check_header(name, value) for name, value in headers.items())
     response = HTMLResponse(markup, status_code=status_code, headers=checked)
-    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers.update(NOSNIFF)
     return response
 
 
@@ -265,7 +267,7 @@ def _fragment_response(
 
     named: Set[str] = {name.lower() for name in given}
     defaults: Mapping[str, str] = {
-        name: value for name, value in _FRAGMENT_DEFAULTS.items() if name.lower() not in named
+        name: value for name, value in FRAGMENT_DEFAULTS.items() if name.lower() not in named
     }
     response: HTMLResponse = _response(markup, status_code, {**defaults, **given})
     record_response(FRAGMENT_RESPONSE)

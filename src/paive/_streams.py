@@ -9,6 +9,8 @@ from paive._events import STREAM_END
 from paive.markup import MarkupError, Node
 from paive.markup._htmx import (
     EVENT_STREAM_RESPONSE,
+    FRAGMENT_DEFAULTS,
+    NOSNIFF,
     RESPONSE_KIND,
     record_response,
 )
@@ -25,11 +27,8 @@ _STREAM_RENDER_FAILED: Final = "paive.event_stream.render_failed"
 # never cached nor sniffed, and under the policy of a fragment - nothing runs when it is opened on
 # its own; no proxy buffers it
 _STREAM_HEADERS: Final = {
-    "Cache-Control": "no-store",
-    "Content-Security-Policy": (
-        "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    ),
-    "X-Content-Type-Options": "nosniff",
+    **FRAGMENT_DEFAULTS,
+    **NOSNIFF,
     "X-Accel-Buffering": "no",
 }
 

@@ -16,6 +16,7 @@ from paive import components
 from paive._context import state_of
 from paive.branding import Branding, Token, asset_text
 from paive.markup import MarkupError, Styles, check_url
+from paive.markup._htmx import NOSNIFF
 from paive.markup._values import check_unicode_range
 
 __all__ = (
@@ -41,13 +42,12 @@ _FONTS: Final = "assets/fonts"
 _WOFF2: Final = "font/woff2"
 # the characters of the sha256 which are the version of content
 _VERSION_LENGTH: Final = 12
-_NOSNIFF: Final = {"X-Content-Type-Options": "nosniff"}
 
 
 def no_store(response: Response) -> Response:
     """Mark a response as uncacheable and not sniffable, for anything which may carry secrets."""
     response.headers["Cache-Control"] = "no-store"
-    response.headers.update(_NOSNIFF)
+    response.headers.update(NOSNIFF)
     return response
 
 
@@ -183,7 +183,7 @@ def _asset_response(
         "Cache-Control": "public, max-age=31536000, immutable" if versioned else "no-cache",
         "ETag": tag,
         "Vary": "Accept-Encoding",
-        **_NOSNIFF,
+        **NOSNIFF,
     }
     revalidated: bool = _matches(request.headers.get("if-none-match", ""), tag)
     version: _AssetVersion = "current" if versioned else "none" if requested is None else "stale"

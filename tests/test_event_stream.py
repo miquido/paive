@@ -7,7 +7,7 @@ import pytest
 from haiway import ObservabilityLevel, ValidationError, ctx
 
 from paive import STREAM_END, ServerEvent, event_stream_response
-from paive.markup import MarkupError, Node, htmx, render
+from paive.markup import MarkupError, Node, html_response, htmx, render
 from tests.test_telemetry import Recorder
 
 SSE = Path(__file__).parent.parent / "src" / "paive" / "hx-sse.min.js"
@@ -103,9 +103,12 @@ async def test_the_response_headers() -> None:
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-accel-buffering"] == "no"
-    assert response.headers["content-security-policy"] == (
-        "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    # the policy of a fragment, read from the response of one: the two never drift apart
+    fragment = html_response(htmx.span("x"))
+    assert (
+        response.headers["content-security-policy"] == (fragment.headers["content-security-policy"])
     )
+    assert "default-src 'none'" in response.headers["content-security-policy"]
 
 
 @pytest.mark.asyncio
