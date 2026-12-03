@@ -44,6 +44,7 @@ __all__ = (
     "check_confirm",
     "check_event",
     "check_headers_json",
+    "check_history_url",
     "check_hx_config",
     "check_scroll_targets",
     "check_select_oob",
@@ -93,7 +94,6 @@ _TRIGGER_SPLIT: Final = re.compile(
     r""",(?![^\[]*\])(?![^(]*\))(?![^<]*/>)(?=(?:[^"']|"[^"]*"|'[^']*')*$)"""
 )
 _QUOTED_CHARACTER: Final = re.compile(r"[\s,()]")
-_TRIGGER_MODIFIER: Final = re.compile(_TRIGGER_TOKEN)
 _TRIGGER_PART: Final = re.compile(rf"{_TRIGGER_TOKEN}(?: {_TRIGGER_TOKEN})*")
 _EVENT: Final = re.compile(r"[A-Za-z][A-Za-z0-9:._\-]*")
 # no brackets - those open filter expressions, which htmx evaluates as code
@@ -152,9 +152,7 @@ _TRIGGER_ARGUMENTS: Final[Mapping[str, _TriggerArgument]] = {
 }
 # the options of an intersection observer: they mean something only for the events which use one
 _INTERSECT_OPTIONS: Final = frozenset({"root", "rootMargin", "threshold"})
-_INTERSECT_FIELDS: Final = frozenset({"root", "root_margin", "threshold"})
 _INTERSECT_EVENTS: Final = frozenset({"intersect", "revealed"})
-_CODE_PREFIX: Final = "js:"
 # htmx runs what follows either prefix as code, in any attribute value it reads as such
 _CODE_PREFIXES: Final = ("js:", "javascript:")
 _STATUS_MODIFIERS: Final = frozenset({"swap", "target", "select", "push", "replace", "transition"})
@@ -361,7 +359,13 @@ def _is_poll_interval(value: str, /) -> bool:
 
 def _check_no_code(part: str, /) -> None:
     check_text(part, what="Trigger")
-    if "[" in part or "]" in part or is_code(part) or _CODE_PREFIX in part or "{" in part:
+    lowered: str = part.lower()
+    if (
+        "[" in part
+        or "]" in part
+        or "{" in part
+        or any(prefix in lowered for prefix in _CODE_PREFIXES)
+    ):
         raise MarkupError("Trigger must not hold filter expressions or code")
 
 
@@ -435,7 +439,7 @@ def check_status(value: str, /) -> str:
         elif name in {"push", "replace"}:
             # htmx parses the settings as options, where a comma starts the next one
             valid = argument in {"true", "false"} or (
-                "," not in argument and _check_local_url(argument)
+                "," not in argument and _is_history_url(argument)
             )
 
         elif name == "transition":
@@ -450,9 +454,9 @@ def check_status(value: str, /) -> str:
     return value
 
 
-def _check_local_url(value: str, /) -> bool:
+def _is_history_url(value: str, /) -> bool:
     try:
-        check_url(value, "resource", what="Status")
+        check_history_url(value, what="Status")
 
     except MarkupError:
         return False
@@ -744,7 +748,7 @@ def _trigger_verifier(name: str, /) -> Verifier[str | None]:
         modifier: str = f"{name}:{_quoted(value)}"
         check_length(modifier, MAX_GRAMMAR_LENGTH, what="Trigger")
         _check_no_code(modifier)
-        if _TRIGGER_MODIFIER.fullmatch(modifier) is None:
+        if _TRIGGER_TOKENS.fullmatch(modifier) is None:
             raise MarkupError(f"Trigger modifier {modifier!r} is not valid")
 
         _check_trigger_modifier(modifier)
@@ -830,7 +834,7 @@ class Trigger(State):
         given: Sequence[str] = [
             name
             for field, name, _ in _TRIGGER_MODIFIERS
-            if field in _INTERSECT_FIELDS and getattr(self, field) is not None
+            if name in _INTERSECT_OPTIONS and getattr(self, field) is not None
         ]
         check_intersect_options(self.event, given)
 
@@ -920,13 +924,22 @@ class Location(State):
     url: Annotated[str, Verifier(_verified_navigation)]
 
 
+def check_history_url(value: str, /, *, what: str = "History URL") -> str:
+    """Accept an address for the history: relative to this site only.
+
+    The browser refuses to push an address of another origin. The one rule of
+    ``hx-push-url``, ``hx-replace-url``, the ``push`` and ``replace`` of ``hx-status`` and
+    the history states of a response.
+    """
+    return check_url(value, "local", what=what)
+
+
 def _verified_history_url(value: str) -> str:
-    # the browser refuses to push an address of another origin, so only this site's are accepted
     # htmx reads these two as switches, not as addresses
     if value in ("true", "false"):
         raise MarkupError(f"History URL {value!r} is read by htmx as a switch, not an address")
 
-    return check_url(value, "local", what="History URL")
+    return check_history_url(value)
 
 
 class PushUrl(State):

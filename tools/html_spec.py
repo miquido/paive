@@ -12,6 +12,7 @@ generator writes each one into ``_spec.py`` as it is given here.
 from collections.abc import Mapping, MutableMapping, Sequence
 from typing import Final
 
+from paive.markup._attributes import TagContent
 from paive.markup._kinds import (
     Boolean,
     Choice,
@@ -19,6 +20,7 @@ from paive.markup._kinds import (
     Content,
     EventKind,
     Flag,
+    HistoryUrlKind,
     HxConfig,
     HxHeaders,
     Identifier,
@@ -29,7 +31,6 @@ from paive.markup._kinds import (
     Kind,
     Number,
     OobSwap,
-    PushUrl,
     SelectOob,
     Selector,
     SwapKind,
@@ -59,27 +60,29 @@ ADDED_ATTRIBUTES: Final[Mapping[str, Sequence[str]]] = {
 # elements which are not HTML but which htmx 4 reads, with the function which makes them
 EXTRA_ELEMENTS: Final[Mapping[str, str]] = {"hx-partial": "partial"}
 
-VOID_ELEMENTS: Final = frozenset(
-    {
-        "area",
-        "base",
-        "br",
-        "col",
-        "embed",
-        "hr",
-        "img",
-        "input",
-        "link",
-        "meta",
-        "source",
-        "track",
-        "wbr",
-    }
-)
-# content is text which is not markup: only text may be given
-TEXT_ELEMENTS: Final = frozenset({"title", "textarea", "option"})
-# have an end tag and no content at all. A script has no body: inline code is refused
-EMPTY_ELEMENTS: Final = frozenset({"iframe", "script"})
+# what an element holds, by tag - the one place it is written. An element not listed holds anything.
+# void: nothing and no end tag. text: text which is not markup, only text may be given. empty:
+# an end tag and no content at all - a script has no body, as inline code is refused
+ELEMENT_CONTENT: Final[Mapping[str, TagContent]] = {
+    "area": "void",
+    "base": "void",
+    "br": "void",
+    "col": "void",
+    "embed": "void",
+    "hr": "void",
+    "img": "void",
+    "input": "void",
+    "link": "void",
+    "meta": "void",
+    "source": "void",
+    "track": "void",
+    "wbr": "void",
+    "title": "text",
+    "textarea": "text",
+    "option": "text",
+    "iframe": "empty",
+    "script": "empty",
+}
 
 # attributes which have to be given. A script has no body, so it needs a source
 REQUIRED_ATTRIBUTES: Final[Mapping[str, Sequence[str]]] = {
@@ -279,10 +282,10 @@ HTMX_ATTRIBUTES: Final[MutableMapping[str, Kind]] = {
     "hx-patch": Url(policy="resource"),
     "hx-post": Url(policy="resource"),
     "hx-preserve": Boolean(),
-    "hx-push-url": PushUrl(),
+    "hx-push-url": HistoryUrlKind(),
     "hx-put": Url(policy="resource"),
     "hx-query": Url(policy="resource"),
-    "hx-replace-url": PushUrl(),
+    "hx-replace-url": HistoryUrlKind(),
     "hx-select": Selector(),
     "hx-select-oob": SelectOob(),
     "hx-swap": SwapKind(),

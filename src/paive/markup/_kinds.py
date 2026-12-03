@@ -16,6 +16,7 @@ from paive.markup._htmx_values import (
     check_confirm,
     check_event,
     check_headers_json,
+    check_history_url,
     check_hx_config,
     check_select_oob,
     check_selector,
@@ -42,6 +43,7 @@ __all__ = (
     "Content",
     "EventKind",
     "Flag",
+    "HistoryUrlKind",
     "HxConfig",
     "HxHeaders",
     "Identifier",
@@ -52,7 +54,6 @@ __all__ = (
     "Kind",
     "Number",
     "OobSwap",
-    "PushUrl",
     "SelectOob",
     "Selector",
     "SwapKind",
@@ -136,36 +137,10 @@ class Boolean(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``Boolean``.
-        """
         return "bool"
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``Boolean``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``Boolean`` takes.
-        """
         if value is True:
             return True
 
@@ -176,36 +151,10 @@ class Boolean(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Boolean``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         raise MarkupError(f"{what} is a boolean attribute and takes no value")
 
     @override
     def is_boolean(self) -> bool:
-        """Whether the attribute of ``Boolean`` is written bare, without a value.
-
-        Returns
-        -------
-        bool
-            ``True`` for a bare attribute.
-        """
         return True
 
 
@@ -220,13 +169,6 @@ class Flag(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``Flag``.
-        """
         if self.values is None:
             return "bool | str"
 
@@ -236,25 +178,6 @@ class Flag(Kind):
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``Flag``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``Flag`` takes.
-        """
         if value is True:
             return True
 
@@ -265,25 +188,6 @@ class Flag(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Flag``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         check_text(text, what=what)
         if text and self.values is not None and text not in self.values:
             raise MarkupError(f"{what} takes one of {', '.join(self.values)}, got {text!r}")
@@ -292,13 +196,6 @@ class Flag(Kind):
 
     @override
     def is_boolean(self) -> bool:
-        """Whether the attribute of ``Flag`` is written bare, without a value.
-
-        Returns
-        -------
-        bool
-            ``True`` for a bare attribute.
-        """
         return True
 
 
@@ -307,36 +204,10 @@ class Value(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``Value``.
-        """
         return "str | int | float"
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``Value``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``Value`` takes.
-        """
         if isinstance(value, bool):
             raise MarkupError(f"{what} takes text or a number, got a boolean")
 
@@ -357,25 +228,6 @@ class Value(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Value``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return scrubbed(text)
 
 
@@ -385,25 +237,6 @@ class Content(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Content``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return scrubbed(text)
 
 
@@ -412,25 +245,6 @@ class Text(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Text``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return check_text(text, what=what)
 
 
@@ -439,13 +253,6 @@ class Integer(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``Integer``.
-        """
         return "int"
 
     minimum: int | None = None
@@ -453,25 +260,6 @@ class Integer(Kind):
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``Integer``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``Integer`` takes.
-        """
         if isinstance(value, bool) or not isinstance(value, int):
             raise MarkupError(f"{what} takes an integer, got {type(value).__name__}")
 
@@ -485,25 +273,6 @@ class Integer(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Integer``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         if _INTEGER.fullmatch(text) is None:
             raise MarkupError(f"{what} takes an integer")
 
@@ -521,36 +290,10 @@ class Number(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``Number``.
-        """
         return "int | float"
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``Number``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``Number`` takes.
-        """
         if isinstance(value, bool) or not isinstance(value, int | float):
             raise MarkupError(f"{what} takes a number, got {type(value).__name__}")
 
@@ -568,25 +311,6 @@ class Number(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Number``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         if _NUMBER.fullmatch(text) is None:
             raise MarkupError(f"{what} takes a number")
 
@@ -598,13 +322,6 @@ class Choice(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``Choice``.
-        """
         literal: str = "Literal[" + ", ".join(repr(value) for value in self.values) + "]"
         # true and false are written for a boolean as well
         return f"bool | {literal}" if self.accepts_false() else literal
@@ -613,25 +330,6 @@ class Choice(Kind):
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``Choice``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``Choice`` takes.
-        """
         if isinstance(value, bool) and self.accepts_false():
             return "true" if value else "false"
 
@@ -639,36 +337,10 @@ class Choice(Kind):
 
     @override
     def accepts_false(self) -> bool:
-        """Whether ``False`` is a value of ``Choice`` - otherwise it leaves it out.
-
-        Returns
-        -------
-        bool
-            ``True`` when ``False`` is written as ``false``.
-        """
         return "true" in self.values and "false" in self.values
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Choice``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         if text not in self.values:
             raise MarkupError(f"{what} takes one of {', '.join(self.values)}, got {text!r}")
 
@@ -688,13 +360,6 @@ class Tokens(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``Tokens``.
-        """
         if self.values is None:
             return "str | Sequence[str | Literal[False] | None]"
 
@@ -706,25 +371,6 @@ class Tokens(Kind):
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``Tokens``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``Tokens`` takes.
-        """
         tokens: MutableSequence[str] = []
         if isinstance(value, str):
             tokens.extend(_words(value))
@@ -750,25 +396,6 @@ class Tokens(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Tokens``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         if not text and self.keep_empty:
             return text
 
@@ -798,59 +425,14 @@ class Ids(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``Ids``.
-        """
         return "str | Sequence[str]"
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``Ids``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``Ids`` takes.
-        """
         return _OPEN_TOKENS.format(value, what=what)
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Ids``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return _OPEN_TOKENS.check(text, what=what)
 
 
@@ -859,25 +441,6 @@ class Identifier(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Identifier``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return check_token(text, what=what)
 
 
@@ -888,25 +451,6 @@ class Url(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Url``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return check_url(text, self.policy, what=what)
 
 
@@ -915,38 +459,12 @@ class UrlList(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``UrlList``.
-        """
         return "str | Sequence[str]"
 
     policy: UrlPolicy
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``UrlList``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``UrlList`` takes.
-        """
         if isinstance(value, str):
             return value
 
@@ -963,25 +481,6 @@ class UrlList(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``UrlList``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         check_length(text, MAX_URL_LENGTH, what=what)
         for url in text.split(" "):
             check_url(url, self.policy, what=what)
@@ -1001,36 +500,10 @@ class ImageSet(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``ImageSet``.
-        """
         return "Sequence[str | tuple[str, str]]"
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``ImageSet``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``ImageSet`` takes.
-        """
         if isinstance(value, str):
             return value
 
@@ -1056,25 +529,6 @@ class ImageSet(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``ImageSet``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         check_length(text, 8 * MAX_URL_LENGTH, what=what)
         # read as browsers read it (WHATWG srcset): an address is everything up to whitespace -
         # commas inside it are its own, as in data: images - commas ending it end the candidate,
@@ -1100,36 +554,10 @@ class Json(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``Json``.
-        """
         return "Mapping[str, JsonValue]"
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``Json``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``Json`` takes.
-        """
         if not isinstance(value, Mapping):
             raise MarkupError(f"{what} takes a mapping")
 
@@ -1148,25 +576,6 @@ class Json(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Json``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         check_text(text, what=what)
         try:
             parsed: object = json.loads(text)
@@ -1191,31 +600,10 @@ class HxConfig(Json):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``HxConfig``.
-        """
         return "FetchConfig"
 
     @override
     def check_parsed(self, parsed: Mapping[str, object], /, *, what: str) -> None:
-        """Verify the parsed JSON of the attribute, held to the rules of ``HxConfig``.
-
-        Parameters
-        ----------
-        parsed : Mapping[str, object]
-            The parsed JSON object.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Raises
-        ------
-        MarkupError
-            When the object breaks the rules.
-        """
         check_hx_config(parsed)
 
 
@@ -1224,31 +612,10 @@ class HxHeaders(Json):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``HxHeaders``.
-        """
         return "Mapping[str, str]"
 
     @override
     def check_parsed(self, parsed: Mapping[str, object], /, *, what: str) -> None:
-        """Verify the parsed JSON of the attribute, held to the rules of ``HxHeaders``.
-
-        Parameters
-        ----------
-        parsed : Mapping[str, object]
-            The parsed JSON object.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Raises
-        ------
-        MarkupError
-            When the object breaks the rules.
-        """
         check_headers_json(parsed)
 
 
@@ -1257,47 +624,14 @@ class Switch(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``Switch``.
-        """
         return "bool"
 
     @override
     def accepts_false(self) -> bool:
-        """Whether ``False`` is a value of ``Switch`` - otherwise it leaves it out.
-
-        Returns
-        -------
-        bool
-            ``True`` when ``False`` is written as ``false``.
-        """
         return True
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``Switch``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``Switch`` takes.
-        """
         if isinstance(value, bool):
             return "true" if value else "false"
 
@@ -1306,25 +640,6 @@ class Switch(Kind):
     @override
     def check(self, text: str, /, *, what: str) -> str:
         # "undefined" is the attribute left out - and htmx reads any text but "false" as on
-        """Verify the text of the attribute, held to the rules of ``Switch``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         if text not in {"true", "false"}:
             raise MarkupError(f"{what} takes true or false")
 
@@ -1336,25 +651,6 @@ class Selector(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Selector``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return check_selector(text, what=what)
 
 
@@ -1363,25 +659,6 @@ class SelectOob(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``SelectOob``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return check_select_oob(text, what=what)
 
 
@@ -1390,25 +667,6 @@ class SyncKind(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``SyncKind``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return check_sync(text, what=what)
 
 
@@ -1417,25 +675,6 @@ class EventKind(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``EventKind``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return check_event(text, what=what)
 
 
@@ -1444,74 +683,22 @@ class Confirm(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``Confirm``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return check_confirm(text)
 
 
-class PushUrl(Kind):
+class HistoryUrlKind(Kind):
     """``true``, ``false`` or the URL to put into the history."""
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``PushUrl``.
-        """
         return "bool | str"
 
     @override
     def accepts_false(self) -> bool:
-        """Whether ``False`` is a value of ``PushUrl`` - otherwise it leaves it out.
-
-        Returns
-        -------
-        bool
-            ``True`` when ``False`` is written as ``false``.
-        """
         return True
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``PushUrl``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``PushUrl`` takes.
-        """
         if isinstance(value, bool):
             return "true" if value else "false"
 
@@ -1519,29 +706,10 @@ class PushUrl(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``PushUrl``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         if text in {"true", "false"}:
             return text
 
-        return check_url(text, "resource", what=what)
+        return check_history_url(text, what=what)
 
 
 class SwapKind(Kind):
@@ -1550,36 +718,10 @@ class SwapKind(Kind):
     @override
     def annotation(self) -> str:
         # text is checked as it is built, as it is for hx-trigger - modifiers may be given in it
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``SwapKind``.
-        """
         return "SwapStyle | Swap | str"
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``SwapKind``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``SwapKind`` takes.
-        """
         if isinstance(value, Swap):
             # checked when made; the text is checked once more, as any text of the attribute is
             return value.text()
@@ -1588,25 +730,6 @@ class SwapKind(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``SwapKind``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return check_swap(text)
 
 
@@ -1615,25 +738,6 @@ class OobSwap(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``OobSwap``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         check_text(text, what=what)
         if text == "true":
             return text
@@ -1656,36 +760,10 @@ class TriggerKind(Kind):
 
     @override
     def annotation(self) -> str:
-        """The static type of the value in an element function, as the source text of it.
-
-        Returns
-        -------
-        str
-            The annotation for ``TriggerKind``.
-        """
         return "str | Trigger | Poll | Sequence[Trigger | Poll]"
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        """Write the value as the text of the attribute.
-
-        Parameters
-        ----------
-        value : object
-            The value given in Python, for ``TriggerKind``.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str | Literal[True] | None
-            The text, ``True`` for a bare attribute, or ``None`` to leave the attribute out.
-
-        Raises
-        ------
-        MarkupError
-            When the value is not one ``TriggerKind`` takes.
-        """
         if isinstance(value, Trigger | Poll):
             # checked when made; the text is checked once more, as any text of the attribute is
             return value.text()
@@ -1701,23 +779,4 @@ class TriggerKind(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        """Verify the text of the attribute, held to the rules of ``TriggerKind``.
-
-        Parameters
-        ----------
-        text : str
-            The text of the attribute.
-        what : str
-            The name of the attribute, for the message of a refusal.
-
-        Returns
-        -------
-        str
-            The text, accepted.
-
-        Raises
-        ------
-        MarkupError
-            When the text breaks the rules.
-        """
         return check_trigger(text)

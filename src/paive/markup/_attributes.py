@@ -3,18 +3,19 @@ import re
 from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from typing import TYPE_CHECKING, Final, Literal, cast
 
-from haiway import Map, State, ValidationError, Verifying
+from haiway import Map, State, Verifying
 
-from paive.markup._errors import MarkupError
+from paive.markup._errors import MarkupError, make
 from paive.markup._htmx_values import check_settings, check_status
 from paive.markup._kinds import Kind
 from paive.markup._style import Style
-from paive.markup._values import scrubbed
+from paive.markup._values import scrubbed, verified_children
 
 if TYPE_CHECKING:  # nodes depend on the spec, which depends on this
     from paive.markup._nodes import Node
 
 __all__ = (
+    "STATUS_PREFIX",
     "TagContent",
     "TagSpec",
     "attributes_verifier",
@@ -28,7 +29,7 @@ type Attributes = Mapping[str, str | bool]
 _DATA_KEY: Final = re.compile(r"[a-z][a-z0-9\-]*")
 _STATUS_KEY: Final = re.compile(r"[0-9]{3}|[0-9]xx|[0-9]{2}x")
 _DATA_PREFIX: Final = "data-"
-_STATUS_PREFIX: Final = "hx-status:"
+STATUS_PREFIX: Final = "hx-status:"
 _NOOPENER: Final = "noopener"
 _HTMX_PREFIXES: Final = ("hx", "htmx")
 
@@ -138,7 +139,7 @@ def build_attributes(spec: TagSpec, given: Mapping[str, object], /) -> Attribute
             built.update(_expanded(_DATA_PREFIX, key, value))
 
         elif key == "hx_status":
-            built.update(_expanded(_STATUS_PREFIX, key, value))
+            built.update(_expanded(STATUS_PREFIX, key, value))
 
         elif key == "css":
             continue  # written as classes below
@@ -183,26 +184,10 @@ def _style_names(value: object, /) -> Sequence[str]:
     return names
 
 
-def make[Built](element: Callable[..., Built], /, **fields: object) -> Built:
-    """Build an element, reporting what its checks refuse as a ``MarkupError``.
-
-    Elements check themselves when built, which ``State`` reports as a ``ValidationError``.
-    The element functions go through here so that they raise the ``MarkupError`` itself.
-    """
-    try:
-        return element(**fields)
-
-    except ValidationError as exc:
-        if isinstance(exc.cause, MarkupError):
-            raise exc.cause from None
-
-        raise
-
-
 def _verified_open_name(name: str, value: str | bool, /) -> str | None:
     """Check attributes which are not part of the spec: ``data-*`` and ``hx-status:*``."""
-    if name.startswith(_STATUS_PREFIX):
-        if _STATUS_KEY.fullmatch(name.removeprefix(_STATUS_PREFIX)) is None:
+    if name.startswith(STATUS_PREFIX):
+        if _STATUS_KEY.fullmatch(name.removeprefix(STATUS_PREFIX)) is None:
             raise MarkupError(f"Attribute name {name!r} is not valid")
 
         return check_status(_text_of(name, value))
@@ -394,13 +379,11 @@ def children_verifier(spec: TagSpec, /) -> Verifying[Sequence[Node]]:
         if spec.tag == "title" and not _written_text(value).strip():
             raise MarkupError("<title> needs text")
 
-        for child in value:
-            if isinstance(child, bool):
-                raise MarkupError("A boolean is not a valid child")
-
+        children: Sequence[Node] = verified_children(value)
+        for child in children:
             if spec.content == "text" and child is not None and not isinstance(child, str | int):
                 raise MarkupError(f"<{spec.tag}> takes only text")
 
-        return tuple(scrubbed(child) if isinstance(child, str) else child for child in value)
+        return children
 
     return verify

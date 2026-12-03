@@ -30,7 +30,7 @@ from paive.markup._values import (
     check_identifier,
     check_text,
     json_depth,
-    scrubbed,
+    verified_children,
 )
 
 __all__ = (
@@ -117,15 +117,6 @@ class SvgPart(Element):
     """
 
 
-def _verified_children[Item](value: Sequence[Item]) -> Sequence[Item]:
-    for child in value:
-        if isinstance(child, bool):
-            raise MarkupError("A boolean is not a valid child")
-
-    # text is content, which comes from outside - what cannot be shown is replaced
-    return tuple(scrubbed(child) if isinstance(child, str) else child for child in value)
-
-
 class Raw(State):
     """Markup which is trusted as it is and written without escaping.
 
@@ -171,7 +162,7 @@ class Fragment(State):
     """Siblings without an element around them. Fragments within it are spliced in."""
 
     children: Annotated[
-        Sequence[str | int | Element | Raw | Comment | None], Verifier(_verified_children)
+        Sequence[str | int | Element | Raw | Comment | None], Verifier(verified_children)
     ] = ()
 
 
@@ -399,12 +390,10 @@ def _is_node(value: object, /) -> TypeIs[Element | Raw | Fragment | Comment]:
     return (_KINDS.get(cls) or _kind_of(cls)) != _OTHER
 
 
-def flatten(
+def flatten(  # noqa: C901, PLR0912
     children: Iterable[Child],
     /,
     *,
-    max_depth: int = DEFAULT_MAX_DEPTH,
-    max_children: int = DEFAULT_MAX_CHILDREN,
     splice: bool = False,
 ) -> Sequence[Node]:
     """Flatten children of an element function into nodes.
@@ -413,10 +402,6 @@ def flatten(
     ----------
     children : Iterable[Child]
         Nodes, and iterables of them, at any depth.
-    max_depth : int
-        How deep iterables may be nested.
-    max_children : int
-        How many children may be given, which keeps an endless iterable from filling memory.
     splice : bool
         Replace fragments with their children.
 
@@ -428,19 +413,10 @@ def flatten(
     Raises
     ------
     MarkupError
-        When a child is not a node and not an iterable of nodes, or nesting is too deep.
+        When a child is not a node and not an iterable of nodes, nesting is deeper than
+        ``DEFAULT_MAX_DEPTH`` or there are more children than ``DEFAULT_MAX_CHILDREN`` (which
+        keeps an endless iterable from filling memory).
     """
-    return _flatten(children, max_depth=max_depth, max_children=max_children, splice=splice)
-
-
-def _flatten(  # noqa: C901, PLR0912
-    children: Iterable[Child],
-    /,
-    *,
-    max_depth: int,
-    max_children: int,
-    splice: bool,
-) -> Sequence[Node]:
     flat: MutableSequence[Node] = []
     seen: int = 0
     stack: MutableSequence[Iterator[Child]] = [iter(children)]
@@ -448,14 +424,14 @@ def _flatten(  # noqa: C901, PLR0912
         for child in stack[-1]:
             # every child counts, empty iterables too - an endless one of them is endless
             seen += 1
-            if seen > max_children:
+            if seen > DEFAULT_MAX_CHILDREN:
                 raise MarkupError("Too many children")
 
             if child is None or isinstance(child, str):
                 flat.append(child)
 
             elif _is_fragment(child) and splice:
-                if len(stack) >= max_depth:
+                if len(stack) >= DEFAULT_MAX_DEPTH:
                     raise MarkupError("Children are nested too deeply")
 
                 stack.append(iter(child.children))
@@ -476,7 +452,7 @@ def _flatten(  # noqa: C901, PLR0912
                 )
 
             elif isinstance(child, Iterable) and not isinstance(child, bytes | bytearray):  # pyright: ignore[reportUnnecessaryIsInstance]
-                if len(stack) >= max_depth:
+                if len(stack) >= DEFAULT_MAX_DEPTH:
                     raise MarkupError("Children are nested too deeply")
 
                 stack.append(iter(child))
@@ -502,6 +478,8 @@ _STYLE: Final = 6
 _OTHER: Final = 7
 _SVG_ROOT: Final = 8
 _SVG_PART: Final = 9
+# the kinds of node which are an element, written as a tag with attributes and children
+_ELEMENT_KINDS: Final = (_ELEMENT, _SCRIPT, _STYLE, _SVG_ROOT, _SVG_PART)
 _MAX_KINDS: Final = 1024
 # the hierarchy a class really has - ``cls.__mro__`` can be made up by a metaclass, which would let
 # a class claim to be ``Raw`` and be written unescaped
@@ -619,7 +597,7 @@ def _duplicate_message(  # noqa: C901, PLR0912
                 templates.append(False)
                 break
 
-            if kind not in (_ELEMENT, _SCRIPT, _STYLE, _SVG_ROOT, _SVG_PART):
+            if kind not in _ELEMENT_KINDS:
                 continue
 
             tag, attributes, children = current.parts()
@@ -676,6 +654,15 @@ def _duplicate_message(  # noqa: C901, PLR0912
     return text
 
 
+def _grown(size: int, piece: str, max_size: int, /) -> int:
+    # the size of the document once the piece is written, refused when it is beyond the limit
+    size += len(piece)
+    if size > max_size:
+        raise MarkupError("Document is too long")
+
+    return size
+
+
 def _render(  # noqa: C901, PLR0912, PLR0915
     node: Node | Document,
     max_depth: int,
@@ -722,7 +709,7 @@ def _render(  # noqa: C901, PLR0912, PLR0915
 
             else:
                 kind = kinds.get(cls) or _kind_of(cls)
-                if kind in (_ELEMENT, _SCRIPT, _STYLE, _SVG_ROOT, _SVG_PART):
+                if kind in _ELEMENT_KINDS:
                     if depth >= max_depth:
                         raise MarkupError("Document is nested too deeply")
 
@@ -757,9 +744,7 @@ def _render(  # noqa: C901, PLR0912, PLR0915
                     piece = f"<{tag}{_attributes_text(attributes)}>" if attributes else f"<{tag}>"
                     leading = False
                     append(piece)
-                    size += len(piece)
-                    if size > max_size:
-                        raise MarkupError("Document is too long")
+                    size = _grown(size, piece, max_size)
 
                     if tag in VOID:
                         continue
@@ -798,9 +783,7 @@ def _render(  # noqa: C901, PLR0912, PLR0915
                     leading = False
 
                 append(piece)
-                size += len(piece)
-                if size > max_size:
-                    raise MarkupError("Document is too long")
+                size = _grown(size, piece, max_size)
 
         else:
             if not levels:
@@ -818,9 +801,7 @@ def _render(  # noqa: C901, PLR0912, PLR0915
 
                 leading = False
                 append(closing)
-                size += len(closing)
-                if size > max_size:
-                    raise MarkupError("Document is too long")
+                size = _grown(size, closing, max_size)
 
     return "".join(out)
 
