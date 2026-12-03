@@ -914,7 +914,6 @@ def test_a_popover_tells_its_buttons_whether_it_is_open_and_takes_the_focus() ->
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
 def test_a_tip_with_an_id_is_placed_by_a_rule_which_goes_with_the_tip() -> None:
     rule = _client_behaviour()["tipRule"]
     assert rule["placed"]["top"]
