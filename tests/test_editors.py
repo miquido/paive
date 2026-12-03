@@ -136,19 +136,6 @@ def test_parse_json_field_names_the_reason_and_the_place() -> None:
         parse_json_field("NaN")
 
 
-def test_the_json_hooks_are_the_ones_the_client_script_reads() -> None:
-    script = client_source()
-    assert f"[data-{JSON_EDITOR}]" in script
-    assert f'"data-{JSON_EDITOR}"' in script
-    assert f'"data-{JSON_INVALID}"' in script
-    assert f"[data-{JSON_FORMAT}]" in script
-    assert (JSON_EDITOR, JSON_INVALID, JSON_FORMAT) == (
-        "json-editor",
-        "json-invalid",
-        "json-format",
-    )
-
-
 def test_markdown_editor_is_tabs_of_a_text_area_and_a_preview() -> None:
     html = render(
         markdown_editor("Body", name="body", preview_endpoint="/preview", hint="Markdown")
@@ -300,4 +287,4 @@ def test_a_task_list_label_of_the_preview_is_not_hidden() -> None:
 def test_the_client_script_drops_the_message_of_the_server_on_the_first_edit() -> None:
     script = client_source()
     assert "dropServerError(area)" in script
-    assert "`${area.id}-error`" in script
+    assert "`${area.id}${ERROR_SUFFIX}`" in script

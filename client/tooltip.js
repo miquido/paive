@@ -1,4 +1,4 @@
-// tooltips (TOOLTIP in components/_overlays.py): the tip is a manual popover inside the wrapper, so
+// tooltips (TOOLTIP): the tip is a manual popover inside the wrapper, so
 // it is in the top layer - no ancestor clips it or covers it. It is shown here, while the pointer
 // is over the wrapper (the tip is a part of it, so the pointer can travel to the tip: WCAG 1.4.13)
 // or the focus is within it, and hidden shortly after both are gone; the wait lets the pointer cross
@@ -8,13 +8,15 @@
 // key is taken only when a tip was open, so a dialog or a popover around the tooltip stays open
 // on this Escape, and is not swallowed otherwise.
 import { perFrame, place, reset } from "./anchor.js";
+import { composing } from "./dom.js";
+import { TOOLTIP, TOOLTIP_BOTTOM, TOOLTIP_TOP } from "./hooks.js";
 
-// the key code of a key which an input method editor takes while it composes
-const IME_KEY_CODE = 229;
 // how long a tip stays after the pointer left, for it to be reached
 const GRACE = 300;
 // the distance between the trigger and the tip
 const GAP = 6;
+
+const WRAPPER = `[data-${TOOLTIP}]`;
 
 const hovered = new WeakSet();
 const dismissed = new WeakSet();
@@ -27,7 +29,8 @@ const isOpen = (tip) => tip?.matches(":popover-open") ?? false;
 const wanted = (wrapper) => hovered.has(wrapper) || wrapper.contains(document.activeElement);
 
 const position = (wrapper, tip) => {
-  const side = wrapper.getAttribute("data-tooltip") === "bottom" ? "bottom" : "top";
+  const side =
+    wrapper.getAttribute(`data-${TOOLTIP}`) === TOOLTIP_BOTTOM ? TOOLTIP_BOTTOM : TOOLTIP_TOP;
   place(tip, wrapper, { gap: GAP, side });
 };
 
@@ -80,7 +83,7 @@ const later = (wrapper, delay) => {
   );
 };
 
-const wrapperOf = (event) => event.target.closest?.("[data-tooltip]") ?? null;
+const wrapperOf = (event) => event.target.closest?.(WRAPPER) ?? null;
 
 const onPointerOver = (event) => {
   const wrapper = wrapperOf(event);
@@ -118,8 +121,7 @@ const onKeyDown = (event) => {
   if (
     event.key !== "Escape" ||
     event.defaultPrevented ||
-    event.isComposing ||
-    event.keyCode === IME_KEY_CODE ||
+    composing(event) ||
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||
@@ -128,7 +130,7 @@ const onKeyDown = (event) => {
     return;
   }
   let hidden = false;
-  for (const wrapper of document.querySelectorAll("[data-tooltip]")) {
+  for (const wrapper of document.querySelectorAll(WRAPPER)) {
     if (isOpen(tipOf(wrapper))) {
       dismissed.add(wrapper);
       hide(wrapper);

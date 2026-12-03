@@ -3,7 +3,7 @@ from math import isfinite
 from typing import Final, Literal
 
 from paive._context import state_of
-from paive.branding import TOAST_FADE
+from paive._hooks import TOAST, TOAST_DISMISS, TOAST_FADE, TOAST_REGION, TOAST_STATUSES
 from paive.components._base import (
     TONES,
     Target,
@@ -21,23 +21,6 @@ from paive.texts import Texts
 
 # where toasts are collected - the page holds `toast_region()`, a response sends a `toast` to it
 TOASTS: Final = Target(id="toasts")
-
-# the ``data-`` attribute (without its prefix) which marks the button dismissing a toast; the client
-# script reads the same name, test_editing.py keeps them equal
-TOAST_DISMISS: Final = "dismiss-toast"
-
-# the ``data-`` attribute (without its prefix) which marks every toast - the element the client
-# script finds from its dismiss button and removes once its fade ended; it reads the same name,
-# test_editing.py keeps them equal. Its value is the duration of the fade in milliseconds for a
-# toast which fades, empty for one which stays. The roles say how a toast is announced, not what it
-# is: a status toast has none
-TOAST: Final = "toast"
-
-# the ``data-`` attributes (without their prefix) which mark the region (the container of every
-# toast, found by the client script from a toast) and its polite child, which holds the status
-# toasts; the script reads the first, test_editing.py keeps them equal
-_REGION: Final = "toast-region"
-_STATUSES: Final = "toast-statuses"
 
 # how long a status toast stays before it fades out, in seconds, by its style; and the bounds of
 # what ``toast`` accepts as a duration
@@ -112,9 +95,9 @@ def toast_region(*, id: str | Target = TOASTS) -> Node:  # noqa: A002
         given.
     """
     return htmx.div(
-        htmx.div(aria_live="polite", data={_STATUSES: ""}),
+        htmx.div(aria_live="polite", data={TOAST_STATUSES: ""}),
         id=element_id(id, what="Toast region id"),
-        data={_REGION: ""},
+        data={TOAST_REGION: ""},
         css=_TOAST_REGION,
     )
 
@@ -226,7 +209,7 @@ def toast(
         )
 
     # a status goes into the polite child of the region, an alert into the region itself
-    destination: str = selector if role == "alert" else f"{selector}>[data-{_STATUSES}]"
+    destination: str = selector if role == "alert" else f"{selector}>[data-{TOAST_STATUSES}]"
     return htmx.div(
         notice,
         # htmx 4 places the content of the element - the wrapper itself is dropped

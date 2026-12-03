@@ -17,13 +17,14 @@ from paive.components._base import (
     Tone,
     accessible_name,
     adopts_id,
+    focus_ring,
     own_id,
     picked,
     refuse_unused,
     styled,
 )
 from paive.components._buttons import action_attributes
-from paive.components._layout import MONO, VISUALLY_HIDDEN
+from paive.components._layout import MONO, MUTED, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Rule, Style, Styles, htmx
 from paive.texts import Texts, checked_text
 
@@ -52,7 +53,7 @@ _TEXT_SIZES: Final[Mapping[TextSize, Style | None]] = {
 # surfaces in both schemes (the tests of the branding check it)
 _TEXT_TONES: Final[Mapping[TextTone, Style | None]] = {
     "default": None,
-    "muted": htmx.style(color="var(--pv-muted)"),
+    "muted": MUTED,
     "accent": htmx.style(color="var(--pv-accent)"),
     # the colours of ``Tone``, from the one definition of them; ``info`` is the plain look
     **{tone: htmx.style(color=color) if color else None for tone, (_, color) in TONES.items()},
@@ -126,7 +127,7 @@ _TAG_REMOVE: Final = htmx.style(
     cursor="pointer",
     when={
         ":hover": {"background": "var(--pv-border)"},
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "1px"},
+        ":focus-visible": focus_ring(1),
         '[class~="htmx-request"]': {"cursor": "progress", "opacity": 0.7},
     },
     media={"(forced-colors: active)": {"border": "1px solid ButtonText"}},

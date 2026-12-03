@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from haiway import State, Verifier, Verifying
 
+from paive._hooks import BUSY
 from paive._routing import Address, Endpoint, Handler, Resolved, checked_method, resolve
 from paive.markup import (
     Child,
@@ -55,6 +56,11 @@ ANCHOR_AREAS: Final[Mapping[Anchor, Style]] = {
     "start": htmx.style(position_area="block-end span-inline-end"),
     "end": htmx.style(position_area="block-end span-inline-start"),
 }
+
+
+def focus_ring(offset: int, /, *, color: str = "var(--pv-accent)") -> Mapping[str, str]:
+    """The declarations of the focus outline: 2px of ``color``, ``offset`` pixels from the box."""
+    return {"outline": f"2px solid {color}", "outline-offset": f"{offset}px"}
 
 
 # the heading elements by level - the title of a card or a dialog sits at the level of its place in
@@ -550,10 +556,6 @@ def relative_hint(current: Address, hrefs: Sequence[Address], /) -> str:
         ". Relative text addresses never match a handler; pass the handler, or the root-absolute "
         "address"
     )
-
-
-# the data attribute which tells the client script what to mark busy in place of the target
-BUSY: Final = "busy"
 
 
 class ActionAttributes(HxAttributes, total=False):

@@ -4,6 +4,7 @@ from typing import Annotated, Final, Literal
 
 from haiway import State, Verifier
 
+from paive._hooks import MENU
 from paive._routing import Address, address_for
 from paive.components._base import (
     ANCHOR_AREAS,
@@ -15,6 +16,7 @@ from paive.components._base import (
     Target,
     Variant,
     element_id,
+    focus_ring,
     named_child,
     picked,
     plain_name,
@@ -28,11 +30,6 @@ from paive.markup import (
     Styles,
     htmx,
 )
-
-# the ``data-`` attribute (without its prefix) which marks the popover of ``menu`` - the one
-# the client script manages; it reads the same name, test_menus.py keeps them equal. Its value is
-# where the menu is placed, for the browsers without CSS anchor positioning
-MENU: Final = "menu"
 
 _MENU: Final = htmx.style(display="inline-block")
 # the list is the shared anchored panel of ``_base``, as the panel of a ``popover`` is
@@ -53,7 +50,7 @@ _MENU_ITEM: Final = htmx.style(
     when={
         ":hover": {"background": "var(--pv-surface-2)", "text-decoration": "none"},
         ":focus": {"background": "var(--pv-surface-2)"},
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "-2px"},
+        ":focus-visible": focus_ring(-2),
         '[aria-disabled="true"]': {"color": "var(--pv-muted)", "cursor": "default"},
         '[aria-disabled="true"]:hover': {"background": "transparent"},
     },

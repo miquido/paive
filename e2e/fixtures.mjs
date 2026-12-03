@@ -6,7 +6,17 @@ const FAILED_RESOURCE =
   /^Failed to load resource: the server responded with a status of (?<status>\d{3})/u;
 
 // the statuses a spec names
-const HTTP = { notFound: 404, ok: 200, serverError: 500, tooLarge: 413, unprocessable: 422 };
+const HTTP = {
+  badRequest: 400,
+  notFound: 404,
+  ok: 200,
+  serverError: 500,
+  tooLarge: 413,
+  unprocessable: 422,
+};
+// a request which got no response at all (aborted by a spec) is logged by the browser, and by htmx
+const NETWORK_FAILURE =
+  /^(?:Failed to load resource: net::ERR_|htmx: htmx:error: (?:Load failed|Failed to fetch))/u;
 const BASE36 = 36;
 
 const REPORT_CSP = "__pvReportCspViolation";
@@ -31,12 +41,16 @@ const test = base.extend({
   page: async ({ page }, use) => {
     const problems = [];
     const tolerated = new Set();
+    let toleratesNetworkFailure = false;
     await watchCspViolations(page, problems);
     page.on("pageerror", (error) => {
       problems.push(`pageerror: ${error.message}`);
     });
     page.on("console", (message) => {
       if (message.type() !== "error") {
+        return;
+      }
+      if (toleratesNetworkFailure && NETWORK_FAILURE.test(message.text())) {
         return;
       }
       const failed = FAILED_RESOURCE.exec(message.text());
@@ -49,6 +63,9 @@ const test = base.extend({
       for (const status of statuses) {
         tolerated.add(status);
       }
+    };
+    page.tolerateNetworkFailure = () => {
+      toleratesNetworkFailure = true;
     };
     await use(page);
     expect(problems, "errors reported by the page").toEqual([]);

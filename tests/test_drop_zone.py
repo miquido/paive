@@ -5,7 +5,6 @@ from paive import ui
 from paive.components import DROP_ZONE
 from paive.markup import MarkupError, render
 from paive.texts import Texts
-from tests._client import client_source
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -167,11 +166,3 @@ def test_the_limits_and_the_types_are_checked() -> None:
 
 def test_a_disabled_zone_disables_its_input() -> None:
     assert "disabled" in render(ui.drop_zone("F", name="f", disabled=True))
-
-
-def test_the_data_attribute_is_the_one_the_client_script_reads() -> None:
-    script = client_source()
-    assert DROP_ZONE == "drop-zone"
-    assert f'"[data-{DROP_ZONE}]"' in script
-    assert f'"data-{DROP_ZONE}-part"' in script
-    assert f'"data-{DROP_ZONE}-"' in script

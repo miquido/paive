@@ -552,7 +552,7 @@ const popover = (area, dir, { size = [150, 100], rect = BELOW } = {}) => {
   direction = dir;
   const invoker = new Element({ attrs: { popovertarget: "p" }, rect });
   const panel = new Element({ sel: ["[data-popover]"], attrs: { id: "p" }, size });
-  panel.dataset.popover = area;
+  panel.attrs["data-popover"] = area;
   panel.focusables = [];
   const querySelectorAll = document.querySelectorAll;
   document.querySelectorAll = (selector) => (selector.includes('"p"') ? [invoker] : []);
@@ -590,7 +590,7 @@ direction = "ltr";
   panel.focusables = [control];
   panel.contains = (other) => other === control;
   document.querySelectorAll = (selector) => (selector.includes('"p"') ? [invoker] : []);
-  panel.dataset.popover = "start";
+  panel.attrs["data-popover"] = "start";
   fire("toggle", { target: panel, newState: "open" });
   result.popoverFocus = control.focused;
   document.querySelectorAll = () => [];
@@ -613,6 +613,11 @@ direction = "ltr";
   fire("pointerover", { target: wrapper });
   await sleep(200);
   const stillOpen = tip.open;
+  const composed = [
+    fire("keydown", { key: "Escape", keyCode: 229 }),
+    fire("keydown", { key: "Escape", isComposing: true }),
+  ];
+  const openAfterComposing = tip.open;
   const swallowed = escape();
   fire("pointerover", { target: wrapper });
   const reshown = tip.open;
@@ -628,6 +633,7 @@ direction = "ltr";
     placed,
     stays,
     stillOpen,
+    composing: [...composed.map((event) => event.prevented ?? false), openAfterComposing],
     swallowed: [...taken(swallowed), tip.open],
     reshown,
     closedAfterGrace: !tip.open,
@@ -853,11 +859,6 @@ def test_a_toast_is_timed_by_its_own_duration_once_its_animation_begins() -> Non
     assert _client_behaviour()["toast"] == ["3000ms", None, None]
 
 
-def test_the_client_script_names_the_toast_animation_of_the_stylesheet() -> None:
-    # the script reacts to the fade only, by the name of its keyframes
-    assert f'const FADE = "{TOAST_FADE}"' in client_source()
-
-
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
 def test_a_toast_is_timed_and_removed_by_its_fade_only() -> None:
     assert _client_behaviour()["toastAnimations"] == {
@@ -919,7 +920,6 @@ def test_a_popover_tells_its_buttons_whether_it_is_open_and_takes_the_focus() ->
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
-@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
 def test_a_tip_with_an_id_is_placed_by_a_rule_which_goes_with_the_tip() -> None:
     rule = _client_behaviour()["tipRule"]
     assert rule["placed"]["top"]
@@ -938,6 +938,8 @@ def test_a_tooltip_takes_escape_only_while_it_is_open_and_waits_for_the_pointer_
     assert tooltip["placed"]
     assert tooltip["stays"] is True
     assert tooltip["stillOpen"] is True
+    # Escape which an input method takes (Safari: key code 229) is none of the tooltip's
+    assert tooltip["composing"] == [False, False, True]
     assert tooltip["swallowed"] == [True, True, False]
     # dismissed: the pointer which stays over it does not show it again
     assert tooltip["reshown"] is False

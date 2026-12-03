@@ -1,4 +1,4 @@
-// the selection of the rows of a table (SELECTION in components/_data.py). The checkboxes of the
+// the selection of the rows of a table (SELECTION). The checkboxes of the
 // rows (data-selection="row"), the one of the head which selects them all ("all"), the inputs
 // which keep a key whose row is not shown ("kept") and the bar of the bulk actions - the form
 // "form[data-selection]", whose value is the text of the count - belong to one form by the form
@@ -11,10 +11,20 @@
 // A request of the bar which succeeded leaves the page to the server instead: the bar which the
 // answer replaces shows what the server wrote, and a bar which the answer leaves in place - outside
 // the swapped table - has its kept inputs removed and its rows unchecked, as the keys were acted on.
-const ROW = "input[data-selection=row]";
-const KEPT = "input[data-selection=kept]";
-const ALL = "input[data-selection=all]";
-const BAR = "form[data-selection]";
+import {
+  SELECTION,
+  SELECTION_ALL,
+  SELECTION_CLEAR,
+  SELECTION_KEPT,
+  SELECTION_RESTORED,
+  SELECTION_ROW,
+  SELECTION_SCOPE,
+} from "./hooks.js";
+
+const ROW = `input[data-${SELECTION}=${SELECTION_ROW}]`;
+const KEPT = `input[data-${SELECTION}=${SELECTION_KEPT}]`;
+const ALL = `input[data-${SELECTION}=${SELECTION_ALL}]`;
+const BAR = `form[data-${SELECTION}]`;
 
 const inputs = (form, selector) =>
   [...document.querySelectorAll(selector)].filter((input) => input.form === form);
@@ -47,7 +57,7 @@ const refresh = (form) => {
   }
   const count = keysOf(form).length;
   const status = form.querySelector("[role=status]");
-  const text = counted(form.getAttribute("data-selection"), count);
+  const text = counted(form.getAttribute(`data-${SELECTION}`), count);
   // a live region announces what changes, so it is written when it differs
   if (status && status.textContent !== text) {
     status.textContent = text;
@@ -86,7 +96,7 @@ const onClick = (event) => {
   }
   // the click comes before the change, and tells whether Shift was held - by the keyboard too
   shifted = event.shiftKey;
-  const clear = target.closest("button[data-selection=clear]");
+  const clear = target.closest(`button[data-${SELECTION}=${SELECTION_CLEAR}]`);
   const form = clear?.closest(BAR);
   if (form) {
     clearSelection(form);
@@ -172,7 +182,7 @@ const onBeforeSwap = (event) => {
       id: form.id,
       keys: keysOf(form),
       name: nameOf(form),
-      scope: form.getAttribute("data-selection-scope"),
+      scope: form.getAttribute(`data-${SELECTION_SCOPE}`),
     }));
 };
 
@@ -182,9 +192,9 @@ const keep = (form, name, key) => {
   kept.name = name;
   kept.value = key;
   kept.setAttribute("form", form.id);
-  kept.setAttribute("data-selection", "kept");
+  kept.setAttribute(`data-${SELECTION}`, SELECTION_KEPT);
   // restored here, not written by the server: only such an input is ever dropped by this module
-  kept.setAttribute("data-selection-restored", "");
+  kept.setAttribute(`data-${SELECTION_RESTORED}`, "");
   form.append(kept);
 };
 
@@ -197,7 +207,7 @@ const restoreKey = (form, { name, scope }, key) => {
       keep(form, name, key);
     }
   } else {
-    for (const kept of held.filter((item) => item.hasAttribute("data-selection-restored"))) {
+    for (const kept of held.filter((item) => item.hasAttribute(`data-${SELECTION_RESTORED}`))) {
       kept.remove();
     }
   }

@@ -1,4 +1,4 @@
-// the day headings of a timeline (TIMELINE in components/_timeline.py) and the announcement of its
+// the day headings of a timeline (TIMELINE) and the announcement of its
 // live entries. The server writes a heading - an li holding a heading element, marked
 // data-day-heading - before the first entry (data-day) of each day; entries swapped in later (older
 // ones paged in at the end, live ones at the top) come without, so after any swap the headings of
@@ -11,26 +11,43 @@
 // the list (data-timeline-status) gets its title. The list is not an aria-live region, as that
 // would read the older entries paged in as well; only a swap which the list itself requested - its
 // stream, not the load more button of its end - is announced.
-const LIST = "[data-timeline]";
-const ENTRY = ":scope > [data-day]";
-const HEADING = "[data-day-heading]";
-const TITLE = "[data-timeline-title]";
+import { announce, onContent } from "./dom.js";
+import {
+  TIMELINE,
+  TIMELINE_DAY,
+  TIMELINE_DAY_HEADING,
+  TIMELINE_DAY_LABEL,
+  TIMELINE_HEADING_LEVEL,
+  TIMELINE_STATUS,
+  TIMELINE_TITLE,
+} from "./hooks.js";
+
+const LIST = `[data-${TIMELINE}]`;
+const DAY = `[data-${TIMELINE_DAY}]`;
+const ENTRY = `:scope > ${DAY}`;
+const HEADING = `[data-${TIMELINE_DAY_HEADING}]`;
+const TITLE = `[data-${TIMELINE_TITLE}]`;
+const STATUS = `[data-${TIMELINE_STATUS}]`;
 const DEFAULT_LEVEL = 3;
 const MIN_LEVEL = 2;
 const MAX_LEVEL = 6;
-// the status is emptied first, so a title said twice in a row is announced again
-const ANNOUNCE_DELAY = 50;
 const announced = new WeakMap();
+
+const dayOf = (entry) => entry.getAttribute(`data-${TIMELINE_DAY}`);
 
 const headingOf = (list, entry) => {
   const level = Math.min(
-    Math.max(Number(list.dataset.headingLevel) || DEFAULT_LEVEL, MIN_LEVEL),
+    Math.max(
+      Number(list.getAttribute(`data-${TIMELINE_HEADING_LEVEL}`)) || DEFAULT_LEVEL,
+      MIN_LEVEL,
+    ),
     MAX_LEVEL,
   );
   const heading = document.createElement(`h${level}`);
-  heading.textContent = entry.dataset.dayLabel ?? entry.dataset.day;
+  heading.textContent =
+    entry.getAttribute(`data-${TIMELINE_DAY_LABEL}`) ?? entry.getAttribute(`data-${TIMELINE_DAY}`);
   const item = document.createElement("li");
-  item.dataset.dayHeading = entry.dataset.day;
+  item.setAttribute(`data-${TIMELINE_DAY_HEADING}`, entry.getAttribute(`data-${TIMELINE_DAY}`));
   item.append(heading);
   return item;
 };
@@ -43,14 +60,14 @@ const normalise = (list) => {
     if (child.matches(HEADING)) {
       pending?.remove();
       pending = child;
-    } else if (child.matches("[data-day]")) {
-      if (child.dataset.day === day) {
+    } else if (child.matches(DAY)) {
+      if (dayOf(child) === day) {
         pending?.remove();
-      } else if (pending?.dataset.dayHeading !== child.dataset.day) {
+      } else if (pending?.getAttribute(`data-${TIMELINE_DAY_HEADING}`) !== dayOf(child)) {
         pending?.remove();
         child.before(headingOf(list, child));
       }
-      ({ day } = child.dataset);
+      day = dayOf(child);
       pending = null;
     } else {
       // the button which loads more, or anything else: no entry follows the heading
@@ -67,30 +84,25 @@ const normaliseAll = () => {
   }
 };
 
-const announce = (list) => {
+const announceNewest = (list) => {
   const status = list.nextElementSibling;
   const newest = list.querySelector(ENTRY);
-  if (!(status?.matches("[data-timeline-status]") && newest) || announced.get(list) === newest) {
+  if (!(status?.matches(STATUS) && newest) || announced.get(list) === newest) {
     return;
   }
   announced.set(list, newest);
   const title = newest.querySelector(TITLE)?.textContent ?? "";
-  status.textContent = "";
-  setTimeout(() => {
-    status.textContent = title;
-  }, ANNOUNCE_DELAY);
+  announce(status, title);
 };
 
 const onAfterSwap = (event) => {
-  normaliseAll();
   const source = event.detail.ctx?.sourceElement;
   if (source instanceof Element && source.matches(LIST)) {
-    announce(source);
+    announceNewest(source);
   }
 };
 
 export const install = () => {
+  onContent(normaliseAll);
   document.addEventListener("htmx:after:swap", onAfterSwap);
-  // "pv:ready" does not bubble: caught on its way down to the body
-  document.addEventListener("pv:ready", normaliseAll, true);
 };

@@ -107,6 +107,7 @@ markup:
 # Build the script of the pages (htmx and the modules of client/, bundled and minified) from its sources.
 assets:
 	@npx --no-install esbuild --version > /dev/null
+	@uv run --frozen python -m tools.client_hooks
 	@node tools/build_assets.mjs
 
 # Vendor the bundled fonts (Fira Sans, Fira Code) from their pinned sources into src/paive/fonts.

@@ -1,4 +1,4 @@
-// a drop zone (DROP_ZONE in components/_drop_zone.py): the wrapper "[data-drop-zone]" holds a real
+// a drop zone (DROP_ZONE): the wrapper "[data-drop-zone]" holds a real
 // file input, which sends the files with the form, and the parts "[data-drop-zone-part]". Files
 // dropped on the zone and files chosen in the dialog of the input are checked against what the
 // wrapper says (the types it accepts, the size of a file, the number of files); the ones which pass
@@ -7,12 +7,28 @@
 // button which removes each. Files the browser puts back in an input (a page restored from the
 // back-forward cache, a form restored on reload) are listed and checked like a choice when a zone
 // appears and on "pageshow". Without this script the zone is a plain file input.
+import { part as domPart, filled, onContent } from "./dom.js";
 import { afterReset } from "./forms.js";
+import {
+  DROP_ZONE,
+  DROP_ZONE_ACCEPT,
+  DROP_ZONE_DRAGGING,
+  DROP_ZONE_ITEM,
+  DROP_ZONE_LIST,
+  DROP_ZONE_MAX_FILES,
+  DROP_ZONE_MAX_SIZE,
+  DROP_ZONE_NAME,
+  DROP_ZONE_PART,
+  DROP_ZONE_REMOVE,
+  DROP_ZONE_SIZE,
+  DROP_ZONE_TOO_LARGE,
+  DROP_ZONE_TOO_MANY,
+  DROP_ZONE_WRONG_TYPE,
+  ERROR_SUFFIX,
+} from "./hooks.js";
 
-const ROOT = "[data-drop-zone]";
-const PART = "data-drop-zone-part";
-const PREFIX = "data-drop-zone-";
-const ERROR_SUFFIX = "-error";
+const ROOT = `[data-${DROP_ZONE}]`;
+const PART = `data-${DROP_ZONE_PART}`;
 const KILOBYTE = 1000;
 const MEGABYTE = KILOBYTE * KILOBYTE;
 const LAST_CHARACTER = -1;
@@ -26,11 +42,11 @@ const entered = new WeakMap();
 // the inputs a "change" is being dispatched on by this script, which it does not answer
 const dispatching = new WeakSet();
 
-const part = (root, name) => root.querySelector(`[${PART}="${name}"]`);
+const part = (root, name) => domPart(root, PART, name);
 const inputOf = (root) => root.querySelector("input[type=file]");
-const textOf = (root, name) => root.getAttribute(`${PREFIX}${name}`);
+const textOf = (root, name) => root.getAttribute(`data-${name}`);
 const numberOf = (root, name) => {
-  const value = Number.parseInt(root.getAttribute(`${PREFIX}${name}`) ?? "", 10);
+  const value = Number.parseInt(textOf(root, name) ?? "", 10);
   return Number.isFinite(value) ? value : null;
 };
 
@@ -51,10 +67,6 @@ const sized = (bytes) => {
     unitDisplay: "short",
   }).format(bytes / divisor);
 };
-
-// a template is filled in one pass: a name which holds "{limit}" is left as it is
-const filled = (template, values) =>
-  template.replace(/\{(?<key>name|limit)\}/gu, (match, key) => values[key] ?? match);
 
 const keyOf = (file) => `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
 
@@ -118,17 +130,17 @@ const say = (input, messages) => {
 
 const render = (root) => {
   const input = inputOf(root);
-  const list = part(root, "list");
-  const template = part(root, "item");
+  const list = part(root, DROP_ZONE_LIST);
+  const template = part(root, DROP_ZONE_ITEM);
   if (!(input && list && template)) {
     return;
   }
   list.replaceChildren();
   for (const file of heldBy(input)) {
     const item = template.content.firstElementChild.cloneNode(true);
-    part(item, "name").textContent = file.name;
-    part(item, "size").textContent = sized(file.size);
-    const remove = part(item, "remove");
+    part(item, DROP_ZONE_NAME).textContent = file.name;
+    part(item, DROP_ZONE_SIZE).textContent = sized(file.size);
+    const remove = part(item, DROP_ZONE_REMOVE);
     for (const attribute of ["aria-label", "title"]) {
       remove.setAttribute(
         attribute,
@@ -145,10 +157,10 @@ const take = (root, incoming) => {
   const input = inputOf(root);
   // not what the dialog just put in the input: that is what is being chosen
   const before = held.get(input) ?? [];
-  const accept = textOf(root, "accept") ?? "";
-  const maxSize = numberOf(root, "max-size");
+  const accept = textOf(root, DROP_ZONE_ACCEPT) ?? "";
+  const maxSize = numberOf(root, DROP_ZONE_MAX_SIZE);
   // one is a single-file input, no attribute is no limit
-  const maxFiles = numberOf(root, "max-files");
+  const maxFiles = numberOf(root, DROP_ZONE_MAX_FILES);
   const single = maxFiles === 1;
   const messages = [];
   const kept = single ? [] : [...before];
@@ -156,10 +168,10 @@ const take = (root, incoming) => {
   let tooMany = false;
   for (const file of incoming) {
     if (!accepts(accept, file)) {
-      messages.push(filled(textOf(root, "wrong-type") ?? "", { name: file.name }));
+      messages.push(filled(textOf(root, DROP_ZONE_WRONG_TYPE) ?? "", { name: file.name }));
     } else if (maxSize !== null && file.size > maxSize) {
       messages.push(
-        filled(textOf(root, "too-large") ?? "", { limit: sized(maxSize), name: file.name }),
+        filled(textOf(root, DROP_ZONE_TOO_LARGE) ?? "", { limit: sized(maxSize), name: file.name }),
       );
     } else if (!known.has(keyOf(file))) {
       if (maxFiles !== null && kept.length >= maxFiles) {
@@ -171,7 +183,7 @@ const take = (root, incoming) => {
     }
   }
   if (tooMany) {
-    messages.push(filled(textOf(root, "too-many") ?? "", { limit: String(maxFiles) }));
+    messages.push(filled(textOf(root, DROP_ZONE_TOO_MANY) ?? "", { limit: String(maxFiles) }));
   }
   // a choice which gave nothing to hold does not empty a single-file input
   return { kept: single && kept.length === FIRST ? [...before] : kept, messages };
@@ -201,7 +213,7 @@ const onDragEnter = (event) => {
     event.preventDefault();
     entered.set(root, (entered.get(root) ?? FIRST) + 1);
     if (!inputOf(root).matches(":disabled")) {
-      root.setAttribute("data-dragging", "");
+      root.setAttribute(`data-${DROP_ZONE_DRAGGING}`, "");
     }
   }
 };
@@ -217,7 +229,7 @@ const onDragOver = (event) => {
 
 const stopDragging = (root) => {
   entered.delete(root);
-  root.removeAttribute("data-dragging");
+  root.removeAttribute(`data-${DROP_ZONE_DRAGGING}`);
 };
 
 const onDragLeave = (event) => {
@@ -247,7 +259,7 @@ const onDrop = (event) => {
 };
 
 const onDragEnd = () => {
-  for (const root of document.querySelectorAll("[data-dragging]")) {
+  for (const root of document.querySelectorAll(`[data-${DROP_ZONE_DRAGGING}]`)) {
     stopDragging(root);
   }
 };
@@ -261,19 +273,19 @@ const onChange = (event) => {
 };
 
 const onClick = (event) => {
-  const button = event.target.closest?.(`[${PART}="remove"]`);
+  const button = event.target.closest?.(`[${PART}="${DROP_ZONE_REMOVE}"]`);
   const root = button?.closest(ROOT);
   if (!root) {
     return;
   }
   const input = inputOf(root);
-  const items = [...part(root, "list").children];
+  const items = [...part(root, DROP_ZONE_LIST).children];
   const index = items.indexOf(button.closest("li"));
   const files = heldBy(input).filter((_, at) => at !== index);
   setFiles(input, files);
   say(input, []);
   render(root);
-  const buttons = [...root.querySelectorAll(`[${PART}="remove"]`)];
+  const buttons = [...root.querySelectorAll(`[${PART}="${DROP_ZONE_REMOVE}"]`)];
   // the button which took the place of the one removed, else the last one, else the input
   (buttons[Math.min(index, buttons.length - 1)] ?? input).focus();
   notify(input);
@@ -326,9 +338,7 @@ export const install = () => {
   document.addEventListener("dragend", onDragEnd);
   document.addEventListener("change", onChange);
   document.addEventListener("click", onClick);
-  document.addEventListener("htmx:after:swap", restoreAll);
-  // "pv:ready" does not bubble: caught on its way down to the body
-  document.addEventListener("pv:ready", restoreAll, true);
+  onContent(restoreAll);
   // the event of a page shown is fired at the document, on its way to the window
   document.addEventListener("pageshow", onPageShow);
   afterReset.push(onReset);

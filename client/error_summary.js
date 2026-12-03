@@ -1,10 +1,12 @@
-// an error summary (ERROR_SUMMARY in components/_forms.py) is rendered with "autofocus", which
+// an error summary (ERROR_SUMMARY) is rendered with "autofocus", which
 // htmx itself honours for the new content of every swap ("htmx:after:settle"), so a screen reader
 // reads it first without a listener here; this script handles only the clicks on its links:
 // a link of an error summary focuses the control it points at instead of only scrolling to it,
 // and brings its label (the legend of a group) into view. The id of a group is its fieldset,
 // which takes its first enabled control. A control in a hidden tab panel is revealed first: its
 // tab is selected, as a click on it would.
+
+import { ERROR_SUMMARY } from "./hooks.js";
 import { selectTab } from "./tabs.js";
 
 const CONTROLS =
@@ -43,7 +45,7 @@ const decoded = (value) => {
 };
 
 const onClick = (event) => {
-  const link = event.target.closest?.("[data-error-summary] a[href^='#']");
+  const link = event.target.closest?.(`[data-${ERROR_SUMMARY}] a[href^='#']`);
   const target = link && document.getElementById(decoded(link.hash.slice(1)));
   const control = target?.matches(CONTROLS) ? target : target?.querySelector(CONTROLS);
   if (control) {

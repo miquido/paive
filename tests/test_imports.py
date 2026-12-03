@@ -82,6 +82,7 @@ def test_the_check_finds_a_cycle() -> None:
 def test_the_modules_which_everything_imports_import_nothing_of_paive() -> None:
     edges = graph()
     assert not edges["_events"]
+    assert not edges["_hooks"]
     assert not edges["_zones"]
 
 

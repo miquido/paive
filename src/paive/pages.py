@@ -10,6 +10,7 @@ from starlette.responses import Response
 from paive._assets import main_css_src, main_js_src
 from paive._context import state_of
 from paive._events import ON_READY, READY, RELEASE, changed, on_changed
+from paive._hooks import PAGE_SIDE
 from paive._responses import mount_base, page_response
 from paive._verifiers import verified_url
 from paive.branding import Branding
@@ -405,7 +406,7 @@ def _document(
             )
             if side is not None
             else None,
-            htmx.header(side.content, id=_SIDE_ID, popover="auto", data={"page-side": ""})
+            htmx.header(side.content, id=_SIDE_ID, popover="auto", data={PAGE_SIDE: ""})
             if side is not None
             else None,
             htmx.main(*content, id=_MAIN_ID, css=picked(PAGE_WIDTHS, width, "page width")),

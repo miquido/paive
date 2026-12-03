@@ -6,6 +6,15 @@ from typing import Annotated, Final, Literal, cast
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._hooks import (
+    COPY_CODE,
+    SELECTION,
+    SELECTION_ALL,
+    SELECTION_CLEAR,
+    SELECTION_KEPT,
+    SELECTION_ROW,
+    SELECTION_SCOPE,
+)
 from paive.components._base import (
     Action,
     ActionAttributes,
@@ -13,6 +22,7 @@ from paive.components._base import (
     Target,
     Variant,
     accessible_name,
+    focus_ring,
     named,
     optional_name,
     own_id,
@@ -28,20 +38,6 @@ from paive.texts import Texts, checked_text, is_blank
 
 type SortOrder = Literal["ascending", "descending", "none"]
 type SelectionScope = Literal["shown", "all"]
-
-# the ``data-`` attribute (without its prefix) which marks the copy button of a ``code_block``; its
-# value is what is announced once the text was copied. The client script reads the same name,
-# test_feedback.py keeps them equal
-COPY_CODE: Final = "copy-code"
-
-# the ``data-`` attribute (without its prefix) of the parts of a table's row selection. On the
-# ``bulk_actions`` form its value is the text of the count (with ``{count}``); on an input it is
-# the part it plays - ``row`` (the checkbox of a row), ``all`` (the select-all checkbox), ``kept``
-# (a hidden input of a selected key whose row is not shown); on the clear button it is ``clear``.
-# The form also carries the scope in ``data-selection-scope``. The client script reads the same
-# names, test_selection.py keeps them equal
-SELECTION: Final = "selection"
-SELECTION_SCOPE: Final = "selection-scope"
 
 # the ``data-`` attribute (without its prefix) of a region which scrolls sideways and shows a fade
 # at an edge with more content beyond it; base.css holds the rules (the markup library has no
@@ -107,7 +103,7 @@ _SELECT_INPUT: Final = htmx.style(
     height="max(1.5rem, 24px)",
     margin=0,
     accent_color="var(--pv-accent)",
-    when={":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"}},
+    when={":focus-visible": focus_ring(2)},
 )
 # the bar of the bulk actions: the count, the buttons, the clear button. A button without a
 # selection is dimmed by aria-disabled - it keeps the focus, and the client script drops its request
@@ -141,7 +137,7 @@ _SORT: Final = htmx.style(
     border=0,
     when={
         ":hover": {"color": "var(--pv-text)"},
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+        ":focus-visible": focus_ring(2),
         '[class~="htmx-request"]': {"cursor": "progress", "opacity": 0.7},
     },
 )
@@ -200,7 +196,6 @@ _JSON_STRING: Final = htmx.style(
 )
 _JSON_NUMBER: Final = htmx.style(color="var(--pv-accent)", font_variant_numeric="tabular-nums")
 _JSON_LITERAL: Final = htmx.style(color="var(--pv-bad)", font_style="italic", font_weight=600)
-_JSON_HINT: Final = htmx.style(color="var(--pv-muted)")
 _KEY_VALUES: Final = htmx.style(
     display="grid",
     grid_template_columns="minmax(8rem, 14rem) minmax(0, 1fr)",
@@ -250,7 +245,6 @@ STYLES: Final = Styles.of(
     _JSON_STRING,
     _JSON_NUMBER,
     _JSON_LITERAL,
-    _JSON_HINT,
     _KEY_VALUES,
     _KEY_VALUES_COLUMNS,
 )
@@ -525,7 +519,7 @@ def _row_node(
                 # not in
                 aria_label=select_label,
                 aria_labelledby=f"{own} {first_id}" if row.cells else None,
-                data={SELECTION: "row"},
+                data={SELECTION: SELECTION_ROW},
                 css=_SELECT_INPUT,
             ),
             css=_SELECT_CELL,
@@ -578,7 +572,7 @@ def _kept_inputs(selection: Selection, shown: Sequence[Row], /) -> Node:
                 name=selection.name,
                 value=key,
                 form=selection.form.id,
-                data={SELECTION: "kept"},
+                data={SELECTION: SELECTION_KEPT},
             )
             for key in kept
         ),
@@ -663,7 +657,7 @@ def table(
                             form=selection.form.id,
                             checked=all(row.key in selection.selected for row in shown),
                             aria_label=select_all,
-                            data={SELECTION: "all"},
+                            data={SELECTION: SELECTION_ALL},
                             css=_SELECT_INPUT,
                         ),
                         scope="col",
@@ -827,7 +821,7 @@ def bulk_actions(
             type="button",
             aria_disabled=idle,
             css=button_styles("ghost", "small", False),
-            data={SELECTION: "clear"},
+            data={SELECTION: SELECTION_CLEAR},
         ),
         id=form,
         aria_label=label,
@@ -848,8 +842,8 @@ def code_block(
     """Preformatted text - payloads, attributes, code - wrapping long lines.
 
     A long one scrolls; a ``label`` names it as a region reachable by keyboard. The text is a
-    ``code`` element within the ``pre``; a ``language`` is its ``data-language``, nothing is
-    highlighted by it.
+    ``code`` element within the ``pre``; a ``language`` is its ``data-language``, which no script
+    of paive reads - nothing is highlighted by it, an application may use it for its highlighter.
 
     With ``copy`` a button under the block copies its text to the clipboard - ``copy_label`` is
     its text and ``copied_label`` what is announced politely once it did (the client script, by
@@ -942,7 +936,7 @@ def _json_text(value: str | int | float | bool | None) -> Node:
 
 def _json_key(key: str, *, index: bool) -> Node:
     if index:
-        return htmx.span(f"{key}:", css=_JSON_HINT)
+        return htmx.span(f"{key}:", css=MUTED)
 
     return htmx.span(json.dumps(key, ensure_ascii=False), ":", css=_JSON_KEY)
 
@@ -983,12 +977,12 @@ def _json_node(
         raise MarkupError(f"{type(value).__name__} is not a JSON value")
 
     size = len(value)
-    hint = htmx.span(f"{{{size}}}" if isinstance(value, Mapping) else f"[{size}]", css=_JSON_HINT)
+    hint = htmx.span(f"{{{size}}}" if isinstance(value, Mapping) else f"[{size}]", css=MUTED)
     if size == 0:
         return htmx.div(*lead, hint, css=_JSON_ROW)
 
     if depth >= max_depth:
-        return htmx.div(*lead, hint, " ", htmx.span(truncated, css=_JSON_HINT), css=_JSON_ROW)
+        return htmx.div(*lead, hint, " ", htmx.span(truncated, css=MUTED), css=_JSON_ROW)
 
     rows: Sequence[Node] = tuple(
         _json_node(
@@ -1007,9 +1001,7 @@ def _json_node(
         htmx.summary(*lead, hint),
         htmx.div(
             rows,
-            htmx.div(more.format(count=size - max_items), css=_JSON_HINT)
-            if size > max_items
-            else None,
+            htmx.div(more.format(count=size - max_items), css=MUTED) if size > max_items else None,
         ),
         open=depth < expanded,
     )

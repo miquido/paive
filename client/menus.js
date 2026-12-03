@@ -1,9 +1,13 @@
-// menus (MENU in components/_menus.py): the browser opens the popover from its invoker, closes it
+// menus (MENU): the browser opens the popover from its invoker, closes it
 // on Escape and a click outside and, when the focus was inside, puts it back. What it does not
 // do is here - "toggle" and "beforetoggle" do not bubble, so they are listened to while they
 // travel down. The entries are found by role, disabled ones included: they stay focusable. Where
 // the menu is placed by script is shared with popovers (anchor.js).
 import { invokerOf, reset, settle } from "./anchor.js";
+import { moved } from "./dom.js";
+import { MENU } from "./hooks.js";
+
+const MENU_PANEL = `[data-${MENU}]`;
 
 const entries = (menu) => [...menu.querySelectorAll("[role=menuitem]")];
 const firstEntry = (menu) => {
@@ -39,7 +43,7 @@ const open = (invoker, last) => {
 
 const onBeforeToggle = (event) => {
   const menu = event.target;
-  if (!menu.matches?.("[data-menu]")) {
+  if (!menu.matches?.(MENU_PANEL)) {
     return;
   }
   const invoker = invokerOf(menu);
@@ -62,7 +66,7 @@ const onBeforeToggle = (event) => {
 
 const onToggle = (event) => {
   const menu = event.target;
-  if (!menu.matches?.("[data-menu]")) {
+  if (!menu.matches?.(MENU_PANEL)) {
     return;
   }
   const invoker = invokerOf(menu);
@@ -70,7 +74,7 @@ const onToggle = (event) => {
   invoker?.setAttribute("aria-expanded", String(opened));
   if (opened) {
     if (invoker) {
-      settle(menu, invoker, menu.dataset.menu);
+      settle(menu, invoker, menu.getAttribute(`data-${MENU}`));
     }
     (wantsLast.delete(menu) ? lastEntry(menu) : firstEntry(menu))?.focus();
   }
@@ -78,7 +82,7 @@ const onToggle = (event) => {
 
 const onClick = (event) => {
   const entry = event.target.closest("[role=menuitem]");
-  const menu = entry?.closest("[data-menu]");
+  const menu = entry?.closest(MENU_PANEL);
   if (!menu) {
     return;
   }
@@ -89,20 +93,16 @@ const onClick = (event) => {
   }
 };
 
+const DIRECTIONS = new Map([
+  ["ArrowDown", "next"],
+  ["ArrowUp", "previous"],
+  ["Home", "first"],
+  ["End", "last"],
+]);
+
 const target = (event, all) => {
-  const index = all.indexOf(document.activeElement);
-  if (event.key === "ArrowDown") {
-    return all[(index + 1) % all.length];
-  }
-  if (event.key === "ArrowUp") {
-    return all[(index - 1 + all.length) % all.length];
-  }
-  if (event.key === "Home") {
-    return all[0];
-  }
-  if (event.key === "End") {
-    return all.at(-1);
-  }
+  const direction = DIRECTIONS.get(event.key);
+  return direction && moved(all, all.indexOf(document.activeElement), direction);
 };
 
 const onKeyDown = (event) => {
@@ -115,7 +115,7 @@ const onKeyDown = (event) => {
     open(invoker, event.key === "ArrowUp");
     return;
   }
-  const menu = event.target.closest?.("[data-menu]");
+  const menu = event.target.closest?.(MENU_PANEL);
   if (!menu) {
     return;
   }

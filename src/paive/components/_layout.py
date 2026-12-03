@@ -8,6 +8,7 @@ from paive.components._base import (
     accessible_name,
     adopts_id,
     element_id,
+    focus_ring,
     optional_name,
     own_id,
     picked,
@@ -98,7 +99,7 @@ _SCROLL_AREA: Final = htmx.style(
     when={
         " > :first-child": {"margin-top": 0},
         " > :last-child": {"margin-bottom": 0},
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+        ":focus-visible": focus_ring(2),
     },
 )
 _SCROLL_HEIGHTS: Final[Mapping[Literal["small", "medium", "large"], Style]] = {

@@ -116,7 +116,6 @@ def test_menus_escape_hostile_text() -> None:
 
 def test_the_menu_hook_is_the_one_the_client_script_reads() -> None:
     script = client_source()
-    assert f"[data-{MENU}]" in script
     assert "[role=menuitem]" in script
 
 

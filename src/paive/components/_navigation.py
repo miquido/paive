@@ -7,6 +7,7 @@ from haiway import State, Verifier
 
 from paive._context import state_of
 from paive._events import SHOW
+from paive._hooks import LOAD_MORE, TABS
 from paive._routing import Address, address, address_for
 from paive.components._base import (
     Action,
@@ -14,6 +15,7 @@ from paive.components._base import (
     accessible_name,
     adopts_id,
     element_id,
+    focus_ring,
     named,
     own_id,
     relative_hint,
@@ -28,15 +30,6 @@ from paive.texts import Texts, checked_text
 # the query parameter which carries the page number - the links of the pagination and the routes
 # which read it
 PAGE_PARAM: Final = "page"
-
-# the ``data-`` attribute (without its prefix) which marks the tablist of ``tabs``; the client
-# script reads the same name, test_navigation.py keeps them equal
-TABS: Final = "tabs"
-
-# the ``data-`` attribute (without its prefix) which marks the button of ``load_more``, the one
-# the client script moves the focus on from, to the first item loaded; test_navigation.py keeps
-# them equal
-LOAD_MORE: Final = "load-more"
 
 _TABS: Final = htmx.style(
     display="flex",
@@ -61,7 +54,7 @@ _TAB: Final = htmx.style(
     margin_bottom="-1px",
     when={
         ":hover": {"color": "var(--pv-text)"},
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "-2px"},
+        ":focus-visible": focus_ring(-2),
         # the current tab of ``nav_tabs`` and the selected one of ``tabs``
         '[aria-current="true"]': _TAB_ACTIVE,
         '[aria-selected="true"]': _TAB_ACTIVE,
@@ -69,7 +62,7 @@ _TAB: Final = htmx.style(
 )
 _TAB_PANEL: Final = htmx.style(
     padding_top="1rem",
-    when={":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"}},
+    when={":focus-visible": focus_ring(2)},
 )
 _BREADCRUMBS: Final = htmx.style(
     display="flex",
