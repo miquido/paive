@@ -1,24 +1,11 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import { PAGES, test } from "./fixtures.mjs";
+import { BEST_PRACTICE_TAGS, DESKTOP, PAGES, PHONE, scan, test } from "./fixtures.mjs";
 
-const TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
-const BEST_PRACTICE_TAGS = [...TAGS, "best-practice"];
-const PHONE = { height: 812, width: 375 };
-const DESKTOP = { height: 800, width: 1280 };
 const HEADING_LIMIT = 150;
 const ACTIVITY = /\/activity$/u;
 
 const menuButton = (page) => page.locator("[data-page-menu]");
 const side = (page) => page.locator("[data-page-side]");
-
-const violationsOf = async (page, tags = TAGS) => {
-  const { violations } = await new AxeBuilder({ page }).withTags(tags).analyze();
-  return violations.map(({ id, nodes }) => ({
-    id,
-    targets: nodes.map((node) => node.target.join(" ")),
-  }));
-};
 
 test.describe("the side column on a phone", () => {
   test.use({ viewport: PHONE });
@@ -55,10 +42,10 @@ test.describe("the side column on a phone", () => {
   test("has no accessibility violations, closed and open", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    expect(await violationsOf(page)).toEqual([]);
+    expect(await scan(page)).toEqual([]);
     await menuButton(page).click();
     await expect(side(page)).toBeVisible();
-    expect(await violationsOf(page)).toEqual([]);
+    expect(await scan(page)).toEqual([]);
   });
 });
 
@@ -83,7 +70,7 @@ test.describe("the Menu button and the landmarks of the side on a phone", () => 
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       await menuButton(page).click();
       await expect(side(page)).toBeVisible();
-      expect(await violationsOf(page, BEST_PRACTICE_TAGS)).toEqual([]);
+      expect(await scan(page, { tags: BEST_PRACTICE_TAGS })).toEqual([]);
     }
   });
 
@@ -123,14 +110,14 @@ test.describe("the side column on a desktop", () => {
   test("has no accessibility violations", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    expect(await violationsOf(page)).toEqual([]);
+    expect(await scan(page)).toEqual([]);
   });
 
   test("keeps all of its content in landmarks", async ({ page }) => {
     for (const path of ["/", "/tasks"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      expect(await violationsOf(page, BEST_PRACTICE_TAGS)).toEqual([]);
+      expect(await scan(page, { tags: BEST_PRACTICE_TAGS })).toEqual([]);
     }
   });
 });

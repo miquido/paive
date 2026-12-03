@@ -1,9 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import { HTTP, test } from "./fixtures.mjs";
+import { guard, HTTP, scan, TITLE, test } from "./fixtures.mjs";
 
 const SECOND = 1000;
-const TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
 const FIRST = 0;
 const SECOND_OPTION = 1;
 const TEAMS = 4;
@@ -11,7 +9,6 @@ const FRUITS = 3;
 const TOLERANCE = 4;
 const FORM = "/tasks/new";
 const SUGGEST = "/tasks/assignees";
-const TITLE_FIELD = /^Title/u;
 const NEEDS_VALUE = /Enter a value/u;
 const SAVED_TITLE = "Compare the keys";
 const ANY_VALUE = /./u;
@@ -473,7 +470,7 @@ test("the error summary leads to the visible control, which the refused form enh
 }) => {
   page.tolerate(HTTP.unprocessable);
   await page.goto(FORM);
-  await page.getByRole("textbox", { name: TITLE_FIELD }).fill("A title");
+  await page.getByRole("textbox", { name: TITLE }).fill("A title");
   await assignee(page).fill("");
   await page.getByRole("button", { name: "Save" }).click();
 
@@ -504,7 +501,7 @@ test("a refused form without an error summary focuses the visible input of a com
     await route.fulfill({ body: (await response.text()).replace(SUMMARY, ""), response });
   });
   await page.goto(FORM);
-  await page.getByRole("textbox", { name: TITLE_FIELD }).fill("A title");
+  await page.getByRole("textbox", { name: TITLE }).fill("A title");
   await assignee(page).fill("");
   const [refused] = await Promise.all([
     page.waitForResponse((response) => response.status() === HTTP.unprocessable),
@@ -578,7 +575,7 @@ test("a form is sent by the keys it is sent by without the script", async ({ bro
 
   // with the script: the widgets choose, the form is sent by htmx as multipart
   await page.goto(FORM);
-  await page.getByRole("textbox", { name: TITLE_FIELD }).fill(SAVED_TITLE);
+  await page.getByRole("textbox", { name: TITLE }).fill(SAVED_TITLE);
   await assignee(page).fill("gra");
   await options(page, "Assignee").filter({ hasText: values.assignee }).click();
   await team(page).click();
@@ -597,6 +594,7 @@ test("a form is sent by the keys it is sent by without the script", async ({ bro
   // without it: the native controls choose, the browser sends the form itself
   const plain = await browser.newContext({ javaScriptEnabled: false });
   const bare = await plain.newPage();
+  const verifyBare = await guard(bare);
   await bare.goto(FORM);
   await expect(bare.locator("[data-combobox-part=widget]").first()).toBeHidden();
   await bare.getByLabel("Title").fill(SAVED_TITLE);
@@ -611,6 +609,7 @@ test("a form is sent by the keys it is sent by without the script", async ({ bro
     ([name]) => name !== "attachments",
   );
   await plain.close();
+  verifyBare();
 
   expect(withScript.filter(([name]) => name === "labels")).toEqual([
     ["labels", "bug"],
@@ -635,28 +634,19 @@ for (const { colorScheme, name, query } of MODES) {
   test.describe(`axe with a list open, ${name}`, () => {
     test.use({ colorScheme });
 
-    const violations = async (page) => {
-      const found = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-      return found.violations.map(({ help, id, nodes }) => ({
-        help,
-        id,
-        targets: nodes.map((node) => node.target.join(" ")),
-      }));
-    };
-
     test("the lists of the options, of the chips and of no results", async ({ page }) => {
       await page.goto(`${FORM}${query}`);
       await expect(team(page)).toBeVisible();
-      expect(await violations(page)).toEqual([]);
+      expect(await scan(page)).toEqual([]);
 
       await team(page).click();
       await expect(options(page, "Team")).toHaveCount(TEAMS);
       await page.keyboard.press("ArrowDown");
-      expect(await violations(page)).toEqual([]);
+      expect(await scan(page)).toEqual([]);
 
       await team(page).pressSequentially("zzz");
       await expect(page.getByRole("listbox", { name: "Team" })).toContainText("No results");
-      expect(await violations(page)).toEqual([]);
+      expect(await scan(page)).toEqual([]);
       await page.keyboard.press("Escape");
 
       await labels(page).click();
@@ -664,11 +654,11 @@ for (const { colorScheme, name, query } of MODES) {
       await labels(page).press("ArrowDown");
       await expect(page.getByRole("listbox", { name: "Labels" })).toBeVisible();
       await expect(chips(page)).toHaveCount(1);
-      expect(await violations(page)).toEqual([]);
+      expect(await scan(page)).toEqual([]);
 
       await assignee(page).click();
       await expect(page.getByRole("listbox", { name: "Assignee" })).toBeVisible();
-      expect(await violations(page)).toEqual([]);
+      expect(await scan(page)).toEqual([]);
     });
   });
 }

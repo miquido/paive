@@ -1,17 +1,14 @@
 import json
 from collections.abc import (
-    AsyncIterator,
     Awaitable,
     Callable,
     Mapping,
     MutableSequence,
     Sequence,
 )
-from contextlib import AsyncExitStack
 from typing import Any
 
 import pytest
-import pytest_asyncio
 from haiway import ctx
 from haiway.starlette import ServerContext, application
 from haiway.starlette.middleware import ContextMiddleware
@@ -28,7 +25,7 @@ from paive._routing import RoutingMiddleware
 from paive.components import BulkAction, Selection, Suggestions, ui
 from paive.components._base import Requested, requested  # pyright: ignore[reportPrivateUsage]
 from paive.markup import MarkupError, Trigger, check_url, render
-from tests._asgi import call
+from tests._asgi import Serve, call
 
 
 async def plain(request: Request) -> Response:
@@ -202,28 +199,6 @@ def _routes() -> Sequence[BaseRoute]:
     )
 
 
-type Serve = Callable[..., Awaitable[Starlette]]
-
-
-@pytest_asyncio.fixture
-async def serve() -> AsyncIterator[Serve]:
-    # an application of haiway with its lifespan started, for as long as the test runs
-    async with AsyncExitStack() as stack:
-
-        async def serving(
-            *, routes: Sequence[BaseRoute] | None = None, middleware: bool = True
-        ) -> Starlette:
-            app = application(
-                ServerContext(),
-                routes=routes if routes is not None else _routes(),
-                middleware=(routing(),) if middleware else (),
-            )
-            await stack.enter_async_context(app.router.lifespan_context(app))
-            return app
-
-        yield serving
-
-
 async def resolved(app: ASGIApp, case: str, *, prefix: str = "", root_path: str = "") -> str:
     status, _, content = await call(
         app, "GET", f"{root_path}{prefix}/probe?case={case}", root_path=root_path
@@ -243,7 +218,7 @@ async def refused(app: ASGIApp, case: str, *, prefix: str = "") -> str:
 
 @pytest.mark.asyncio
 async def test_a_handler_is_resolved_to_the_path_of_its_route(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     assert await resolved(app, "plain") == "/plain"
     assert await resolved(app, "item") == "/items/7"
     assert await resolved(app, "text") == "/already/text"
@@ -252,7 +227,7 @@ async def test_a_handler_is_resolved_to_the_path_of_its_route(serve: Serve) -> N
 
 @pytest.mark.asyncio
 async def test_a_query_is_appended_in_the_order_given_and_encoded(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     assert await resolved(app, "item_query") == "/items/7?tab=history&page=2"
     assert await resolved(app, "searched") == "/search?q=a%26b%3Dc"
     assert await resolved(app, "item_empty") == "/items/7"
@@ -261,7 +236,7 @@ async def test_a_query_is_appended_in_the_order_given_and_encoded(serve: Serve) 
 
 @pytest.mark.asyncio
 async def test_path_parameters_are_written_as_path_segments(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     assert await resolved(app, "tag") == "/tags/a%20b%3Fc%23d%25%C3%A9"
     assert await resolved(app, "files") == "/files/docs/a%20b.txt"
 
@@ -269,7 +244,7 @@ async def test_path_parameters_are_written_as_path_segments(serve: Serve) -> Non
 @pytest.mark.asyncio
 async def test_a_text_parameter_with_a_slash_is_refused(serve: Serve) -> None:
     # the route would not match it: a server decodes ``%2F`` before the path is matched
-    text = await refused(await serve(), "tag_slash")
+    text = await refused(await serve(_routes()), "tag_slash")
     assert "'a/b'" in text
     assert "'name'" in text
     assert "/tags/{name}" in text
@@ -321,7 +296,7 @@ async def test_a_resolved_address_reaches_its_handler_with_the_values_given() ->
 
 @pytest.mark.asyncio
 async def test_a_value_the_convertor_does_not_take_is_refused(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     text = await refused(app, "item_negative")
     assert "'task_id'" in text
     assert "/items/{task_id:int}" in text
@@ -329,14 +304,14 @@ async def test_a_value_the_convertor_does_not_take_is_refused(serve: Serve) -> N
 
 @pytest.mark.asyncio
 async def test_a_handler_may_be_a_function_a_thread_runs(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     assert await resolved(app, "synchronous") == "/sync"
     assert await method_of(app, "synchronous") == "get /sync"
 
 
 @pytest.mark.asyncio
 async def test_every_resolved_address_passes_every_url_policy(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     for case in ("plain", "item", "item_query", "tag", "files", "searched", "twin_two"):
         found = await resolved(app, case)
         for policy in ("link", "resource", "image", "icon", "local"):
@@ -345,7 +320,7 @@ async def test_every_resolved_address_passes_every_url_policy(serve: Serve) -> N
 
 @pytest.mark.asyncio
 async def test_a_handler_routed_more_than_once_is_told_by_its_path_parameters(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     assert await resolved(app, "twin_one") == "/twin/x"
     assert await resolved(app, "twin_two") == "/twin/x/y"
     assert await resolved(app, "clash_task") == "/clash/1"
@@ -353,7 +328,7 @@ async def test_a_handler_routed_more_than_once_is_told_by_its_path_parameters(se
 
 @pytest.mark.asyncio
 async def test_a_handler_which_two_routes_take_alike_is_refused(serve: Serve) -> None:
-    text = await refused(await serve(), "clash")
+    text = await refused(await serve(_routes()), "clash")
     assert "/clash" in text
     assert "/also/clash" in text
     assert "more than one address" in text
@@ -363,7 +338,7 @@ async def test_a_handler_which_two_routes_take_alike_is_refused(serve: Serve) ->
 
 @pytest.mark.asyncio
 async def test_wrong_path_parameters_name_what_the_route_takes(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     for case in ("item_none", "item_wrong", "item_extra", "twin_none"):
         text = await refused(app, case)
         assert "probe" not in text
@@ -375,7 +350,7 @@ async def test_wrong_path_parameters_name_what_the_route_takes(serve: Serve) -> 
 
 @pytest.mark.asyncio
 async def test_a_handler_without_a_route_is_refused_naming_how_it_gets_lost(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     for case in ("unrouted", "wrapped"):
         text = await refused(app, case)
         assert "not the handler of any route" in text
@@ -488,7 +463,7 @@ async def test_routes_below_a_host_are_refused_naming_it(serve: Serve) -> None:
 
 @pytest.mark.asyncio
 async def test_the_routes_are_read_again_when_the_application_adds_one(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     assert await resolved(app, "plain") == "/plain"
     assert "not the handler of any route" in await refused(app, "unrouted")
     app.router.routes.append(Route("/late", unrouted))
@@ -497,7 +472,7 @@ async def test_the_routes_are_read_again_when_the_application_adds_one(serve: Se
 
 @pytest.mark.asyncio
 async def test_a_mounted_application_is_resolved_below_its_mount(serve: Serve) -> None:
-    inner = await serve()
+    inner = await serve(_routes())
     outer = Starlette(routes=[Mount("/app", app=inner)])
     assert await resolved(outer, "plain", prefix="/app") == "/app/plain"
     assert await resolved(outer, "item_query", prefix="/app") == "/app/items/7?tab=history&page=2"
@@ -512,21 +487,21 @@ async def test_mounted_routes_and_nested_mounts_resolve_below_their_mounts(serve
 
 @pytest.mark.asyncio
 async def test_the_root_path_of_the_server_comes_first(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     assert await resolved(app, "item", root_path="/ext") == "/ext/items/7"
     assert await resolved(app, "plain", root_path="/ext/deep") == "/ext/deep/plain"
 
 
 @pytest.mark.asyncio
 async def test_a_mount_below_a_root_path_comes_after_it(serve: Serve) -> None:
-    inner = await serve()
+    inner = await serve(_routes())
     outer = Starlette(routes=[Mount("/app", app=inner)])
     assert await resolved(outer, "item", prefix="/app", root_path="/ext") == "/ext/app/items/7"
 
 
 @pytest.mark.asyncio
 async def test_the_application_mounted_twice_resolves_below_the_current_mount(serve: Serve) -> None:
-    inner = await serve()
+    inner = await serve(_routes())
     outer = Starlette(routes=[Mount("/a", app=inner), Mount("/b", app=inner)])
     assert await resolved(outer, "plain", prefix="/a") == "/a/plain"
     assert await resolved(outer, "plain", prefix="/b") == "/b/plain"
@@ -535,7 +510,7 @@ async def test_the_application_mounted_twice_resolves_below_the_current_mount(se
 
 @pytest.mark.asyncio
 async def test_resolution_without_the_middleware_names_it(serve: Serve) -> None:
-    app = await serve(middleware=False)
+    app = await serve(_routes(), middleware=False)
     text = await refused(app, "plain")
     assert "routing()" in text
     assert "middleware=[routing()]" in text
@@ -554,7 +529,7 @@ async def test_resolution_outside_of_a_request_names_the_middleware() -> None:
 
 @pytest.mark.asyncio
 async def test_the_middleware_runs_within_the_context_middleware_of_haiway(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     order = [middleware.cls for middleware in app.user_middleware]
     assert order.index(ContextMiddleware) < order.index(RoutingMiddleware)
     assert await resolved(app, "plain") == "/plain"
@@ -634,7 +609,7 @@ async def method_of(app: ASGIApp, case: str, method: str | None = None) -> str:
 
 @pytest.mark.asyncio
 async def test_the_method_is_the_one_of_the_route_without_head(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     assert await method_of(app, "get") == "get /plain"
     assert await method_of(app, "post") == "post /create"
     assert await method_of(app, "item") == "get /items/3"
@@ -642,7 +617,7 @@ async def test_the_method_is_the_one_of_the_route_without_head(serve: Serve) -> 
 
 @pytest.mark.asyncio
 async def test_a_route_with_more_methods_or_none_known_asks_for_the_method(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     assert "takes get, post, so the method has to be given" in await method_of(app, "both")
     assert "takes delete, get" in await method_of(app, "split")
     assert "does not tell its methods" in await method_of(app, "class")
@@ -652,14 +627,16 @@ async def test_a_route_with_more_methods_or_none_known_asks_for_the_method(serve
 
 @pytest.mark.asyncio
 async def test_a_method_the_route_does_not_take_is_refused(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     assert "takes post, not 'get'" in await method_of(app, "post", "get")
     assert "takes get, not 'delete'" in await method_of(app, "get", "delete")
 
 
 @pytest.mark.asyncio
 async def test_an_unrouted_handler_makes_an_action_refuse_to_render(serve: Serve) -> None:
-    assert "not the handler of any route" in await method_of(await serve(), "unrouted", "get")
+    assert "not the handler of any route" in await method_of(
+        await serve(_routes()), "unrouted", "get"
+    )
 
 
 def test_a_text_address_needs_its_method_at_construction() -> None:
@@ -713,7 +690,7 @@ async def test_an_action_with_a_handler_writes_the_attributes_of_its_route(serve
 
 @pytest.mark.asyncio
 async def test_suggestions_take_a_handler_and_ask_with_get(serve: Serve) -> None:
-    app = await serve()
+    app = await serve(_routes())
     _, _, content = await call(app, "GET", "/suggesting?case=get")
     assert 'hx-get="/plain"' in content.decode()
     _, _, content = await call(app, "GET", "/suggesting?case=post")

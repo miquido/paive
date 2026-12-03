@@ -21,9 +21,7 @@
       "e2e/*.mjs",
       "playwright.config.mjs",
       "src/paive/*.css",
-      "tools/*.mjs",
-      "!**/htmx.min.js",
-      "!**/paive.min.js"
+      "tools/*.mjs"
     ]
   },
   "formatter": {

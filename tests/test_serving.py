@@ -1,8 +1,7 @@
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
 
 import pytest
 from haiway import ValidationError, ctx
@@ -36,25 +35,9 @@ from paive._assets import (
 from paive.markup import Styles, htmx
 from paive.markup._values import check_unicode_range
 from paive.pages import page_head
+from tests._asgi import call, request_of
 
 FONTS_PATH = Path(__file__).parent.parent / "src" / "paive" / "fonts"
-
-
-def request_of(
-    *,
-    headers: Mapping[str, str] | None = None,
-    scope: Mapping[str, object] | None = None,
-) -> Request:
-    return Request(
-        {
-            "type": "http",
-            "method": "GET",
-            "path": "/",
-            "query_string": b"",
-            "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
-            **(scope or {}),
-        }
-    )
 
 
 def endpoint_of(routes: Sequence[Route], path: str, /):
@@ -238,7 +221,7 @@ async def test_the_assets_of_a_mounted_router_are_found_from_a_page_at_any_depth
             )
         ]
     )
-    status, _, body = await get(app, "/app/mod/items/42")
+    status, _, body = await call(app, "GET", "/app/mod/items/42")
     assert status == 200
     page_html = body.decode()
     css = re.search(r'href="([^"]+paive\.css\?v=[^"]+)"', page_html)
@@ -247,41 +230,11 @@ async def test_the_assets_of_a_mounted_router_are_found_from_a_page_at_any_depth
     assert script
     assert css.group(1).startswith("/app/mod/assets/paive.css?v=")
     for link in (css.group(1), script.group(1)):
-        status, headers, content = await get(app, link)
+        status, headers, content = await call(app, "GET", link)
         assert status == 200, link
         assert headers["cache-control"] == "public, max-age=31536000, immutable"
         assert "etag" in headers
         assert content
-
-
-async def get(app: Starlette, target: str) -> tuple[int, Mapping[str, str], bytes]:
-    path, _, query = target.partition("?")
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0"},
-        "http_version": "1.1",
-        "method": "GET",
-        "scheme": "http",
-        "path": path,
-        "raw_path": path.encode(),
-        "query_string": query.encode(),
-        "root_path": "",
-        "headers": [],
-        "server": ("test", 80),
-    }
-    sent: Sequence[Mapping[str, Any]] = []
-
-    async def receive() -> Mapping[str, Any]:
-        return {"type": "http.request", "body": b"", "more_body": False}
-
-    async def send(message: Mapping[str, Any]) -> None:
-        sent.append(message)
-
-    await app(scope, receive, send)  # pyright: ignore[reportArgumentType]
-    start = next(message for message in sent if message["type"] == "http.response.start")
-    headers = {name.decode(): value.decode() for name, value in start["headers"]}
-    body = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
-    return start["status"], headers, body
 
 
 def test_an_asset_is_sent_compressed_to_whoever_takes_gzip() -> None:

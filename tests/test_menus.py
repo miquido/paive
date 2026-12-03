@@ -5,6 +5,7 @@ from paive.components import MENU, STYLES, Action, MenuAction, MenuLink
 from paive.components._menus import menu
 from paive.markup import MarkupError, render
 from tests._client import client_source
+from tests._helpers import compact
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -40,7 +41,7 @@ def test_the_align_is_given_to_the_script_and_the_styles() -> None:
     end = render(menu("a", id="m", items=[_edit()], align="end"))
     assert f'data-{MENU}="end"' in end
     assert start != end
-    sheet = STYLES.stylesheet().replace(": ", ":")
+    sheet = compact(STYLES)
     assert "position-area:block-end span-inline-end" in sheet
     assert "position-area:block-end span-inline-start" in sheet
     assert "position-try-fallbacks" in sheet

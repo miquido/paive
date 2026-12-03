@@ -1,8 +1,6 @@
 import { expect } from "@playwright/test";
-import { test } from "./fixtures.mjs";
+import { DESKTOP, PHONE, test } from "./fixtures.mjs";
 
-const PHONE = { height: 812, width: 375 };
-const DESKTOP = { height: 800, width: 1280 };
 const NONE = 0;
 
 const region = (page) => page.getByRole("region", { name: "Tasks" });

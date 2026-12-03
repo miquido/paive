@@ -1,11 +1,10 @@
 import { expect } from "@playwright/test";
-import { HTTP, PAGES, test } from "./fixtures.mjs";
+import { HTTP, MISSING, PAGES, test } from "./fixtures.mjs";
 
 const NAME = "Paive showcase";
 const LIGHT = /\/logo\.svg\?v=\w+$/u;
 const DARK = /\/logo-dark\.svg\?v=\w+$/u;
 const FAVICON = /\/favicon\.svg\?v=\w+$/u;
-const MISSING = "/tasks/999999";
 
 const MODES = [
   { colorScheme: "light", name: "light by the system", query: "", shown: LIGHT },

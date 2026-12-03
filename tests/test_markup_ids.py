@@ -6,6 +6,7 @@ from paive import event_stream_response, fragment_response, page, ui
 from paive.markup import MarkupError, Node, html_response, htmx, render, svg
 from paive.pages import page_head
 from paive.serving import page_policy, page_response
+from tests._asgi import request_of
 
 SEP = "\N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK}"
 ELLIPSIS = "\N{HORIZONTAL ELLIPSIS}"
@@ -20,7 +21,7 @@ def _two_fields() -> Node:
 
 
 def _request() -> Request:
-    return Request({"type": "http", "method": "GET", "path": "/", "headers": [], "root_path": ""})
+    return request_of(scope={"root_path": ""})
 
 
 def test_a_repeated_id_is_refused_with_both_elements_and_their_places() -> None:

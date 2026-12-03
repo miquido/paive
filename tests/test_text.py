@@ -1,7 +1,7 @@
 import re
 import subprocess
 import sys
-from collections.abc import Iterable, Mapping, MutableSet, Sequence
+from collections.abc import Mapping, MutableSet, Sequence
 from typing import cast
 
 import pytest
@@ -31,23 +31,10 @@ from paive.components._text import (
     tag,
     text,
 )
-from paive.markup import MarkupError, Style, Styles, render
+from paive.markup import MarkupError, Styles, render
+from tests._helpers import compact, contrast, styles_of
 
 HOSTILE = '"><script>alert(1)</script>'
-
-
-def _luminance(color: str) -> float:
-    channels = [int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
-    red, green, blue = (
-        value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
-        for value in channels
-    )
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
-
-def _contrast(foreground: str, background: str) -> float:
-    lighter, darker = sorted((_luminance(foreground), _luminance(background)), reverse=True)
-    return (lighter + 0.05) / (darker + 0.05)
 
 
 def _colors(scheme: int) -> Mapping[str, str]:
@@ -145,7 +132,7 @@ def test_the_tones_of_text_are_readable_on_the_page_and_the_surfaces(scheme: int
     assert used == {"--pv-muted", "--pv-ok", "--pv-warn", "--pv-bad", "--pv-accent"}
     for token in used | {"--pv-text"}:
         for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2"):
-            assert _contrast(colors[token], colors[surface]) >= 4.5, (token, surface)
+            assert contrast(colors[token], colors[surface]) >= 4.5, (token, surface)
 
 
 # link
@@ -252,7 +239,7 @@ def test_a_removable_tag_can_remove_its_target_by_the_delete_swap() -> None:
 
 
 def test_the_tones_of_text_and_tags_are_those_of_tone() -> None:
-    sheet = _text.STYLES.stylesheet().replace(": ", ":")
+    sheet = compact(_text.STYLES)
     for color in ("var(--pv-ok)", "var(--pv-warn)", "var(--pv-bad)"):
         assert f"color:{color}" in sheet
     assert render(text("x", tone="info")) == render(text("x"))
@@ -394,7 +381,7 @@ def test_the_initials_are_readable_on_every_tint(scheme: int) -> None:
             colors["--pv-surface"],
             _text._AVATAR_TINT / 100,  # pyright: ignore[reportPrivateUsage]
         )
-        assert _contrast(colors["--pv-text"], tint) >= 4.5, (number, tint)
+        assert contrast(colors["--pv-text"], tint) >= 4.5, (number, tint)
 
 
 def test_the_tints_of_the_avatar_are_the_chart_tokens() -> None:
@@ -468,28 +455,10 @@ def test_the_alt_of_an_image_is_escaped() -> None:
 # styles
 
 
-def _styles_of(module: object) -> Iterable[Style]:
-    for value in vars(module).values():
-        if isinstance(value, Style):
-            yield value
-
-        elif isinstance(value, Mapping):
-            yield from (
-                style
-                for style in cast(Mapping[object, object], value).values()
-                if isinstance(style, Style)
-            )
-
-        elif isinstance(value, tuple):
-            yield from (
-                style for style in cast(Sequence[object], value) if isinstance(style, Style)
-            )
-
-
 def test_every_style_of_the_module_is_declared() -> None:
     defined = {
         style.name
-        for style in _styles_of(_text)
+        for style in styles_of(_text)
         if style.name not in {VISUALLY_HIDDEN.name, MONO.name}
     }
     declared = {style.name for style in _text.STYLES.styles}

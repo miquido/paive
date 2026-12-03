@@ -297,7 +297,9 @@ def test_a_failing_render_never_leaks_a_half_response() -> None:
     with pytest.raises(MarkupError):
         html_response(node)
 
-    assert html_response(node, headers={"X-A": "b"}).status_code == 200 if False else True
+    # the same with headers: still the failure, never a response
+    with pytest.raises(MarkupError):
+        html_response(node, headers={"X-A": "b"})
 
 
 def test_size_limit_counts_every_piece() -> None:
@@ -995,9 +997,7 @@ def test_numbers_are_written_with_ascii_digits_only() -> None:
             Div(attributes={"tabindex": text})
 
         with pytest.raises(ValidationError):
-            A(attributes={"href": "/", "ping": "/a", "hx-get": text}) if False else Div(
-                attributes={"aria-level": text}
-            )
+            Div(attributes={"aria-level": text})
 
     from paive.markup._elements import Td
 

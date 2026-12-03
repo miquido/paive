@@ -40,6 +40,15 @@ MODULES = (
     "paive.components._toasts",
 )
 
+# the modules which define no style of their own to check: ``_base`` and ``_namespace`` define none,
+# ``_editors`` has one which another module declares as well (the same style, the same name). A
+# module not listed here which finds none fails instead of passing unchecked
+WITHOUT_STYLES: Set[str] = {
+    "paive.components._base",
+    "paive.components._editors",
+    "paive.components._namespace",
+}
+
 
 def _styles_in(value: object, /) -> Iterable[Style]:
     if isinstance(value, Style):
@@ -91,6 +100,8 @@ def test_every_style_of_a_module_is_declared_in_its_styles(name: str) -> None:
     module = import_module(name)
     defined = _defined(module)
     if not defined:
+        # a module which defines no style of its own has nothing to declare
+        assert name in WITHOUT_STYLES, f"{name} defines no styles - is the detection broken?"
         return
 
     declared = getattr(module, "STYLES", None)

@@ -15,6 +15,7 @@ from paive.components._charts import (
     _nice_ticks,  # pyright: ignore[reportPrivateUsage]
 )
 from paive.markup import MarkupError, Styles, render
+from tests._helpers import compact
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -1144,4 +1145,4 @@ def test_numbers_are_written_by_the_decimal_of_formatting() -> None:
 
 
 def test_the_data_toggle_of_a_chart_is_a_target_of_at_least_24px() -> None:
-    assert "min-block-size:24px" in _charts.STYLES.stylesheet().replace(": ", ":")
+    assert "min-block-size:24px" in compact(_charts.STYLES)

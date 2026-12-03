@@ -9,6 +9,7 @@ from paive.components._chat import chat_composer, chat_log, chat_message, typing
 from paive.formatting import time_of
 from paive.markup import MarkupError, htmx, render
 from tests._client import client_source
+from tests._helpers import compact
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -177,7 +178,7 @@ def test_a_composer_gives_its_text_area_the_id_it_is_given() -> None:
 
 def test_the_muted_text_of_an_outgoing_bubble_has_a_colour_of_its_own() -> None:
     # --pv-muted on --pv-accent-soft is 4.42:1 in light; the override is 5.43:1 (6.43:1 in dark)
-    sheet = STYLES.stylesheet().replace(": ", ":")
+    sheet = compact(STYLES)
     sheet = sheet.replace(", ", ",")
     assert "--pv-muted:color-mix(in srgb,var(--pv-text) 70%,var(--pv-accent-soft))" in sheet
 

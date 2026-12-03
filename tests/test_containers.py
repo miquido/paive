@@ -12,12 +12,13 @@ from paive.components._containers import (
     toolbar,
 )
 from paive.markup import MarkupError, render
+from tests._helpers import compact
 
 HOSTILE = '"><script>alert(1)</script>'
 
 
 def _sheet() -> str:
-    return STYLES.stylesheet().replace(": ", ":")
+    return compact(STYLES)
 
 
 def test_a_section_with_an_id_is_named_by_its_title() -> None:
