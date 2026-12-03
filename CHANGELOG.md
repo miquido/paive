@@ -7,8 +7,9 @@
 - `ui.drop_zone`: a file field to which files are dragged, over a real `<input type="file">` - the
     files go with the form as with `ui.file_field` (`form(..., multipart=True)`, `read_multipart`),
     and without the script it is exactly that. With the script the chosen files are listed with
-    their size and a button which removes each, and a file of a type `accept` does not list, above
-    `max_size` bytes or beyond `max_files` is refused with the reason in the error of the field.
+    their size and a button which removes each (also the files a browser restores in the input on
+    Back/Forward), and a file of a type `accept` does not list, above `max_size`
+    bytes or beyond `max_files` is refused with the reason in the error of the field.
     `max_files` is the number of files: `1`, the default, a single-file input (choosing again
     replaces the file, unless the choice is refused, which keeps it), `n > 1` an input which takes
     several, up to `n`, and `None` several without a limit; `0`, a negative number and a `bool` are

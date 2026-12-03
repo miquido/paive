@@ -4,7 +4,9 @@
 // wrapper says (the types it accepts, the size of a file, the number of files); the ones which pass
 // are put in the input, the others are told in its error element ("<id>-error") and the input
 // is marked invalid until the next choice which is all valid. The files held are listed with a
-// button which removes each. Without this script the zone is a plain file input.
+// button which removes each. Files the browser puts back in an input (a page restored from the
+// back-forward cache, a form restored on reload) are listed and checked like a choice when a zone
+// appears and on "pageshow". Without this script the zone is a plain file input.
 import { afterReset } from "./forms.js";
 
 const ROOT = "[data-drop-zone]";
@@ -287,6 +289,35 @@ const onReset = (form) => {
   }
 };
 
+// the files an input holds without a choice of the user - put back by the browser - listed, and
+// told if they break a limit; the files already listed are only listed again, so it may run twice
+const restore = (root) => {
+  const input = inputOf(root);
+  if (!input) {
+    return;
+  }
+  const files = [...input.files];
+  const before = held.get(input);
+  if (before && sameFiles(before, files)) {
+    render(root);
+  } else if (files.length > FIRST) {
+    held.delete(input);
+    choose(root, files, { changed: true });
+  }
+};
+
+const restoreAll = () => {
+  for (const root of document.querySelectorAll(ROOT)) {
+    restore(root);
+  }
+};
+
+const onPageShow = (event) => {
+  if (event.persisted) {
+    restoreAll();
+  }
+};
+
 export const install = () => {
   document.addEventListener("dragenter", onDragEnter);
   document.addEventListener("dragover", onDragOver);
@@ -295,5 +326,10 @@ export const install = () => {
   document.addEventListener("dragend", onDragEnd);
   document.addEventListener("change", onChange);
   document.addEventListener("click", onClick);
+  document.addEventListener("htmx:after:swap", restoreAll);
+  // "pv:ready" does not bubble: caught on its way down to the body
+  document.addEventListener("pv:ready", restoreAll, true);
+  // the event of a page shown is fired at the document, on its way to the window
+  document.addEventListener("pageshow", onPageShow);
   afterReset.push(onReset);
 };

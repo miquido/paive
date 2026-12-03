@@ -1540,14 +1540,13 @@ ui.table_rows(["Order", "Total"], [Row(key="9", cells=["#9", "3.20"])], selectio
     answer of a request which places them at the end of the `tbody`
 
 ```python
-from paive import read_form_values
-from starlette.responses import Response
+from paive import read_form_values, refusal
 
 
 async def archive(request):
     values = await read_form_values(request, limit=65_536)
     if values is None:
-        return Response(status_code=413)
+        return refusal("The form is too large.", status_code=413)
 
     keys = values.get("order", ())  # every selected key, in the order they were sent
 ```

@@ -74,7 +74,7 @@ the new state and a toast.
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Target, fragment_response, read_form, ui
+from paive import Target, fragment_response, read_form, refusal, ui
 from paive.markup import Node, htmx
 
 SIGNUP = Target(id="signup")
@@ -95,7 +95,7 @@ def signup_form(email: str = "", error: str | None = None) -> Node:
 async def signup(request: Request) -> Response:
     values = await read_form(request, limit=4_096)
     if values is None:
-        return Response(status_code=413)
+        return refusal("The form is too large.", status_code=413)
 
     email = values.get("email", "")
     if "@" not in email:
@@ -378,7 +378,7 @@ from collections.abc import Mapping
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Target, fragment_response, read_form, ui
+from paive import Target, fragment_response, read_form, refusal, ui
 from paive.markup import Node, htmx
 
 REGISTER = Target(id="register")
@@ -434,7 +434,7 @@ def register_form(values: Mapping[str, str], errors: Mapping[str, str]) -> Node:
 async def check_email(request: Request) -> Response:
     values = await read_form(request, limit=4_096)
     if values is None:
-        return Response(status_code=413)
+        return refusal("The email is too long.", status_code=413)
 
     email = values.get("email", "")
     # the whole field again, echoing what was sent - or it comes back empty
@@ -444,7 +444,7 @@ async def check_email(request: Request) -> Response:
 async def register(request: Request) -> Response:
     values = await read_form(request, limit=4_096)
     if values is None:
-        return Response(status_code=413)
+        return refusal("The form is too large.", status_code=413)
 
     errors = {
         name: message
@@ -713,7 +713,7 @@ content. Save is an ordinary form, validated by the server.
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Target, fragment_response, read_form, ui
+from paive import Target, fragment_response, read_form, refusal, ui
 from paive.markup import Node, htmx
 
 POST = Target(id="post")
@@ -738,7 +738,7 @@ def post_form(body: str = "", error: str | None = None) -> Node:
 async def preview(request: Request) -> Response:
     values = await read_form(request, limit=65_536)
     if values is None:
-        return Response(status_code=413)
+        return refusal("The text is too large.", status_code=413)
 
     body = values.get("body", "")
     if len(body) > LIMIT:  # ui.markdown refuses text over its max_length
@@ -750,7 +750,7 @@ async def preview(request: Request) -> Response:
 async def save(request: Request) -> Response:
     values = await read_form(request, limit=65_536)
     if values is None:
-        return Response(status_code=413)
+        return refusal("The form is too large.", status_code=413)
 
     body = values.get("body", "")
     if not body.strip():
@@ -848,7 +848,7 @@ from haiway import State
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import FormErrors, bind_form, fragment_response, read_form_values, ui
+from paive import FormErrors, bind_form, fragment_response, read_form_values, refusal, ui
 from paive.components import QUERY_PARAM, Option, Suggestions
 from paive.markup import Node
 
@@ -895,7 +895,7 @@ async def assignees(request: Request) -> Response:
 async def save(request: Request) -> Response:
     values = await read_form_values(request, limit=65_536)
     if values is None:
-        return Response(status_code=413)
+        return refusal("The form is too large.", status_code=413)
 
     match bind_form(Assignment, values):
         case FormErrors() as refused:
@@ -936,7 +936,16 @@ from haiway import State
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Action, FormErrors, Target, bind_form, fragment_response, read_form_values, ui
+from paive import (
+    Action,
+    FormErrors,
+    Target,
+    bind_form,
+    fragment_response,
+    read_form_values,
+    refusal,
+    ui,
+)
 from paive.components import BulkAction, Row, Selection
 from paive.markup import Node, htmx
 
@@ -981,7 +990,7 @@ def orders_view(notice: str | None = None) -> Node:
 async def delete_orders(request: Request) -> Response:
     values = await read_form_values(request, limit=65_536)
     if values is None:
-        return Response(status_code=413)
+        return refusal("The form is too large.", status_code=413)
 
     match bind_form(Chosen, values):
         case FormErrors():

@@ -213,3 +213,30 @@ test("a single-file zone replaces its file, and keeps it when the choice is refu
   await expect(error).toHaveText(TOO_LARGE);
   expect(await names(input)).toEqual(["second.txt"]);
 });
+
+test("files the browser put back in the input are listed on a restore, once", async ({ page }) => {
+  const { input, list } = await open(page);
+  // files in the input without a "change", as a restore of the page leaves them
+  await input.evaluate((element) => {
+    const transfer = new DataTransfer();
+    for (const name of ["back.txt", "forward.txt"]) {
+      transfer.items.add(new File([name], name, { type: "text/plain" }));
+    }
+    element.files = transfer.files;
+  });
+  await expect(list).toBeHidden();
+
+  const restore = () =>
+    page.evaluate(() =>
+      document.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
+    );
+  await restore();
+  await restore();
+  const items = list.getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(list.getByRole("button", { name: "Remove back.txt" })).toBeVisible();
+
+  await list.getByRole("button", { name: "Remove back.txt" }).click();
+  await expect(items).toHaveCount(1);
+  expect(await names(input)).toEqual(["forward.txt"]);
+});
