@@ -22,6 +22,7 @@ from paive.markup import (
     ReplaceUrl,
     ScrollTo,
     Swap,
+    Trigger,
     document_response,
     html_response,
     htmx,
@@ -524,6 +525,10 @@ def test_code_is_refused_in_a_trigger_by_every_prefix_in_any_case() -> None:
     for modifier in ("JS:x", "javascript:x", "JavaScript:x"):
         with pytest.raises(MarkupError):
             htmx.div(hx_trigger=f"click delay:{modifier}")
+
+    for prefix in ("JavaScript:x", "JS:x"):
+        with pytest.raises(ValidationError):
+            Trigger(event="click", target=prefix)
 
     assert 'hx-trigger="a:b"' in render(htmx.div(hx_trigger="a:b"))
 

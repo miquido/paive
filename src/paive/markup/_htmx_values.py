@@ -29,6 +29,7 @@ from paive.markup._values import (
 )
 
 __all__ = (
+    "HISTORY_SWITCHES",
     "SWAP_STYLES",
     "FetchConfig",
     "HtmxSettings",
@@ -438,7 +439,7 @@ def check_status(value: str, /) -> str:
 
         elif name in {"push", "replace"}:
             # htmx parses the settings as options, where a comma starts the next one
-            valid = argument in {"true", "false"} or (
+            valid = argument in HISTORY_SWITCHES or (
                 "," not in argument and _is_history_url(argument)
             )
 
@@ -924,6 +925,10 @@ class Location(State):
     url: Annotated[str, Verifier(_verified_navigation)]
 
 
+# what htmx reads as a switch in the history values, not as an address
+HISTORY_SWITCHES: Final = ("true", "false")
+
+
 def check_history_url(value: str, /, *, what: str = "History URL") -> str:
     """Accept an address for the history: relative to this site only.
 
@@ -936,7 +941,7 @@ def check_history_url(value: str, /, *, what: str = "History URL") -> str:
 
 def _verified_history_url(value: str) -> str:
     # htmx reads these two as switches, not as addresses
-    if value in ("true", "false"):
+    if value in HISTORY_SWITCHES:
         raise MarkupError(f"History URL {value!r} is read by htmx as a switch, not an address")
 
     return check_history_url(value)

@@ -9,6 +9,7 @@ from haiway import State
 
 from paive.markup._errors import MarkupError
 from paive.markup._htmx_values import (
+    HISTORY_SWITCHES,
     SWAP_STYLES,
     Poll,
     Swap,
@@ -706,7 +707,7 @@ class HistoryUrlKind(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        if text in {"true", "false"}:
+        if text in HISTORY_SWITCHES:
             return text
 
         return check_history_url(text, what=what)

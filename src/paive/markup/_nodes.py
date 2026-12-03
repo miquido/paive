@@ -654,13 +654,8 @@ def _duplicate_message(  # noqa: C901, PLR0912
     return text
 
 
-def _grown(size: int, piece: str, max_size: int, /) -> int:
-    # the size of the document once the piece is written, refused when it is beyond the limit
-    size += len(piece)
-    if size > max_size:
-        raise MarkupError("Document is too long")
-
-    return size
+def _too_large() -> MarkupError:
+    return MarkupError("Document is too long")
 
 
 def _render(  # noqa: C901, PLR0912, PLR0915
@@ -744,7 +739,9 @@ def _render(  # noqa: C901, PLR0912, PLR0915
                     piece = f"<{tag}{_attributes_text(attributes)}>" if attributes else f"<{tag}>"
                     leading = False
                     append(piece)
-                    size = _grown(size, piece, max_size)
+                    size += len(piece)
+                    if size > max_size:
+                        raise _too_large()
 
                     if tag in VOID:
                         continue
@@ -783,7 +780,9 @@ def _render(  # noqa: C901, PLR0912, PLR0915
                     leading = False
 
                 append(piece)
-                size = _grown(size, piece, max_size)
+                size += len(piece)
+                if size > max_size:
+                    raise _too_large()
 
         else:
             if not levels:
@@ -801,7 +800,9 @@ def _render(  # noqa: C901, PLR0912, PLR0915
 
                 leading = False
                 append(closing)
-                size = _grown(size, closing, max_size)
+                size += len(closing)
+                if size > max_size:
+                    raise _too_large()
 
     return "".join(out)
 

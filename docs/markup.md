@@ -111,7 +111,7 @@ with a `data` of your own instead of giving the element both.
 | During the request       | `hx_sync="this:drop"` (repeats are dropped while it runs), `hx_disable="this"`, `hx_indicator="#spinner"` |
 | Confirmation             | `hx_confirm="Delete?"`                                                                                    |
 | Server-sent events       | `hx_sse_connect="feed"` (`hx-sse:connect`), `hx_sse_close=STREAM_END` (`hx-sse:close`)                    |
-| History                  | `hx_push_url=True`, `hx_replace_url="/x"`                                                                 |
+| History                  | `hx_push_url=True`, `hx_replace_url="/x"` - addresses of this site, relative; absolute URLs are refused   |
 | Inheritance (explicit)   | `hx_target_inherited="#out"` is `hx-target:inherited`                                                     |
 | Per element fetch        | `hx_config={"timeout": 5000}` - only safe `fetch` options                                                 |
 
