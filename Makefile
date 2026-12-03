@@ -18,7 +18,7 @@ ifndef UV_VERSION
 	UV_VERSION := 0.13.10
 endif
 
-.PHONY: uv_check venv sync update format lint test markup assets fonts frontend-format frontend-lint docs docs-server docs-format docs-lint docs-examples examples e2e release
+.PHONY: uv_check venv sync update format lint test check markup assets assets-check fonts frontend-format frontend-lint docs docs-server docs-format docs-lint docs-examples examples e2e release
 
 
 # Check installed UV version and install the pinned one if needed
@@ -94,7 +94,7 @@ lint:
 
 # Format js of the library (Biome, needs `npm ci` once).
 frontend-format:
-	@if [ -d node_modules ]; then npx --no-install biome check --write; else echo 'skipping frontend formatting - run `npm ci`'; fi
+	@npx --no-install biome check --write
 
 # Lint and check formatting of js of the library.
 frontend-lint:
@@ -110,6 +110,10 @@ assets:
 	@uv run --frozen python -m tools.client_hooks
 	@node tools/build_assets.mjs
 
+# Check the built script (and the names it reads) is up to date with its sources.
+assets-check: assets
+	@git diff --exit-code src/paive/paive.min.js client/hooks.js
+
 # Vendor the bundled fonts (Fira Sans, Fira Code) from their pinned sources into src/paive/fonts.
 fonts:
 	@uv run --frozen python -m tools.fetch_fonts
@@ -117,6 +121,9 @@ fonts:
 # Run tests suite.
 test:
 	@uv run --frozen python -B -m pytest -v --cov=src
+
+# Everything CI checks: lint, tests, the documentation (lint, examples, build) and the built script.
+check: lint test docs-lint docs-examples docs assets-check
 
 # Format Markdown docs and README
 docs-format:
@@ -157,7 +164,7 @@ e2e:
 	@npx --no-install playwright test
 
 # Build and publish the package (releases normally go through the publish workflow).
-release: lint test
+release: check
 	@echo '# Preparing release...'
 	@uv build
 	@uv publish

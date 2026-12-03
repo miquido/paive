@@ -18,18 +18,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install uv and set the python version
         uses: astral-sh/setup-uv@v10.4.0
         with:
-          version: "0.13.10"
+          version-file: pyproject.toml
           python-version: "3.15"
 
       - name: Install docs dependencies
-        run: uv sync --no-default-groups --group docs --all-extras --frozen
+        run: uv sync --no-default-groups --group docs --frozen
 
       - name: Build MkDocs site
-        run: uv run --frozen --no-default-groups --group docs mkdocs build --strict
+        env:
+          NO_MKDOCS_2_WARNING: "1"
+        run: make docs
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
