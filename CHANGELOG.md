@@ -44,17 +44,18 @@
 - `download_response(content, *, filename, media_type=None)` (`paive`, `paive.serving`): a file the
     browser saves, from `bytes`, a `str`, an async iterable of `bytes` or a `Path`. It is always an
     attachment and the one writer of `Content-Disposition` (a plain name and the whole one as
-    `filename*`; an empty name, `.`, `..`, control characters and path separators are refused), types
-    the file by its name, and is never cached or sniffed and sent under
-    `default-src 'none'; sandbox`. Telemetry records the response kind `download`.
+    `filename*`; an empty, blank or only-dots name, control or invisible formatting characters and
+    path separators are refused), types the file by its name, and is never cached or sniffed and
+    sent under `default-src 'none'; sandbox`. An async iterable is closed when the transfer ends.
+    Telemetry records the response kind `download`.
 - `ui.download_button`: a link with `download` which looks like a button, for a route which answers
     `GET` with a download. The page and its event streams stay as they are, which a plain link to an
     attachment does not in WebKit. A refusal behind a link is not shown, so it is for what the page
     just listed.
 - `Download(endpoint=)` (`paive`) as the `navigate` of `update`: the answer of an action which
-    validates first makes the page save a file the same way (the `pv:download` event in
-    `HX-Trigger`, which the page script answers; `changed=` is kept). The address is resolved as any
-    other, has to take `GET` and be of this site. `update` accepts a `navigate` alone; with neither a
+    validates first makes the page save a file the same way (a header which the page script reads;
+    `changed=` is kept). The address is resolved as any other, has to take `GET` and be of this
+    site: a text is checked when the `Download` is made, as a `Redirect`'s is. `update` accepts a `navigate` alone; with neither a
     change nor a navigation it is still refused.
 - Exported from `paive`: `on_changed` and `changed`, `HtmxLoading` (`page(htmx_config=)`),
     `HtmxSettings` (the type of `HtmxLoading.config`), `PageWidth` (`page(width=)`), `MAIN_CSS` and
@@ -666,6 +667,9 @@
 - A field of a plain `Enum` (not a `StrEnum` or an `IntEnum`) never bound with `bind_form`, though
     enumerations were supported: its options are now read by the text of the value
     (`str(member.value)`), as those of a `Literal`.
+- `event_stream_response` closes the `messages` it was given when the stream ends before they do
+    (the client went away, a message did not render), so an async generator which holds a
+    connection or a scope runs its cleanup at once instead of when it is collected.
 - The parts of a `ui.card` which have no margin of their own - a stack, a button group - touched
     each other. A card now sets its parts apart by `--pv-gap`, as a stack does; a paragraph keeps
     its own margin, which collapses with it, and the part under the title keeps the title's spacing.

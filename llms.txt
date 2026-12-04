@@ -601,12 +601,14 @@ async def create(request: Request) -> Response:
 - `download_response(content, *, filename, media_type=None)`: a file the browser saves - `content` is
   `bytes`, `str` (UTF-8), an async iterable of `bytes` (streamed) or a `Path` (a non-file is a `404`).
   Always an attachment, with the one `Content-Disposition` written (a plain name and `filename*`; an
-  empty name, `.`, `..`, control characters, `/` and `\` are a `MarkupError`), the type from the
-  extension unless given, `no-store`, `nosniff`, `default-src 'none'; sandbox`. Reached by
+  empty, blank or only-dots name, control or invisible formatting characters, `/` and `\` are a
+  `MarkupError`), the type from the extension unless given (a `str` is UTF-8: another charset is a
+  `MarkupError`), `no-store`, `nosniff`, `default-src 'none'; sandbox` (which protects the response,
+  not the saved file); a `Path` is sent with ranges, and a `HEAD` request runs the handler. Reached by
   `ui.download_button(label, endpoint=handler)` (a link with `download`, which keeps the live streams
   of the page; a refusal behind a link is not shown, so link only to what the page lists) or, after
   validation, by `update(ui.toast(...), navigate=Download(endpoint=Endpoint(handler, query=...)))`
-  (a route taking `GET`, of this site; it fires `pv:download`, which the page script saves; a
+  (a route taking `GET`, of this site; the page script saves it; a
   refusal is a `refusal(...)` toast). `update(navigate=...)` may stand alone.
 - `event_stream_response(messages)`: server-sent events (a haiway `StreamResponse`) from an async
     iterable of nodes and `ServerEvent(name=, data="")`. A node is an unnamed message, swapped into

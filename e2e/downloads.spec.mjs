@@ -4,6 +4,7 @@ import { HTTP, test } from "./fixtures.mjs";
 const FILENAME = "activity.csv";
 const HEADER = "when,actor,title";
 const ROWS = 5;
+const FIRST_LIVE_ENTRY = "Build started.";
 const LAST_LIVE_ENTRY = "Deployed.";
 const REFUSED = /Choose between 1 and \d+ rows\./u;
 const READY = "Export ready";
@@ -35,7 +36,10 @@ test("the download link saves the file the server names and leaves the page and 
   page,
 }) => {
   const { exportAll, list } = await open(page);
-  // before the live feed is over: a plain navigation to the file would stop it in some browsers
+  // while the live feed is open, not over: a plain navigation to the file would stop it in some
+  // browsers, and then its last entry would never come
+  await expect(list.getByText(FIRST_LIVE_ENTRY, { exact: true })).toBeVisible();
+  await expect(list.getByText(LAST_LIVE_ENTRY, { exact: true })).toHaveCount(0);
   const saved = page.waitForEvent("download");
   await exportAll.click();
   const download = await saved;
@@ -52,6 +56,8 @@ test("a validated export answers with the file and a toast, and the page stays",
   page,
 }) => {
   const { amount, exportPart, list } = await open(page);
+  await expect(list.getByText(FIRST_LIVE_ENTRY, { exact: true })).toBeVisible();
+  await expect(list.getByText(LAST_LIVE_ENTRY, { exact: true })).toHaveCount(0);
   await amount.fill(String(ROWS));
   const saved = page.waitForEvent("download");
   await exportPart.click();

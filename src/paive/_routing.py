@@ -27,6 +27,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from paive._context import state_of
 from paive._responses import mount_base_of
 from paive.markup import MarkupError
+from paive.markup._urls import check_url
 
 __all__ = (
     "Address",
@@ -563,6 +564,20 @@ def address_for(target: Address, method: str, /) -> str:
     resolved: Resolved = resolve(target)
     checked_method(resolved, method)
     return resolved.address
+
+
+def download_address(target: Address, /) -> str:
+    """The address of a download of this site: ``address_for`` a ``GET``, never of another origin.
+
+    Internal. The one rule of ``ui.download_button`` and of the ``Download`` of ``update``: the
+    page saves what its own site sends, so an absolute address is refused.
+
+    Raises
+    ------
+    MarkupError
+        As ``address_for`` does, or when the address is not of this site.
+    """
+    return check_url(address_for(target, "get"), "local", what="Download")
 
 
 def address(target: Address, /) -> str:

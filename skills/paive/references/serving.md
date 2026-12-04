@@ -115,24 +115,28 @@ See `recipes.md` for a live feed.
 ## Downloads
 
 `download_response(content, *, filename, media_type=None)` answers with a file. `content` is `bytes`
-(with a length), `str` (UTF-8, written in the type), an async iterable of `bytes` (streamed, in the
-scope of the request) or a `Path` (sent by Starlette, with ranges; a `Path` which is no file is a
-`404` when the function is called).
+(with a length), `str` (UTF-8, written in the type; a `media_type` naming another charset is a
+`MarkupError`), an async iterable of `bytes` (streamed, in the scope of the request, and closed when
+the transfer ends) or a `Path` (sent by Starlette, which answers ranges, not conditional requests; a
+`Path` which is no file is a `404` when the function is called).
 
 - Always an attachment, with the one `Content-Disposition` the library writes: a plain ASCII name and
-    the whole one as `filename*`. Quotes, `;` and `%` in the name are encoded; an empty name, `.`,
-    `..`, control characters, `/` and `\` are a `MarkupError`. No `inline`, no `headers=`.
+    the whole one as `filename*`. Quotes, `;` and `%` are `_` in the plain name and encoded in
+    `filename*`; an empty, blank or only-dots name, control or invisible formatting characters, `/`
+    and `\` are a `MarkupError`. No `inline`, no `headers=`.
 - The type is `media_type`, else the one of the extension of `filename`, else
     `application/octet-stream`.
-- Never cached, never sniffed, under `default-src 'none'; sandbox`.
+- Never cached, never sniffed, under `default-src 'none'; sandbox` (it protects the response as
+    served, not the file saved to disk). A `HEAD` request runs the handler of a `bytes`, `str` or
+    streamed download - the export - and only drops the body.
 - `ui.download_button(label, endpoint=handler)` is a link with `download` for a `GET` route: it
     leaves the page and its event streams as they are (a plain link or a redirect to an attachment
     stops the streams in WebKit). A refusal behind a link is not shown to the user, so link only to
     what the page has just listed.
 - An export which has to be validated is an action whose handler answers
   `update(ui.toast("Export ready"), navigate=Download(endpoint=Endpoint(export, query=...)))`: the
-    route must take `GET` and be of this site; the answer fires `pv:download` (in `HX-Trigger`,
-    with `changed=` kept) and the script of the page saves the file. A refusal is a toast
+    route must take `GET` and be of this site; the answer carries the address in a header which the
+    script of the page reads (`changed=` is kept) to save the file. A refusal is a toast
     (`refusal(...)`) and nothing downloads. `update(navigate=...)` alone is fine.
 
 See `recipes.md` for an export with validation.

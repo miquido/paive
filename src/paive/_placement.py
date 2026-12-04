@@ -2,14 +2,15 @@ import inspect
 import re
 from collections.abc import Callable, Hashable, Mapping, MutableSequence, MutableSet, Sequence
 from hashlib import sha256
-from typing import Any, Concatenate, Final, Literal, cast, overload
+from typing import Annotated, Any, Concatenate, Final, Literal, cast, overload
 
-from haiway import State
+from haiway import State, Verifier
 from starlette.responses import Response
 
 from paive._events import DOWNLOAD
 from paive._events import changed as changed_event
-from paive._routing import Address, address_for
+from paive._hooks import DOWNLOAD_URL
+from paive._routing import Address, download_address
 from paive.components._base import (
     KEY_TEXT,
     Target,
@@ -63,6 +64,15 @@ class Remove(State):
     target: Target
 
 
+def _verified_endpoint(value: Address) -> Address:
+    # a text is checked as the address of this site when made, as the address of a ``Redirect`` is;
+    # a handler is resolved - and checked once more - when ``update`` is called
+    if isinstance(value, str):
+        check_url(value, "local", what="Download")
+
+    return value
+
+
 class Download(State):
     """The file an answer makes the browser save, without leaving the page - see ``update``.
 
@@ -71,11 +81,11 @@ class Download(State):
     endpoint : Address
         The route which sends the file with ``download_response``: a path, or a handler or
         ``Endpoint`` resolved when ``update`` is called, which has to take ``GET``. Of this site
-        only - checked when ``update`` is called, and again by the page, which saves nothing from
-        another origin.
+        only: a text is checked when this is made (an absolute address is a ``MarkupError``), a
+        handler when ``update`` is called, and the page saves nothing from another origin.
     """
 
-    endpoint: Address
+    endpoint: Annotated[Address, Verifier(_verified_endpoint)]
 
 
 def _shown(change: object, /) -> str:
@@ -182,10 +192,10 @@ def update(
         # one HX-Trigger header holds every event, so the download does not replace ``changed``;
         # the page's script saves the file - the event reaches the document whichever element sent
         # the request or was replaced
-        url: str = check_url(address_for(navigate.endpoint, "get"), "local", what="Download")
+        url: str = download_address(navigate.endpoint)
         trigger = {
             **({} if changed is None else {changed_event(changed): {}}),
-            DOWNLOAD: {"url": url},
+            DOWNLOAD: {DOWNLOAD_URL: url},
         }
         navigate = None
 

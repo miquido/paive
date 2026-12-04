@@ -274,14 +274,9 @@ def _parameters_of(value: str, /) -> tuple[str, Mapping[str, str]]:
     return (tokens[0].lower() if tokens else "", parameters)
 
 
-def has_control_characters(text: str, /) -> bool:
-    """Whether the text holds a control character - the rule of the names of fields and files."""
-    return any(ord(char) < _SPACE or ord(char) == _DELETE for char in text)
-
-
 def _checked_name(name: str, /, *, what: str) -> str:
     # one rule for the names of fields and of files: no control characters
-    if has_control_characters(name):
+    if any(ord(char) < _SPACE or ord(char) == _DELETE for char in name):
         raise _malformed(f"{what} holds control characters")
 
     return name

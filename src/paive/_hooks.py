@@ -57,6 +57,10 @@ OPTION_EMPTY: Final = "empty"
 # the query parameter which carries what was typed to the endpoint of ``Suggestions``
 QUERY_PARAM: Final = "query"
 
+# the key of the detail of the ``pv:download`` event (``DOWNLOAD`` of ``_events.py``) which holds
+# the address of the file to save - not a ``data-`` attribute
+DOWNLOAD_URL: Final = "url"
+
 # the attribute which marks the copy button of a ``code_block``; its value is what is announced
 # once the text was copied
 COPY_CODE: Final = "copy-code"

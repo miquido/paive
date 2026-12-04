@@ -3,7 +3,7 @@ from typing import Final, Literal, cast
 
 from paive._context import state_of
 from paive._hooks import COPY, COPY_FROM, COPY_TEXT
-from paive._routing import Address, address_for
+from paive._routing import Address, address_for, download_address
 from paive.components import _icons
 from paive.components._base import (
     SYNC_DROP,
@@ -430,7 +430,7 @@ def download_button(
     return htmx.a(
         None if icon is None else _icons.icon(icon),
         plain_name(label, what="A button label"),
-        href=address_for(endpoint, "get"),
+        href=download_address(endpoint),
         download=True,
         id=own_id(id, what="Button id"),
         class_=class_,

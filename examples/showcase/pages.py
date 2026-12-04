@@ -43,7 +43,7 @@ from paive.components import (
 from paive.markup import Node, htmx
 from paive.pages import ON_READY
 
-PAUSE = 0.5  # seconds between the entries of the live feed
+PAUSE = 1.0  # seconds between the entries of the live feed
 FLOW_PAUSE = 1.5  # seconds between the messages of the live build
 PAGE = 10  # entries of the activity timeline in a page
 CHAT_LOG = Target(id="chat-log")

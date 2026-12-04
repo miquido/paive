@@ -222,3 +222,50 @@ async def test_a_message_with_a_repeated_id_ends_the_stream_and_is_recorded() ->
     assert [
         (level, event, attrs["paive.error.type"]) for level, event, attrs in recorder.events
     ] == [(ObservabilityLevel.ERROR, "paive.event_stream.render_failed", "MarkupError")]
+
+
+@pytest.mark.asyncio
+async def test_the_messages_are_closed_when_the_client_goes_away() -> None:
+    finished: MutableSequence[str] = []
+
+    async def messages() -> AsyncIterator[Node | ServerEvent]:
+        try:
+            yield htmx.p("one")
+            yield htmx.p("two")
+
+        finally:
+            finished.append("closed")
+
+    async with ctx.scope("test"):
+        response = event_stream_response(messages())
+        body = response.body_iterator
+        assert _text(await anext(body)) == "data: <p>one</p>\n\n"
+        await body.aclose()  # pyright: ignore[reportAttributeAccessIssue]
+
+    assert finished == ["closed"]
+
+
+@pytest.mark.asyncio
+async def test_the_messages_are_closed_when_a_message_does_not_render() -> None:
+    finished: MutableSequence[str] = []
+
+    async def messages() -> AsyncIterator[Node | ServerEvent]:
+        try:
+            yield htmx.p("one")
+            yield htmx.inline_script("x = 1")  # a stream message cannot carry inline code
+            yield htmx.p("never sent")
+
+        finally:
+            finished.append("closed")
+
+    body = await _body_of(messages())
+
+    assert body.endswith(_END)
+    assert "never sent" not in body
+    assert finished == ["closed"]
+
+
+async def _body_of(source: AsyncIterator[Node | ServerEvent], /) -> str:
+    async with ctx.scope("test"):
+        response = event_stream_response(source)
+        return "".join([_text(chunk) async for chunk in response.body_iterator])

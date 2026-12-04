@@ -1195,21 +1195,28 @@ fragment.
 ### Downloads
 
 `download_response(content, *, filename, media_type=None)` answers with a file the browser saves.
-`content` is `bytes` (sent whole, with a length), a `str` (UTF-8, written as such in the type), an
-async iterable of `bytes` (streamed as it is produced, in the scope of the request, as the stream of
-`event_stream_response` is) or a `Path` (sent by Starlette, which answers ranges and conditional
-requests). A `Path` which is not a file is a `404` when `download_response` is called - an error of
-the application, not a failure while the response is sent.
+`content` is `bytes` (sent whole, with a length), a `str` (UTF-8, written as such in the type; a
+`media_type` naming another charset is a `MarkupError`), an async iterable of `bytes` (streamed as
+it is produced, in the scope of the request, as the stream of `event_stream_response` is, and closed
+when the transfer ends for any reason, a client which went away included) or a `Path` (sent by
+Starlette, which answers range requests, not conditional ones). A `Path` which is not a file is a
+`404` when `download_response` is called - an error of the application, not a failure while the
+response is sent.
 
 - The response is always an attachment, never shown by the browser, and it is the one place which
     writes `Content-Disposition`: a plain ASCII name for old clients and the whole name as
     `filename*` (RFC 6266), so a name in any language arrives as it is. Quotes, semicolons and
-    percent signs in a name are encoded; an empty name, `.`, `..`, a control character, `/` and `\`
-    are a `MarkupError`. There is no `inline` disposition and no `headers=`
+    percent signs in a name are replaced by `_` in the plain name and encoded in `filename*`; an
+    empty, blank or only-dots name, a control or invisible formatting character (the joiners of
+    scripts and emoji stay), `/` and `\` are a `MarkupError`. There is no `inline` disposition and
+    no `headers=`
 - The type is `media_type` when given, else the one of the extension of `filename` (never read from
     the system's files, so the same on every machine), else `application/octet-stream`
 - It is never cached, never sniffed, and sent under `default-src 'none'; sandbox`: an SVG or an HTML
-    file opened on its own runs nothing
+    file opened from the response runs nothing. The policy protects the response as it is served,
+    not the file once the browser has saved it to disk
+- A `HEAD` request to a `bytes`, `str` or streamed download runs the handler - the export included -
+    and only drops the body
 
 Two ways lead the page to a download, and both keep it where it is, with its live
 [streams](#server-sent-events): a plain link or a redirect to an attachment stops every event stream
@@ -1221,10 +1228,10 @@ of the page in WebKit, a link with the `download` attribute does not.
     for what the page has just listed
 - `update(..., navigate=Download(endpoint=Endpoint(export, query={"year": 2026})))` is the answer of
     an action which validates first. The address is resolved as any other (the route has to take
-    `GET`), has to be of this site, and travels in the `pv:download` event of the `HX-Trigger`
-    header, beside the one of `changed=`; the script of the page then saves it as a link would. A
-    refusal is an answer like any other - a toast - and nothing is downloaded. An `update` may be a
-    `navigate` alone
+    `GET`), has to be of this site (a text address is checked when the `Download` is made), and
+    travels in a header (`HX-Trigger`, beside the event of `changed=`) which the script of the page
+    reads, to save the file as a link would. A refusal is an answer like any other - a toast - and
+    nothing is downloaded. An `update` may be a `navigate` alone
 
 ```python
 from starlette.requests import Request
@@ -1233,19 +1240,33 @@ from starlette.responses import Response
 from paive import Download, Endpoint, download_response, read_form, refusal, ui, update
 
 
+def year_of(text: str, /) -> int | None:
+    try:
+        year = int(text)
+
+    except ValueError:
+        return None
+
+    return year if 1900 <= year <= 2100 else None
+
+
 async def export(request: Request) -> Response:
-    year = request.query_params.get("year", "")
+    year = year_of(request.query_params.get("year", ""))
+    if year is None:
+        return refusal("Choose a year.", status_code=404)
+
     return download_response(f"year,total\n{year},0\n", filename=f"sales-{year}.csv")
 
 
 async def request_export(request: Request) -> Response:
     values = await read_form(request, limit=4_096)
-    if values is None or not values.get("year", "").isdigit():
+    year = year_of("" if values is None else values.get("year", ""))
+    if year is None:
         return refusal("Choose a year.", status_code=422)
 
     return update(
         ui.toast("Export ready", tone="success"),
-        navigate=Download(endpoint=Endpoint(export, query={"year": values["year"]})),
+        navigate=Download(endpoint=Endpoint(export, query={"year": year})),
     )
 ```
 

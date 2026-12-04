@@ -1275,7 +1275,12 @@ async def sales_csv(request: Request) -> Response:
 
 async def export(request: Request) -> Response:
     values = await read_form(request, limit=4_096)
-    rows = int(values.get("rows", "0")) if values and values.get("rows", "").isdigit() else 0
+    try:
+        rows = int("" if values is None else values.get("rows", ""))
+
+    except ValueError:
+        rows = 0
+
     if not 1 <= rows <= len(ROWS):
         return refusal(f"Choose between 1 and {len(ROWS)} rows.", status_code=422)
 

@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from haiway import State, ctx
+from haiway import State, ValidationError, ctx
 from haiway.starlette import StreamResponse
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -76,11 +76,35 @@ def test_quotes_semicolons_and_percent_signs_are_encoded_not_refused() -> None:
         "a\rb.txt",
         "a\tb.txt",
         "a\x7fb.txt",
+        "a\x85b.txt",
+        "a\u200bb.txt",
+        "a\u202eb.txt",
+        "a\ud800b.txt",
+        "   ",
+        "\u00a0\t",
+        "...",
     ],
 )
 def test_a_name_which_is_no_plain_name_is_refused(name: str) -> None:
     with pytest.raises(MarkupError):
         download_response(b"x", filename=name)
+
+
+def test_the_joiners_of_scripts_and_emoji_are_part_of_a_name() -> None:
+    response = download_response(b"x", filename="a\u200d\u200cb.txt")
+    assert "filename*=UTF-8''a%E2%80%8D%E2%80%8Cb.txt" in _disposition(response)
+
+
+def test_the_plain_name_loses_what_folding_turns_into_a_separator_or_a_quote() -> None:
+    # the full width characters fold to ``/``, ``"`` and ``;``, which are replaced afterwards
+    response = download_response(b"x", filename="a\uff0fb\uff02c\uff1bd.txt")
+    assert 'filename="a_b_c_d.txt"' in _disposition(response)
+
+
+def test_the_plain_name_has_no_trailing_dots_and_keeps_the_stem_rule() -> None:
+    assert 'filename="report"' in _disposition(download_response(b"x", filename="report.."))
+    assert 'filename="download.txt"' in _disposition(download_response(b"x", filename=" .txt"))
+    assert 'filename="download"' in _disposition(download_response(b"x", filename="日本語."))
 
 
 # -- the type
@@ -138,6 +162,22 @@ def test_text_of_a_given_type_with_a_charset_keeps_it() -> None:
     assert response.headers["Content-Type"] == "text/plain; charset=utf-8"
 
 
+@pytest.mark.parametrize(
+    "media_type",
+    ["text/plain; charset=latin-1", 'text/csv; charset="iso-8859-2"', "text/csv;CHARSET=utf-16"],
+)
+def test_text_is_always_utf8_so_a_type_naming_another_charset_is_refused(
+    media_type: str,
+) -> None:
+    with pytest.raises(MarkupError, match="UTF-8"):
+        download_response("x", filename="a.txt", media_type=media_type)
+
+
+def test_bytes_may_be_of_any_charset() -> None:
+    response = download_response(b"x", filename="a.txt", media_type="text/plain; charset=latin-1")
+    assert response.headers["Content-Type"] == "text/plain; charset=latin-1"
+
+
 async def _chunks(*chunks: bytes, failing: bool = False) -> AsyncGenerator[bytes]:
     for chunk in chunks:
         yield chunk
@@ -192,6 +232,66 @@ async def test_a_failure_of_the_source_ends_the_transfer_with_the_failure() -> N
                 received.append(bytes(chunk))  # pyright: ignore[reportArgumentType]
 
     assert received == [b"first"]
+
+
+class Closable:
+    """An async iterable which is no generator: it can be closed, and tells when it was."""
+
+    def __init__(self) -> None:
+        self.closed = False
+        self._chunks = _chunks(b"one", b"two", b"three")
+
+    def __aiter__(self) -> AsyncGenerator[bytes]:
+        return self._chunks
+
+    async def aclose(self) -> None:
+        self.closed = True
+        await self._chunks.aclose()
+
+
+@pytest.mark.asyncio
+async def test_an_iterable_is_closed_when_the_client_goes_away() -> None:
+    source = Closable()
+    async with ctx.scope("test"):
+        response = download_response(source, filename="a.bin")
+        body = response.body_iterator  # pyright: ignore[reportAttributeAccessIssue]
+        assert bytes(await anext(body)) == b"one"
+        await body.aclose()
+
+    assert source.closed
+
+
+@pytest.mark.asyncio
+async def test_an_iterable_is_closed_when_it_is_read_to_the_end() -> None:
+    source = Closable()
+    async with ctx.scope("test"):
+        response = download_response(source, filename="a.bin")
+        _ = [chunk async for chunk in response.body_iterator]  # pyright: ignore[reportAttributeAccessIssue]
+
+    assert source.closed
+
+
+@pytest.mark.asyncio
+async def test_a_generator_is_given_as_it_is_and_closed_with_the_response() -> None:
+    finished: MutableSequence[str] = []
+
+    async def source() -> AsyncGenerator[bytes]:
+        try:
+            yield b"one"
+            yield b"two"
+
+        finally:
+            finished.append("closed")
+
+    generator = source()
+    async with ctx.scope("test"):
+        response = download_response(generator, filename="a.bin")
+        body = response.body_iterator  # pyright: ignore[reportAttributeAccessIssue]
+        assert body is generator
+        assert bytes(await anext(body)) == b"one"
+        await body.aclose()
+
+    assert finished == ["closed"]
 
 
 def test_a_file_is_sent_by_starlette_with_the_headers_of_the_library(tmp_path: Path) -> None:
@@ -378,6 +478,16 @@ async def test_the_button_carries_the_query_of_an_endpoint(serve: Serve) -> None
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url", ["https://elsewhere.example/file", "//elsewhere.example/file", "javascript:alert(1)"]
+)
+async def test_the_button_refuses_an_address_of_another_origin(serve: Serve, url: str) -> None:
+    html = await _rendered(serve, lambda: ui.download_button("Export", endpoint=url))
+
+    assert html.startswith("ERROR ")
+
+
+@pytest.mark.asyncio
 async def test_the_button_refuses_a_route_which_takes_no_get(serve: Serve) -> None:
     html = await _rendered(serve, lambda: ui.download_button("Export", endpoint=submitted))
 
@@ -453,9 +563,10 @@ async def test_the_address_is_written_below_the_mount_and_the_root_path(serve: S
     "url",
     ["https://elsewhere.example/file", "//elsewhere.example/file", "javascript:alert(1)", "a b"],
 )
-def test_an_address_of_another_origin_is_refused(url: str) -> None:
-    with pytest.raises(MarkupError):
-        update(navigate=DownloadAnswer(endpoint=url))
+def test_a_text_address_of_another_origin_is_refused_when_the_answer_is_made(url: str) -> None:
+    # checked at construction, as the address of a ``Redirect`` is
+    with pytest.raises(ValidationError):
+        DownloadAnswer(endpoint=url)
 
 
 @pytest.mark.asyncio
@@ -477,3 +588,16 @@ async def test_a_route_which_takes_no_get_is_refused_by_the_answer(serve: Serve)
 def test_an_update_with_neither_a_change_nor_a_navigation_is_still_refused() -> None:
     with pytest.raises(MarkupError, match="at least one change, or a navigation"):
         update()
+
+
+@pytest.mark.asyncio
+async def test_a_handler_is_resolved_and_checked_when_update_is_called(serve: Serve) -> None:
+    async def handler(request: Request) -> Response:
+        answer = DownloadAnswer(endpoint=export)
+        return update(navigate=answer)
+
+    app = await serve([*_routes(), Route("/go", handler)])
+    status, headers, _ = await call(app, "GET", "/go")
+
+    assert status == 200
+    assert headers["hx-trigger"] == '{"pv:download":{"url":"/export"}}'
