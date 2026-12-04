@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator, Mapping, MutableMapping, MutableSequence
+from collections.abc import AsyncGenerator, Mapping, MutableMapping, MutableSequence, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -8,6 +8,7 @@ from haiway import (
     Observability,
     ObservabilityAttribute,
     ObservabilityLevel,
+    ObservabilityLink,
     ctx,
 )
 from haiway.context.observability import ObservabilityMetricKind
@@ -92,7 +93,12 @@ class Recorder:
         ) -> None:
             self.attributes.append(dict(attributes))
 
-        def entering(scope: ContextIdentifier, /) -> str:
+        def entering(
+            scope: ContextIdentifier,
+            /,
+            *,
+            links: Sequence[ObservabilityLink],
+        ) -> str:
             return UUID(int=1).hex
 
         def exiting(scope: ContextIdentifier, /, *, exception: BaseException | None) -> None:

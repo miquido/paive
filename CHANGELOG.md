@@ -358,10 +358,11 @@
 
 ### Changed
 
-- paive requires haiway `~=0.67.0` (was `~=0.65.0`). haiway 0.66 refuses a mutable default of a
+- paive requires haiway `~=0.68.1` (was `~=0.65.0`). haiway 0.66 refuses a mutable default of a
     `State` attribute, reads no number from a text in validation and runs every `Verifier` of an
-    attribute; paive follows it with no change to its own API - `bind_form` reads `int` and
-    `float` fields as before.
+    attribute; haiway 0.68 binds a jobs runtime in the lifespan of `ServerContext`, which has to be
+    left in the task it was entered in, as a server does. paive follows them with no change to its
+    own API - `bind_form` reads `int` and `float` fields as before.
 - A swap no longer leaves a gap between inserting new content and wiring it. The default of htmx's
     `defaultSettleDelay` is now `0` in the `htmx-config` of a page (htmx: 1 ms; an application may
     still set it with `HtmxLoading(config=...)`): with 1 ms, content which shares ids with what it
