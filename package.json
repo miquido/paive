@@ -4,8 +4,8 @@
   "description": "Lint, format and browser test tooling of the frontend assets (js) - not published",
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@biomejs/biome": "2.6.9",
-    "@playwright/test": "1.65.1",
+    "@biomejs/biome": "2.6.10",
+    "@playwright/test": "1.65.2",
     "esbuild": "0.28.2"
   }
 }

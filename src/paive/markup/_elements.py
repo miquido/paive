@@ -3,7 +3,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Annotated, ClassVar, Literal, Required, TypedDict, Unpack
 
-from haiway import Verifier
+from haiway import Default, Verifier
 
 from paive.markup._attributes import (
     attributes_verifier,
@@ -1148,7 +1148,9 @@ class A(Element):
     """
 
     tag: ClassVar[str] = "a"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["a"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["a"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["a"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1165,7 +1167,7 @@ class Abbr(Element):
     tag: ClassVar[str] = "abbr"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["abbr"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["abbr"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1182,7 +1184,7 @@ class Address(Element):
     tag: ClassVar[str] = "address"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["address"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["address"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1199,7 +1201,7 @@ class Area(Element):
     tag: ClassVar[str] = "area"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["area"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["area"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1216,7 +1218,7 @@ class Article(Element):
     tag: ClassVar[str] = "article"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["article"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["article"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1233,7 +1235,7 @@ class Aside(Element):
     tag: ClassVar[str] = "aside"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["aside"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["aside"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1250,7 +1252,7 @@ class Audio(Element):
     tag: ClassVar[str] = "audio"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["audio"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["audio"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1265,7 +1267,9 @@ class B(Element):
     """
 
     tag: ClassVar[str] = "b"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["b"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["b"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["b"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1282,7 +1286,7 @@ class Base(Element):
     tag: ClassVar[str] = "base"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["base"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["base"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1297,9 +1301,9 @@ class Bdi(Element):
     """
 
     tag: ClassVar[str] = "bdi"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["bdi"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["bdi"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["bdi"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1314,9 +1318,9 @@ class Bdo(Element):
     """
 
     tag: ClassVar[str] = "bdo"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["bdo"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["bdo"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["bdo"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1333,7 +1337,7 @@ class Blockquote(Element):
     tag: ClassVar[str] = "blockquote"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["blockquote"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["blockquote"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1350,7 +1354,7 @@ class Body(Element):
     tag: ClassVar[str] = "body"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["body"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["body"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1365,7 +1369,9 @@ class Br(Element):
     """
 
     tag: ClassVar[str] = "br"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["br"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["br"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["br"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1382,7 +1388,7 @@ class Button(Element):
     tag: ClassVar[str] = "button"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["button"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["button"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1399,7 +1405,7 @@ class Canvas(Element):
     tag: ClassVar[str] = "canvas"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["canvas"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["canvas"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1416,7 +1422,7 @@ class Caption(Element):
     tag: ClassVar[str] = "caption"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["caption"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["caption"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1433,7 +1439,7 @@ class Cite(Element):
     tag: ClassVar[str] = "cite"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["cite"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["cite"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1450,7 +1456,7 @@ class Code(Element):
     tag: ClassVar[str] = "code"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["code"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["code"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1465,9 +1471,9 @@ class Col(Element):
     """
 
     tag: ClassVar[str] = "col"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["col"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["col"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["col"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1484,7 +1490,7 @@ class Colgroup(Element):
     tag: ClassVar[str] = "colgroup"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["colgroup"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["colgroup"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1501,7 +1507,7 @@ class Data(Element):
     tag: ClassVar[str] = "data"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["data"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["data"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1518,7 +1524,7 @@ class Datalist(Element):
     tag: ClassVar[str] = "datalist"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["datalist"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["datalist"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1533,7 +1539,9 @@ class Dd(Element):
     """
 
     tag: ClassVar[str] = "dd"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["dd"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["dd"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["dd"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1548,9 +1556,9 @@ class Del(Element):
     """
 
     tag: ClassVar[str] = "del"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["del"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["del"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["del"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1567,7 +1575,7 @@ class Details(Element):
     tag: ClassVar[str] = "details"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["details"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["details"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1582,9 +1590,9 @@ class Dfn(Element):
     """
 
     tag: ClassVar[str] = "dfn"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["dfn"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["dfn"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["dfn"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1601,7 +1609,7 @@ class Dialog(Element):
     tag: ClassVar[str] = "dialog"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["dialog"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["dialog"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1616,9 +1624,9 @@ class Div(Element):
     """
 
     tag: ClassVar[str] = "div"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["div"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["div"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["div"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1633,7 +1641,9 @@ class Dl(Element):
     """
 
     tag: ClassVar[str] = "dl"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["dl"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["dl"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["dl"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1648,7 +1658,9 @@ class Dt(Element):
     """
 
     tag: ClassVar[str] = "dt"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["dt"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["dt"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["dt"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1663,7 +1675,9 @@ class Em(Element):
     """
 
     tag: ClassVar[str] = "em"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["em"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["em"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["em"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1680,7 +1694,7 @@ class Embed(Element):
     tag: ClassVar[str] = "embed"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["embed"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["embed"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1697,7 +1711,7 @@ class Fieldset(Element):
     tag: ClassVar[str] = "fieldset"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["fieldset"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["fieldset"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1714,7 +1728,7 @@ class Figcaption(Element):
     tag: ClassVar[str] = "figcaption"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["figcaption"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["figcaption"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1731,7 +1745,7 @@ class Figure(Element):
     tag: ClassVar[str] = "figure"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["figure"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["figure"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1748,7 +1762,7 @@ class Footer(Element):
     tag: ClassVar[str] = "footer"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["footer"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["footer"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1765,7 +1779,7 @@ class Form(Element):
     tag: ClassVar[str] = "form"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["form"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["form"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1780,7 +1794,9 @@ class H1(Element):
     """
 
     tag: ClassVar[str] = "h1"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h1"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h1"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["h1"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1795,7 +1811,9 @@ class H2(Element):
     """
 
     tag: ClassVar[str] = "h2"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h2"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h2"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["h2"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1810,7 +1828,9 @@ class H3(Element):
     """
 
     tag: ClassVar[str] = "h3"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h3"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h3"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["h3"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1825,7 +1845,9 @@ class H4(Element):
     """
 
     tag: ClassVar[str] = "h4"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h4"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h4"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["h4"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1840,7 +1862,9 @@ class H5(Element):
     """
 
     tag: ClassVar[str] = "h5"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h5"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h5"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["h5"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1855,7 +1879,9 @@ class H6(Element):
     """
 
     tag: ClassVar[str] = "h6"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h6"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["h6"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["h6"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1872,7 +1898,7 @@ class Head(Element):
     tag: ClassVar[str] = "head"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["head"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["head"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1889,7 +1915,7 @@ class Header(Element):
     tag: ClassVar[str] = "header"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["header"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["header"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1906,7 +1932,7 @@ class Hgroup(Element):
     tag: ClassVar[str] = "hgroup"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["hgroup"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["hgroup"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1921,7 +1947,9 @@ class Hr(Element):
     """
 
     tag: ClassVar[str] = "hr"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["hr"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["hr"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["hr"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1951,7 +1979,9 @@ class I(Element):
     """
 
     tag: ClassVar[str] = "i"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["i"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["i"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["i"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -1998,7 +2028,7 @@ class Input(Element):
     tag: ClassVar[str] = "input"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["input"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["input"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2013,9 +2043,9 @@ class Ins(Element):
     """
 
     tag: ClassVar[str] = "ins"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["ins"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["ins"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["ins"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2030,9 +2060,9 @@ class Kbd(Element):
     """
 
     tag: ClassVar[str] = "kbd"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["kbd"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["kbd"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["kbd"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2049,7 +2079,7 @@ class Label(Element):
     tag: ClassVar[str] = "label"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["label"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["label"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2066,7 +2096,7 @@ class Legend(Element):
     tag: ClassVar[str] = "legend"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["legend"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["legend"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2081,7 +2111,9 @@ class Li(Element):
     """
 
     tag: ClassVar[str] = "li"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["li"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["li"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["li"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2113,7 +2145,7 @@ class Main(Element):
     tag: ClassVar[str] = "main"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["main"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["main"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2128,9 +2160,9 @@ class Map(Element):
     """
 
     tag: ClassVar[str] = "map"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["map"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["map"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["map"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2147,7 +2179,7 @@ class Mark(Element):
     tag: ClassVar[str] = "mark"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["mark"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["mark"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2164,7 +2196,7 @@ class Menu(Element):
     tag: ClassVar[str] = "menu"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["menu"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["menu"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2181,7 +2213,7 @@ class Meta(Element):
     tag: ClassVar[str] = "meta"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["meta"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["meta"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2198,7 +2230,7 @@ class Meter(Element):
     tag: ClassVar[str] = "meter"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["meter"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["meter"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2213,9 +2245,9 @@ class Nav(Element):
     """
 
     tag: ClassVar[str] = "nav"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["nav"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["nav"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["nav"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2232,7 +2264,7 @@ class Noscript(Element):
     tag: ClassVar[str] = "noscript"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["noscript"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["noscript"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2249,7 +2281,7 @@ class Object(Element):
     tag: ClassVar[str] = "object"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["object"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["object"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2264,7 +2296,9 @@ class Ol(Element):
     """
 
     tag: ClassVar[str] = "ol"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["ol"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["ol"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["ol"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2281,7 +2315,7 @@ class Optgroup(Element):
     tag: ClassVar[str] = "optgroup"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["optgroup"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["optgroup"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2298,7 +2332,7 @@ class Option(Element):
     tag: ClassVar[str] = "option"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["option"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["option"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2315,7 +2349,7 @@ class Output(Element):
     tag: ClassVar[str] = "output"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["output"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["output"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2330,7 +2364,9 @@ class P(Element):
     """
 
     tag: ClassVar[str] = "p"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["p"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["p"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["p"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2347,7 +2383,7 @@ class Picture(Element):
     tag: ClassVar[str] = "picture"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["picture"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["picture"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2362,9 +2398,9 @@ class Pre(Element):
     """
 
     tag: ClassVar[str] = "pre"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["pre"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["pre"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["pre"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2381,7 +2417,7 @@ class Progress(Element):
     tag: ClassVar[str] = "progress"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["progress"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["progress"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2396,7 +2432,9 @@ class Q(Element):
     """
 
     tag: ClassVar[str] = "q"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["q"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["q"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["q"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2411,7 +2449,9 @@ class Rp(Element):
     """
 
     tag: ClassVar[str] = "rp"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["rp"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["rp"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["rp"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2426,7 +2466,9 @@ class Rt(Element):
     """
 
     tag: ClassVar[str] = "rt"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["rt"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["rt"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["rt"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2443,7 +2485,7 @@ class Ruby(Element):
     tag: ClassVar[str] = "ruby"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["ruby"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["ruby"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2458,7 +2500,9 @@ class S(Element):
     """
 
     tag: ClassVar[str] = "s"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["s"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["s"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["s"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2475,7 +2519,7 @@ class Samp(Element):
     tag: ClassVar[str] = "samp"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["samp"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["samp"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2507,7 +2551,7 @@ class Search(Element):
     tag: ClassVar[str] = "search"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["search"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["search"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2524,7 +2568,7 @@ class Section(Element):
     tag: ClassVar[str] = "section"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["section"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["section"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2541,7 +2585,7 @@ class Select(Element):
     tag: ClassVar[str] = "select"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["select"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["select"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2558,7 +2602,7 @@ class Selectedcontent(Element):
     tag: ClassVar[str] = "selectedcontent"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["selectedcontent"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["selectedcontent"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2575,7 +2619,7 @@ class Slot(Element):
     tag: ClassVar[str] = "slot"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["slot"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["slot"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2592,7 +2636,7 @@ class Small(Element):
     tag: ClassVar[str] = "small"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["small"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["small"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2609,7 +2653,7 @@ class Source(Element):
     tag: ClassVar[str] = "source"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["source"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["source"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2626,7 +2670,7 @@ class Span(Element):
     tag: ClassVar[str] = "span"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["span"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["span"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2643,7 +2687,7 @@ class Strong(Element):
     tag: ClassVar[str] = "strong"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["strong"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["strong"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2658,9 +2702,9 @@ class Sub(Element):
     """
 
     tag: ClassVar[str] = "sub"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["sub"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["sub"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["sub"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2677,7 +2721,7 @@ class Summary(Element):
     tag: ClassVar[str] = "summary"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["summary"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["summary"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2692,9 +2736,9 @@ class Sup(Element):
     """
 
     tag: ClassVar[str] = "sup"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["sup"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["sup"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["sup"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2711,7 +2755,7 @@ class Table(Element):
     tag: ClassVar[str] = "table"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["table"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["table"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2728,7 +2772,7 @@ class Tbody(Element):
     tag: ClassVar[str] = "tbody"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["tbody"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["tbody"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2743,7 +2787,9 @@ class Td(Element):
     """
 
     tag: ClassVar[str] = "td"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["td"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["td"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["td"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2760,7 +2806,7 @@ class Template(Element):
     tag: ClassVar[str] = "template"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["template"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["template"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2777,7 +2823,7 @@ class Textarea(Element):
     tag: ClassVar[str] = "textarea"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["textarea"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["textarea"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2794,7 +2840,7 @@ class Tfoot(Element):
     tag: ClassVar[str] = "tfoot"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["tfoot"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["tfoot"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2809,7 +2855,9 @@ class Th(Element):
     """
 
     tag: ClassVar[str] = "th"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["th"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["th"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["th"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2826,7 +2874,7 @@ class Thead(Element):
     tag: ClassVar[str] = "thead"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["thead"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["thead"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2843,7 +2891,7 @@ class Time(Element):
     tag: ClassVar[str] = "time"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["time"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["time"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2860,7 +2908,7 @@ class Title(Element):
     tag: ClassVar[str] = "title"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["title"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["title"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2875,7 +2923,9 @@ class Tr(Element):
     """
 
     tag: ClassVar[str] = "tr"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["tr"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["tr"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["tr"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2892,7 +2942,7 @@ class Track(Element):
     tag: ClassVar[str] = "track"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["track"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["track"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2907,7 +2957,9 @@ class U(Element):
     """
 
     tag: ClassVar[str] = "u"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["u"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["u"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["u"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2922,7 +2974,9 @@ class Ul(Element):
     """
 
     tag: ClassVar[str] = "ul"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["ul"]))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["ul"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["ul"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2937,9 +2991,9 @@ class Var(Element):
     """
 
     tag: ClassVar[str] = "var"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["var"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["var"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["var"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2956,7 +3010,7 @@ class Video(Element):
     tag: ClassVar[str] = "video"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["video"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["video"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2971,9 +3025,9 @@ class Wbr(Element):
     """
 
     tag: ClassVar[str] = "wbr"
-    attributes: Annotated[
-        Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["wbr"]))
-    ] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["wbr"]))] = (
+        Default(factory=dict[str, str | bool])
+    )
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["wbr"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -2990,7 +3044,7 @@ class HxPartial(Element):
     tag: ClassVar[str] = "hx-partial"
     attributes: Annotated[
         Mapping[str, str | bool], Verifier(attributes_verifier(SPECS["hx-partial"]))
-    ] = {}
+    ] = Default(factory=dict[str, str | bool])
     children: Annotated[Sequence[Node], Verifier(children_verifier(SPECS["hx-partial"]))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:

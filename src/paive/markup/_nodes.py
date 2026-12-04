@@ -16,7 +16,7 @@ from hashlib import sha256
 from html import escape
 from typing import Annotated, Any, Final, TypeIs
 
-from haiway import Map, State, Verifier
+from haiway import Default, Map, State, Verifier
 
 from paive.markup._attributes import (
     TagSpec,
@@ -284,7 +284,7 @@ class InlineScript(Element):
     """
 
     code: Annotated[str, Verifier(_verified_script)]
-    data: Annotated[Mapping[str, str], Verifier(_verified_data)] = {}
+    data: Annotated[Mapping[str, str], Verifier(_verified_data)] = Default(factory=dict[str, str])
 
     @property
     def digest(self) -> str:

@@ -35,7 +35,7 @@ classifiers = [
   "Topic :: Text Processing :: Markup :: HTML",
 ]
 dependencies = [
-    "haiway~=0.65.0",
+    "haiway~=0.67.0",
     "starlette~=1.10",
 ]
 
@@ -54,7 +54,7 @@ dev = [
   "markupsafe>=3.0",
   "pyright~=1.1",
   "pytest~=9.2",
-  "pytest-asyncio~=1.4",
+  "pytest-asyncio~=1.5",
   "pytest-cov~=7.1",
   "pytest-timeout~=2.4",
   "ruff~=0.17",
@@ -65,7 +65,7 @@ docs = [
   "mkdocs-material~=9.8",
   "mdformat~=1.0",
   "mdformat-gfm~=1.0",
-  "mdformat-mkdocs~=5.3",
+  "mdformat-mkdocs~=6.0",
   "pymarkdownlnt~=0.9",
   "mkdocstrings[python]~=1.0",
 ]
