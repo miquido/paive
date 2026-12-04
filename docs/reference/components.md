@@ -11,7 +11,10 @@ they use. The components are described by area in [Components](../components.md)
         - CHAT_COMPOSER
         - CHAT_LOG
         - COMBOBOX
+        - COPY
         - COPY_CODE
+        - COPY_FROM
+        - COPY_TEXT
         - DROP_ZONE
         - EDIT_CANCEL
         - EDIT_FORM

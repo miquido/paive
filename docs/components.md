@@ -303,6 +303,7 @@ ui.icon("warning", label="Late")
 | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | `button(label, action=None, *, variant="primary", size="medium", block=False, class_=None, id=None, data=None, disabled=False, icon=None)` | A button which sends an `Action`, submits its form (`"submit"`) or does nothing itself |
 | `icon_button(icon, label, action=None, *, variant="ghost", size="medium", class_=None, id=None, data=None, disabled=False)`                | A square button which shows an icon alone, named by `label`                            |
+| `copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`                                        | A button which copies a text, or the text of an element, to the clipboard              |
 | `link_button(label, *, href, variant="secondary", size="medium", block=False, class_=None, id=None, data=None, icon=None)`                 | A link which looks like a button, for leaving the page                                 |
 | `button_group(*buttons, label)`                                                                                                            | Buttons which belong together, in a row, as a named group                              |
 
@@ -335,6 +336,13 @@ Accessibility and behaviour:
     still says what the button does. `icon_button` shows the icon alone, so its `label` is required
     (not empty): it is the accessible name and the `title` tooltip. Its `medium` size is 2.25rem and
     `small` 2rem, both beyond the 24px of a target; it sends and drops repeats as `button` does
+- `copy_button(value=)` copies to the clipboard and needs no request: a `str` is the text copied, a
+    `Target` the element - by its id, not a CSS selector - whose text content is copied at the
+    moment of the click. The client script announces `copied_label`
+    (`Texts.copy_button_copied_label`) in a visually hidden status beside the button; `label` is
+    `Texts.copy_button_label`. Where the clipboard is not available, a text is copied through the
+    browser's copy command (nothing is announced if that fails too) and an element is selected for
+    the user to copy. Without the script it does nothing, as the copy button of `code_block`
 - Options of the request (`include`, `disable`, `push_url`, `confirm`, `trigger`) are fields of
     `Action`, options of the look (`block`, `class_`, `data`) arguments of `button`
 - Where the answer goes is the handler's to say: `update` replaces the elements of the ids it is
@@ -1385,7 +1393,7 @@ ui.form(
 | `code_block(text, *, label=None, language=None, copy=False, copy_label=None, copied_label=None)`                              | Preformatted text, with an optional copy button |
 | `json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, ...)`                                               | A read-only tree of a JSON value                |
 | `json_block(value, *, label=None)`                                                                                            | A JSON value, indented, in a `code_block`       |
-| `markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200000, table_label=None)`                        | Safe rendering of Markdown from users           |
+| `markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200000, table_label=None, copy=False)`            | Safe rendering of Markdown from users           |
 | `text_diff(old, new, *, label=None, old_label=None, new_label=None, context=3, ...)`                                          | Two texts side by side, with the changes marked |
 | `editable(display, *, id, endpoint, edit_label=None)`, `edit_form(*fields, id, endpoint, cancel_endpoint, method="put", ...)` | A value which turns into a form in place        |
 
@@ -1440,6 +1448,9 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     click and announces `copied_label` (`Texts.code_block_copied_label`) politely; where the
     clipboard is not available, the text is selected for the user to copy. `json_block` and
     `json_view` refuse `NaN` and the infinities, which JSON has no form for (`MarkupError`)
+- `markdown(copy=True)` gives each fenced code block the copy row of `code_block(copy=True)`, with
+    the same words (`Texts.code_block_copy_label`, `Texts.code_block_copied_label`); code spans have
+    none
 - `json_view`: objects and arrays open and close with their size, `expanded` levels open at first.
     Every type has its form besides its colour (strings quoted, `null`, `true` and `false` as
     words). `max_items` limits the listed members (the others are the `more` text, `{count}` its

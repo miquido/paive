@@ -387,6 +387,8 @@ def test_a_template_with_another_placeholder_is_refused_when_the_texts_are_made(
         ("tag_remove_label", " "),
         ("code_block_copy_label", " "),
         ("code_block_copied_label", " "),
+        ("copy_button_label", " "),
+        ("copy_button_copied_label", " "),
         ("link_new_tab_text", " "),
     ):
         with pytest.raises(ValidationError, match=field):

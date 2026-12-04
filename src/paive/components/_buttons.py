@@ -1,8 +1,10 @@
 from collections.abc import Mapping, Sequence
 from typing import Final, Literal, cast
 
+from paive._context import state_of
+from paive._hooks import COPY, COPY_FROM, COPY_TEXT
 from paive._routing import Address, address_for
-from paive.components import _icons
+from paive.components import _icons, _layout
 from paive.components._base import (
     SYNC_DROP,
     SYNC_REPLACE,
@@ -15,6 +17,7 @@ from paive.components._base import (
     accessible_name,
     adopts_id,
     attributes_of,
+    element_id,
     focus_ring,
     own_id,
     picked,
@@ -23,7 +26,8 @@ from paive.components._base import (
     styled,
 )
 from paive.components._icons import IconName
-from paive.markup import Child, HxAttributes, Node, Style, Styles, htmx
+from paive.markup import Child, HxAttributes, MarkupError, Node, Style, Styles, htmx
+from paive.texts import Texts
 
 # styles are plain values - the application declares them as `Styles` state, see `STYLES`
 _BUTTON: Final = htmx.style(
@@ -75,6 +79,8 @@ _ICON_BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
     "medium": None,
     "small": htmx.style(padding="0.25rem", min_width="2rem", min_height="2rem"),
 }
+# the copy button and its status side by side
+_COPY: Final = htmx.style(display="inline-flex", align_items="center")
 
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
@@ -84,6 +90,7 @@ STYLES: Final = Styles.of(
     _BUTTON_BLOCK,
     _ICON_BUTTON,
     (style for style in _ICON_BUTTON_SIZES.values() if style is not None),
+    _COPY,
 )
 
 
@@ -296,4 +303,81 @@ def link_button(
         class_=class_,
         data=data,
         css=button_styles(variant, size, block),
+    )
+
+
+@adopts_id
+def copy_button(
+    *,
+    value: str | Target,
+    label: str | None = None,
+    copied_label: str | None = None,
+    variant: Variant = "secondary",
+    size: ButtonSize = "medium",
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """A button which copies a text to the clipboard and says so.
+
+    The text is ``value``: a ``str`` is copied as it is, a ``Target`` names the element - by its
+    id, not by a CSS selector - whose text content is copied when the button is pressed, so what
+    the page shows at that moment is what is copied. The client script (``COPY``) does it and
+    announces ``copied_label`` politely in a status region beside the button, which is visually
+    hidden. Without the script the button does nothing.
+
+    Where the clipboard is not available (an insecure page, a refusal) the copy is tried again
+    through a temporary text field and the browser's own copy command; where that fails as well,
+    nothing is announced.
+
+    Parameters
+    ----------
+    value : str | Target
+        What is copied: the text itself, or the element whose text content it is. A text is not
+        empty; the id of an element is checked as any ``id``.
+    label : str | None
+        What the button says; ``Texts.copy_button_label`` when not given.
+    copied_label : str | None
+        What is announced once the text was copied; ``Texts.copy_button_copied_label`` when not
+        given.
+    variant : Variant
+        Look of the button, ``secondary`` when not given.
+    size : ButtonSize
+        ``medium`` or ``small``.
+    id : str | Target | None
+        Identifier of the component, which is a ``span`` holding the button and its status.
+
+    Raises
+    ------
+    MarkupError
+        When ``value`` is an empty text, an id which is not allowed, or ``label`` or
+        ``copied_label`` is blank.
+    """
+    source: Mapping[str, str]
+    if isinstance(value, Target):
+        source = {COPY_FROM: element_id(value, what="The id of the copied element")}
+    elif value == "":
+        raise MarkupError("A copy button needs a text to copy, not an empty one")
+    else:
+        source = {COPY_TEXT: value}
+
+    texts: Texts = state_of(Texts)
+    label = accessible_name(
+        texts.copy_button_label if label is None else label, what="A copy button label"
+    )
+    copied_label = accessible_name(
+        texts.copy_button_copied_label if copied_label is None else copied_label,
+        what="The text announced after a copy",
+    )
+    # the status is there from the start and empty - a live region is announced when its text
+    # changes, not when it appears
+    return htmx.span(
+        htmx.button(
+            _icons.icon("copy"),
+            label,
+            type="button",
+            data={COPY: copied_label, **source},
+            css=button_styles(variant, size, False),
+        ),
+        htmx.span(role="status", css=_layout.VISUALLY_HIDDEN),
+        id=own_id(id, what="Copy button id"),
+        css=_COPY,
     )

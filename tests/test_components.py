@@ -609,6 +609,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "columns",
         "combobox",
         "confirm_dialog",
+        "copy_button",
         "date_field",
         "datetime_field",
         "dialog",
@@ -903,6 +904,7 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
     builders = {
         "button": lambda i: ui.button("x", id=i),
         "icon_button": lambda i: ui.icon_button("check", "X", id=i),
+        "copy_button": lambda i: ui.copy_button(value="x", id=i),
         "field": lambda i: ui.field("F", name="f", id=i),
         "select": lambda i: ui.select("S", name="s", options=["a"], id=i),
         "text_area": lambda i: ui.text_area("T", name="t", id=i),

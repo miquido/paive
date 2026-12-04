@@ -403,6 +403,10 @@ class Texts(State):
         ``ui.code_block``: the copy button, with ``copy=True``.
     code_block_copied_label : str
         ``ui.code_block``: announced once its text was copied.
+    copy_button_label : str
+        ``ui.copy_button``: the button.
+    copy_button_copied_label : str
+        ``ui.copy_button``: announced once its text was copied.
     json_view_more : str
         ``ui.json_view``: the members left out - ``{count}``.
     editable_edit_label : str
@@ -524,6 +528,8 @@ class Texts(State):
     bulk_actions_clear_label: Annotated[str, Verifier(_filled)] = "Clear selection"
     code_block_copy_label: Annotated[str, Verifier(_filled)] = "Copy"
     code_block_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
+    copy_button_label: Annotated[str, Verifier(_filled)] = "Copy"
+    copy_button_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
     json_view_more: Annotated[str, Verifier(_template("count"))] = "… {count} more"
     editable_edit_label: Annotated[str, Verifier(_filled)] = "Edit"
     edit_form_save_label: Annotated[str, Verifier(_filled)] = "Save"

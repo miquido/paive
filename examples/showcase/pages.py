@@ -275,6 +275,7 @@ async def task_page(request: Request) -> Response:
     details = Target(id="task-details")
     attachments = Target(id="task-attachments")
     removal = Target(id="task-removal")
+    address = Target(id="task-address")
     metadata = parse_json_field(task.metadata)
     words = ctx.state(ShowcaseTexts)
     return views.shell(
@@ -302,7 +303,7 @@ async def task_page(request: Request) -> Response:
                         Tab(
                             key="description",
                             label=words.description_tab,
-                            content=ui.markdown(task.description),
+                            content=ui.markdown(task.description, copy=True),
                         ),
                         Tab(
                             key="changes",
@@ -317,6 +318,12 @@ async def task_page(request: Request) -> Response:
                             content=ui.vstack(
                                 ui.json_view(metadata, label="Metadata"),
                                 ui.json_block(metadata, label="As JSON"),
+                                ui.hstack(
+                                    htmx.code(f"/tasks/{task.id}", id=address.id),
+                                    ui.copy_button(value=address, label="Copy the address"),
+                                    ui.copy_button(value=str(task.id)),
+                                    wrap=True,
+                                ),
                                 ui.code_block(
                                     f"curl -X GET /tasks/{task.id}",
                                     label="Ask for it",
