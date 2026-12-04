@@ -5,12 +5,12 @@ from typing import Annotated, Final
 from haiway import State, Verifier, ctx
 from haiway.starlette import StreamResponse
 
-from paive._assets import _NOSNIFF
 from paive._events import STREAM_END
 from paive.markup import MarkupError, Node
 from paive.markup._htmx import (
-    _FRAGMENT_DEFAULTS,  # pyright: ignore[reportPrivateUsage]
     EVENT_STREAM_RESPONSE,
+    FRAGMENT_DEFAULTS,
+    NOSNIFF,
     RESPONSE_KIND,
     record_response,
 )
@@ -24,6 +24,13 @@ __all__ = (
 )
 
 _STREAM_RENDER_FAILED: Final = "paive.event_stream.render_failed"
+# never cached nor sniffed, and under the policy of a fragment - nothing runs when it is opened on
+# its own; no proxy buffers it
+_STREAM_HEADERS: Final = {
+    **FRAGMENT_DEFAULTS,
+    **NOSNIFF,
+    "X-Accel-Buffering": "no",
+}
 
 
 def _verified_event_name(value: str) -> str:
@@ -152,9 +159,5 @@ def event_stream_response(messages: AsyncIterable[Node | ServerEvent], /) -> Str
     return StreamResponse(
         _stream(messages),
         media_type="text/event-stream; charset=utf-8",
-        headers={
-            **_FRAGMENT_DEFAULTS,
-            **_NOSNIFF,
-            "X-Accel-Buffering": "no",
-        },
+        headers=_STREAM_HEADERS,
     )

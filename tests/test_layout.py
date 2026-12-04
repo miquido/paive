@@ -6,6 +6,7 @@ import pytest
 from paive.components import STYLES, ui
 from paive.components import _layout as layout
 from paive.markup import MarkupError, Node, htmx, render
+from tests._helpers import compact
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -17,7 +18,7 @@ def _classes(html: str) -> Sequence[str]:
 
 
 def _rule(name: str) -> str:
-    sheet = STYLES.stylesheet().replace(": ", ":")
+    sheet = compact(STYLES)
     return next(line for line in sheet.splitlines() if f".{name}" in line)
 
 
@@ -43,7 +44,7 @@ def test_an_hstack_is_a_flex_row_which_does_not_wrap_or_collapse_by_default() ->
         layout._JUSTIFIES["start"].name,
     ]
     assert "flex-direction:row" in _rule(layout._HSTACK.name)
-    assert "min-width:0" in STYLES.stylesheet().replace(": ", ":")
+    assert "min-width:0" in compact(STYLES)
 
 
 def test_an_hstack_wraps_justifies_and_collapses_on_request() -> None:

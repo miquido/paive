@@ -33,20 +33,17 @@ from paive.pages import (
     page_head,
 )
 from paive.serving import main_css_src, main_js_src
+from tests._asgi import request_of as shared_request_of
 from tests._client import client_source
+from tests._helpers import compact
 
 
 def request_of(root_path: str = "") -> Request:
-    return Request(
-        {"type": "http", "method": "GET", "path": "/", "headers": [], "root_path": root_path}
-    )
+    return shared_request_of(scope={"root_path": root_path})
 
 
-def test_the_client_script_announces_ready_after_the_release() -> None:
-    client = client_source()
+def test_the_ready_trigger_waits_for_the_event_on_the_body() -> None:
     assert ON_READY == f"{READY} from:body"
-    assert f'"{READY}"' in client
-    assert f'"{RELEASE}"' in client
     assert READY != RELEASE
 
 
@@ -144,6 +141,15 @@ async def test_page_answers_a_page_with_toasts_and_a_main() -> None:
     assert response.headers["cache-control"] == "no-store"
 
 
+@pytest.mark.asyncio
+async def test_a_page_is_in_the_language_of_the_texts_unless_given_its_own() -> None:
+    async with ctx.scope("test", Texts(lang="pl")):
+        assert '<html lang="pl">' in bytes(page(request_of(), "T").body).decode()
+        assert '<html lang="de">' in bytes(page(request_of(), "T", lang="de").body).decode()
+
+    assert '<html lang="en">' in bytes(page(request_of(), "T").body).decode()
+
+
 def test_page_takes_a_language_a_status_and_a_guard() -> None:
     response = page(request_of(), "T", lang="pl", status_code=404, guard=Guard())
     body = bytes(response.body).decode()
@@ -225,7 +231,7 @@ def test_the_width_of_a_page_is_a_style_of_its_main() -> None:
     wide = bytes(page(request_of(), "T", width="wide").body).decode()
     full = bytes(page(request_of(), "T", width="full").body).decode()
     assert '<main id="main">' in normal
-    sheet = CONTAINER_STYLES.stylesheet().replace(": ", ":")
+    sheet = compact(CONTAINER_STYLES)
     pages: Mapping[PageWidth, tuple[str, str]] = {
         "wide": (wide, "max-width:96rem"),
         "full": (full, "max-width:none"),

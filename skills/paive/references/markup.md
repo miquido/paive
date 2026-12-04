@@ -133,7 +133,8 @@ sheet = htmx.inline_style("body { margin: 0 }")
 `navigate` also changes the address of the page: `PushUrl` pushes a new entry, `ReplaceUrl` replaces
 the current one (both relative addresses of this site only, never `true` or `false`, checked when
 made), `"keep"` sends `HX-Push-Url: false`, which suppresses a push by `hx_push_url` or boosting.
-Once given it replaces the `hx_push_url` and `hx_replace_url` of the request.
+Once given it replaces the `hx_push_url` and `hx_replace_url` of the request. Those take
+addresses of this site, relative or root-relative; an absolute URL is refused.
 
 Also `status_code` and `headers`. `headers` never takes `HX-*`, content type or length, or
 `X-Content-Type-Options`, or anything with line breaks. `Redirect`, `Location`, `PushUrl`,

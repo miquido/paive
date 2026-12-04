@@ -4,6 +4,8 @@
 // esbuild. Run it with `make assets` after changing client/ or replacing htmx.min.js or
 // hx-sse.min.js - tests/test_assets.py fails while the file is stale. The library is used from
 // Python only: the built file is committed, and the sources of client/ are not part of the wheel.
+// `make assets` first writes client/hooks.js (tools/client_hooks.py) from the names in
+// src/paive/_hooks.py and _events.py, which is one of the client sources hashed below.
 //
 // The first line carries four sha256 sums, so staleness and a hand edit of the file are found
 // without Node: of htmx.min.js, of hx-sse.min.js, of the client sources and of the minified

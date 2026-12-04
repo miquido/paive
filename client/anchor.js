@@ -2,6 +2,8 @@
 // panels of popovers (popovers.js). The browser places them by CSS anchor positioning
 // ("position-area", in the style of the component); where it cannot, or where its placement did not
 // come out, they are placed by script, with CSSOM, which a style-src without 'unsafe-inline' allows.
+import { ANCHOR_END } from "./hooks.js";
+
 const MARGIN = 8;
 
 // the button which opens the panel: it names the panel by "commandfor" (a menu) or "popovertarget"
@@ -33,7 +35,7 @@ const vertical = (anchor, height, side, gap) => {
 // component ("position-area" is logical) does as well. Within MARGIN of the sides of the viewport
 const horizontal = (anchor, width, area, invoker) => {
   const rtl = globalThis.getComputedStyle(invoker).direction === "rtl";
-  const byRight = (area === "end") !== rtl;
+  const byRight = (area === ANCHOR_END) !== rtl;
   const left = byRight ? anchor.right - width : anchor.left;
   const viewWidth = document.documentElement.clientWidth;
   return Math.max(MARGIN, Math.min(left, viewWidth - width - MARGIN));

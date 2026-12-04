@@ -1,6 +1,6 @@
 """``read_body`` and ``read_form`` cap what they hold in memory, not only what they parse."""
 
-from collections.abc import Iterable, MutableMapping, MutableSequence, Sequence
+from collections.abc import Iterable, MutableMapping, Sequence
 from time import perf_counter
 from typing import Any
 from urllib.parse import parse_qsl
@@ -11,6 +11,7 @@ from starlette.requests import Request
 
 from paive import MultipartForm, read_body, read_form, read_form_values, read_multipart
 from paive._bodies import _grouped  # pyright: ignore[reportPrivateUsage]
+from tests._asgi import request_of as shared_request_of
 
 pytestmark = pytest.mark.asyncio
 
@@ -37,17 +38,14 @@ def request_of(
     length: str | None = None,
     content_type: str | None = "application/x-www-form-urlencoded",
 ) -> Request:
-    headers: MutableSequence[tuple[bytes, bytes]] = []
+    headers: MutableMapping[str, str] = {}
     if content_type is not None:
-        headers.append((b"content-type", content_type.encode()))
+        headers["content-type"] = content_type
 
     if length is not None:
-        headers.append((b"content-length", length.encode()))
+        headers["content-length"] = length
 
-    return Request(
-        {"type": "http", "method": "POST", "path": "/", "headers": headers},
-        stream.receive,
-    )
+    return shared_request_of(method="POST", headers=headers, receive=stream.receive)
 
 
 async def test_a_body_up_to_the_limit_is_read() -> None:
@@ -120,14 +118,11 @@ def multipart(*parts: bytes, boundary: str = "BND") -> tuple[bytes, str]:
 
 
 def multipart_request(body: bytes, content_type: str | None) -> Request:
-    headers: MutableSequence[tuple[bytes, bytes]] = [(b"content-length", str(len(body)).encode())]
+    headers: MutableMapping[str, str] = {"content-length": str(len(body))}
     if content_type is not None:
-        headers.append((b"content-type", content_type.encode()))
+        headers["content-type"] = content_type
 
-    return Request(
-        {"type": "http", "method": "POST", "path": "/", "headers": headers},
-        Stream([body]).receive,
-    )
+    return shared_request_of(method="POST", headers=headers, receive=Stream([body]).receive)
 
 
 async def test_read_form_values_keeps_every_value_of_a_key() -> None:

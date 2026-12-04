@@ -24,6 +24,7 @@ from starlette.responses import Response
 from starlette.routing import BaseRoute, Host, Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from paive._responses import mount_base_of
 from paive.markup import MarkupError
 
 __all__ = (
@@ -31,6 +32,7 @@ __all__ = (
     "Endpoint",
     "Handler",
     "Resolved",
+    "RoutingMiddleware",
     "address",
     "resolve",
     "routing",
@@ -209,7 +211,7 @@ class _Routing(State):
 
 
 @final
-class _RoutingMiddleware:
+class RoutingMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self._app: Final[ASGIApp] = app
 
@@ -241,7 +243,7 @@ def routing() -> Middleware:
     Middleware
         The Starlette middleware to give as ``middleware``.
     """
-    return Middleware(_RoutingMiddleware)
+    return Middleware(RoutingMiddleware)
 
 
 @final
@@ -404,7 +406,7 @@ def _below(
 ) -> Mapping[str, Set[str] | None]:
     # mounted more than once: the one below the mount which handles the request - the router has
     # extended the root path of the scope by every mount it went through to the handler
-    here: str = str(scope.get("root_path", "")).rstrip("/") + "/"
+    here: str = mount_base_of(scope)
     below: Mapping[str, Set[str] | None] = {
         path: verbs for path, verbs in found.items() if path.startswith(here)
     }

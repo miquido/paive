@@ -21,7 +21,6 @@ from paive.components import (
 )
 from paive.markup import MarkupError, render
 from tests._asgi import call
-from tests._client import client_source
 
 FORM = Target(id="bar")
 HEAD = ("Task", Column(name="Hours", numeric=True))
@@ -280,24 +279,6 @@ async def test_the_keys_of_the_checkboxes_arrive_as_a_repeated_field_of_a_bound_
     assert one == b'{"selected":["7"]}'
     _, _, none = await call(app, "POST", "/", headers=form, body=b"")
     assert none == b'{"selected":[]}'
-
-
-def test_the_hooks_of_the_selection_are_the_ones_the_client_script_reads() -> None:
-    script = client_source()
-    assert SELECTION == "selection"
-    assert SELECTION_SCOPE == "selection-scope"
-    for hook in (
-        f"input[data-{SELECTION}=row]",
-        f"input[data-{SELECTION}=kept]",
-        f"input[data-{SELECTION}=all]",
-        f"form[data-{SELECTION}]",
-        f"button[data-{SELECTION}=clear]",
-        f"data-{SELECTION_SCOPE}",
-    ):
-        assert hook in script, hook
-
-    # what the client writes for a key which has no row is what the server writes
-    assert 'setAttribute("data-selection", "kept")' in script
 
 
 def test_a_row_is_current_not_selected() -> None:

@@ -2,6 +2,7 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from typing import Final, Literal, get_args
 
 from paive._context import state_of
+from paive._hooks import ERROR_SUMMARY, FORM_RESET
 from paive._routing import Address, address_for
 from paive.components._base import (
     HEADINGS,
@@ -12,6 +13,7 @@ from paive.components._base import (
     Target,
     accessible_name,
     adopts_id,
+    focus_ring,
     optional_name,
     own_id,
     styled,
@@ -36,13 +38,6 @@ from paive.markup import (
 from paive.markup._nodes import flatten
 from paive.texts import Texts
 
-# the ``data-`` attribute (without its prefix) which marks a form to be cleared once its request
-# succeeded; the client script reads the same name, test_components.py keeps them equal
-FORM_RESET: Final = "reset-on-success"
-# the ``data-`` attribute of an error summary; the client script reads the same name to move the
-# focus to the control of a clicked error (htmx itself focuses the summary, by its ``autofocus``) -
-# test_forms.py keeps them equal
-ERROR_SUMMARY: Final = "error-summary"
 type ActionsAlign = Literal["start", "end", "between"]
 type FormMethod = Literal["post", "put", "patch", "delete"]
 _ERROR_SUMMARY_ID: Final = "pv-error-summary"
@@ -81,7 +76,7 @@ _ERROR_SUMMARY: Final = htmx.style(
     border="2px solid var(--pv-bad)",
     border_radius="var(--pv-radius)",
     when={
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+        ":focus-visible": focus_ring(2),
         " > :is(h2, h3, h4, h5, h6)": {"margin": "0 0 0.5rem", "font-size": "1.05rem"},
         " > ul": {"margin": 0, "padding-left": "1.25rem"},
         " a": {"color": "var(--pv-bad)", "font-weight": 600},

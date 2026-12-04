@@ -9,6 +9,7 @@ from paive.components._chat import chat_composer, chat_log, chat_message, typing
 from paive.formatting import time_of
 from paive.markup import MarkupError, htmx, render
 from tests._client import client_source
+from tests._helpers import compact
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -152,13 +153,6 @@ def test_typing_pulses_and_stands_still_for_reduced_motion() -> None:
     assert "prefers-reduced-motion" in sheet
 
 
-def test_the_chat_hooks_are_the_ones_the_client_script_reads() -> None:
-    script = client_source()
-    assert f"[data-{CHAT_LOG}]" in script
-    assert f"[data-{CHAT_COMPOSER}]" in script
-    assert (CHAT_LOG, CHAT_COMPOSER) == ("chat-log", "chat-composer")
-
-
 def test_the_client_sends_on_enter_unless_composing_and_follows_the_end() -> None:
     script = client_source()
     assert "event.isComposing" in script
@@ -184,7 +178,7 @@ def test_a_composer_gives_its_text_area_the_id_it_is_given() -> None:
 
 def test_the_muted_text_of_an_outgoing_bubble_has_a_colour_of_its_own() -> None:
     # --pv-muted on --pv-accent-soft is 4.42:1 in light; the override is 5.43:1 (6.43:1 in dark)
-    sheet = STYLES.stylesheet().replace(": ", ":")
+    sheet = compact(STYLES)
     sheet = sheet.replace(", ", ",")
     assert "--pv-muted:color-mix(in srgb,var(--pv-text) 70%,var(--pv-accent-soft))" in sheet
 
@@ -199,7 +193,7 @@ def test_a_status_tone_is_not_a_plain_status() -> None:
 
 
 def test_the_client_script_settles_a_log_when_its_panel_is_shown() -> None:
-    assert '"pv:show", settle' in client_source()
+    assert "SHOW, settle" in client_source()
 
 
 def test_only_a_plain_text_message_keeps_its_line_breaks() -> None:
@@ -249,23 +243,6 @@ def test_the_composer_shows_an_error_given_from_the_start() -> None:
     assert 'aria-invalid="true"' in html
     assert html.count('id="pv-message-error"') == 1
     assert "value" not in inspect.signature(chat_composer).parameters
-
-
-def test_the_client_marks_the_area_after_an_answer_and_restores_a_failed_send() -> None:
-    script = client_source()
-    assert "`${area.id}-error`" in script
-    assert 'setAttribute("aria-invalid", "true")' in script
-    assert 'removeAttribute("aria-invalid")' in script
-    assert 'area.value === ""' in script
-    assert "area.setSelectionRange(text.length, text.length)" in script
-
-
-def test_the_client_clears_the_composer_when_the_request_is_built_and_restores_a_failure() -> None:
-    script = client_source()
-    assert "pvComposerText" in script
-    assert "htmx:finally:request" in script
-    assert 'source.closest("[data-chat-composer]")' in script
-    assert "area.value = text" in script
 
 
 def test_a_tone_belongs_to_a_status_and_a_status_has_a_text() -> None:

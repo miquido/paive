@@ -9,59 +9,12 @@ on:
 permissions: {}
 
 jobs:
-  # dependencies and tests run here, where no publishing credential exists
+  # the checks of the CI workflow (tests, documentation, built script, browser tests) run here,
+  # where no publishing credential exists; a release is the commit of its tag
   verify:
-    runs-on: ubuntu-latest
     permissions:
       contents: read
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.release.tag_name }}
-          persist-credentials: false
-
-      - name: Install uv and set the python version
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          version: "0.13.10"
-          python-version: "3.15"
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-          cache: npm
-
-      - name: Install frontend tooling
-        run: npm ci --no-audit --no-fund
-
-      - name: Install
-        run: uv sync --all-groups --frozen
-
-      - name: Lint
-        run: make lint
-
-      - name: Test
-        env:
-          PYTEST_ADDOPTS: --junitxml=junit/test-results.xml
-        run: make test
-
-      - name: Docs lint
-        run: make docs-lint
-
-      - name: Docs examples
-        run: make docs-examples
-
-      - name: Docs build
-        env:
-          NO_MKDOCS_2_WARNING: "1"
-        run: make docs
-
-      - name: Check the built script is up to date
-        run: make assets && git diff --exit-code src/paive/paive.min.js
-
-      - name: Build
-        run: uv build
+    uses: ./.github/workflows/ci.yml
 
   # publishing through PyPI trusted publishing - no stored token
   publish:
@@ -81,7 +34,7 @@ jobs:
       - name: Install uv and set the python version
         uses: astral-sh/setup-uv@v10.4.0
         with:
-          version: "0.13.10"
+          version-file: pyproject.toml
           python-version: "3.15"
 
       - name: Publish

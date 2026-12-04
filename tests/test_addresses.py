@@ -1,8 +1,6 @@
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-from contextlib import AsyncExitStack
+from collections.abc import Callable, Mapping, Sequence
 
 import pytest
-import pytest_asyncio
 from haiway import ctx
 from haiway.starlette import ServerContext, application
 from starlette.applications import Starlette
@@ -10,7 +8,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 
-from paive import Branding, Endpoint, Logo, Paging, address, routing
+from paive import Branding, Endpoint, Logo, Paging, address
 from paive._routing import resolve
 from paive.components import (
     Crumb,
@@ -24,7 +22,7 @@ from paive.components import (
     ui,
 )
 from paive.markup import MarkupError, Node, render
-from tests._asgi import call
+from tests._asgi import Serve, call
 
 
 async def plain(request: Request) -> Response:
@@ -377,22 +375,6 @@ def _routes() -> Sequence[BaseRoute]:
         Route("/handled", handlers.handle),
         Route("/validating", validating, methods=["POST"]),
     )
-
-
-type Serve = Callable[[Sequence[BaseRoute]], Awaitable[Starlette]]
-
-
-@pytest_asyncio.fixture
-async def serve() -> AsyncIterator[Serve]:
-    # an application of haiway with its lifespan started, for as long as the test runs
-    async with AsyncExitStack() as stack:
-
-        async def serving(routes: Sequence[BaseRoute]) -> Starlette:
-            app = application(ServerContext(), routes=routes, middleware=(routing(),))
-            await stack.enter_async_context(app.router.lifespan_context(app))
-            return app
-
-        yield serving
 
 
 async def rendered(

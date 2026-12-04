@@ -11,6 +11,7 @@ from starlette.routing import Mount, Route
 
 from paive import (
     ErrorText,
+    ErrorWording,
     Texts,
     _errors,  # pyright: ignore[reportPrivateUsage]
     application,
@@ -21,7 +22,7 @@ from paive import (
     server_error,
 )
 from paive import serving as serving_module
-from tests._asgi import ask
+from tests._asgi import ask, request_of
 
 PLAIN: Mapping[str, str] = {}
 BOOSTED: Mapping[str, str] = {"HX-Request": "true", "HX-Boosted": "true"}
@@ -258,10 +259,8 @@ async def test_a_failing_error_page_falls_back_to_plain_text(
 async def test_the_texts_of_the_context_are_the_words_of_the_answers() -> None:
     texts = Texts(
         errors=ErrorText(
-            not_found_title="Nie znaleziono",
-            not_found_message="Nic tu nie ma.",
-            server_error_title="Błąd",
-            server_error_message="Coś poszło nie tak.",
+            not_found=ErrorWording(title="Nie znaleziono", message="Nic tu nie ma."),
+            server_error=ErrorWording(title="Błąd", message="Coś poszło nie tak."),
             home_label="Do początku",
         )
     )
@@ -285,7 +284,7 @@ async def test_the_texts_of_the_context_are_the_words_of_the_answers() -> None:
 
 @pytest.mark.asyncio
 async def test_an_error_page_is_in_the_language_of_the_texts() -> None:
-    texts = Texts(errors=ErrorText(not_found_title="Nie znaleziono", lang="pl"))
+    texts = Texts(lang="pl")
     _, _, body = await ask(app_of(texts), "GET", "/missing")
     assert '<html lang="pl"' in body.decode()
 
@@ -293,25 +292,20 @@ async def test_an_error_page_is_in_the_language_of_the_texts() -> None:
     assert '<html lang="en"' in body.decode()
 
 
-def test_the_language_of_the_errors_is_a_language_tag() -> None:
-    assert ErrorText(lang="pt-BR").lang == "pt-BR"
+def test_the_language_of_the_texts_is_a_language_tag() -> None:
+    assert Texts(lang="pt-BR").lang == "pt-BR"
     for bad in ("", " ", "e", "english language", "pl_PL", '"><script>'):
         with pytest.raises(ValidationError, match="lang"):
-            ErrorText(lang=bad)
+            Texts(lang=bad)
 
 
 def test_a_text_of_the_errors_is_not_blank() -> None:
-    for field in (
-        "not_found_title",
-        "forbidden_message",
-        "method_not_allowed_title",
-        "too_large_message",
-        "client_error_title",
-        "server_error_message",
-        "home_label",
-    ):
-        with pytest.raises(ValidationError, match=field):
-            ErrorText(**{field: " "})
+    for part in ("title", "message"):
+        with pytest.raises(ValidationError, match=part):
+            ErrorWording(**{"title": "x", "message": "x", part: " "})
+
+    with pytest.raises(ValidationError, match="home_label"):
+        ErrorText(home_label=" ")
 
 
 @pytest.mark.asyncio
@@ -333,15 +327,7 @@ async def test_the_start_of_the_application_is_its_mount_base() -> None:
 @pytest.mark.parametrize("code", [403, 404, 405, 413, 418, 500, 503])
 async def test_every_answer_is_never_cached(code: int) -> None:
     for headers in (PLAIN, PARTIAL):
-        request = Request(
-            {
-                "type": "http",
-                "method": "GET",
-                "path": "/",
-                "query_string": b"",
-                "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
-            }
-        )
+        request = request_of(headers=headers)
         response = error_response(request, code)
         assert response.status_code == code
         assert response.headers["cache-control"] == "no-store"
@@ -353,12 +339,13 @@ def test_a_refusal_is_an_error_toast_which_swaps_nothing() -> None:
     assert response.status_code == 404
     assert response.headers["hx-reswap"] == "none"
     assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
     assert b"No such task." in bytes(response.body)
     assert b'role="alert"' in bytes(response.body)
 
 
 def test_a_status_which_is_no_error_is_refused() -> None:
-    request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
+    request = request_of()
     for code in (200, 302, 399, 600):
         with pytest.raises(ValueError, match="not the status of an error"):
             error_response(request, code)
@@ -371,7 +358,7 @@ async def test_the_handlers_are_those_of_http_exceptions_only() -> None:
     assert Exception not in handlers
     assert 500 not in handlers
     # the handler is only given the exception of its class, anything else is raised again
-    request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
+    request = request_of()
     with pytest.raises(RuntimeError, match="other"):
         await handlers[HTTPException](request, RuntimeError("other"))
 

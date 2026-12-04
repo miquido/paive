@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect } from "@playwright/test";
 
 // The failed response of a request is logged by the browser as a console error. A spec which
@@ -6,7 +7,17 @@ const FAILED_RESOURCE =
   /^Failed to load resource: the server responded with a status of (?<status>\d{3})/u;
 
 // the statuses a spec names
-const HTTP = { notFound: 404, ok: 200, serverError: 500, tooLarge: 413, unprocessable: 422 };
+const HTTP = {
+  badRequest: 400,
+  notFound: 404,
+  ok: 200,
+  serverError: 500,
+  tooLarge: 413,
+  unprocessable: 422,
+};
+// a request which got no response at all (aborted by a spec) is logged by the browser, and by htmx
+const NETWORK_FAILURE =
+  /^(?:Failed to load resource: net::ERR_|htmx: htmx:error: (?:Load failed|Failed to fetch))/u;
 const BASE36 = 36;
 
 const REPORT_CSP = "__pvReportCspViolation";
@@ -24,36 +35,80 @@ const watchCspViolations = async (page, problems) => {
 };
 
 /**
- * `test` with a global guard: a test fails on an uncaught exception of the page, on any console
- * message of type error and on any content security policy violation.
+ * Watches a page: it reports an uncaught exception of the page, any console message of type error
+ * and any content security policy violation. Returns the check to call at the end of the test,
+ * which fails it when the page reported anything. `test` guards its `page` this way; a page a test
+ * opens itself (in a context of its own) is guarded by calling this on it.
  */
+const guard = async (page) => {
+  const problems = [];
+  const tolerated = new Set();
+  let toleratesNetworkFailure = false;
+  await watchCspViolations(page, problems);
+  page.on("pageerror", (error) => {
+    problems.push(`pageerror: ${error.message}`);
+  });
+  page.on("console", (message) => {
+    if (message.type() !== "error") {
+      return;
+    }
+    if (toleratesNetworkFailure && NETWORK_FAILURE.test(message.text())) {
+      return;
+    }
+    const failed = FAILED_RESOURCE.exec(message.text());
+    if (failed && tolerated.has(Number(failed.groups.status))) {
+      return;
+    }
+    problems.push(`console.error: ${message.text()}`);
+  });
+  page.tolerate = (...statuses) => {
+    for (const status of statuses) {
+      tolerated.add(status);
+    }
+  };
+  page.tolerateNetworkFailure = () => {
+    toleratesNetworkFailure = true;
+  };
+  return () => {
+    expect(problems, "errors reported by the page").toEqual([]);
+  };
+};
+
+/** `test` with a global guard on its `page`, see `guard`. */
 const test = base.extend({
   page: async ({ page }, use) => {
-    const problems = [];
-    const tolerated = new Set();
-    await watchCspViolations(page, problems);
-    page.on("pageerror", (error) => {
-      problems.push(`pageerror: ${error.message}`);
-    });
-    page.on("console", (message) => {
-      if (message.type() !== "error") {
-        return;
-      }
-      const failed = FAILED_RESOURCE.exec(message.text());
-      if (failed && tolerated.has(Number(failed.groups.status))) {
-        return;
-      }
-      problems.push(`console.error: ${message.text()}`);
-    });
-    page.tolerate = (...statuses) => {
-      for (const status of statuses) {
-        tolerated.add(status);
-      }
-    };
+    const verify = await guard(page);
     await use(page);
-    expect(problems, "errors reported by the page").toEqual([]);
+    verify();
   },
 });
+
+const TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
+const BEST_PRACTICE_TAGS = [...TAGS, "best-practice"];
+
+/**
+ * The accessibility violations axe finds on the page (or within `scope`, a selector), as `help`,
+ * `id` and the targets of the nodes; a spec expects it to equal `[]`. The rules are those of
+ * `tags`, WCAG 2.2 AA by default.
+ */
+const scan = async (page, { scope, tags = TAGS } = {}) => {
+  const builder = new AxeBuilder({ page }).withTags(tags);
+  const { violations } = await (scope === undefined ? builder : builder.include(scope)).analyze();
+  return violations.map(({ help, id, nodes }) => ({
+    help,
+    id,
+    targets: nodes.map((node) => node.target.join(" ")),
+  }));
+};
+
+// what the specs share: viewports, an address which is no task, and the patterns of the showcase
+const PHONE = { height: 812, width: 375 };
+const DESKTOP = { height: 800, width: 1280 };
+const MISSING = "/tasks/999999";
+const PER_PAGE = 8;
+const TITLE = /^Title/u;
+const TASK_PAGE = /\/tasks\/\d+$/u;
+const LOAD_MORE = /load more/iu;
 
 let counter = 0;
 
@@ -114,4 +169,21 @@ const createTasks = async (page, prefix, count) => {
   return { common, titles };
 };
 
-export { createTask, createTasks, HTTP, PAGES, test, uniqueTitle };
+export {
+  BEST_PRACTICE_TAGS,
+  createTask,
+  createTasks,
+  DESKTOP,
+  guard,
+  HTTP,
+  LOAD_MORE,
+  MISSING,
+  PAGES,
+  PER_PAGE,
+  PHONE,
+  scan,
+  TASK_PAGE,
+  TITLE,
+  test,
+  uniqueTitle,
+};

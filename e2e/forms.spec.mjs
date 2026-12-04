@@ -1,10 +1,8 @@
 import { expect } from "@playwright/test";
-import { HTTP, test, uniqueTitle } from "./fixtures.mjs";
+import { HTTP, TASK_PAGE, TITLE, test, uniqueTitle } from "./fixtures.mjs";
 
-const TITLE = /^Title/u;
 const NEEDS_TITLE = /Enter a title/u;
 const URLENCODED = /^application\/x-www-form-urlencoded/u;
-const TASK_PAGE = /\/tasks\/\d+$/u;
 const VALIDATE = /\/tasks\/validate-title$/u;
 
 test("an invalid submit focuses the error summary and shows the field error", async ({ page }) => {
@@ -58,13 +56,13 @@ test("a valid submit with a file lands on the task page with the attachment", as
   const typed = uniqueTitle("Created by a browser");
   await page.goto("/tasks/new");
   await page.getByRole("textbox", { name: TITLE }).fill(typed);
-  await page.getByLabel("Attachments").setInputFiles("e2e/report.txt");
+  await page.getByLabel("Attachments").setInputFiles("e2e/upload-fixture.txt");
   await page.getByRole("button", { name: "Save" }).click();
 
   await expect(page).toHaveURL(TASK_PAGE);
   await expect(page.getByRole("heading", { level: 1, name: typed })).toBeVisible();
   await page.getByRole("button", { name: "Attachments" }).click();
   await expect(
-    page.getByRole("dialog", { name: "Attachments" }).getByText("report.txt"),
+    page.getByRole("dialog", { name: "Attachments" }).getByText("upload-fixture.txt"),
   ).toBeVisible();
 });

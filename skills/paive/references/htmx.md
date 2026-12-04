@@ -71,7 +71,8 @@ lazy = htmx.div(hx_get="more", hx_trigger="load")
 - `hx_boost=True` upgrades links and forms inside to htmx requests - the body is swapped and the
     head dropped, so the page's own `script` does not run and a guarded page is not shown: never
     boost a link to a guarded page, see `pages.md`; `hx_push_url=True` or a string and
-    `hx_replace_url` change the history, as does a response with `htmx.respond(..., navigate=...)`
+    `hx_replace_url` change the history (addresses of this site, relative or root-relative; an
+    absolute URL is refused), as does a response with `htmx.respond(..., navigate=...)`
     (`PushUrl(url=...)`, `ReplaceUrl(url=...)`, or `"keep"` to suppress a push; see `markup.md`);
     `hx_sync` coordinates requests between elements; `hx_encoding="multipart/form-data"` and
     `hx_validate` are typed as well.

@@ -1,11 +1,16 @@
 // the chat components (components/_chat.py): the log keeps its end in view, the composer is
 // cleared once its request is built and sends on Enter.
 
-// a chat log (CHAT_LOG in components/_chat.py) shows its end when it first appears and keeps it
+// a chat log (CHAT_LOG) shows its end when it first appears and keeps it
 // in view while messages are swapped into it - only when it was at the end before the swap, so a
 // reader who scrolled up is not pulled down. The geometry is read once, before the swap, and
 // only of the logs the swap touches; it travels on the context to the event after. Smooth
 // scrolling is left out for a user who asks for less motion.
+import { composing } from "./dom.js";
+import { CHAT_COMPOSER, CHAT_LOG, ERROR_SUFFIX, SHOW } from "./hooks.js";
+
+const LOG = `[data-${CHAT_LOG}]`;
+const COMPOSER = `[data-${CHAT_COMPOSER}]`;
 const NEAR_END = 48;
 const known = new WeakSet();
 // a smooth scroll still on its way leaves the log short of its end: until it should be done,
@@ -26,7 +31,7 @@ const toEnd = (log, smooth) => {
 
 // a log which is not shown (in a hidden panel) has no height to scroll: it waits
 const settle = () => {
-  for (const log of document.querySelectorAll("[data-chat-log]")) {
+  for (const log of document.querySelectorAll(LOG)) {
     if (!known.has(log) && log.clientHeight > 0) {
       known.add(log);
       toEnd(log, false);
@@ -39,7 +44,7 @@ const onBeforeSwap = (event) => {
   const following = new Set();
   for (const candidate of [ctx.target, ...(tasks ?? []).map((task) => task.target)]) {
     const target = typeof candidate === "string" ? document.querySelector(candidate) : candidate;
-    const log = target instanceof Element ? target.closest("[data-chat-log]") : null;
+    const log = target instanceof Element ? target.closest(LOG) : null;
     if (log && known.has(log) && atEnd(log)) {
       following.add(log);
     }
@@ -54,7 +59,7 @@ const onAfterSwap = (event) => {
   settle();
 };
 
-// the form of a chat composer (CHAT_COMPOSER in components/_chat.py) is not a reset-on-success
+// the form of a chat composer (CHAT_COMPOSER) is not a reset-on-success
 // form: its text area is cleared as soon as the request is built. "htmx:before:request" comes
 // after htmx collected the body (a FormData of its own, which later edits do not touch) and
 // before the fetch, so the text sent is kept on the context and the area is free for the next
@@ -67,7 +72,7 @@ const onAfterSwap = (event) => {
 // failed (no response at all), the sent text is put back - only into an area which is still
 // empty; what was typed meanwhile is left alone - with the caret at its end.
 const composerArea = (source) =>
-  source instanceof Element && source.matches("form") && source.closest("[data-chat-composer]")
+  source instanceof Element && source.matches("form") && source.closest(COMPOSER)
     ? source.querySelector("textarea")
     : null;
 
@@ -90,7 +95,7 @@ const HTTP_OK_END = 300;
 const HTTP_ERROR_MIN = 400;
 
 const showAnswer = (area, status) => {
-  const slot = document.getElementById(`${area.id}-error`);
+  const slot = document.getElementById(`${area.id}${ERROR_SUFFIX}`);
   if (status >= HTTP_ERROR_MIN) {
     // invalid only with a message to tell why: an answer which swapped nothing (a toast of the
     // server, "HX-Reswap: none") leaves the error element empty
@@ -122,7 +127,7 @@ const onFinallyRequest = (event) => {
   }
 };
 
-// the text area of a chat composer (CHAT_COMPOSER in components/_chat.py) sends on Enter and
+// the text area of a chat composer (CHAT_COMPOSER) sends on Enter and
 // writes a new line on Shift+Enter. Not while an input method composes a character (its Enter
 // commits it - Safari reports that with keyCode 229) and not with another modifier. The form is
 // submitted the way a click on its button does it, so htmx and the browser's checks run; a blank
@@ -135,10 +140,9 @@ const onKeyDown = (event) => {
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||
-    event.isComposing ||
-    event.keyCode === 229 ||
+    composing(event) ||
     !(area instanceof HTMLTextAreaElement) ||
-    !area.closest("[data-chat-composer]")
+    !area.closest(COMPOSER)
   ) {
     return;
   }
@@ -150,9 +154,9 @@ const onKeyDown = (event) => {
 
 export const install = () => {
   document.addEventListener("htmx:before:swap", onBeforeSwap);
-  // a log in a hidden panel has no height until the panel is shown (SHOW in components/_navigation.py,
+  // a log in a hidden panel has no height until the panel is shown (SHOW in _events.py,
   // sent by the tabs): it goes to its end then
-  document.addEventListener("pv:show", settle);
+  document.addEventListener(SHOW, settle);
   document.addEventListener("htmx:after:swap", onAfterSwap);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", settle, { once: true });

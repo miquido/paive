@@ -11,7 +11,7 @@ from haiway import State, ValidationError, ctx
 
 from examples.showcase import data, pages
 from examples.showcase.app import create_app
-from paive import BindingText, ErrorText, Guard, Texts, bind_form, ui
+from paive import BindingText, ErrorText, ErrorWording, Guard, Texts, bind_form, ui
 from paive.components import Action, ChartText, Datum, DiffGutter, LazyTab, Paging, Tab
 from paive.markup import MarkupError, render
 from paive.pages import no_script_notice
@@ -63,18 +63,18 @@ NOT_ON_A_PAGE = {
     "binding.invalid_choice",
     # the showcase answers its failures with the pages of ``error_response`` only by the library
     # and does not use ``paive.application``
-    "errors.not_found_title",
-    "errors.not_found_message",
-    "errors.forbidden_title",
-    "errors.forbidden_message",
-    "errors.method_not_allowed_title",
-    "errors.method_not_allowed_message",
-    "errors.too_large_title",
-    "errors.too_large_message",
-    "errors.client_error_title",
-    "errors.client_error_message",
-    "errors.server_error_title",
-    "errors.server_error_message",
+    "errors.not_found.title",
+    "errors.not_found.message",
+    "errors.forbidden.title",
+    "errors.forbidden.message",
+    "errors.method_not_allowed.title",
+    "errors.method_not_allowed.message",
+    "errors.too_large.title",
+    "errors.too_large.message",
+    "errors.client_error.title",
+    "errors.client_error.message",
+    "errors.server_error.title",
+    "errors.server_error.message",
     "errors.home_label",
 }
 # the fields of ``Texts`` which are not the text of a parameter of a component of ``ui``
@@ -92,9 +92,20 @@ OUTSIDE_UI = {
 }
 
 
+# the words of the error answers which come as an ``ErrorWording``
+WORDINGS = (
+    "not_found",
+    "forbidden",
+    "method_not_allowed",
+    "too_large",
+    "client_error",
+    "server_error",
+)
+
+
 def flat(texts: type[State], /) -> Sequence[str]:
-    # the groups, and the language of ``ErrorText``, which is a tag and no text
-    groups = {"chart", "binding", "errors", "lang"}
+    # the groups, the wordings of ``ErrorText``, and the language, which is a tag and no text
+    groups = {"chart", "binding", "errors", "lang", *WORDINGS}
     return [item.name for item in texts.__FIELDS__ if item.name not in groups]
 
 
@@ -169,7 +180,16 @@ def markers() -> Texts:
         },
         chart=ChartText(**marked(ChartText, "chart.")),
         binding=BindingText(**marked(BindingText, "binding.")),
-        errors=ErrorText(**marked(ErrorText, "errors.")),
+        errors=ErrorText(
+            **marked(ErrorText, "errors."),
+            **{
+                kind: ErrorWording(
+                    title=marker(f"errors.{kind}.title", getattr(ErrorText(), kind).title),
+                    message=marker(f"errors.{kind}.message", getattr(ErrorText(), kind).message),
+                )
+                for kind in WORDINGS
+            },
+        ),
     )
 
 
@@ -227,6 +247,11 @@ def defaults() -> Mapping[str, str]:
     found.update({f"chart.{name}": getattr(english.chart, name) for name in flat(ChartText)})
     found.update({f"binding.{name}": getattr(english.binding, name) for name in flat(BindingText)})
     found.update({f"errors.{name}": getattr(english.errors, name) for name in flat(ErrorText)})
+    for kind in WORDINGS:
+        wording = getattr(english.errors, kind)
+        found[f"errors.{kind}.title"] = wording.title
+        found[f"errors.{kind}.message"] = wording.message
+
     return found
 
 

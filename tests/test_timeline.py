@@ -10,7 +10,6 @@ from paive.components import STYLES, TIMELINE, Target, TimelineEntry, ui
 from paive.formatting import Formats
 from paive.markup import MarkupError, htmx, render
 from paive.pages import ON_READY
-from tests._client import client_source
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -178,18 +177,6 @@ def test_the_live_announcement_is_a_hidden_polite_status_and_the_list_is_no_live
     plain = render(ui.timeline(_entry(), label="A", more_endpoint="/older"))
     assert "status" not in plain
     assert plain.startswith("<ol")
-
-
-def test_the_hooks_are_the_ones_the_client_script_reads() -> None:
-    script = client_source()
-    assert f"[data-{TIMELINE}]" in script
-    assert f"[data-{TIMELINE}-title]" in script
-    assert f"[data-{TIMELINE}-status]" in script
-    hooks = ("[data-day]", "[data-day-heading]", "dataset.dayHeading", "dataset.dayLabel")
-    for name in (*hooks, "dataset.headingLevel"):
-        assert name in script
-    assert TIMELINE == "timeline"
-    assert f"data-{TIMELINE}-title" in render(ui.timeline(_entry(), label="A"))
 
 
 def test_a_timeline_refuses_a_blank_label_a_bad_id_and_a_blank_title() -> None:

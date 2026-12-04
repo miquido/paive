@@ -7,6 +7,7 @@ from typing import Annotated, Final, Literal, get_args
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._hooks import ERROR_SUFFIX, SLIDER_OUTPUT
 from paive._moments import local_moment, utc_moment
 from paive._routing import Address
 from paive.components._base import (
@@ -15,6 +16,7 @@ from paive.components._base import (
     Target,
     accessible_name,
     element_id,
+    focus_ring,
     named,
     named_or_none,
     names_control,
@@ -36,11 +38,6 @@ from paive.markup import (
 )
 from paive.texts import Texts
 
-# the ``data-`` attribute (without its prefix) which marks a range input to show its value in the
-# ``output`` of the id it holds; the client script reads the same name, test_fields.py keeps
-# them equal
-SLIDER_OUTPUT: Final = "slider-output"
-
 type TextType = Literal["text", "password", "email", "search", "url", "tel"]
 type RangedType = Literal["number", "date", "time", "datetime-local", "month", "week"]
 type InputMode = Literal["none", "text", "tel", "url", "email", "numeric", "decimal", "search"]
@@ -54,10 +51,6 @@ _RANGED_TYPES: Final[Sequence[str]] = get_args(RangedType.__value__)
 _SUGGESTED_TYPES: Final[Sequence[str]] = tuple(
     kind for kind in (*_TEXT_TYPES, *_RANGED_TYPES) if kind != "password"
 )
-# the suffix of the id of the error of a control: ``<control id>-error``. The error summary and
-# the client script (the JSON editor) find the element by it - test_fields.py keeps the client
-# script and this equal
-ERROR_SUFFIX: Final = "-error"
 _ACCEPTED: Final = re.compile(r"\.[A-Za-z0-9]+|[a-z]+/(?:[a-z0-9][a-z0-9.+_-]*|\*)")
 
 # what the label of a field is called in the refusal of a blank one - the one text for every field
@@ -78,7 +71,7 @@ FIELD_INPUT: Final = htmx.style(
     border="1px solid var(--pv-border-strong)",
     border_radius="var(--pv-radius)",
     when={
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "-1px"},
+        ":focus-visible": focus_ring(-1),
         '[aria-invalid="true"]': {"border-color": "var(--pv-bad)"},
         ":disabled": {"opacity": 0.6, "cursor": "not-allowed"},
     },
@@ -104,7 +97,7 @@ _CHOICE_INPUT: Final = htmx.style(
     margin=0,
     accent_color="var(--pv-accent)",
     when={
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+        ":focus-visible": focus_ring(2),
     },
 )
 _GROUP: Final = htmx.style(
@@ -154,7 +147,7 @@ _SWITCH: Final = htmx.style(
             "border-color": "var(--switch-on)",
             "background-position": "right 0.1875rem center",
         },
-        ":focus-visible": {"outline": "2px solid var(--switch-focus)", "outline-offset": "2px"},
+        ":focus-visible": focus_ring(2, color="var(--switch-focus)"),
         '[aria-invalid="true"]': {"border-color": "var(--pv-bad)"},
         ":disabled": {"opacity": 0.5, "cursor": "not-allowed"},
     },
@@ -179,7 +172,7 @@ _SLIDER: Final = htmx.style(
     margin=0,
     accent_color="var(--pv-accent)",
     when={
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+        ":focus-visible": focus_ring(2),
         ":disabled": {"opacity": 0.6, "cursor": "not-allowed"},
     },
 )
@@ -822,30 +815,18 @@ def checkbox(
     several checkboxes of one name and different values.
     The ``hint`` and the ``error`` describe it.
     """
-    control_id: str = field_id(id, name)
-    return htmx.div(
-        htmx.label(
-            htmx.input(
-                id=control_id,
-                name=name,
-                type="checkbox",
-                value=value,
-                checked=checked,
-                required=required,
-                disabled=disabled,
-                aria_describedby=described(control_id, hint=hint, error=error),
-                aria_invalid=True if error else None,
-                css=_CHOICE_INPUT,
-            ),
-            htmx.span(
-                accessible_name(label, what=FIELD_LABEL_WHAT),
-                required_mark(required),
-                css=FIELD_LABEL,
-            ),
-            css=_CHOICE,
-        ),
-        field_notes(control_id, hint=hint, error=error),
-        css=FIELD,
+    return _toggle(
+        label,
+        name=name,
+        id=id,
+        checked=checked,
+        value=value,
+        required=required,
+        disabled=disabled,
+        hint=hint,
+        error=error,
+        kind="checkbox",
+        attributes={},
     )
 
 
@@ -881,6 +862,36 @@ def switch(
             action.updating(trigger="change" if action.trigger is None else action.trigger)
         )
 
+    return _toggle(
+        label,
+        name=name,
+        id=id,
+        checked=checked,
+        value=value,
+        required=required,
+        disabled=disabled,
+        hint=hint,
+        error=error,
+        kind="switch",
+        attributes=sent,
+    )
+
+
+def _toggle(
+    label: str,
+    *,
+    name: str,
+    id: str | Target | None,  # noqa: A002
+    checked: bool,
+    value: str,
+    required: bool,
+    disabled: bool,
+    hint: str | None,
+    error: str | None,
+    kind: Literal["checkbox", "switch"],
+    attributes: ActionAttributes,
+) -> Node:
+    # what a checkbox and a switch share: a checkbox input in its label, with the notes below
     control_id: str = field_id(id, name)
     return htmx.div(
         htmx.label(
@@ -888,15 +899,15 @@ def switch(
                 id=control_id,
                 name=name,
                 type="checkbox",
-                role="switch",
+                role="switch" if kind == "switch" else None,
                 value=value,
                 checked=checked,
                 required=required,
                 disabled=disabled,
                 aria_describedby=described(control_id, hint=hint, error=error),
                 aria_invalid=True if error else None,
-                css=_SWITCH,
-                **sent,
+                css=_SWITCH if kind == "switch" else _CHOICE_INPUT,
+                **attributes,
             ),
             htmx.span(
                 accessible_name(label, what=FIELD_LABEL_WHAT),

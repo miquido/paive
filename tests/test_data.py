@@ -16,6 +16,7 @@ from paive.components import (
 )
 from paive.components._data import Term, code_block, json_block, json_view, key_values, table
 from paive.markup import MarkupError, htmx, render
+from tests._helpers import compact
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -315,11 +316,11 @@ def test_a_numeric_first_column_keeps_its_alignment_as_a_row_header() -> None:
 
 
 def test_the_sort_button_is_a_target_of_at_least_24px() -> None:
-    assert "min-height:24px" in _data.STYLES.stylesheet().replace(": ", ":")
+    assert "min-height:24px" in compact(_data.STYLES)
 
 
 def test_the_rows_of_a_json_view_which_open_are_targets_of_at_least_24px() -> None:
-    assert "min-block-size:24px" in _data.STYLES.stylesheet().replace(": ", ":")
+    assert "min-block-size:24px" in compact(_data.STYLES)
 
 
 def test_table_region_carries_the_scroll_cue_and_the_stylesheet_draws_it() -> None:

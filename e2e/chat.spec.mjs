@@ -117,3 +117,40 @@ test("a server failure shows its error in the composer, puts the text back and a
   await expect(log.getByText("Try again later.")).toHaveCount(0);
   await expect(log.getByRole("article").filter({ hasText: YOU })).toHaveCount(0);
 });
+
+test("a request which gets no answer puts the text back and marks nothing", async ({ page }) => {
+  page.tolerateNetworkFailure();
+  await page.route("**/chat/send", (route) => route.abort("failed"));
+  const { area, log } = await open(page);
+  await area.fill("hello there");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  await expect(area).toHaveValue("hello there");
+  await expect(area).not.toHaveAttribute("aria-invalid", "true");
+  await expect(area).toBeFocused();
+  await expect(log.getByRole("article").filter({ hasText: YOU })).toHaveCount(0);
+});
+
+test("a refusal with no message to show does not leave the area marked invalid", async ({
+  page,
+}) => {
+  page.tolerate(HTTP.unprocessable, HTTP.badRequest);
+  let empty = false;
+  await page.route("**/chat/send", (route) =>
+    empty
+      ? route.fulfill({ body: "", contentType: "text/html", status: HTTP.badRequest })
+      : route.continue(),
+  );
+  const { area, composer } = await open(page);
+  await area.fill(" ");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(area).toHaveAttribute("aria-invalid", "true");
+
+  empty = true;
+  await area.fill("hello there");
+  await page.getByRole("button", { name: "Send" }).click();
+
+  await expect(area).toHaveValue("hello there");
+  await expect(area).not.toHaveAttribute("aria-invalid", "true");
+  await expect(composer.getByText(EMPTY)).toHaveCount(0);
+});

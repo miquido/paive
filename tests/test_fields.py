@@ -34,7 +34,6 @@ from paive.components._forms import error_summary
 from paive.components._inputs import segmented
 from paive.markup import MarkupError, render
 from paive.texts import Texts
-from tests._client import client_source
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -264,8 +263,6 @@ def test_only_the_error_of_a_live_field_is_an_alert() -> None:
 
 def test_the_error_suffix_is_the_one_client_js_reads() -> None:
     assert fields.ERROR_SUFFIX == "-error"
-    script = client_source()
-    assert f"{fields.ERROR_SUFFIX}`" in script or f'{fields.ERROR_SUFFIX}"' in script
     assert f'id="pv-f{fields.ERROR_SUFFIX}"' in render(field("F", name="f", error="e"))
 
 
@@ -451,10 +448,6 @@ def test_a_slider_refuses_an_impossible_range() -> None:
     ):
         with pytest.raises(MarkupError):
             slider("V", name="v", **given)  # pyright: ignore[reportArgumentType]
-
-
-def test_the_slider_hook_is_the_one_client_js_reads() -> None:
-    assert f'"data-{SLIDER_OUTPUT}"' in client_source()
 
 
 def test_a_file_field_lists_what_it_accepts() -> None:

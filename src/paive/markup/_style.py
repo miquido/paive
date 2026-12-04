@@ -5,10 +5,10 @@ from hashlib import sha256
 from math import isfinite
 from typing import Annotated, Final, Self, Unpack, cast
 
-from haiway import State, ValidationError, Verifier
+from haiway import State, Verifier
 
 from paive.markup._css_spec import PROPERTIES, UNITLESS, StyleProperties
-from paive.markup._errors import MarkupError
+from paive.markup._errors import MarkupError, make
 
 __all__ = (
     "Rule",
@@ -328,29 +328,24 @@ def define_style(
     if any(not condition.strip() for condition in conditions):
         raise MarkupError("A media condition cannot be empty - give the declarations directly")
 
-    try:
-        return Style(
-            rules=(
-                *([Rule(declarations=_pairs(base))] if base else []),
-                *(
-                    Rule(declarations=_pairs(_mapping(state, what=suffix)), suffix=suffix)
-                    for suffix, state in states.items()
-                ),
-                *(
-                    Rule(
-                        declarations=_pairs(_mapping(overrides, what=condition)),
-                        condition=condition,
-                    )
-                    for condition, overrides in conditions.items()
-                ),
-            )
-        )
-
-    except ValidationError as exc:  # the checks of the fields report as validation errors
-        if isinstance(exc.cause, MarkupError):
-            raise exc.cause from None
-
-        raise
+    return make(
+        Style,
+        rules=(
+            *([make(Rule, declarations=_pairs(base))] if base else []),
+            *(
+                make(Rule, declarations=_pairs(_mapping(state, what=suffix)), suffix=suffix)
+                for suffix, state in states.items()
+            ),
+            *(
+                make(
+                    Rule,
+                    declarations=_pairs(_mapping(overrides, what=condition)),
+                    condition=condition,
+                )
+                for condition, overrides in conditions.items()
+            ),
+        ),
+    )
 
 
 def _mapping(given: object, /, *, what: str) -> Mapping[str, object]:

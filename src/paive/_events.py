@@ -1,6 +1,7 @@
 # the names of the events of the page and of its streams, in one place which imports nothing of
-# paive: the components, the pages and the streams all need them, and none of them can import the
-# others. ``pages.py``, ``_streams.py`` (through ``serving``) and ``components`` export them
+# paive: the components, the pages, the placement and the streams all need them, and none of them
+# can import the others. ``pages.py``, ``_streams.py`` (through ``serving``) and ``components``
+# export them
 
 from typing import Final
 
@@ -10,6 +11,8 @@ __all__ = (
     "RELEASE",
     "SHOW",
     "STREAM_END",
+    "changed",
+    "on_changed",
 )
 
 # the event a page announces on its body once it may load its data - the application releases it
@@ -31,3 +34,39 @@ SHOW: Final = "pv:show"
 
 # the event which ends a finite event stream: ``hx_sse_close`` of the connected element names it
 STREAM_END: Final = "pv:end"
+
+
+def changed(key: str) -> str:
+    """The event a response announces that the data of ``key`` changed with.
+
+    Send it with ``htmx.respond(..., trigger=changed(key))``, listen to it with ``on_changed(key)``
+    - one name, written once, so a typo cannot make a view stop refreshing silently.
+
+    Parameters
+    ----------
+    key : str
+        What changed, as the application names it (``"tasks"``).
+
+    Returns
+    -------
+    str
+        The name of the event, ``<key>:changed``.
+    """
+    return f"{key}:changed"
+
+
+def on_changed(key: str) -> str:
+    """The trigger part which refreshes an element when ``changed(key)`` is announced.
+
+    Parameters
+    ----------
+    key : str
+        What changed, the same ``key`` as given to ``changed``.
+
+    Returns
+    -------
+    str
+        The trigger, ``<key>:changed from:document``: the event is listened to on the document,
+        as a response announces it there.
+    """
+    return f"{changed(key)} from:document"

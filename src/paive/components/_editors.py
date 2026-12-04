@@ -3,12 +3,12 @@ from collections.abc import Sequence
 from typing import Final, NoReturn
 
 from paive._context import state_of
+from paive._hooks import ERROR_SUFFIX, JSON_EDITOR, JSON_FORMAT, JSON_INVALID
 from paive._routing import Address
 from paive.components._base import Action, Target, accessible_name, names_control
 from paive.components._buttons import button_styles, live_attributes
 from paive.components._feedback import loading as loading_placeholder
 from paive.components._fields import (
-    ERROR_SUFFIX,
     FIELD,
     FIELD_ERROR,
     FIELD_INPUT,
@@ -24,14 +24,6 @@ from paive.components._fields import (
 from paive.components._navigation import SHOW, Tab, tab_panel_id, tabs
 from paive.markup import JsonValue, MarkupError, Node, Styles, htmx
 from paive.texts import Texts, client_template
-
-# the ``data-`` attributes (without their prefix) of the JSON editor which the client script reads,
-# kept equal to it by test_editors.py: on the text area, the id of the element its message is
-# written to; on the message, the text of it with ``{reason}``; on the Format button, the id of
-# the area
-JSON_EDITOR: Final = "json-editor"
-JSON_INVALID: Final = "json-invalid"
-JSON_FORMAT: Final = "json-format"
 
 _JSON_ACTIONS: Final = htmx.style(
     display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem"

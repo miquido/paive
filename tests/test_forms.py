@@ -8,7 +8,6 @@ from paive.components import _forms as forms
 from paive.components._base import HEADINGS
 from paive.components._forms import _ACTIONS, error_summary, fieldset, form, form_actions
 from paive.markup import MarkupError, render
-from tests._client import client_source
 
 FORM_ENCODING = "application/x-www-form-urlencoded"
 HOSTILE = '"><script>alert(1)</script>'
@@ -132,10 +131,6 @@ def test_an_error_summary_refuses_an_id_unsafe_in_a_link() -> None:
 
     # a name which is no id derives one, as the fields do
     assert 'href="#pv-a-b"' in render(error_summary({"a b": "b"}))
-
-
-def test_the_error_summary_hook_is_the_one_client_js_reads() -> None:
-    assert f"[data-{ERROR_SUMMARY}]" in client_source()
 
 
 def test_every_style_of_the_forms_is_declared() -> None:

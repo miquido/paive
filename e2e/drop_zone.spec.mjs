@@ -1,10 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import { test, uniqueTitle } from "./fixtures.mjs";
+import { scan, TASK_PAGE, TITLE, test, uniqueTitle } from "./fixtures.mjs";
 
-const TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
-const TITLE = /^Title/u;
-const TASK_PAGE = /\/tasks\/\d+$/u;
 const NOT_TAKEN = /not a type of file/u;
 const TOO_LARGE = /larger than 1 MB/u;
 const TOO_MANY = /the limit is 4/u;
@@ -186,8 +182,7 @@ test("the page passes axe with files listed and an error shown", async ({ page }
   const { input, zone } = await open(page);
   await drop(zone, [{ name: "run.exe", text: "x", type: "application/x-msdownload" }]);
   await input.setInputFiles([file("a.txt")]);
-  const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  expect(result.violations).toEqual([]);
+  expect(await scan(page)).toEqual([]);
 });
 
 test("a single-file zone replaces its file, and keeps it when the choice is refused", async ({

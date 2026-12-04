@@ -9,6 +9,7 @@ from paive.components._base import (
     Target,
     accessible_name,
     adopts_id,
+    focus_ring,
     named_child,
     own_id,
     picked,
@@ -77,8 +78,7 @@ _DISCLOSURE: Final = htmx.style(
         "[open] > summary::before": {"transform": "rotate(45deg)"},
         " > summary:hover": {"background": "var(--pv-surface-2)"},
         " > summary:focus-visible": {
-            "outline": "2px solid var(--pv-accent)",
-            "outline-offset": "-2px",
+            **focus_ring(-2),
         },
         # the title of an accordion item is a heading, which reads as the text of the summary
         " > summary > *": {"margin": 0, "font-size": "inherit", "font-weight": "inherit"},

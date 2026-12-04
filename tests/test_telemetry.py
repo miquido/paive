@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator, Mapping, MutableSequence
+from collections.abc import AsyncGenerator, Mapping, MutableMapping, MutableSequence
 from typing import Any
 from uuid import UUID
 
@@ -34,7 +34,8 @@ from paive.serving import (
     read_multipart,
     static_route,
 )
-from tests.test_serving import get
+from tests._asgi import call
+from tests._asgi import request_of as shared_request_of
 
 
 class Recorder:
@@ -119,18 +120,14 @@ def request_of(
 ) -> Request:
     chunks: MutableSequence[bytes] = [body or b""]
 
-    async def receive() -> Mapping[str, Any]:
+    async def receive() -> MutableMapping[str, Any]:
         return {"type": "http.request", "body": chunks.pop() if chunks else b"", "more_body": False}
 
-    return Request(
-        {
-            "type": "http",
-            "method": "POST" if body is not None else "GET",
-            "path": "/",
-            "query_string": query,
-            "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
-        },
-        receive,  # pyright: ignore[reportArgumentType]
+    return shared_request_of(
+        method="POST" if body is not None else "GET",
+        query=query,
+        headers=headers,
+        receive=receive,
     )
 
 
@@ -360,7 +357,7 @@ async def test_asset_records_land_on_the_request_scope_of_the_haiway_middleware(
         routes=shared_routes(),
     )
     async with app.router.lifespan_context(app):
-        status, _, _ = await get(app, f"/{MAIN_JS}")
+        status, _, _ = await call(app, "GET", f"/{MAIN_JS}")
 
     assert status == 200
     recorded = {key for attributes in recorder.attributes for key in attributes}

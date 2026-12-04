@@ -3,10 +3,11 @@ from functools import cache
 from importlib.resources import files
 from typing import Annotated, Final, Literal
 
-from haiway import State, Verifier, Verifying
+from haiway import State, Verifier
 
+from paive._hooks import TOAST_FADE
+from paive._verifiers import verified_url
 from paive.markup import MarkupError, check_declaration
-from paive.markup._urls import UrlPolicy, check_url
 from paive.texts import is_blank
 
 __all__ = (
@@ -143,20 +144,10 @@ def _block(selector: str, values: Mapping[str, str], scheme: str) -> str:
     return f"{selector} {{\n{declarations}  color-scheme: {scheme};\n}}\n"
 
 
-# the name of the animation a status toast fades by - defined as keyframes in base.css (styles in
-# code cannot hold at-rules), referred to by the style of the toast
-TOAST_FADE: Final = "pv-toast-fade"
 # the names of the animations of a spinner and of the pulse of a typing indicator or a skeleton -
 # keyframes of base.css, held still by the styles under prefers-reduced-motion
 SPIN: Final = "pv-spin"
 PULSE: Final = "pv-pulse"
-
-
-def _verified_url(policy: UrlPolicy, what: str, /) -> Verifying[str | None]:
-    def verify(value: str | None) -> str | None:
-        return None if value is None else check_url(value, policy, what=what)
-
-    return verify
 
 
 def _verified_alt(value: str) -> str:
@@ -192,9 +183,9 @@ class Logo(State):
         space and does not shift when the image loads. One of them alone cannot be given.
     """
 
-    src: Annotated[str, Verifier(_verified_url("image", "Logo address"))]
+    src: Annotated[str, Verifier(verified_url("image", "Logo address"))]
     alt: Annotated[str, Verifier(_verified_alt)]
-    dark_src: Annotated[str | None, Verifier(_verified_url("image", "Dark logo address"))] = None
+    dark_src: Annotated[str | None, Verifier(verified_url("image", "Dark logo address"))] = None
     size: Annotated[tuple[int, int] | None, Verifier(_verified_size)] = None
 
 
@@ -220,7 +211,7 @@ class Branding(State):
 
     variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = {}
     dark_variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = {}
-    icon: Annotated[str | None, Verifier(_verified_url("icon", "Icon"))] = None
+    icon: Annotated[str | None, Verifier(verified_url("icon", "Icon"))] = None
     logo: Logo | None = None
 
     def stylesheet(self) -> str:

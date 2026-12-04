@@ -15,6 +15,7 @@ from paive.components._base import (
     accessible_name,
     adopts_id,
     attributes_of,
+    focus_ring,
     own_id,
     picked,
     plain_name,
@@ -44,7 +45,7 @@ _BUTTON: Final = htmx.style(
     border_radius="var(--pv-radius)",
     when={
         ":hover": {"text-decoration": "none", "filter": "brightness(1.08)"},
-        ":focus-visible": {"outline": "2px solid var(--pv-accent)", "outline-offset": "2px"},
+        ":focus-visible": focus_ring(2),
         "[disabled]": {"cursor": "not-allowed", "opacity": 0.6},
         # a request in flight (htmx puts its class on the element, matched as an attribute because
         # the grammar of selectors has no classes) - the button is not disabled, which would take

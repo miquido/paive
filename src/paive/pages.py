@@ -7,8 +7,12 @@ from haiway import State, Verifier, Verifying
 from starlette.requests import Request
 from starlette.responses import Response
 
+from paive._assets import main_css_src, main_js_src
 from paive._context import state_of
-from paive._events import ON_READY, READY, RELEASE
+from paive._events import ON_READY, READY, RELEASE, changed, on_changed
+from paive._hooks import PAGE_SIDE
+from paive._responses import mount_base, page_response
+from paive._verifiers import verified_url
 from paive.branding import Branding
 from paive.components._base import picked
 from paive.components._containers import PAGE_WIDTHS, PageWidth
@@ -26,9 +30,8 @@ from paive.markup import (
     htmx,
 )
 from paive.markup._htmx_values import HtmxSettings, check_settings
-from paive.markup._urls import UrlPolicy, check_url
+from paive.markup._urls import check_url
 from paive.markup._values import MAX_GRAMMAR_LENGTH, check_length, check_text
-from paive.serving import main_css_src, main_js_src, mount_base, page_response
 from paive.texts import Texts, is_blank
 
 __all__ = (
@@ -47,20 +50,6 @@ __all__ = (
     "page",
     "page_head",
 )
-
-
-def changed(key: str) -> str:
-    """The event a response announces that the data of ``key`` changed with.
-
-    Send it with ``htmx.respond(..., trigger=changed(key))``, listen to it with ``on_changed(key)``
-    - one name, written once, so a typo cannot make a view stop refreshing silently.
-    """
-    return f"{key}:changed"
-
-
-def on_changed(key: str) -> str:
-    """The trigger part which refreshes an element when ``changed(key)`` is announced."""
-    return f"{changed(key)} from:document"
 
 
 # which colour scheme a page is shown in: the one of the system, or one of its own
@@ -119,13 +108,6 @@ def _verified_text(what: str, /) -> Verifying[str | None]:
     return verify
 
 
-def _verified_url(policy: UrlPolicy, what: str, /) -> Verifying[str | None]:
-    def verify(value: str | None) -> str | None:
-        return None if value is None else check_url(value, policy, what=what)
-
-    return verify
-
-
 def _verified_absolute(schemes: Set[str], what: str, /) -> Verifying[str | None]:
     # what crawlers and link previews read, never the page - an address they can use on its own
     def verify(value: str | None) -> str | None:
@@ -171,7 +153,7 @@ class PageMeta(State):
     """
 
     description: Annotated[str | None, Verifier(_verified_text("Description"))] = None
-    icon: Annotated[str | None, Verifier(_verified_url("icon", "Icon"))] = None
+    icon: Annotated[str | None, Verifier(verified_url("icon", "Icon"))] = None
     canonical: Annotated[
         str | None, Verifier(_verified_absolute(frozenset({"http", "https"}), "Canonical address"))
     ] = None
@@ -344,29 +326,6 @@ def _config_text(config: HtmxSettings, /) -> str:
     return json.dumps(settings, separators=(",", ":"), allow_nan=False)
 
 
-def _head(
-    title: str,
-    base: str,
-    script: InlineScript | None,
-    guarded: bool,
-    config: HtmxSettings,
-    meta: PageMeta,
-) -> Head:
-    return htmx.head(
-        htmx.meta(charset="utf-8"),
-        htmx.meta(name="viewport", content="width=device-width, initial-scale=1"),
-        htmx.title(title),
-        *_meta_head(title, meta),
-        htmx.link(rel="stylesheet", href=main_css_src(base)),
-        htmx.noscript(htmx.inline_style(_UNHIDE_WITHOUT_SCRIPT)) if guarded else None,
-        htmx.meta(name="htmx-config", content=_config_text(config)),
-        # blocking, neither deferred nor async - the inline scripts of the page run as it is
-        # parsed and may use htmx
-        htmx.script(src=main_js_src(base)),
-        script,
-    )
-
-
 def page_head(
     title: str,
     *,
@@ -399,7 +358,19 @@ def page_head(
     must be reached by a full page load, never by boosting. Back and Forward do load the page whole
     by default, see ``HtmxLoading``.
     """
-    return _head(title, base, script, guard is not None, htmx_config.config, meta)
+    return htmx.head(
+        htmx.meta(charset="utf-8"),
+        htmx.meta(name="viewport", content="width=device-width, initial-scale=1"),
+        htmx.title(title),
+        *_meta_head(title, meta),
+        htmx.link(rel="stylesheet", href=main_css_src(base)),
+        htmx.noscript(htmx.inline_style(_UNHIDE_WITHOUT_SCRIPT)) if guard is not None else None,
+        htmx.meta(name="htmx-config", content=_config_text(htmx_config.config)),
+        # blocking, neither deferred nor async - the inline scripts of the page run as it is
+        # parsed and may use htmx
+        htmx.script(src=main_js_src(base)),
+        script,
+    )
 
 
 def _document(
@@ -435,7 +406,7 @@ def _document(
             )
             if side is not None
             else None,
-            htmx.header(side.content, id=_SIDE_ID, popover="auto", data={"page-side": ""})
+            htmx.header(side.content, id=_SIDE_ID, popover="auto", data={PAGE_SIDE: ""})
             if side is not None
             else None,
             htmx.main(*content, id=_MAIN_ID, css=picked(PAGE_WIDTHS, width, "page width")),
@@ -457,7 +428,7 @@ def page(
     *content: Child,
     script: InlineScript | None = None,
     guard: Guard | None = None,
-    lang: str = "en",
+    lang: str | None = None,
     htmx_config: HtmxLoading = HtmxLoading(),  # noqa: B008
     meta: PageMeta = PageMeta(),  # noqa: B008
     status_code: int = 200,
@@ -490,6 +461,9 @@ def page(
     are declared with the components. ``meta`` is what the page tells about itself, see
     ``PageMeta``. ``htmx_config`` configures htmx, see ``HtmxLoading``.
 
+    ``lang`` is the language of the page, ``html lang``; ``None`` is the ``lang`` of the ``Texts``
+    of the context.
+
     ``theme`` is the colour scheme: ``"system"`` follows the preference of the user's system,
     ``"light"`` and ``"dark"`` force one (``data-theme`` on the ``html`` element, which the
     stylesheet of ``Branding`` answers to).
@@ -510,7 +484,7 @@ def page(
             head,
             content,
             guard,
-            lang,
+            state_of(Texts).lang if lang is None else lang,
             width,
             theme,
             skip_label,

@@ -1,9 +1,11 @@
-// the content of a page loads on "pv:ready" (READY in paive/pages.py) - fired here, exactly once,
+// the content of a page loads on "pv:ready" (READY in _events.py) - fired here, exactly once,
 // once the document is parsed and, for a guarded page, once it was released. A guarded page is
 // one which page(guard=Guard()) renders with the body hidden: its script shows the body and
 // dispatches "pv:release" once the page may load its data. Any other page loads at once. The
 // two may come in either order - the release may even come before the body exists - and a
 // release of a page which is not guarded changes nothing.
+import { READY, RELEASE } from "./hooks.js";
+
 let parsed = false;
 let released = false;
 let announced = false;
@@ -13,7 +15,7 @@ const announce = () => {
     return;
   }
   announced = true;
-  document.body.dispatchEvent(new CustomEvent("pv:ready"));
+  document.body.dispatchEvent(new CustomEvent(READY));
 };
 
 const onRelease = () => {
@@ -45,7 +47,7 @@ const onParsed = () => {
 };
 
 export const install = () => {
-  document.addEventListener("pv:release", onRelease);
+  document.addEventListener(RELEASE, onRelease);
   document.addEventListener("htmx:after:swap", onSwap);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", onParsed);

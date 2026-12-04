@@ -10,7 +10,6 @@ from haiway import ValidationError
 from paive import Action, Remove, Target, View, ui, update, view
 from paive.components._base import BUSY
 from paive.markup import Child, MarkupError, Node, Redirect, htmx, render
-from tests._client import client_source
 from tests._roots import ROOTS
 
 
@@ -646,4 +645,3 @@ def test_the_hint_is_what_the_client_script_reads() -> None:
     assert f'data-{BUSY}="region"' in render(
         ui.button("Go", Action(endpoint="/go", method="post", busy=Target(id="region")))
     )
-    assert f'getAttribute("data-{BUSY}")' in client_source()

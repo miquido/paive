@@ -1,9 +1,6 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
-import { test } from "./fixtures.mjs";
+import { LOAD_MORE, scan, test } from "./fixtures.mjs";
 
-const TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
-const LOAD_MORE = /load more/iu;
 const DEPLOYED = "Deployed.";
 // the activity of the showcase, newest first from the 12th of March, a new entry on the 13th
 const NEXT_DAY = "2026-03-13";
@@ -145,8 +142,7 @@ test("the timeline has no accessibility violations after live entries and a page
   await settled(page);
   await page.getByRole("button", { name: LOAD_MORE }).click();
   await expect(page.getByRole("heading", { level: 2, name: "2026-03-09" })).toBeVisible();
-  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  expect(violations.map(({ id }) => id)).toEqual([]);
+  expect(await scan(page)).toEqual([]);
 });
 
 test("a focused load more button hands the focus to the first entry of the page", async ({

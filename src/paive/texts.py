@@ -21,6 +21,7 @@ __all__ = (
     "ChartText",
     "DiffGutter",
     "ErrorText",
+    "ErrorWording",
     "Texts",
 )
 
@@ -280,56 +281,67 @@ class BindingText(State):
     )
 
 
-class ErrorText(State):
-    """The words of the answers to a request which failed - see ``error_response``.
+class ErrorWording(State):
+    """The words for one kind of failed request: a title and a message.
 
-    Each kind of failure has a title, which is the heading of an error page, and a message, which
-    is the text under it and the text of the toast an htmx request gets. None of the texts has a
-    placeholder, and none is blank.
+    The title is the heading of an error page, the message the text under it and the text of the
+    toast an htmx request gets. Neither has a placeholder, and neither is blank.
 
     Parameters
     ----------
-    not_found_title, not_found_message : str
+    title : str
+        The heading of the error page.
+    message : str
+        The text under the heading, and the text of the toast.
+    """
+
+    title: Annotated[str, Verifier(_filled_template())]
+    message: Annotated[str, Verifier(_filled_template())]
+
+
+class ErrorText(State):
+    """The words of the answers to a request which failed - see ``error_response``.
+
+    Each kind of failure has an ``ErrorWording``: a title, which is the heading of an error page,
+    and a message, which is the text under it and the text of the toast an htmx request gets. The
+    language of the error page is the ``lang`` of ``Texts``.
+
+    Parameters
+    ----------
+    not_found : ErrorWording
         ``404``: nothing at the address.
-    forbidden_title, forbidden_message : str
+    forbidden : ErrorWording
         ``403``, also the answer to a request refused by ``same_origin``.
-    method_not_allowed_title, method_not_allowed_message : str
+    method_not_allowed : ErrorWording
         ``405``: the address does not take the method of the request.
-    too_large_title, too_large_message : str
+    too_large : ErrorWording
         ``413``: what was sent is too large.
-    client_error_title, client_error_message : str
+    client_error : ErrorWording
         Any other ``4xx``.
-    server_error_title, server_error_message : str
+    server_error : ErrorWording
         ``500`` and any other ``5xx``.
     home_label : str
         The link on an error page which leads to the start of the application.
-    lang : str
-        The language of all of these texts, as a language tag (``en``, ``pt-BR``): the ``lang`` of
-        an error page, as ``page`` takes it.
     """
 
-    not_found_title: Annotated[str, Verifier(_filled_template())] = "Page not found"
-    not_found_message: Annotated[str, Verifier(_filled_template())] = (
-        "There is nothing at this address."
+    not_found: ErrorWording = ErrorWording(
+        title="Page not found", message="There is nothing at this address."
     )
-    forbidden_title: Annotated[str, Verifier(_filled_template())] = "Not allowed"
-    forbidden_message: Annotated[str, Verifier(_filled_template())] = "This request is not allowed."
-    method_not_allowed_title: Annotated[str, Verifier(_filled_template())] = "Not supported"
-    method_not_allowed_message: Annotated[str, Verifier(_filled_template())] = (
-        "This address does not take this kind of request."
+    forbidden: ErrorWording = ErrorWording(
+        title="Not allowed", message="This request is not allowed."
     )
-    too_large_title: Annotated[str, Verifier(_filled_template())] = "Too large"
-    too_large_message: Annotated[str, Verifier(_filled_template())] = "What was sent is too large."
-    client_error_title: Annotated[str, Verifier(_filled_template())] = "Request not accepted"
-    client_error_message: Annotated[str, Verifier(_filled_template())] = (
-        "The request could not be handled."
+    method_not_allowed: ErrorWording = ErrorWording(
+        title="Not supported", message="This address does not take this kind of request."
     )
-    server_error_title: Annotated[str, Verifier(_filled_template())] = "Something went wrong"
-    server_error_message: Annotated[str, Verifier(_filled_template())] = (
-        "The server could not handle the request. Try again later."
+    too_large: ErrorWording = ErrorWording(title="Too large", message="What was sent is too large.")
+    client_error: ErrorWording = ErrorWording(
+        title="Request not accepted", message="The request could not be handled."
+    )
+    server_error: ErrorWording = ErrorWording(
+        title="Something went wrong",
+        message="The server could not handle the request. Try again later.",
     )
     home_label: Annotated[str, Verifier(_filled_template())] = "Back to the start"
-    lang: Annotated[str, Verifier(_language)] = "en"
 
 
 class Texts(State):
@@ -363,6 +375,9 @@ class Texts(State):
 
     Parameters
     ----------
+    lang : str
+        The language of the texts, as a language tag (``en``, ``pt-BR``): the default ``lang`` of
+        a page, as ``page`` takes it, and the language of the error pages.
     table_empty : str
         ``ui.table`` without rows.
     table_select_label, table_select_all_label : str
@@ -478,6 +493,7 @@ class Texts(State):
         The answers to a failed request, see ``error_response``.
     """
 
+    lang: Annotated[str, Verifier(_language)] = "en"
     table_empty: str = "Nothing to show."
     table_select_label: Annotated[str, Verifier(_filled)] = "Select"
     table_select_all_label: Annotated[str, Verifier(_filled)] = "Select all shown rows"

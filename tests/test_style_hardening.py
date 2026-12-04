@@ -333,3 +333,11 @@ def test_stylesheets_hold_exactly_the_rules_declared(
     sheet = styles.stylesheet()
     assert sheet.count("{") == sheet.count("}") == len(styles.styles)
     assert all(line.startswith(".pv-") for line in sheet.splitlines())
+
+
+def test_a_refused_rule_of_a_style_is_a_markup_error() -> None:
+    with pytest.raises(MarkupError):
+        htmx.style(when={":nope{": {"color": "red"}})
+
+    with pytest.raises(MarkupError):
+        htmx.style(media={"(a){": {"color": "red"}})

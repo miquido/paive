@@ -14,8 +14,8 @@ from paive.markup import MarkupError, Node, htmx, render
 from paive.markup._kinds import (
     Boolean,
     Flag,
+    HistoryUrlKind,
     ImageSet,
-    PushUrl,
     Url,
     UrlList,
 )
@@ -160,7 +160,7 @@ def values_for(kind: Any) -> st.SearchStrategy[Any]:  # noqa: C901, PLR0911, PLR
             | st.lists(st.sampled_from(HOSTILE), max_size=2)
         )
 
-    if isinstance(kind, _kinds.PushUrl):
+    if isinstance(kind, _kinds.HistoryUrlKind):
         return st.booleans() | st.sampled_from(URLS)
 
     if isinstance(kind, _kinds.Url):
@@ -305,7 +305,7 @@ def test_any_call_is_refused_cleanly_or_is_safe(
             kind.check(written, what=attribute) if not (
                 written == "" and attribute in {"sandbox"}
             ) else None
-            if isinstance(kind, Url | UrlList | ImageSet | PushUrl):
+            if isinstance(kind, Url | UrlList | ImageSet | HistoryUrlKind):
                 assert not written.lower().lstrip().startswith(("javascript:", "vbscript:")), (
                     written
                 )

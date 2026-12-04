@@ -3,6 +3,8 @@
 // "finally" of every request - answered, refused, failed, aborted or cancelled by a listener -
 // so the mark never stays. The count per target keeps it while another request of the same
 // target is still in flight (a request replaced by a newer one finishes after the newer began).
+import { BUSY } from "./hooks.js";
+
 const busy = new WeakMap();
 
 // what the request marks: the element which its source names by data-busy (the "busy" of an
@@ -10,7 +12,7 @@ const busy = new WeakMap();
 // mark - else the target, which is the source itself when it has none
 const markedBy = (ctx) => {
   const { sourceElement } = ctx;
-  const hint = sourceElement instanceof Element ? sourceElement.getAttribute("data-busy") : null;
+  const hint = sourceElement instanceof Element ? sourceElement.getAttribute(`data-${BUSY}`) : null;
   const hinted = hint ? document.getElementById(hint) : null;
   return hinted ?? (ctx.target instanceof Element ? ctx.target : null);
 };

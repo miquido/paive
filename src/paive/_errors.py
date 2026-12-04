@@ -7,11 +7,13 @@ from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
 
-from paive._assets import _NOSNIFF, no_store
+from paive._assets import no_store
 from paive._context import state_of
+from paive._responses import mount_base
 from paive.components import ui
 from paive.markup import htmx
-from paive.texts import ErrorText, Texts
+from paive.pages import page
+from paive.texts import ErrorText, ErrorWording, Texts
 
 __all__ = (
     "error_handlers",
@@ -49,33 +51,29 @@ def refusal(text: str, /, *, status_code: int) -> Response:
     Response
         The response to return from a handler.
     """
-    response: Response = htmx.respond(
-        ui.toast(text, tone="error"), status_code=status_code, reswap="none"
-    )
-    response.headers.update(_NOSNIFF)
-    return response
+    return htmx.respond(ui.toast(text, tone="error"), status_code=status_code, reswap="none")
 
 
-def _wording(status_code: int, errors: ErrorText, /) -> tuple[str, str]:
+def _wording(status_code: int, errors: ErrorText, /) -> ErrorWording:
     # the title and the message of a failure
     match status_code:
         case 403:
-            return errors.forbidden_title, errors.forbidden_message
+            return errors.forbidden
 
         case 404:
-            return errors.not_found_title, errors.not_found_message
+            return errors.not_found
 
         case 405:
-            return errors.method_not_allowed_title, errors.method_not_allowed_message
+            return errors.method_not_allowed
 
         case 413:
-            return errors.too_large_title, errors.too_large_message
+            return errors.too_large
 
         case _ if status_code < _FIRST_SERVER_ERROR:
-            return errors.client_error_title, errors.client_error_message
+            return errors.client_error
 
         case _:
-            return errors.server_error_title, errors.server_error_message
+            return errors.server_error
 
 
 def _whole_page(request: Request, /) -> bool:
@@ -118,7 +116,7 @@ def error_response(request: Request, status_code: int, /, *, text: str | None = 
         The status of the response, ``400`` to ``599``.
     text : str | None
         What the message says, for the failure at hand ("The title is too long."); the message of
-        the ``ErrorText`` for the status when not given.
+        the ``ErrorWording`` for the status when not given.
 
     Returns
     -------
@@ -134,22 +132,17 @@ def error_response(request: Request, status_code: int, /, *, text: str | None = 
         raise ValueError(f"{status_code} is not the status of an error")
 
     errors: ErrorText = state_of(Texts).errors
-    title, message = _wording(status_code, errors)
+    wording: ErrorWording = _wording(status_code, errors)
     if not _whole_page(request):
-        return refusal(text or message, status_code=status_code)
-
-    # these two import what imports this module (``serving`` is built from it)
-    from paive.pages import page
-    from paive.serving import mount_base
+        return refusal(text or wording.message, status_code=status_code)
 
     return page(
         request,
-        title,
+        wording.title,
         ui.vstack(
-            ui.header_bar(title, description=text or message),
+            ui.header_bar(wording.title, description=text or wording.message),
             ui.link(errors.home_label, href=mount_base(request)),
         ),
-        lang=errors.lang,
         status_code=status_code,
     )
 

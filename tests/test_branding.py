@@ -6,6 +6,7 @@ from haiway import ValidationError
 
 from paive import Branding, Logo
 from paive.branding import TOKENS, Token
+from tests._helpers import contrast
 
 
 @pytest.mark.parametrize(
@@ -53,21 +54,6 @@ def test_a_light_override_alone_does_not_add_tokens_to_the_dark_scheme() -> None
     assert "--pv-font" not in dark
 
 
-def _luminance(color: str) -> float:
-    # relative luminance of an sRGB color, WCAG 2.x
-    channels = [int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
-    red, green, blue = (
-        value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
-        for value in channels
-    )
-    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
-
-def _contrast(foreground: str, background: str) -> float:
-    lighter, darker = sorted((_luminance(foreground), _luminance(background)), reverse=True)
-    return (lighter + 0.05) / (darker + 0.05)
-
-
 def _scheme_values(scheme: int) -> Mapping[str, str]:
     # a token without a dark value holds the light one there as well
     return {name: values[scheme] or values[0] for name, values in TOKENS.items()}
@@ -77,18 +63,18 @@ def _scheme_values(scheme: int) -> Mapping[str, str]:
 def test_text_tokens_are_readable_on_the_surfaces(scheme: int) -> None:
     colors = _scheme_values(scheme)
     failing = [
-        (text, surface, round(_contrast(colors[text], colors[surface]), 2))
+        (text, surface, round(contrast(colors[text], colors[surface]), 2))
         for text in ("--pv-text", "--pv-muted", "--pv-accent", "--pv-ok", "--pv-warn", "--pv-bad")
         for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2")
-        if _contrast(colors[text], colors[surface]) < 4.5
+        if contrast(colors[text], colors[surface]) < 4.5
     ]
     failing += [
-        (text, surface, round(_contrast(colors[text], colors[surface]), 2))
+        (text, surface, round(contrast(colors[text], colors[surface]), 2))
         for text, surface in (
             ("--pv-accent", "--pv-accent-soft"),
             ("--pv-accent-text", "--pv-accent"),
         )
-        if _contrast(colors[text], colors[surface]) < 4.5
+        if contrast(colors[text], colors[surface]) < 4.5
     ]
     assert not failing
 
@@ -97,7 +83,7 @@ def test_text_tokens_are_readable_on_the_surfaces(scheme: int) -> None:
 def test_the_border_of_controls_is_visible_on_the_surfaces(scheme: int) -> None:
     colors = _scheme_values(scheme)
     for surface in ("--pv-bg", "--pv-surface"):
-        assert _contrast(colors["--pv-border-strong"], colors[surface]) >= 3
+        assert contrast(colors["--pv-border-strong"], colors[surface]) >= 3
 
 
 CHART_TOKENS = tuple(f"--pv-chart-{number}" for number in range(1, 7))
@@ -110,7 +96,7 @@ def test_the_chart_palette_is_visible_on_the_surfaces(scheme: int) -> None:
     assert len({colors[token] for token in CHART_TOKENS}) == len(CHART_TOKENS)
     for token in CHART_TOKENS:
         for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2"):
-            assert _contrast(colors[token], colors[surface]) >= 3, (token, surface)
+            assert contrast(colors[token], colors[surface]) >= 3, (token, surface)
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
@@ -121,7 +107,7 @@ def test_neighbouring_chart_colours_differ_in_luminance_for_grayscale(scheme: in
     values = [colors[token] for token in CHART_TOKENS]
     for index, color in enumerate(values):
         following = values[(index + 1) % len(values)]
-        assert _contrast(color, following) >= 1.7, (index, color, following)
+        assert contrast(color, following) >= 1.7, (index, color, following)
 
 
 def test_the_base_font_size_is_relative_to_the_one_of_the_browser() -> None:
