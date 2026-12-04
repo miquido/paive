@@ -21,7 +21,8 @@ from starlette.routing import Match, Route
 from examples.hello import app as hello
 from examples.showcase import data, pages
 from examples.showcase.app import create_app
-from paive import ui
+from examples.showcase.languages import ENGLISH
+from paive import Localization, ui
 from tests._asgi import call
 from tools.docs_examples import ROOT, blocks_of
 
@@ -658,3 +659,31 @@ async def test_no_page_holds_one_id_twice(target: str) -> None:
 
     ids = re.findall(r'\sid="([^"]*)"', content.decode())
     assert len(ids) == len(set(ids)), f"{target}: {sorted({i for i in ids if ids.count(i) > 1})}"
+
+
+@pytest.mark.asyncio
+async def test_the_showcase_is_in_polish_when_asked_to(showcase: Starlette) -> None:
+    status, _, polish = await request(showcase, "GET", "/?lang=pl")
+    assert status == 200
+    assert '<html lang="pl"' in polish
+    assert "Pulpit" in polish
+    assert "Zadania" in polish
+
+    _, _, english = await request(showcase, "GET", "/")
+    assert '<html lang="en"' in english
+    assert "Dashboard" in english
+    assert "Pulpit" not in english
+    # the switch leads to the other language and back
+    assert 'href="/?lang=pl"' in english
+    assert 'href="/?lang=en"' in polish
+
+
+@pytest.mark.asyncio
+async def test_the_showcase_works_with_one_language() -> None:
+    app = create_app(Localization(languages=[ENGLISH], default="en"))
+    async with app.router.lifespan_context(app):
+        for target in ("/", "/tasks", "/tasks/1", "/tasks/new"):
+            status, _, content = await call(app, "GET", target)
+            assert status == 200, target
+            assert "English" in content.decode()
+            assert "Polski" not in content.decode()

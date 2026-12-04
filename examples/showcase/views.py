@@ -25,12 +25,14 @@ from examples.showcase.data import (
     SortKey,
     Task,
 )
+from examples.showcase.languages import ShowcaseTexts
 from paive import (
     Action,
     Address,
     Branding,
     Endpoint,
     Guard,
+    Localization,
     Logo,
     PageMeta,
     PageSide,
@@ -38,6 +40,7 @@ from paive import (
     Target,
     Theme,
     address,
+    language_address,
     mount_base,
     page,
     static_version,
@@ -145,6 +148,12 @@ def _page(
     /,
 ) -> Response:
     here = request.url.path
+    words = ctx.state(ShowcaseTexts)
+    # the name of each language is written in it: its own content
+    languages = {
+        language.tag: language.content_of(ShowcaseTexts)
+        for language in ctx.state(Localization).languages
+    }
 
     def theme_link(theme: Theme) -> str:
         # the same page and query, with the theme: it lasts for the request only
@@ -152,42 +161,54 @@ def _page(
 
     return page(
         request,
-        f"{title} - Tasks",
+        words.page_title.format(title=title),
         ui.header_bar(title, leading=ui.logo(href=pages.dashboard, size="small"), actions=actions),
         ui.breadcrumbs(crumbs) if crumbs else None,
         *content,
         side=PageSide(
             content=ui.vstack(
                 ui.nav_list(
-                    NavItem(label="Dashboard", href=pages.dashboard, icon=ui.icon("home")),
+                    NavItem(label=words.dashboard, href=pages.dashboard, icon=ui.icon("home")),
                     NavSection(
-                        title="Work",
+                        title=words.work,
                         items=[
-                            NavItem(label="Tasks", href=pages.tasks, icon=ui.icon("folder")),
-                            NavItem(label="Activity", href=pages.activity, icon=ui.icon("bell")),
-                            NavItem(label="Chat", href=pages.chat, icon=ui.icon("mail")),
+                            NavItem(label=words.tasks, href=pages.tasks, icon=ui.icon("folder")),
+                            NavItem(
+                                label=words.activity, href=pages.activity, icon=ui.icon("bell")
+                            ),
+                            NavItem(label=words.chat, href=pages.chat, icon=ui.icon("mail")),
                         ],
                     ),
                     NavSection(
-                        title="Reference",
-                        items=[NavItem(label="Components", href=lab.lab, badge=ui.badge("new"))],
+                        title=words.reference,
+                        items=[
+                            NavItem(label=words.components, href=lab.lab, badge=ui.badge("new"))
+                        ],
                     ),
-                    label="Main",
+                    label=words.main,
                     id="main-nav",
                     current=current,
                 ),
                 ui.search(
-                    "Find a task",
+                    words.find_task,
                     name="find",
                     endpoint=pages.search,
                     target=FOUND,
-                    placeholder="Find a task",
+                    placeholder=words.find_task,
                 ),
                 ui.region(id=FOUND),
                 ui.flow(
-                    ui.link("Light", href=theme_link("light")),
-                    ui.link("Dark", href=theme_link("dark")),
-                    label="Theme",
+                    ui.link(words.light, href=theme_link("light")),
+                    ui.link(words.dark, href=theme_link("dark")),
+                    label=words.theme,
+                ),
+                # the same page in each language: `language_address` writes or drops `?lang=`
+                ui.flow(
+                    *(
+                        ui.link(languages[tag].language_name, href=language_address(request, tag))
+                        for tag in ctx.state(Localization).tags
+                    ),
+                    label=words.language,
                 ),
             )
         ),
@@ -195,7 +216,7 @@ def _page(
         theme=theme_of(request),
         guard=guard,
         script=script,
-        meta=PageMeta(description="A small tasks admin built with paive"),
+        meta=PageMeta(description=words.description),
         status_code=status_code,
     )
 
@@ -226,6 +247,7 @@ def row_target(task_id: int, /) -> Target:
 
 
 def task_row(task: Task, /) -> Row:
+    words = ctx.state(ShowcaseTexts)
     return Row(
         key=str(task.id),
         id=row_target(task.id),
@@ -236,24 +258,27 @@ def task_row(task: Task, /) -> Row:
             status_badge(task),
             htmx.div(
                 ui.menu(
-                    ("Actions", htmx.span(f" for {task.title}", css=VISUALLY_HIDDEN)),
+                    (
+                        words.actions,
+                        htmx.span(words.actions_for.format(title=task.title), css=VISUALLY_HIDDEN),
+                    ),
                     id=f"task-{task.id}-menu",
                     size="small",
                     align="end",
                     items=[
-                        MenuLink(label="Open", href=Endpoint(pages.task_page, task_id=task.id)),
-                        MenuLink(label="Edit", href=Endpoint(pages.edit_task, task_id=task.id)),
+                        MenuLink(label=words.open, href=Endpoint(pages.task_page, task_id=task.id)),
+                        MenuLink(label=words.edit, href=Endpoint(pages.edit_task, task_id=task.id)),
                         MenuAction(
-                            label="Mark as done",
+                            label=words.mark_done,
                             action=Action(endpoint=Endpoint(actions.mark_done, task_id=task.id)),
                             disabled=task.status == "done",
                         ),
                         "separator",
                         MenuAction(
-                            label="Delete",
+                            label=words.delete,
                             action=Action(
                                 endpoint=Endpoint(actions.delete_task, task_id=task.id),
-                                confirm=f"Delete {task.title}?",
+                                confirm=words.delete_task.format(title=task.title),
                             ),
                             variant="danger",
                         ),
@@ -279,6 +304,7 @@ def tasks_panel(
     paged - ``all`` keeps the keys of the rows which are not shown. A bulk action answers with the
     list again and a ``notice``, with nothing selected.
     """
+    words = ctx.state(ShowcaseTexts)
     paging = Paging(total=len(found), per_page=PER_PAGE, number=query.page)
     selection = Selection(form=BULK, scope="all")
     return ui.region(
@@ -286,7 +312,7 @@ def tasks_panel(
         ui.nav_tabs(
             [
                 NavTab(
-                    label=status.capitalize(),
+                    label=words.statuses[status],
                     endpoint=Endpoint(pages.tasks_list, query=query.params(status=status)),
                     # the tab is in the address: a reload and Back show it
                     push_url=Endpoint(pages.tasks, query=query.params(status=status)),
@@ -295,44 +321,44 @@ def tasks_panel(
             ],
             current=Endpoint(pages.tasks, query=query.params()),
             target=tasks_panel.target(),
-            label="Status",
+            label=words.status,
         ),
         ui.filters(
-            ui.field("Title", name="q", type="search", value=query.q),
+            ui.field(words.title, name="q", type="search", value=query.q),
             ui.select(
-                "Assignee",
+                words.assignee,
                 name="assignee",
                 options=ASSIGNEES,
                 value=query.assignee,
-                placeholder="Anyone",
+                placeholder=words.anyone,
             ),
             ui.select(
-                "Priority",
+                words.priority,
                 name="priority",
-                options=[Option(value=name, label=name.capitalize()) for name in PRIORITIES],
+                options=[Option(value=name, label=words.priorities[name]) for name in PRIORITIES],
                 value=query.priority,
-                placeholder="Any",
+                placeholder=words.any,
             ),
             ui.hidden(name="status", value=query.status),
             endpoint=pages.tasks_list,
             target=tasks_panel.target(),
-            label="Filter tasks",
+            label=words.filter_tasks,
         ),
         ui.bulk_actions(
             [
                 BulkAction(
-                    label="Mark done",
+                    label=words.bulk_done,
                     action=Action(
                         endpoint=Endpoint(actions.bulk_done, query=query.params(page=query.page)),
                         busy=tasks_panel.target(),
                     ),
                 ),
                 BulkAction(
-                    label="Delete",
+                    label=words.delete,
                     action=Action(
                         endpoint=Endpoint(actions.bulk_delete, query=query.params(page=query.page)),
                         busy=tasks_panel.target(),
-                        confirm="Delete the selected tasks?",
+                        confirm=words.delete_selected,
                     ),
                     variant="danger",
                 ),
@@ -341,15 +367,15 @@ def tasks_panel(
         ),
         ui.table(
             [
-                sort_of(query, "Title", "title"),
-                sort_of(query, "Assignee", "assignee"),
-                sort_of(query, "Priority", "priority"),
-                sort_of(query, "Status", "status"),
-                Column(name="Actions"),
+                sort_of(query, words.title, "title"),
+                sort_of(query, words.assignee, "assignee"),
+                sort_of(query, words.priority, "priority"),
+                sort_of(query, words.status, "status"),
+                Column(name=words.actions),
             ],
             (task_row(task) for task in paging.slice(found)),
-            label="Tasks",
-            empty="No task matches.",
+            label=ctx.state(ShowcaseTexts).tasks,
+            empty=words.no_match,
             row_headers=True,
             selection=selection,
         ),

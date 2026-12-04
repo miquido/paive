@@ -21,6 +21,25 @@
     `drop_zone_too_many`, whose placeholders are checked when the `Texts` is made (a literal
     `{{name}}` is refused, as in `json_editor_invalid`). Exported: `DROP_ZONE`, the `data-`
     attribute of the client script.
+- Localization. `paive.application(localization=Localization(languages=[...], default="en"))`
+    serves an application in several languages: the language of each request is chosen by a query
+    parameter (`lang` by default, `parameter=`), else - for a request of htmx which is not a
+    navigation (a boosted link or form, a restore of history) - by the same parameter of the page it
+    comes from (`HX-Current-URL`), else the default; there is no cookie,
+    no `Accept-Language` and no prefix of the path. A `Language` is the `Texts` of the language
+    (its `lang` is the tag), its `Formats` and `content`, the application's own `State` of that
+    language, which a handler reads with `ctx.state(Type)`; paive ships English only. The chosen
+    language's `Texts` and `Formats` override those of the `ServerContext`, and it is in the context
+    of the origin check's `403`, the error pages and the `500` page (`exception_handler` is run in
+    it too). `Localization` refuses at start duplicate tags (any case), a `default` which is no
+    tag, and a language whose `content` has other types than the default's. A handler resolved to
+    an address (`Action(endpoint=handler)`, `address`) carries the parameter unless the language
+    is the default or the `Endpoint` sets it; addresses as text are not changed.
+    `language_address(request, tag)` is the address of the current page in another language, for
+    a language switch; it always names the language, the default one too. `Language.content_of(Type)`
+    reads one of its `content` states. `ui.nav_list` and `ui.nav_tabs` compare addresses without
+    the parameter of the language, and the home link of an error page keeps it. Exported: `Localization`, `Language`, `language_address` and
+    `localization_middleware` (the middleware, for an application not made by `paive.application`).
 - Route handlers as addresses. Where paive takes an address, an application may pass the handler of
     a route instead of text: `Action(endpoint=greet)` for `Route("/greet", greet)`, or
     `Endpoint(task_detail, task_id=7, query={"tab": "history"})` for `Route("/tasks/{task_id}",
@@ -316,6 +335,19 @@
     so an answer can take a row out with `Remove(target=...)`.
 
 ### Changed
+
+- A swap no longer leaves a gap between inserting new content and wiring it. The default of htmx's
+    `defaultSettleDelay` is now `0` in the `htmx-config` of a page (htmx: 1 ms; an application may
+    still set it with `HtmxLoading(config=...)`): with 1 ms, content which shares ids with what it
+    replaces was visible but not wired for a task - a click on its button was a native submit -
+    and the focus moved a second time after it. A side effect: htmx no longer carries `class`,
+    `style`, `width` and `height` over to an element of the same id while settling.
+- The focus of swapped-in content is owned by the client script: the `autofocus` of content which
+    is swapped in (the error summary after a refused form) is taken off before it goes in, and the
+    first such element is focused once, when the swap has settled, whether or not the focus was in
+    the source of the request. The browser's own autofocus and htmx's second focus used to take
+    the focus from what a user or a test had focused in between, so the text typed into a refused
+    form could be lost. A page answered whole keeps the native `autofocus`.
 
 - `page(lang=)` is `str | None`: `None`, the new default, is the `Texts.lang` of the context (`"en"`
     unless set), so a page written with `lang="en"` or without it is unchanged. An explicit value

@@ -258,7 +258,7 @@ each is the name of the attribute without `data-`:
 | `MENU`          | `menu`             | Marks the list (the popover) of a `menu`, its value the alignment (`align`); its button carries `command="toggle-popover"`: focus, arrow keys, closing; positions the list where CSS anchor positioning is missing                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `LOAD_MORE`     | `load-more`        | The button of `load_more`: moves the focus into the loaded items after a click                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `SLIDER_OUTPUT` | `slider-output`    | On a range input, the id of the `output` which follows its value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `ERROR_SUMMARY` | `error-summary`    | A click on a link of the summary focuses the control (htmx focuses the summary itself: it has `autofocus`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `ERROR_SUMMARY` | `error-summary`    | A click on a link of the summary focuses the control (the summary takes the focus itself, by its `autofocus`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `JSON_EDITOR`   | `json-editor`      | On a text area, the id of the message which tells whether it parses                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `JSON_FORMAT`   | `json-format`      | On the Format button, the id of the text area to format                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `JSON_INVALID`  | `json-invalid`     | On the message, the `{reason}` template of the text of an invalid JSON                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -284,13 +284,18 @@ panels and the Markdown preview load on. Besides the hooks, the script marks the
 in flight `aria-busy="true"` until the request ends, however it ends, and keeps the focus. htmx
 gives it back to the element with the same id as the one which had it. When the swap removed the
 control that sent the request and had the focus, and the focus fell to the body, the script moves it
-to an `[autofocus]` element of what was swapped in, else to an invalid control, else to the first
-focusable element of it; when that holds no control, to the source of the request while it is in the
-page and not disabled, else to the swap target (or what replaced it). When nothing was swapped in,
-it goes to the source or the target, and to `main` when neither can take it. A focus which the user
-moved elsewhere meanwhile is never taken back, and a request without an element of its own, one
-which swaps the body, a poll and a background load never move it. It fires `pv:ready` and waits for
-`pv:release` on a guarded page, see [Events](#events).
+to an `[autofocus]` element of what was swapped in (see below), else to an invalid control, else to
+the first focusable element of it; when that holds no control, to the source of the request while it
+is in the page and not disabled, else to the swap target (or what replaced it). When nothing was
+swapped in, it goes to the source or the target, and to `main` when neither can take it. The
+`autofocus` of content which is swapped in is not left to the browser and htmx, which would focus it
+twice - on insertion and after the swap settled - and take the focus from whatever was focused in
+between: the script takes the attribute off the content before it goes in and focuses the first such
+element once, when the swap has settled, whether or not the focus was in the source of the request
+(a page answered whole keeps the native `autofocus`). A focus which the user moved elsewhere
+meanwhile is never taken back, and a request without an element of its own, one which swaps the
+body, a poll and a background load never move it. It fires `pv:ready` and waits for `pv:release` on
+a guarded page, see [Events](#events).
 
 ### Accessibility
 
@@ -324,9 +329,10 @@ The conventions are a `Formats` value (`from paive import Formats`):
 Put one into the context and every function above, with the components which write numbers and times
 (`ui.progress`, `ui.meter`, the default value format and the shares of the charts, the time of
 `ui.chat_message`), follows it; a `formats=` given to a call wins over the context, and outside a
-context the defaults apply. The defaults write exactly what paive always wrote. The decimal and the
-group mark must differ, and the `time_zone` must load, or the value is refused when it is made. The
-numbers of an SVG path are never formatted by it.
+context the defaults apply. The defaults write exactly what paive always wrote. For an application
+in several languages the `Formats` belongs to the `Language`, see [Localization](localization.md).
+The decimal and the group mark must differ, and the `time_zone` must load, or the value is refused
+when it is made. The numbers of an SVG path are never formatted by it.
 
 A moment is converted to the `time_zone` with the offset of that moment, so both sides of a change
 of summer time are right. The zone shown after it is `UTC` for UTC and the offset (`UTC+01:00`) for
@@ -396,7 +402,9 @@ not when a page is rendered. The client script has no texts of its own: it reads
 other readers stay English, as they are not part of a page: `error_handlers` (and so `application`)
 does not show them, an error answer says what `Texts.errors` says. The language of the page itself
 is `page(lang=)`, which defaults to `Texts.lang` (an error page uses that default), so set
-`Texts.lang` with the translation.
+`Texts.lang` with the translation. An application which serves several languages gives a `Language`
+for each to `application(localization=...)`, which puts the `Texts` and `Formats` of the language of
+each request into its context: see [Localization](localization.md).
 
 ## Pages
 
@@ -972,7 +980,8 @@ the text of the link of the page. None has a placeholder or is blank. The langua
 The answers use the `Texts` of the `ServerContext` of the application, or those of a middleware
 which enters its own `Texts` for the `404` and `405` of the router. The `403` of a refused
 cross-origin request is answered before the middleware of the application runs, so it has only the
-`Texts` of the `ServerContext`.
+`Texts` of the `ServerContext`; with a `Localization`, that `403` and the `500` page are both in the
+language of the request, see [Localization](localization.md).
 
 ```python
 from paive import ErrorText, ErrorWording, Texts

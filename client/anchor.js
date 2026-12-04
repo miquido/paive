@@ -41,8 +41,10 @@ const horizontal = (anchor, width, area, invoker) => {
   return Math.max(MARGIN, Math.min(left, viewWidth - width - MARGIN));
 };
 
-// The placement is not written to the panel: htmx copies the "style" attribute (and "class",
-// "width", "height") of an element onto the one of the same id which replaces it, with
+// The placement is not written to the panel: where the settle delay is above 0 (paive sets it to
+// 0, but an application may not, and a control may ask for one with "settle:") htmx copies the
+// "style" attribute (and "class", "width", "height") of an element onto the one of the same id
+// which replaces it, with
 // setAttribute, which a style-src without 'unsafe-inline' refuses, and restores the attributes of
 // the server right after, which removes a "style" written in between. So the placement is a rule
 // of one constructed stylesheet, "#id { ... }", which no swap touches and which an element of the

@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from http import HTTPStatus
 from typing import Any
 
@@ -6,12 +6,16 @@ from haiway.starlette import ServerContext
 from haiway.starlette.application import application as haiway_application
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
-from starlette.requests import Request
-from starlette.responses import Response
 from starlette.routing import BaseRoute
 
 from paive._assets import shared_routes
-from paive._errors import error_handlers, server_error
+from paive._errors import ExceptionHandler, error_handlers, server_error
+from paive._localization import (
+    Localization,
+    LocalizationMiddleware,
+    localization_middleware,
+    localized_handler,
+)
 from paive._origin import SameOrigin, SameOriginMiddleware, same_origin
 from paive._routing import RoutingMiddleware, routing
 
@@ -25,7 +29,8 @@ def application(
     routes: Sequence[BaseRoute] = (),
     middleware: Iterable[Middleware] = (),
     origin_check: SameOrigin | None = same_origin(),  # noqa: B008 - read-only, see SameOrigin
-    exception_handler: Callable[[Request, Exception], Awaitable[Response] | Response] | None = None,
+    exception_handler: ExceptionHandler | None = None,
+    localization: Localization | None = None,
     **extra: Any,
 ) -> Starlette:
     """A Starlette application made for paive: Haiway's application with the parts paive needs.
@@ -33,6 +38,11 @@ def application(
     It is ``haiway.starlette.application`` with these added, so that none of them is forgotten:
 
     - the routes of the shared assets (``shared_routes``), after the ``routes`` given;
+    - with ``localization``, the ``localization_middleware()`` middleware, first of all: it
+      chooses the language of each request and puts its ``Texts``, ``Formats`` and content into
+      the context, which the middleware and the handlers after it, the origin check included,
+      then see. The ``500`` page is above the middleware: the ``exception_handler`` chooses the
+      language itself, so that it is in it too;
     - the ``routing()`` middleware, which lets a handler be used as an address;
     - the ``same_origin`` middleware, which refuses a request changing something that came from
       another site (see ``origin_check``), then the ``middleware`` given;
@@ -52,7 +62,8 @@ def application(
     ----------
     context : ServerContext | None
         Declaration of the request context, as in Haiway. Put the ``Texts`` and the ``Branding``
-        of the application there.
+        of the application there. With ``localization`` the ``Texts`` and the ``Formats`` of each
+        request come from the language chosen for it, and override those given here.
     routes : Sequence[BaseRoute]
         The routes of the application. Not those of ``shared_routes``: they are added.
     middleware : Iterable[Middleware]
@@ -65,7 +76,11 @@ def application(
         behind something which does. It is added before the ``middleware`` given, which must not
         hold one.
     exception_handler : Callable[[Request, Exception], Awaitable[Response] | Response] | None
-        The answer to a failure nothing handled; ``server_error`` when not given.
+        The answer to a failure nothing handled; ``server_error`` when not given. With
+        ``localization`` it is run in the language of the request.
+    localization : Localization | None
+        The languages of the application, see ``Localization``; ``None`` for an application in
+        one language. Not ``localization_middleware()``: the middleware is added.
     **extra : Any
         Given to ``Starlette``, but not ``lifespan``. The ``exception_handlers`` are merged with
         ``error_handlers``, the ones of the application winning - except those of ``Exception``
@@ -81,7 +96,8 @@ def application(
     ------
     ValueError
         When ``origin_check`` is not a ``SameOrigin`` or ``None``, when ``routes`` or
-        ``middleware`` hold what the application adds itself (including a ``same_origin``), when
+        ``middleware`` hold what the application adds itself (including a ``same_origin`` or a
+        ``localization_middleware()``), when
         ``exception_handlers`` hold ``Exception`` or ``500``, or when
         ``lifespan`` is given.
 
@@ -115,6 +131,12 @@ def application(
             "The application adds the routing() middleware itself: remove it from middleware"
         )
 
+    if any(item.cls is LocalizationMiddleware for item in middleware):
+        raise ValueError(
+            "The application adds the localization_middleware() itself: remove it from "
+            "middleware, and give the Localization as localization="
+        )
+
     shared: Mapping[str, BaseRoute] = {
         path: route for route in shared_routes() if (path := getattr(route, "path", None))
     }
@@ -135,15 +157,21 @@ def application(
         )
 
     handlers: Mapping[Any, Any] = {**error_handlers(), **own}
+    handler = exception_handler or server_error
+    if localization is not None:
+        # the answer is written above the middleware, so it chooses the language itself
+        handler = localized_handler(localization, handler)
+
     return haiway_application(
         context,
         routes=(*routes, *shared.values()),
         middleware=(
+            *((localization_middleware(localization),) if localization is not None else ()),
             routing(),
             *((origin_check,) if origin_check is not None else ()),
             *middleware,
         ),
-        exception_handler=exception_handler or server_error,
+        exception_handler=handler,
         exception_handlers=handlers,
         **{"debug": False, **extra},
     )

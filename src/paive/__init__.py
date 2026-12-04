@@ -1,5 +1,6 @@
 from paive._application import application
 from paive._events import changed, on_changed
+from paive._localization import Language, Localization, language_address, localization_middleware
 from paive._origin import SameOrigin, same_origin
 from paive._placement import KeyedView, Remove, View, update, view
 from paive._routing import Address, Endpoint, Handler, address, routing
@@ -62,6 +63,8 @@ __all__ = (
     "HtmxLoading",
     "HtmxSettings",
     "KeyedView",
+    "Language",
+    "Localization",
     "Logo",
     "MultipartForm",
     "PageMeta",
@@ -84,6 +87,8 @@ __all__ = (
     "error_response",
     "event_stream_response",
     "fragment_response",
+    "language_address",
+    "localization_middleware",
     "main_css_src",
     "main_js_src",
     "mount_base",

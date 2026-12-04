@@ -753,7 +753,7 @@ Forms and fields:
     when wrong.
 - `ui.error_summary(errors: {name: message}, *, title=, heading_level=2, ids=None)` (`ids` maps a name to the id or `Target` of its control): put it above
     the form in the element the refused answer replaces (answer `422` with summary and form); it is
-    rendered with `autofocus`, which htmx honours once swapped in; renders nothing without errors;
+    rendered with `autofocus`, which the client script honours once swapped in; renders nothing without errors;
     one per page.
 - `ui.json_editor(label, *, name, value=, ...)` checks JSON in the browser; the server reads the
     text with `parse_json_field(text)` (`ValueError` for what is not JSON) and shows the message as
@@ -1057,6 +1057,28 @@ without a `Texts` in the context the English defaults apply. Set the language pe
 `async with ctx.scope("request", Texts(table_empty="Brak danych.", dialog_close_label="Zamknij")):`.
 A template (`{count}`, `{number}`, `{label}`, `{reason}`) may use only the placeholders its field
 documents; another is a `ValidationError` naming the field when the `Texts` is made.
+
+### Localization
+
+Several languages: `application(..., localization=Localization(languages=[...], default="en"))`.
+`Language(texts=, formats=, content=)`: `texts` is a `Texts` whose `lang` is the tag, `formats` a
+`Formats`, `content` the application's own `State` (at most one of a type, no `Texts`/`Formats`),
+read with `ctx.state(Type)`. paive ships English `Texts` only; a partial `Texts(lang="pl", ...)`
+is valid, the other fields stay English. `Localization(languages, default, parameter="lang")`
+refuses at start: no language, a tag twice (any case), a `default` which is no tag, a language
+whose `content` has other types than the default's. The language of a request: its own query
+parameter if the value is a tag (case-insensitive), else for an htmx request which is not a navigation
+(a boosted link or form, a restore of history) the parameter of the `HX-Current-URL` page, else the
+default; an unknown value is no error. No cookie, `Accept-Language`
+or path prefix. The `Texts`, `Formats` and `content` of the language override the `ServerContext`'s,
+also for the cross-origin `403` and the `500` page. Handler addresses (`address`, `Endpoint`,
+components taking an `Address`) carry the parameter in a non-default language, never the default's;
+text addresses and plain `GET` forms submitted without htmx do not (add a `ui.hidden` field with the
+language). In a handler: `ctx.state(Texts).lang`,
+`ctx.state(Localization).tags`, `ctx.state(AppTexts)`; `language_address(request, tag)` is the
+current page in another language, always naming it, the default too (for a switch; `ValueError` for an unknown tag, `MarkupError`
+outside such an application). Without `paive.application`, put `localization_middleware(config)` first in
+`middleware` and localize your own `exception_handler`.
 
 ## htmx Usage
 

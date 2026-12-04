@@ -150,7 +150,7 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
     names the wrapper. Without the echo the field comes back empty.
 - **`ui.error_summary`** goes above the form, inside the element the form's answer replaces, so a
     refused submit (answer `422`) re-renders the summary and the form together. It is rendered with
-    `autofocus`, so htmx focuses it once swapped in; the client script handles the click on a link,
+    `autofocus`, so the client script focuses it once swapped in; the client script handles the click on a link,
     which focuses the control (`ids` for the names whose control id is not `pv-<name>`; for a group
     it is the `id` of the fieldset).
 - **`bind_form(State, values)`** (`paive`) reads the submitted values into a `State` or answers

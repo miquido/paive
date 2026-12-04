@@ -11,11 +11,12 @@ from starlette.routing import BaseRoute, Route
 
 from examples.showcase import actions, lab, pages
 from examples.showcase.common import FAVICON
+from examples.showcase.languages import LOCALIZATION
 from examples.showcase.views import LOGO, LOGO_DARK, STYLES
-from paive import Branding, application, static_route
+from paive import Branding, Localization, application, static_route
 
 
-def create_app() -> Starlette:
+def create_app(localization: Localization = LOCALIZATION) -> Starlette:
     """The application; a function so that tests can start as many as they need."""
     return application(
         # The context holds what every request needs: the look (`Branding`, `Styles`).
@@ -30,6 +31,8 @@ def create_app() -> Starlette:
         ),
         # handlers are addresses: `Action(endpoint=handler)`, `Endpoint(handler, task_id=7)`
         routes=routes(),
+        # the language of a request is chosen by `?lang=`; see `languages`
+        localization=localization,
     )
 
 

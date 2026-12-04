@@ -30,7 +30,7 @@ const markRegion = (page) =>
   );
 
 // a control which swaps as given, once its click is made by script: the pointer stays where it is.
-// Resolves once the swap is settled and what htmx restores of the attributes afterwards is done
+// Resolves a moment after the swap is settled, when what it set going (the placement) is done
 const swapBy = (page, attributes) =>
   page.evaluate(
     ([id, attrs, wait]) =>

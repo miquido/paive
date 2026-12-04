@@ -127,6 +127,14 @@ knows every element, attribute and CSS property: let it correct you.
     headers, and `error_handlers()` and `server_error` (which `application` registers) answer
     `HTTPException` and unhandled failures with it. The words are `Texts.errors` (an `ErrorText`
     of `ErrorWording`s; the page is in `Texts.lang`), those of the `ServerContext`.
+- Several languages: `application(localization=Localization(languages=[Language(texts=Texts()),
+    Language(texts=Texts(lang="pl"), formats=..., content=[AppTexts(...)])], default="en"))` (every
+    language has the same `content` types). The query parameter (`lang` by default) chooses the
+    language; a plain htmx request (not a boosted link or form, nor a restore of history) inherits that
+    of `HX-Current-URL`; its `Texts`, `Formats` and `content` enter the request
+    context (`ctx.state(Texts).lang`, `ctx.state(Localization).tags`, `ctx.state(AppTexts)`) and
+    override the `ServerContext`'s. Handler addresses keep it in a non-default language, text addresses do not;
+    `language_address(request, tag)` makes a switch. Recipe: "Another language".
 - `same_origin(trusted_origins=())` refuses an unsafe request which another site sent (`403`; the
     check of Go's `http.CrossOriginProtection`, no token): `Sec-Fetch-Site`, else `Origin` against
     `Host`; with neither header the request passes.
@@ -157,7 +165,7 @@ knows every element, attribute and CSS property: let it correct you.
     `Address`, `Endpoint`, `Handler`, `address`, `routing`, `application`, `same_origin`, `SameOrigin`,
     `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `ErrorWording`, `Theme`, `Guard`, `Branding`, `Logo`,
     `PageMeta`, `PageSide`, `bind_form`, `FormErrors`,
-    `FieldError`, `Formats`,
+    `FieldError`, `Formats`, `Language`, `Localization`, `language_address`, `localization_middleware`,
     `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
     `JS`, `MAIN_CSS`, `MAIN_JS`, `changed`, `on_changed`, `HtmxLoading`, `HtmxSettings`, `PageWidth`, `fragment_response`, `page_response`, `page_policy`, `shared_routes`, `static_route`,
     `static_version`, `main_css_src`, `main_js_src`, `mount_base`, `mount_base_of`, `no_store`,

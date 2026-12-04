@@ -953,11 +953,12 @@ Validation:
 - The server answers a failed submit with the form again, each field carrying its `error` and its
     submitted `value`, and an `error_summary` above it, with `status_code=422`: a form made with
     `reset=True` resets on a 2xx answer to the form's own unchanged submit, so a `200` would clear
-    what was typed. The summary is rendered with `autofocus`, which htmx honours once it is swapped
-    in (so a screen reader reads it first), and a click on a link focuses the control and brings its
-    label into view (the client script). Without `errors` it renders nothing, so an answer can
-    always pass what it found. Put one summary in a page. Links go to the id `ids[name]`, or
-    `pv-<name>`; the id of a group is that of its `fieldset`, and the link focuses its first option
+    what was typed. The summary is rendered with `autofocus`, which the browser honours for a page
+    and the client script once it is swapped in (so a screen reader reads it first), and a click on
+    a link focuses the control and brings its label into view (the client script). Without `errors`
+    it renders nothing, so an answer can always pass what it found. Put one summary in a page. Links
+    go to the id `ids[name]`, or `pv-<name>`; the id of a group is that of its `fieldset`, and the
+    link focuses its first option
 - **Live validation**: `validate_endpoint="check/email"` on a `field`, `text_area` or `select` sends
     the value to that endpoint once it is committed (`change`, never while typing, so a screen
     reader is not interrupted). The control is sent with the form around it, as for any request of a

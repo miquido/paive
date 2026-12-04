@@ -1497,7 +1497,64 @@ context when not given. The details of the `HTTP`
 errors the readers of a body raise are not part of a page and stay English. The error answers use
 the `Texts` of the `ServerContext` (a middleware's for the `404` and `405` of the router); the
 cross-origin `403` is answered before the middleware of the application, so it has only those of the
-`ServerContext`.
+`ServerContext` - unless the application has a `Localization`, which chooses the language first.
+
+Several languages in one application: give `application` a `Localization` instead of choosing the
+`Texts` yourself. Each `Language` is a `Texts` (its `lang` is the tag), a `Formats` and `content`,
+the application's own `State` for the language (the same types in every language, or the
+application does not start), read with `ctx.state(Type)`. The request chooses the language by the
+query parameter (`lang` by default, case-insensitive; a request of htmx which is not a navigation - a
+boosted link or form, a restore of history - inherits the one of its page, `HX-Current-URL`; else the
+default); there is no cookie, no `Accept-Language` and no path prefix.
+Its `Texts`, `Formats` and `content` override those of the `ServerContext`, also for the
+cross-origin `403` and the `500` page. Handlers used as addresses keep `?lang=` in a language other
+than the default; text addresses and plain `GET` forms submitted without htmx do not (add a `ui.hidden` field with the language). `ctx.state(Texts).lang` is the
+current tag, `ctx.state(Localization).tags` all of them, and `language_address(request, tag)` the
+address of the current page in another language, for a switch (it always names the language,
+the default one too, so it also works over `HX-Location`).
+
+```python
+from haiway import State, ctx
+from haiway.starlette import ServerContext
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+
+from paive import Language, Localization, Texts, application, language_address, page, ui
+
+
+class AppTexts(State):
+    title: str
+
+
+LOCALIZATION = Localization(
+    languages=[
+        Language(texts=Texts(), content=[AppTexts(title="Tasks")]),
+        Language(texts=Texts(lang="pl", table_empty="Brak danych."), content=[AppTexts(title="Zadania")]),
+    ],
+    default="en",
+)
+
+
+async def tasks(request: Request) -> Response:
+    title = ctx.state(AppTexts).title
+    return page(
+        request,
+        title,
+        ui.table([title], [], label=title),
+        ui.flow(
+            *(ui.link(tag, href=language_address(request, tag)) for tag in ctx.state(Localization).tags),
+            label="Language",
+        ),
+    )
+
+
+app = application(ServerContext(), routes=[Route("/", tasks)], localization=LOCALIZATION)
+```
+
+Without `paive.application`, add `localization_middleware(config)` as the first of the `middleware`, within the
+context of each request, and localize your own `exception_handler`. See the Localization page of the
+documentation.
 
 ## Testing
 

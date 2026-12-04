@@ -155,7 +155,8 @@ an out-of-band swap.
     `paive.pages`) is the only configuration of htmx: `defaultSwap`, `defaultTimeout`,
     `defaultSettleDelay`, `defaultFocusScroll`, `history`, `implicitInheritance`, `logAll`,
     `transitions` and `includeIndicatorCSS` (only `False`: the indicator styles are in `paive.css`),
-    typed as `HtmxSettings`, also in `paive.pages`. `history` is `"reload"` by
+    typed as `HtmxSettings`, also in `paive.pages`. `defaultSettleDelay` is `0` by default (htmx: 1 ms), so
+    swapped content is wired and focused in the task which inserts it. `history` is `"reload"` by
     default: addresses are pushed, Back and Forward load the page whole; `True` swaps the body,
     which runs no inline script of the page. `logAll=True` is for debugging only; never commit it.
 - `hx_config` takes only safe `fetch` options per element (`timeout`, `credentials`, `cache`,

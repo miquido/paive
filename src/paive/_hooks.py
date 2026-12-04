@@ -94,8 +94,13 @@ EDIT_CANCEL: Final = "edit-cancel"
 FORM_RESET: Final = "reset-on-success"
 
 # the attribute of an error summary; the client script moves the focus to the control of a clicked
-# error (htmx itself focuses the summary, by its ``autofocus``)
+# error (a summary asks for the focus by its ``autofocus``, which the script honours in a swap)
 ERROR_SUMMARY: Final = "error-summary"
+
+# the attribute the client script puts, in content which is swapped in, on an element which had
+# ``autofocus``: the native attribute is taken off there, as the browser would focus the element
+# when it is inserted, and htmx would focus it again after it settled - the script focuses it once
+AUTOFOCUS: Final = "autofocus"
 
 # the suffix of the id of the error of a control: ``<control id>-error``. The error summary and the
 # client script (the chat composer, the drop zone, the JSON editor) find the element by it

@@ -11,7 +11,18 @@ from haiway import State, ValidationError, ctx
 
 from examples.showcase import data, pages
 from examples.showcase.app import create_app
-from paive import BindingText, ErrorText, ErrorWording, Guard, Texts, bind_form, ui
+from examples.showcase.languages import ENGLISH, POLISH
+from paive import (
+    BindingText,
+    ErrorText,
+    ErrorWording,
+    Guard,
+    Language,
+    Localization,
+    Texts,
+    bind_form,
+    ui,
+)
 from paive.components import Action, ChartText, Datum, DiffGutter, LazyTab, Paging, Tab
 from paive.markup import MarkupError, render
 from paive.pages import no_script_notice
@@ -282,7 +293,12 @@ async def test_a_context_with_texts_translates_every_component_and_binding_messa
 @pytest.mark.asyncio
 async def test_a_context_with_texts_translates_the_whole_showcase() -> None:
     texts = markers()
-    app = create_app()
+    # the language of the showcase is the one of the context here, the markers
+    app = create_app(
+        Localization(
+            languages=[Language(texts=texts, content=ENGLISH.content), POLISH], default="en"
+        )
+    )
     data.reset()
     shown = pages.PAUSE
     pages.PAUSE = 0

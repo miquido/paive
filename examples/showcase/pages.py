@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
-from haiway import ValidationError
+from haiway import ValidationError, ctx
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import Response
@@ -12,6 +12,7 @@ from starlette.responses import Response
 from examples.showcase import actions, data, views
 from examples.showcase.common import MUTED_NOTE
 from examples.showcase.data import ACTIVITY, ASSIGNEES, LATEST, STATUSES, Query, Task
+from examples.showcase.languages import ShowcaseTexts
 from paive import (
     STREAM_END,
     Action,
@@ -88,13 +89,14 @@ async def dashboard(request: Request) -> Response:
     by_assignee = data.counts("assignee")
     total = len(data.TASKS)
     done = by_status.get("done", 0)
+    words = ctx.state(ShowcaseTexts)
     return views.shell(
         request,
-        "Dashboard",
+        words.dashboard,
         ui.stats(
-            ui.stat("Tasks", value=str(total)),
+            ui.stat(words.tasks, value=str(total)),
             *(
-                ui.stat(status.capitalize(), value=str(by_status.get(status, 0)))
+                ui.stat(words.statuses[status], value=str(by_status.get(status, 0)))
                 for status in STATUSES
             ),
         ),
@@ -192,13 +194,14 @@ async def dashboard(request: Request) -> Response:
 
 
 async def tasks(request: Request) -> Response:
+    words = ctx.state(ShowcaseTexts)
     query = query_of(request)
     return views.shell(
         request,
-        "Tasks",
+        words.tasks,
         views.tasks_panel(query, data.find(query)),
         current=tasks,
-        actions=ui.link_button("New task", href=new_task, variant="primary", icon="plus"),
+        actions=ui.link_button(words.new_task, href=new_task, variant="primary", icon="plus"),
     )
 
 
@@ -234,12 +237,13 @@ async def search(request: Request) -> Response:
 
 
 async def new_task(request: Request) -> Response:
+    words = ctx.state(ShowcaseTexts)
     return views.shell(
         request,
-        "New task",
+        words.new_task,
         views.task_form(None, {}, {}),
         current=tasks,
-        crumbs=[Crumb(label="Tasks", href=tasks), Crumb(label="New task")],
+        crumbs=[Crumb(label=words.tasks, href=tasks), Crumb(label=words.new_task)],
     )
 
 
@@ -248,15 +252,16 @@ async def edit_task(request: Request) -> Response:
     if task is None:
         return await missing(request)
 
+    words = ctx.state(ShowcaseTexts)
     return views.shell(
         request,
-        f"Edit {task.title}",
+        words.edit_task.format(title=task.title),
         views.task_form(task, views.form_values(task), {}),
         current=tasks,
         crumbs=[
-            Crumb(label="Tasks", href=tasks),
+            Crumb(label=words.tasks, href=tasks),
             Crumb(label=task.title, href=Endpoint(task_page, task_id=task.id)),
-            Crumb(label="Edit"),
+            Crumb(label=words.edit),
         ],
     )
 
@@ -270,6 +275,7 @@ async def task_page(request: Request) -> Response:
     attachments = Target(id="task-attachments")
     removal = Target(id="task-removal")
     metadata = parse_json_field(task.metadata)
+    words = ctx.state(ShowcaseTexts)
     return views.shell(
         request,
         task.title,
@@ -280,7 +286,7 @@ async def task_page(request: Request) -> Response:
                     [
                         Tab(
                             key="overview",
-                            label="Overview",
+                            label=words.overview,
                             content=ui.key_values(
                                 {
                                     "Status": views.status_badge(task),
@@ -294,19 +300,19 @@ async def task_page(request: Request) -> Response:
                         ),
                         Tab(
                             key="description",
-                            label="Description",
+                            label=words.description_tab,
                             content=ui.markdown(task.description),
                         ),
                         Tab(
                             key="changes",
-                            label="Changes",
+                            label=words.changes,
                             content=ui.text_diff(
                                 task.previous, task.description, label="The last change"
                             ),
                         ),
                         Tab(
                             key="data",
-                            label="Data",
+                            label=words.data,
                             content=ui.vstack(
                                 ui.json_view(metadata, label="Metadata"),
                                 ui.json_block(metadata, label="As JSON"),
@@ -320,12 +326,12 @@ async def task_page(request: Request) -> Response:
                         ),
                         LazyTab(
                             key="history",
-                            label="History",
+                            label=words.history,
                             endpoint=Endpoint(task_history, task_id=task.id),
                             placeholder=ui.skeleton(2),
                         ),
                     ],
-                    label="Task",
+                    label=words.task,
                     id="task-tabs",
                 ),
             ),

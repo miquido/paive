@@ -12,7 +12,7 @@ from collections.abc import (
 )
 from types import MappingProxyType, MethodType
 from typing import Any, Final, Self, final
-from urllib.parse import quote, urlencode
+from urllib.parse import parse_qsl, quote, urlencode
 from weakref import WeakKeyDictionary
 
 from haiway import ContextMissing, ContextStateMissing, State, ctx
@@ -24,17 +24,23 @@ from starlette.responses import Response
 from starlette.routing import BaseRoute, Host, Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from paive._context import state_of
 from paive._responses import mount_base_of
 from paive.markup import MarkupError
 
 __all__ = (
     "Address",
+    "Carried",
     "Endpoint",
     "Handler",
     "Resolved",
     "RoutingMiddleware",
     "address",
+    "carried_query",
+    "carry",
+    "comparable",
     "resolve",
+    "root_of",
     "routing",
 )
 
@@ -71,6 +77,8 @@ class Endpoint(State):
         The path parameters, by name - all of them, and no other.
     query : Mapping[str, str | int | Sequence[str | int]]
         The query of the address, in the order given; a sequence repeats its key. Empty for none.
+        Within an application with a ``Localization`` the parameter of the language of the request
+        is added to it when that is not the default one, unless the query sets it.
 
     Notes
     -----
@@ -211,6 +219,64 @@ class _Routing(State):
 
 
 @final
+class Carried(State):
+    """Query parameters which every address resolved in the request carries (internal).
+
+    ``resolve`` appends each one the query of the ``Endpoint`` does not set itself; plain text
+    addresses are left as they are. Empty unless a middleware enters it - the localization
+    middleware does, with the language of the request.
+    """
+
+    query: Mapping[str, str] = MappingProxyType({})
+
+
+def carried_query(query: Mapping[str, QueryValue], /) -> Mapping[str, QueryValue]:
+    """``query`` with the parameters the request carries, those it does not set itself (internal).
+
+    The one place which says how a resolved address takes them on.
+    """
+    carried: Mapping[str, str] = state_of(Carried).query
+    return {**query, **{name: value for name, value in carried.items() if name not in query}}
+
+
+def carry(address: str, /) -> str:
+    """A text address with the parameters the request carries, as ``resolve`` does (internal).
+
+    For an address the application writes itself and which should stay in the language of the
+    request, such as a link home.
+    """
+    path, _, query = address.partition("?")
+    pairs = parse_qsl(query, keep_blank_values=True)
+    named: Set[str] = {name for name, _ in pairs}
+    pairs += [(n, v) for n, v in state_of(Carried).query.items() if n not in named]
+    return f"{path}?{urlencode(pairs)}" if pairs else path
+
+
+def comparable(address: str, /) -> str:
+    """``address`` without the parameters the request carries, to compare it (internal).
+
+    A handler resolves with them and a text address does not: two addresses of the same page are
+    compared without, and written with. Only a parameter with the very name and value carried is
+    left out - one an ``Endpoint`` or a text sets to another value is part of the address.
+    """
+    carried: Mapping[str, str] = state_of(Carried).query
+    if not carried:
+        return address
+
+    path, _, query = address.partition("?")
+    kept = [(n, v) for n, v in parse_qsl(query, keep_blank_values=True) if carried.get(n) != v]
+    return f"{path}?{urlencode(kept)}" if kept else path
+
+
+def root_of(scope: Scope, /) -> str:
+    """The root path of the server of the request, without a trailing slash (internal).
+
+    The external one, which stays the same as the router puts the mount prefixes after it.
+    """
+    return str(scope.get("app_root_path", scope.get("root_path", ""))).rstrip("/")
+
+
+@final
 class RoutingMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self._app: Final[ASGIApp] = app
@@ -222,10 +288,7 @@ class RoutingMiddleware:
 
         # the router of an enclosing application when mounted, the application itself otherwise
         provider: Any = scope.get("router") or scope.get("app")
-        # the router puts the mount prefixes between the root path and the address, the external
-        # root path is the one which stays the same
-        root: str = str(scope.get("app_root_path", scope.get("root_path", ""))).rstrip("/")
-        with ctx.updating(_Routing(provider=provider, root=root, scope=scope)):
+        with ctx.updating(_Routing(provider=provider, root=root_of(scope), scope=scope)):
             await self._app(scope, receive, send)
 
 
@@ -463,7 +526,7 @@ def resolve(target: Handler | Endpoint, /) -> Resolved:
 
     if len(found) == 1:
         ((path, verbs),) = found.items()
-        encoded: str = urlencode(query, doseq=True)
+        encoded: str = urlencode(carried_query(query), doseq=True)
         return Resolved(
             address=f"{path}?{encoded}" if encoded else path,
             methods=None if verbs is None else tuple(sorted(verbs)),
@@ -511,6 +574,9 @@ def address(target: Address, /) -> str:
     the path parameters, below the mount prefix of the application and the root path of the server,
     followed by the query. The result is an address from the root of the site, which works from any
     page. It can be given where an address of text is taken, such as ``Redirect`` or ``href``.
+    Within an application with a ``Localization`` the query also holds the parameter of the
+    language of the request when it is not the default one, unless the query of the ``Endpoint``
+    sets it itself; a text is never changed.
 
     The application must use the ``routing()`` middleware. A handler routed more than once is found
     by the names of its path parameters, and by the mount which serves the current request; routed
