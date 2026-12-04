@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test } from "./fixtures.mjs";
+import { HTTP, test } from "./fixtures.mjs";
 
 const POLISH_URL = /[?&]lang=pl(?:&|$)/u;
 
@@ -33,4 +33,37 @@ test("an error page of a Polish request is Polish", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "Nie znaleziono strony" }),
   ).toBeVisible();
+});
+
+const STREAM = 20_000;
+
+test("the flow page in Polish: headings, link lists, answers and live messages", async ({
+  page,
+}) => {
+  page.tolerate(HTTP.unprocessable);
+  await page.goto("/flow?lang=pl");
+  await expect(page.getByRole("heading", { level: 2, name: "Potok wydań" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Budowa na żywo" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Usługi" })).toBeVisible();
+  const pipeline = page.getByRole("region", { exact: true, name: "Potok wydań" });
+  const stage = (graph, name) => graph.getByRole("group", { exact: true, name });
+  // the hidden list of the links which leave a node, in the words of the library in Polish
+  await expect(
+    stage(pipeline, "Budowanie").getByRole("list", { name: "Powiązania" }),
+  ).toContainText("Prowadzi do");
+  // the action of the page stays Polish: the node is drawn again with the same words
+  await stage(pipeline, "Budowanie").getByRole("button", { name: "Dalej" }).click();
+  await expect(stage(pipeline, "Budowanie").getByText("w toku")).toBeVisible();
+  await expect(stage(pipeline, "Budowanie").getByRole("button", { name: "Dalej" })).toBeVisible();
+  // the stream of the live graph was asked for in Polish: each message is, too
+  const live = page.getByRole("region", { exact: true, name: "Budowa na żywo" });
+  await expect(stage(live, "Testy").getByText("w toku")).toBeVisible({ timeout: STREAM });
+  await expect(stage(live, "Kolejka").getByText("gotowe")).toBeVisible();
+  await expect(live.locator("text[data-graph-text]").filter({ hasText: "zbudowano" })).toHaveCount(
+    1,
+  );
+  // the form of the services refuses a blank name in Polish
+  const form = page.getByRole("form", { name: "Dodaj usługę" });
+  await form.getByRole("button", { name: "Dodaj usługę" }).click();
+  await expect(form.getByText("Podaj nazwę")).toBeVisible();
 });

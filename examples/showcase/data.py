@@ -5,8 +5,9 @@ from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from typing import Annotated, Literal
 
-from haiway import State, Verifier
+from haiway import State, Verifier, ctx
 
+from examples.showcase.languages import ShowcaseTexts
 from paive import FieldError
 from paive.components import PAGE_PARAM, TimelineEntry, parse_json_field
 
@@ -154,15 +155,8 @@ TASKS: MutableMapping[int, Task] = {}
 
 # the stages of the release pipeline of the flow page and where each one is: the button of a stage
 # moves it to the next state, round to the first
-STAGES: Sequence[tuple[str, str]] = (
-    ("commit", "Commit"),
-    ("build", "Build"),
-    ("unit", "Unit tests"),
-    ("lint", "Lint"),
-    ("package", "Package"),
-    ("deploy", "Deploy"),
-    ("monitor", "Monitor"),
-)
+# (their names are words of the language of the request: ``ShowcaseTexts.stages``)
+STAGES: Sequence[str] = ("commit", "build", "unit", "lint", "package", "deploy", "monitor")
 STAGE_STATES: Sequence[str] = ("waiting", "running", "done")
 PIPELINE: MutableMapping[str, str] = {}
 
@@ -189,12 +183,13 @@ START_DEPENDENCIES: Sequence[tuple[int, int]] = ((0, 1), (0, 2), (2, 3))
 
 
 def service_name_error(value: str, /) -> str | None:
-    """What is wrong with the name of a new service, if anything."""
+    """What is wrong with the name of a new service, if anything, in the language of the request."""
+    words = ctx.state(ShowcaseTexts)
     if len(value) > SERVICE_LABEL_MAX:
-        return f"Use at most {SERVICE_LABEL_MAX} characters"
+        return words.name_long.format(limit=SERVICE_LABEL_MAX)
 
     if len(SERVICES) >= SERVICE_MAX:
-        return f"There are {SERVICE_MAX} services already: remove one first"
+        return words.services_full.format(max=SERVICE_MAX)
 
     return None
 
@@ -208,7 +203,7 @@ def _service_name(value: str) -> str:
 
 def _service_dependency(value: str) -> str:
     if value and value not in SERVICES:
-        raise FieldError("Choose one of the services")
+        raise FieldError(ctx.state(ShowcaseTexts).unknown_service)
 
     return value
 
@@ -250,7 +245,7 @@ def reset() -> None:
     DEPENDENCIES.extend((keys[start], keys[end]) for start, end in START_DEPENDENCIES)
     TASKS.clear()
     PIPELINE.clear()
-    PIPELINE.update(dict.fromkeys((key for key, _ in STAGES), STAGE_STATES[0]))
+    PIPELINE.update(dict.fromkeys(STAGES, STAGE_STATES[0]))
     for index in range(26):
         number = next(_ids)
         TASKS[number] = Task(

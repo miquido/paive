@@ -636,23 +636,28 @@ def title_edit(task: Task, title: str, error: str | None, /) -> Node:
 # -- the flow page: a graph of a release pipeline
 
 STAGE_TONES: Mapping[str, Tone] = {"waiting": "info", "running": "warning", "done": "success"}
+
+
 # the links of the pipeline: a branch (build runs the tests and the lint, which join in the
 # package), a link which skips a rank (cached), a retry which closes a cycle (unit tests back to the
 # build), and two links between the same two stages
-PIPELINE_LINKS: Sequence[GraphLink] = (
-    GraphLink(start="commit", end="build", label="push"),
-    GraphLink(start="build", end="unit", label="test"),
-    GraphLink(start="build", end="lint"),
-    GraphLink(start="unit", end="build", label="retry", tone="warning"),
-    GraphLink(start="unit", end="package", tone="success"),
-    GraphLink(start="lint", end="package", tone="success"),
-    GraphLink(start="build", end="package", label="cached", line="dashed"),
-    GraphLink(start="package", end="deploy", label="approve", tone="success"),
-    GraphLink(start="package", end="deploy", label="manual", line="dashed"),
-    GraphLink(start="deploy", end="monitor", label="live"),
-    # back from the deploy to the build, over three ranks: a link which goes up, with waypoints
-    GraphLink(start="deploy", end="build", label="rollback", tone="error"),
-)
+def pipeline_links() -> Sequence[GraphLink]:
+    """The links of the pipeline, labelled in the language of the request."""
+    said = ctx.state(ShowcaseTexts).link_labels
+    return (
+        GraphLink(start="commit", end="build", label=said["push"]),
+        GraphLink(start="build", end="unit", label=said["test"]),
+        GraphLink(start="build", end="lint"),
+        GraphLink(start="unit", end="build", label=said["retry"], tone="warning"),
+        GraphLink(start="unit", end="package", tone="success"),
+        GraphLink(start="lint", end="package", tone="success"),
+        GraphLink(start="build", end="package", label=said["cached"], line="dashed"),
+        GraphLink(start="package", end="deploy", label=said["approve"], tone="success"),
+        GraphLink(start="package", end="deploy", label=said["manual"], line="dashed"),
+        GraphLink(start="deploy", end="monitor", label=said["live"]),
+        # back from the deploy to the build, over three ranks: a link which goes up, with waypoints
+        GraphLink(start="deploy", end="build", label=said["rollback"], tone="error"),
+    )
 
 
 def stage_node(
@@ -660,17 +665,21 @@ def stage_node(
 ) -> GraphNode:
     """A stage: its name, where it is and, to move it on, a button, or a field for a note.
 
+    ``label`` is the name in the language of the request and ``status`` the key of the state
+    (``waiting``, ``running``, ``done``), whose word comes from the texts of the language.
+
     A control has an id of its own, from the key of the stage: where the whole graph is replaced
     the focus goes back to the control, and a morph keeps the node it is in.
     """
+    words = ctx.state(ShowcaseTexts)
     return GraphNode(
         key=key,
         label=label,
         content=ui.vstack(
             ui.text(label, weight="medium"),
-            ui.badge(status, tone=STAGE_TONES[status]),
+            ui.badge(words.stage_states[status], tone=STAGE_TONES[status]),
             ui.button(
-                "Advance",
+                words.advance,
                 Action(endpoint=Endpoint(actions.advance_stage, key=key), method="post"),
                 id=f"advance-{key}",
                 variant="secondary",
@@ -678,7 +687,7 @@ def stage_node(
             )
             if advance
             else None,
-            ui.field("Note", name="note", id=f"note-{key}") if note else None,
+            ui.field(words.note, name="note", id=f"note-{key}") if note else None,
             gap="small",
             align="center",
         ),
@@ -687,31 +696,30 @@ def stage_node(
 
 @view(name="pipeline")  # what the buttons of the stages answer with whole
 def pipeline() -> Node:
+    words = ctx.state(ShowcaseTexts)
     return ui.graph(
-        *(stage_node(key, label, PIPELINE[key], advance=True) for key, label in STAGES),
-        links=PIPELINE_LINKS,
-        label="Release pipeline",
+        *(stage_node(key, words.stages[key], PIPELINE[key], advance=True) for key in STAGES),
+        links=pipeline_links(),
+        label=words.pipeline_title,
     )
 
 
-LIVE_STAGES: Sequence[tuple[str, str]] = (
-    ("queue", "Queue"),
-    ("build", "Build"),
-    ("test", "Test"),
-    ("ship", "Ship"),
-)
+LIVE_STAGES: Sequence[str] = ("queue", "build", "test", "ship")  # words: ``live_stages``
 LIVE_ID = "live-flow"
 
 
 def live_links(held: bool, /) -> Sequence[GraphLink]:
     """The links of the live build; ``held`` changes the look and the label of the last one only,
     which no node's size follows."""
+    said = ctx.state(ShowcaseTexts).link_labels
     return (
         GraphLink(start="queue", end="build"),
-        GraphLink(start="build", end="test", label="built", tone="success"),
-        GraphLink(start="test", end="ship", label="held", tone="warning", line="dashed")
+        GraphLink(start="build", end="test", label=said["built"], tone="success"),
+        GraphLink(start="test", end="ship", label=said["held"], tone="warning", line="dashed")
         if held
-        else GraphLink(start="test", end="ship", label="approved", tone="success", line="dashed"),
+        else GraphLink(
+            start="test", end="ship", label=said["approved"], tone="success", line="dashed"
+        ),
     )
 
 
@@ -722,17 +730,18 @@ def live_pipeline(finished: int, /, *, held: bool = False) -> Node:
     a message which dropped it would take the connection off the root as it is morphed.
     The Build stage has a field for a note, which a message leaves as it is.
     """
+    words = ctx.state(ShowcaseTexts)
     states = [
         "done" if index < finished else "running" if index == finished else "waiting"
         for index in range(len(LIVE_STAGES))
     ]
     return ui.graph(
         *(
-            stage_node(key, label, state, advance=False, note=key == "build")
-            for (key, label), state in zip(LIVE_STAGES, states, strict=True)
+            stage_node(key, words.live_stages[key], state, advance=False, note=key == "build")
+            for key, state in zip(LIVE_STAGES, states, strict=True)
         ),
         links=live_links(held),
-        label="Live build",
+        label=words.live_title,
         id=LIVE_ID,
         direction="right",
         live_endpoint=pages.flow_events,
@@ -749,26 +758,27 @@ def service_form(sent: Mapping[str, str], errors: Mapping[str, str], /) -> Node:
     A refused form is this one again with what was sent and the errors; an accepted one, with
     nothing sent.
     """
+    words = ctx.state(ShowcaseTexts)
     return ui.form(
         ui.field(
-            "Name",
+            words.service_name,
             name="name",
             required=True,
             value=sent.get("name", ""),
             error=errors.get("name"),
-            hint=f"At most {SERVICE_LABEL_MAX} characters, {SERVICE_MAX} services",
+            hint=words.service_hint.format(limit=SERVICE_LABEL_MAX, max=SERVICE_MAX),
         ),
         ui.select(
-            "Depends on",
+            words.service_depends_on,
             name="depends_on",
             options=[Option(value=key, label=label) for key, label in SERVICES.items()],
             value=chosen(sent.get("depends_on", ""), list(SERVICES)),
-            placeholder="Nothing",
+            placeholder=words.service_nothing,
             error=errors.get("depends_on"),
         ),
-        ui.button("Add service", "submit"),
+        ui.button(words.service_add, "submit"),
         endpoint=actions.add_service,
-        label="Add a service",
+        label=words.service_form,
         native_validation=False,
     )
 
@@ -781,7 +791,7 @@ def service_node(key: str, label: str, /) -> GraphNode:
         content=ui.vstack(
             ui.text(label, weight="medium"),
             ui.button(
-                "Remove",
+                ctx.state(ShowcaseTexts).remove,
                 Action(endpoint=Endpoint(actions.remove_service, key=key), method="post"),
                 id=f"remove-{key}",
                 variant="danger",
@@ -803,6 +813,6 @@ def services() -> Node:
             GraphLink(start=start, end=end, tone="success" if index == 0 else "info")
             for index, (start, end) in enumerate(DEPENDENCIES)
         ],
-        label="Services",
+        label=ctx.state(ShowcaseTexts).services_title,
         direction="right",
     )

@@ -503,14 +503,15 @@ async def activity_events(request: Request) -> Response:
 
 
 async def flow(request: Request) -> Response:
+    words = ctx.state(ShowcaseTexts)
     return views.shell(
         request,
-        "Flow",
-        ui.section(views.pipeline(), title="Release pipeline", heading_level=2),
-        ui.section(views.live_pipeline(0), title="Live build", heading_level=2),
+        words.flow,
+        ui.section(views.pipeline(), title=words.pipeline_title, heading_level=2),
+        ui.section(views.live_pipeline(0), title=words.live_title, heading_level=2),
         ui.section(
             ui.vstack(views.service_form({}, {}), views.services()),
-            title="Services",
+            title=words.services_title,
             heading_level=2,
         ),
         current=flow,

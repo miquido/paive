@@ -567,6 +567,107 @@ async def test_the_number_of_services_is_capped(showcase: Starlette) -> None:
     assert len(data.SERVICES) == data.SERVICE_MAX
 
 
+POLISH_PAGE = {"HX-Request": "true", "HX-Current-URL": "http://testserver/flow?lang=pl"}
+
+
+@pytest.mark.asyncio
+async def test_the_flow_page_in_polish_has_the_polish_words_and_the_language_in_its_stream(
+    showcase: Starlette,
+) -> None:
+    status, _, html = await request(showcase, "GET", "/flow?lang=pl")
+    assert status == 200
+    for word in (
+        "Potok wydań",
+        "Budowa na żywo",
+        "Usługi",
+        "Testy jednostkowe",
+        "wypchnięcie",
+        "czeka",
+        "Dalej",
+        "Dodaj usługę",
+        "Zależy od",
+        "Nic",
+    ):
+        assert word in html
+    # the hidden list of the links of a node, in the words of the library
+    assert "Powiązania" in html
+    assert "Prowadzi do Budowanie: <span" in html
+    assert "Leads to" not in html
+    # the stream connects with the language, as every address of a handler does
+    assert 'hx-sse:connect="/flow/events?lang=pl"' in html
+    # and in English, as before
+    _, _, english = await request(showcase, "GET", "/flow")
+    assert "Release pipeline" in english
+    assert 'hx-sse:connect="/flow/events"' in english
+    assert "Leads to Build: " in english
+
+
+@pytest.mark.asyncio
+async def test_the_stream_of_the_live_build_sends_polish_messages(showcase: Starlette) -> None:
+    status, _, body = await request(showcase, "GET", "/flow/events?lang=pl")
+    assert status == 200
+    assert "zbudowano" in body
+    assert "wstrzymano" in body
+    assert "Wysyłka" in body
+    assert "Prowadzi do" in body
+    assert "Leads to" not in body
+    assert body.endswith(SSE_END)
+
+
+@pytest.mark.asyncio
+async def test_the_answers_of_the_flow_page_take_the_language_of_their_page(
+    showcase: Starlette,
+) -> None:
+    status, _, answer = await request(showcase, "POST", "/flow/build/advance", headers=POLISH_PAGE)
+    assert status == 200
+    assert "Dalej" in answer
+    assert "w toku" in answer
+    assert "Advance" not in answer
+    status, _, answer = await request(
+        showcase,
+        "POST",
+        "/flow/services",
+        headers={**FORM, **POLISH_PAGE},
+        body=form_of(name="billing", depends_on="svc-4"),
+    )
+    assert status == 200
+    assert "billing" in answer
+    assert "Usuń" in answer
+    assert "Dodaj usługę" in answer
+
+
+@pytest.mark.asyncio
+async def test_the_refusals_of_the_services_are_polish(showcase: Starlette) -> None:
+    headers = {**FORM, **POLISH_PAGE}
+    _, _, answer = await request(
+        showcase, "POST", "/flow/services", headers=headers, body=form_of(name=" ")
+    )
+    assert "Podaj nazwę" in answer
+    _, _, answer = await request(
+        showcase,
+        "POST",
+        "/flow/services",
+        headers=headers,
+        body=form_of(name="x", depends_on="nope"),
+    )
+    assert "Wybierz jedną z usług" in answer
+    for number in range(data.SERVICE_MAX - len(data.SERVICES)):
+        await add_service(showcase, f"extra {number}")
+
+    _, _, answer = await request(
+        showcase, "POST", "/flow/services", headers=headers, body=form_of(name="more")
+    )
+    assert "Jest już 12 usług" in answer
+    status, _, answer = await request(
+        showcase, "POST", "/flow/services/svc-99/remove", headers=POLISH_PAGE
+    )
+    assert (status, "Nie ma takiej usługi." in answer) == (404, True)
+    status, _, answer = await request(
+        showcase, "POST", "/flow/nothing/advance", headers=POLISH_PAGE
+    )
+    assert (status, "Nie ma takiego etapu." in answer) == (404, True)
+
+
 @pytest.mark.asyncio
 async def test_a_notice_goes_to_its_own_region(showcase: Starlette) -> None:
     status, _, answer = await request(showcase, "POST", "/lab/notice")
