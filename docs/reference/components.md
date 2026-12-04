@@ -121,6 +121,7 @@ they use. The components are described by area in [Components](../components.md)
         - Tone
         - TooltipPlacement
         - Variant
+        - WaterfallSpan
         - parse_json_field
 
 ## The `ui` namespace
@@ -645,4 +646,9 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._layout.vstack
     options:
       heading: ui.vstack
+      show_root_full_path: false
+
+::: paive.components._waterfall.waterfall
+    options:
+      heading: ui.waterfall
       show_root_full_path: false

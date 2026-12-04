@@ -40,6 +40,7 @@ MODULES = (
     "paive.components._text",
     "paive.components._timeline",
     "paive.components._toasts",
+    "paive.components._waterfall",
 )
 
 # the modules which define no style of their own to check: ``_base`` and ``_namespace`` define none,

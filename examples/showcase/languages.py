@@ -189,6 +189,8 @@ POLISH = Language(
         graph_links_label="Powiązania",
         graph_link_text="Prowadzi do {end}",
         graph_link_labelled_text="Prowadzi do {end}: {label}",
+        waterfall_span_text="zaczyna się po {start}, trwa {duration}",
+        waterfall_more="Pokazano pierwsze {shown} z {total} przedziałów.",
         errors=ErrorText(
             not_found=ErrorWording(title="Nie znaleziono strony", message="Nic tu nie ma."),
             server_error=ErrorWording(title="Błąd serwera", message="Coś poszło nie tak."),

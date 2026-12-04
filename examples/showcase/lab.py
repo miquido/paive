@@ -1,8 +1,9 @@
 """The components page: what the other pages have no use for, each in a small realistic piece."""
 
-from collections.abc import Sequence, Set
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence, Set
 from datetime import UTC, datetime, time
 
+from haiway import Default, State
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -23,7 +24,7 @@ from paive import (
     update,
 )
 from paive import view as view_of
-from paive.components import AccordionItem, BulkAction, Option, Row, Selection
+from paive.components import AccordionItem, BulkAction, Option, Row, Selection, WaterfallSpan
 from paive.markup import Node, htmx
 from paive.pages import RELEASE
 
@@ -74,6 +75,101 @@ REVIEWERS: Sequence[Option] = (
 )
 
 PEOPLE_HEAD = ("Person", "Key")
+
+
+# -- a trace, as an observability backend stores one: flat records which name their parent
+
+
+class TraceEvent(State):
+    name: str
+    at: float  # seconds from the start of the trace, like the span's own times
+    attributes: Mapping[str, str] = Default(factory=dict[str, str])
+
+
+class TraceRecord(State):
+    span_id: str
+    parent_id: str | None
+    name: str
+    service: str
+    start: float  # offsets from the start of the trace, not epoch seconds: they stay exact
+    duration: float
+    failed: bool = False
+    attributes: Mapping[str, str] = Default(factory=dict[str, str])
+    events: Sequence[TraceEvent] = ()
+
+
+TRACE: Sequence[TraceRecord] = (
+    TraceRecord(
+        span_id="a1",
+        parent_id=None,
+        name="POST /chat",
+        service="web",
+        start=0,
+        duration=1.82,
+        attributes={"http.request.method": "POST", "http.response.status_code": "200"},
+    ),
+    TraceRecord(
+        span_id="b1",
+        parent_id="a1",
+        name="auth.verify",
+        service="web",
+        start=0.01,
+        duration=0.06,
+        attributes={"enduser.id": "usr_42"},
+    ),
+    TraceRecord(
+        span_id="c1",
+        parent_id="a1",
+        name="SELECT history",
+        service="db",
+        start=0.08,
+        duration=0.12,
+        attributes={"db.system": "postgresql", "db.operation": "SELECT", "db.rows": "38"},
+    ),
+    TraceRecord(
+        span_id="d1",
+        parent_id="a1",
+        name="llm.chat",
+        service="llm",
+        start=0.22,
+        duration=1.4,
+        attributes={"gen_ai.request.model": "large-1", "gen_ai.usage.output_tokens": "212"},
+        events=(
+            TraceEvent(name="prompt.sent", at=0.25, attributes={"tokens": "1840"}),
+            TraceEvent(name="first.token", at=0.61),
+            TraceEvent(name="completion.done", at=1.6, attributes={"finish_reason": "stop"}),
+        ),
+    ),
+    TraceRecord(
+        span_id="e1",
+        parent_id="d1",
+        name="tool.search",
+        service="search",
+        start=0.7,
+        duration=0.5,
+        failed=True,
+        attributes={"exception.message": "upstream timed out after 500 ms"},
+        events=(TraceEvent(name="exception", at=1.2, attributes={"exception.type": "Timeout"}),),
+    ),
+    TraceRecord(
+        span_id="f1",
+        parent_id="a1",
+        name="INSERT message",
+        service="db",
+        start=1.65,
+        duration=0.15,
+        attributes={"db.system": "postgresql", "db.operation": "INSERT"},
+    ),
+    # its parent was never received: a partial trace
+    TraceRecord(
+        span_id="g1",
+        parent_id="lost",
+        name="cache.warm",
+        service="worker",
+        start=1.7,
+        duration=0.1,
+    ),
+)
 
 
 def team_rows(people: Sequence[tuple[str, str]], /) -> Sequence[Row]:
@@ -305,6 +401,55 @@ def sections(base: str) -> Node:
             title="Times",
         ),
         ui.section(
+            ui.waterfall(
+                WaterfallSpan(
+                    label="GET /orders",
+                    description="gateway",
+                    start=0,
+                    duration=1.24,
+                    children=[
+                        WaterfallSpan(
+                            label="Authorize",
+                            description="auth",
+                            start=0.01,
+                            duration=0.18,
+                        ),
+                        WaterfallSpan(
+                            label="Load the orders",
+                            description="orders",
+                            start=0.2,
+                            duration=0.9,
+                            detail=htmx.p("SELECT * FROM orders WHERE owner = ?"),
+                            children=[
+                                WaterfallSpan(
+                                    label="Query",
+                                    description="database",
+                                    start=0.25,
+                                    duration=0.31,
+                                ),
+                                WaterfallSpan(
+                                    label="Query the prices",
+                                    description="prices - timed out",
+                                    start=0.6,
+                                    duration=0.45,
+                                    tone="error",
+                                ),
+                            ],
+                        ),
+                    ],
+                ),
+                WaterfallSpan(label="Log", description="audit", start=1.25, duration=0.0004),
+                label="A request",
+            ),
+            title="Waterfall",
+            description="Spans of time on one axis, nested; a row with details opens",
+        ),
+        ui.section(
+            ui.vstack(trace(), span_panel()),
+            title="Examining spans",
+            description="A trace of flat records, nested; a click answers with the span's details",
+        ),
+        ui.section(
             ui.list_view(
                 *(ui.list_row(name) for _, name in SCIENTISTS[:NAMES_SHOWN]),
                 ui.load_more(endpoint=more_names, container="li", auto=False),
@@ -500,6 +645,75 @@ async def guarded(request: Request) -> Response:
         guard=Guard(),
         script=htmx.inline_script(RELEASE_SCRIPT),
     )
+
+
+def trace_spans() -> Sequence[WaterfallSpan]:
+    """The nested spans of the flat ``TRACE``: a span whose parent is missing becomes a root."""
+    known = {record.span_id for record in TRACE}
+    children: MutableMapping[str | None, MutableSequence[TraceRecord]] = {}
+    for record in TRACE:
+        parent = record.parent_id if record.parent_id in known else None
+        children.setdefault(parent, []).append(record)
+
+    def build(record: TraceRecord, /) -> WaterfallSpan:
+        return WaterfallSpan(
+            key=record.span_id,
+            label=record.name,
+            # the outcome is said in words, the tone only hints at it
+            description=f"{record.service} - error" if record.failed else record.service,
+            start=record.start,
+            # a clock which is skewed can end a span before it starts: a duration is not negative
+            duration=max(0, record.duration),
+            tone="error" if record.failed else "info",
+            # an event may lie outside its span (skew again): it is drawn at the nearer end
+            marks=[event.at for event in record.events],
+            detail=Action(endpoint=Endpoint(examine, key=record.span_id), method="get"),
+            children=[build(child) for child in children.get(record.span_id, ())],
+        )
+
+    return [build(root) for root in children.get(None, ())]
+
+
+@view_of(name="lab-trace")
+def trace(selected: str | None = None) -> Node:
+    return ui.waterfall(*trace_spans(), label="A trace", current=selected)
+
+
+@view_of(name="lab-span")
+def span_panel(selected: str | None = None) -> Node:
+    record = next((item for item in TRACE if item.span_id == selected), None)
+    if record is None:
+        return ui.card(ui.text("Choose a span to see its details.", tone="muted"), title="Span")
+
+    return ui.card(
+        ui.key_values(
+            {"Service": record.service, "Status": "error" if record.failed else "ok"}
+            | dict(record.attributes)
+        ),
+        ui.table(
+            ["Event", "At", "Attributes"],
+            [
+                [
+                    event.name,
+                    f"+{event.at:.2f} s",
+                    ", ".join(f"{name}={value}" for name, value in event.attributes.items()),
+                ]
+                for event in record.events
+            ],
+            label="Events",
+            empty="No events.",
+        ),
+        title=record.name,
+    )
+
+
+async def examine(request: Request) -> Response:
+    """A span clicked: its details beside the trace, which marks the span as selected."""
+    key = request.path_params["key"]
+    if not any(record.span_id == key for record in TRACE):
+        return refusal("No such span.", status_code=404)
+
+    return update(trace(key), span_panel(key))
 
 
 async def lab(request: Request) -> Response:

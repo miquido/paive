@@ -55,6 +55,7 @@ from paive.components import (
     _text,
     _timeline,
     _toasts,
+    _waterfall,
 )
 from paive.components._base import (
     Action,
@@ -138,6 +139,7 @@ from paive.components._text import (
 )
 from paive.components._timeline import TimelineEntry
 from paive.components._toasts import TOASTS
+from paive.components._waterfall import WaterfallSpan
 from paive.markup import Styles
 from paive.texts import ChartText, DiffGutter
 
@@ -255,6 +257,7 @@ __all__ = (
     "Tone",
     "TooltipPlacement",
     "Variant",
+    "WaterfallSpan",
     "parse_json_field",
     "ui",
 )
@@ -285,4 +288,5 @@ STYLES: Final[Styles] = _layout.STYLES.merged(
     _editors.STYLES,
     _timeline.STYLES,
     _graph.STYLES,
+    _waterfall.STYLES,
 )

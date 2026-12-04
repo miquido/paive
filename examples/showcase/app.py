@@ -76,6 +76,7 @@ def routes() -> Sequence[BaseRoute]:
         Route("/chat/events", pages.chat_events),
         Route("/lab", lab.lab),
         Route("/lab/view", lab.view),
+        Route("/lab/spans/{key}", lab.examine),
         Route("/lab/people", lab.people),
         Route("/lab/people/more", lab.more_people),
         Route("/lab/names", lab.more_names),
