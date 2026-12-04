@@ -3,7 +3,7 @@ import unicodedata
 from collections.abc import AsyncGenerator, AsyncIterable, Mapping
 from mimetypes import MimeTypes
 from pathlib import Path
-from typing import Final
+from typing import Final, cast
 from urllib.parse import quote
 
 from haiway.starlette import StreamResponse
@@ -107,7 +107,7 @@ def _chunks(content: AsyncIterable[bytes], /) -> AsyncGenerator[bytes]:
     # the response of haiway takes a generator and closes it; a generator is given as it is, any
     # other iterable is read by one which closes it too
     if isinstance(content, AsyncGenerator):
-        return content
+        return cast(AsyncGenerator[bytes], content)
 
     return _closing(content)
 
