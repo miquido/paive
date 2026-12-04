@@ -1076,7 +1076,7 @@ components taking an `Address`) carry the parameter in a non-default language, n
 text addresses and plain `GET` forms submitted without htmx do not (add a `ui.hidden` field with the
 language). In a handler: `ctx.state(Texts).lang`,
 `ctx.state(Localization).tags`, `ctx.state(AppTexts)`; `language_address(request, tag)` is the
-current page in another language (for a switch; `ValueError` for an unknown tag, `MarkupError`
+current page in another language, always naming it, the default too (for a switch; `ValueError` for an unknown tag, `MarkupError`
 outside such an application). Without `paive.application`, put `localization_middleware(config)` first in
 `middleware` and localize your own `exception_handler`.
 

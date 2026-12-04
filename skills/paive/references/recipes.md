@@ -1510,7 +1510,8 @@ Its `Texts`, `Formats` and `content` override those of the `ServerContext`, also
 cross-origin `403` and the `500` page. Handlers used as addresses keep `?lang=` in a language other
 than the default; text addresses and plain `GET` forms submitted without htmx do not (add a `ui.hidden` field with the language). `ctx.state(Texts).lang` is the
 current tag, `ctx.state(Localization).tags` all of them, and `language_address(request, tag)` the
-address of the current page in another language, for a switch.
+address of the current page in another language, for a switch (it always names the language,
+the default one too, so it also works over `HX-Location`).
 
 ```python
 from haiway import State, ctx

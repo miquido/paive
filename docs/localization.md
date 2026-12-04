@@ -14,14 +14,16 @@ A `Language` is what one language needs:
     `formats=` uses the defaults of `Formats()` (see [Formatting](frontend.md#formatting)), not
     conventions taken from its `Texts`
 - `content`: the application's own `State` for the language - its page strings, its labels - which a
-    handler reads with `ctx.state(Type)`. At most one of a type, and neither `Texts` nor `Formats`:
-    they have their own fields
+    handler reads with `ctx.state(Type)`, or `language.content_of(Type)` from a `Language` (a
+    `ValueError` when it has none of that type). At most one of a type, and neither `Texts` nor
+    `Formats`: they have their own fields
 
 paive ships only English `Texts`. A `Texts(lang="pl", ...)` which sets some fields is complete: the
 fields you leave out stay English, see [Texts and translation](frontend.md#texts-and-translation).
 
-A `Localization` holds the `languages`, the tag of the `default` one, and the `parameter` which
-chooses a language (`"lang"` by default; letters, digits and `_ . ~ -`).
+A `Localization` holds the `languages`, the tag of the `default` one (compared without regard to
+case, and kept as its language spells it), and the `parameter` which chooses a language (`"lang"` by
+default; letters, digits and `_ . ~ -`).
 
 ```python
 from haiway import State, ctx
@@ -116,18 +118,22 @@ default it carries the parameter (`/tasks?lang=pl`). The default language is nev
 addresses stay clean. A parameter the `Endpoint` sets itself in `query` is kept as given.
 
 An address written as text (`"/tasks"`) is not changed: where that matters, use a handler as the
-address. A plain `GET` form which the browser submits without htmx replaces the query of its action
-with its fields (the HTML rule for a `GET` form), so a handler address does not help there. Add a
-`ui.hidden` field with the name of the parameter and the tag of the language to the form. `ui.form`
-and `ui.filters`, which submit through htmx, keep the language.
+address. An `hx-push-url` or a `Location` to a text address renders in the language of the page but
+pushes a URL without the parameter, which opens in the default language when it is reloaded. The
+home link of an error page keeps the language. A plain `GET` form which the browser submits without
+htmx replaces the query of its action with its fields (the HTML rule for a `GET` form), so a handler
+address does not help there. Add a `ui.hidden` field with the name of the parameter and the tag of
+the language to the form. `ui.form` and `ui.filters`, which submit through htmx, keep the language.
 
 `language_address(request, tag)` is the address of the page being served in another language: the
-path and the query of the page with the parameter set to `tag`, or dropped for the default language.
-Other parameters stay. The page is the URL of the request itself, except for a request of htmx which
-is not a navigation: there it is the `HX-Current-URL` (of the same host), so a language switch in a
-fragment links to the page, not to the fragment. A `tag` which is none of the languages raises
-`ValueError`, and outside an application with a `Localization` it raises `MarkupError`. The example
-above uses it for a language switch.
+path and the query of the page with the parameter set to `tag`. It always names the language, the
+default one too (`/tasks?lang=en`): an address without the parameter, followed over htmx without a
+navigation (`HX-Location`, a request aimed at the body), would stay in the language of the page it
+comes from. Other parameters stay. The page is the URL of the request itself, except for a request
+of htmx which is not a navigation: there it is the `HX-Current-URL`, so a language switch in a
+fragment links to the page, not to the fragment. A page answered to a `POST` has the address of the
+`POST`. A `tag` which is none of the languages raises `ValueError`, and outside an application with
+a `Localization` it raises `MarkupError`. The example above uses it for a language switch.
 
 ## Checked at start
 
@@ -172,3 +178,9 @@ app = application(
 
 The `exception_handler` of such an application answers outside the middleware, in the `Texts` of the
 context, not of the language of the request. Localize it yourself.
+
+## Caching
+
+The answer to a request of htmx depends on its `HX-Current-URL` as well as on its address. The
+responses of paive are `no-store`; an application which caches fragments itself must vary on that
+header (and on the query parameter).

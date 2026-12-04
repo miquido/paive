@@ -1,5 +1,5 @@
 import re
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from http import HTTPStatus
 from typing import Any, Final
 
@@ -10,17 +10,22 @@ from starlette.responses import PlainTextResponse, Response
 from paive._assets import no_store
 from paive._context import state_of
 from paive._responses import mount_base
+from paive._routing import carry
 from paive.components import ui
 from paive.markup import htmx
 from paive.pages import page
 from paive.texts import ErrorText, ErrorWording, Texts
 
 __all__ = (
+    "ExceptionHandler",
     "error_handlers",
     "error_response",
     "refusal",
     "server_error",
 )
+
+# what ``application`` takes as ``exception_handler``
+type ExceptionHandler = Callable[[Request, Exception], Awaitable[Response] | Response]
 
 # answered without a body, whatever the exception says
 _BODILESS: Final = frozenset({HTTPStatus.NO_CONTENT, HTTPStatus.NOT_MODIFIED})
@@ -141,7 +146,7 @@ def error_response(request: Request, status_code: int, /, *, text: str | None = 
         wording.title,
         ui.vstack(
             ui.header_bar(wording.title, description=text or wording.message),
-            ui.link(errors.home_label, href=mount_base(request)),
+            ui.link(errors.home_label, href=carry(mount_base(request))),
         ),
         status_code=status_code,
     )

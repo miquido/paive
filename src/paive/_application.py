@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from http import HTTPStatus
 from typing import Any
 
@@ -6,12 +6,10 @@ from haiway.starlette import ServerContext
 from haiway.starlette.application import application as haiway_application
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
-from starlette.requests import Request
-from starlette.responses import Response
 from starlette.routing import BaseRoute
 
 from paive._assets import shared_routes
-from paive._errors import error_handlers, server_error
+from paive._errors import ExceptionHandler, error_handlers, server_error
 from paive._localization import (
     Localization,
     LocalizationMiddleware,
@@ -31,7 +29,7 @@ def application(
     routes: Sequence[BaseRoute] = (),
     middleware: Iterable[Middleware] = (),
     origin_check: SameOrigin | None = same_origin(),  # noqa: B008 - read-only, see SameOrigin
-    exception_handler: Callable[[Request, Exception], Awaitable[Response] | Response] | None = None,
+    exception_handler: ExceptionHandler | None = None,
     localization: Localization | None = None,
     **extra: Any,
 ) -> Starlette:

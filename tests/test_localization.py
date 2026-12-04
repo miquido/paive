@@ -9,7 +9,9 @@ from haiway.starlette import ServerContext
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
-from starlette.routing import Route
+from starlette.routing import Route, WebSocketRoute
+from starlette.types import Message, Scope
+from starlette.websockets import WebSocket
 
 from paive import (
     Endpoint,
@@ -18,6 +20,7 @@ from paive import (
     Formats,
     Language,
     Localization,
+    Target,
     Texts,
     address,
     application,
@@ -27,7 +30,7 @@ from paive import (
     ui,
 )
 from paive._localization import _language_for, localized_handler
-from paive.components import NavItem
+from paive.components import NavItem, NavTab
 from paive.markup import MarkupError
 from tests._asgi import ask, call, request_of
 
@@ -312,7 +315,15 @@ def test_the_language_of_a_scope_is_chosen_without_a_request() -> None:
 def test_a_localization_knows_its_languages() -> None:
     value = config(default="PL")
     assert value.tags == ("en", "pl")
+    # the default is kept as its language spells it
+    assert value.default == "pl"
     assert value.default_language.tag == "pl"
+    assert (
+        Localization.from_mapping(
+            {"languages": [{"texts": {"lang": "pt-BR"}}], "default": "PT-br"}
+        ).default
+        == "pt-BR"
+    )
     assert value.find("EN") is not None
     assert value.find("de") is None
     assert value.updating(parameter="hl").parameter == "hl"
@@ -406,7 +417,7 @@ async def test_a_language_address_replaces_or_removes_the_parameter() -> None:
 
     # the page is the request itself: what is asked for stays, `to` is the test's own
     assert await to("/switch?lang=pl", "pl") == "/switch?to=pl&lang=pl"
-    assert await to("/switch?lang=pl", "en") == "/switch?to=en"
+    assert await to("/switch?lang=pl", "en") == "/switch?to=en&lang=en"
     assert await to("/switch", "PL") == "/switch?to=PL&lang=pl"
     assert await to("/switch?lang=pl&lang=en", "pl") == "/switch?to=pl&lang=pl"
 
@@ -414,17 +425,19 @@ async def test_a_language_address_replaces_or_removes_the_parameter() -> None:
 @pytest.mark.asyncio
 async def test_a_language_address_of_an_htmx_request_is_the_one_of_its_page() -> None:
     headers = {**HTMX, "HX-Current-URL": "http://testserver/tasks/1?page=2&lang=pl#top"}
-    assert await text_of("/switch?to=en", headers=headers) == "/tasks/1?page=2"
+    assert await text_of("/switch?to=en", headers=headers) == "/tasks/1?page=2&lang=en"
     assert await text_of("/switch?to=pl", headers=headers) == "/tasks/1?page=2&lang=pl"
-    # a page of another host is not a page of this application
+    # the host of the page is not compared: behind a proxy which rewrites it, it is still the page,
+    # in the language the resolver chose for it as well
     other = {**HTMX, "HX-Current-URL": "http://elsewhere.test/tasks/1?lang=pl"}
-    assert await text_of("/switch?to=pl", headers=other) == "/switch?to=pl&lang=pl"
+    assert await text_of("/switch?to=pl", headers=other) == "/tasks/1?lang=pl"
+    assert (await text_of("/fragment", headers=other)).startswith("pl|")
     # a URL which is none
     broken = {**HTMX, "HX-Current-URL": "http://[::1/x"}
-    assert await text_of("/switch?to=en", headers=broken) == "/switch?to=en"
+    assert await text_of("/switch?to=en", headers=broken) == "/switch?to=en&lang=en"
     # a page without a query
     bare = {**HTMX, "HX-Current-URL": "http://testserver/tasks"}
-    assert await text_of("/switch?to=en", headers=bare) == "/tasks"
+    assert await text_of("/switch?to=en", headers=bare) == "/tasks?lang=en"
 
 
 @pytest.mark.asyncio
@@ -571,8 +584,12 @@ async def test_a_language_address_is_written_once_and_with_one_slash() -> None:
     header = {**HTMX, "HX-Current-URL": "http://testserver//evil.example/x%23y?q=1"}
     assert await at("/switch", "pl", header) == "/evil.example/x%23y?q=1&lang=pl"
     assert await at("/switch", "en", {**HTMX, "HX-Current-URL": "http://testserver/a%20b"}) == (
-        "/a%20b"
+        "/a%20b?lang=en"
     )
+    # an escaped slash is not a slash: it stays, in the path of the request and in the one given
+    assert await at("/files/a%2Fb", "pl") == "/files/a%2Fb?to=pl&lang=pl"
+    header = {**HTMX, "HX-Current-URL": "http://testserver/files/a%2Fb?x=1"}
+    assert await at("/switch", "pl", header) == "/files/a%2Fb?x=1&lang=pl"
 
 
 @pytest.mark.asyncio
@@ -593,7 +610,86 @@ async def test_the_language_address_of_a_navigation_is_the_page_of_the_request()
 
     # a request which selects a part of the answer works on the page it comes from
     selecting = {**HTMX, **page_url, "HX-Request-Type": "full"}
-    assert await text_of("/switch?to=en", headers=selecting) == "/a"
+    assert await text_of("/switch?to=en", headers=selecting) == "/a?lang=en"
+
+
+@pytest.mark.asyncio
+async def test_a_switch_to_the_default_language_names_it() -> None:
+    # `HX-Location` and a request aimed at the body are not boosted: without the parameter they
+    # would keep the language of the page they come from
+    page_url = {"HX-Current-URL": "http://testserver/a?lang=pl"}
+    headers = {**HTMX, **page_url, "HX-Request-Type": "full"}
+    address = await text_of("/switch?to=en", headers=headers)
+    assert address == "/a?lang=en"
+    assert (await text_of(address.replace("/a", "/fragment"), headers=headers)).startswith("en|")
+
+
+@pytest.mark.asyncio
+async def test_navigation_components_compare_addresses_without_the_language() -> None:
+    async def home(request: Request) -> Response:
+        return page(request, "Home")
+
+    async def tasks(request: Request) -> Response:
+        return page(
+            request,
+            "Tasks",
+            ui.nav_list(
+                NavItem(label="Tasks", href="/tasks"),
+                NavItem(label="Home", href=home),
+                label="Main",
+                current=tasks,
+            ),
+        )
+
+    async def by_text(request: Request) -> Response:
+        return page(
+            request,
+            "Tasks",
+            ui.nav_list(
+                NavItem(label="Tasks", href=by_text), label="Main", current=request.url.path
+            ),
+        )
+
+    async def tabs(request: Request) -> Response:
+        return page(
+            request,
+            "Tabs",
+            ui.nav_tabs(
+                [NavTab(label="Home", endpoint=home), NavTab(label="Tasks", endpoint="/tasks")],
+                current="/",
+                target=Target(id="panel"),
+                label="Tabs",
+            ),
+        )
+
+    for target, marked in (("/tasks", "Tasks"), ("/by-text", "Tasks"), ("/tabs", "Home")):
+        for query in ("", "?lang=pl"):
+
+            def build() -> Starlette:
+                return application(
+                    ServerContext(),
+                    routes=[
+                        Route("/", home),
+                        Route("/tasks", tasks),
+                        Route("/by-text", by_text),
+                        Route("/tabs", tabs),
+                    ],
+                    localization=config(),
+                    debug=False,
+                )
+
+            html = await text_of(f"{target}{query}", app=build())
+            assert 'aria-current="page"' in html or 'aria-current="true"' in html, (target, query)
+            assert marked in html
+
+
+@pytest.mark.asyncio
+async def test_the_home_link_of_an_error_page_keeps_the_language() -> None:
+    status, _, body = await ask(app_of(), "POST", "/action?lang=pl", headers=CROSS)
+    assert status == 403
+    assert 'href="/?lang=pl"' in body.decode()
+    status, _, body = await ask(app_of(), "POST", "/action", headers=CROSS)
+    assert 'href="/"' in body.decode()
 
 
 def test_every_way_of_making_a_localization_checks_it() -> None:
@@ -615,3 +711,69 @@ def test_every_way_of_making_a_localization_checks_it() -> None:
     # the content of a language is a State of any type: it cannot be read back from plain values
     with pytest.raises(ValidationError, match="content"):
         Localization.from_mapping(config().to_mapping())
+
+
+def test_a_language_gives_its_content_of_a_type() -> None:
+    language = Language(texts=Texts(), content=[Words(greeting="Hello")])
+    assert language.content_of(Words).greeting == "Hello"
+    with pytest.raises(ValueError, match="no content of the type Extra"):
+        language.content_of(Extra)
+
+
+def test_making_again_keeps_every_field() -> None:
+    value = config(parameter="hl")
+    again = value.updating()
+    assert again == value
+    language = value.find("pl")
+    assert language is not None
+    assert language.updating() == language
+
+
+@pytest.mark.asyncio
+async def test_websocket_scopes_choose_the_language_by_the_query_only() -> None:
+    async def socket(websocket: WebSocket) -> None:
+        await websocket.accept()
+        await websocket.send_text(
+            f"{ctx.state(Texts).lang}|{ctx.state(Words).greeting}|{ctx.state(Localization).default}"
+        )
+        await websocket.close()
+
+    async def connect(target: str, headers: Mapping[str, str] | None = None) -> str:
+        app = application(
+            ServerContext(),
+            routes=[WebSocketRoute("/ws", socket)],
+            localization=config(),
+            debug=False,
+        )
+        path, _, query = target.partition("?")
+        scope: Scope = {
+            "type": "websocket",
+            "asgi": {"version": "3.0"},
+            "scheme": "ws",
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": query.encode(),
+            "root_path": "",
+            "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+            "server": ("test", 80),
+            "subprotocols": [],
+        }
+        incoming: MutableSequence[Message] = [{"type": "websocket.connect"}]
+        sent: MutableSequence[Message] = []
+
+        async def receive() -> Message:
+            return incoming.pop(0) if incoming else {"type": "websocket.disconnect", "code": 1000}
+
+        async def send(message: Message) -> None:
+            sent.append(message)
+
+        async with app.router.lifespan_context(app):
+            await app(scope, receive, send)
+
+        return next(message["text"] for message in sent if message["type"] == "websocket.send")
+
+    assert await connect("/ws?lang=pl") == "pl|Cześć|en"
+    assert await connect("/ws") == "en|Hello|en"
+    # the page of htmx is not read for a socket
+    headers = {"HX-Request": "true", "HX-Current-URL": "http://testserver/?lang=pl"}
+    assert await connect("/ws", headers) == "en|Hello|en"

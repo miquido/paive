@@ -8,7 +8,7 @@ from haiway import State, Verifier
 from paive._context import state_of
 from paive._events import SHOW
 from paive._hooks import LOAD_MORE, TABS
-from paive._routing import Address, address, address_for
+from paive._routing import Address, address, address_for, comparable
 from paive.components._base import (
     Action,
     Target,
@@ -157,19 +157,25 @@ def nav_tabs(
         ``MarkupError``.
         Both are compared as resolved addresses, as text: a handler matches the same handler or
         the root-absolute address it resolves to (with mount and root path), and never a relative
-        text address.
+        text address. The parameter of the language, which the address of a handler carries in a
+        request of a ``Localization`` (see ``address``), is left out of the comparison.
     target : Target
         The element which receives the panel and the tabs - a ``Target``, as its id names the
         tabs.
     label : str
         Names the navigation for assistive technology.
     """
-    current_address: str = address(current)
+    # an address is written as the request carries it, and compared without what it carries
+    current_address: str = comparable(address(current))
     links: Sequence[str] = [address_for(tab.endpoint, "get") for tab in items]
     pushed: Sequence[str | None] = [
         None if tab.push_url is None else address_for(tab.push_url, "get") for tab in items
     ]
-    if current_address not in links and current_address not in pushed:
+    compared: Sequence[str] = [comparable(link) for link in links]
+    compared_pushed: Sequence[str | None] = [
+        None if link is None else comparable(link) for link in pushed
+    ]
+    if current_address not in compared and current_address not in compared_pushed:
         hint: str = relative_hint(
             current,
             [tab.endpoint for tab in items]
@@ -184,7 +190,9 @@ def nav_tabs(
                 tab.label,
                 type="button",
                 id=f"{target_id}-tab-{index}",
-                aria_current=("true" if current_address in (links[index], pushed[index]) else None),
+                aria_current=(
+                    "true" if current_address in (compared[index], compared_pushed[index]) else None
+                ),
                 hx_get=links[index],
                 hx_push_url=pushed[index],
                 hx_target=target.selector,

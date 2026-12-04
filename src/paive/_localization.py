@@ -1,9 +1,9 @@
 import re
-from collections.abc import Awaitable, Callable, Mapping, MutableSequence, Sequence, Set
+from collections.abc import Awaitable, Mapping, MutableSequence, Sequence, Set
 from functools import partial
 from inspect import iscoroutinefunction
 from typing import Annotated, Any, Final, Self, cast, final
-from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from haiway import ContextMissing, ContextStateMissing, State, Verifier, ctx
 from starlette.concurrency import run_in_threadpool
@@ -12,9 +12,10 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from paive._routing import Carried
+from paive._errors import ExceptionHandler
+from paive._routing import Carried, root_of
 from paive.formatting import Formats
-from paive.markup import HtmxRequest, MarkupError, htmx
+from paive.markup import MarkupError, htmx
 from paive.texts import Texts
 
 __all__ = (
@@ -46,6 +47,13 @@ def _same(left: str, right: str, /) -> bool:
 
 def _names(types: Set[type[State]], /) -> str:
     return ", ".join(sorted(item.__name__ for item in types))
+
+
+def _fields(state: State, /) -> Mapping[str, Any]:
+    # the fields as they are, to make the value again: not ``to_mapping``, which turns the content
+    # of a language, a ``State`` of any type, into plain mappings. The names are the class's own,
+    # so a field added later is not silently reset
+    return {attribute.name: getattr(state, attribute.name) for attribute in type(state).__FIELDS__}
 
 
 @final
@@ -104,15 +112,21 @@ class Language(State):
 
     def updating(self, **values: Any) -> Self:
         """A copy with ``values`` replaced - made again, so everything is checked."""
-        # not ``to_mapping``: that turns the content, a ``State`` of any type, into plain mappings
-        return type(self)(
-            **{
-                "texts": self.texts,
-                "formats": self.formats,
-                "content": self.content,
-                **values,
-            }
-        )
+        return type(self)(**{**_fields(self), **values})
+
+    def content_of[Content: State](self, kind: type[Content], /) -> Content:
+        """The ``content`` of the language of the type ``kind``.
+
+        Raises
+        ------
+        ValueError
+            When the language has none of that type.
+        """
+        for item in self.content:
+            if type(item) is kind:
+                return cast(Content, item)
+
+        raise ValueError(f"The language {self.tag!r} has no content of the type {kind.__name__}")
 
     def __replace__(self, **values: Any) -> Self:
         return self.updating(**values)
@@ -125,6 +139,27 @@ def _states(language: Language, /) -> Sequence[State]:
 
 def _kinds(language: Language, /) -> Set[type[State]]:
     return frozenset(type(item) for item in language.content)
+
+
+def _tag_of(item: Any, /) -> str | None:
+    # the tag of what is meant as a language, ``None`` for what is none: reported as a field later
+    try:
+        return Language.validate(item).tag
+
+    except Exception:
+        return None
+
+
+def _spelled(default: Any, languages: Any, /) -> Any:
+    # the default as the language it names spells its tag, so ``default`` is one of the tags; what
+    # is none of that is left to the checks of the fields and of the constructor
+    if isinstance(default, str) and isinstance(languages, Sequence):
+        candidates: Sequence[Any] = cast(Sequence[Any], languages)
+        for tag in map(_tag_of, candidates):
+            if tag is not None and _same(tag, default):
+                return tag
+
+    return default
 
 
 @final
@@ -157,7 +192,8 @@ class Localization(State):
     languages : Sequence[Language]
         The languages, at least one, with different tags (compared without regard to case).
     default : str
-        The tag of the language of a request which names none; one of the ``languages``.
+        The tag of the language of a request which names none; one of the ``languages``, compared
+        without regard to case and kept as that language spells it.
     parameter : str
         The name of the query parameter; letters, digits and ``_ . ~ -``.
 
@@ -176,6 +212,9 @@ class Localization(State):
     parameter: Annotated[str, Verifier(_verified_parameter)] = "lang"
 
     def __init__(self, **values: Any) -> None:
+        if "default" in values:
+            values["default"] = _spelled(values["default"], values.get("languages"))
+
         super().__init__(**values)
         if not self.languages:
             raise ValueError("A localization needs at least one language")
@@ -206,15 +245,7 @@ class Localization(State):
 
     def updating(self, **values: Any) -> Self:
         """A copy with ``values`` replaced - made again, so everything is checked."""
-        # not ``to_mapping``: that turns the content, a ``State`` of any type, into plain mappings
-        return type(self)(
-            **{
-                "languages": self.languages,
-                "default": self.default,
-                "parameter": self.parameter,
-                **values,
-            }
-        )
+        return type(self)(**{**_fields(self), **values})
 
     def __replace__(self, **values: Any) -> Self:
         return self.updating(**values)
@@ -254,31 +285,49 @@ def _named(config: Localization, query: str, /) -> Language | None:
     return found
 
 
-def _current_page(asked: HtmxRequest | None, /) -> str | None:
-    # the page an htmx request comes from, when that is the page it is for: a navigation (a boosted
-    # link or form, a restore of history) goes to the page of its own address, anything else
-    # - also one which replaces the body or selects a part of the answer, which leave the page as
-    # it is - works on the page in ``HX-Current-URL``
-    if asked is None or asked.boosted or asked.history_restore:
-        return None
+def _own_path(scope: Scope, /) -> str:
+    # the path the browser asked for, as it was sent (escaped): the root path of the server before
+    # the path of the router, which the server may or may not have put into the path itself
+    raw: bytes | None = scope.get("raw_path")
+    path: str = raw.decode("latin-1") if raw else quote(str(scope.get("path", "")))
+    root: str = quote(root_of(scope))
+    if root and path != root and not path.startswith(f"{root}/"):
+        path = f"{root}{path}"
 
-    return asked.current_url or None
+    return path
+
+
+def _page_of(scope: Scope, /) -> tuple[str, str]:
+    # the page a request is for, as its path (escaped) and its query - the one owner of that. An
+    # htmx request which is a navigation (a boosted link or form, a restore of history) is for the
+    # page of its own address; any other - also one which replaces the body or selects a part of
+    # the answer, which leave the page as it is - works on the page in ``HX-Current-URL``. Never
+    # raises for what a client sends
+    path: str = _own_path(scope)
+    query: str = scope.get("query_string", b"").decode("latin-1")
+    if scope["type"] != "http":
+        return path, query
+
+    asked = htmx.request(Request(scope))
+    if asked is not None and not (asked.boosted or asked.history_restore) and asked.current_url:
+        try:
+            current = urlsplit(asked.current_url)
+
+        except ValueError:
+            return path, query
+
+        return current.path or "/", current.query
+
+    return path, query
 
 
 def _language_for(config: Localization, scope: Scope, /) -> Language:
     # the language of a request, from its ASGI scope - the body is not read: its own query
-    # parameter if that names a language; else, for a request of htmx which is not a navigation,
-    # the parameter of the page it comes from (``_current_page``); else the default. Never raises
-    # for what a client sends.
+    # parameter if that names a language, else the one of the page it is for (``_page_of``), else
+    # the default
     found: Language | None = _named(config, scope.get("query_string", b"").decode("latin-1"))
-    if found is None and scope["type"] == "http":
-        current: str | None = _current_page(htmx.request(Request(scope)))
-        if current is not None:
-            try:
-                found = _named(config, urlsplit(current).query)
-
-            except ValueError:
-                found = None
+    if found is None:
+        found = _named(config, _page_of(scope)[1])
 
     return found or config.default_language
 
@@ -332,9 +381,6 @@ def localization_middleware(config: Localization, /) -> Middleware:
     return Middleware(LocalizationMiddleware, localization=config)
 
 
-type ExceptionHandler = Callable[[Request, Exception], Awaitable[Response] | Response]
-
-
 def _is_async(handler: ExceptionHandler, /) -> bool:
     # as Starlette decides it (``starlette._utils.is_async_callable``, which is private): a
     # coroutine function, also behind ``functools.partial``, or an object with an async ``__call__``
@@ -365,33 +411,27 @@ def localized_handler(config: Localization, handler: ExceptionHandler, /) -> Exc
     return answer
 
 
-def _own_path(scope: Scope, /) -> str:
-    # the path the browser asked for: the root path of the server before the path of the router,
-    # which the server may or may not have put into ``path`` itself (as ``mount_base_of`` and
-    # ``resolve`` read it)
-    root: str = str(scope.get("app_root_path", scope.get("root_path", ""))).rstrip("/")
-    path: str = str(scope["path"])
-    if root and path != root and not path.startswith(f"{root}/"):
-        path = f"{root}{path}"
-
-    return path
-
-
 def _written(path: str, /) -> str:
-    # a decoded path as an address: escaped once, and one slash at the start, never two, which
-    # would make the address one of another host
-    return "/" + quote(path).lstrip("/")
+    # an escaped path as an address: what is not allowed in one is escaped, what is escaped stays
+    # (``%2F`` is not a slash), and one slash at the start, never two, which would make the address
+    # one of another host
+    return "/" + quote(path, safe="/%:@!$&'()*+,;=-._~").lstrip("/")
 
 
 def language_address(request: Request, tag: str, /) -> str:
     """The address of the page the request is for, in another language.
 
     The path and the query as a browser would send them, without scheme and host, with the
-    parameter of the language replaced by ``tag`` or, for the default language, left out - the
-    other parameters stay. For a request of htmx which is not a navigation (a boosted link or
-    form, a restore of history) and names its page (``HX-Current-URL``, of the same host as the
-    request) that page is meant, else the URL of the request itself, below the root path of the
-    server. The path is escaped once and starts with exactly one slash.
+    parameter of the language set to ``tag`` and the other parameters kept. The language is always
+    named, the default one too: an address without the parameter, followed over htmx without a
+    navigation (``HX-Location``, a request aimed at the body), would stay in the language of the
+    page it comes from.
+
+    The page is the URL of the request itself, below the root path of the server, but for a request
+    of htmx which is not a navigation (a boosted link or form, a restore of history): that one
+    works on the page in ``HX-Current-URL``, which is meant. A page answered to a ``POST`` is
+    the address of the ``POST``. The path is as it was sent - an escaped slash (``%2F``) stays -
+    and starts with exactly one slash.
 
     Parameters
     ----------
@@ -425,25 +465,12 @@ def language_address(request: Request, tag: str, /) -> str:
     if language is None:
         raise ValueError(f"{tag!r} is not a language of the application ({', '.join(config.tags)})")
 
-    path: str = _own_path(request.scope)
-    query: str = request.scope.get("query_string", b"").decode("latin-1")
-    current: str | None = _current_page(htmx.request(request))
-    if current is not None:
-        try:
-            parts = urlsplit(current)
-            if parts.netloc.lower() == request.url.netloc.lower() and parts.path:
-                path, query = unquote(parts.path), parts.query
-
-        except ValueError:
-            pass
-
+    path, query = _page_of(request.scope)
     kept = [
         (name, value)
         for name, value in parse_qsl(query, keep_blank_values=True)
         if name != config.parameter
     ]
-    if not _is_default(config, language):
-        kept.append((config.parameter, language.tag))
-
-    written: str = _written(path)
-    return f"{written}?{urlencode(kept)}" if kept else written
+    # always named, the default language too: no parameter would be the page's own language
+    kept.append((config.parameter, language.tag))
+    return f"{_written(path)}?{urlencode(kept)}"

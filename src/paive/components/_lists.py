@@ -4,7 +4,7 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive._routing import Address, address, address_for
+from paive._routing import Address, address, address_for, comparable
 from paive.components._base import (
     Target,
     accessible_name,
@@ -345,7 +345,7 @@ def _nav_item(item: NavItem, link: str, current: str | None) -> Node:
             item.label,
             htmx.span(item.badge, css=_NAV_BADGE) if item.badge is not None else None,
             href=link,
-            aria_current="page" if link == current else None,
+            aria_current="page" if current is not None and comparable(link) == current else None,
         )
     )
 
@@ -364,10 +364,12 @@ def nav_list(
     that item is marked ``aria-current="page"``, by a border and a bold label as well. It is an
     address, compared as text with the ``href`` of each item as resolved - a handler matches the
     same handler, or the root-absolute address it resolves to (with mount and root path), and
-    never a relative text address such as ``"tasks"``. A ``current`` which no item has, or more
-    than one does, is an error. A ``NavSection`` is a group named by its title, which is plain
-    text - a heading would put the entries of a menu into the outline of the page. The group is
-    named through the id of its title, ``<id>-section-<index>``, so ``id`` is needed when there
+    never a relative text address such as ``"tasks"``. The parameter of the language, which the
+    address of a handler carries in a request of a ``Localization`` (see ``address``), is left out
+    of the comparison, so a text address matches there as well. A ``current`` which no item has,
+    or more than one does, is an error. A ``NavSection`` is a group named by its title, which is
+    plain text - a heading would put the entries of a menu into the outline of the page. The group
+    is named through the id of its title, ``<id>-section-<index>``, so ``id`` is needed when there
     is a section; it has to be unique in the page.
     """
     nav_id: str | None = own_id(id, what="Navigation id")
@@ -377,6 +379,7 @@ def nav_list(
         raise MarkupError("A navigation with sections needs an id, which names them")
 
     # each item is resolved once: the address is compared and then written
+    # an address is written as the request carries it, and compared without what it carries
     links: Sequence[Sequence[str]] = [
         [
             address_for(item.href, "get")
@@ -384,9 +387,11 @@ def nav_list(
         ]
         for entry in entries
     ]
-    current_address: str | None = None if current is None else address(current)
+    current_address: str | None = None if current is None else comparable(address(current))
     if current is not None and current_address is not None:
-        matching: int = sum(link == current_address for group in links for link in group)
+        matching: int = sum(
+            comparable(link) == current_address for group in links for link in group
+        )
         if matching != 1:
             hint: str = (
                 relative_hint(

@@ -675,7 +675,7 @@ async def test_the_showcase_is_in_polish_when_asked_to(showcase: Starlette) -> N
     assert "Pulpit" not in english
     # the switch leads to the other language and back
     assert 'href="/?lang=pl"' in english
-    assert 'href="/"' in polish
+    assert 'href="/?lang=en"' in polish
 
 
 @pytest.mark.asyncio

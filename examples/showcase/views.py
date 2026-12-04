@@ -151,9 +151,7 @@ def _page(
     words = ctx.state(ShowcaseTexts)
     # the name of each language is written in it: its own content
     languages = {
-        language.texts.lang: next(
-            item for item in language.content if isinstance(item, ShowcaseTexts)
-        )
+        language.tag: language.content_of(ShowcaseTexts)
         for language in ctx.state(Localization).languages
     }
 

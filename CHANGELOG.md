@@ -36,7 +36,9 @@
     an address (`Action(endpoint=handler)`, `address`) carries the parameter unless the language
     is the default or the `Endpoint` sets it; addresses as text are not changed.
     `language_address(request, tag)` is the address of the current page in another language, for
-    a language switch. Exported: `Localization`, `Language`, `language_address` and
+    a language switch; it always names the language, the default one too. `Language.content_of(Type)`
+    reads one of its `content` states. `ui.nav_list` and `ui.nav_tabs` compare addresses without
+    the parameter of the language, and the home link of an error page keeps it. Exported: `Localization`, `Language`, `language_address` and
     `localization_middleware` (the middleware, for an application not made by `paive.application`).
 - Route handlers as addresses. Where paive takes an address, an application may pass the handler of
     a route instead of text: `Action(endpoint=greet)` for `Route("/greet", greet)`, or
