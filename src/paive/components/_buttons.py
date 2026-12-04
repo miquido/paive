@@ -4,7 +4,7 @@ from typing import Final, Literal, cast
 from paive._context import state_of
 from paive._hooks import COPY, COPY_FROM, COPY_TEXT
 from paive._routing import Address, address_for
-from paive.components import _icons, _layout
+from paive.components import _icons
 from paive.components._base import (
     SYNC_DROP,
     SYNC_REPLACE,
@@ -79,8 +79,15 @@ _ICON_BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
     "medium": None,
     "small": htmx.style(padding="0.25rem", min_width="2rem", min_height="2rem"),
 }
-# the copy button and its status side by side
-_COPY: Final = htmx.style(display="inline-flex", align_items="center")
+# the row of a copy button and its status (the muted text which says it copied)
+_COPY_ROW: Final = htmx.style(
+    display="inline-flex",
+    justify_self="start",
+    align_items="center",
+    gap="0.5rem",
+    font_size="0.85rem",
+    color="var(--pv-muted)",
+)
 
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
@@ -90,7 +97,7 @@ STYLES: Final = Styles.of(
     _BUTTON_BLOCK,
     _ICON_BUTTON,
     (style for style in _ICON_BUTTON_SIZES.values() if style is not None),
-    _COPY,
+    _COPY_ROW,
 )
 
 
@@ -306,6 +313,16 @@ def link_button(
     )
 
 
+def copy_row(button: Node, /, *, id: str | None = None) -> Node:  # noqa: A002
+    """A copy button and the status which follows it, in one row (internal).
+
+    The one owner of the shape the client script depends on: the status is a sibling of the button,
+    inside its parent, and is there from the start and empty - a live region is announced when its
+    text changes, not when it appears.
+    """
+    return htmx.span(button, htmx.span(role="status"), id=id, css=_COPY_ROW)
+
+
 @adopts_id
 def copy_button(
     *,
@@ -321,12 +338,15 @@ def copy_button(
     The text is ``value``: a ``str`` is copied as it is, a ``Target`` names the element - by its
     id, not by a CSS selector - whose text content is copied when the button is pressed, so what
     the page shows at that moment is what is copied. The client script (``COPY``) does it and
-    announces ``copied_label`` politely in a status region beside the button, which is visually
-    hidden. Without the script the button does nothing.
+    announces ``copied_label`` politely in a status region beside the button, shown as muted
+    text. A ``Target`` which names no element in the page, an element without text and an empty
+    field copy nothing: nothing is written to the clipboard and nothing is announced. A form
+    control (a field, a text area, a select) is copied by its current value, any other element by
+    its text content. Without the script the button does nothing.
 
-    Where the clipboard is not available (an insecure page, a refusal) the copy is tried again
-    through a temporary text field and the browser's own copy command; where that fails as well,
-    nothing is announced.
+    Where the clipboard is not available (an insecure page, a refusal) a text is copied again
+    through a temporary text field next to the button and the browser's own copy command, and an
+    element is selected for the user to copy; where that fails as well, nothing is announced.
 
     Parameters
     ----------
@@ -367,9 +387,7 @@ def copy_button(
         texts.copy_button_copied_label if copied_label is None else copied_label,
         what="The text announced after a copy",
     )
-    # the status is there from the start and empty - a live region is announced when its text
-    # changes, not when it appears
-    return htmx.span(
+    return copy_row(
         htmx.button(
             _icons.icon("copy"),
             label,
@@ -377,7 +395,5 @@ def copy_button(
             data={COPY: copied_label, **source},
             css=button_styles(variant, size, False),
         ),
-        htmx.span(role="status", css=_layout.VISUALLY_HIDDEN),
         id=own_id(id, what="Copy button id"),
-        css=_COPY,
     )

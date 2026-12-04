@@ -32,7 +32,9 @@
     is made.
 - `ui.copy_button(value=, label=, copied_label=, variant=, size=, id=)`: a button which copies a
     text (`value` a `str`) or the text content of an element (`value` a `Target`, found by its id)
-    to the clipboard and announces `copied_label` politely in a visually hidden status beside it.
+    to the clipboard and announces `copied_label` politely in a muted status beside it (the row of the copy button of `code_block`, now shared).
+    A form control is copied by its value, any other element by its text content; an empty text or
+    an element which is not in the page copies and announces nothing.
     Where the clipboard is not available, a text is copied through the copy command of the browser
     and an element is selected for the user to copy. Without the script it does nothing, as
     `code_block(copy=True)`. New `Texts` fields `copy_button_label` and `copy_button_copied_label`;

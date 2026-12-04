@@ -339,8 +339,10 @@ Accessibility and behaviour:
 - `copy_button(value=)` copies to the clipboard and needs no request: a `str` is the text copied, a
     `Target` the element - by its id, not a CSS selector - whose text content is copied at the
     moment of the click. The client script announces `copied_label`
-    (`Texts.copy_button_copied_label`) in a visually hidden status beside the button; `label` is
-    `Texts.copy_button_label`. Where the clipboard is not available, a text is copied through the
+    (`Texts.copy_button_copied_label`) in a muted status beside the button; `label` is
+    `Texts.copy_button_label`. A form control named by the `Target` is copied by its current value,
+    any other element by its text content; an empty text and an id which is not in the page copy
+    nothing and announce nothing. Where the clipboard is not available, a text is copied through the
     browser's copy command (nothing is announced if that fails too) and an element is selected for
     the user to copy. Without the script it does nothing, as the copy button of `code_block`
 - Options of the request (`include`, `disable`, `push_url`, `confirm`, `trigger`) are fields of

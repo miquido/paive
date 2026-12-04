@@ -276,6 +276,8 @@ async def task_page(request: Request) -> Response:
     attachments = Target(id="task-attachments")
     removal = Target(id="task-removal")
     address = Target(id="task-address")
+    link = Target(id="task-link")
+    blank = Target(id="task-blank")
     metadata = parse_json_field(task.metadata)
     words = ctx.state(ShowcaseTexts)
     return views.shell(
@@ -322,6 +324,16 @@ async def task_page(request: Request) -> Response:
                                     htmx.code(f"/tasks/{task.id}", id=address.id),
                                     ui.copy_button(value=address, label="Copy the address"),
                                     ui.copy_button(value=str(task.id)),
+                                    ui.field(
+                                        "Link",
+                                        name="link",
+                                        value=f"/tasks/{task.id}",
+                                        readonly=True,
+                                        id=link,
+                                    ),
+                                    ui.copy_button(value=link, label="Copy the link"),
+                                    htmx.span(id=blank.id),
+                                    ui.copy_button(value=blank, label="Copy the blank"),
                                     wrap=True,
                                 ),
                                 ui.code_block(

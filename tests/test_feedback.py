@@ -335,7 +335,7 @@ def test_a_copy_button_with_a_text_carries_it_and_what_is_announced() -> None:
     assert f"data-{COPY_FROM}" not in html
     assert "Kopiuj</button>" in html
     assert "<svg" in html
-    # the live region is there from the start, empty and visually hidden
+    # the live region is there from the start and empty, a sibling of the button in one row
     assert 'role="status"' in html
     assert html.index("<button") < html.index('role="status"')
     assert render(ui.copy_button(value="x", label="A")) != render(ui.copy_button(value="x"))
@@ -366,3 +366,12 @@ def test_a_copy_button_refuses_what_it_cannot_copy_or_say() -> None:
     ):
         with pytest.raises(MarkupError):
             bad()
+
+
+def test_the_copy_buttons_share_one_row_of_a_button_and_its_status() -> None:
+    plain = render(ui.copy_button(value="x"))
+    block = render(code_block("x", copy=True))
+    for html in (plain, block):
+        assert '<span role="status"></span></span>' in html
+        assert html.index("<button") < html.index('role="status"')
+    assert plain.split(">")[0] in block

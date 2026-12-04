@@ -216,6 +216,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
       heading: ui.confirm_dialog
       show_root_full_path: false
 
+::: paive.components._buttons.copy_button
+    options:
+      heading: ui.copy_button
+      show_root_full_path: false
+
 ::: paive.components._fields.date_field
     options:
       heading: ui.date_field

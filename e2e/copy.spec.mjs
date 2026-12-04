@@ -5,6 +5,7 @@ const CLIPBOARD = ["clipboard-read", "clipboard-write"];
 const CODE = "const answer = 42;";
 const DESCRIPTION = `Some text.\n\n\`\`\`js\n${CODE}\n\`\`\`\n`;
 const TASK_NUMBER = /^\d+$/u;
+const ANNOUNCE_WAIT = 300;
 
 // the clipboard can be read by the page only in Chromium, which is granted the permission; WebKit
 // answers the click by the announcement alone
@@ -79,4 +80,51 @@ test("a copy button of a code block and of a fenced block of Markdown copy their
   if (copiedCurl !== null) {
     expect(copiedCurl).toMatch(/^curl -X GET \/tasks\/\d+$/u);
   }
+});
+
+test("a Target which is a form control copies its value", async ({ browserName, page }) => {
+  await createTask(page);
+  await page.getByRole("tab", { name: "Data" }).click();
+
+  const row = page.locator("[data-copy-from=task-link]").locator("..");
+  await row.getByRole("button", { name: "Copy the link" }).click();
+  await expect(row.getByRole("status")).toHaveText("Copied");
+  const copied = await clipboardOf(page, browserName);
+  if (copied !== null) {
+    expect(copied).toMatch(/^\/tasks\/\d+$/u);
+  }
+});
+
+test("an empty Target copies and announces nothing", async ({ browserName, page }) => {
+  await createTask(page);
+  await page.getByRole("tab", { name: "Data" }).click();
+
+  const before = await clipboardOf(page, browserName);
+  const row = page.locator("[data-copy-from=task-blank]").locator("..");
+  await row.getByRole("button", { name: "Copy the blank" }).click();
+  // the announcement comes a moment after the click: wait past it
+  await page.waitForTimeout(ANNOUNCE_WAIT);
+  await expect(row.getByRole("status")).toHaveText("");
+  expect(await clipboardOf(page, browserName)).toBe(before);
+});
+
+test("a second click announces again", async ({ page }) => {
+  await createTask(page);
+  await page.getByRole("tab", { name: "Data" }).click();
+
+  const row = page.locator("[data-copy-text]").locator("..");
+  const button = row.getByRole("button", { name: "Copy" });
+  const status = row.getByRole("status");
+  await button.click();
+  await expect(status).toHaveText("Copied");
+  await status.evaluate((element) => {
+    element.dataset.seen = "";
+    new MutationObserver(() => {
+      element.dataset.seen += element.textContent === "" ? "e" : "t";
+    }).observe(element, { characterData: true, childList: true });
+  });
+  await button.click();
+  await expect(status).toHaveText("Copied");
+  // emptied first, then written again: the change is what is announced
+  await expect(status).toHaveAttribute("data-seen", /e.*t/u);
 });
