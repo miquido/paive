@@ -313,9 +313,9 @@ is `13%`, `0.285` is `29%`; with `places=1`, `0.1225` is `12.3%` in the marks of
 rule of `ui.progress`, `ui.meter` and the charts, `day(date)` a date (`2026-11-24`), `moment(at)` a
 moment (`2026-11-24 09:30 UTC`) and `time_of(at)` a `time` element holding `moment(at)`, its
 `datetime` attribute written to whole seconds in UTC (`2026-11-24T09:30:00+00:00`) whatever the
-conventions, and `duration(seconds)` a length of time in the unit which suits it (`0.3 ms`,
-`412 ms`, `1.24 s`, `2 min 05 s`, `1 h 02 min`, the decimal mark of the `Formats`; a negative or not
-finite value is refused). A `datetime` without a time zone is taken as UTC.
+conventions, and `duration(seconds)` a length of time in the unit which suits it (`40 µs`, `412 ms`,
+`1.24 s`, `2 min 05 s`, `1 h 02 min`, the decimal mark of the `Formats`; a negative or not finite
+value is refused). A `datetime` without a time zone is taken as UTC.
 
 The conventions are a `Formats` value (`from paive import Formats`):
 

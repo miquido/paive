@@ -124,38 +124,33 @@ def test_percent_refuses_what_is_not_finite(fraction: float) -> None:
 @pytest.mark.parametrize(
     ("seconds", "text"),
     [
-        (0, "0.0 ms"),
-        (0.0003, "0.3 ms"),
-        (0.00094, "0.9 ms"),
-        (0.00099, "1 ms"),
+        (0, "0"),
+        (3e-7, "<1 \u00b5s"),
+        (5e-7, "1 \u00b5s"),
+        (0.00004, "40 \u00b5s"),
+        (0.0009994, "999 \u00b5s"),
+        (0.0009995, "1 ms"),
         (0.001, "1 ms"),
         (0.4123, "412 ms"),
+        (0.9994, "999 ms"),
+        (0.9995, "1.00 s"),
         (1, "1.00 s"),
         (1.236, "1.24 s"),
-        (59.5, "59.50 s"),
+        (59.994, "59.99 s"),
+        (59.995, "1 min 00 s"),
         (60, "1 min 00 s"),
         (125, "2 min 05 s"),
-        (3599, "59 min 59 s"),
+        (3599.4, "59 min 59 s"),
+        (3599.5, "1 h 00 min"),
         (3720, "1 h 02 min"),
+        (3749.9, "1 h 02 min"),
+        (3750, "1 h 03 min"),
         (90000, "25 h 00 min"),
     ],
 )
 def test_duration_picks_the_unit_which_suits_the_length(seconds: float, text: str) -> None:
-    assert duration(seconds) == text
-
-
-@pytest.mark.parametrize(
-    ("seconds", "text"),
-    [
-        (0.00099996, "1 ms"),
-        (0.9996, "1.00 s"),
-        (59.996, "1 min 00 s"),
-        (3599.7, "1 h 00 min"),
-    ],
-)
-def test_a_duration_which_rounds_up_to_the_next_unit_is_written_in_it(
-    seconds: float, text: str
-) -> None:
+    # halves go away from zero, from the decimal the value is written as, and a value which
+    # rounds up to the next unit is written in it
     assert duration(seconds) == text
 
 
@@ -163,7 +158,7 @@ def test_a_duration_which_rounds_up_to_the_next_unit_is_written_in_it(
 async def test_duration_writes_the_decimal_mark_of_the_formats() -> None:
     comma = Formats(decimal_mark=",", group_mark=" ")
     assert duration(1.236, formats=comma) == "1,24 s"
-    assert duration(0.0003, formats=comma) == "0,3 ms"
+    assert duration(0.0003, formats=comma) == "300 \u00b5s"
     assert duration(0.4123, formats=comma) == "412 ms"
     async with ctx.scope("test", comma):
         assert duration(1.5) == "1,50 s"
@@ -173,6 +168,10 @@ async def test_duration_writes_the_decimal_mark_of_the_formats() -> None:
 def test_duration_refuses_what_is_negative_or_not_finite(seconds: float) -> None:
     with pytest.raises(ValueError, match="finite"):
         duration(seconds)
+
+
+def test_duration_holds_for_the_largest_float() -> None:
+    assert duration(1.7e308).endswith(" min")
 
 
 WARSAW = Formats(

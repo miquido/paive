@@ -1910,9 +1910,9 @@ ui.graph(
 
 ## Waterfall
 
-| Component                                                                                                                                                                                                                 | Purpose                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `waterfall(*spans, label, max_spans=500, format=None, span_text=None, more=None, id=None)`, `WaterfallSpan(label=, start=, duration=, tone="info", description=None, detail=None, selected=False, marks=(), children=())` | Spans of time as bars on one shared axis, nested as a tree: a trace, a build |
+| Component                                                                                                                                                                                                                             | Purpose                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None, more=None, id=None)`, `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())` | Spans of time as bars on one shared axis, nested as a tree: a trace, a build |
 
 `waterfall` shows what took how long, and inside what. A `WaterfallSpan` is a named stretch of time:
 `start` and `duration` in seconds (finite, `duration` not negative; the origin is the application's,
@@ -1942,19 +1942,21 @@ ui.waterfall(
                 children=[
                     WaterfallSpan(label="Query", description="database", start=0.25, duration=0.31),
                     WaterfallSpan(
-                        label="Query the prices - timed out",
-                        description="prices",
+                        key="prices",
+                        label="Query the prices",
+                        description="prices - timed out",
                         start=0.6,
                         duration=0.45,
                         tone="error",
                         detail=Action(endpoint="spans/prices", method="get"),
-                        selected=True,
                     ),
                 ],
             ),
         ],
     ),
     label="A request",
+    current="prices",
+    id="request",
     max_spans=200,
 )
 ```
@@ -1970,45 +1972,49 @@ ui.waterfall(
     tick, and the scale has one mark. A span of no duration is a tick. Positions are shares of the
     range kept to the thousandth of a percent, not rounded to a coarse step
 - `tone` colours the bar (`success`, `warning`, `error`; `info`, the default, is the accent). It is
-    colour alone: say the outcome in the `label` or the `description`
+    colour alone: say the outcome in the `label` or the `description` ("prices - timed out")
+- `key` identifies a span: 1 to 32 letters, digits, underscores or hyphens, each used once in a
+    waterfall (a duplicate is a `MarkupError`, a bad key a `ValidationError` of the span). With an
+    `id` on the waterfall - or when it is the root of a view, which gives it one - the control of a
+    row (the button of an `Action` row, the summary of an openable one) has the id `<id>-<key>`, so
+    after `update(...)` replaced the waterfall the focus returns to the same row
 - `detail`, a node or an `Action`, is what a row leads to. A node: the row opens to show it inline
     (a native `details`, no script), with a chevron. An `Action`: the row is one real `button`
-    sending it - the whole row is clickable, reachable by keyboard, with a hover and a focus ring,
-    and the request is dropped while the previous one runs, as for `ui.button`. Nothing: a plain
-    row. The handler of an action answers with `update(...)`, placing the details of the span
-    wherever the page has room, and the waterfall again with the clicked span `selected`
-- `selected` highlights the row and marks it `aria-current="true"`, so the span being examined stays
-    visible in the list. The application decides which one: it is part of the answer
-- `marks` are moments inside a span - in seconds, from the same origin as `start` - drawn as thin
-    ticks on its bar, the events of a trace. A mark must be finite and within `start` to
-    `start + duration`, give or take the error of a float (a relative `1e-9`, so an event computed
-    at the end of the span fits): otherwise the span cannot be made. `updating` and `copy.replace`
-    check it again
+    sending it - the whole row is clickable, reachable by keyboard, with a hover and a focus ring.
+    The row buttons of a waterfall are synced with `replace`: of several clicks the last one wins.
+    Nothing: a plain row. The handler of an action answers with `update(...)`, placing the details
+    of the span wherever the page has room, and the waterfall again with `current` set
+- `current` is the key of the span being examined: its row is highlighted and `aria-current="true"`
+    (on the button of an `Action` row, on the row otherwise). A key which no span has, or any key
+    when no span has one, is a `MarkupError`
+- `marks` are moments - in seconds, from the same origin as `start` - drawn as thin ticks on the bar
+    of a span, the events of a trace. Any finite number; one outside the span (clock skew) is drawn
+    at the nearer end of it. A mark which is not finite is a `ValidationError` of the span
 - `max_spans` (500; `None` for every span) is the most rows written, from the first in order; when
     spans are cut, a note follows the list (`more`, `{shown}` and `{total}`;
     `Texts.waterfall_more`). At least 1; a `bool` is refused. Walking the tree needs no recursion,
     so a tree of any depth is written; the spans themselves are values, built by the application
 - Texts: each row says to assistive technology when it starts and how long it lasts, in place of the
-    bar (`span_text`, `{start}` from the start of the axis and `{duration}`;
+    bar (`span_text`, `{start}` from the start of the axis and `{duration}`, both required;
     `Texts.waterfall_span_text`, "starts at +1.50 s, lasts 250 ms"); the visible duration is hidden
     from it, as that text holds it. `None` is the field of `Texts`; a text with another placeholder,
-    or a blank `span_text` (it is where the duration is read, as the visible one is hidden), is a
-    `MarkupError`
-- `format` writes seconds as text, the durations and the scale; `None` is
-    [`formatting.duration`](frontend.md#formatting) (`0.3 ms`, `412 ms`, `1.24 s`, `2 min 05 s`,
-    `1 h 02 min`, with the decimal mark of the `Formats`)
+    without one of the two, or a blank `span_text`, is a `MarkupError`
+- `format` writes seconds as text, the durations and the scale; the default is
+    [`formatting.duration`](frontend.md#formatting) (`40 µs`, `412 ms`, `1.24 s`, `2 min 05 s`,
+    `1 h 02 min`, `0` for zero, with the decimal mark of the `Formats`)
 
 ### Traces
 
 The component fits the spans of a trace (OpenTelemetry):
 
-- The status maps to the tone: `ERROR` is `"error"`, `UNSET` and `OK` the default. The events of a
-    span are its `marks`. The service, or the kind of the span, is its `description`. The attributes
-    and events are the `detail` of the row - a node for a few, an `Action` for the rest, answered by
-    the panel of the span
+- The status maps to the tone: `ERROR` is `"error"`, `UNSET` and `OK` the default - and the outcome
+    is in the `description` as well. The events of a span are its `marks`. The service, or the kind
+    of the span, is its `description`. The attributes and events are the `detail` of the row - a
+    node for a few, an `Action` for the rest, answered by the panel of the span
 - Times are float seconds, and a float holds nothing like the nanoseconds of an epoch time: pass
     **offsets from the start of the trace**, `(span.start_ns - trace_start_ns) / 1e9`, never epoch
-    seconds
+    seconds. A clock which is skewed can end a span before it starts: the `duration` is
+    `max(0, ...)`
 - A trace comes as flat records naming their parent. A span whose parent is missing (a partial
     trace) is shown as a top-level span. The recipe "Examining spans" builds the tree from the
     records and answers a click with a panel

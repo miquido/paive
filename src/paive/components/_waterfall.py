@@ -1,11 +1,12 @@
-from collections.abc import Callable, Mapping, MutableSequence, Sequence
+from collections.abc import Callable, Mapping, MutableSequence, MutableSet, Sequence, Set
 from math import inf, isfinite
-from typing import Annotated, Any, Final, NamedTuple, Self, cast
+from typing import Annotated, Final, NamedTuple, cast
 
 from haiway import State, Verifier
 
 from paive._context import state_of
 from paive.components._base import (
+    KEY_TEXT,
     TONES,
     Action,
     Target,
@@ -20,7 +21,7 @@ from paive.components._base import (
 from paive.components._buttons import action_attributes, split_data
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.formatting import duration as format_duration
-from paive.markup import Child, MarkupError, Node, Style, Styles, htmx, svg
+from paive.markup import Child, HxAttributes, MarkupError, Node, Style, Styles, htmx, svg
 from paive.texts import Texts, checked_text
 
 # how many levels of nesting move the name to the right - deeper ones sit at the last indent, the
@@ -32,8 +33,8 @@ _NARROW: Final = "(max-width: 600px)"
 _COLUMNS: Final = "minmax(0, 1fr) minmax(0, 2fr) 6rem"
 _NARROW_COLUMNS: Final = "minmax(0, 1fr) minmax(0, 1fr) 4rem"
 _TICK_WIDTH: Final = 2
-# how far a mark may lie outside its span: float error, relative to the size of the numbers
-_MARK_SLACK: Final = 1e-9
+# the row buttons of one waterfall: the last request wins
+_SYNC_ROWS: Final = "closest ol:replace"
 
 # the three columns of a row and of the scale over them: the name, the track, the duration
 _GRID: Final = htmx.style(
@@ -174,6 +175,24 @@ def _finite_duration(value: float) -> float:
     return value
 
 
+def _finite_marks(value: Sequence[float]) -> Sequence[float]:
+    for mark in value:
+        if not isfinite(mark):
+            raise ValueError(f"A waterfall span mark has to be finite, got {mark!r}")
+
+    return value
+
+
+def _key(value: str | None) -> str | None:
+    if value is not None and KEY_TEXT.fullmatch(value) is None:
+        raise ValueError(
+            "A waterfall span key is 1 to 32 letters, numbers, underscores or hyphens, "
+            f"not {value!r}"
+        )
+
+    return value
+
+
 class WaterfallSpan(State):
     """One span of a ``waterfall``: a named stretch of time, with the spans it contains.
 
@@ -184,7 +203,14 @@ class WaterfallSpan(State):
     start : float
         Seconds from an origin the spans of one waterfall share - any, it need not be zero. Finite.
     duration : float
-        How long it lasts, in seconds; finite, not negative.
+        How long it lasts, in seconds; finite, not negative. A span which ends before it starts
+        (clock skew) is for the application to bring to ``0`` with ``max(0, ...)``.
+    key : str | None
+        What identifies the span within the waterfall: 1 to 32 letters, digits, underscores or
+        hyphens, each key given once. It names the span for ``current`` and gives the control of
+        its row the id ``<waterfall id>-<key>``, so after ``update(...)`` replaced the waterfall
+        the focus goes back to the same row. Needed for a row with an ``Action`` where the
+        focus matters, and for ``current``.
     tone : Tone
         Colours the bar (``success``, ``warning``, ``error``); ``info``, the default, is the plain
         look. The colour is no more than a hint - say the outcome in the label or the
@@ -196,12 +222,10 @@ class WaterfallSpan(State):
         ``details``). An ``Action``: the row is a button which sends it - the whole row is the
         target, reachable by keyboard, and the handler answers with the details (``update(...)``
         placing them in a panel). Nothing: a plain row.
-    selected : bool
-        The span being examined: its row is highlighted and ``aria-current="true"``.
     marks : Sequence[float]
-        Moments inside the span, in seconds from the same origin as ``start`` (the events of a
-        trace), drawn as thin ticks on its bar. Each is finite and within ``start`` to
-        ``start + duration``, give or take the error of a float: a mark outside the span is refused.
+        Moments in seconds from the same origin as ``start`` (the events of a trace), drawn as thin
+        ticks on its bar. Any finite number: a mark outside the span, as clock skew puts one, is
+        drawn at the nearer end of the span.
     children : Sequence[WaterfallSpan]
         The spans inside this one: the nesting is the tree, and sets the depth of each. Siblings
         are shown in the order of their ``start``.
@@ -210,41 +234,12 @@ class WaterfallSpan(State):
     label: Annotated[str, Verifier(named("A waterfall span label"))]
     start: Annotated[float, Verifier(_finite_start)]
     duration: Annotated[float, Verifier(_finite_duration)]
+    key: Annotated[str | None, Verifier(_key)] = None
     tone: Tone = "info"
     description: str | None = None
     detail: Child | Action = None
-    selected: bool = False
-    marks: Sequence[float] = ()
+    marks: Annotated[Sequence[float], Verifier(_finite_marks)] = ()
     children: Sequence[WaterfallSpan] = ()
-
-    def __init__(self, **values: Any) -> None:
-        super().__init__(**values)
-        self._check_marks()
-
-    # the fields are verified one by one - the marks need the span they are in, so every way of
-    # making a span checks them: the constructor, ``updating`` and ``copy.replace``
-    def updating(self, **values: Any) -> Self:
-        """A copy with ``values`` replaced, its marks checked again."""
-        changed: Self = super().updating(**values)
-        changed._check_marks()
-        return changed
-
-    def __replace__(self, **values: Any) -> Self:
-        changed: Self = super().__replace__(**values)
-        changed._check_marks()
-        return changed
-
-    def _check_marks(self) -> None:
-        end: float = self.start + self.duration
-        # a mark is often computed as an offset of its own: it may fall short of, or beyond, the
-        # exact bounds by the error of a float
-        slack: float = _MARK_SLACK * max(1.0, abs(self.start), abs(end))
-        for mark in self.marks:
-            if not isfinite(mark) or not self.start - slack <= mark <= end + slack:
-                raise ValueError(
-                    f"A mark of a waterfall span lies within the span, got {mark!r} "
-                    f"for {self.start!r} to {end!r}"
-                )
 
 
 class _Row(NamedTuple):
@@ -257,6 +252,7 @@ class _Walk(NamedTuple):
     total: int
     low: float
     high: float
+    keys: Set[str]
 
 
 def _by_start(spans: Sequence[WaterfallSpan], /) -> Sequence[WaterfallSpan]:
@@ -264,10 +260,11 @@ def _by_start(spans: Sequence[WaterfallSpan], /) -> Sequence[WaterfallSpan]:
 
 
 def _walk(spans: Sequence[WaterfallSpan], limit: int | None, /) -> _Walk:
-    # depth first, siblings by start, with a stack: a tree of any depth is walked. The range is of
-    # every span, the ones left out of the rows too
+    # depth first, siblings by start, with a stack: a tree of any depth is walked. The range and
+    # the keys are of every span, the ones left out of the rows too
     rows: MutableSequence[_Row] = []
     stack: MutableSequence[_Row] = [_Row(span, 0) for span in reversed(_by_start(spans))]
+    keys: MutableSet[str] = set()
     total: int = 0
     low: float = inf
     high: float = -inf
@@ -276,6 +273,12 @@ def _walk(spans: Sequence[WaterfallSpan], limit: int | None, /) -> _Walk:
         total += 1
         low = min(low, span.start)
         high = max(high, span.start + span.duration)
+        if span.key is not None:
+            if span.key in keys:
+                raise MarkupError(f"The waterfall span key {span.key!r} is used twice")
+
+            keys.add(span.key)
+
         children: Sequence[WaterfallSpan] = span.children
         if limit is None or len(rows) < limit:
             rows.append(_Row(span, depth))
@@ -283,7 +286,7 @@ def _walk(spans: Sequence[WaterfallSpan], limit: int | None, /) -> _Walk:
 
         stack.extend(_Row(child, depth + 1) for child in reversed(children))
 
-    return _Walk(rows, total, low, high)
+    return _Walk(rows, total, low, high, keys)
 
 
 def _percent(value: float, /) -> str:
@@ -292,7 +295,7 @@ def _percent(value: float, /) -> str:
     return f"{min(max(value, 0.0), 100.0):.3f}".rstrip("0").rstrip(".") + "%"
 
 
-def _scale(low: float, length: float, format: Callable[[float], str], /) -> Node:  # noqa: A002
+def _scale(length: float, format: Callable[[float], str], /) -> Node:  # noqa: A002
     points: Sequence[float] = (
         [0.0]
         if length == 0
@@ -316,6 +319,7 @@ def _scale(low: float, length: float, format: Callable[[float], str], /) -> Node
 def _track(span: WaterfallSpan, low: float, length: float, /) -> Node:
     begin: float = (span.start - low) / length * 100 if length > 0 else 0.0
     extent: float = span.duration / length * 100 if length > 0 else 0.0
+    end: float = span.start + span.duration
     return svg.svg(
         svg.rect(x=_percent(begin), y=0, width=_TICK_WIDTH, height="100%", fill="currentColor"),
         (
@@ -332,7 +336,10 @@ def _track(span: WaterfallSpan, low: float, length: float, /) -> Node:
         ),
         *(
             svg.rect(
-                x=_percent((mark - low) / length * 100 if length > 0 else 0.0),
+                # an event outside its span is drawn at the nearer end of it
+                x=_percent((min(max(mark, span.start), end) - low) / length * 100)
+                if length > 0
+                else "0%",
                 y=0,
                 width=1,
                 height="100%",
@@ -353,6 +360,8 @@ def _row(
     length: float,
     format: Callable[[float], str],  # noqa: A002
     span_text: str,
+    list_id: str | None,
+    current: str | None,
     /,
 ) -> Node:
     span, depth = row
@@ -374,22 +383,28 @@ def _row(
             css=_DURATION,
         ),
     ]
-    current: str | None = "true" if span.selected else None
-    css: Sequence[Style] = [_ITEM, *([_SELECTED] if span.selected else [])]
+    selected: bool = current is not None and span.key == current
+    css: Sequence[Style] = [_ITEM, *([_SELECTED] if selected else [])]
+    # the control of the row has an id of its own, so the focus returns to it after a swap
+    control_id: str | None = (
+        f"{list_id}-{span.key}" if list_id is not None and span.key is not None else None
+    )
     detail: Child | Action = span.detail
     if isinstance(detail, Action):
         sent, written = split_data(action_attributes(detail))
+        # the last row examined wins over one still on its way
+        sent = cast(HxAttributes, {**sent, "hx_sync": _SYNC_ROWS})
         return htmx.li(
             htmx.button(
                 *cells,
+                id=control_id,
                 type="button",
-                aria_current=current,
+                aria_current="true" if selected else None,
                 data=written,
                 css=[_GRID, _ROW, _BUTTON],
                 **sent,
             ),
             aria_level=depth + 1,
-            aria_current=current,
             css=css,
         )
 
@@ -397,18 +412,18 @@ def _row(
         return htmx.li(
             htmx.div(*cells, css=[_GRID, _ROW]),
             aria_level=depth + 1,
-            aria_current=current,
+            aria_current="true" if selected else None,
             css=css,
         )
 
     return htmx.li(
         htmx.details(
-            htmx.summary(*cells, css=[_GRID, _ROW]),
+            htmx.summary(*cells, id=control_id, css=[_GRID, _ROW]),
             htmx.div(detail, css=_CONTENT),
             css=_DETAILS,
         ),
         aria_level=depth + 1,
-        aria_current=current,
+        aria_current="true" if selected else None,
         css=css,
     )
 
@@ -417,8 +432,9 @@ def _row(
 def waterfall(
     *spans: WaterfallSpan,
     label: str,
+    current: str | None = None,
     max_spans: int | None = 500,
-    format: Callable[[float], str] | None = None,  # noqa: A002
+    format: Callable[[float], str] = format_duration,  # noqa: A002
     span_text: str | None = None,
     more: str | None = None,
     id: str | Target | None = None,  # noqa: A002
@@ -432,20 +448,23 @@ def waterfall(
     ``max_spans`` - labelled from 0 to the total over the track. It runs left to right also in a
     right-to-left page. A span of no duration, or all of them, is drawn as a tick only. Below
     600px the middle marks of the scale go and the track gets narrower. The bar is drawn in
-    ``currentColor``; the ``tone`` of a span is colour alone, so say the outcome in its label or
-    description.
+    ``currentColor``; the ``tone`` of a span is colour alone, so say the outcome in its
+    ``label`` or ``description``.
 
     What a row leads to is its ``detail``: a node opens inline (a native ``details``); an
     ``Action`` makes the row a button which sends it, so the handler answers with the span's
-    details (``update(...)`` placing them in a panel) and the span it re-renders with
-    ``selected=True`` stays highlighted. ``marks`` draw the events of a span on its bar.
+    details (``update(...)`` placing them in a panel) and the waterfall again with ``current`` set
+    to the key of the span, which stays highlighted. Rows sending an action are synced with
+    ``replace``: of several clicks the last one wins. Give the spans a ``key`` and the waterfall an
+    ``id`` (a view gives it one): the control of a row then has the id ``<id>-<key>``, and the
+    focus returns to it after the answer replaced the waterfall.
 
     It fits the spans of a trace (OpenTelemetry): the status ``ERROR`` is the ``error`` tone,
-    ``UNSET`` and ``OK`` the default; the events are ``marks``. Pass the times as offsets from the
-    start of the trace in seconds, ``(span_start_ns - trace_start_ns) / 1e9``, not as epoch
-    seconds: a float holds nanoseconds of an epoch time no more. A span whose parent is not in the
-    data is a top-level span here. Thousands of spans are fast to write; ``max_spans`` bounds the
-    page.
+    ``UNSET`` and ``OK`` the default - also said in the ``description``; the events are ``marks``.
+    Pass the times as offsets from the start of the trace in seconds,
+    ``(span_start_ns - trace_start_ns) / 1e9``, not as epoch seconds: a float holds nanoseconds
+    of an epoch time no more. A span whose parent is not in the data is a top-level span here.
+    Thousands of spans are fast to write; ``max_spans`` bounds the page.
 
     The list is an ``ol`` named ``label``, each row an ``li`` with its ``aria-level``. The bars are
     hidden from assistive technology; each row says ``span_text`` instead, beside the duration.
@@ -458,14 +477,19 @@ def waterfall(
         The top-level spans.
     label : str
         Names the list for assistive technology, not empty.
+    current : str | None
+        The key of the span being examined: its row is highlighted and ``aria-current="true"`` -
+        on the button of a row with an ``Action``, on the row otherwise. A key which no span has,
+        or any key when no span has one, is refused.
     max_spans : int | None
         How many rows are written at most, from the first; ``None`` writes them all. When some are
         left out the ``more`` text follows the list. At least 1.
-    format : Callable[[float], str] | None
-        Writes seconds as text - the durations and the scale. ``None`` is ``formatting.duration``.
+    format : Callable[[float], str]
+        Writes seconds as text - the durations and the scale. ``formatting.duration`` by default.
     span_text : str | None
-        What each row says to assistive technology; ``{start}`` (from the start of the axis) and
-        ``{duration}`` are the only placeholders allowed. ``None`` is the text of ``Texts``.
+        What each row says to assistive technology, in place of its bar and the visible duration;
+        ``{start}`` (from the start of the axis) and ``{duration}`` are the only placeholders
+        allowed, and both are required. ``None`` is the text of ``Texts``.
     more : str | None
         The note which follows when rows are left out; ``{shown}`` and ``{total}`` are the only
         placeholders allowed. ``None`` is the text of ``Texts``.
@@ -476,7 +500,9 @@ def waterfall(
     ------
     MarkupError
         When ``label`` is blank, ``max_spans`` is below 1 or not an integer, a text uses another
-        placeholder, a tone is unknown, or the range of the spans is not finite.
+        placeholder (or leaves a required one out), a span key is used twice, ``current`` names no
+        span, or the range of the spans is not finite. A span itself is checked when it is made: a
+        value or a tone which is not allowed is a ``ValidationError`` there.
     """
     list_label: str = accessible_name(label, what="A waterfall label")
     list_id: str | None = own_id(id, what="Waterfall id")
@@ -492,21 +518,31 @@ def waterfall(
         if span_text is not None
         else texts.waterfall_span_text,
         frozenset({"start", "duration"}),
+        required=frozenset({"start", "duration"}),
     )
     more_text: str = checked_text(
         more if more is not None else texts.waterfall_more, frozenset({"shown", "total"})
     )
-    write: Callable[[float], str] = format if format is not None else format_duration
 
     walked: _Walk = _walk(spans, max_spans)
+    if current is not None and current not in walked.keys:
+        raise MarkupError(
+            f"The current span {current!r} is not the key of a span of the waterfall"
+            if walked.keys
+            else "A current span needs the spans to have keys"
+        )
+
     length: float = walked.high - walked.low if walked.rows else 0.0
     if not isfinite(length):
         raise MarkupError("The spans of a waterfall reach further than a float holds")
 
     return htmx.div(
-        _scale(walked.low, length, write) if walked.rows else None,
+        _scale(length, format) if walked.rows else None,
         htmx.ol(
-            (_row(row, walked.low, length, write, row_text) for row in walked.rows),
+            (
+                _row(row, walked.low, length, format, row_text, list_id, current)
+                for row in walked.rows
+            ),
             role="list",
             aria_label=list_label,
             css=_LIST,

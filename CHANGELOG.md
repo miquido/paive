@@ -7,11 +7,15 @@
 - `ui.waterfall` and `WaterfallSpan`: spans of time as bars on one shared axis, nested as a tree -
     a trace, a build, a plan. A `WaterfallSpan` has a `label`, a `start` and a `duration` in
     seconds (finite, the duration not negative), a `tone`, a `description` (muted, after the label),
-    `children` (the nesting is the tree; siblings are sorted by `start`), a `detail` which is a node
-    (the row opens to it, a native `details`) or an `Action` (the row is one button which sends it),
-    `selected` (the row is highlighted and `aria-current="true"`) and `marks`, moments inside the
-    span drawn as ticks on its bar - each finite and within the span, or the span is refused.
-    `waterfall(*spans, label, max_spans=500, format=None, span_text=None, more=None, id=None)`
+    `children` (the nesting is the tree; siblings are sorted by `start`), a `key` (1 to 32 letters,
+    digits, underscores or hyphens, unique in the waterfall: the control of its row gets the id
+    `<id>-<key>`, so the focus returns to it after an answer replaced the waterfall), a `detail`
+    which is a node (the row opens to it, a native `details`) or an `Action` (the row is one button
+    which sends it; the row buttons are synced with `replace`) and `marks`, finite moments drawn as
+    ticks on its bar, at the nearer end of the span when they lie outside it.
+    `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None,
+    more=None, id=None)` - `current` is the key of the span being examined: highlighted, with
+    `aria-current="true"` on the button of its row or on the row; a key no span has is refused -
     writes an `ol` with an `li` for each span, depth first, each with its `aria-level`; the axis runs
     from the earliest start to the latest end of every span, also of those cut by `max_spans`, with
     a scale of five marks, from left to right also on a right-to-left page. It is written without
@@ -19,10 +23,11 @@
     fits OpenTelemetry spans: the status is the `tone`, the events are the `marks`, the times
     offsets from the start of the trace.
 - `paive.formatting.duration(seconds, *, formats=None)`: a length of time in the unit which suits it -
-    `0.3 ms`, `412 ms`, `1.24 s`, `2 min 05 s`, `1 h 02 min` - with the decimal mark of the `Formats`;
-    a negative or not finite value is a `ValueError`. It is what `ui.waterfall` writes by default.
+    `40 µs`, `412 ms`, `1.24 s`, `2 min 05 s`, `1 h 02 min` - with the decimal mark of the `Formats`;
+    halves are rounded away from zero, zero is `0` and less than half a microsecond `<1 µs`; a
+    negative or not finite value is a `ValueError`. It is what `ui.waterfall` writes by default.
 - The `Texts` fields `waterfall_span_text` (what a row of `ui.waterfall` says to assistive
-    technology in place of its bar - `{start}` and `{duration}`) and `waterfall_more` (the note when
+    technology in place of its bar - `{start}` and `{duration}`, both required) and `waterfall_more` (the note when
     rows are left out - `{shown}` and `{total}`), checked as the other templates are when the `Texts`
     is made.
 - Exported from `paive`: `on_changed` and `changed`, `HtmxLoading` (`page(htmx_config=)`),

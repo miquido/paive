@@ -428,8 +428,8 @@ def sections(base: str) -> Node:
                                     duration=0.31,
                                 ),
                                 WaterfallSpan(
-                                    label="Query the prices - timed out",
-                                    description="prices",
+                                    label="Query the prices",
+                                    description="prices - timed out",
                                     start=0.6,
                                     duration=0.45,
                                     tone="error",
@@ -647,7 +647,7 @@ async def guarded(request: Request) -> Response:
     )
 
 
-def trace_spans(selected: str | None, /) -> Sequence[WaterfallSpan]:
+def trace_spans() -> Sequence[WaterfallSpan]:
     """The nested spans of the flat ``TRACE``: a span whose parent is missing becomes a root."""
     known = {record.span_id for record in TRACE}
     children: MutableMapping[str | None, MutableSequence[TraceRecord]] = {}
@@ -657,13 +657,16 @@ def trace_spans(selected: str | None, /) -> Sequence[WaterfallSpan]:
 
     def build(record: TraceRecord, /) -> WaterfallSpan:
         return WaterfallSpan(
+            key=record.span_id,
             label=record.name,
-            description=record.service,
+            # the outcome is said in words, the tone only hints at it
+            description=f"{record.service} - error" if record.failed else record.service,
             start=record.start,
-            duration=record.duration,
+            # a clock which is skewed can end a span before it starts: a duration is not negative
+            duration=max(0, record.duration),
             tone="error" if record.failed else "info",
+            # an event may lie outside its span (skew again): it is drawn at the nearer end
             marks=[event.at for event in record.events],
-            selected=record.span_id == selected,
             detail=Action(endpoint=Endpoint(examine, key=record.span_id), method="get"),
             children=[build(child) for child in children.get(record.span_id, ())],
         )
@@ -673,7 +676,7 @@ def trace_spans(selected: str | None, /) -> Sequence[WaterfallSpan]:
 
 @view_of(name="lab-trace")
 def trace(selected: str | None = None) -> Node:
-    return ui.waterfall(*trace_spans(selected), label="A trace")
+    return ui.waterfall(*trace_spans(), label="A trace", current=selected)
 
 
 @view_of(name="lab-span")

@@ -1012,7 +1012,7 @@ TRACE: Sequence[Record] = (
 )
 
 
-def spans_of(records: Sequence[Record], selected: str | None, /) -> Sequence[WaterfallSpan]:
+def spans_of(records: Sequence[Record], /) -> Sequence[WaterfallSpan]:
     known = {record.span_id for record in records}
     children: MutableMapping[str | None, MutableSequence[Record]] = {}
     for record in records:
@@ -1022,13 +1022,15 @@ def spans_of(records: Sequence[Record], selected: str | None, /) -> Sequence[Wat
 
     def build(record: Record, /) -> WaterfallSpan:
         return WaterfallSpan(
+            key=record.span_id,  # the row gets the id <view id>-<key>: the focus comes back to it
             label=record.name,
-            description=record.service,
+            # the outcome in words as well as in the tone
+            description=f"{record.service} - error" if record.failed else record.service,
             start=record.start,
-            duration=record.duration,
+            # clock skew can end a span before it starts; a duration is never negative
+            duration=max(0, record.duration),
             tone="error" if record.failed else "info",
-            marks=[event.at for event in record.events],
-            selected=record.span_id == selected,
+            marks=[event.at for event in record.events],  # outside the span: drawn at its end
             detail=Action(endpoint=Endpoint(examine, key=record.span_id), method="get"),
             children=[build(child) for child in children.get(record.span_id, ())],
         )
@@ -1038,7 +1040,7 @@ def spans_of(records: Sequence[Record], selected: str | None, /) -> Sequence[Wat
 
 @view(name="trace")
 def trace(selected: str | None = None) -> Node:
-    return ui.waterfall(*spans_of(TRACE, selected), label="A trace", max_spans=500)
+    return ui.waterfall(*spans_of(TRACE), label="A trace", current=selected, max_spans=500)
 
 
 @view(name="span")
@@ -1070,13 +1072,20 @@ async def examine(request: Request) -> Response:
 
 - Put `trace()` and `span_panel()` in the page (`ui.vstack(trace(), span_panel())`, or side by
   side in a `ui.grid`) and the route `/spans/{key}` for `examine` in the application. The row is a
-  button sending its `Action`: no `target` or `swap`, the answer places each view by its id. The
-  clicked row comes back with `selected=True`: highlighted and `aria-current="true"`.
+  button sending its `Action`: no `target` or `swap`, the answer places each view by its id. Each
+  span has a `key` (its `span_id`) and the waterfall is a view, so the control of a row has the id
+  `<view id>-<key>`: after the answer replaced the waterfall the focus is on the same row, and a
+  keyboard user goes on with the next. `current=key` marks the examined row: highlighted, and
+  `aria-current="true"` on its button. Row buttons are synced with `replace`: of several clicks
+  the last one wins.
 - Times are float seconds. OpenTelemetry timestamps are nanoseconds since the epoch, more than a
   float holds: take offsets from the start of the trace, `(span.start_ns - trace_start_ns) / 1e9`.
-  Tone is colour only: `ERROR` is `tone="error"`, `UNSET` and `OK` the default, and the outcome is
-  also said in a `label` or `description`. The events of a span are its `marks`, which must lie
-  within the span.
+  A skewed clock can end a span before it starts, so the duration is `max(0, ...)`; an event may
+  lie outside its span, and its mark is drawn at the nearer end of it. Tone is colour only:
+  `ERROR` is `tone="error"`, `UNSET` and `OK` the default, and the outcome is said in the
+  `description` too ("search - error").
+- Spans which are parents of each other in a cycle never reach a root, so `spans_of` drops them;
+  check the records first if the source cannot be trusted.
 - A tree of any depth is written without recursion, but the `build` above is recursive: a trace
   deeper than the recursion limit of Python needs the tree made with a stack, or its deepest spans
   cut. Show what a person reads: `max_spans` bounds the rows (the axis still covers the cut spans,

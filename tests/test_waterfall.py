@@ -119,9 +119,8 @@ def test_without_a_cap_every_row_is_written() -> None:
 def test_a_zero_range_draws_the_tick_only() -> None:
     html = render(ui.waterfall(_span("a", 3, 0), _span("b", 3, 0), label="T"))
     assert _rects(html) == [("0%", "2"), ("0%", "2")]
-    assert html.count("0.0 ms") >= 2
     # one mark on the scale, not five
-    assert html.count("<span>0.0 ms</span>") == 1
+    assert html.count("<span>0</span>") == 1
 
 
 def test_an_instant_in_a_range_is_a_tick_and_the_end_is_kept_within_the_track() -> None:
@@ -141,7 +140,7 @@ def test_the_scale_has_five_marks_and_hides_the_middle_ones_on_narrow_screens() 
     html = render(ui.waterfall(_span("a", 0, 4), label="T"))
     scale = html.split("<ol")[0]
     assert re.findall(r"<span[^>]*>([^<]+)</span>", scale) == [
-        "0.0 ms",
+        "0",
         "1.00 s",
         "2.00 s",
         "3.00 s",
@@ -234,7 +233,7 @@ def test_the_texts_are_given_or_come_from_texts() -> None:
             more="{shown}/{total}",
         )
     )
-    assert "od 0.0 ms przez 1.00 s" in html
+    assert "od 0 przez 1.00 s" in html
     assert "<p" in html and ">1/2</p>" in html
 
 
@@ -244,7 +243,7 @@ async def test_the_texts_of_the_context_are_the_default() -> None:
     async with ctx.scope("t", texts):
         html = render(ui.waterfall(_span("a"), _span("b", 1), label="T", max_spans=1))
 
-    assert "0.0 ms - 1.00 s" in html
+    assert "0 - 1.00 s" in html
     assert "2 razem" in html
 
 
@@ -331,7 +330,8 @@ def test_a_row_with_an_action_is_one_button_which_sends_it() -> None:
     html = render(ui.waterfall(_span("a", detail=action), _span("b"), label="T"))
     assert html.count("<button") == 1
     assert re.search(r'<button type="button"[^>]*hx-get="/spans/a"', html)
-    assert 'hx-sync="this:drop"' in html
+    # the last row examined wins
+    assert 'hx-sync="closest ol:replace"' in html
     assert "<details" not in html
     # the name, the track and the duration are the content of the button
     assert re.search(r"<button[^>]*><span[^>]*><span[^>]*>a</span></span><svg", html)
@@ -345,24 +345,6 @@ def test_an_action_keeps_its_confirm_and_method() -> None:
     assert "Sure?" in html
 
 
-def test_the_selected_span_is_current_and_highlighted() -> None:
-    action = Action(endpoint="/spans/a", method="get")
-    html = render(
-        ui.waterfall(
-            _span("a", detail=action, selected=True),
-            _span("b", detail=htmx.p("x"), selected=True),
-            _span("c", selected=True),
-            _span("d"),
-            label="T",
-        )
-    )
-    assert html.count('<li aria-level="1" aria-current="true"') == 3
-    assert html.count('<li aria-level="1" class') == 1
-    # the button says it as well, where it is the thing focused
-    assert re.search(r'<button type="button" aria-current="true"', html)
-    assert "var(--pv-accent-soft)" in STYLES.stylesheet()
-
-
 def test_marks_are_ticks_on_the_bar_placed_in_percent() -> None:
     html = render(ui.waterfall(_span("a", 10, 4, marks=[10, 11, 14]), _span("b", 14, 0), label="T"))
     assert ("0%", "1") in _rects(html)
@@ -370,18 +352,6 @@ def test_marks_are_ticks_on_the_bar_placed_in_percent() -> None:
     # the last mark is the end of the range, kept within the track
     assert ("100%", "1") in _rects(html)
     assert render(ui.waterfall(_span("a", marks=[]), label="T")).count("<rect") == 2
-
-
-@pytest.mark.parametrize("mark", [-0.1, 1.1, float("nan"), float("inf")])
-def test_a_mark_outside_the_span_or_not_finite_is_refused(mark: float) -> None:
-    with pytest.raises(ValueError, match="mark"):
-        _span("a", 0, 1, marks=[mark])
-
-
-def test_the_marks_are_checked_again_when_a_span_is_replaced() -> None:
-    span = _span("a", 0, 1, marks=[0.5])
-    with pytest.raises(ValueError, match="mark"):
-        replace(span, duration=0.1)
 
 
 def test_a_span_takes_a_node_or_an_action_as_its_detail() -> None:
@@ -400,23 +370,113 @@ def test_five_thousand_spans_are_written_fast() -> None:
     assert elapsed < 5
 
 
-def test_a_mark_at_the_end_computed_with_float_error_is_within_the_span() -> None:
-    assert tuple(_span("a", 0.7, 0.1, marks=[0.8]).marks) == (0.8,)
-    assert _span("a", 1e6, 0.1, marks=[1e6 + 0.1]).duration == 0.1
-    with pytest.raises(ValueError, match="mark"):
-        _span("a", 0.7, 0.1, marks=[0.81])
-
-
-def test_replacing_and_updating_keep_the_types_and_check_the_marks() -> None:
+def test_a_row_control_has_the_id_of_the_waterfall_and_the_key() -> None:
     action = Action(endpoint="/x", method="get")
-    span = _span("a", 0, 1, detail=action, marks=[0.5], children=[_span("b")])
-    for changed in (replace(span, selected=True), span.updating(selected=True)):
-        assert changed.selected
+    html = render(
+        ui.waterfall(
+            _span("a", key="one", detail=action),
+            _span("b", key="two", detail=htmx.p("x")),
+            _span("c", key="three"),
+            _span("d", detail=action),
+            label="T",
+            id="w",
+        )
+    )
+    assert re.search(r'<button id="w-one" type="button"', html)
+    assert re.search(r'<summary id="w-two"', html)
+    assert "w-three" not in html
+    assert html.count(' id="w-') == 2
+    # no id on the waterfall, none on a row
+    assert " id=" not in render(ui.waterfall(_span("a", key="one", detail=action), label="T"))
+
+
+def test_a_key_is_a_short_selectable_text_used_once() -> None:
+    for key in ("", "a b", "x" * 33, "a.b"):
+        with pytest.raises(ValidationError, match="key"):
+            _span(key=key)
+
+    assert _span(key="a_B-9").key == "a_B-9"
+    with pytest.raises(MarkupError, match="twice"):
+        ui.waterfall(_span(key="a"), _span("b", key="b", children=[_span(key="a")]), label="T")
+
+    # also when one of them is left out of the rows
+    with pytest.raises(MarkupError, match="twice"):
+        ui.waterfall(_span(key="a"), _span("b", 1, key="a"), label="T", max_spans=1)
+
+
+def test_current_is_marked_once_on_the_button_or_on_the_row() -> None:
+    action = Action(endpoint="/x", method="get")
+    html = render(
+        ui.waterfall(
+            _span("a", key="a", detail=action),
+            _span("b", 1, key="b", detail=htmx.p("x")),
+            _span("c", 2, key="c"),
+            label="T",
+            current="a",
+        )
+    )
+    assert html.count("aria-current") == 1
+    assert re.search(r'<button type="button" aria-current="true"', html)
+    assert "var(--pv-accent-soft)" in STYLES.stylesheet()
+    on_the_row = '<li aria-level="1" aria-current="true"'
+    for key, where in (("b", on_the_row), ("c", on_the_row)):
+        shown = render(
+            ui.waterfall(
+                _span("a", key="a", detail=action),
+                _span("b", 1, key="b", detail=htmx.p("x")),
+                _span("c", 2, key="c"),
+                label="T",
+                current=key,
+            )
+        )
+        assert shown.count("aria-current") == 1
+        assert where in shown
+
+
+def test_current_needs_a_key_which_a_span_has() -> None:
+    with pytest.raises(MarkupError, match="not the key"):
+        ui.waterfall(_span(key="a"), label="T", current="b")
+
+    with pytest.raises(MarkupError, match="keys"):
+        ui.waterfall(_span(), label="T", current="a")
+
+    # a span which is cut from the rows still is a span of the waterfall
+    spans = (_span(key="a"), _span("b", 1, key="b"))
+    html = render(ui.waterfall(*spans, label="T", current="b", max_spans=1))
+    assert "aria-current" not in html
+
+
+def test_a_mark_is_any_finite_moment_drawn_within_its_span() -> None:
+    html = render(
+        ui.waterfall(_span("a", 10, 4, marks=[5, 10, 12, 14, 99]), _span("b", 14, 0), label="T")
+    )
+    marks = [rect for rect in _rects(html) if rect[1] == "1"]
+    assert marks == [("0%", "1"), ("0%", "1"), ("50%", "1"), ("100%", "1"), ("100%", "1")]
+
+
+@pytest.mark.parametrize("mark", [float("nan"), float("inf"), float("-inf")])
+def test_a_mark_which_is_not_finite_is_refused_like_any_field(mark: float) -> None:
+    with pytest.raises(ValidationError, match="mark"):
+        _span("a", 0, 1, marks=[0.5, mark])
+
+
+def test_replacing_a_span_keeps_what_it_holds() -> None:
+    action = Action(endpoint="/x", method="get")
+    span = _span("a", 0, 1, detail=action, key="k", marks=[0.5], children=[_span("b")])
+    for changed in (replace(span, tone="error"), span.updating(tone="error")):
+        assert changed.tone == "error"
         assert changed.detail == action
         assert isinstance(changed.children[0], WaterfallSpan)
         assert tuple(changed.marks) == (0.5,)
 
-    with pytest.raises(ValueError, match="mark"):
-        replace(span, duration=0.1)
-    with pytest.raises(ValueError, match="mark"):
-        span.updating(start=2)
+    with pytest.raises(ValidationError, match="mark"):
+        replace(span, marks=[float("nan")])
+
+
+def test_the_span_text_needs_both_the_start_and_the_duration() -> None:
+    for text in ("{start}", "{duration}", "nothing"):
+        with pytest.raises(MarkupError):
+            ui.waterfall(_span(), label="T", span_text=text)
+
+    with pytest.raises(ValidationError, match="waterfall_span_text"):
+        Texts(waterfall_span_text="{start}")

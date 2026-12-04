@@ -474,7 +474,7 @@ class Texts(State):
     waterfall_span_text : str
         ``ui.waterfall``: what a row says to assistive technology in place of its bar - ``{start}``
         (from the start of the axis) and ``{duration}``, written by the ``format`` of the
-        waterfall.
+        waterfall; both are required.
     waterfall_more : str
         ``ui.waterfall``: the note when rows are left out - ``{shown}`` and ``{total}``, numbers
         of spans.
@@ -585,9 +585,9 @@ class Texts(State):
     graph_link_labelled_text: Annotated[
         str, Verifier(_filled_template("end", "label", required={"end"}))
     ] = "Leads to {end}: {label}"
-    waterfall_span_text: Annotated[str, Verifier(_filled_template("start", "duration"))] = (
-        "starts at +{start}, lasts {duration}"
-    )
+    waterfall_span_text: Annotated[
+        str, Verifier(_filled_template("start", "duration", required={"start", "duration"}))
+    ] = "starts at +{start}, lasts {duration}"
     waterfall_more: Annotated[str, Verifier(_template("shown", "total"))] = (
         "Showing the first {shown} of {total} spans."
     )

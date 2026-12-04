@@ -35,7 +35,7 @@ once and the main features of the library:
     field), the graph with no nodes when the last one is gone
 - `/lab`: a `waterfall` of a request (nested spans, an error, a row which opens), and a trace built from flat
     records (a span whose parent is missing becomes a root) whose rows are buttons: a click answers with
-    `update(trace(key), span_panel(key))`, the span selected and its attributes and events in a panel
+    `update(trace(key), span_panel(key))`, the span current and its attributes and events in a panel
 - a form answered with a `422` of a summary and the form (`bind_form`), a field checked live
     (`validate_endpoint`), a due date (`date_field`), attachments dragged in (`drop_zone`,
     `read_multipart`), a title edited in place (`editable`, `edit_form`)
