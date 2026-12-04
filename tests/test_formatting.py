@@ -9,7 +9,7 @@ from haiway import ValidationError, ctx
 
 from paive import Formats as ExportedFormats
 from paive.components import Datum, Series, ui
-from paive.formatting import Formats, day, decimal, moment, number, percent, time_of
+from paive.formatting import Formats, day, decimal, duration, moment, number, percent, time_of
 from paive.markup import render
 
 
@@ -119,6 +119,60 @@ def test_percent_refuses_negative_places() -> None:
 def test_percent_refuses_what_is_not_finite(fraction: float) -> None:
     with pytest.raises(ValueError, match="finite"):
         percent(fraction)
+
+
+@pytest.mark.parametrize(
+    ("seconds", "text"),
+    [
+        (0, "0.0 ms"),
+        (0.0003, "0.3 ms"),
+        (0.00094, "0.9 ms"),
+        (0.00099, "1 ms"),
+        (0.001, "1 ms"),
+        (0.4123, "412 ms"),
+        (1, "1.00 s"),
+        (1.236, "1.24 s"),
+        (59.5, "59.50 s"),
+        (60, "1 min 00 s"),
+        (125, "2 min 05 s"),
+        (3599, "59 min 59 s"),
+        (3720, "1 h 02 min"),
+        (90000, "25 h 00 min"),
+    ],
+)
+def test_duration_picks_the_unit_which_suits_the_length(seconds: float, text: str) -> None:
+    assert duration(seconds) == text
+
+
+@pytest.mark.parametrize(
+    ("seconds", "text"),
+    [
+        (0.00099996, "1 ms"),
+        (0.9996, "1.00 s"),
+        (59.996, "1 min 00 s"),
+        (3599.7, "1 h 00 min"),
+    ],
+)
+def test_a_duration_which_rounds_up_to_the_next_unit_is_written_in_it(
+    seconds: float, text: str
+) -> None:
+    assert duration(seconds) == text
+
+
+@pytest.mark.asyncio
+async def test_duration_writes_the_decimal_mark_of_the_formats() -> None:
+    comma = Formats(decimal_mark=",", group_mark=" ")
+    assert duration(1.236, formats=comma) == "1,24 s"
+    assert duration(0.0003, formats=comma) == "0,3 ms"
+    assert duration(0.4123, formats=comma) == "412 ms"
+    async with ctx.scope("test", comma):
+        assert duration(1.5) == "1,50 s"
+
+
+@pytest.mark.parametrize("seconds", [-0.001, float("nan"), float("inf"), float("-inf")])
+def test_duration_refuses_what_is_negative_or_not_finite(seconds: float) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        duration(seconds)
 
 
 WARSAW = Formats(

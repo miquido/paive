@@ -8,6 +8,7 @@ Formatting of numbers, dates and moments, by the conventions of `Formats`.
         - Formats
         - day
         - decimal
+        - duration
         - moment
         - number
         - percent

@@ -97,6 +97,7 @@ from paive.components._overlays import (
 from paive.components._text import avatar, divider, heading, image, link, logo, tag, text
 from paive.components._timeline import timeline, timeline_entries
 from paive.components._toasts import toast, toast_region
+from paive.components._waterfall import waterfall
 
 
 @final
@@ -227,3 +228,4 @@ class ui:
     tooltip = staticmethod(tooltip)
     typing = staticmethod(typing)
     vstack = staticmethod(vstack)
+    waterfall = staticmethod(waterfall)

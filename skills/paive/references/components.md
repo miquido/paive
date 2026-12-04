@@ -8,7 +8,7 @@ for them - see `styles.md`.
 ```python
 from paive import ui  # the namespace (also `from paive.components import ui`)
 from paive.components import Action, Target, Tab, Series  # the types and constants
-from paive.formatting import decimal, number, percent, moment, time_of
+from paive.formatting import decimal, duration, number, percent, moment, time_of
 ```
 
 The package `paive.components` is made of private modules by area; never import
@@ -259,6 +259,7 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.steps(*labels, current, ...)`   | `current` is the index from 0, or `"finished"` (every step done); a `bool` or an index outside the steps is a `MarkupError`; `label=None`, `done_text=None`                                                                                                                           |
 | `ui.timeline(*entries, label, ...)` | `entries` are `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info", content=None)` (`at` a `datetime`, no time zone is UTC), newest first; `id=None`, `heading_level=3` (2 to 6), `more_endpoint=None` (an `Address` of older entries: the list ends in a `load_more`), `live_endpoint=None` (an `Address` of an event stream: its messages go at the top). An `ol` grouped by day (the days of `Formats.time_zone`), a heading before each day's first entry; a marker per entry (its `icon` or a dot, coloured by `tone`) |
 | `ui.timeline_entries(*entries, more_endpoint=None)` | The entries alone, for the answer of `more_endpoint` (with its own `more_endpoint`, none at the end) and for each message of `live_endpoint` |
+| `ui.waterfall(*spans, label, ...)` | `spans` are `WaterfallSpan(label=, start=, duration=, tone="info", description=None, detail=None, selected=False, marks=(), children=())`: `start` and `duration` are finite seconds (duration not negative) from one shared origin - for traces use offsets from the trace start, not epoch seconds; `children` is the nesting (siblings sorted by `start`); `detail` is a node (the row opens to it) or an `Action` (the row is a button sending it; answer with `update(...)`); `selected` is `aria-current`; `marks` are moments within the span, drawn as ticks (outside the span: refused). `max_spans=500` (`None` all; at least 1; the axis covers cut spans too, the `more` note follows), `format=None` (`formatting.duration`), `span_text=None` (`{start}` `{duration}`), `more=None` (`{shown}` `{total}`), `id=None`. An `ol` of rows with `aria-level`, no script, any depth. `tone` is colour only |
 | `ui.graph(*nodes, links=(), label, ...)` | `nodes` are `GraphNode(key=, label=, content=None)` (`key` 1 to 32 letters, digits, `_` or `-`; `content` any node, the label when left out); `links` are `GraphLink(start=, end=, label=None, tone="info", line="solid")` (`line` is `GraphLine`: `"solid"` or `"dashed"`) naming the keys of two nodes; `id=None` (each node has the id `<id>-<key>`), `direction="down"` or `"right"` (`GraphDirection`), `live_endpoint=None` (an `Address` of an event stream, `id` required unless a view root gives it), `links_label`, `link_text`, `link_labelled_text` (`None` is the `Texts` field). A directed graph laid out by the server in ranks (cycles broken for ranking only, waypoints for links which skip ranks); the client script (`GRAPH`) draws the arrows over the measured nodes |
 
 - A `list_row` with an `href` is one big target: the title link is stretched over the row and the
@@ -586,7 +587,7 @@ def editing(value: str, error: str | None = None) -> Node:
 ## Formatting
 
 `paive.formatting`: `number(1234567)` is `1 234 567` (spaces), `decimal(1234.5678)` is `1 234.568`
-(`places=3`: up to that many decimals, trailing zeros dropped, no `-0`), `percent(0.125)` is `13%` (halves away from zero, finite only, `places=1` for a decimal; also what `ui.progress`, `ui.meter` and the charts write), `moment(at)` writes a
+(`places=3`: up to that many decimals, trailing zeros dropped, no `-0`), `percent(0.125)` is `13%` (halves away from zero, finite only, `places=1` for a decimal; also what `ui.progress`, `ui.meter` and the charts write), `duration(seconds)` is `0.3 ms`, `412 ms`, `1.24 s`, `2 min 05 s`, `1 h 02 min` (finite, not negative), `moment(at)` writes a
 moment in UTC to the minute (`2026-01-31 08:05 UTC`), `time_of(at)` is a `time` element holding
 `moment(at)` with a machine-readable `datetime` to whole seconds (`2026-01-31T08:05:03+00:00`). A
 `datetime` without a time zone is taken as UTC.
@@ -603,4 +604,4 @@ always served) and `PROSE`. The literal types of arguments are also exported: `M
 `Side`, `PageWidth`, `SplitWidth`, `SplitPosition`, `TitleHeading`, `HeadingSize`, `TextSize`,
 `TextTone`, `TextWeight`, `TextType`, `RangedType`, `InputMode`, `FormMethod`, `EditMethod`,
 `ActionsAlign`, `AvatarSize`, `ImageRatio`, `ImageFit`, `IconName`, `IconSize`, `SheetSide`,
-`SortOrder`, `StepState`, `GraphDirection`, `GraphLine`, `Separator`, `MenuVariant`, `TooltipPlacement` and `Orientation`. Application code seldom needs them.
+`SortOrder`, `StepState`, `WaterfallSpan`, `GraphDirection`, `GraphLine`, `Separator`, `MenuVariant`, `TooltipPlacement` and `Orientation`. Application code seldom needs them.

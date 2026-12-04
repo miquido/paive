@@ -13,6 +13,7 @@ from paive.components import (
     Paging,
     Series,
     TimelineEntry,
+    WaterfallSpan,
 )
 from paive.markup import Node
 
@@ -84,4 +85,5 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     ),
     "toolbar": lambda: ui.toolbar("x", label="L"),
     "vstack": lambda: ui.vstack("x"),
+    "waterfall": lambda: ui.waterfall(WaterfallSpan(label="s", start=0, duration=1), label="L"),
 }

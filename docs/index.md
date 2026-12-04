@@ -12,8 +12,8 @@ for interactivity, on [haiway](https://github.com/miquido/haiway) and Starlette.
     and styles are allowed by the hash of their body, never by `'unsafe-inline'`
 - **Ready-made pieces.** Design tokens with `Branding` and the `ui` namespace of components - layout
     and containers, text and icons, lists and navigation, forms with live validation, tables, tabs,
-    menus, dialogs and sheets, toasts, paging, Markdown, JSON, chat, charts and graphs - all working
-    with htmx and no handlers in the markup
+    menus, dialogs and sheets, toasts, paging, Markdown, JSON, chat, charts, graphs and waterfalls -
+    all working with htmx and no handlers in the markup
 
 ## Installation
 

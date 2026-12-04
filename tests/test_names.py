@@ -56,6 +56,7 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "hstack": lambda name: ui.hstack(label=name),
     "grid": lambda name: ui.grid(label=name),
     "graph": lambda name: ui.graph(label=name),
+    "waterfall": lambda name: ui.waterfall(label=name),
     "list_view": lambda name: ui.list_view(label=name),
     "form": lambda name: ui.form(endpoint="/x", label=name),
     "filters": lambda name: ui.filters(endpoint="/x", target="#out", label=name),

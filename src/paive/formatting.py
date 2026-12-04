@@ -14,6 +14,7 @@ __all__ = (
     "Formats",
     "day",
     "decimal",
+    "duration",
     "moment",
     "number",
     "percent",
@@ -21,6 +22,10 @@ __all__ = (
 )
 
 _HALF_DAY: int = 12
+_MILLISECOND: float = 0.001
+_MILLISECOND_PARTS: int = 1000
+_MINUTE: int = 60
+_HOUR: int = 3600
 # the digits of a percentage of the largest float, 1.8e308 times 100
 _PERCENT_DIGITS: int = 400
 
@@ -222,6 +227,53 @@ def percent(fraction: float, /, *, places: int = 0) -> str:
         return f"{int(rounded)}%"
 
     return f"{decimal(float(rounded), places=places, grouped=False)}%"
+
+
+def duration(seconds: float, *, formats: Formats | None = None) -> str:
+    """A length of time in the unit which suits it - ``0.3 ms``, ``412 ms``, ``1.24 s``,
+    ``2 min 05 s``, ``1 h 02 min``.
+
+    Below a millisecond one decimal of milliseconds, below a second whole milliseconds, below a
+    minute two decimals of seconds, below an hour minutes and whole seconds, else hours and whole
+    minutes. A value which rounds up to the next unit is written in that unit (``999.6`` ms is
+    ``1.00 s``). The decimal mark is the one of the ``Formats``; the units are not translated.
+
+    Parameters
+    ----------
+    seconds : float
+        The length, in seconds; finite, not negative.
+    formats : Formats | None
+        The conventions to write it in; the ``Formats`` of the context when ``None``.
+
+    Returns
+    -------
+    str
+        The duration with its unit.
+
+    Raises
+    ------
+    ValueError
+        When ``seconds`` is negative or not finite.
+    """
+    if not isfinite(seconds) or seconds < 0:
+        raise ValueError(f"A duration needs finite, not negative seconds, got {seconds!r}")
+
+    mark: str = formats_of(formats).decimal_mark
+    if seconds < _MILLISECOND and (tenths := f"{seconds * _MILLISECOND_PARTS:.1f}") != "1.0":
+        return f"{tenths.replace('.', mark)} ms"
+
+    if seconds < 1 and (millis := round(seconds * _MILLISECOND_PARTS)) < _MILLISECOND_PARTS:
+        return f"{millis} ms"
+
+    if seconds < _MINUTE and (whole := f"{seconds:.2f}") != "60.00":
+        return f"{whole.replace('.', mark)} s"
+
+    if seconds < _HOUR and (total := round(seconds)) < _HOUR:
+        minutes, rest = divmod(total, 60)
+        return f"{minutes} min {rest:02d} s"
+
+    hours, minutes = divmod(round(seconds / 60), 60)
+    return f"{hours} h {minutes:02d} min"
 
 
 def _local(at: datetime, marks: Formats, /) -> datetime:

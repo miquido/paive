@@ -4,6 +4,27 @@
 
 ### Added
 
+- `ui.waterfall` and `WaterfallSpan`: spans of time as bars on one shared axis, nested as a tree -
+    a trace, a build, a plan. A `WaterfallSpan` has a `label`, a `start` and a `duration` in
+    seconds (finite, the duration not negative), a `tone`, a `description` (muted, after the label),
+    `children` (the nesting is the tree; siblings are sorted by `start`), a `detail` which is a node
+    (the row opens to it, a native `details`) or an `Action` (the row is one button which sends it),
+    `selected` (the row is highlighted and `aria-current="true"`) and `marks`, moments inside the
+    span drawn as ticks on its bar - each finite and within the span, or the span is refused.
+    `waterfall(*spans, label, max_spans=500, format=None, span_text=None, more=None, id=None)`
+    writes an `ol` with an `li` for each span, depth first, each with its `aria-level`; the axis runs
+    from the earliest start to the latest end of every span, also of those cut by `max_spans`, with
+    a scale of five marks, from left to right also on a right-to-left page. It is written without
+    recursion, so a tree of any depth is shown, and without script. Exported: `WaterfallSpan`. It
+    fits OpenTelemetry spans: the status is the `tone`, the events are the `marks`, the times
+    offsets from the start of the trace.
+- `paive.formatting.duration(seconds, *, formats=None)`: a length of time in the unit which suits it -
+    `0.3 ms`, `412 ms`, `1.24 s`, `2 min 05 s`, `1 h 02 min` - with the decimal mark of the `Formats`;
+    a negative or not finite value is a `ValueError`. It is what `ui.waterfall` writes by default.
+- The `Texts` fields `waterfall_span_text` (what a row of `ui.waterfall` says to assistive
+    technology in place of its bar - `{start}` and `{duration}`) and `waterfall_more` (the note when
+    rows are left out - `{shown}` and `{total}`), checked as the other templates are when the `Texts`
+    is made.
 - Exported from `paive`: `on_changed` and `changed`, `HtmxLoading` (`page(htmx_config=)`),
     `HtmxSettings` (the type of `HtmxLoading.config`), `PageWidth` (`page(width=)`), `MAIN_CSS` and
     `MAIN_JS`.

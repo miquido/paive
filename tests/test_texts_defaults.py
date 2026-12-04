@@ -28,6 +28,7 @@ from paive.components import (
     Series,
     Tab,
     Target,
+    WaterfallSpan,
 )
 from paive.markup import render
 from paive.pages import no_script_notice
@@ -126,11 +127,22 @@ def graphs() -> Mapping[str, str]:
     return {"graph": render(graph)}
 
 
+def waterfalls() -> Mapping[str, str]:
+    """What a waterfall says of a row and of the rows it leaves out."""
+    waterfall = ui.waterfall(
+        WaterfallSpan(label="a", start=0, duration=1),
+        WaterfallSpan(label="b", start=1, duration=1),
+        label="W",
+        max_spans=1,
+    )
+    return {"waterfall": render(waterfall)}
+
+
 def components() -> Mapping[str, str]:
     """What the components write with every default text of theirs."""
     written: MutableMapping[str, str] = {}
     written["table"] = render(ui.table(["a"], [], label="T"))
-    written.update({**selections(), **choices(), **graphs()})
+    written.update({**selections(), **choices(), **graphs(), **waterfalls()})
     written["code_block"] = render(ui.code_block("x", copy=True))
     written["json_view more"] = render(ui.json_view([1, 2, 3, 4], max_items=1))
     written["json_view truncated"] = render(ui.json_view({"a": {"b": {"c": 1}}}, max_depth=1))
