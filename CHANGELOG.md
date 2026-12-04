@@ -584,6 +584,9 @@
 
 ### Fixed
 
+- The parts of a `ui.card` which have no margin of their own - a stack, a button group - touched
+    each other. A card now sets its parts apart by `--pv-gap`, as a stack does; a paragraph keeps
+    its own margin, which collapses with it, and the part under the title keeps the title's spacing.
 - In Safari (WebKit) a mouse click did not focus the control, so the focus was not moved after a
     swap (edit in place, an invalid field after a save, paging), and a dialog which was closed did
     not give the focus back to its opener. The page script now focuses the clicked control where the

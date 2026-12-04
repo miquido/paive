@@ -47,6 +47,11 @@ VISUALLY_HIDDEN: Final = htmx.style(
 PANEL: Final = htmx.style(
     display="grid", grid_template_columns="minmax(0, 1fr)", gap="var(--pv-gap)"
 )
+# the part right under the title of a card, whichever level the title is (functional
+# pseudo-classes nest one level deep in a style selector, so the headings are listed)
+_AFTER_TITLE: Final = (
+    " > :where(" + ", ".join(f"h{level}:first-child + *" for level in range(2, 7)) + ")"
+)
 _CARD: Final = htmx.style(
     padding="1rem 1.25rem",
     background="var(--pv-surface)",
@@ -56,7 +61,15 @@ _CARD: Final = htmx.style(
     # a grid or flex item is as narrow as its place, not as wide as its widest content (a table, a
     # drawing), which scrolls in a region of its own
     min_width=0,
-    when={" > :last-child": {"margin-bottom": 0}},
+    when={
+        " > :last-child": {"margin-bottom": 0},
+        # the parts of a card stand apart as in a stack: a row with no margin of its own (a stack,
+        # a button group) as much as a paragraph, whose own margin collapses with this one. Through
+        # :where the rule is as weak as one class, so a component's own margins still win, and the
+        # part under the title keeps the title's margin alone
+        " > :where(* + *)": {"margin-top": "var(--pv-gap)"},
+        _AFTER_TITLE: {"margin-top": 0},
+    },
 )
 _STATS: Final = htmx.style(
     display="grid",
