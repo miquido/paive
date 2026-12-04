@@ -43,7 +43,7 @@ is what an element asks the server for, keyword arguments only:
 - `target` is a `Target` or a selector (`"#list"`, `"this"`, `"closest li"`); left out, the element
     itself receives the answer. `swap` is a swap style or `htmx.swap(...)`, `innerHTML` by default.
 - `confirm` asks first; `include` is a selector of more elements whose values are sent; `push_url`
-    puts an address in the history (`True` or a string); `trigger` is what sends it, the natural
+    puts an address in the history (`True` or a string, a relative or root-relative address; an absolute URL is refused); `trigger` is what sends it, the natural
     event of the element by default.
 - `disable` is what is disabled while the request runs: a selector, `"this"`, `None` for nothing.
     Left out, nothing is disabled: a disabled control loses the focus. `ui.button`, `ui.form`,

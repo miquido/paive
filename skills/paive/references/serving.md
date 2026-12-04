@@ -1,7 +1,7 @@
 # Serving - responses, the content security policy and shared assets
 
-Everything here is in `paive` (defined in `paive.serving`, apart from `application` and
-`same_origin`), except `htmx.respond` and `html_response`, which are in `paive.markup` (see `markup.md`). Routes are plain
+Everything here is in `paive` (defined in `paive.serving`, apart from `application`,
+`same_origin` and `SameOrigin`, and `ErrorText` and `ErrorWording`, which are in `paive.texts`), except `htmx.respond` and `html_response`, which are in `paive.markup` (see `markup.md`). Routes are plain
 Starlette routes; the context (`Branding`, `Styles`, `Texts`, all optional) comes from Haiway, as in
 `haiway.starlette.application`, which `paive.application` wraps.
 
@@ -297,7 +297,7 @@ telemetry of haiway; add their own records with `ctx.record_info(...)` inside th
 
 The words are `Texts.errors`, an `ErrorText`: `not_found` (404), `forbidden` (403),
 `method_not_allowed` (405), `too_large` (413), `client_error` (other 4xx), `server_error` (5xx),
-each an `ErrorWording(title, message)`, and `home_label`; an error page is in the `Texts.lang` of
+each an `ErrorWording(title=, message=)`, and `home_label`; an error page is in the `Texts.lang` of
 the context (`"en"`: set it with the translation). `text` replaces the message. The answers use the `Texts` of
 the `ServerContext` (a middleware's for the 404 and 405 of the router); the cross-origin `403` is
 answered before the middleware of the application, so it has only those of the `ServerContext`.

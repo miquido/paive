@@ -4,8 +4,6 @@
 
 ### Added
 
-- `Texts.lang` (`"en"`), the language of the texts: the default `lang` of a page and the language
-    of an error page.
 - Exported from `paive`: `on_changed` and `changed`, `HtmxLoading` (`page(htmx_config=)`),
     `HtmxSettings` (the type of `HtmxLoading.config`), `PageWidth` (`page(width=)`), `MAIN_CSS` and
     `MAIN_JS`.
@@ -106,6 +104,17 @@
     once, the first counting, as in a `checkbox_group`. The script moves `aria-invalid` and
     `aria-describedby` from the hidden native control to the input of the widget, and the focus
     after a refused form skips hidden controls, so it never lands on the native one.
+    A combobox always shows the label of an option, its value only when it has none: in the
+    `custom` mode too, where the script adds a hidden input which takes the `name` and sends the
+    value of the chosen option, or the text typed. Without the script a `custom` combobox shows and
+    sends the value. The text input of a `custom` combobox carries `data-combobox-label`, the
+    label of its value. With the script that text input has no `name` (the hidden input has it):
+    an `hx-include` aimed at its id sends nothing - include the wrapper or the form - and the
+    request for suggestions sends the text as `query` only. Typing the label of an enabled option
+    (in any case) or its value chooses that option, as in `ui.multi_select(custom=True)`; the
+    hidden input follows the `disabled` state of the text input. The widget does not act on Enter,
+    Escape or the arrow keys while an input method composes text (Safari reports those keys with a
+    key code of 229).
 - Row selection with bulk actions for `ui.table`. `Selection(form=, name="selected", selected=,
     scope="shown"|"all")` makes the table's first column checkboxes (a select-all box in the head,
     one per row, named "Select" and the text of the row's first cell), each sending `name=<key>` to
@@ -170,6 +179,8 @@
     one in the context (`ctx.scope(..., Texts(...))`), per request or for a server, to write the
     library in another language. A template (`{count}`, `{number}`, `{label}`, `{reason}`) is checked
     when the `Texts` is made: only the placeholders its field documents, no format specification.
+    `Texts.lang` (`"en"`) is the language of the texts: the default `lang` of a page and the
+    language of an error page.
 - `formatting.percent` takes `places` (0 by default), so a percentage may have decimals, written
     by `decimal` (not grouped) with the decimal mark of the `Formats` of the context. The charts use
     it (`places=1`), so every percentage paive writes follows one rule.
@@ -495,16 +506,6 @@
     answer which is not `2xx`, and after a `2xx` empties the element and removes the mark. A failed send (an answer which is not
     `2xx`, no answer) puts the sent text back into the area when it is still empty, the caret at its
     end.
-- A `ui.combobox` always shows the label of an option, its value only when it has none: in the
-    `custom` mode too, where the script adds a hidden input which takes the `name` and sends the
-    value of the chosen option, or the text typed. Without the script a `custom` combobox shows and
-    sends the value, as before. The text input of a `custom` combobox carries
-    `data-combobox-label`, the label of its value. With the script that text input has no `name`
-    (the hidden input has it): an `hx-include` aimed at its id sends nothing - include the wrapper
-    or the form - and the request for suggestions sends the text as `query` only. Typing the label
-    of an enabled option (in any case) or its value chooses that option, as in
-    `ui.multi_select(custom=True)`; the hidden input follows the `disabled` state of the text
-    input.
 - **Breaking:** `ui.toast_region` is no longer one polite live region: an alert (`role="alert"`)
     inside it was a live region nested in another, which browsers announce inconsistently. The
     region is a container with no `aria-live`, holding one polite live region
@@ -517,11 +518,13 @@
 - `ui.chat_composer` shows the answer of a `5xx` as its error too (`hx-status:5xx`), as it does a
     `4xx`: a server failure is never appended to the log as a message.
 - The example showcase uses `paive.refusal(text, status_code=...)` in place of its own helper.
-- Any absolute URL in `hx_push_url`, `hx_replace_url` and the `push:`/`replace:` settings of
-    `hx-status` is now refused, one of the site itself too - the `local` policy allows no scheme,
-    and browsers refuse an address of another origin. Only a relative or root-relative address is
-    accepted (and `true`/`false` where they apply), as `PushUrl` and `ReplaceUrl` already did.
-- A trigger (`hx_trigger`, `htmx.trigger`) is refused when `js:` or `javascript:` appears anywhere
+- **Breaking:** any absolute URL in `hx_push_url`, `hx_replace_url` and the `push:`/`replace:`
+    settings of `hx-status` is now refused, one of the site itself too - the `local` policy allows
+    no scheme, and browsers refuse an address of another origin. 0.1.0 accepted an absolute
+    `http(s)` URL there, so an `Action(push_url=)` with one is refused too.
+    Only a relative or root-relative address is accepted (and `true`/`false` where they apply), as
+    `PushUrl` and `ReplaceUrl` already did.
+- **Breaking:** a trigger (`hx_trigger`, `htmx.trigger`) is refused when `js:` or `javascript:` appears anywhere
     inside a part, in any case. A part which started with either was refused before, in any case;
     inside a part only a lower-case `js:` was, and `javascript:` was not.
 
@@ -580,9 +583,6 @@
 - A table of `ui.markdown` can be scrolled with the keyboard: it is wrapped in a focusable, named
     region, as `ui.table` is - named by the new `table_label` (`markdown_table_label` of `Texts`,
     `"Table"`), the tables after the first numbered (`"Table 2"`, `"Table 3"`).
-- A combobox, a multi-select and a combobox over a datalist no longer act on Enter, Escape or
-    the arrow keys while an input method composes text (Safari reports those keys with a key code
-    of 229).
 - In a menu, ArrowUp with no entry focused goes to the last entry (it went to the one before it).
 
 ## 0.1.0

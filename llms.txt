@@ -469,7 +469,7 @@ async def cancel(request: Request) -> Response:
     `refusal` in a handler of a request of htmx which has no place in the page to say so). Never
     cached. The words are `Texts.errors`, an `ErrorText` (`not_found`, `forbidden`,
     `method_not_allowed`, `too_large`, `client_error`, `server_error`, each an
-    `ErrorWording(title, message)`, and `home_label`; an error page is in the `Texts.lang` of the
+    `ErrorWording(title=, message=)`, and `home_label`; an error page is in the `Texts.lang` of the
     context: set it with the translation); `text` replaces the message. They are those of the
     `ServerContext` (a middleware's
     for the 404 and 405 of the router); the cross-origin 403 is answered before the middleware of

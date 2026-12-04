@@ -21,6 +21,7 @@ __all__ = (
     "ChartText",
     "DiffGutter",
     "ErrorText",
+    "ErrorWording",
     "Texts",
 )
 

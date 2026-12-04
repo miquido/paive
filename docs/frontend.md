@@ -395,8 +395,8 @@ not when a page is rendered. The client script has no texts of its own: it reads
 `data-` attributes the components write. The details of the `HTTPException`s of `read_form` and the
 other readers stay English, as they are not part of a page: `error_handlers` (and so `application`)
 does not show them, an error answer says what `Texts.errors` says. The language of the page itself
-is `Texts.lang`, the default `lang` of `page` and the language of an error page, so set it with the
-translation.
+is `page(lang=)`, which defaults to `Texts.lang` (an error page uses that default), so set
+`Texts.lang` with the translation.
 
 ## Pages
 
