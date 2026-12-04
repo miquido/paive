@@ -279,20 +279,26 @@ def _present(value: str | Sequence[str] | None) -> Sequence[str]:
             return tuple(item for item in values if item.strip())
 
 
-def _checked(shape: _Shape, text: Any, /) -> None:
-    # haiway reads more than a form sends (digit separators, other scripts, names of numbers)
+def _checked(shape: _Shape, text: Any, /) -> Any:
+    # haiway reads more than a form sends (digit separators, other scripts, names of numbers),
+    # and no number from a text at all: a number is read here, from what a form sends only
     if not isinstance(text, str):
-        return
+        return text
 
     candidate: str = text.strip()
     if shape.kind == "int":
         if _INTEGER.fullmatch(candidate) is None:
             raise ValueError("Not a whole number")
 
-    elif shape.kind == "float" and (
-        _DECIMAL.fullmatch(candidate) is None or not isfinite(float(candidate))
-    ):
-        raise ValueError("Not a number")
+        return int(candidate)
+
+    if shape.kind == "float":
+        if _DECIMAL.fullmatch(candidate) is None or not isfinite(number := float(candidate)):
+            raise ValueError("Not a number")
+
+        return number
+
+    return text
 
 
 def _message(
@@ -431,9 +437,7 @@ def _read_field(
 
         return {}
 
-    texts: Sequence[Any] = [shape.integers.get(text, text) for text in present]
-    for text in texts:
-        _checked(shape, text)
+    texts: Sequence[Any] = [_checked(shape, shape.integers.get(text, text)) for text in present]
 
     if shape.kind == "datetime":
         texts = [_zoned(text) for text in texts]

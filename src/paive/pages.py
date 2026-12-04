@@ -3,7 +3,7 @@ from collections.abc import Sequence, Set
 from typing import Annotated, Final, Literal, get_args
 from urllib.parse import SplitResult, urlsplit
 
-from haiway import State, Verifier, Verifying
+from haiway import Default, State, Verifier, Verifying
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -74,10 +74,6 @@ _DEFAULT_HTMX_CONFIG: Final[HtmxSettings] = {
 }
 
 
-# the default of ``HtmxLoading``: nothing added to what the library sets
-_NO_SETTINGS: Final[HtmxSettings] = {}
-
-
 def _verified_config(value: HtmxSettings) -> HtmxSettings:
     if value.get("includeIndicatorCSS") is True:
         # htmx would add a stylesheet of its own - the library ships these styles in paive.css
@@ -104,7 +100,7 @@ class HtmxLoading(State):
         instead, which runs no inline script of the page - not for guarded pages.
     """
 
-    config: Annotated[HtmxSettings, Verifier(_verified_config)] = _NO_SETTINGS
+    config: Annotated[HtmxSettings, Verifier(_verified_config)] = Default(factory=HtmxSettings)
 
 
 def _verified_text(what: str, /) -> Verifying[str | None]:

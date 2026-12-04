@@ -3,7 +3,7 @@ from functools import cache
 from importlib.resources import files
 from typing import Annotated, Final, Literal
 
-from haiway import State, Verifier
+from haiway import Default, State, Verifier
 
 from paive._hooks import TOAST_FADE
 from paive._verifiers import verified_url
@@ -209,8 +209,12 @@ class Branding(State):
         The logo ``ui.logo`` shows; where there is none it shows nothing.
     """
 
-    variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = {}
-    dark_variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = {}
+    variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = Default(
+        factory=dict[Token, str]
+    )
+    dark_variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = Default(
+        factory=dict[Token, str]
+    )
     icon: Annotated[str | None, Verifier(verified_url("icon", "Icon"))] = None
     logo: Logo | None = None
 
