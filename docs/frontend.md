@@ -827,6 +827,91 @@ Register no handler for `Exception` or `500` among the `exception_handlers`: the
 install it above the context of the request, where the `Texts` are not known. `server_error` is for
 that.
 
+### Inside Another Server
+
+An application can also run as add-on routes of a server which already exists: a Starlette API
+server, or FastAPI, which subclasses Starlette. Build the paive application with `application` and
+mount it below a prefix of the host:
+
+```python
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from haiway.starlette import ServerContext
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Mount, Route
+
+from paive import Branding, Texts, application, page, ui
+
+
+async def start(request: Request) -> Response:
+    return page(request, "Start", ui.header_bar("Start"))
+
+
+paive_app = application(
+    ServerContext(Texts(), Branding()),
+    routes=[Route("/", start)],
+    debug=False,
+)
+
+
+async def health(request: Request) -> Response:
+    return JSONResponse({"status": "ok"})
+
+
+@asynccontextmanager
+async def lifespan(app: Starlette) -> AsyncIterator[None]:
+    async with paive_app.router.lifespan_context(paive_app):
+        yield
+
+
+host = Starlette(
+    routes=[
+        Route("/api/health", health),
+        Mount("/ui", app=paive_app),
+    ],
+    lifespan=lifespan,
+)
+```
+
+Below the mount the application works as it does alone: the pages, the assets with their `?v=`
+versions, the fonts, the addresses of route handlers (`Action(endpoint=greet)` becomes `/ui/greet`),
+the answers of `update`, the cross-origin check and the error pages. It also works nested, below two
+mounts (`/admin/ui`).
+
+- `Mount` does not run the lifespan of the application it mounts, and Haiway prepares the
+    `ServerContext` in that lifespan. Without it every request to paive fails with a `500`. A host
+    which has no lifespan of its own passes `lifespan=paive_app.router.lifespan_context`; a host
+    which has one (any API server which opens a pool or a client) enters the one of paive inside its
+    own, as above. FastAPI takes the same function as `FastAPI(lifespan=lifespan)` and mounts with
+    `api.mount("/ui", paive_app)`.
+- Mounting keeps the two apart. The routes of the host do not pass through `same_origin()`, their
+    `404` answers stay the host's own and not paive's error pages, and the error handlers of paive
+    apply only below the mount.
+- A bare `/ui` is redirected with `307` to `/ui/` by Starlette, which is the address the page
+    resolves its relative addresses from.
+- An address as text is built from `mount_base(request)`, see [Addresses](#addresses); the address
+    of a route handler needs nothing.
+
+Merging the routes of paive into the routes of the host, without `application`, also works, but then
+the host has to add everything `application` adds, in this order:
+
+- `Middleware(ContextMiddleware, context=ServerContext(...))` from `haiway.starlette.middleware`,
+    outermost
+- `routing()` and `same_origin()` as middleware
+- the handlers of `error_handlers()` among the `exception_handlers` and, where the host has no
+    handler of its own for it, `server_error` for `Exception`
+    (`exception_handlers={**error_handlers(), Exception: server_error}`; Starlette installs that one
+    outermost, above the context, which is where `server_error` belongs)
+- `*shared_routes()` among the routes, and `lifespan=` the lifespan of that `ServerContext`
+
+The `same_origin()` and the error handlers then apply to the routes of the host too: a cross-site
+write to a JSON route is refused with an HTML `403`, and an `HTTPException` of the host is answered
+with a paive error page. Leaving out the context middleware raises no error: `Branding`, `Texts` and
+`Styles` silently take their defaults. Prefer mounting.
+
 ### Cross-Origin Protection
 
 A page of another site can make the browser of a user send a request to the application, with the
@@ -1001,12 +1086,11 @@ is `/tasks`. A text address to a page at another depth is built from the mount b
 application which is never mounted anywhere but the root; the examples of this documentation write
 `/...` addresses for brevity. Prefer handlers, which have none of these limits.
 
-Mounting a haiway application inside another Starlette application: `Mount` does not run the
-lifespan of the mounted application, and haiway needs its `ServerContext` lifespan, so pass it on -
-`Starlette(routes=[Mount("/app", app=inner)], lifespan=inner.router.lifespan_context)`. Element ids
-derived from field names (`pv-<name>`) must be unique in a page: two fields named `q` in one page (a
-side search and a filter) give two elements the id `pv-q`; give one another name or an `id`.
-Rendering refuses a repeated id with a `MarkupError` naming both elements.
+A host server which mounts an application is covered in
+[Inside Another Server](#inside-another-server). Element ids derived from field names (`pv-<name>`)
+must be unique in a page: two fields named `q` in one page (a side search and a filter) give two
+elements the id `pv-q`; give one another name or an `id`. Rendering refuses a repeated id with a
+`MarkupError` naming both elements.
 
 ### Reading Bodies
 

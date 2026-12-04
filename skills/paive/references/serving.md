@@ -183,10 +183,20 @@ up.
 
 Mounting a haiway application inside another Starlette application: `Mount` does not run the
 lifespan of the mounted application, and haiway needs its `ServerContext` lifespan, so pass it on -
-`Starlette(routes=[Mount("/app", app=inner)], lifespan=inner.router.lifespan_context)`. Element ids
-derived from field names (`pv-<name>`) must be unique in a page: two fields named `q` in one page
-(a side search and a filter) give two elements the id `pv-q`; give one another name or an `id`.
-Rendering refuses a repeated id with a `MarkupError` naming both elements.
+`Starlette(routes=[Mount("/app", app=inner)], lifespan=inner.router.lifespan_context)`. A host with
+a lifespan of its own (any API server; FastAPI's `lifespan=`) enters the one of paive inside it:
+`async with inner.router.lifespan_context(inner): yield`. Build the paive application with
+`paive.application` and mount it (`Mount("/ui", app=inner)`, FastAPI `api.mount("/ui", inner)`):
+the host's JSON routes then stay outside `same_origin()` and the paive error pages. Merging paive
+into the host's own routes instead must add everything `application` adds (the
+`ContextMiddleware` of the `ServerContext` outermost - without it `Branding`, `Texts` and `Styles`
+silently take their defaults - then `routing()`, `same_origin()`, `error_handlers()` with
+`Exception: server_error` among the `exception_handlers`, `shared_routes()` and the `ServerContext`
+lifespan), and then `same_origin()` and the error pages apply to the host's routes too. Prefer mounting. A bare `/ui` is redirected to `/ui/`.
+
+Element ids derived from field names (`pv-<name>`) must be unique in a page: two fields named `q` in
+one page (a side search and a filter) give two elements the id `pv-q`; give one another name or an
+`id`. Rendering refuses a repeated id with a `MarkupError` naming both elements.
 
 ## Addresses
 

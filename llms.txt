@@ -109,6 +109,15 @@ app = application(
     `assets/fonts/<file>.woff2`: Fira Sans and Fira Code are the default of `--pv-font` and
     `--pv-mono`, and a `Branding` overriding both never downloads them. Addresses are below the
     mount base, so the routes can be mounted anywhere.
+- In a host API server (Starlette, or FastAPI), build the application with `application` and mount
+    it: `Mount("/ui", app=paive_app)` (FastAPI `api.mount("/ui", paive_app)`). `Mount` does not run
+    the lifespan of the mounted application and haiway's `ServerContext` needs it, so a host without
+    a lifespan passes `lifespan=paive_app.router.lifespan_context`, and a host with one enters it
+    inside its own: `async with paive_app.router.lifespan_context(paive_app): yield`. The host's
+    routes then stay outside `same_origin()` and the paive error pages. Merging paive into the
+    host's routes instead means adding everything `application` adds, `ContextMiddleware`
+    outermost (without it `Branding`, `Texts` and `Styles` silently take their defaults); prefer
+    mounting.
 - `page(request, title, *content, script=None, guard=None, lang=None,
       htmx_config=HtmxLoading(), meta=PageMeta(), status_code=200, width="normal",
       theme="system", skip_label=None, side=None)`

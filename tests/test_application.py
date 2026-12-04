@@ -1,32 +1,39 @@
 import inspect
-from collections.abc import AsyncIterator, MutableSequence, Sequence
+import re
+from collections.abc import AsyncGenerator, AsyncIterator, MutableSequence, Sequence
 from contextlib import asynccontextmanager
 
 import pytest
-from haiway import ctx
+from haiway import ContextMissing, ctx
 from haiway.starlette import ServerContext
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse, Response
-from starlette.routing import Route
+from starlette.responses import JSONResponse, PlainTextResponse, Response
+from starlette.routing import Mount, Route
 
 from paive import (
+    Action,
+    Branding,
     Endpoint,
     SameOrigin,
     Texts,
     address,
     application,
     fragment_response,
+    page,
     routing,
     same_origin,
     shared_routes,
     ui,
+    update,
+    view,
 )
 from paive._origin import SameOriginMiddleware
-from tests._asgi import ask
+from paive.markup import Child, Node, Styles, htmx
+from tests._asgi import ask, call
 
 CROSS = {"Sec-Fetch-Site": "cross-site"}
 
@@ -316,3 +323,139 @@ def test_the_shared_routes_are_not_given_twice() -> None:
     only_one = next(route for route in shared_routes() if isinstance(route, Route))
     with pytest.raises(ValueError, match="shared_routes"):
         application(ServerContext(), routes=[only_one])
+
+
+# a whole application mounted under a prefix of a host server with routes and a lifespan of its own
+
+BOX = htmx.style(border="3px dashed var(--pv-accent)")
+SAME_SITE = {"Origin": "http://test", "Sec-Fetch-Site": "same-origin", "HX-Request": "true"}
+CROSS_SITE = {"Origin": "http://evil.example", "Sec-Fetch-Site": "cross-site", "HX-Request": "true"}
+
+
+@view
+def greeting(*content: Child) -> Node:
+    return ui.section(*content, title="Greeting")
+
+
+async def greet(request: Request) -> Response:
+    return update(greeting(ui.message("Hello from the server.", tone="success")))
+
+
+async def home(request: Request) -> Response:
+    return page(
+        request,
+        "Hello",
+        htmx.div(
+            ui.card(greeting(ui.text("none")), ui.button("Greet", Action(endpoint=greet))),
+            css=BOX,
+        ),
+    )
+
+
+async def health(request: Request) -> Response:
+    return JSONResponse({"ok": True})
+
+
+def inner_of() -> Starlette:
+    return application(
+        ServerContext(Branding(variables={"--pv-accent": "#0a7"}), Styles.of(BOX)),
+        routes=(Route("/", home), Route("/greet", greet, methods=["POST"])),
+    )
+
+
+def host_of(events: MutableSequence[str]) -> Starlette:
+    inner = inner_of()
+
+    @asynccontextmanager
+    async def lifespan(app: Starlette) -> AsyncGenerator[None]:
+        events.append("start")
+        async with inner.router.lifespan_context(inner):
+            yield
+
+        events.append("stop")
+
+    return Starlette(
+        routes=[Route("/api/health", health), Mount("/ui", app=inner)], lifespan=lifespan
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_mounted_application_serves_its_page_and_assets_under_the_prefix() -> None:
+    host = host_of([])
+    async with host.router.lifespan_context(host):
+        status, headers, body = await call(host, "GET", "/ui/")
+        assert status == 200
+        assert headers["content-type"].startswith("text/html")
+        html = body.decode()
+        assert re.search(r"/ui/assets/paive\.css\?v=", html)
+        assert re.search(r"/ui/assets/paive\.js\?v=", html)
+        assert 'hx-post="/ui/greet"' in html
+
+        css_link = re.search(r'(/ui/assets/paive\.css\?v=[^"]+)', html)
+        js_link = re.search(r'(/ui/assets/paive\.js\?v=[^"]+)', html)
+        assert css_link is not None
+        assert js_link is not None
+        status, headers, body = await call(host, "GET", css_link.group(1))
+        assert status == 200
+        assert headers["content-type"].startswith("text/css")
+        css = body.decode()
+        assert "#0a7" in css
+        assert "dashed" in css
+
+        font = re.search(r'url\("(fonts/[^"]+)"\)', css)
+        assert font is not None
+        status, _, content = await call(host, "GET", f"/ui/assets/{font.group(1)}")
+        assert status == 200
+        assert content
+
+        status, headers, _ = await call(host, "GET", js_link.group(1))
+        assert status == 200
+        assert "javascript" in headers["content-type"]
+
+
+@pytest.mark.asyncio
+async def test_a_mounted_application_answers_actions_and_refuses_cross_site_ones() -> None:
+    host = host_of([])
+    async with host.router.lifespan_context(host):
+        status, _, body = await call(host, "POST", "/ui/greet", headers=SAME_SITE)
+        assert status == 200
+        assert "<hx-partial" in body.decode()
+        assert "Hello from the server." in body.decode()
+
+        status, _, _ = await call(host, "POST", "/ui/greet", headers=CROSS_SITE)
+        assert status == 403
+
+        status, headers, body = await call(host, "GET", "/ui/missing")
+        assert status == 404
+        assert headers["content-type"].startswith("text/html")
+        assert "Page not found" in body.decode()
+
+
+@pytest.mark.asyncio
+async def test_a_mounted_application_leaves_the_routes_of_the_host_alone() -> None:
+    events: MutableSequence[str] = []
+    host = host_of(events)
+    async with host.router.lifespan_context(host):
+        assert events == ["start"]
+        status, headers, body = await call(host, "GET", "/api/health")
+        assert (status, body) == (200, b'{"ok":true}')
+        assert headers["content-type"] == "application/json"
+
+        status, headers, body = await call(host, "GET", "/api/missing")
+        assert status == 404
+        assert not headers["content-type"].startswith("text/html")
+        assert "pv-" not in body.decode()
+
+        # the origin check of paive does not run for the routes of the host
+        status, _, _ = await call(host, "POST", "/api/health", headers=CROSS_SITE)
+        assert status == 405
+
+    assert events == ["start", "stop"]
+
+
+@pytest.mark.asyncio
+async def test_a_mounted_application_needs_its_lifespan_to_be_run_by_the_host() -> None:
+    host = Starlette(routes=[Mount("/ui", app=inner_of())])
+    async with host.router.lifespan_context(host):
+        with pytest.raises(ContextMissing, match=r"ServerContext\.lifespan"):
+            await call(host, "GET", "/ui/")
