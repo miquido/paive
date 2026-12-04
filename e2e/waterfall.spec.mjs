@@ -22,7 +22,8 @@ test("a row is examined by the keyboard and the focus stays on it", async ({ pag
   await expect(first).toBeFocused();
   await expect(first).toHaveAttribute(CURRENT, "true");
 
-  await page.keyboard.press("Tab");
+  // Safari tabs to every control with the option key held
+  await page.keyboard.press(test.info().project.name === "webkit" ? "Alt+Tab" : "Tab");
   const second = row(page, "b1");
   await expect(second).toBeFocused();
   await page.keyboard.press("Enter");
@@ -41,7 +42,7 @@ test("a click shows the attributes and the events of the span, the error span sa
   await row(page, "d1").click();
   await expect(panel(page, "llm.chat")).toBeVisible();
   await expect(page.getByText("gen_ai.request.model")).toBeVisible();
-  const events = page.getByRole("table", { exact: true, name: "Events" });
+  const events = page.getByRole("region", { exact: true, name: "Events" });
   await expect(events.getByText("first.token")).toBeVisible();
   await expect(row(page, "d1")).toBeFocused();
 
