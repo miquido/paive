@@ -186,7 +186,7 @@ def _finite_marks(value: Sequence[float]) -> Sequence[float]:
 def _key(value: str | None) -> str | None:
     if value is not None and KEY_TEXT.fullmatch(value) is None:
         raise ValueError(
-            "A waterfall span key is 1 to 32 letters, numbers, underscores or hyphens, "
+            "A waterfall span key is 1 to 32 letters, digits, underscores or hyphens, "
             f"not {value!r}"
         )
 
