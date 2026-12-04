@@ -3,7 +3,7 @@
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence, Set
 from datetime import UTC, datetime, time
 
-from haiway import State
+from haiway import Default, State
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -83,7 +83,7 @@ PEOPLE_HEAD = ("Person", "Key")
 class TraceEvent(State):
     name: str
     at: float  # seconds from the start of the trace, like the span's own times
-    attributes: Mapping[str, str] = {}
+    attributes: Mapping[str, str] = Default(factory=dict[str, str])
 
 
 class TraceRecord(State):
@@ -94,7 +94,7 @@ class TraceRecord(State):
     start: float  # offsets from the start of the trace, not epoch seconds: they stay exact
     duration: float
     failed: bool = False
-    attributes: Mapping[str, str] = {}
+    attributes: Mapping[str, str] = Default(factory=dict[str, str])
     events: Sequence[TraceEvent] = ()
 
 

@@ -961,7 +961,7 @@ becomes a root.
 ```python
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 
-from haiway import State
+from haiway import Default, State
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -973,7 +973,7 @@ from paive.markup import Node
 class Event(State):
     name: str
     at: float  # seconds from the start of the trace
-    attributes: Mapping[str, str] = {}
+    attributes: Mapping[str, str] = Default(factory=dict[str, str])
 
 
 class Record(State):
@@ -984,7 +984,7 @@ class Record(State):
     start: float  # seconds from the start of the trace: (start_ns - trace_start_ns) / 1e9
     duration: float
     failed: bool = False  # the status ERROR; UNSET and OK are not
-    attributes: Mapping[str, str] = {}
+    attributes: Mapping[str, str] = Default(factory=dict[str, str])
     events: Sequence[Event] = ()
 
 
