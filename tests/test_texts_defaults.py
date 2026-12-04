@@ -19,6 +19,8 @@ from paive.components import (
     BulkAction,
     Crumb,
     Datum,
+    GraphLink,
+    GraphNode,
     LazyTab,
     Paging,
     Row,
@@ -53,6 +55,7 @@ TARGETS: Sequence[str] = (
     "/search",
     "/activity",
     "/activity/more?after=10",
+    "/flow",
     "/chat",
     "/chat/reply?to=hello",
     "/lab",
@@ -112,11 +115,22 @@ def choices() -> Mapping[str, str]:
     }
 
 
+def graphs() -> Mapping[str, str]:
+    """What a graph says of its links, with and without a label."""
+    graph = ui.graph(
+        GraphNode(key="a", label="A"),
+        GraphNode(key="b", label="B"),
+        links=[GraphLink(start="a", end="b", label="L"), GraphLink(start="b", end="a")],
+        label="G",
+    )
+    return {"graph": render(graph)}
+
+
 def components() -> Mapping[str, str]:
     """What the components write with every default text of theirs."""
     written: MutableMapping[str, str] = {}
     written["table"] = render(ui.table(["a"], [], label="T"))
-    written.update({**selections(), **choices()})
+    written.update({**selections(), **choices(), **graphs()})
     written["code_block"] = render(ui.code_block("x", copy=True))
     written["json_view more"] = render(ui.json_view([1, 2, 3, 4], max_items=1))
     written["json_view truncated"] = render(ui.json_view({"a": {"b": {"c": 1}}}, max_depth=1))

@@ -629,6 +629,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "flow",
         "form",
         "form_actions",
+        "graph",
         "grid",
         "grouped_bar_chart",
         "header_bar",
@@ -737,7 +738,7 @@ def test_styles_of_the_components_hold_the_styles_of_every_module() -> None:
             found += 1
             assert {style.name for style in own.styles} <= declared, info.name
 
-    assert found == 24
+    assert found == 25
 
 
 def test_filters_and_nav_tabs_keep_the_behaviour_of_toolbar_and_tabs() -> None:
@@ -925,6 +926,7 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
         "vstack": lambda i: ui.vstack(id=i),
         "hstack": lambda i: ui.hstack(id=i),
         "flow": lambda i: ui.flow(id=i),
+        "graph": lambda i: ui.graph(label="G", id=i),
         "grid": lambda i: ui.grid(id=i),
         "accordion": lambda i: ui.accordion(id=i),
         "toolbar": lambda i: ui.toolbar(label="T", id=i),

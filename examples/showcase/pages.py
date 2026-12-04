@@ -41,6 +41,7 @@ from paive.markup import Node, htmx
 from paive.pages import ON_READY
 
 PAUSE = 0.5  # seconds between the entries of the live feed
+FLOW_PAUSE = 1.5  # seconds between the messages of the live build
 PAGE = 10  # entries of the activity timeline in a page
 CHAT_LOG = Target(id="chat-log")
 
@@ -499,6 +500,38 @@ async def news() -> AsyncIterator[Node | ServerEvent]:
 
 async def activity_events(request: Request) -> Response:
     return event_stream_response(news())
+
+
+async def flow(request: Request) -> Response:
+    words = ctx.state(ShowcaseTexts)
+    return views.shell(
+        request,
+        words.flow,
+        ui.section(views.pipeline(), title=words.pipeline_title, heading_level=2),
+        ui.section(views.live_pipeline(0), title=words.live_title, heading_level=2),
+        ui.section(
+            ui.vstack(views.service_form({}, {}), views.services()),
+            title=words.services_title,
+            heading_level=2,
+        ),
+        current=flow,
+    )
+
+
+async def stages() -> AsyncIterator[Node | ServerEvent]:
+    for finished in range(1, len(views.LIVE_STAGES)):
+        await asyncio.sleep(FLOW_PAUSE)
+        yield views.live_pipeline(finished)  # morphed over the graph of the page
+
+    # a last message which changes a link and no node
+    await asyncio.sleep(FLOW_PAUSE)
+    yield views.live_pipeline(len(views.LIVE_STAGES) - 1, held=True)
+
+    # the stream ends here: `pv:end` is written and the graph closes it
+
+
+async def flow_events(request: Request) -> Response:
+    return event_stream_response(stages())
 
 
 async def announcements() -> AsyncIterator[Node | ServerEvent]:

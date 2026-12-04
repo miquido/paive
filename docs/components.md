@@ -4,8 +4,8 @@ The ready-made pieces every page needs, written with [`paive.markup`](markup.md)
 styles defined in code. Their styles are always in `assets/paive.css`: nothing is declared for them.
 
 The components are building blocks for whole app screens: layout stacks and containers, text and
-icons, lists and navigation, forms and fields, overlays, feedback, data, charts and chat. A screen
-is made of them, with the page as the frame (the main navigation of an app screen goes in
+icons, lists and navigation, forms and fields, overlays, feedback, data, charts, graphs and chat. A
+screen is made of them, with the page as the frame (the main navigation of an app screen goes in
 `page(side=PageSide(...))`, outside `main`; `page(..., width="full")` is for a `split_view` side
 pane), and needs no styles of its own for the common cases.
 
@@ -38,15 +38,15 @@ What every component shares:
     as an empty name leaves the element unnamed; optional names are checked when given. A name which
     belongs to an item is checked by its type, so a blank one cannot be built (a `ValidationError`):
     `Option`, `OptionGroup`, `NavItem`, `NavSection`, `NavTab`, `Tab`, `LazyTab`, `Crumb`,
-    `BulkAction`, `AccordionItem`, `MenuAction` and `MenuLink`; the label of a `button`, `menu`,
-    `popover`, `open_dialog`, `link_button` or `tooltip`, the title of a `header_bar` and the
-    summary of a `disclosure` are checked where they are a plain text (a node is not looked into). A
-    text which overrides what a setting shows - `copy_label` without `copy=True`, `new_tab_text`
-    without `external=True`, `remove_label` without `remove`, `select_label` without a `selection`,
-    `required_text` without `required=True`, `dismiss_label` of a toast which fades, `folded` of a
-    `text_diff` with `context=None` - is a `MarkupError`, never silently ignored. A text parameter
-    which is `None` for "absent" (the optional `label` of `vstack`, `card`'s `title`, `select`'s
-    `placeholder`) has no `Texts` field
+    `BulkAction`, `AccordionItem`, `MenuAction`, `MenuLink`, `GraphNode` and `GraphLink`; the label
+    of a `button`, `menu`, `popover`, `open_dialog`, `link_button` or `tooltip`, the title of a
+    `header_bar` and the summary of a `disclosure` are checked where they are a plain text (a node
+    is not looked into). A text which overrides what a setting shows - `copy_label` without
+    `copy=True`, `new_tab_text` without `external=True`, `remove_label` without `remove`,
+    `select_label` without a `selection`, `required_text` without `required=True`, `dismiss_label`
+    of a toast which fades, `folded` of a `text_diff` with `context=None` - is a `MarkupError`,
+    never silently ignored. A text parameter which is `None` for "absent" (the optional `label` of
+    `vstack`, `card`'s `title`, `select`'s `placeholder`) has no `Texts` field
 - **Addresses are handlers.** Every address a component takes (`endpoint`, `<what>_endpoint`,
     `href`, `current`) is an `Address`: the handler of a route, or
     `Endpoint(handler, task_id=7, query={"tab": "history"})` for path parameters and a query, with
@@ -1810,6 +1810,104 @@ Accessibility:
     a finite number (up to 1e15 in magnitude), or more than 2000 values in a `Series`, raise
     haiway's `ValidationError`
 
+## Graph
+
+| Component                                                                                                                                                                                       | Purpose                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None, ...)`, `GraphNode(key=, label=, content=None)`, `GraphLink(start=, end=, label=None, tone="info", line="solid")` | A directed graph: nodes which hold any content, arrows between them |
+
+`graph` shows a directed graph. The application gives the nodes and the links; the layout is the
+library's. A `GraphNode` is a container: its `key` identifies it (1 to 32 letters, digits,
+underscores or hyphens), its `label` is its accessible name, and its `content` is any node - the
+label as plain text when left out. A `GraphLink` is an arrow from the node with the key `start` to
+the node with the key `end`.
+
+```python
+from paive import ui
+from paive.components import GraphLink, GraphNode
+
+ui.graph(
+    GraphNode(key="commit", label="Commit"),
+    GraphNode(key="build", label="Build"),
+    GraphNode(
+        key="test",
+        label="Test",
+        content=ui.vstack(
+            ui.text("Test", weight="medium"),
+            ui.badge("running", tone="warning"),
+            gap="small",
+            align="center",
+        ),
+    ),
+    GraphNode(key="ship", label="Ship"),
+    links=[
+        GraphLink(start="commit", end="build", label="push"),
+        GraphLink(start="build", end="test"),
+        GraphLink(start="test", end="build", label="retry", tone="warning"),
+        GraphLink(start="build", end="ship", label="cached", line="dashed"),
+        GraphLink(start="test", end="ship", label="passed", tone="success"),
+    ],
+    label="Release pipeline",
+    id="pipeline",
+    direction="right",
+    live_endpoint="pipeline/events",
+)
+```
+
+- Layout, on the server: the nodes are put in ranks, a node after the nodes which lead to it - the
+    rank is the length of the longest path to it. A link which closes a cycle (`retry` above) is
+    found by a depth-first search in the order of the nodes and links given; it does not move a
+    node: it takes part in the ranking and the sweeps, reversed. A link which spans more than one
+    rank (`cached`) passes through a waypoint, a small empty space, in each rank in between, so the
+    arrow runs around the nodes there. Each rank is then ordered by a fixed number of barycenter
+    sweeps to reduce crossings; the same nodes and links give the same layout every time.
+    `direction` is the way the ranks run: `"down"` (the default) or `"right"`. A rank wider than the
+    graph scrolls
+- Drawing, in the browser: the client script (the hook `GRAPH`, `data-graph`) draws the arrows as
+    SVG over the measured boxes of the nodes, with an arrowhead and the `label` of a link on it. It
+    draws again after a swap, when the graph or a node changes size, and once the fonts have loaded,
+    so nodes may hold content of any size. Links between the same two nodes are bowed apart, and the
+    links which end at one edge of a node are spread along the middle of it, so no two end in one
+    point. While a node is hovered or has the focus (the hovered one wins), what does not touch it
+    steps back: the node, its neighbours and the links which touch it stay. A graph inside a node of
+    another has its own marks (`data-graph-near` and `data-graph-far` on its own parts). A graph is
+    meant for tens of nodes: the drawing is made again on every change of size
+- Links: `start` and `end` are keys of nodes of the graph; a link to no node, a link of a node to
+    itself and two nodes with one key are a `MarkupError`, a key which breaks the rule above a
+    `ValidationError` of the type. A pair may be linked more than once, and a link back to an
+    earlier node is drawn pointing back. `label` is a short text, not empty when given. `tone`
+    (`success`, `warning`, `error`; `info`, the default, is the plain look) colours the arrow and
+    `line="dashed"` marks a path which is optional or still pending - both only a hint to the eye,
+    so say the meaning in the `label` too
+- `id` is the id of the graph, a `str` or a `Target`; each node has the id `<id>-<key>`, so a morph
+    keeps a node, its focus and its inputs, and a swap keeps the focus on a control which has an id
+    of its own. Without an `id` the nodes have none
+- Live updates: a graph is replaced whole by `update(view(...))`, and the script draws it again; the
+    focus stays only on a control which has an id of its own (give the button in a node one, for
+    example from the key of the node), and the values of inputs are not kept - only a morph keeps
+    them. `live_endpoint` is the address of a stream of server-sent events (see
+    [Server-Sent Events](frontend.md#server-sent-events); a text, or a handler or an `Endpoint`):
+    once the page is ready the graph connects to it, and each message is the graph again - the same
+    `ui.graph(...)` call, with the same `id` and the same `live_endpoint` (a message without it
+    would take the connection off the root, which closes it) - which is morphed onto the root of the
+    graph (`outerMorph`), so the element and the connection stay and a node also keeps the values of
+    its inputs. The root carries the connection itself, no wrapper does; so the `id` is required
+    with `live_endpoint` - unless the graph is the root of a view, which gives it the id of the
+    view. A finite stream ends with `STREAM_END`, which closes it
+- Accessibility: the graph is a `region` named by `label`, which takes the focus (`tabindex="0"`, as
+    `scroll_area` does) so that a graph which overflows can be scrolled by the keyboard; each node
+    is a `group` named by its `label`. The arrows are drawn in a layer hidden from assistive
+    technology; what they show is also written as text, a visually hidden list in each node of the
+    links which leave it ("Leads to Build", "Leads to Build: retry" for a link with a label), which
+    is also the one source the script draws from. The `tone` and the `line` are not spoken: say the
+    meaning in a `label`
+- Texts: `links_label` is the name of the hidden list (`graph_links_label` of `Texts`), `link_text`
+    and `link_labelled_text` what it says of a link without and with a label (`graph_link_text`,
+    `graph_link_labelled_text`) - `{end}` is the label of the node the link leads to and is
+    required, `{label}` (in the second only) the label of the link; a `link_labelled_text` without
+    `{label}` is followed by it. `None` is the field of `Texts`, a given text wins; a text with
+    another placeholder, without `{end}`, or a blank one, is a `MarkupError`
+
 ## Values and Constants
 
 Value types, made with keyword arguments only:
@@ -1832,6 +1930,8 @@ Value types, made with keyword arguments only:
 | `Suggestions(endpoint=, delay=0.3)`                                                                                                          | `combobox`, `multi_select`; `QUERY_PARAM` is the parameter of the text typed (`query`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `Datum(label=, value=)`, `Series(name=, values=)`, `ChartText(...)`                                                                          | The charts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info", content=None)`                                             | `timeline`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `GraphNode(key=, label=, content=None)`                                                                                                      | `graph`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `GraphLink(start=, end=, label=None, tone="info", line="solid")`                                                                             | `graph`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 `Paging` raises for a page beyond the last one in every way of making one - the constructor,
 `updating`, `copy.replace`, `validate`, `from_mapping`, `from_json` - with a `ValueError`, so an
@@ -1852,7 +1952,8 @@ Literal types of arguments: `Method` (the five request methods), `FormMethod` (`
 `ActionsAlign` (`start`, `end`, `between`), `Layout` (`stack`, `inline`), `TextType` and
 `RangedType` (the `type` of a `field`: the text kinds and the ranged ones), `InputMode`, `Separator`
 (`"separator"`), `MenuVariant` (`default`, `danger`), `SortOrder` (`ascending`, `descending`,
-`none`) and `StepState` (`done`, `current`, `upcoming`).
+`none`), `StepState` (`done`, `current`, `upcoming`), `GraphDirection` (`down`, `right`) and
+`GraphLine` (`solid`, `dashed`).
 
 Shared styles, to apply with `css=`: `MONO` (identifiers in monospace), `LIST` (a plain list with
 gaps), `PANEL` (a column with gaps), `MUTED` (secondary text), `VISUALLY_HIDDEN` (text for assistive

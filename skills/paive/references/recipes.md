@@ -822,6 +822,135 @@ async def activity_events(request: Request) -> Response:
 - The stream of `live_endpoint` is as in the recipe above: it may be asked again at any time, so start from
     what is current; a finite one ends with `STREAM_END`, which the list closes on.
 
+## A graph with `ui.graph`
+
+Nodes which hold any components, and the arrows between them. The server lays them out in ranks;
+the client script draws the arrows. A button inside a node answers with the whole graph through
+`update(view(...))`, and `live_endpoint` streams the graph again and again.
+
+```python
+import asyncio
+from collections.abc import AsyncIterator, MutableMapping, Sequence
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import (
+    Action,
+    Endpoint,
+    ServerEvent,
+    event_stream_response,
+    page,
+    refusal,
+    ui,
+    update,
+    view,
+)
+from paive.components import GraphLink, GraphNode
+from paive.markup import Node
+
+STAGES: Sequence[tuple[str, str]] = (("build", "Build"), ("test", "Test"), ("ship", "Ship"))
+LINKS: Sequence[GraphLink] = (
+    GraphLink(start="build", end="test", label="built"),
+    GraphLink(start="test", end="build", label="retry", tone="warning"),
+    GraphLink(start="test", end="ship", label="approved", tone="success", line="dashed"),
+)
+DONE: MutableMapping[str, bool] = dict.fromkeys((key for key, _ in STAGES), False)
+
+
+@view(name="pipeline")  # what a button answers with, whole
+def pipeline() -> Node:
+    return ui.graph(
+        *(
+            GraphNode(
+                key=key,
+                label=label,
+                content=ui.vstack(
+                    ui.text(label, weight="medium"),
+                    ui.badge(
+                        "done" if DONE[key] else "waiting",
+                        tone="success" if DONE[key] else "info",
+                    ),
+                    ui.button(
+                        "Finish",
+                        Action(endpoint=Endpoint(finish, key=key), method="post"),
+                        id=f"finish-{key}",  # the focus returns to it after the swap
+                        variant="secondary",
+                        size="small",
+                    ),
+                    gap="small",
+                    align="center",
+                ),
+            )
+            for key, label in STAGES
+        ),
+        links=LINKS,
+        label="Pipeline",
+    )
+
+
+def live_build(finished: int, /) -> Node:
+    # the same call for the page and for each message: the morph must not change the connection
+    return ui.graph(
+        *(
+            GraphNode(
+                key=key,
+                label=label,
+                content=f"{label}: {'done' if index < finished else 'waiting'}",
+            )
+            for index, (key, label) in enumerate(STAGES)
+        ),
+        links=LINKS,
+        label="Build",
+        id="build",
+        direction="right",
+        live_endpoint=build_events,
+    )
+
+
+async def overview(request: Request) -> Response:
+    return page(request, "Pipeline", pipeline(), live_build(0))
+
+
+async def finish(request: Request) -> Response:
+    key = request.path_params["key"]
+    if key not in DONE:
+        return refusal("No such stage.", status_code=404)
+
+    DONE[key] = True
+    return update(pipeline())
+
+
+async def stages() -> AsyncIterator[Node | ServerEvent]:
+    for finished in range(1, len(STAGES) + 1):
+        await asyncio.sleep(1)
+        yield live_build(finished)  # morphed over the graph of the page
+
+    # the stream ends here: `pv:end` is written and the graph closes it
+
+
+async def build_events(request: Request) -> Response:
+    return event_stream_response(stages())
+```
+
+- A `GraphNode` has a `key` (1 to 32 letters, digits, `_` or `-`), a `label` (its accessible name)
+    and a `content`, any node; a `GraphLink` names the keys of its `start` and `end`. A duplicate
+    key, a link to no node or of a node to itself, and a `live_endpoint` without an `id` are a
+    `MarkupError`.
+- The layout is the library's: ranks (a link which closes a cycle, `retry` here, does not move a
+    node), waypoints for links which skip ranks, the same order every time for the same graph.
+    `direction` is `"down"` or `"right"`. Do not position nodes yourself.
+- Each node has the id `<id>-<key>` when the graph has an `id`, so a morphed graph keeps its
+    focus and inputs. `live_endpoint` is as in the recipes above: the stream may be asked again at
+    any time, so start from what is current; a finite one ends with `STREAM_END`, which the graph
+    closes on. A message is the same `ui.graph(...)` with the same `id` and the same `live_endpoint` (one without it closes the connection);
+    it is morphed onto the root, which carries the connection (no wrapper).
+- `update(view(...))` replaces the whole graph and keeps the focus only on a control with an id:
+    give the button in a node an id from its key (`id=f"advance-{key}"`).
+- What the arrows show is also text: a hidden list in each node says where its links lead (words of
+    `Texts`; `{end}` is required in them). Say the meaning in the labels of the nodes and the links, not in a tone or a dashed
+    line alone.
+
 ## A markdown editor with a preview
 
 `ui.markdown_editor` posts the text to the `preview_endpoint` every time Preview is shown; the

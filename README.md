@@ -25,7 +25,7 @@ content security policy of every page is derived from the page itself.
     swaps are typed.
 - **Ready-made pieces**: the `ui` namespace of components - layout and containers, text and icons,
     lists and navigation, forms with live validation, tables, tabs, menus, dialogs and sheets,
-    toasts, paging, Markdown, JSON, chat and charts - with no handlers in the markup.
+    toasts, paging, Markdown, JSON, chat, charts and graphs - with no handlers in the markup.
 - **Built on Haiway and Starlette**: nothing else to install, no new runtime to learn.
 
 ## 🖥️ Install

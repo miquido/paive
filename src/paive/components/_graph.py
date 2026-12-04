@@ -1,0 +1,482 @@
+import re
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from typing import Annotated, Final, Literal
+
+from haiway import State, Verifier
+
+from paive._context import state_of
+from paive._events import ON_READY, STREAM_END
+from paive._hooks import (
+    GRAPH,
+    GRAPH_DOWN,
+    GRAPH_FAR,
+    GRAPH_FOCUS,
+    GRAPH_HEAD,
+    GRAPH_LAYER,
+    GRAPH_LINE,
+    GRAPH_LINK,
+    GRAPH_LINK_LABEL,
+    GRAPH_NEAR,
+    GRAPH_NODE,
+    GRAPH_PATH,
+    GRAPH_RIGHT,
+    GRAPH_TEXT,
+    GRAPH_TONE,
+    GRAPH_VIA,
+    GRAPH_WAYPOINT,
+)
+from paive._routing import Address, address_for
+from paive.components._base import (
+    KEY_TEXT,
+    TONES,
+    Target,
+    Tone,
+    accessible_name,
+    adopts_id,
+    awaiting_id,
+    focus_ring,
+    named,
+    named_or_none,
+    own_id,
+)
+from paive.components._graph_layout import (
+    GraphLayout,
+    Slot,
+    Waypoint,
+    layout,
+    waypoint_id,
+    waypoints_of,
+)
+from paive.components._layout import VISUALLY_HIDDEN
+from paive.markup import Child, Element, MarkupError, Node, Style, Styles, htmx, svg
+from paive.texts import Texts, checked_text
+
+type GraphDirection = Literal["down", "right"]  # the values of ``GRAPH_DOWN`` and ``GRAPH_RIGHT``
+type GraphLine = Literal["solid", "dashed"]
+
+_WAYPOINT_SIZE: Final = "0.75rem"
+_NODE_GAP: Final = "2.5rem"
+_NODE_WIDTH: Final = "20rem"
+# room between the ranks for the arrows and the labels on them
+_RANK_GAP: Final = "4.5rem"
+_RANK_GAP_RIGHT: Final = "6rem"
+# how far a waypoint spreads across its rank: a link which skips the rank passes clear of the nodes
+_WAYPOINT_SPAN: Final = "2.5rem"
+
+# the markers of what the script draws, as selectors: the root styles them, the script knows no
+# class name
+_LAYER: Final = f"svg[data-{GRAPH_LAYER}]"
+_NODE_PART: Final = f"[data-{GRAPH_NODE}]"
+_PATH: Final = f"[data-{GRAPH_PATH}]"
+_HEAD: Final = f"[data-{GRAPH_HEAD}]"
+_TEXT: Final = f"[data-{GRAPH_TEXT}]"
+_DRAWN: Final = f":is({_PATH}, {_HEAD}, {_TEXT})"
+_FOCUS: Final = f"[data-{GRAPH_FOCUS}]"
+_NEAR: Final = f"[data-{GRAPH_NEAR}]"
+_FAR: Final = f"[data-{GRAPH_FAR}]"
+
+# the root is the positioning context of the layer, which is drawn by script over the whole scroll
+# area and sits behind the nodes (they are positioned too and come after it). A rank is a row (a
+# column for ``right``); the root is one column (row) as wide (high) as its longest rank, so that
+# the ranks are centred on one axis and a rank wider than the root scrolls from its start
+_GRAPH: Final = htmx.style(
+    position="relative",
+    box_sizing="border-box",
+    display="grid",
+    overflow="auto",
+    padding="1.5rem",
+    when={
+        f" > {_LAYER}": {
+            "position": "absolute",
+            "inset-block-start": 0,
+            "inset-inline-start": 0,
+            "max-width": "none",
+            "pointer-events": "none",
+        },
+        f" {_PATH}": {
+            "fill": "none",
+            "stroke": "var(--pv-border-strong)",
+            "stroke-width": "1.5",
+        },
+        f" {_PATH}[data-{GRAPH_LINE}=dashed]": {"stroke-dasharray": "6 4"},
+        f" {_HEAD}": {"fill": "var(--pv-border-strong)", "stroke": "none"},
+        f" {_TEXT}": {
+            "fill": "var(--pv-muted)",
+            "stroke": "var(--pv-bg)",
+            "stroke-width": "6",
+            "stroke-linejoin": "round",
+            "paint-order": "stroke",
+            "font-size": "0.75rem",
+            "text-anchor": "middle",
+            "dominant-baseline": "central",
+        },
+        # while a node is hovered or focused, what does not touch it steps back: the script marks
+        # the nodes and the parts of its own graph as far, so a graph inside a node is left alone
+        f" {_NODE_PART}{_FAR}": {"opacity": 0.35},
+        f" {_DRAWN}{_FAR}": {"opacity": 0.2},
+        f"{_FOCUS} {_PATH}{_NEAR}": {"stroke-width": "2.5"},
+        # the root scrolls, so it takes the focus for the keyboard to scroll it
+        ":focus-visible": focus_ring(2),
+    },
+)
+_GRAPH_TONES: Final = htmx.style(
+    when={
+        selector: {property_: color}
+        for tone, (_, color) in TONES.items()
+        if color is not None
+        for selector, property_ in (
+            (f" {_PATH}[data-{GRAPH_TONE}={tone}]", "stroke"),
+            (f" {_HEAD}[data-{GRAPH_TONE}={tone}]", "fill"),
+            (f" {_TEXT}[data-{GRAPH_TONE}={tone}]", "fill"),
+        )
+    },
+)
+# for each direction the style of the root and the one of a rank: a rank is a row for ``down``
+_DIRECTIONS: Final[Mapping[GraphDirection, tuple[Style, Style]]] = {
+    GRAPH_DOWN: (
+        htmx.style(grid_template_columns="minmax(max-content, 1fr)", row_gap=_RANK_GAP),
+        htmx.style(
+            display="flex",
+            flex_direction="row",
+            justify_content="center",
+            align_items="center",
+            gap=_NODE_GAP,
+            when={f" > [data-{GRAPH_WAYPOINT}]": {"width": _WAYPOINT_SPAN}},
+        ),
+    ),
+    GRAPH_RIGHT: (
+        htmx.style(
+            grid_auto_flow="column",
+            grid_auto_columns="max-content",
+            grid_template_rows="minmax(max-content, 1fr)",
+            column_gap=_RANK_GAP_RIGHT,
+        ),
+        htmx.style(
+            display="flex",
+            flex_direction="column",
+            justify_content="center",
+            align_items="center",
+            gap=_NODE_GAP,
+            when={f" > [data-{GRAPH_WAYPOINT}]": {"height": _WAYPOINT_SPAN}},
+        ),
+    ),
+}
+# a node keeps its own width - up to a limit at which its content wraps - and the graph scrolls
+# instead of squeezing it
+_NODE: Final = htmx.style(
+    position="relative",
+    box_sizing="border-box",
+    flex="none",
+    max_width=_NODE_WIDTH,
+    padding="0.75rem 1rem",
+    background="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="var(--pv-radius)",
+)
+_WAYPOINT: Final = htmx.style(
+    flex="none",
+    width=_WAYPOINT_SIZE,
+    height=_WAYPOINT_SIZE,
+)
+
+STYLES: Final = Styles.of(
+    VISUALLY_HIDDEN,
+    _GRAPH,
+    _GRAPH_TONES,
+    (style for styles in _DIRECTIONS.values() for style in styles),
+    _NODE,
+    _WAYPOINT,
+)
+
+_END: Final = "\x00e"
+_LABEL: Final = "\x00l"
+_PROBES: Final = re.compile(r"(\x00[el])")
+
+
+def _key(value: str) -> str:
+    if KEY_TEXT.fullmatch(value) is None:
+        raise ValueError(
+            f"A graph node key is 1 to 32 letters, digits, underscores or hyphens, not {value!r}"
+        )
+
+    return value
+
+
+class GraphNode(State):
+    """One node of a ``graph``: a container for whatever the application shows.
+
+    Parameters
+    ----------
+    key : str
+        What identifies the node within the graph, and what the links name: 1 to 32 letters,
+        digits, underscores or hyphens. It is part of the id of the node (``<graph id>-<key>``),
+        which a morphing swap matches the nodes by, so a node keeps its place there. Where a whole
+        graph is replaced (``update(view(...))``) only a control with an id of its own gets the
+        focus back: derive that id from the key.
+    label : str
+        The accessible name of the node, not empty - also how a link which leads to it is spoken.
+    content : Child
+        What the node shows - any node. When ``None`` the node shows its ``label`` as plain text:
+        that is the only way the label becomes text of the node, otherwise it is the accessible
+        name alone, so say it in the content.
+    """
+
+    key: Annotated[str, Verifier(_key)]
+    label: Annotated[str, Verifier(named("A graph node label"))]
+    content: Child = None
+
+
+class GraphLink(State):
+    """One link of a ``graph``: an arrow from the node ``start`` to the node ``end``.
+
+    The arrow is drawn from ``start`` to ``end`` whichever way the layout runs - a link back to an
+    earlier node points back. The same pair may be linked more than once.
+
+    Parameters
+    ----------
+    start : str
+        The key of the node the arrow leaves.
+    end : str
+        The key of the node the arrow points to.
+    label : str | None
+        A short text drawn on the link, and said with it; not empty when given.
+    tone : Tone
+        Colours the link (``success``, ``warning``, ``error``); ``info``, the default, is the plain
+        look. The colour is no more than a hint - say the meaning in the ``label``.
+    line : GraphLine
+        ``"dashed"`` for a path which is optional or still pending, ``"solid"`` by default. The
+        line is no more than a hint, as the colour of the ``tone`` is - say the meaning in the
+        ``label``.
+    """
+
+    start: str
+    end: str
+    label: Annotated[str | None, Verifier(named_or_none("A graph link label"))] = None
+    tone: Tone = "info"
+    line: GraphLine = "solid"
+
+
+def _spoken(template: str, end: str, label: Node, /) -> Sequence[Node]:
+    # the template filled around the label of the link, which is a part of its own: the texts
+    # which are the application's are never split, only the ones the template is made of
+    pieces: Sequence[str] = _PROBES.split(template.format(end=_END, label=_LABEL))
+    parts: MutableSequence[Node] = [
+        end if piece == _END else label if piece == _LABEL else piece for piece in pieces if piece
+    ]
+    if label is not None and _LABEL not in pieces:
+        parts.extend((" ", label))
+
+    return parts
+
+
+def _link(
+    link: GraphLink,
+    labels: Mapping[str, str],
+    waypoints: Sequence[Waypoint],
+    text: str,
+    labelled_text: str,
+    /,
+) -> Node:
+    marked: Node = (
+        None if link.label is None else htmx.span(link.label, data={GRAPH_LINK_LABEL: ""})
+    )
+    template: str = text if link.label is None else labelled_text
+    return htmx.li(
+        *_spoken(template, labels[link.end], marked),
+        data={
+            GRAPH_LINK: link.end,
+            GRAPH_VIA: " ".join(waypoint_id(waypoint) for waypoint in waypoints),
+            GRAPH_TONE: link.tone,
+            GRAPH_LINE: link.line,
+        },
+    )
+
+
+def _node(
+    node: GraphNode,
+    graph_id: str | None,
+    links: Sequence[Node],
+    links_label: str,
+    /,
+) -> Node:
+    return htmx.div(
+        node.label if node.content is None else node.content,
+        htmx.ul(*links, aria_label=links_label, css=VISUALLY_HIDDEN) if links else None,
+        id=None if graph_id is None else f"{graph_id}-{node.key}",
+        role="group",
+        aria_label=node.label,
+        data={GRAPH_NODE: node.key},
+        css=_NODE,
+    )
+
+
+def _slot(
+    slot: Slot,
+    nodes: Mapping[str, Node],
+    /,
+) -> Node:
+    if isinstance(slot, str):
+        return nodes[slot]
+
+    return htmx.span(aria_hidden=True, data={GRAPH_WAYPOINT: waypoint_id(slot)}, css=_WAYPOINT)
+
+
+_NEEDS_ID: Final = (
+    "A graph with a live_endpoint needs an id: each message of the stream is the graph again, put "
+    "in place by that id - give it one, or make it the root of a view"
+)
+
+
+def _laid_out(
+    nodes: Sequence[GraphNode],
+    links: Sequence[GraphLink],
+    /,
+) -> GraphLayout:
+    return layout([node.key for node in nodes], [(link.start, link.end) for link in links])
+
+
+@adopts_id
+def graph(
+    *nodes: GraphNode,
+    links: Sequence[GraphLink] = (),
+    label: str,
+    id: str | Target | None = None,  # noqa: A002
+    direction: GraphDirection = "down",
+    live_endpoint: Address | None = None,
+    links_label: str | None = None,
+    link_text: str | None = None,
+    link_labelled_text: str | None = None,
+) -> Node:
+    """An interactive display of a directed graph: nodes, which are containers for any content,
+    and the arrows between them.
+
+    The application gives the nodes and the links; the layout is the library's. The server puts the
+    nodes in ranks - a node comes after the nodes which lead to it, a link which closes a cycle
+    does not move anything - and orders each rank to reduce crossings, the same way
+    every time for the same graph. ``direction`` is the way the ranks run: ``"down"`` (the default)
+    or ``"right"``. A link which spans more than one rank passes through a waypoint in each rank in
+    between, a small empty space the arrow runs through. The client script (by ``GRAPH``) then
+    draws the arrows over the nodes, with an arrowhead, and the label of a link on it: after every
+    swap, when the graph or a node changes size, and once the fonts have loaded. Links which
+    leave or enter one edge of a node are spread along it, in the order of the nodes at their
+    other ends, and links between the same two nodes bow apart. Hovering or focusing a node steps
+    everything back but the node, its neighbours and the links which touch it. A graph is meant
+    for tens of nodes, not thousands: the layout and the drawing are made again after every
+    change. The labels on the arrows are placed clear of the nodes, of each other and, where
+    there is room, of other arrows; a halo in the colour of the page (``--pv-bg``) hides what
+    still passes under one, so a graph on another surface, such as a ``card``, shows that halo
+    in the page colour.
+
+    The graph is a ``region`` named ``label`` and reachable by the keyboard (it scrolls where it is
+    wider than its place, so it takes the focus, as ``scroll_area`` does); each node is a ``group``
+    named by its ``label``. What the arrows show is also written as text, which is how it is read
+    to assistive technology: a visually hidden list in each node says which nodes its links lead to
+    (and the label of each link), words of ``Texts``. It is also the one source the script draws
+    from.
+
+    A graph is replaced whole by ``update(view(...))``, and the script draws it again; the focus
+    goes back only to a control of a node which has an id of its own. With ``live_endpoint`` the
+    graph itself connects to a server-sent event stream at that address once the page is ready
+    (its element carries the connection, so there is no wrapper); each message is the graph again
+    - the very same ``ui.graph(...)`` call, with the same ``id`` and the same ``live_endpoint``
+    - which is morphed onto it in place, so the element stays, and the nodes (matched by their
+    ids) keep what a morph keeps of them. A message must carry ``live_endpoint`` too: one without
+    it would take the connection attributes off the root, and htmx closes the connection of an
+    element which loses them. A finite stream ends with ``STREAM_END`` and the graph closes it.
+
+    Parameters
+    ----------
+    *nodes : GraphNode
+        The nodes, each with a key of its own.
+    links : Sequence[GraphLink]
+        The links; each names the keys of its two nodes, which must be two different nodes.
+    label : str
+        The accessible name of the graph, not empty.
+    id : str | Target | None
+        The identifier of the graph (``str | Target | None``), checked by the one rule of ids.
+        Each node gets the id ``<id>-<key>``. Required with ``live_endpoint``, except as the root
+        of a view, which gives it its own.
+    direction : GraphDirection
+        The way the ranks run: ``"down"`` or ``"right"``.
+    live_endpoint : Address | None
+        Where the stream of the graph is, an address - a path, or a handler or ``Endpoint``
+        resolved through the ``routing()`` middleware.
+    links_label : str | None
+        The name of the hidden list of the links of a node; the ``Texts`` field when ``None``.
+    link_text, link_labelled_text : str | None
+        What the list says of a link without and with a label - ``{end}``, which both have to use,
+        is the label of the node it leads to, ``{label}`` (in the second only) the label of the
+        link; the ``Texts`` fields when ``None``. A ``link_labelled_text`` without ``{label}`` is
+        followed by the label.
+
+    Raises
+    ------
+    MarkupError
+        When a key is used by two nodes, a link names a key which is no node or joins a node to
+        itself, ``live_endpoint`` is given without ``id``, the label or a text is blank, a text
+        uses another placeholder or leaves out ``{end}``, or the direction is not one of the two.
+    """
+    name: str = accessible_name(label, what="A graph label")
+    graph_id: str | None = own_id(id, what="Graph id")
+    if direction not in _DIRECTIONS:
+        raise MarkupError(f"Unknown graph direction: {direction!r}")
+
+    root_style, rank_style = _DIRECTIONS[direction]
+    ranked: GraphLayout = _laid_out(nodes, links)
+    texts: Texts = state_of(Texts)
+    links_label = accessible_name(
+        texts.graph_links_label if links_label is None else links_label,
+        what="The name of the links of a graph node",
+    )
+    link_text = checked_text(
+        accessible_name(
+            texts.graph_link_text if link_text is None else link_text,
+            what="The text of a link of a graph",
+        ),
+        frozenset({"end"}),
+        required=frozenset({"end"}),
+    )
+    link_labelled_text = checked_text(
+        accessible_name(
+            texts.graph_link_labelled_text if link_labelled_text is None else link_labelled_text,
+            what="The text of a labelled link of a graph",
+        ),
+        frozenset({"end", "label"}),
+        required=frozenset({"end"}),
+    )
+
+    labels: Mapping[str, str] = {node.key: node.label for node in nodes}
+    waypoints: Sequence[Sequence[Waypoint]] = waypoints_of(ranked, len(links))
+    leaving: MutableMapping[str, MutableSequence[Node]] = {node.key: [] for node in nodes}
+    for position, link in enumerate(links):
+        leaving[link.start].append(
+            _link(link, labels, waypoints[position], link_text, link_labelled_text)
+        )
+
+    built: Mapping[str, Node] = {
+        node.key: _node(node, graph_id, leaving[node.key], links_label) for node in nodes
+    }
+    live_address: str | None = None if live_endpoint is None else address_for(live_endpoint, "get")
+    root: Element = htmx.div(
+        svg.svg(aria_hidden=True, focusable="false", data={GRAPH_LAYER: ""}),
+        *(
+            htmx.div(*(_slot(slot, built) for slot in members), css=rank_style)
+            for members in ranked.ranks
+        ),
+        id=graph_id,
+        role="region",
+        aria_label=name,
+        tabindex=0,
+        data={GRAPH: direction},
+        css=[_GRAPH, _GRAPH_TONES, root_style],
+        hx_sse_connect=live_address,
+        hx_trigger=ON_READY if live_address is not None else None,
+        hx_swap="outerMorph" if live_address is not None else None,
+        hx_sse_close=STREAM_END if live_address is not None else None,
+    )
+    # inside a view the id comes with the second call, which the view makes with its own when the
+    # graph is its root; the view refuses a graph which is not
+    if live_address is not None and graph_id is None and not awaiting_id(root, refusal=_NEEDS_ID):
+        raise MarkupError(_NEEDS_ID)
+
+    return root

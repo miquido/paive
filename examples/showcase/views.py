@@ -13,10 +13,16 @@ from examples.showcase import actions, lab, pages
 from examples.showcase.common import FAVICON_PATH, MUTED_NOTE
 from examples.showcase.data import (
     ASSIGNEES,
+    DEPENDENCIES,
     ESTIMATE_MAX,
     LABELS,
     PER_PAGE,
+    PIPELINE,
     PRIORITIES,
+    SERVICE_LABEL_MAX,
+    SERVICE_MAX,
+    SERVICES,
+    STAGES,
     STATUSES,
     TEAMS,
     TITLE_MAX,
@@ -53,6 +59,8 @@ from paive.components import (
     Column,
     ColumnSort,
     Crumb,
+    GraphLink,
+    GraphNode,
     MenuAction,
     MenuLink,
     NavItem,
@@ -176,6 +184,7 @@ def _page(
                             NavItem(
                                 label=words.activity, href=pages.activity, icon=ui.icon("bell")
                             ),
+                            NavItem(label=words.flow, href=pages.flow, icon=ui.icon("refresh")),
                             NavItem(label=words.chat, href=pages.chat, icon=ui.icon("mail")),
                         ],
                     ),
@@ -307,82 +316,91 @@ def tasks_panel(
     words = ctx.state(ShowcaseTexts)
     paging = Paging(total=len(found), per_page=PER_PAGE, number=query.page)
     selection = Selection(form=BULK, scope="all")
+    # the region is only where the answers land; the stack lays its parts out apart
     return ui.region(
-        ui.message(notice, tone="success") if notice else None,
-        ui.nav_tabs(
-            [
-                NavTab(
-                    label=words.statuses[status],
-                    endpoint=Endpoint(pages.tasks_list, query=query.params(status=status)),
-                    # the tab is in the address: a reload and Back show it
-                    push_url=Endpoint(pages.tasks, query=query.params(status=status)),
-                )
-                for status in ("all", *STATUSES)
-            ],
-            current=Endpoint(pages.tasks, query=query.params()),
-            target=tasks_panel.target(),
-            label=words.status,
-        ),
-        ui.filters(
-            ui.field(words.title, name="q", type="search", value=query.q),
-            ui.select(
-                words.assignee,
-                name="assignee",
-                options=ASSIGNEES,
-                value=query.assignee,
-                placeholder=words.anyone,
+        ui.vstack(
+            ui.message(notice, tone="success") if notice else None,
+            ui.nav_tabs(
+                [
+                    NavTab(
+                        label=words.statuses[status],
+                        endpoint=Endpoint(pages.tasks_list, query=query.params(status=status)),
+                        # the tab is in the address: a reload and Back show it
+                        push_url=Endpoint(pages.tasks, query=query.params(status=status)),
+                    )
+                    for status in ("all", *STATUSES)
+                ],
+                current=Endpoint(pages.tasks, query=query.params()),
+                target=tasks_panel.target(),
+                label=words.status,
             ),
-            ui.select(
-                words.priority,
-                name="priority",
-                options=[Option(value=name, label=words.priorities[name]) for name in PRIORITIES],
-                value=query.priority,
-                placeholder=words.any,
+            ui.filters(
+                ui.field(words.title, name="q", type="search", value=query.q),
+                ui.select(
+                    words.assignee,
+                    name="assignee",
+                    options=ASSIGNEES,
+                    value=query.assignee,
+                    placeholder=words.anyone,
+                ),
+                ui.select(
+                    words.priority,
+                    name="priority",
+                    options=[
+                        Option(value=name, label=words.priorities[name]) for name in PRIORITIES
+                    ],
+                    value=query.priority,
+                    placeholder=words.any,
+                ),
+                ui.hidden(name="status", value=query.status),
+                endpoint=pages.tasks_list,
+                target=tasks_panel.target(),
+                label=words.filter_tasks,
             ),
-            ui.hidden(name="status", value=query.status),
-            endpoint=pages.tasks_list,
-            target=tasks_panel.target(),
-            label=words.filter_tasks,
-        ),
-        ui.bulk_actions(
-            [
-                BulkAction(
-                    label=words.bulk_done,
-                    action=Action(
-                        endpoint=Endpoint(actions.bulk_done, query=query.params(page=query.page)),
-                        busy=tasks_panel.target(),
+            ui.bulk_actions(
+                [
+                    BulkAction(
+                        label=words.bulk_done,
+                        action=Action(
+                            endpoint=Endpoint(
+                                actions.bulk_done, query=query.params(page=query.page)
+                            ),
+                            busy=tasks_panel.target(),
+                        ),
                     ),
-                ),
-                BulkAction(
-                    label=words.delete,
-                    action=Action(
-                        endpoint=Endpoint(actions.bulk_delete, query=query.params(page=query.page)),
-                        busy=tasks_panel.target(),
-                        confirm=words.delete_selected,
+                    BulkAction(
+                        label=words.delete,
+                        action=Action(
+                            endpoint=Endpoint(
+                                actions.bulk_delete, query=query.params(page=query.page)
+                            ),
+                            busy=tasks_panel.target(),
+                            confirm=words.delete_selected,
+                        ),
+                        variant="danger",
                     ),
-                    variant="danger",
-                ),
-            ],
-            selection=selection,
-        ),
-        ui.table(
-            [
-                sort_of(query, words.title, "title"),
-                sort_of(query, words.assignee, "assignee"),
-                sort_of(query, words.priority, "priority"),
-                sort_of(query, words.status, "status"),
-                Column(name=words.actions),
-            ],
-            (task_row(task) for task in paging.slice(found)),
-            label=ctx.state(ShowcaseTexts).tasks,
-            empty=words.no_match,
-            row_headers=True,
-            selection=selection,
-        ),
-        ui.pagination(
-            paging,
-            endpoint=Endpoint(pages.tasks_list, query=query.params()),
-            target=tasks_panel.target(),
+                ],
+                selection=selection,
+            ),
+            ui.table(
+                [
+                    sort_of(query, words.title, "title"),
+                    sort_of(query, words.assignee, "assignee"),
+                    sort_of(query, words.priority, "priority"),
+                    sort_of(query, words.status, "status"),
+                    Column(name=words.actions),
+                ],
+                (task_row(task) for task in paging.slice(found)),
+                label=ctx.state(ShowcaseTexts).tasks,
+                empty=words.no_match,
+                row_headers=True,
+                selection=selection,
+            ),
+            ui.pagination(
+                paging,
+                endpoint=Endpoint(pages.tasks_list, query=query.params()),
+                target=tasks_panel.target(),
+            ),
         ),
         # The list refreshes itself whenever a response announces that the tasks changed
         htmx.div(
@@ -449,112 +467,115 @@ def task_form(
     save = Endpoint(actions.save_task, task_id=task.id) if task else actions.save_task
 
     return ui.region(
-        ui.error_summary(errors),
-        ui.form(
-            title_field(sent("title"), errors.get("title")),
-            ui.button(
-                "Suggest a title",
-                Action(
-                    endpoint=actions.suggest_title,
-                    target=TITLE_FIELD,
-                    swap="outerHTML",
+        ui.vstack(
+            ui.error_summary(errors),
+            ui.form(
+                title_field(sent("title"), errors.get("title")),
+                ui.button(
+                    "Suggest a title",
+                    Action(
+                        endpoint=actions.suggest_title,
+                        target=TITLE_FIELD,
+                        swap="outerHTML",
+                    ),
+                    variant="ghost",
+                    size="small",
                 ),
-                variant="ghost",
-                size="small",
-            ),
-            ui.combobox(
-                "Assignee",
-                name="assignee",
-                # the first two are offered at once, the rest by the server as the user types
-                options=ASSIGNEES[:2],
-                suggestions=Suggestions(endpoint=actions.suggest_assignee),
-                # what was sent may be none of the people: the field echoes only the ones it knows
-                value=chosen(sent("assignee", ASSIGNEES[0]), ASSIGNEES),
-                error=errors.get("assignee"),
-                hint="Type to search the team",
-            ),
-            team_field(sent("team"), errors.get("team")),
-            ui.fieldset(
-                "Planning",
-                ui.radio_group(
-                    "Status",
-                    name="status",
-                    options=STATUSES,
-                    value=sent("status", "open"),
-                    layout="inline",
+                ui.combobox(
+                    "Assignee",
+                    name="assignee",
+                    # the first two are offered at once, the rest by the server as the user types
+                    options=ASSIGNEES[:2],
+                    suggestions=Suggestions(endpoint=actions.suggest_assignee),
+                    # what was sent may be none of the people: the field echoes only the ones it
+                    # knows
+                    value=chosen(sent("assignee", ASSIGNEES[0]), ASSIGNEES),
+                    error=errors.get("assignee"),
+                    hint="Type to search the team",
                 ),
-                ui.radio_group(
-                    "Priority",
-                    name="priority",
-                    options=PRIORITIES,
-                    value=sent("priority", "medium"),
-                    layout="inline",
+                team_field(sent("team"), errors.get("team")),
+                ui.fieldset(
+                    "Planning",
+                    ui.radio_group(
+                        "Status",
+                        name="status",
+                        options=STATUSES,
+                        value=sent("status", "open"),
+                        layout="inline",
+                    ),
+                    ui.radio_group(
+                        "Priority",
+                        name="priority",
+                        options=PRIORITIES,
+                        value=sent("priority", "medium"),
+                        layout="inline",
+                    ),
+                    ui.slider(
+                        "Estimate (hours)",
+                        name="estimate",
+                        min=1,
+                        max=ESTIMATE_MAX,
+                        # what was sent may be out of range: the slider takes a value inside
+                        value=min(max(int(sent("estimate")), 1), ESTIMATE_MAX)
+                        if sent("estimate").isdigit()
+                        else 1,
+                        error=errors.get("estimate"),
+                    ),
+                    ui.date_field(
+                        "Due date",
+                        name="due",
+                        value=day_of(sent("due")),
+                        error=errors.get("due"),
+                        hint="Optional",
+                    ),
+                    id="planning",
                 ),
-                ui.slider(
-                    "Estimate (hours)",
-                    name="estimate",
-                    min=1,
-                    max=ESTIMATE_MAX,
-                    # what was sent may be out of range: the slider takes a value inside
-                    value=min(max(int(sent("estimate")), 1), ESTIMATE_MAX)
-                    if sent("estimate").isdigit()
-                    else 1,
-                    error=errors.get("estimate"),
+                ui.multi_select(
+                    "Labels",
+                    name="labels",
+                    options=LABELS,
+                    values=[label for label in values.get("labels", ()) if label.strip()],
+                    custom=True,
+                    error=errors.get("labels"),
+                    hint="Enter adds a label which is not listed",
                 ),
-                ui.date_field(
-                    "Due date",
-                    name="due",
-                    value=day_of(sent("due")),
-                    error=errors.get("due"),
-                    hint="Optional",
+                ui.switch("Notify me about changes", name="notify", checked="notify" in values),
+                ui.checkbox("Urgent", name="urgent", checked="urgent" in values),
+                ui.text_area("Notes", name="notes", value=sent("notes"), rows=2, autogrow=True),
+                ui.markdown_editor(
+                    "Description",
+                    name="description",
+                    preview_endpoint=actions.preview,
+                    value=sent("description"),
+                    hint="Markdown",
+                    error=errors.get("description"),
                 ),
-                id="planning",
+                ui.json_editor(
+                    "Metadata",
+                    name="metadata",
+                    value=sent("metadata", "{}"),
+                    rows=4,
+                    error=errors.get("metadata"),
+                ),
+                ui.drop_zone(
+                    "Attachments",
+                    name="attachments",
+                    accept=ATTACHMENT_TYPES,
+                    max_size=actions.UPLOAD_LIMIT // ATTACHMENT_SHARE,
+                    max_files=ATTACHMENT_FILES,
+                    hint="Text, PDF or image files; only the names are kept",
+                ),
+                ui.hidden(name="source", value="web"),
+                ui.form_actions(
+                    ui.button("Save", "submit", icon="check"),
+                    ui.link_button("Cancel", href=pages.tasks, variant="ghost"),
+                ),
+                endpoint=save,
+                method="put" if task else "post",
+                label="Task",
+                multipart=True,
+                native_validation=False,  # the server answers with every error, summary included
             ),
-            ui.multi_select(
-                "Labels",
-                name="labels",
-                options=LABELS,
-                values=[label for label in values.get("labels", ()) if label.strip()],
-                custom=True,
-                error=errors.get("labels"),
-                hint="Enter adds a label which is not listed",
-            ),
-            ui.switch("Notify me about changes", name="notify", checked="notify" in values),
-            ui.checkbox("Urgent", name="urgent", checked="urgent" in values),
-            ui.text_area("Notes", name="notes", value=sent("notes"), rows=2, autogrow=True),
-            ui.markdown_editor(
-                "Description",
-                name="description",
-                preview_endpoint=actions.preview,
-                value=sent("description"),
-                hint="Markdown",
-                error=errors.get("description"),
-            ),
-            ui.json_editor(
-                "Metadata",
-                name="metadata",
-                value=sent("metadata", "{}"),
-                rows=4,
-                error=errors.get("metadata"),
-            ),
-            ui.drop_zone(
-                "Attachments",
-                name="attachments",
-                accept=ATTACHMENT_TYPES,
-                max_size=actions.UPLOAD_LIMIT // ATTACHMENT_SHARE,
-                max_files=ATTACHMENT_FILES,
-                hint="Text, PDF or image files; only the names are kept",
-            ),
-            ui.hidden(name="source", value="web"),
-            ui.form_actions(
-                ui.button("Save", "submit", icon="check"),
-                ui.link_button("Cancel", href=pages.tasks, variant="ghost"),
-            ),
-            endpoint=save,
-            method="put" if task else "post",
-            label="Task",
-            multipart=True,
-            native_validation=False,  # the server answers with every error, summary included
         ),
         id=task_form.target(),
         live="off",
@@ -609,4 +630,189 @@ def title_edit(task: Task, title: str, error: str | None, /) -> Node:
         id=title_target(task),
         endpoint=Endpoint(actions.rename, task_id=task.id),
         cancel_endpoint=Endpoint(pages.task_title, task_id=task.id),
+    )
+
+
+# -- the flow page: a graph of a release pipeline
+
+STAGE_TONES: Mapping[str, Tone] = {"waiting": "info", "running": "warning", "done": "success"}
+
+
+# the links of the pipeline: a branch (build runs the tests and the lint, which join in the
+# package), a link which skips a rank (cached), a retry which closes a cycle (unit tests back to the
+# build), and two links between the same two stages
+def pipeline_links() -> Sequence[GraphLink]:
+    """The links of the pipeline, labelled in the language of the request."""
+    said = ctx.state(ShowcaseTexts).link_labels
+    return (
+        GraphLink(start="commit", end="build", label=said["push"]),
+        GraphLink(start="build", end="unit", label=said["test"]),
+        GraphLink(start="build", end="lint"),
+        GraphLink(start="unit", end="build", label=said["retry"], tone="warning"),
+        GraphLink(start="unit", end="package", tone="success"),
+        GraphLink(start="lint", end="package", tone="success"),
+        GraphLink(start="build", end="package", label=said["cached"], line="dashed"),
+        GraphLink(start="package", end="deploy", label=said["approve"], tone="success"),
+        GraphLink(start="package", end="deploy", label=said["manual"], line="dashed"),
+        GraphLink(start="deploy", end="monitor", label=said["live"]),
+        # back from the deploy to the build, over three ranks: a link which goes up, with waypoints
+        GraphLink(start="deploy", end="build", label=said["rollback"], tone="error"),
+    )
+
+
+def stage_node(
+    key: str, label: str, status: str, /, *, advance: bool, note: bool = False
+) -> GraphNode:
+    """A stage: its name, where it is and, to move it on, a button, or a field for a note.
+
+    ``label`` is the name in the language of the request and ``status`` the key of the state
+    (``waiting``, ``running``, ``done``), whose word comes from the texts of the language.
+
+    A control has an id of its own, from the key of the stage: where the whole graph is replaced
+    the focus goes back to the control, and a morph keeps the node it is in.
+    """
+    words = ctx.state(ShowcaseTexts)
+    return GraphNode(
+        key=key,
+        label=label,
+        content=ui.vstack(
+            ui.text(label, weight="medium"),
+            ui.badge(words.stage_states[status], tone=STAGE_TONES[status]),
+            ui.button(
+                words.advance,
+                Action(endpoint=Endpoint(actions.advance_stage, key=key), method="post"),
+                id=f"advance-{key}",
+                variant="secondary",
+                size="small",
+            )
+            if advance
+            else None,
+            ui.field(words.note, name="note", id=f"note-{key}") if note else None,
+            gap="small",
+            align="center",
+        ),
+    )
+
+
+@view(name="pipeline")  # what the buttons of the stages answer with whole
+def pipeline() -> Node:
+    words = ctx.state(ShowcaseTexts)
+    return ui.graph(
+        *(stage_node(key, words.stages[key], PIPELINE[key], advance=True) for key in STAGES),
+        links=pipeline_links(),
+        label=words.pipeline_title,
+    )
+
+
+LIVE_STAGES: Sequence[str] = ("queue", "build", "test", "ship")  # words: ``live_stages``
+LIVE_ID = "live-flow"
+
+
+def live_links(held: bool, /) -> Sequence[GraphLink]:
+    """The links of the live build; ``held`` changes the look and the label of the last one only,
+    which no node's size follows."""
+    said = ctx.state(ShowcaseTexts).link_labels
+    return (
+        GraphLink(start="queue", end="build"),
+        GraphLink(start="build", end="test", label=said["built"], tone="success"),
+        GraphLink(start="test", end="ship", label=said["held"], tone="warning", line="dashed")
+        if held
+        else GraphLink(
+            start="test", end="ship", label=said["approved"], tone="success", line="dashed"
+        ),
+    )
+
+
+def live_pipeline(finished: int, /, *, held: bool = False) -> Node:
+    """The stream's graph with the first ``finished`` stages done and the next one running.
+
+    The page and each message of the stream are the very same call, ``live_endpoint`` included:
+    a message which dropped it would take the connection off the root as it is morphed.
+    The Build stage has a field for a note, which a message leaves as it is.
+    """
+    words = ctx.state(ShowcaseTexts)
+    states = [
+        "done" if index < finished else "running" if index == finished else "waiting"
+        for index in range(len(LIVE_STAGES))
+    ]
+    return ui.graph(
+        *(
+            stage_node(key, words.live_stages[key], state, advance=False, note=key == "build")
+            for key, state in zip(LIVE_STAGES, states, strict=True)
+        ),
+        links=live_links(held),
+        label=words.live_title,
+        id=LIVE_ID,
+        direction="right",
+        live_endpoint=pages.flow_events,
+    )
+
+
+# -- the services: a graph which is changed by a form and by the button of each node
+
+
+@view(name="service-form")
+def service_form(sent: Mapping[str, str], errors: Mapping[str, str], /) -> Node:
+    """The form which adds a service: built again after each change, as its choices follow them.
+
+    A refused form is this one again with what was sent and the errors; an accepted one, with
+    nothing sent.
+    """
+    words = ctx.state(ShowcaseTexts)
+    return ui.form(
+        ui.field(
+            words.service_name,
+            name="name",
+            required=True,
+            value=sent.get("name", ""),
+            error=errors.get("name"),
+            hint=words.service_hint.format(limit=SERVICE_LABEL_MAX, max=SERVICE_MAX),
+        ),
+        ui.select(
+            words.service_depends_on,
+            name="depends_on",
+            options=[Option(value=key, label=label) for key, label in SERVICES.items()],
+            value=chosen(sent.get("depends_on", ""), list(SERVICES)),
+            placeholder=words.service_nothing,
+            error=errors.get("depends_on"),
+        ),
+        ui.button(words.service_add, "submit"),
+        endpoint=actions.add_service,
+        label=words.service_form,
+        native_validation=False,
+    )
+
+
+def service_node(key: str, label: str, /) -> GraphNode:
+    """A service: its name and a button which removes it, with an id of its own."""
+    return GraphNode(
+        key=key,
+        label=label,
+        content=ui.vstack(
+            ui.text(label, weight="medium"),
+            ui.button(
+                ctx.state(ShowcaseTexts).remove,
+                Action(endpoint=Endpoint(actions.remove_service, key=key), method="post"),
+                id=f"remove-{key}",
+                variant="danger",
+                size="small",
+            ),
+            gap="small",
+            align="center",
+        ),
+    )
+
+
+@view(name="services")
+def services() -> Node:
+    """The graph of the services, from each to the ones it depends on; none is a graph with no
+    nodes."""
+    return ui.graph(
+        *(service_node(key, label) for key, label in SERVICES.items()),
+        links=[
+            GraphLink(start=start, end=end, tone="success" if index == 0 else "info")
+            for index, (start, end) in enumerate(DEPENDENCIES)
+        ],
+        label=ctx.state(ShowcaseTexts).services_title,
+        direction="right",
     )

@@ -1,0 +1,662 @@
+import re
+from collections.abc import Sequence
+from typing import get_args
+
+import pytest
+from haiway import ValidationError, ctx
+
+from paive import STREAM_END, Target, ui, update, view
+from paive._hooks import GRAPH_DOWN, GRAPH_RIGHT
+from paive.components import (
+    GRAPH,
+    STYLES,
+    GraphDirection,
+    GraphLink,
+    GraphNode,
+)
+from paive.components import (
+    _graph as graph_module,
+)
+from paive.components._graph_layout import (
+    GraphLayout,
+    Slot,
+    Waypoint,
+    layout,
+    waypoint_id,
+    waypoints_of,
+)
+from paive.markup import MarkupError, Node, htmx, render
+from paive.pages import ON_READY
+from paive.texts import Texts
+
+HOSTILE = '"><script>alert(1)</script>'
+
+
+def _node(key: str, label: str | None = None, **more: object) -> GraphNode:
+    return GraphNode(key=key, label=label or key.upper(), **more)  # pyright: ignore[reportArgumentType]
+
+
+def _link(start: str, end: str, **more: object) -> GraphLink:
+    return GraphLink(start=start, end=end, **more)  # pyright: ignore[reportArgumentType]
+
+
+def _keys(slots: Sequence[Slot]) -> Sequence[str]:
+    return [slot if isinstance(slot, str) else f"~{waypoint_id(slot)}" for slot in slots]
+
+
+def _ways(result: GraphLayout, links: int) -> Sequence[Sequence[str]]:
+    return [[waypoint_id(point) for point in points] for points in waypoints_of(result, links)]
+
+
+def _shape(result: GraphLayout) -> Sequence[Sequence[str]]:
+    return [_keys(rank) for rank in result.ranks]
+
+
+# -- the layout
+
+
+def test_a_chain_is_one_node_to_a_rank() -> None:
+    result = layout(["a", "b", "c"], [("a", "b"), ("b", "c")])
+    assert _shape(result) == [["a"], ["b"], ["c"]]
+    assert _ways(result, 2) == [[], []]
+
+
+def test_nodes_without_links_share_the_first_rank_in_the_order_given() -> None:
+    assert _shape(layout(["c", "a", "b"], [])) == [["c", "a", "b"]]
+
+
+def test_an_empty_graph_has_no_ranks() -> None:
+    result = layout([], [])
+    assert len(result.ranks) == 0
+    assert _ways(result, 0) == []
+
+
+def test_a_diamond_puts_the_two_middle_nodes_in_one_rank() -> None:
+    result = layout(["a", "b", "c", "d"], [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d")])
+    assert _shape(result) == [["a"], ["b", "c"], ["d"]]
+
+
+def test_a_node_goes_below_the_longest_path_to_it() -> None:
+    result = layout(["a", "b", "c"], [("a", "b"), ("b", "c"), ("a", "c")])
+    assert _shape(result)[0] == ["a"]
+    assert _shape(result)[2] == ["c"]
+    assert "b" in _shape(result)[1]
+
+
+def test_a_long_link_gets_a_waypoint_in_every_rank_it_crosses() -> None:
+    result = layout(["a", "b", "c", "d"], [("a", "b"), ("b", "c"), ("c", "d"), ("a", "d")])
+    assert [len(rank) for rank in result.ranks] == [1, 2, 2, 1]
+    assert _ways(result, 4) == [[], [], [], ["3-0", "3-1"]]
+    # the waypoints are in the ranks between the ends of the link, one each
+    for rank_index, point in zip((1, 2), waypoints_of(result, 4)[3], strict=True):
+        assert point in result.ranks[rank_index]
+
+
+def test_a_cycle_is_ranked_by_the_links_which_make_none_and_the_closing_link_is_kept() -> None:
+    result = layout(["a", "b", "c"], [("a", "b"), ("b", "c"), ("c", "a")])
+    assert [rank[-1] for rank in _shape(result)] == ["a", "b", "c"]
+    assert [len(rank) for rank in result.ranks] == [1, 2, 1]
+    # c -> a closes the cycle: it spans two ranks, upwards, with a waypoint in between
+    way = waypoints_of(result, 3)[2]
+    assert len(way) == 1
+    assert way[0] in result.ranks[1]
+
+
+def test_the_waypoints_of_a_link_which_goes_up_run_from_its_start_to_its_end() -> None:
+    result = layout(["a", "b", "c", "d"], [("a", "b"), ("b", "c"), ("c", "d"), ("d", "a")])
+    # d -> a, from the lowest rank to the highest: the first waypoint is the one nearest to d
+    ranks_of = {
+        slot: index
+        for index, rank in enumerate(result.ranks)
+        for slot in rank
+        if isinstance(slot, Waypoint)
+    }
+    steps = waypoints_of(result, 4)[3]
+    assert [point.step for point in steps] == [0, 1]
+    assert ranks_of[steps[0]] == 2
+    assert ranks_of[steps[1]] == 1
+
+
+def test_the_same_pair_may_be_linked_twice() -> None:
+    result = layout(["a", "b"], [("a", "b"), ("a", "b")])
+    assert _shape(result) == [["a"], ["b"]]
+    assert _ways(result, 2) == [[], []]
+
+
+def test_a_link_between_two_nodes_in_opposite_directions_is_a_cycle_of_two() -> None:
+    assert _shape(layout(["a", "b"], [("a", "b"), ("b", "a")])) == [["a"], ["b"]]
+
+
+def test_the_layout_is_the_same_every_time() -> None:
+    keys = [f"n{index}" for index in range(12)]
+    links = [
+        (keys[index], keys[(index * 5 + 3) % 12])
+        for index in range(12)
+        if index != (index * 5 + 3) % 12
+    ]
+    first = layout(keys, links)
+    assert layout(keys, links) == first
+    assert layout(list(keys), list(links)) == first
+
+
+def test_the_sweeps_untangle_a_crossing() -> None:
+    # a -> d and b -> c cross when the nodes are in the order given; swapping c and d resolves it
+    result = layout(["a", "b", "d", "c"], [("a", "d"), ("b", "c")])
+    assert _shape(result) == [["a", "b"], ["d", "c"]]
+    crossing = layout(["a", "b", "c", "d"], [("a", "d"), ("b", "c")])
+    assert _shape(crossing) == [["a", "b"], ["d", "c"]]
+
+
+def test_every_slot_is_in_exactly_one_rank() -> None:
+    keys = ["a", "b", "c", "d", "e"]
+    result = layout(keys, [("a", "e"), ("e", "b"), ("b", "c"), ("c", "a"), ("d", "e"), ("a", "c")])
+    slots = [slot for rank in result.ranks for slot in rank]
+    assert sorted(slot for slot in slots if isinstance(slot, str)) == keys
+    waypoints = [slot for slot in slots if isinstance(slot, Waypoint)]
+    assert len(waypoints) == len({waypoint_id(point) for point in waypoints})
+    assert sorted(waypoint_id(point) for point in waypoints) == sorted(
+        waypoint_id(point) for points in waypoints_of(result, 6) for point in points
+    )
+
+
+@pytest.mark.parametrize(
+    ("keys", "links", "message"),
+    [
+        (["a", "a"], [], "two nodes with the key 'a'"),
+        (["a"], [("a", "b")], "'b', which is no node"),
+        (["a"], [("b", "a")], "'b', which is no node"),
+        (["a"], [("a", "a")], "to itself"),
+    ],
+)
+def test_the_layout_refuses_what_is_no_graph(
+    keys: Sequence[str], links: Sequence[tuple[str, str]], message: str
+) -> None:
+    with pytest.raises(MarkupError, match=message):
+        layout(keys, links)
+
+
+# -- the markup
+
+
+def _graph(**more: object) -> Node:
+    return ui.graph(  # pyright: ignore[reportCallIssue]
+        _node("a", "Start"),
+        _node("b", "Middle"),
+        _node("c", "End"),
+        links=[_link("a", "b"), _link("b", "c")],
+        label="Flow",
+        **more,  # pyright: ignore[reportArgumentType]
+    )
+
+
+def test_a_graph_is_a_focusable_named_region_with_the_layer_and_the_ranks() -> None:
+    html = render(_graph(id="flow"))
+    assert html.startswith(
+        '<div id="flow" role="region" aria-label="Flow" tabindex="0" data-graph="down"'
+    )
+    assert f"data-{GRAPH}" in html
+    assert re.search(r'<svg aria-hidden="true" focusable="false" data-graph-layer=""></svg>', html)
+    assert html.index("<svg") < html.index("data-graph-node=")
+    assert html.count("data-graph-node=") == 3
+    assert "hx-sse" not in html
+
+
+def test_the_layer_is_empty_and_hidden_from_assistive_technology() -> None:
+    html = render(_graph())
+    assert "<path" not in html
+    assert "<text" not in html
+    assert 'aria-hidden="true"' in html[html.index("<svg") : html.index("</svg>")]
+
+
+def test_a_node_is_a_named_group_with_an_id_derived_from_the_graph() -> None:
+    html = render(_graph(id="flow"))
+    assert re.search(r'<div id="flow-a" role="group" aria-label="Start" data-graph-node="a"', html)
+    assert 'id="flow-b"' in html
+    assert 'id="flow-c"' in html
+
+
+def test_a_graph_without_an_id_writes_no_node_ids() -> None:
+    html = render(_graph())
+    assert " id=" not in html
+    assert 'data-graph-node="a"' in html
+
+
+def test_a_node_shows_its_content_or_its_label() -> None:
+    html = render(
+        ui.graph(
+            _node("a", "Plain"),
+            _node("b", "Rich", content=htmx.p("Details")),
+            label="G",
+        )
+    )
+    assert ">Plain</div>" in html
+    assert "<p>Details</p>" in html
+    assert html.count("Rich") == 1  # only the aria-label: the content replaces the text
+
+
+def test_the_links_of_a_node_are_a_hidden_list_which_is_the_source_of_the_drawing() -> None:
+    html = render(_graph())
+    assert html.count('<ul aria-label="Links"') == 2
+    assert (
+        '<li data-graph-link="b" data-graph-via="" data-graph-tone="info" '
+        'data-graph-line="solid">Leads to Middle</li>'
+    ) in html
+    # the node which is the end of every link and starts none has no list
+    last = html[html.index('data-graph-node="c"') :]
+    assert "<ul" not in last
+
+
+def test_a_link_with_a_label_says_it_and_marks_the_label_for_the_script() -> None:
+    html = render(
+        ui.graph(_node("a"), _node("b", "Next"), links=[_link("a", "b", label="ok")], label="G")
+    )
+    assert 'Leads to Next: <span data-graph-link-label="">ok</span></li>' in html
+
+
+def test_the_tone_and_the_line_of_a_link_are_data_attributes() -> None:
+    html = render(
+        ui.graph(
+            _node("a"),
+            _node("b"),
+            links=[_link("a", "b", tone="error", line="dashed")],
+            label="G",
+        )
+    )
+    assert 'data-graph-tone="error"' in html
+    assert 'data-graph-line="dashed"' in html
+
+
+def test_the_tones_colour_the_drawing_through_the_styles_of_the_root() -> None:
+    sheet = STYLES.stylesheet()
+    for colour in ("var(--pv-ok)", "var(--pv-warn)", "var(--pv-bad)"):
+        assert colour in sheet
+
+    assert "[data-graph-tone=error]" in sheet
+    assert "[data-graph-line=dashed]" in sheet
+    assert "stroke-dasharray" in sheet
+    assert "paint-order:stroke" in sheet
+    assert "[data-graph-focus]" in sheet
+    assert "[data-graph-near]" in sheet
+
+
+def test_a_long_link_passes_a_waypoint_in_every_rank_in_between() -> None:
+    html = render(
+        ui.graph(
+            _node("a"),
+            _node("b"),
+            _node("c"),
+            links=[_link("a", "b"), _link("b", "c"), _link("a", "c", label="skip")],
+            label="G",
+        )
+    )
+    assert html.count("data-graph-waypoint=") == 1
+    assert 'data-graph-waypoint="2-0"' in html
+    assert 'data-graph-via="2-0"' in html
+    assert re.search(
+        r'<span aria-hidden="true" data-graph-waypoint="2-0" class="[^"]+"></span>', html
+    )
+
+
+def test_a_link_back_is_still_written_from_its_start_to_its_end() -> None:
+    html = render(
+        ui.graph(
+            _node("a"),
+            _node("b"),
+            links=[_link("a", "b"), _link("b", "a")],
+            label="G",
+        )
+    )
+    # b -> a is listed in b and leads to a
+    after_b = html[html.index('data-graph-node="b"') :]
+    assert 'data-graph-link="a"' in after_b
+    assert "Leads to A" in after_b
+
+
+def test_links_between_the_same_two_nodes_are_drawn_separately() -> None:
+    html = render(
+        ui.graph(
+            _node("a"),
+            _node("b"),
+            links=[_link("a", "b", label="one"), _link("a", "b", label="two")],
+            label="G",
+        )
+    )
+    assert html.count('data-graph-link="b"') == 2
+    assert ">one</span>" in html
+    assert ">two</span>" in html
+
+
+def test_the_direction_is_written_and_changes_the_styles() -> None:
+    down = render(_graph(direction="down"))
+    right = render(_graph(direction="right"))
+    assert 'data-graph="down"' in down
+    assert 'data-graph="right"' in right
+    assert re.sub(r'data-graph="[a-z]+"', "", down) != re.sub(r'data-graph="[a-z]+"', "", right)
+    assert 'data-graph="down"' in render(_graph())
+
+
+def test_an_unknown_direction_is_refused() -> None:
+    with pytest.raises(MarkupError):
+        _graph(direction="up")
+
+
+@pytest.mark.asyncio
+async def test_the_words_of_the_graph_are_the_texts_of_the_context() -> None:
+    texts = Texts(
+        graph_links_label="Exits",
+        graph_link_text="Goes to {end}",
+        graph_link_labelled_text="{label} leads to {end}",
+    )
+    async with ctx.scope("test", texts):
+        html = render(
+            ui.graph(
+                _node("a"),
+                _node("b", "Next"),
+                _node("c", "Last"),
+                links=[_link("a", "b", label="ok"), _link("a", "c")],
+                label="G",
+            )
+        )
+
+    assert '<ul aria-label="Exits"' in html
+    assert '<span data-graph-link-label="">ok</span> leads to Next</li>' in html
+    assert "Goes to Last</li>" in html
+
+
+@pytest.mark.asyncio
+async def test_a_text_for_a_labelled_link_without_the_label_is_followed_by_it() -> None:
+    async with ctx.scope("test", Texts(graph_link_labelled_text="To {end}")):
+        html = render(
+            ui.graph(_node("a"), _node("b", "B"), links=[_link("a", "b", label="ok")], label="G")
+        )
+
+    assert 'To B <span data-graph-link-label="">ok</span></li>' in html
+
+
+def test_a_text_of_the_graph_which_uses_another_placeholder_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        Texts(graph_link_text="Goes to {label}")
+
+    with pytest.raises(ValidationError):
+        Texts(graph_links_label=" ")
+
+
+def test_what_the_application_writes_is_escaped() -> None:
+    html = render(
+        ui.graph(
+            _node("a", HOSTILE, content=HOSTILE),
+            _node("b", HOSTILE),
+            links=[_link("a", "b", label=HOSTILE)],
+            label=HOSTILE,
+        )
+    )
+    assert "<script>" not in html
+    assert "&lt;script&gt;" in html
+
+
+# -- the refusals
+
+
+def test_a_key_which_is_no_id_part_is_refused() -> None:
+    for key in ("", "a b", "a" * 33, "ü", "a.b"):
+        with pytest.raises((ValidationError, ValueError)):
+            GraphNode(key=key, label="L")
+
+    assert GraphNode(key="a_B-9" + "x" * 27, label="L").key.startswith("a_B-9")
+
+
+def test_a_blank_label_is_refused_for_a_node_a_link_and_the_graph() -> None:
+    for label in ("", "  "):
+        with pytest.raises((ValidationError, ValueError)):
+            GraphNode(key="a", label=label)
+
+        with pytest.raises((ValidationError, ValueError)):
+            GraphLink(start="a", end="b", label=label)
+
+        with pytest.raises(MarkupError):
+            ui.graph(label=label)
+
+
+def test_two_nodes_with_one_key_are_refused() -> None:
+    with pytest.raises(MarkupError, match="two nodes with the key 'a'"):
+        ui.graph(_node("a"), _node("a", "Other"), label="G")
+
+
+def test_a_link_to_or_from_no_node_is_refused() -> None:
+    with pytest.raises(MarkupError, match="'x', which is no node"):
+        ui.graph(_node("a"), links=[_link("a", "x")], label="G")
+
+    with pytest.raises(MarkupError, match="'x', which is no node"):
+        ui.graph(_node("a"), links=[_link("x", "a")], label="G")
+
+
+def test_a_link_from_a_node_to_itself_is_refused() -> None:
+    with pytest.raises(MarkupError, match="to itself"):
+        ui.graph(_node("a"), links=[_link("a", "a")], label="G")
+
+
+def test_an_unknown_tone_or_line_is_refused() -> None:
+    with pytest.raises((ValidationError, MarkupError)):
+        _link("a", "b", tone="loud")
+
+    with pytest.raises((ValidationError, MarkupError)):
+        _link("a", "b", line="wavy")
+
+
+def test_a_bad_id_is_refused_and_a_target_is_accepted() -> None:
+    with pytest.raises(MarkupError):
+        ui.graph(label="G", id="a b")
+
+    assert 'id="flow"' in render(ui.graph(label="G", id=Target(id="flow")))
+
+
+def test_an_empty_graph_is_the_root_and_the_layer() -> None:
+    html = render(ui.graph(label="G"))
+    assert html.count("<div") == 1
+    assert "<svg" in html
+
+
+# -- live updates
+
+
+def test_a_live_graph_carries_the_stream_on_its_root_and_morphs_onto_it() -> None:
+    html = render(_graph(id="flow", live_endpoint="/events"))
+    assert html.startswith('<div id="flow" role="region"')
+    assert 'hx-sse:connect="/events"' in html
+    assert f'hx-trigger="{ON_READY}"' in html
+    assert 'hx-swap="outerMorph"' in html
+    assert f'hx-sse:close="{STREAM_END}"' in html
+    assert html.count('id="flow"') == 1
+    assert html.count("hx-sse:connect") == 1
+
+
+def test_a_live_graph_needs_an_id_to_be_morphed_by() -> None:
+    with pytest.raises(MarkupError, match="needs an id"):
+        _graph(live_endpoint="/events")
+
+
+def test_the_message_of_a_stream_is_the_same_call_and_changes_no_attribute_of_the_root() -> None:
+    def graph(finished: bool) -> Node:
+        return ui.graph(
+            _node("a", "Done" if finished else "Wait"),
+            _node("b"),
+            links=[_link("a", "b")],
+            label="Flow",
+            id="flow",
+            live_endpoint="/events",
+        )
+
+    page, message = render(graph(False)), render(graph(True))
+    assert page != message
+    assert page[: page.index(">")] == message[: message.index(">")]
+    assert 'hx-swap="outerMorph"' in message[: message.index(">")]
+    assert 'id="flow-a"' in message
+
+
+# -- use as a view root
+
+
+@view()
+def _flow() -> Node:
+    return ui.graph(_node("a"), _node("b"), links=[_link("a", "b")], label="Flow")
+
+
+def test_a_graph_is_the_root_of_a_view_which_gives_it_its_id() -> None:
+    identifier = _flow.target().id
+    html = render(_flow())
+    assert html.startswith(f'<div id="{identifier}" role="region" aria-label="Flow"')
+    assert f'id="{identifier}-a"' in html
+    assert f'id="{identifier}-b"' in html
+
+
+def test_update_replaces_the_graph_by_its_id() -> None:
+    identifier = _flow.target().id
+    body = bytes(update(_flow()).body).decode()  # pyright: ignore[reportAttributeAccessIssue,reportUnknownMemberType,reportUnknownArgumentType]
+    assert body.startswith(f'<hx-partial hx-target="#{identifier}" hx-swap="outerHTML">')
+    assert f'<div id="{identifier}" role="region"' in body
+    assert f'id="{identifier}-a"' in body
+
+
+@view()
+def _live() -> Node:
+    return ui.graph(
+        _node("a"), _node("b"), links=[_link("a", "b")], label="Flow", live_endpoint="/events"
+    )
+
+
+def test_a_live_graph_is_the_root_of_a_view_without_an_id_given() -> None:
+    identifier = _live.target().id
+    html = render(_live())
+    assert html.startswith(f'<div id="{identifier}" role="region"')
+    assert 'hx-sse:connect="/events"' in html
+    assert html.count(f'id="{identifier}"') == 1
+
+
+@view()
+def _nested_live() -> Node:
+    return ui.vstack(
+        ui.graph(_node("a"), _node("b"), links=[_link("a", "b")], label="Flow", live_endpoint="/x")
+    )
+
+
+@view()
+def _nested_live_with_id() -> Node:
+    return ui.vstack(
+        ui.graph(
+            _node("a"),
+            _node("b"),
+            links=[_link("a", "b")],
+            label="Flow",
+            live_endpoint="/x",
+            id="g",
+        )
+    )
+
+
+def test_a_live_graph_without_an_id_inside_a_view_but_not_its_root_is_refused() -> None:
+    with pytest.raises(MarkupError, match="needs an id"):
+        _nested_live()
+
+
+def test_a_live_graph_with_an_id_inside_a_view_is_kept() -> None:
+    html = render(_nested_live_with_id())
+    assert '<div id="g" role="region"' in html
+
+
+def test_update_replaces_a_live_graph_by_its_id() -> None:
+    identifier = _live.target().id
+    body = bytes(update(_live()).body).decode()  # pyright: ignore[reportAttributeAccessIssue,reportUnknownMemberType,reportUnknownArgumentType]
+    assert body.startswith(f'<hx-partial hx-target="#{identifier}" hx-swap="outerHTML">')
+    assert f'<div id="{identifier}" role="region"' in body
+    assert 'hx-swap="outerMorph"' in body
+
+
+# -- the words, given to the component
+
+
+def test_the_texts_given_win_over_the_texts_of_the_context() -> None:
+    html = render(
+        ui.graph(
+            _node("a"),
+            _node("b", "Next"),
+            _node("c", "Last"),
+            links=[_link("a", "b", label="ok"), _link("a", "c")],
+            label="G",
+            links_label="Exits",
+            link_text="Then {end}",
+            link_labelled_text="{label}: {end}",
+        )
+    )
+    assert '<ul aria-label="Exits"' in html
+    assert 'data-graph-line="solid"><span data-graph-link-label="">ok</span>: Next</li>' in html
+    assert "Then Last</li>" in html
+    assert "Leads to" not in html
+
+
+def test_a_text_given_with_another_placeholder_or_blank_is_refused() -> None:
+    node = _node("a")
+    with pytest.raises(MarkupError):
+        ui.graph(node, label="G", link_text="{label}")
+
+    with pytest.raises(MarkupError):
+        ui.graph(node, label="G", link_labelled_text="{start}")
+
+    for blank in ("", "  "):
+        for name in ("links_label", "link_text", "link_labelled_text"):
+            with pytest.raises(MarkupError):
+                ui.graph(node, label="G", **{name: blank})  # pyright: ignore[reportArgumentType]
+
+
+# -- what the review found
+
+
+def test_the_directions_are_the_hook_values() -> None:
+    assert set(get_args(GraphDirection.__value__)) == {GRAPH_DOWN, GRAPH_RIGHT}
+
+
+def test_a_text_without_the_end_is_refused_by_the_texts_and_by_the_parameter() -> None:
+    with pytest.raises(ValidationError):
+        Texts(graph_link_text="Leads on")
+
+    with pytest.raises(ValidationError):
+        Texts(graph_link_labelled_text="{label} leads on")
+
+    node = _node("a")
+    with pytest.raises(MarkupError):
+        ui.graph(node, label="G", link_text="Leads on")
+
+    with pytest.raises(MarkupError):
+        ui.graph(node, label="G", link_labelled_text="{label} leads on")
+
+
+def test_the_colours_of_the_tones_are_on_the_rules_of_the_graph_itself() -> None:
+    rules = " ".join(
+        str(rule)
+        for style in (graph_module._GRAPH_TONES,)
+        for rule in style.rules  # pyright: ignore[reportPrivateUsage]
+    )
+    for tone, colour in (("success", "ok"), ("warning", "warn"), ("error", "bad")):
+        assert f"data-graph-tone={tone}" in rules.replace('"', "")
+        assert f"var(--pv-{colour})" in rules
+
+
+def test_a_link_back_over_several_ranks_has_its_waypoints_from_its_start_to_its_end() -> None:
+    html = render(
+        ui.graph(
+            _node("a"),
+            _node("b"),
+            _node("c"),
+            _node("d"),
+            links=[_link("a", "b"), _link("b", "c"), _link("c", "d"), _link("d", "a")],
+            label="G",
+        )
+    )
+    after_d = html[html.index('data-graph-node="d"') :]
+    assert 'data-graph-link="a" data-graph-via="3-0 3-1"' in after_d
+
+
+def test_a_graph_inside_a_node_has_a_root_of_its_own() -> None:
+    inner = ui.graph(_node("x"), label="Inner")
+    html = render(ui.graph(_node("a", content=inner), label="Outer"))
+    assert html.count("data-graph=") == 2
+    assert html.count("data-graph-layer") == 2

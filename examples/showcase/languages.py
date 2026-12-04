@@ -18,6 +18,7 @@ class ShowcaseTexts(State):
     dashboard: str
     tasks: str
     activity: str
+    flow: str
     chat: str
     components: str
     work: str
@@ -58,6 +59,28 @@ class ShowcaseTexts(State):
     changes: str
     data: str
     history: str
+    pipeline_title: str  # the flow page: the section and the label of its first graph
+    live_title: str
+    services_title: str
+    stages: Mapping[str, str]  # the stages of the pipeline, by key
+    live_stages: Mapping[str, str]
+    stage_states: Mapping[str, str]  # waiting, running, done
+    advance: str
+    remove: str
+    note: str
+    link_labels: Mapping[str, str]  # the labels of the links of the three graphs, by name
+    service_name: str
+    service_depends_on: str
+    service_nothing: str
+    service_add: str
+    service_form: str  # the label of the form
+    service_hint: str  # "{limit}" characters, "{max}" services
+    name_missing: str
+    name_long: str  # "{limit}"
+    services_full: str  # "{max}"
+    unknown_service: str
+    no_such_service: str
+    no_such_stage: str
 
 
 ENGLISH = Language(
@@ -67,6 +90,7 @@ ENGLISH = Language(
             dashboard="Dashboard",
             tasks="Tasks",
             activity="Activity",
+            flow="Flow",
             chat="Chat",
             components="Components",
             work="Work",
@@ -107,6 +131,48 @@ ENGLISH = Language(
             changes="Changes",
             data="Data",
             history="History",
+            pipeline_title="Release pipeline",
+            live_title="Live build",
+            services_title="Services",
+            stages={
+                "commit": "Commit",
+                "build": "Build",
+                "unit": "Unit tests",
+                "lint": "Lint",
+                "package": "Package",
+                "deploy": "Deploy",
+                "monitor": "Monitor",
+            },
+            live_stages={"queue": "Queue", "build": "Build", "test": "Test", "ship": "Ship"},
+            stage_states={"waiting": "waiting", "running": "running", "done": "done"},
+            advance="Advance",
+            remove="Remove",
+            note="Note",
+            link_labels={
+                "push": "push",
+                "test": "test",
+                "retry": "retry",
+                "cached": "cached",
+                "approve": "approve",
+                "manual": "manual",
+                "live": "live",
+                "rollback": "rollback",
+                "built": "built",
+                "approved": "approved",
+                "held": "held",
+            },
+            service_name="Name",
+            service_depends_on="Depends on",
+            service_nothing="Nothing",
+            service_add="Add service",
+            service_form="Add a service",
+            service_hint="At most {limit} characters, {max} services",
+            name_missing="Enter a name",
+            name_long="Use at most {limit} characters",
+            services_full="There are {max} services already: remove one first",
+            unknown_service="Choose one of the services",
+            no_such_service="No such service.",
+            no_such_stage="No such stage.",
         )
     ],
 )
@@ -120,6 +186,9 @@ POLISH = Language(
         editable_edit_label="Edytuj",
         edit_form_save_label="Zapisz",
         edit_form_cancel_label="Anuluj",
+        graph_links_label="Powiązania",
+        graph_link_text="Prowadzi do {end}",
+        graph_link_labelled_text="Prowadzi do {end}: {label}",
         errors=ErrorText(
             not_found=ErrorWording(title="Nie znaleziono strony", message="Nic tu nie ma."),
             server_error=ErrorWording(title="Błąd serwera", message="Coś poszło nie tak."),
@@ -132,6 +201,7 @@ POLISH = Language(
             dashboard="Pulpit",
             tasks="Zadania",
             activity="Aktywność",
+            flow="Przepływ",
             chat="Czat",
             components="Komponenty",
             work="Praca",
@@ -177,6 +247,53 @@ POLISH = Language(
             changes="Zmiany",
             data="Dane",
             history="Historia",
+            pipeline_title="Potok wydań",
+            live_title="Budowa na żywo",
+            services_title="Usługi",
+            stages={
+                "commit": "Zatwierdzenie",
+                "build": "Budowanie",
+                "unit": "Testy jednostkowe",
+                "lint": "Lint",
+                "package": "Pakowanie",
+                "deploy": "Wdrożenie",
+                "monitor": "Monitoring",
+            },
+            live_stages={
+                "queue": "Kolejka",
+                "build": "Budowanie",
+                "test": "Testy",
+                "ship": "Wysyłka",
+            },
+            stage_states={"waiting": "czeka", "running": "w toku", "done": "gotowe"},
+            advance="Dalej",
+            remove="Usuń",
+            note="Notatka",
+            link_labels={
+                "push": "wypchnięcie",
+                "test": "testy",
+                "retry": "ponów",
+                "cached": "z pamięci",
+                "approve": "zatwierdź",
+                "manual": "ręcznie",
+                "live": "na żywo",
+                "rollback": "wycofanie",
+                "built": "zbudowano",
+                "approved": "zatwierdzono",
+                "held": "wstrzymano",
+            },
+            service_name="Nazwa",
+            service_depends_on="Zależy od",
+            service_nothing="Nic",
+            service_add="Dodaj usługę",
+            service_form="Dodaj usługę",
+            service_hint="Do {limit} znaków, najwyżej {max} usług",
+            name_missing="Podaj nazwę",
+            name_long="Użyj najwyżej {limit} znaków",
+            services_full="Jest już {max} usług: najpierw usuń jedną",
+            unknown_service="Wybierz jedną z usług",
+            no_such_service="Nie ma takiej usługi.",
+            no_such_stage="Nie ma takiego etapu.",
         )
     ],
 )

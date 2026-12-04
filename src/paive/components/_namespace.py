@@ -64,6 +64,7 @@ from paive.components._forms import (
     form,
     form_actions,
 )
+from paive.components._graph import graph
 from paive.components._icons import icon
 from paive.components._inputs import search, segmented
 from paive.components._layout import (
@@ -157,6 +158,7 @@ class ui:
     flow = staticmethod(flow)
     form = staticmethod(form)
     form_actions = staticmethod(form_actions)
+    graph = staticmethod(graph)
     grid = staticmethod(grid)
     grouped_bar_chart = staticmethod(grouped_bar_chart)
     header_bar = staticmethod(header_bar)

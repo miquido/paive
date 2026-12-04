@@ -9,6 +9,7 @@ from starlette.responses import Response
 
 from paive._events import changed as changed_event
 from paive.components._base import (
+    KEY_TEXT,
     Target,
     provenance_of,
     recording_provenance,
@@ -36,8 +37,6 @@ __all__ = (
 
 _OOB: Final = "hx-swap-oob"
 _SLUG_UNSAFE: Final = re.compile(r"[^a-z0-9]+")
-# a key which is written into the id as it is: short, and only what an id may hold
-_KEY_TEXT: Final = re.compile(r"[A-Za-z0-9_-]{1,32}")
 _DIGEST_LENGTH: Final = 6
 _KEY_DIGEST_LENGTH: Final = 10
 _POSITIONAL: Final = (
@@ -189,7 +188,7 @@ def _key_text(part: int | str, /) -> str:
         return str(part)
 
     # a text which is no id is written as the hash of its bytes: the same in every process
-    if _KEY_TEXT.fullmatch(part):
+    if KEY_TEXT.fullmatch(part):
         return part
 
     return sha256(part.encode("utf-8")).hexdigest()[:_KEY_DIGEST_LENGTH]
@@ -249,6 +248,13 @@ def _written(
         )
 
     made = provenance_of(records, node)
+    # a component which needs an id and was called without one is given it only as the root
+    for record in records.values():
+        if record.needs_id is not None and (
+            record.element is not node or made is None or made.again is None
+        ):
+            raise MarkupError(record.needs_id)
+
     attributes = node.parts()[1]
     if attributes.get("id") == wanted.id:
         # given by the function, to a component which has to have one
