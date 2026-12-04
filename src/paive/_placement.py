@@ -7,7 +7,9 @@ from typing import Any, Concatenate, Final, Literal, cast, overload
 from haiway import State
 from starlette.responses import Response
 
+from paive._events import DOWNLOAD
 from paive._events import changed as changed_event
+from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
     Target,
@@ -26,8 +28,11 @@ from paive.markup import (
     ReplaceUrl,
     htmx,
 )
+from paive.markup._urls import check_url
+from paive.markup._values import JsonValue
 
 __all__ = (
+    "Download",
     "KeyedView",
     "Remove",
     "View",
@@ -58,6 +63,21 @@ class Remove(State):
     target: Target
 
 
+class Download(State):
+    """The file an answer makes the browser save, without leaving the page - see ``update``.
+
+    Parameters
+    ----------
+    endpoint : Address
+        The route which sends the file with ``download_response``: a path, or a handler or
+        ``Endpoint`` resolved when ``update`` is called, which has to take ``GET``. Of this site
+        only - checked when ``update`` is called, and again by the page, which saves nothing from
+        another origin.
+    """
+
+    endpoint: Address
+
+
 def _shown(change: object, /) -> str:
     return type(change).__name__
 
@@ -66,7 +86,7 @@ def update(
     *changes: Node | Remove,
     status_code: int = 200,
     navigate: (
-        Redirect | Location | PushUrl | ReplaceUrl | Literal["refresh", "keep"] | None
+        Redirect | Location | PushUrl | ReplaceUrl | Download | Literal["refresh", "keep"] | None
     ) = None,
     changed: str | None = None,
 ) -> Response:
@@ -83,12 +103,15 @@ def update(
     *changes : Node | Remove
         What changes: an element with an ``id`` replaces the element of that id, a ``Remove``
         takes one out, an element which places itself (``hx-swap-oob``, as a toast does) is
-        passed on. At least one is needed, and one id is given only once.
+        passed on. At least one is needed unless ``navigate`` is given, and one id is given only
+        once.
     status_code : int
         Status of the response. The answer is placed whatever the status is, so a refused form is
         answered with ``status_code=422`` and the form again.
-    navigate : Redirect | Location | PushUrl | ReplaceUrl | Literal["refresh", "keep"] | None
-        Where the browser goes, as in ``htmx.respond``.
+    navigate : Redirect | Location | PushUrl | ReplaceUrl | Download | "refresh" | "keep" | None
+        Where the browser goes, as in ``htmx.respond`` - or, as a ``Download``, the file it saves
+        while the page stays: the answer fires the ``pv:download`` event, which the script of the
+        page answers by saving the file of the address. An answer may be a navigation alone.
     changed : str | None
         A key of ``changed``: the answer announces that the data of this key changed, so the
         elements listening with ``on_changed`` refresh.
@@ -103,12 +126,13 @@ def update(
     Raises
     ------
     MarkupError
-        When nothing changes, an id is given twice or is not one a selector can hold, or a change
-        is not an element with an ``id`` - an element without one, a text or a fragment. Give the
-        element an id, or make it with ``view``.
+        When nothing changes and there is no navigation, an id is given twice or is not one a
+        selector can hold, or a change is not an element with an ``id`` - an element without one,
+        a text or a fragment. Give the element an id, or make it with ``view``. Also when the
+        address of a ``Download`` is not of this site or is of a route which takes no ``GET``.
     """
-    if not changes:
-        raise MarkupError("update needs at least one change")
+    if not changes and navigate is None:
+        raise MarkupError("update needs at least one change, or a navigation")
 
     seen: MutableSet[str] = set()
     parts: MutableSequence[Node] = []
@@ -151,6 +175,20 @@ def update(
 
         seen.add(identifier)
 
+    trigger: str | Mapping[str, JsonValue] | None = (
+        None if changed is None else changed_event(changed)
+    )
+    if isinstance(navigate, Download):
+        # one HX-Trigger header holds every event, so the download does not replace ``changed``;
+        # the page's script saves the file - the event reaches the document whichever element sent
+        # the request or was replaced
+        url: str = check_url(address_for(navigate.endpoint, "get"), "local", what="Download")
+        trigger = {
+            **({} if changed is None else {changed_event(changed): {}}),
+            DOWNLOAD: {"url": url},
+        }
+        navigate = None
+
     return htmx.respond(
         htmx.fragment(*parts),
         status_code=status_code,
@@ -158,7 +196,7 @@ def update(
         # each change is a partial of its own: the main swap gets nothing, also when the sender
         # has a target of its own
         reswap="none",
-        trigger=None if changed is None else changed_event(changed),
+        trigger=trigger,
     )
 
 

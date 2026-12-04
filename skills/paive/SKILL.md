@@ -146,6 +146,11 @@ knows every element, attribute and CSS property: let it correct you.
     every error at once (`errors.fields` is what `ui.error_summary` takes). The form itself can be
     made from the `State`: `ui.model_form(State, ...)`, or its controls by field name with
     `ui.fields_of(State, ...)`; `form_values(state)` is what a form showing `state` sends.
+- A file to save is `download_response(content, filename=)` (bytes, str, an async iterable or a `Path`),
+  reached by `ui.download_button(label, endpoint=handler)` for what the page lists, or - after the
+  handler validated - by `update(..., navigate=Download(endpoint=Endpoint(handler, ...)))`; never by
+  a plain link or a redirect, which stops the live streams of the page in WebKit. A refusal behind a
+  link is not shown.
 - Live updates are a stream: `event_stream_response(messages)` answers with nodes (swapped into the
     connected element) and `ServerEvent`s (fired on it), the page connects with `hx_sse_connect=`
     (`hx_trigger=ON_READY` on a guarded page); a finite stream puts `hx_sse_close=STREAM_END` on
@@ -168,7 +173,7 @@ knows every element, attribute and CSS property: let it correct you.
     `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `ErrorWording`, `Theme`, `Guard`, `Branding`, `Logo`,
     `PageMeta`, `PageSide`, `bind_form`, `form_values`, `FormErrors`,
     `FieldError`, `Formats`, `Language`, `Localization`, `language_address`, `localization_middleware`,
-    `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
+    `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `Download`, `download_response`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
     `JS`, `MAIN_CSS`, `MAIN_JS`, `changed`, `on_changed`, `HtmxLoading`, `HtmxSettings`, `PageWidth`, `fragment_response`, `page_response`, `page_policy`, `shared_routes`, `static_route`,
     `static_version`, `main_css_src`, `main_js_src`, `mount_base`, `mount_base_of`, `no_store`,
     `read_body`, `read_form`, `read_form_values` and `read_multipart`. The other types and constants

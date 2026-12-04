@@ -5,7 +5,7 @@ import pytest
 
 from paive.components import _buttons, _icons
 from paive.components._base import Action
-from paive.components._buttons import button, icon_button, link_button
+from paive.components._buttons import button, download_button, icon_button, link_button
 from paive.components._icons import ICON_NAMES, IconName, icon
 from paive.markup import MarkupError, Styles, render
 from tests._helpers import styles_of
@@ -93,6 +93,13 @@ def test_a_button_without_an_icon_has_none() -> None:
     assert "<svg" not in render(button("Save"))
 
 
+def test_a_download_button_shows_the_download_icon_unless_told_otherwise() -> None:
+    html = render(download_button("Get", endpoint="/f"))
+    assert html.index("<svg") < html.index("Get")
+    assert "<svg" not in render(download_button("Get", endpoint="/f", icon=None))
+    assert html != render(download_button("Get", endpoint="/f", icon="home"))
+
+
 def test_a_link_button_shows_its_icon() -> None:
     html = render(link_button("Home", href="/", icon="home"))
     assert html.startswith('<a href="/"')
@@ -135,6 +142,7 @@ def test_the_three_buttons_take_the_same_class_id_and_data() -> None:
         render(button("x", **kept)),
         render(icon_button("x", "x", **kept)),
         render(link_button("x", href="/", **kept)),
+        render(download_button("x", endpoint="/", **kept)),
     ):
         assert 'class="extra' in html or " extra" in html
         assert 'id="b"' in html
@@ -142,6 +150,9 @@ def test_the_three_buttons_take_the_same_class_id_and_data() -> None:
 
     with pytest.raises(MarkupError):
         link_button("x", href="/", id="has space")
+
+    with pytest.raises(MarkupError):
+        download_button("x", endpoint="/", id="has space")
 
 
 def test_an_icon_button_refuses_an_empty_label_and_unknown_icon_or_variant() -> None:

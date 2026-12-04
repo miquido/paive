@@ -14,6 +14,7 @@ Starlette routes; the context (`Branding`, `Styles`, `Texts`, all optional) come
 | `update(*changes, status_code=200, navigate=None, changed=None)` | The answer to a request of htmx: each element with an `id` replaces the element of that id in the page, `Remove(target=)` deletes one, a toast is passed on; `HX-Reswap: none`, so the sender is left alone, see "Placing answers" |
 | `fragment_response(node, status_code=200)` | A fragment for htmx to place where the request asked (`Action(target=, swap=)`), never cached                                                                                                               |
 | `htmx.respond(node, ...)`                  | A fragment that steers htmx (retarget, trigger, redirect), see `markup.md`                                                                               |
+| `download_response(content, *, filename)`  | A file the browser saves (`bytes`, `str`, an async iterable of `bytes` or a `Path`), named by the server; see Downloads below                              |
 | `event_stream_response(messages)`          | A stream of server-sent events from an async iterable of nodes and `ServerEvent`s, see below                                                             |
 | `no_store(response)`                       | The same response marked `Cache-Control: no-store` and `nosniff`                                                                                         |
 | `refusal(text, status_code=)`              | An error toast with `HX-Reswap: none`, for a request of htmx which a handler refuses; nothing is swapped                                                 |
@@ -110,6 +111,31 @@ stream ends when the iterable does.
     the policy of a fragment.
 
 See `recipes.md` for a live feed.
+
+## Downloads
+
+`download_response(content, *, filename, media_type=None)` answers with a file. `content` is `bytes`
+(with a length), `str` (UTF-8, written in the type), an async iterable of `bytes` (streamed, in the
+scope of the request) or a `Path` (sent by Starlette, with ranges; a `Path` which is no file is a
+`404` when the function is called).
+
+- Always an attachment, with the one `Content-Disposition` the library writes: a plain ASCII name and
+    the whole one as `filename*`. Quotes, `;` and `%` in the name are encoded; an empty name, `.`,
+    `..`, control characters, `/` and `\` are a `MarkupError`. No `inline`, no `headers=`.
+- The type is `media_type`, else the one of the extension of `filename`, else
+    `application/octet-stream`.
+- Never cached, never sniffed, under `default-src 'none'; sandbox`.
+- `ui.download_button(label, endpoint=handler)` is a link with `download` for a `GET` route: it
+    leaves the page and its event streams as they are (a plain link or a redirect to an attachment
+    stops the streams in WebKit). A refusal behind a link is not shown to the user, so link only to
+    what the page has just listed.
+- An export which has to be validated is an action whose handler answers
+  `update(ui.toast("Export ready"), navigate=Download(endpoint=Endpoint(export, query=...)))`: the
+    route must take `GET` and be of this site; the answer fires `pv:download` (in `HX-Trigger`,
+    with `changed=` kept) and the script of the page saves the file. A refusal is a toast
+    (`refusal(...)`) and nothing downloads. `update(navigate=...)` alone is fine.
+
+See `recipes.md` for an export with validation.
 
 ## The content security policy
 

@@ -65,6 +65,8 @@ def routes() -> Sequence[BaseRoute]:
         Route("/activity", pages.activity),
         Route("/activity/more", pages.activity_more),
         Route("/activity/events", pages.activity_events),
+        Route("/activity/export", pages.activity_download),
+        Route("/activity/export", actions.export_activity, methods=["POST"]),
         Route("/flow", pages.flow),
         Route("/flow/events", pages.flow_events),
         Route("/flow/{key}/advance", actions.advance_stage, methods=["POST"]),

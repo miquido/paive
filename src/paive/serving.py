@@ -18,6 +18,7 @@ from paive._bodies import (
     read_form_values,
     read_multipart,
 )
+from paive._downloads import download_response
 from paive._errors import error_handlers, error_response, refusal, server_error
 from paive._responses import (
     fragment_response,
@@ -37,6 +38,7 @@ __all__ = (
     "MultipartForm",
     "ServerEvent",
     "UploadedFile",
+    "download_response",
     "error_handlers",
     "error_response",
     "event_stream_response",

@@ -41,6 +41,21 @@
     exported: `COPY`, `COPY_TEXT` and `COPY_FROM`, the `data-` attributes of the client script.
 - `ui.markdown(copy=True)`: each fenced code block gets the copy button of `code_block(copy=True)`,
     in the words of `Texts.code_block_copy_label` and `Texts.code_block_copied_label`.
+- `download_response(content, *, filename, media_type=None)` (`paive`, `paive.serving`): a file the
+    browser saves, from `bytes`, a `str`, an async iterable of `bytes` or a `Path`. It is always an
+    attachment and the one writer of `Content-Disposition` (a plain name and the whole one as
+    `filename*`; an empty name, `.`, `..`, control characters and path separators are refused), types
+    the file by its name, and is never cached or sniffed and sent under
+    `default-src 'none'; sandbox`. Telemetry records the response kind `download`.
+- `ui.download_button`: a link with `download` which looks like a button, for a route which answers
+    `GET` with a download. The page and its event streams stay as they are, which a plain link to an
+    attachment does not in WebKit. A refusal behind a link is not shown, so it is for what the page
+    just listed.
+- `Download(endpoint=)` (`paive`) as the `navigate` of `update`: the answer of an action which
+    validates first makes the page save a file the same way (the `pv:download` event in
+    `HX-Trigger`, which the page script answers; `changed=` is kept). The address is resolved as any
+    other, has to take `GET` and be of this site. `update` accepts a `navigate` alone; with neither a
+    change nor a navigation it is still refused.
 - Exported from `paive`: `on_changed` and `changed`, `HtmxLoading` (`page(htmx_config=)`),
     `HtmxSettings` (the type of `HtmxLoading.config`), `PageWidth` (`page(width=)`), `MAIN_CSS` and
     `MAIN_JS`.

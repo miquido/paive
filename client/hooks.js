@@ -109,3 +109,4 @@ export const TOAST_FADE = "pv-toast-fade";
 export const READY = "pv:ready";
 export const RELEASE = "pv:release";
 export const SHOW = "pv:show";
+export const DOWNLOAD = "pv:download";

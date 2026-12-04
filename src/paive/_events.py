@@ -6,6 +6,7 @@
 from typing import Final
 
 __all__ = (
+    "DOWNLOAD",
     "ON_READY",
     "READY",
     "RELEASE",
@@ -34,6 +35,13 @@ SHOW: Final = "pv:show"
 
 # the event which ends a finite event stream: ``hx_sse_close`` of the connected element names it
 STREAM_END: Final = "pv:end"
+
+
+# the event an answer fires to make the page save a file (``update(navigate=Download(...))``): it
+# carries the ``url`` of the file in its detail, and the script of the page saves what that address
+# sends. A response writes it in ``HX-Trigger``, which htmx fires on the document when the element
+# which sent the request is gone
+DOWNLOAD: Final = "pv:download"
 
 
 def changed(key: str) -> str:

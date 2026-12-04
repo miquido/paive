@@ -598,6 +598,16 @@ async def create(request: Request) -> Response:
                 return fragment_response(ui.message(f"Welcome, {form.email}.", tone="success"))
     ```
 
+- `download_response(content, *, filename, media_type=None)`: a file the browser saves - `content` is
+  `bytes`, `str` (UTF-8), an async iterable of `bytes` (streamed) or a `Path` (a non-file is a `404`).
+  Always an attachment, with the one `Content-Disposition` written (a plain name and `filename*`; an
+  empty name, `.`, `..`, control characters, `/` and `\` are a `MarkupError`), the type from the
+  extension unless given, `no-store`, `nosniff`, `default-src 'none'; sandbox`. Reached by
+  `ui.download_button(label, endpoint=handler)` (a link with `download`, which keeps the live streams
+  of the page; a refusal behind a link is not shown, so link only to what the page lists) or, after
+  validation, by `update(ui.toast(...), navigate=Download(endpoint=Endpoint(handler, query=...)))`
+  (a route taking `GET`, of this site; it fires `pv:download`, which the page script saves; a
+  refusal is a `refusal(...)` toast). `update(navigate=...)` may stand alone.
 - `event_stream_response(messages)`: server-sent events (a haiway `StreamResponse`) from an async
     iterable of nodes and `ServerEvent(name=, data="")`. A node is an unnamed message, swapped into
     the connected element by its `hx_swap`; a `ServerEvent` is fired on that element as an event
@@ -660,7 +670,7 @@ Buttons and menus:
       id=None, data=None, disabled=False, icon=None)`:
     `action` is an `Action`, `"submit"` or nothing. Variants `primary`, `secondary`, `ghost`,
     `danger`; sizes `small`, `medium`. `ui.link_button(label, *, href, ..., class_=None, id=None, data=None, icon=None)` leaves the
-    page.
+    page. `ui.download_button(label, *, endpoint, ..., icon="download")` saves a file the server names and leaves it.
     `ui.copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`:
     copies `value` (a text, or a `Target`: the element by id whose text content is copied) to the
     clipboard and announces `copied_label`; without the script it does nothing.

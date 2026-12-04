@@ -24,6 +24,9 @@ once and the main features of the library:
     behind a Menu button on narrow screens), `breadcrumbs`, `nav_tabs`, a side `search`
 - a list with `filters`, a sortable `table`, `pagination`, and an activity `timeline` grouped by
     day, with older entries paged in (`more_endpoint`) and new ones streamed (`live_endpoint`)
+- `/activity` also exports: `download_button` saves the whole activity as CSV (`download_response`) while
+  the live feed goes on, and a form with a number of rows answers with `Download` - or a toast when
+  the number is refused, and nothing is downloaded
 - `/flow`: a `graph` of a release pipeline (branches, a retry which closes a cycle, a link which
     skips a rank, dashed links, two links between the same stages) whose buttons (with ids of their own, so the focus returns) answer with
     `update(view(...))`, a link back over several ranks, and a second graph, laid out left to right,

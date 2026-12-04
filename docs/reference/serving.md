@@ -13,6 +13,7 @@ Responses, the shared assets and reading request bodies.
         - MultipartForm
         - ServerEvent
         - UploadedFile
+        - download_response
         - error_handlers
         - error_response
         - event_stream_response

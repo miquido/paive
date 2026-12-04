@@ -397,3 +397,43 @@ def copy_button(
         ),
         id=own_id(id, what="Copy button id"),
     )
+
+
+@adopts_id
+def download_button(
+    label: Child,
+    *,
+    endpoint: Address,
+    variant: Variant = "secondary",
+    size: ButtonSize = "medium",
+    block: bool = False,
+    class_: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
+    data: Mapping[str, str] | None = None,
+    icon: IconName | None = "download",
+) -> Node:
+    """A link which looks like a button and saves a file, without leaving the page.
+
+    The ``endpoint`` is an address - a path, or a handler or ``Endpoint`` resolved through the
+    ``routing()`` middleware - of a route which answers ``GET`` with ``download_response``. The
+    server names the file, so the link carries no name of its own. The page stays as it is, and its
+    event streams stay open.
+
+    A browser follows a link and takes the status as the whole answer: a refusal behind it is not
+    shown to the user, and some browsers save the error page as the file. Write a download link
+    only for what the page has just listed. A download which has to be validated or authorized first
+    is the ``Download`` answer of ``update`` to an ``Action``, which answers a toast instead.
+
+    ``icon`` (the download icon by default), ``class_``, ``id`` and ``data`` are as for
+    ``link_button``.
+    """
+    return htmx.a(
+        None if icon is None else _icons.icon(icon),
+        plain_name(label, what="A button label"),
+        href=address_for(endpoint, "get"),
+        download=True,
+        id=own_id(id, what="Button id"),
+        class_=class_,
+        data=data,
+        css=button_styles(variant, size, block),
+    )

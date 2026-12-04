@@ -12,6 +12,7 @@ from examples.showcase import data, pages, views
 from examples.showcase.data import ServiceForm, Task, TaskForm, suggest_people
 from examples.showcase.languages import ShowcaseTexts
 from paive import (
+    Download,
     Endpoint,
     FormErrors,
     Paging,
@@ -32,6 +33,27 @@ from paive.markup import Redirect, htmx
 UPLOAD_LIMIT = 5_000_000  # bytes of a whole form, files included
 TEXT_LIMIT = 65_536
 BULK_LIMIT = 65_536  # bytes of the keys of a bulk action
+
+
+async def export_activity(request: Request) -> Response:
+    """Export the activity: checked first, then the browser is told to save the file."""
+    values = await read_form(request, limit=4_096)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    try:
+        rows = int(values.get("rows", ""))
+
+    except ValueError:
+        rows = 0
+
+    if not 1 <= rows <= len(data.ACTIVITY):
+        return refusal(f"Choose between 1 and {len(data.ACTIVITY)} rows.", status_code=422)
+
+    return update(
+        ui.toast("Export ready", tone="success"),
+        navigate=Download(endpoint=Endpoint(pages.activity_download, query={"rows": rows})),
+    )
 
 
 async def save_task(request: Request) -> Response:

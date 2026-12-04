@@ -1,6 +1,8 @@
 """The pages and the fragments which are asked for with GET."""
 
 import asyncio
+import csv
+import io
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
@@ -21,6 +23,7 @@ from paive import (
     ServerEvent,
     Target,
     address,
+    download_response,
     event_stream_response,
     formatting,
     fragment_response,
@@ -458,10 +461,35 @@ async def task_title(request: Request) -> Response:
     return fragment_response(views.title_view(task))
 
 
+def export_csv(rows: int, /) -> str:
+    """The first ``rows`` entries of the activity as CSV."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(("when", "actor", "title"))
+    for entry in ACTIVITY[:rows]:
+        writer.writerow((entry.at.isoformat(), entry.actor, entry.title))
+
+    return out.getvalue()
+
+
 async def activity(request: Request) -> Response:
     return views.shell(
         request,
         "Activity",
+        # an export which has to be validated is a form: its answer is a `Download`
+        ui.form(
+            ui.field(
+                "Rows to export",
+                name="rows",
+                type="number",
+                value=str(len(ACTIVITY)),
+                required=True,
+            ),
+            ui.button("Export a part", "submit"),
+            endpoint=actions.export_activity,
+            swap="none",
+            label="Export",
+        ),
         ui.timeline(
             *ACTIVITY[:PAGE],
             label="Activity",
@@ -471,7 +499,20 @@ async def activity(request: Request) -> Response:
             live_endpoint=activity_events,
         ),
         current=activity,
+        # what the page lists is saved by a link, which leaves the page and its live feed be
+        actions=ui.download_button("Export all", endpoint=activity_download),
     )
+
+
+async def activity_download(request: Request) -> Response:
+    """The activity as a file: ``?rows=`` entries, all of them by default."""
+    try:
+        rows = int(request.query_params.get("rows", len(ACTIVITY)))
+
+    except ValueError:
+        return refusal("There is no such number of rows.", status_code=404)
+
+    return download_response(export_csv(rows), filename="activity.csv")
 
 
 async def activity_more(request: Request) -> Response:

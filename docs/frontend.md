@@ -607,13 +607,14 @@ of the page and answers with them:
     form is answered with `status_code=422` and the form again. When the focus was in what the
     answer replaced, it goes to what asks for it (`autofocus`, as the error summary of a form does),
     or else to the first invalid field of the new form
-- `navigate` is the redirect, location or history change of `htmx.respond`, and `changed` the key of
-    a `changed` event: the elements listening with `on_changed` refresh. The response is never
-    cached and carries `X-Content-Type-Options: nosniff`, as with `fragment_response`
+- `navigate` is the redirect, location or history change of `htmx.respond` - or a
+    [`Download`](#downloads), the file the browser saves while the page stays - and `changed` the
+    key of a `changed` event: the elements listening with `on_changed` refresh. The response is
+    never cached and carries `X-Content-Type-Options: nosniff`, as with `fragment_response`
 
-An `update` which has nothing to change, names an id twice, or holds an element without an `id`, a
-text or a fragment is a `MarkupError`, and so is one which holds an element placed out of band (a
-toast) inside a changed element: pass the toast as a change of its own.
+An `update` which has nothing to change and no `navigate`, names an id twice, or holds an element
+without an `id`, a text or a fragment is a `MarkupError`, and so is one which holds an element
+placed out of band (a toast) inside a changed element: pass the toast as a change of its own.
 
 The element which holds an id is the one a view writes. `@view` turns a function which returns one
 element into a `View`, which is called as the function is, and returns the element with an `id` of
@@ -1190,6 +1191,63 @@ the stream (with `STREAM_END`): the error is recorded and nothing of that messag
 status has been sent already. An error of `messages` itself is not caught. The response is
 `no-store`, `nosniff` and not buffered by a proxy (`X-Accel-Buffering: no`), under the policy of a
 fragment.
+
+### Downloads
+
+`download_response(content, *, filename, media_type=None)` answers with a file the browser saves.
+`content` is `bytes` (sent whole, with a length), a `str` (UTF-8, written as such in the type), an
+async iterable of `bytes` (streamed as it is produced, in the scope of the request, as the stream of
+`event_stream_response` is) or a `Path` (sent by Starlette, which answers ranges and conditional
+requests). A `Path` which is not a file is a `404` when `download_response` is called - an error of
+the application, not a failure while the response is sent.
+
+- The response is always an attachment, never shown by the browser, and it is the one place which
+    writes `Content-Disposition`: a plain ASCII name for old clients and the whole name as
+    `filename*` (RFC 6266), so a name in any language arrives as it is. Quotes, semicolons and
+    percent signs in a name are encoded; an empty name, `.`, `..`, a control character, `/` and `\`
+    are a `MarkupError`. There is no `inline` disposition and no `headers=`
+- The type is `media_type` when given, else the one of the extension of `filename` (never read from
+    the system's files, so the same on every machine), else `application/octet-stream`
+- It is never cached, never sniffed, and sent under `default-src 'none'; sandbox`: an SVG or an HTML
+    file opened on its own runs nothing
+
+Two ways lead the page to a download, and both keep it where it is, with its live
+[streams](#server-sent-events): a plain link or a redirect to an attachment stops every event stream
+of the page in WebKit, a link with the `download` attribute does not.
+
+- `ui.download_button(label, endpoint=export)` is a link with `download` which looks like a button,
+    for a route which answers `GET`. A browser takes the status of a link as the whole answer, so a
+    refusal behind it is not shown (some browsers save the error page as the file): write it only
+    for what the page has just listed
+- `update(..., navigate=Download(endpoint=Endpoint(export, query={"year": 2026})))` is the answer of
+    an action which validates first. The address is resolved as any other (the route has to take
+    `GET`), has to be of this site, and travels in the `pv:download` event of the `HX-Trigger`
+    header, beside the one of `changed=`; the script of the page then saves it as a link would. A
+    refusal is an answer like any other - a toast - and nothing is downloaded. An `update` may be a
+    `navigate` alone
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Download, Endpoint, download_response, read_form, refusal, ui, update
+
+
+async def export(request: Request) -> Response:
+    year = request.query_params.get("year", "")
+    return download_response(f"year,total\n{year},0\n", filename=f"sales-{year}.csv")
+
+
+async def request_export(request: Request) -> Response:
+    values = await read_form(request, limit=4_096)
+    if values is None or not values.get("year", "").isdigit():
+        return refusal("Choose a year.", status_code=422)
+
+    return update(
+        ui.toast("Export ready", tone="success"),
+        navigate=Download(endpoint=Endpoint(export, query={"year": values["year"]})),
+    )
+```
 
 ### Assets
 
