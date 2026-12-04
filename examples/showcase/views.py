@@ -312,82 +312,91 @@ def tasks_panel(
     words = ctx.state(ShowcaseTexts)
     paging = Paging(total=len(found), per_page=PER_PAGE, number=query.page)
     selection = Selection(form=BULK, scope="all")
+    # the region is only where the answers land; the stack lays its parts out apart
     return ui.region(
-        ui.message(notice, tone="success") if notice else None,
-        ui.nav_tabs(
-            [
-                NavTab(
-                    label=words.statuses[status],
-                    endpoint=Endpoint(pages.tasks_list, query=query.params(status=status)),
-                    # the tab is in the address: a reload and Back show it
-                    push_url=Endpoint(pages.tasks, query=query.params(status=status)),
-                )
-                for status in ("all", *STATUSES)
-            ],
-            current=Endpoint(pages.tasks, query=query.params()),
-            target=tasks_panel.target(),
-            label=words.status,
-        ),
-        ui.filters(
-            ui.field(words.title, name="q", type="search", value=query.q),
-            ui.select(
-                words.assignee,
-                name="assignee",
-                options=ASSIGNEES,
-                value=query.assignee,
-                placeholder=words.anyone,
+        ui.vstack(
+            ui.message(notice, tone="success") if notice else None,
+            ui.nav_tabs(
+                [
+                    NavTab(
+                        label=words.statuses[status],
+                        endpoint=Endpoint(pages.tasks_list, query=query.params(status=status)),
+                        # the tab is in the address: a reload and Back show it
+                        push_url=Endpoint(pages.tasks, query=query.params(status=status)),
+                    )
+                    for status in ("all", *STATUSES)
+                ],
+                current=Endpoint(pages.tasks, query=query.params()),
+                target=tasks_panel.target(),
+                label=words.status,
             ),
-            ui.select(
-                words.priority,
-                name="priority",
-                options=[Option(value=name, label=words.priorities[name]) for name in PRIORITIES],
-                value=query.priority,
-                placeholder=words.any,
+            ui.filters(
+                ui.field(words.title, name="q", type="search", value=query.q),
+                ui.select(
+                    words.assignee,
+                    name="assignee",
+                    options=ASSIGNEES,
+                    value=query.assignee,
+                    placeholder=words.anyone,
+                ),
+                ui.select(
+                    words.priority,
+                    name="priority",
+                    options=[
+                        Option(value=name, label=words.priorities[name]) for name in PRIORITIES
+                    ],
+                    value=query.priority,
+                    placeholder=words.any,
+                ),
+                ui.hidden(name="status", value=query.status),
+                endpoint=pages.tasks_list,
+                target=tasks_panel.target(),
+                label=words.filter_tasks,
             ),
-            ui.hidden(name="status", value=query.status),
-            endpoint=pages.tasks_list,
-            target=tasks_panel.target(),
-            label=words.filter_tasks,
-        ),
-        ui.bulk_actions(
-            [
-                BulkAction(
-                    label=words.bulk_done,
-                    action=Action(
-                        endpoint=Endpoint(actions.bulk_done, query=query.params(page=query.page)),
-                        busy=tasks_panel.target(),
+            ui.bulk_actions(
+                [
+                    BulkAction(
+                        label=words.bulk_done,
+                        action=Action(
+                            endpoint=Endpoint(
+                                actions.bulk_done, query=query.params(page=query.page)
+                            ),
+                            busy=tasks_panel.target(),
+                        ),
                     ),
-                ),
-                BulkAction(
-                    label=words.delete,
-                    action=Action(
-                        endpoint=Endpoint(actions.bulk_delete, query=query.params(page=query.page)),
-                        busy=tasks_panel.target(),
-                        confirm=words.delete_selected,
+                    BulkAction(
+                        label=words.delete,
+                        action=Action(
+                            endpoint=Endpoint(
+                                actions.bulk_delete, query=query.params(page=query.page)
+                            ),
+                            busy=tasks_panel.target(),
+                            confirm=words.delete_selected,
+                        ),
+                        variant="danger",
                     ),
-                    variant="danger",
-                ),
-            ],
-            selection=selection,
-        ),
-        ui.table(
-            [
-                sort_of(query, words.title, "title"),
-                sort_of(query, words.assignee, "assignee"),
-                sort_of(query, words.priority, "priority"),
-                sort_of(query, words.status, "status"),
-                Column(name=words.actions),
-            ],
-            (task_row(task) for task in paging.slice(found)),
-            label=ctx.state(ShowcaseTexts).tasks,
-            empty=words.no_match,
-            row_headers=True,
-            selection=selection,
-        ),
-        ui.pagination(
-            paging,
-            endpoint=Endpoint(pages.tasks_list, query=query.params()),
-            target=tasks_panel.target(),
+                ],
+                selection=selection,
+            ),
+            ui.table(
+                [
+                    sort_of(query, words.title, "title"),
+                    sort_of(query, words.assignee, "assignee"),
+                    sort_of(query, words.priority, "priority"),
+                    sort_of(query, words.status, "status"),
+                    Column(name=words.actions),
+                ],
+                (task_row(task) for task in paging.slice(found)),
+                label=ctx.state(ShowcaseTexts).tasks,
+                empty=words.no_match,
+                row_headers=True,
+                selection=selection,
+            ),
+            ui.pagination(
+                paging,
+                endpoint=Endpoint(pages.tasks_list, query=query.params()),
+                target=tasks_panel.target(),
+            ),
         ),
         # The list refreshes itself whenever a response announces that the tasks changed
         htmx.div(
@@ -454,112 +463,115 @@ def task_form(
     save = Endpoint(actions.save_task, task_id=task.id) if task else actions.save_task
 
     return ui.region(
-        ui.error_summary(errors),
-        ui.form(
-            title_field(sent("title"), errors.get("title")),
-            ui.button(
-                "Suggest a title",
-                Action(
-                    endpoint=actions.suggest_title,
-                    target=TITLE_FIELD,
-                    swap="outerHTML",
+        ui.vstack(
+            ui.error_summary(errors),
+            ui.form(
+                title_field(sent("title"), errors.get("title")),
+                ui.button(
+                    "Suggest a title",
+                    Action(
+                        endpoint=actions.suggest_title,
+                        target=TITLE_FIELD,
+                        swap="outerHTML",
+                    ),
+                    variant="ghost",
+                    size="small",
                 ),
-                variant="ghost",
-                size="small",
-            ),
-            ui.combobox(
-                "Assignee",
-                name="assignee",
-                # the first two are offered at once, the rest by the server as the user types
-                options=ASSIGNEES[:2],
-                suggestions=Suggestions(endpoint=actions.suggest_assignee),
-                # what was sent may be none of the people: the field echoes only the ones it knows
-                value=chosen(sent("assignee", ASSIGNEES[0]), ASSIGNEES),
-                error=errors.get("assignee"),
-                hint="Type to search the team",
-            ),
-            team_field(sent("team"), errors.get("team")),
-            ui.fieldset(
-                "Planning",
-                ui.radio_group(
-                    "Status",
-                    name="status",
-                    options=STATUSES,
-                    value=sent("status", "open"),
-                    layout="inline",
+                ui.combobox(
+                    "Assignee",
+                    name="assignee",
+                    # the first two are offered at once, the rest by the server as the user types
+                    options=ASSIGNEES[:2],
+                    suggestions=Suggestions(endpoint=actions.suggest_assignee),
+                    # what was sent may be none of the people: the field echoes only the ones it
+                    # knows
+                    value=chosen(sent("assignee", ASSIGNEES[0]), ASSIGNEES),
+                    error=errors.get("assignee"),
+                    hint="Type to search the team",
                 ),
-                ui.radio_group(
-                    "Priority",
-                    name="priority",
-                    options=PRIORITIES,
-                    value=sent("priority", "medium"),
-                    layout="inline",
+                team_field(sent("team"), errors.get("team")),
+                ui.fieldset(
+                    "Planning",
+                    ui.radio_group(
+                        "Status",
+                        name="status",
+                        options=STATUSES,
+                        value=sent("status", "open"),
+                        layout="inline",
+                    ),
+                    ui.radio_group(
+                        "Priority",
+                        name="priority",
+                        options=PRIORITIES,
+                        value=sent("priority", "medium"),
+                        layout="inline",
+                    ),
+                    ui.slider(
+                        "Estimate (hours)",
+                        name="estimate",
+                        min=1,
+                        max=ESTIMATE_MAX,
+                        # what was sent may be out of range: the slider takes a value inside
+                        value=min(max(int(sent("estimate")), 1), ESTIMATE_MAX)
+                        if sent("estimate").isdigit()
+                        else 1,
+                        error=errors.get("estimate"),
+                    ),
+                    ui.date_field(
+                        "Due date",
+                        name="due",
+                        value=day_of(sent("due")),
+                        error=errors.get("due"),
+                        hint="Optional",
+                    ),
+                    id="planning",
                 ),
-                ui.slider(
-                    "Estimate (hours)",
-                    name="estimate",
-                    min=1,
-                    max=ESTIMATE_MAX,
-                    # what was sent may be out of range: the slider takes a value inside
-                    value=min(max(int(sent("estimate")), 1), ESTIMATE_MAX)
-                    if sent("estimate").isdigit()
-                    else 1,
-                    error=errors.get("estimate"),
+                ui.multi_select(
+                    "Labels",
+                    name="labels",
+                    options=LABELS,
+                    values=[label for label in values.get("labels", ()) if label.strip()],
+                    custom=True,
+                    error=errors.get("labels"),
+                    hint="Enter adds a label which is not listed",
                 ),
-                ui.date_field(
-                    "Due date",
-                    name="due",
-                    value=day_of(sent("due")),
-                    error=errors.get("due"),
-                    hint="Optional",
+                ui.switch("Notify me about changes", name="notify", checked="notify" in values),
+                ui.checkbox("Urgent", name="urgent", checked="urgent" in values),
+                ui.text_area("Notes", name="notes", value=sent("notes"), rows=2, autogrow=True),
+                ui.markdown_editor(
+                    "Description",
+                    name="description",
+                    preview_endpoint=actions.preview,
+                    value=sent("description"),
+                    hint="Markdown",
+                    error=errors.get("description"),
                 ),
-                id="planning",
+                ui.json_editor(
+                    "Metadata",
+                    name="metadata",
+                    value=sent("metadata", "{}"),
+                    rows=4,
+                    error=errors.get("metadata"),
+                ),
+                ui.drop_zone(
+                    "Attachments",
+                    name="attachments",
+                    accept=ATTACHMENT_TYPES,
+                    max_size=actions.UPLOAD_LIMIT // ATTACHMENT_SHARE,
+                    max_files=ATTACHMENT_FILES,
+                    hint="Text, PDF or image files; only the names are kept",
+                ),
+                ui.hidden(name="source", value="web"),
+                ui.form_actions(
+                    ui.button("Save", "submit", icon="check"),
+                    ui.link_button("Cancel", href=pages.tasks, variant="ghost"),
+                ),
+                endpoint=save,
+                method="put" if task else "post",
+                label="Task",
+                multipart=True,
+                native_validation=False,  # the server answers with every error, summary included
             ),
-            ui.multi_select(
-                "Labels",
-                name="labels",
-                options=LABELS,
-                values=[label for label in values.get("labels", ()) if label.strip()],
-                custom=True,
-                error=errors.get("labels"),
-                hint="Enter adds a label which is not listed",
-            ),
-            ui.switch("Notify me about changes", name="notify", checked="notify" in values),
-            ui.checkbox("Urgent", name="urgent", checked="urgent" in values),
-            ui.text_area("Notes", name="notes", value=sent("notes"), rows=2, autogrow=True),
-            ui.markdown_editor(
-                "Description",
-                name="description",
-                preview_endpoint=actions.preview,
-                value=sent("description"),
-                hint="Markdown",
-                error=errors.get("description"),
-            ),
-            ui.json_editor(
-                "Metadata",
-                name="metadata",
-                value=sent("metadata", "{}"),
-                rows=4,
-                error=errors.get("metadata"),
-            ),
-            ui.drop_zone(
-                "Attachments",
-                name="attachments",
-                accept=ATTACHMENT_TYPES,
-                max_size=actions.UPLOAD_LIMIT // ATTACHMENT_SHARE,
-                max_files=ATTACHMENT_FILES,
-                hint="Text, PDF or image files; only the names are kept",
-            ),
-            ui.hidden(name="source", value="web"),
-            ui.form_actions(
-                ui.button("Save", "submit", icon="check"),
-                ui.link_button("Cancel", href=pages.tasks, variant="ghost"),
-            ),
-            endpoint=save,
-            method="put" if task else "post",
-            label="Task",
-            multipart=True,
-            native_validation=False,  # the server answers with every error, summary included
         ),
         id=task_form.target(),
         live="off",
