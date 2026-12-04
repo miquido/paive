@@ -907,6 +907,26 @@ Navigation, overlays and updates:
     closes on). The entries of `more_endpoint` and `live_endpoint` come with no heading: the client script puts the day headings right after each swap (the hook is
     `TIMELINE`). The list is no `aria-live` region: a hidden `status` beside it announces the title
     of the newest live entry.
+- `ui.waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None,
+    more=None, id=None)` with `WaterfallSpan(label=, start=, duration=, key=None, tone="info",
+    description=None, detail=None, marks=(), children=())` (`paive.components`): spans of time as bars on one
+    axis, nested as a tree. `start` and `duration` are finite seconds (duration not negative) from
+    one shared origin; for OpenTelemetry spans pass offsets from the start of the trace
+    (`(span_start_ns - trace_start_ns) / 1e9`), as epoch seconds lose the nanoseconds in a float,
+    the status `ERROR` as `tone="error"` and the events as `marks`. `children` is the nesting,
+    siblings are sorted by `start`; a span whose parent is missing is yours to make a root. `detail`
+    is a node (the row opens to it, a native `details`) or an `Action` (the row is one button which
+    sends it - answer with `update(...)` placing the span's details, and the waterfall again with
+    `current=<key>`: highlighted, `aria-current` on its button; row buttons are synced with
+    `replace`). `key` (1 to 32 letters, digits, `_`, `-`; unique) gives the row control the id
+    `<id>-<key>` so the focus returns to it after the answer; `current` naming no key is a
+    `MarkupError`. `marks` are any finite moments, drawn at the nearer end of a span they lie
+    outside; say the outcome in the `description` too. Spans which end before they start
+    (clock skew) get `max(0, ...)`. `max_spans` rows at most (at least 1; the axis covers the cut spans, a `more` note
+    follows), walked without recursion. `format` writes seconds (default `formatting.duration`);
+    each row says `span_text` to assistive technology (`Texts.waterfall_span_text`, `{start}`
+    `{duration}`; `Texts.waterfall_more`, `{shown}` `{total}`). `tone` is colour only; the axis
+    runs left to right also in RTL. No script.
 - `ui.graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None,
     links_label=None, link_text=None, link_labelled_text=None)` with `GraphNode(key=, label=,
     content=None)` and `GraphLink(start=, end=, label=None, tone="info", line="solid")`
@@ -1040,7 +1060,7 @@ htmx.div(
 fragment_response(htmx.fragment(htmx.li("saved"), ui.toast("Saved", tone="success")))
 ```
 
-`paive.formatting`: `number(1234567)` is `1 234 567`, `decimal(1234.5678)` is `1 234.568`
+`paive.formatting`: `duration(seconds)` is `1.24 s` (`40 µs`, `412 ms`, `2 min 05 s`, `1 h 02 min`), `number(1234567)` is `1 234 567`, `decimal(1234.5678)` is `1 234.568`
 (`places=3`, trailing zeros dropped; `grouped=False` leaves the thousands together),
 `percent(0.125)` is `13%` (halves away from zero; `places=1` writes `12.3%` for `0.1225`; the rule of
 `ui.progress`, `ui.meter` and the charts), `day(date)` is
@@ -1066,7 +1086,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `multi_select_removed_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
-`drop_zone_too_many`: `ui.drop_zone`) and the `graph_*` texts (`graph_links_label`,
+`drop_zone_too_many`: `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_more` with `{shown}` and `{total}`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a
 `ChartText` (what `text=` of a chart takes; import it from `paive.components`) and `binding` a

@@ -951,6 +951,149 @@ async def build_events(request: Request) -> Response:
     `Texts`; `{end}` is required in them). Say the meaning in the labels of the nodes and the links, not in a tone or a dashed
     line alone.
 
+## Examining spans with `ui.waterfall`
+
+A trace as bars on one axis, nested as a tree, where a click on a span shows its attributes and
+events in a panel and keeps the span marked in the list. A trace is stored as flat records which
+name their parent; the nesting is built from them, a span whose parent is missing (a partial trace)
+becomes a root.
+
+```python
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+
+from haiway import Default, State
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, Endpoint, refusal, ui, update, view
+from paive.components import WaterfallSpan
+from paive.markup import Node
+
+
+class Event(State):
+    name: str
+    at: float  # seconds from the start of the trace
+    attributes: Mapping[str, str] = Default(factory=dict[str, str])
+
+
+class Record(State):
+    span_id: str
+    parent_id: str | None
+    name: str
+    service: str
+    start: float  # seconds from the start of the trace: (start_ns - trace_start_ns) / 1e9
+    duration: float
+    failed: bool = False  # the status ERROR; UNSET and OK are not
+    attributes: Mapping[str, str] = Default(factory=dict[str, str])
+    events: Sequence[Event] = ()
+
+
+TRACE: Sequence[Record] = (
+    Record(span_id="a", parent_id=None, name="POST /chat", service="web", start=0, duration=1.8),
+    Record(
+        span_id="b",
+        parent_id="a",
+        name="llm.chat",
+        service="llm",
+        start=0.2,
+        duration=1.4,
+        attributes={"gen_ai.request.model": "large-1"},
+        events=(Event(name="first.token", at=0.6),),
+    ),
+    Record(
+        span_id="c",
+        parent_id="b",
+        name="tool.search",
+        service="search",
+        start=0.7,
+        duration=0.5,
+        failed=True,
+    ),
+)
+
+
+def spans_of(records: Sequence[Record], /) -> Sequence[WaterfallSpan]:
+    known = {record.span_id for record in records}
+    children: MutableMapping[str | None, MutableSequence[Record]] = {}
+    for record in records:
+        # an orphan is promoted to a root
+        parent = record.parent_id if record.parent_id in known else None
+        children.setdefault(parent, []).append(record)
+
+    def build(record: Record, /) -> WaterfallSpan:
+        return WaterfallSpan(
+            key=record.span_id,  # the row gets the id <view id>-<key>: the focus comes back to it
+            label=record.name,
+            # the outcome in words as well as in the tone
+            description=f"{record.service} - error" if record.failed else record.service,
+            start=record.start,
+            # clock skew can end a span before it starts; a duration is never negative
+            duration=max(0, record.duration),
+            tone="error" if record.failed else "info",
+            marks=[event.at for event in record.events],  # outside the span: drawn at its end
+            detail=Action(endpoint=Endpoint(examine, key=record.span_id), method="get"),
+            children=[build(child) for child in children.get(record.span_id, ())],
+        )
+
+    return [build(root) for root in children.get(None, ())]
+
+
+@view(name="trace")
+def trace(selected: str | None = None) -> Node:
+    return ui.waterfall(*spans_of(TRACE), label="A trace", current=selected, max_spans=500)
+
+
+@view(name="span")
+def span_panel(selected: str | None = None) -> Node:
+    record = next((item for item in TRACE if item.span_id == selected), None)
+    if record is None:
+        return ui.card(ui.text("Choose a span.", tone="muted"), title="Span")
+
+    return ui.card(
+        ui.key_values({"Service": record.service} | dict(record.attributes)),
+        ui.table(
+            ["Event", "At"],
+            [[event.name, f"+{event.at:.2f} s"] for event in record.events],
+            label="Events",
+            empty="No events.",
+        ),
+        title=record.name,
+    )
+
+
+async def examine(request: Request) -> Response:
+    key = request.path_params["key"]
+    if not any(record.span_id == key for record in TRACE):
+        return refusal("No such span.", status_code=404)
+
+    # the waterfall again with the span selected, and the panel: each is placed by its id
+    return update(trace(key), span_panel(key))
+```
+
+- Put `trace()` and `span_panel()` in the page (`ui.vstack(trace(), span_panel())`, or side by
+  side in a `ui.grid`) and the route `/spans/{key}` for `examine` in the application. The row is a
+  button sending its `Action`: no `target` or `swap`, the answer places each view by its id. Each
+  span has a `key` (its `span_id`) and the waterfall is a view, so the control of a row has the id
+  `<view id>-<key>`: after the answer replaced the waterfall the focus is on the same row, and a
+  keyboard user goes on with the next. `current=key` marks the examined row: highlighted, and
+  `aria-current="true"` on its button. Row buttons are synced with `replace`: of several clicks
+  the last one wins.
+- Times are float seconds. OpenTelemetry timestamps are nanoseconds since the epoch, more than a
+  float holds: take offsets from the start of the trace, `(span.start_ns - trace_start_ns) / 1e9`.
+  A skewed clock can end a span before it starts, so the duration is `max(0, ...)`; an event may
+  lie outside its span, and its mark is drawn at the nearer end of it. Tone is colour only:
+  `ERROR` is `tone="error"`, `UNSET` and `OK` the default, and the outcome is said in the
+  `description` too ("search - error").
+- Spans which are parents of each other in a cycle never reach a root, so `spans_of` drops them;
+  check the records first if the source cannot be trusted.
+- A tree of any depth is written without recursion, but the `build` above is recursive: a trace
+  deeper than the recursion limit of Python needs the tree made with a stack, or its deepest spans
+  cut. Show what a person reads: `max_spans` bounds the rows (the axis still covers the cut spans,
+  and a note says how many were left out); thousands of spans are written quickly but make a heavy
+  page.
+- A row can also open to a node instead (`detail=ui.key_values(...)`, a native `details`) - the
+  right choice for a little detail which needs no request.
+
 ## A markdown editor with a preview
 
 `ui.markdown_editor` posts the text to the `preview_endpoint` every time Preview is shown; the

@@ -890,3 +890,22 @@ async def test_the_showcase_works_with_one_language() -> None:
             assert status == 200, target
             assert "English" in content.decode()
             assert "Polski" not in content.decode()
+
+
+@pytest.mark.asyncio
+async def test_a_span_of_the_trace_answers_with_its_details_and_is_marked_selected(
+    showcase: Starlette,
+) -> None:
+    status, _, answer = await request(showcase, "GET", "/lab/spans/d1")
+    assert status == 200
+    assert "<hx-partial" in answer
+    assert 'aria-current="true"' in answer
+    assert "gen_ai.request.model" in answer
+    assert "first.token" in answer
+    assert 'aria-label="Events"' in answer
+    # the row examined is current, and every row has the id which brings the focus back to it
+    assert answer.count('aria-current="true"') == 1
+    assert 'id="lab-trace-d1"' in answer
+    assert 'id="lab-trace-a1"' in answer
+
+    assert (await request(showcase, "GET", "/lab/spans/nothing"))[0] == 404
