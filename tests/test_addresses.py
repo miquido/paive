@@ -117,6 +117,10 @@ def _build_timeline_live() -> Node:
     return ui.timeline(label="Activity", live_endpoint=Endpoint(item, task_id=11))
 
 
+def _build_graph_live() -> Node:
+    return ui.graph(label="Flow", id="flow", live_endpoint=Endpoint(item, task_id=12))
+
+
 def _build_pagination() -> Node:
     return ui.pagination(
         Paging(total=30, per_page=10, number=2),
@@ -302,6 +306,7 @@ def _page(case: str) -> Node:
         "timeline_more": _build_timeline_more,
         "timeline_entries_more": _build_timeline_entries_more,
         "timeline_live": _build_timeline_live,
+        "graph_live": _build_graph_live,
         "pagination": _build_pagination,
         "lazy_tab": _build_lazy_tab,
         "editable": _build_editable,
@@ -405,6 +410,7 @@ EXPECTED: Mapping[str, str] = {
     "timeline_more": 'hx-get="/search?q=x"',
     "timeline_entries_more": 'hx-get="/search?q=y"',
     "timeline_live": 'hx-sse:connect="/items/11"',
+    "graph_live": 'hx-sse:connect="/items/12"',
     "pagination": 'hx-get="/search?q=x&amp;page=1"',
     "lazy_tab": 'hx-get="/items/6"',
     "editable": 'hx-get="/items/7"',

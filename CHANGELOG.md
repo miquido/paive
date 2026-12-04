@@ -161,8 +161,8 @@
 - `Branding` gets an `icon` and a `logo`, which the library uses. `Branding(icon=)` is the address
     of the favicon, written as `<link rel="icon">` by every page which gives no `PageMeta.icon` of
     its own (which still wins; with neither, the empty icon stays). `Branding(logo=Logo(src=, alt=,
-    dark_src=None, size=None))` - `Logo` is exported by `paive` and `paive.branding`
-    - describes the logo of the application: `alt`, its name for assistive technology, is required
+    dark_src=None, size=None))` (`Logo` is exported by `paive` and `paive.branding`)
+    describes the logo of the application: `alt`, its name for assistive technology, is required
     and not blank, `size` is the `(width, height)` of the image, both positive, the addresses follow the
     policy of images (https or relative). The new `ui.logo(*, href=None, size="medium", id=None)`
     renders it as an image loaded at once (never lazily) with the size reserved, `small`, `medium`
@@ -285,6 +285,28 @@
     `value` outside the range is written as it is. A `time_field` takes a `min` after its `max`: a
     range over midnight (22:00 to 06:00). `ui.field(type="date")` with text values works as before.
     The showcase uses them: a due date of a task, and the lab.
+- `ui.graph`: an interactive display of a directed graph. The application gives the nodes
+    (`GraphNode`: `key` - 1 to 32 letters, digits, underscores or hyphens, `label`, the accessible
+    name, and `content`, any node, the label as text when left out) and the links (`GraphLink`:
+    `start` and `end`, the keys of two nodes, an optional `label` drawn on the arrow, a `tone` and
+    a `line`, `GraphLine`: `"solid"` or `"dashed"`); the library lays them out in ranks, `direction`
+    (`GraphDirection`: `"down"` or `"right"`) the way they run, and the new client module `graph.js`
+    draws the arrows, with arrowheads, over the nodes - a link back to an earlier node is drawn too,
+    and, while a node is hovered or has the focus, steps back everything but the node, its
+    neighbours and the links which touch it. A hidden list in each node says where its links lead
+    (the new `Texts` fields `graph_links_label`, `graph_link_text` and `graph_link_labelled_text`),
+    and is what the script draws from. A duplicate key, a link to no node or to its own node, and a
+    `live_endpoint` without an `id` (unless the graph is the root of a view, which gives one) are
+    refused with a `MarkupError`. `live_endpoint` connects it to a server-sent event stream whose
+    messages, each the very same `ui.graph(...)` call, `live_endpoint` included, are morphed onto the root
+    (`outerMorph`; the root carries the connection, no wrapper); `update(view(...))` replaces it
+    whole and keeps the focus only on controls with an id. The graph is a focusable `region`, so
+    it scrolls by the keyboard; links at one edge of a node are spread along it; `{end}` is
+    required in `graph_link_text` and `graph_link_labelled_text`, and the link texts can be given
+    as the parameters `links_label`, `link_text` and `link_labelled_text`. Exported:
+    `GraphNode`, `GraphLink`, `GraphDirection`, `GraphLine` and `GRAPH`, the `data-` attribute of
+    the client script. The rule of the keys of a view (`[A-Za-z0-9_-]{1,32}`) is now shared with the
+    keys of the nodes.
 - `ui.timeline` and `ui.timeline_entries`, with `TimelineEntry` (`title`, `at`, `description`,
     `actor`, `icon`, `tone` - a `Tone`, `"info"` by default - and `content`) and the `TIMELINE`
     constant: a list of dated entries, newest first, grouped by day (the days of the time zone of

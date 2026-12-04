@@ -195,7 +195,8 @@ with errors and live validation, `ui.error_summary`, `ui.table`, `ui.nav_tabs`/`
 `ui.dialog`/`ui.sheet`/`ui.confirm_dialog`/`ui.popover`/`ui.tooltip`, `ui.search`/`ui.segmented`,
 `Paging` and `ui.pagination`/`ui.load_more`, `ui.editable`/`ui.edit_form`, `ui.markdown`,
 `ui.json_view`, `ui.bar_chart`/`ui.line_chart`, `ui.chat_log`, `ui.timeline` (a dated activity list,
-paged and live), `ui.date_field`/`ui.time_field`/`ui.datetime_field`, `ui.drop_zone`,
+paged and live), `ui.graph` (a directed graph of nodes with any content, laid out by the server,
+drawn by the script, live), `ui.date_field`/`ui.time_field`/`ui.datetime_field`, `ui.drop_zone`,
 `paive.application`, `refusal`, `changed`/`on_changed`,
 `htmx.respond` (with `navigate=PushUrl(...)`, `ReplaceUrl(...)` or `"keep"` for the address) and
 `htmx.place`, `read_form`/`read_form_values`/`read_multipart`, `bind_form`, `event_stream_response`,
@@ -255,14 +256,14 @@ Read the one that matches the task; each is self-contained.
     change.
 - `references/components.md` - the `ui` namespace: buttons, icons, text, menus, forms and fields
     (live validation, the error summary, search), layout, containers, lists and navigation, tables,
-    tabs, load more, timeline, date and time fields, drop zone, feedback, toasts, dialogs, sheets, popovers, tooltips, paging, inline editing,
+    tabs, load more, timeline, graph, date and time fields, drop zone, feedback, toasts, dialogs, sheets, popovers, tooltips, paging, inline editing,
     markdown, JSON, chat, charts; formatting helpers. Read it before building a widget.
 - `references/htmx.md` - htmx 4 through typed attributes: triggers, targets, swaps, out-of-band,
     inheritance, status handling, and its constraints under the policy. Read it when a request or a
     swap misbehaves.
 - `references/recipes.md` - preferred solutions with code: an application, a form with errors, a
     validated form with live checks and an error summary, a table with filters and paging, a chat, a
-    markdown editor with a preview, an activity timeline, a dashboard of stats and charts, an app screen with a side
+    markdown editor with a preview, an activity timeline, a graph, a dashboard of stats and charts, an app screen with a side
     navigation, a list and a confirmed delete, row menus, bulk actions on a table, choosing from many, an infinite list, live refresh, page
     scripts, testing.
 - `references/overlooked.md` - "instead of X use Y" table. Read it before writing any helper.

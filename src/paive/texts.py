@@ -26,8 +26,11 @@ __all__ = (
 )
 
 
-def _checked_template(template: str, allowed: Set[str], /) -> str:
-    # only plain names - not "{count[0]}", "{count.real}", "{count!r}" or "{count:>5}"
+def _checked_template(
+    template: str, allowed: Set[str], /, *, required: Set[str] = frozenset()
+) -> str:
+    # only plain names - not "{count[0]}", "{count.real}", "{count!r}" or "{count:>5}"; those of
+    # ``required`` must all be used
     names: str = ", ".join(f"{{{item}}}" for item in sorted(allowed)) or "no placeholder"
     try:
         parsed = tuple(Formatter().parse(template))
@@ -43,13 +46,18 @@ def _checked_template(template: str, allowed: Set[str], /) -> str:
     ):
         raise ValueError(f"The text {template!r} can only use {names}")
 
+    missing: Set[str] = required - {field for _, field, _, _ in parsed if field is not None}
+    if missing:
+        needed: str = ", ".join(f"{{{item}}}" for item in sorted(missing))
+        raise ValueError(f"The text {template!r} has to use {needed}")
+
     return template
 
 
-def checked_text(template: str, allowed: Set[str], /) -> str:
+def checked_text(template: str, allowed: Set[str], /, *, required: Set[str] = frozenset()) -> str:
     """``template`` as the template of a text given to a component, checked exactly as the field of
     ``Texts`` is (``_checked_template``, the one owner of the rule): only the plain placeholders
-    ``allowed``.
+    ``allowed``, and every one of ``required`` at least once.
 
     Raises
     ------
@@ -57,7 +65,7 @@ def checked_text(template: str, allowed: Set[str], /) -> str:
         When it uses anything else.
     """
     try:
-        return _checked_template(template, allowed)
+        return _checked_template(template, allowed, required=required)
 
     except ValueError as exc:
         raise MarkupError(str(exc)) from exc
@@ -92,11 +100,11 @@ def _filled(value: str) -> str:
     return value
 
 
-def _filled_template(*allowed: str) -> Verifying[str]:
+def _filled_template(*allowed: str, required: Set[str] = frozenset()) -> Verifying[str]:
     names: Set[str] = frozenset(allowed)
 
     def verify(value: str) -> str:
-        return _checked_template(_filled(value), names)
+        return _checked_template(_filled(value), names, required=required)
 
     return verify
 
@@ -457,6 +465,12 @@ class Texts(State):
         not accept (``{name}``), above the size it takes (``{name}`` and ``{limit}``, the size as a
         number and a unit, in the language of the page) and beyond the number of files it takes
         (``{limit}``).
+    graph_links_label : str
+        ``ui.graph``: the name of the list of links which leave a node; not empty.
+    graph_link_text, graph_link_labelled_text : str
+        ``ui.graph``: what is said of a link which leaves a node - ``{end}`` is the label of the
+        node it leads to, which both have to use; in the second one, for a link with a label,
+        ``{label}`` is the label of the link. A text without ``{label}`` is followed by it.
     tabs_loading : str
         ``ui.tabs``: a panel of a ``LazyTab`` until it is loaded.
     breadcrumbs_label, load_more_label : str
@@ -557,6 +571,13 @@ class Texts(State):
     drop_zone_too_many: Annotated[str, Verifier(_filled_client_template("limit"))] = (
         "Too many files - the limit is {limit}."
     )
+    graph_links_label: Annotated[str, Verifier(_filled)] = "Links"
+    graph_link_text: Annotated[str, Verifier(_filled_template("end", required={"end"}))] = (
+        "Leads to {end}"
+    )
+    graph_link_labelled_text: Annotated[
+        str, Verifier(_filled_template("end", "label", required={"end"}))
+    ] = "Leads to {end}: {label}"
     tabs_loading: str = "Loading…"
     breadcrumbs_label: Annotated[str, Verifier(_filled)] = "Breadcrumb"
     load_more_label: Annotated[str, Verifier(_filled)] = "Load more"

@@ -152,12 +152,37 @@ TITLES: Sequence[str] = (
 _ids = count(1)
 TASKS: MutableMapping[int, Task] = {}
 
+# the stages of the release pipeline of the flow page and where each one is: the button of a stage
+# moves it to the next state, round to the first
+STAGES: Sequence[tuple[str, str]] = (
+    ("commit", "Commit"),
+    ("build", "Build"),
+    ("unit", "Unit tests"),
+    ("lint", "Lint"),
+    ("package", "Package"),
+    ("deploy", "Deploy"),
+    ("monitor", "Monitor"),
+)
+STAGE_STATES: Sequence[str] = ("waiting", "running", "done")
+PIPELINE: MutableMapping[str, str] = {}
+
+
+def advance_stage(key: str, /) -> str | None:
+    """Move a stage to its next state and say which, or ``None`` for a stage there is none of."""
+    if key not in PIPELINE:
+        return None
+
+    PIPELINE[key] = STAGE_STATES[(STAGE_STATES.index(PIPELINE[key]) + 1) % len(STAGE_STATES)]
+    return PIPELINE[key]
+
 
 def reset() -> None:
     """Put the sample tasks back."""
     global _ids  # noqa: PLW0603
     _ids = count(1)
     TASKS.clear()
+    PIPELINE.clear()
+    PIPELINE.update(dict.fromkeys((key for key, _ in STAGES), STAGE_STATES[0]))
     for index in range(26):
         number = next(_ids)
         TASKS[number] = Task(

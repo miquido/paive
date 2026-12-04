@@ -83,6 +83,10 @@ HEADINGS: Final[Mapping[Heading, Callable[..., Node]]] = _Headings(
     }
 )
 
+# a key which is written into an id as it is: short, and only what an id may hold - the rule of the
+# keys of a view and of the nodes of a graph
+KEY_TEXT: Final = re.compile(r"[A-Za-z0-9_-]{1,32}")
+
 # what a tone is - how it is announced and its color, the base look for no color
 TONES: Final[Mapping[Tone, tuple[Literal["alert", "status"], str | None]]] = {
     "info": ("status", None),
@@ -615,6 +619,7 @@ class Provenance(NamedTuple):
     element: Element
     again: Callable[[Target], Node] | None = None
     control: str | None = None
+    needs_id: str | None = None
 
 
 _Provenances = MutableMapping[int, Provenance]
@@ -632,6 +637,22 @@ def recording_provenance() -> Generator[_Provenances]:
 
     finally:
         _PROVENANCES.reset(token)
+
+
+def awaiting_id(element: Element, /, *, refusal: str) -> bool:
+    """Leave the refusal of a missing id to the view being made, if there is one (internal).
+
+    A component called without an id inside a view is made again with the id of the view when it is
+    the root of it, so it cannot refuse the missing id the first time. It records ``refusal`` for
+    ``element`` instead: the view raises it unless the element is its root and is made again with
+    its id. Returns ``False`` outside of a view, where the component refuses the missing id itself.
+    """
+    records: _Provenances | None = _PROVENANCES.get()
+    if records is None:
+        return False
+
+    records[id(element)] = Provenance(element=element, needs_id=refusal)
+    return True
 
 
 def provenance_of(records: _Provenances, element: Element, /) -> Provenance | None:
@@ -699,7 +720,12 @@ def adopts_id[**P, R](function: Callable[P, R], /) -> Callable[P, R]:
                 )
                 return cast(Node, function(*rebound.args, **rebound.kwargs))
 
-            records[id(built)] = Provenance(element=built, again=again)
+            recorded: Provenance | None = provenance_of(records, built)
+            records[id(built)] = Provenance(
+                element=built,
+                again=again,
+                needs_id=None if recorded is None else recorded.needs_id,
+            )
 
         return built
 

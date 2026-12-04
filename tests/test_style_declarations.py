@@ -26,6 +26,8 @@ MODULES = (
     "paive.components._feedback",
     "paive.components._fields",
     "paive.components._forms",
+    "paive.components._graph",
+    "paive.components._graph_layout",
     "paive.components._icons",
     "paive.components._inputs",
     "paive.components._layout",
@@ -46,6 +48,7 @@ MODULES = (
 WITHOUT_STYLES: Set[str] = {
     "paive.components._base",
     "paive.components._editors",
+    "paive.components._graph_layout",
     "paive.components._namespace",
 }
 

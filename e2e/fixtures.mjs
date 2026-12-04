@@ -124,6 +124,7 @@ const PAGES = [
   { h1: "Tasks", path: "/tasks" },
   { h1: "New task", path: "/tasks/new" },
   { h1: "Activity", path: "/activity" },
+  { h1: "Flow", path: "/flow" },
   { h1: "Chat", path: "/chat" },
   { h1: "Components", path: "/lab" },
   { h1: "A guarded page", path: "/guarded" },

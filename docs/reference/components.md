@@ -17,6 +17,7 @@ they use. The components are described by area in [Components](../components.md)
         - EDIT_FORM
         - ERROR_SUMMARY
         - FORM_RESET
+        - GRAPH
         - ICON_NAMES
         - JSON_EDITOR
         - JSON_FORMAT
@@ -66,6 +67,10 @@ they use. The components are described by area in [Components](../components.md)
         - FormMethod
         - Collapse
         - Gap
+        - GraphDirection
+        - GraphLine
+        - GraphLink
+        - GraphNode
         - Handler
         - Heading
         - HeadingSize
@@ -305,6 +310,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._forms.form_actions
     options:
       heading: ui.form_actions
+      show_root_full_path: false
+
+::: paive.components._graph.graph
+    options:
+      heading: ui.graph
       show_root_full_path: false
 
 ::: paive.components._layout.grid

@@ -24,6 +24,11 @@ once and the main features of the library:
     behind a Menu button on narrow screens), `breadcrumbs`, `nav_tabs`, a side `search`
 - a list with `filters`, a sortable `table`, `pagination`, and an activity `timeline` grouped by
     day, with older entries paged in (`more_endpoint`) and new ones streamed (`live_endpoint`)
+- `/flow`: a `graph` of a release pipeline (branches, a retry which closes a cycle, a link which
+    skips a rank, dashed links, two links between the same stages) whose buttons (with ids of their own, so the focus returns) answer with
+    `update(view(...))`, a link back over several ranks, and a second graph, laid out left to right,
+    which a stream (`live_endpoint`) morphs in place, with a field for a note which the messages keep,
+    the last of them changing only a link
 - a form answered with a `422` of a summary and the form (`bind_form`), a field checked live
     (`validate_endpoint`), a due date (`date_field`), attachments dragged in (`drop_zone`,
     `read_multipart`), a title edited in place (`editable`, `edit_form`)

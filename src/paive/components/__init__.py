@@ -10,6 +10,7 @@ from paive._hooks import (
     EDIT_FORM,
     ERROR_SUMMARY,
     FORM_RESET,
+    GRAPH,
     JSON_EDITOR,
     JSON_FORMAT,
     JSON_INVALID,
@@ -42,6 +43,7 @@ from paive.components import (
     _feedback,
     _fields,
     _forms,
+    _graph,
     _icons,
     _inputs,
     _layout,
@@ -96,6 +98,7 @@ from paive.components._fields import (
     TextType,
 )
 from paive.components._forms import ActionsAlign, FormMethod
+from paive.components._graph import GraphDirection, GraphLine, GraphLink, GraphNode
 from paive.components._icons import ICON_NAMES, IconName, IconSize
 from paive.components._layout import (
     LIST,
@@ -148,6 +151,7 @@ __all__ = (
     "EDIT_FORM",
     "ERROR_SUMMARY",
     "FORM_RESET",
+    "GRAPH",
     "ICON_NAMES",
     "JSON_EDITOR",
     "JSON_FORMAT",
@@ -197,6 +201,10 @@ __all__ = (
     "Endpoint",
     "FormMethod",
     "Gap",
+    "GraphDirection",
+    "GraphLine",
+    "GraphLink",
+    "GraphNode",
     "Handler",
     "Heading",
     "HeadingSize",
@@ -276,4 +284,5 @@ STYLES: Final[Styles] = _layout.STYLES.merged(
     _charts.STYLES,
     _editors.STYLES,
     _timeline.STYLES,
+    _graph.STYLES,
 )

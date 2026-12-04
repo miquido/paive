@@ -236,9 +236,9 @@ property, selector or condition. Values may use the design tokens.
 
 The components are documented in [Components](components.md): the `ui` namespace (layout,
 containers, typography and media, icons, actions, feedback, overlays and menus, lists, navigation,
-forms and validation, data and content, editors, chat and charts), the value types they take, and
-what an application has to supply for each. Their styles are always in `assets/paive.css`, nothing
-is declared for them.
+forms and validation, data and content, editors, chat, charts and graphs), the value types they
+take, and what an application has to supply for each. Their styles are always in `assets/paive.css`,
+nothing is declared for them.
 
 ### Client Script Hooks
 
@@ -272,6 +272,7 @@ each is the name of the attribute without `data-`:
 | `SEARCH`        | `live-search`      | Marks the form of a `search`: the script drops a request which repeats the query of one still running, or of the Enter just sent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `TIMELINE`      | `timeline`         | Marks the list of a `timeline`: after every swap into it the script puts the day headings right (one before the first entry of each day, at the level the list holds as `data-heading-level`), and the title of an entry which its live stream put at the top is announced politely in the hidden `status` beside the list (`data-timeline-status`)                                                                                                                                                                                                                                                                                                                                                                       |
 | `DROP_ZONE`     | `drop-zone`        | Marks the wrapper of a `drop_zone`: the script takes files dropped on it, lists the chosen ones with a button which removes each, and refuses a file of a type, a size or beyond a number the zone does not take, saying why in the error of the field; the limits and texts it reads are `data-drop-zone-accept`, `-max-size`, `-max-files`, `-wrong-type`, `-too-large` and `-too-many`, its parts `data-drop-zone-part`                                                                                                                                                                                                                                                                                                |
+| `GRAPH`         | `graph`            | Marks the root of a `graph`, its value the direction (`down` or `right`, `GRAPH_DOWN` and `GRAPH_RIGHT` internally): the script draws the arrows, arrowheads and labels of the links as SVG over the measured nodes, after every swap, whenever the graph or a node changes size, and once the fonts have loaded, from the hidden list of links in each node, and while a node is hovered or has the focus it marks the root `data-graph-focus` and the node, its neighbours and the links which touch the node `data-graph-near`; the other nodes and drawn parts of that graph are marked `data-graph-far`, the hovered node wins over the focused one; the nodes carry `data-graph-node` (their key), the links `data-graph-link` (the end), `-via`, `-tone` and `-line` (the layer, waypoints, link labels, paths, heads, texts and `-from`/`-to` the script writes are internal parts) |
 
 Two more hooks of the toast region are internal (no constant): `data-toast-region` marks the
 container `toast_region` writes, which the script searches from a toast for the dismiss buttons to

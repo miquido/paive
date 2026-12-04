@@ -18,6 +18,7 @@ PUBLIC: Mapping[str, str] = {
     "EDIT_FORM": "edit-form",
     "ERROR_SUMMARY": "error-summary",
     "FORM_RESET": "reset-on-success",
+    "GRAPH": "graph",
     "JSON_EDITOR": "json-editor",
     "JSON_FORMAT": "json-format",
     "JSON_INVALID": "json-invalid",

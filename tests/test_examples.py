@@ -19,7 +19,7 @@ from starlette.applications import Starlette
 from starlette.routing import Match, Route
 
 from examples.hello import app as hello
-from examples.showcase import data, pages
+from examples.showcase import data, pages, views
 from examples.showcase.app import create_app
 from examples.showcase.languages import ENGLISH
 from paive import Localization, ui
@@ -35,6 +35,7 @@ SSE_END = "event: pv:end\ndata: \n\n"
 def fresh_data(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     data.reset()
     monkeypatch.setattr(pages, "PAUSE", 0)
+    monkeypatch.setattr(pages, "FLOW_PAUSE", 0)
     yield
     data.reset()
 
@@ -467,6 +468,30 @@ async def test_the_chat_receives_messages_of_the_server_and_the_stream_ends(
 
 
 @pytest.mark.asyncio
+async def test_the_live_build_streams_its_graph_again_and_ends(showcase: Starlette) -> None:
+    status, headers, body = await request(showcase, "GET", "/flow/events")
+    assert status == 200
+    assert headers["content-type"].startswith("text/event-stream")
+    assert body.count("data: ") >= len(views.LIVE_STAGES)
+    # a message is the very same graph, connection included: the morph changes no attribute
+    assert body.count("hx-sse:connect") == body.count("data: <div") >= len(views.LIVE_STAGES)
+    assert "held" in body
+    assert body.endswith(SSE_END)
+
+
+@pytest.mark.asyncio
+async def test_a_stage_is_moved_on_and_the_graph_is_the_answer(showcase: Starlette) -> None:
+    assert data.PIPELINE["build"] == "waiting"
+    status, _, answer = await request(showcase, "POST", "/flow/build/advance")
+    assert (status, data.PIPELINE["build"]) == (200, "running")
+    assert 'id="advance-build"' in answer
+    assert "<hx-partial" in answer
+
+    assert (await request(showcase, "POST", "/flow/nothing/advance"))[0] == 404
+    assert data.PIPELINE["build"] == "running"
+
+
+@pytest.mark.asyncio
 async def test_a_notice_goes_to_its_own_region(showcase: Starlette) -> None:
     status, _, answer = await request(showcase, "POST", "/lab/notice")
     assert (status, "lab-notices" in answer) == (200, True)
@@ -595,6 +620,7 @@ PAGES = [
     "/search?find=release",
     "/activity",
     "/activity/more?after=10",
+    "/flow",
     "/chat",
     "/chat/reply?to=hi",
     "/lab",

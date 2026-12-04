@@ -259,6 +259,7 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.steps(*labels, current, ...)`   | `current` is the index from 0, or `"finished"` (every step done); a `bool` or an index outside the steps is a `MarkupError`; `label=None`, `done_text=None`                                                                                                                           |
 | `ui.timeline(*entries, label, ...)` | `entries` are `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info", content=None)` (`at` a `datetime`, no time zone is UTC), newest first; `id=None`, `heading_level=3` (2 to 6), `more_endpoint=None` (an `Address` of older entries: the list ends in a `load_more`), `live_endpoint=None` (an `Address` of an event stream: its messages go at the top). An `ol` grouped by day (the days of `Formats.time_zone`), a heading before each day's first entry; a marker per entry (its `icon` or a dot, coloured by `tone`) |
 | `ui.timeline_entries(*entries, more_endpoint=None)` | The entries alone, for the answer of `more_endpoint` (with its own `more_endpoint`, none at the end) and for each message of `live_endpoint` |
+| `ui.graph(*nodes, links=(), label, ...)` | `nodes` are `GraphNode(key=, label=, content=None)` (`key` 1 to 32 letters, digits, `_` or `-`; `content` any node, the label when left out); `links` are `GraphLink(start=, end=, label=None, tone="info", line="solid")` (`line` is `GraphLine`: `"solid"` or `"dashed"`) naming the keys of two nodes; `id=None` (each node has the id `<id>-<key>`), `direction="down"` or `"right"` (`GraphDirection`), `live_endpoint=None` (an `Address` of an event stream, `id` required unless a view root gives it), `links_label`, `link_text`, `link_labelled_text` (`None` is the `Texts` field). A directed graph laid out by the server in ranks (cycles broken for ranking only, waypoints for links which skip ranks); the client script (`GRAPH`) draws the arrows over the measured nodes |
 
 - A `list_row` with an `href` is one big target: the title link is stretched over the row and the
     `trailing` content stays above it, clickable. `current` marks it `aria-current="page"`.
@@ -268,6 +269,15 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     `<id>-section-<index>`: `id` is required with a section.
 - `ui.steps`: the current step is `aria-current="step"`; a done step shows a check and says
     `done_text` to assistive technology.
+- `ui.graph`: a duplicate key, a link to no node or of a node to itself, and a `live_endpoint`
+    without an `id` are a `MarkupError`. `update(view(...))` replaces the graph whole and the script
+    draws it again; the stream of `live_endpoint` (`event_stream_response`) yields the same
+    `ui.graph(...)` with the same `id` and the same `live_endpoint` (without it the morph closes the connection), which is morphed onto the root
+    (`outerMorph`: the root and the connection stay, a node keeps its focus and inputs; a whole
+    `update(view(...))` keeps the focus only on a control with an id, so give the buttons in nodes
+    ids); a finite stream ends with `STREAM_END`. The graph is a focusable `region` named by its
+    `label`, each node a `group`; `{end}` is required in `link_text` and `link_labelled_text`; a hidden list in each node says where its links lead (the `Texts`
+    fields `graph_links_label`, `graph_link_text`, `graph_link_labelled_text`), so use a `tone` or a dashed `line` only as a hint: the label carries the meaning.
 - `ui.timeline`: the address `more_endpoint` answers `ui.timeline_entries(*older,
     more_endpoint=...)`, the stream of `live_endpoint` (`event_stream_response`) yields `ui.timeline_entries(entry)`; entries have their day and
     no heading, the client script puts the day headings right after each swap (a day which goes on
@@ -586,11 +596,11 @@ moment in UTC to the minute (`2026-01-31 08:05 UTC`), `time_of(at)` is a `time` 
 `paive.components` also exports the `data-` markers the client script reads, for components built
 elsewhere: `FORM_RESET`, `ERROR_SUMMARY`, `SLIDER_OUTPUT`, `JSON_EDITOR`, `JSON_INVALID`,
 `JSON_FORMAT`, `COPY_CODE`, `CHAT_LOG`, `CHAT_COMPOSER`, `EDIT_FORM`, `EDIT_CANCEL`, `TABS`, `MENU`,
-`LOAD_MORE`, `TOAST`, `TOAST_DISMISS`, `TOOLTIP`, `POPOVER`, `SEARCH`, `COMBOBOX`, `TIMELINE` and `DROP_ZONE`; `QUERY_PARAM` (`"query"`); the event
+`LOAD_MORE`, `TOAST`, `TOAST_DISMISS`, `TOOLTIP`, `POPOVER`, `SEARCH`, `COMBOBOX`, `TIMELINE`, `GRAPH` and `DROP_ZONE`; `QUERY_PARAM` (`"query"`); the event
 name `SHOW` (`pv:show`) and `PAGE_PARAM` (`"page"`); `STYLES` (all the styles of the components,
 always served) and `PROSE`. The literal types of arguments are also exported: `Method`, `ButtonSize`,
 `Tone`, `Variant`, `Heading`, `Align`, `Gap`, `Justify`, `Layout`, `LayoutElement`, `Anchor`,
 `Side`, `PageWidth`, `SplitWidth`, `SplitPosition`, `TitleHeading`, `HeadingSize`, `TextSize`,
 `TextTone`, `TextWeight`, `TextType`, `RangedType`, `InputMode`, `FormMethod`, `EditMethod`,
 `ActionsAlign`, `AvatarSize`, `ImageRatio`, `ImageFit`, `IconName`, `IconSize`, `SheetSide`,
-`SortOrder`, `Separator`, `MenuVariant`, `TooltipPlacement` and `Orientation`. Application code seldom needs them.
+`SortOrder`, `StepState`, `GraphDirection`, `GraphLine`, `Separator`, `MenuVariant`, `TooltipPlacement` and `Orientation`. Application code seldom needs them.

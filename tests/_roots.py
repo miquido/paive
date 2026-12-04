@@ -7,6 +7,8 @@ from paive import Action, Target, ui
 from paive.components import (
     AccordionItem,
     Datum,
+    GraphLink,
+    GraphNode,
     NavItem,
     Paging,
     Series,
@@ -42,6 +44,12 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "file_field": lambda: ui.file_field("L", name="n"),
     "flow": lambda: ui.flow("x"),
     "form": lambda: ui.form("x", endpoint="/f", method="post"),
+    "graph": lambda: ui.graph(
+        GraphNode(key="a", label="A"),
+        GraphNode(key="b", label="B"),
+        links=[GraphLink(start="a", end="b")],
+        label="L",
+    ),
     "grid": lambda: ui.grid("x"),
     "grouped_bar_chart": lambda: ui.grouped_bar_chart("T", labels=["p", "q"], series=SERIES),
     "header_bar": lambda: ui.header_bar("T"),

@@ -16,7 +16,9 @@ from examples.showcase.data import (
     ESTIMATE_MAX,
     LABELS,
     PER_PAGE,
+    PIPELINE,
     PRIORITIES,
+    STAGES,
     STATUSES,
     TEAMS,
     TITLE_MAX,
@@ -53,6 +55,8 @@ from paive.components import (
     Column,
     ColumnSort,
     Crumb,
+    GraphLink,
+    GraphNode,
     MenuAction,
     MenuLink,
     NavItem,
@@ -176,6 +180,7 @@ def _page(
                             NavItem(
                                 label=words.activity, href=pages.activity, icon=ui.icon("bell")
                             ),
+                            NavItem(label=words.flow, href=pages.flow, icon=ui.icon("refresh")),
                             NavItem(label=words.chat, href=pages.chat, icon=ui.icon("mail")),
                         ],
                     ),
@@ -609,4 +614,110 @@ def title_edit(task: Task, title: str, error: str | None, /) -> Node:
         id=title_target(task),
         endpoint=Endpoint(actions.rename, task_id=task.id),
         cancel_endpoint=Endpoint(pages.task_title, task_id=task.id),
+    )
+
+
+# -- the flow page: a graph of a release pipeline
+
+STAGE_TONES: Mapping[str, Tone] = {"waiting": "info", "running": "warning", "done": "success"}
+# the links of the pipeline: a branch (build runs the tests and the lint, which join in the
+# package), a link which skips a rank (cached), a retry which closes a cycle (unit tests back to the
+# build), and two links between the same two stages
+PIPELINE_LINKS: Sequence[GraphLink] = (
+    GraphLink(start="commit", end="build", label="push"),
+    GraphLink(start="build", end="unit", label="test"),
+    GraphLink(start="build", end="lint"),
+    GraphLink(start="unit", end="build", label="retry", tone="warning"),
+    GraphLink(start="unit", end="package", tone="success"),
+    GraphLink(start="lint", end="package", tone="success"),
+    GraphLink(start="build", end="package", label="cached", line="dashed"),
+    GraphLink(start="package", end="deploy", label="approve", tone="success"),
+    GraphLink(start="package", end="deploy", label="manual", line="dashed"),
+    GraphLink(start="deploy", end="monitor", label="live"),
+    # back from the deploy to the build, over three ranks: a link which goes up, with waypoints
+    GraphLink(start="deploy", end="build", label="rollback", tone="error"),
+)
+
+
+def stage_node(
+    key: str, label: str, status: str, /, *, advance: bool, note: bool = False
+) -> GraphNode:
+    """A stage: its name, where it is and, to move it on, a button, or a field for a note.
+
+    A control has an id of its own, from the key of the stage: where the whole graph is replaced
+    the focus goes back to the control, and a morph keeps the node it is in.
+    """
+    return GraphNode(
+        key=key,
+        label=label,
+        content=ui.vstack(
+            ui.text(label, weight="medium"),
+            ui.badge(status, tone=STAGE_TONES[status]),
+            ui.button(
+                "Advance",
+                Action(endpoint=Endpoint(actions.advance_stage, key=key), method="post"),
+                id=f"advance-{key}",
+                variant="secondary",
+                size="small",
+            )
+            if advance
+            else None,
+            ui.field("Note", name="note", id=f"note-{key}") if note else None,
+            gap="small",
+            align="center",
+        ),
+    )
+
+
+@view(name="pipeline")  # what the buttons of the stages answer with whole
+def pipeline() -> Node:
+    return ui.graph(
+        *(stage_node(key, label, PIPELINE[key], advance=True) for key, label in STAGES),
+        links=PIPELINE_LINKS,
+        label="Release pipeline",
+    )
+
+
+LIVE_STAGES: Sequence[tuple[str, str]] = (
+    ("queue", "Queue"),
+    ("build", "Build"),
+    ("test", "Test"),
+    ("ship", "Ship"),
+)
+LIVE_ID = "live-flow"
+
+
+def live_links(held: bool, /) -> Sequence[GraphLink]:
+    """The links of the live build; ``held`` changes the look and the label of the last one only,
+    which no node's size follows."""
+    return (
+        GraphLink(start="queue", end="build"),
+        GraphLink(start="build", end="test", label="built", tone="success"),
+        GraphLink(start="test", end="ship", label="held", tone="warning", line="dashed")
+        if held
+        else GraphLink(start="test", end="ship", label="approved", tone="success", line="dashed"),
+    )
+
+
+def live_pipeline(finished: int, /, *, held: bool = False) -> Node:
+    """The stream's graph with the first ``finished`` stages done and the next one running.
+
+    The page and each message of the stream are the very same call, ``live_endpoint`` included:
+    a message which dropped it would take the connection off the root as it is morphed.
+    The Build stage has a field for a note, which a message leaves as it is.
+    """
+    states = [
+        "done" if index < finished else "running" if index == finished else "waiting"
+        for index in range(len(LIVE_STAGES))
+    ]
+    return ui.graph(
+        *(
+            stage_node(key, label, state, advance=False, note=key == "build")
+            for (key, label), state in zip(LIVE_STAGES, states, strict=True)
+        ),
+        links=live_links(held),
+        label="Live build",
+        id=LIVE_ID,
+        direction="right",
+        live_endpoint=pages.flow_events,
     )

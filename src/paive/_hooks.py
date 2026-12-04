@@ -106,6 +106,38 @@ AUTOFOCUS: Final = "autofocus"
 # client script (the chat composer, the drop zone, the JSON editor) find the element by it
 ERROR_SUFFIX: Final = "-error"
 
+# the attribute which marks the root of a ``graph``, the one the client script draws the links of;
+# its value is the direction. The nodes carry their key as ``-node``, the waypoints of the long
+# links (empty spans which take room in a rank) their id as ``-waypoint``. The hidden list of the
+# links of a node is read for the drawing: an item holds the key of the node the link leads to as
+# ``-link``, the ids of the waypoints it passes (a space between them) as ``-via``, and its tone
+# and line as ``-tone`` and ``-line``; the label of the link is the part marked ``-link-label``.
+# The empty ``svg`` of the root is marked ``-layer``. The script writes into it the ``-path`` of
+# each link, its ``-head`` (the arrowhead) and ``-text`` (the label), each with the keys of the
+# nodes it joins as ``-from`` and ``-to`` and the tone and line of the link; and it marks the root
+# ``-focus`` while a node is hovered or has the focus, and the node, its neighbours and the links
+# which touch it ``-near``, and the rest of its own nodes and drawn parts ``-far``. The value of
+# the root is ``GRAPH_DOWN`` or ``GRAPH_RIGHT``, the two directions of ``GraphDirection``
+GRAPH: Final = "graph"
+GRAPH_DOWN: Final = "down"
+GRAPH_RIGHT: Final = "right"
+GRAPH_LAYER: Final = f"{GRAPH}-layer"
+GRAPH_NODE: Final = f"{GRAPH}-node"
+GRAPH_WAYPOINT: Final = f"{GRAPH}-waypoint"
+GRAPH_LINK: Final = f"{GRAPH}-link"
+GRAPH_VIA: Final = f"{GRAPH}-via"
+GRAPH_TONE: Final = f"{GRAPH}-tone"
+GRAPH_LINE: Final = f"{GRAPH}-line"
+GRAPH_LINK_LABEL: Final = f"{GRAPH}-link-label"
+GRAPH_PATH: Final = f"{GRAPH}-path"
+GRAPH_HEAD: Final = f"{GRAPH}-head"
+GRAPH_TEXT: Final = f"{GRAPH}-text"
+GRAPH_FROM: Final = f"{GRAPH}-from"
+GRAPH_TO: Final = f"{GRAPH}-to"
+GRAPH_FOCUS: Final = f"{GRAPH}-focus"
+GRAPH_NEAR: Final = f"{GRAPH}-near"
+GRAPH_FAR: Final = f"{GRAPH}-far"
+
 # the attributes of the JSON editor: on the text area, the id of the element its message is written
 # to; on the message, the text of it with ``{reason}``; on the Format button, the id of the area
 JSON_EDITOR: Final = "json-editor"

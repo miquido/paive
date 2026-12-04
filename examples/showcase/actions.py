@@ -260,3 +260,11 @@ async def chat_reply(request: Request) -> Response:
             at=datetime.now(UTC),
         )
     )
+
+
+async def advance_stage(request: Request) -> Response:
+    """Move a stage of the release pipeline on: the whole graph, drawn again, is the answer."""
+    if data.advance_stage(request.path_params["key"]) is None:
+        return refusal("No such stage.", status_code=404)
+
+    return update(views.pipeline())

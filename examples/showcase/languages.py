@@ -18,6 +18,7 @@ class ShowcaseTexts(State):
     dashboard: str
     tasks: str
     activity: str
+    flow: str
     chat: str
     components: str
     work: str
@@ -67,6 +68,7 @@ ENGLISH = Language(
             dashboard="Dashboard",
             tasks="Tasks",
             activity="Activity",
+            flow="Flow",
             chat="Chat",
             components="Components",
             work="Work",
@@ -132,6 +134,7 @@ POLISH = Language(
             dashboard="Pulpit",
             tasks="Zadania",
             activity="Aktywność",
+            flow="Przepływ",
             chat="Czat",
             components="Komponenty",
             work="Praca",

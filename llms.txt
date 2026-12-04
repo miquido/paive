@@ -907,6 +907,27 @@ Navigation, overlays and updates:
     closes on). The entries of `more_endpoint` and `live_endpoint` come with no heading: the client script puts the day headings right after each swap (the hook is
     `TIMELINE`). The list is no `aria-live` region: a hidden `status` beside it announces the title
     of the newest live entry.
+- `ui.graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None,
+    links_label=None, link_text=None, link_labelled_text=None)` with `GraphNode(key=, label=,
+    content=None)` and `GraphLink(start=, end=, label=None, tone="info", line="solid")`
+    (`paive.components`; `GraphDirection` is `"down"` or `"right"`, `GraphLine` `"solid"` or
+    `"dashed"`): a directed graph whose nodes hold any components. A `key` is 1 to 32 letters,
+    digits, underscores or hyphens; `start` and `end` name keys; a duplicate key, a link to no node
+    or of a node to itself, and a `live_endpoint` without an `id` (unless the graph is the root of a
+    view, which gives it one) are a `MarkupError`. The server
+    lays it out - ranks (a link which closes a cycle does not move a node), waypoints for links
+    which skip ranks, a deterministic barycenter ordering - and the client script (the hook is
+    `GRAPH`) draws the arrows, arrowheads, labels, tones and dashed links as SVG between the
+    measured nodes, again after swaps, resizes and font loading; links between the same two nodes
+    are bowed apart, links at one edge of a node are spread along it, and hovering or focusing a
+    node highlights it, its neighbours and the links which touch it. Meant for tens of nodes.
+    Each node has the id `<id>-<key>`. `update(view(...))` replaces the graph whole (the focus
+    stays only on controls with an id, input values are not kept); `live_endpoint` is the address
+    of an event stream whose messages are the very same `ui.graph(...)` call (same `id`, same
+    `live_endpoint`; one without it closes the connection), morphed onto the root (`outerMorph`; the root carries the connection, no
+    wrapper; `id` required unless the graph is a view root). The graph is a focusable labelled
+    `region` (scrollable by keyboard), each node a labelled `group`; a visually hidden list in each node says "Leads to ..." for each link which leaves it
+    (the `Texts` fields `graph_links_label`, `graph_link_text` and `graph_link_labelled_text`).
 - `ui.load_more(*, endpoint, label=None, auto=True, container="div"|"li"|"tr", columns=1)`:
     the endpoint answers the next items **and a new `load_more`** (items alone at the end); the
     answer replaces the wrapper. `container="li"` as the last child of a `ul`.
@@ -1045,7 +1066,8 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `multi_select_removed_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
-`drop_zone_too_many`: `ui.drop_zone`). `errors` is an `ErrorText`, the words of the error answers
+`drop_zone_too_many`: `ui.drop_zone`) and the `graph_*` texts (`graph_links_label`,
+`graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a
 `ChartText` (what `text=` of a chart takes; import it from `paive.components`) and `binding` a
 `BindingText` (`missing`, `missing_choice`, `invalid`, `invalid_int`, `invalid_float`,
