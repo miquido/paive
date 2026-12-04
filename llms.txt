@@ -1058,6 +1058,28 @@ without a `Texts` in the context the English defaults apply. Set the language pe
 A template (`{count}`, `{number}`, `{label}`, `{reason}`) may use only the placeholders its field
 documents; another is a `ValidationError` naming the field when the `Texts` is made.
 
+### Localization
+
+Several languages: `application(..., localization=Localization(languages=[...], default="en"))`.
+`Language(texts=, formats=, content=)`: `texts` is a `Texts` whose `lang` is the tag, `formats` a
+`Formats`, `content` the application's own `State` (at most one of a type, no `Texts`/`Formats`),
+read with `ctx.state(Type)`. paive ships English `Texts` only; a partial `Texts(lang="pl", ...)`
+is valid, the other fields stay English. `Localization(languages, default, parameter="lang")`
+refuses at start: no language, a tag twice (any case), a `default` which is no tag, a language
+whose `content` has other types than the default's. The language of a request: its own query
+parameter if the value is a tag (case-insensitive), else for an htmx request which is not a navigation
+(a boosted link or form, a restore of history) the parameter of the `HX-Current-URL` page, else the
+default; an unknown value is no error. No cookie, `Accept-Language`
+or path prefix. The `Texts`, `Formats` and `content` of the language override the `ServerContext`'s,
+also for the cross-origin `403` and the `500` page. Handler addresses (`address`, `Endpoint`,
+components taking an `Address`) carry the parameter in a non-default language, never the default's;
+text addresses and plain `GET` forms submitted without htmx do not (add a `ui.hidden` field with the
+language). In a handler: `ctx.state(Texts).lang`,
+`ctx.state(Localization).tags`, `ctx.state(AppTexts)`; `language_address(request, tag)` is the
+current page in another language (for a switch; `ValueError` for an unknown tag, `MarkupError`
+outside such an application). Without `paive.application`, put `localization_middleware(config)` first in
+`middleware` and localize your own `exception_handler`.
+
 ## htmx Usage
 
 - htmx 4 is vendored and loaded by `assets/paive.js`, which also holds the one extension paive

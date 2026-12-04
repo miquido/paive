@@ -24,11 +24,13 @@ from starlette.responses import Response
 from starlette.routing import BaseRoute, Host, Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from paive._context import state_of
 from paive._responses import mount_base_of
 from paive.markup import MarkupError
 
 __all__ = (
     "Address",
+    "Carried",
     "Endpoint",
     "Handler",
     "Resolved",
@@ -208,6 +210,18 @@ class _Routing(State):
     provider: Any
     root: str
     scope: Any  # the very dict of the request, not a copy of it
+
+
+@final
+class Carried(State):
+    """Query parameters which every address resolved in the request carries (internal).
+
+    ``resolve`` appends each one the query of the ``Endpoint`` does not set itself; plain text
+    addresses are left as they are. Empty unless a middleware enters it - the localization
+    middleware does, with the language of the request.
+    """
+
+    query: Mapping[str, str] = MappingProxyType({})
 
 
 @final
@@ -463,7 +477,11 @@ def resolve(target: Handler | Endpoint, /) -> Resolved:
 
     if len(found) == 1:
         ((path, verbs),) = found.items()
-        encoded: str = urlencode(query, doseq=True)
+        carried: Mapping[str, str] = state_of(Carried).query
+        encoded: str = urlencode(
+            {**query, **{name: value for name, value in carried.items() if name not in query}},
+            doseq=True,
+        )
         return Resolved(
             address=f"{path}?{encoded}" if encoded else path,
             methods=None if verbs is None else tuple(sorted(verbs)),

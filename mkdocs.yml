@@ -95,6 +95,7 @@ nav:
   - Guides:
       - Components: components.md
       - Pages, Serving and Styling: frontend.md
+      - Localization: localization.md
       - HTML Markup: markup.md
       - Recipes: recipes.md
   - API reference:

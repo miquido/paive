@@ -132,6 +132,8 @@ recorded in the [changelog](changelog.md).
     [cross-origin protection](frontend.md#cross-origin-protection) and
     [error pages](frontend.md#error-pages-and-toasts), [telemetry](frontend.md#telemetry), the
     content security policy and the `pv:ready` and `pv:release` events
+- [Localization](localization.md): several languages in one application - the `Localization` of
+    `paive.application`, how a request chooses its language, what is in it and how addresses keep it
 - [Recipes](recipes.md): common problems and the preferred paive solution, as complete examples
 - [API reference](reference/paive.md): every exported name, with its signature and docstring
 - [Changelog](changelog.md): what each release changed

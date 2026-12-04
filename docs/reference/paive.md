@@ -26,6 +26,8 @@ The root package re-exports the names applications use most.
         - HtmxLoading
         - HtmxSettings
         - KeyedView
+        - Language
+        - Localization
         - Logo
         - MultipartForm
         - PageMeta
@@ -48,6 +50,8 @@ The root package re-exports the names applications use most.
         - error_response
         - event_stream_response
         - fragment_response
+        - language_address
+        - localization_middleware
         - main_css_src
         - main_js_src
         - mount_base

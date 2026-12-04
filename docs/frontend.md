@@ -324,9 +324,10 @@ The conventions are a `Formats` value (`from paive import Formats`):
 Put one into the context and every function above, with the components which write numbers and times
 (`ui.progress`, `ui.meter`, the default value format and the shares of the charts, the time of
 `ui.chat_message`), follows it; a `formats=` given to a call wins over the context, and outside a
-context the defaults apply. The defaults write exactly what paive always wrote. The decimal and the
-group mark must differ, and the `time_zone` must load, or the value is refused when it is made. The
-numbers of an SVG path are never formatted by it.
+context the defaults apply. The defaults write exactly what paive always wrote. For an application
+in several languages the `Formats` belongs to the `Language`, see [Localization](localization.md).
+The decimal and the group mark must differ, and the `time_zone` must load, or the value is refused
+when it is made. The numbers of an SVG path are never formatted by it.
 
 A moment is converted to the `time_zone` with the offset of that moment, so both sides of a change
 of summer time are right. The zone shown after it is `UTC` for UTC and the offset (`UTC+01:00`) for
@@ -396,7 +397,9 @@ not when a page is rendered. The client script has no texts of its own: it reads
 other readers stay English, as they are not part of a page: `error_handlers` (and so `application`)
 does not show them, an error answer says what `Texts.errors` says. The language of the page itself
 is `page(lang=)`, which defaults to `Texts.lang` (an error page uses that default), so set
-`Texts.lang` with the translation.
+`Texts.lang` with the translation. An application which serves several languages gives a `Language`
+for each to `application(localization=...)`, which puts the `Texts` and `Formats` of the language of
+each request into its context: see [Localization](localization.md).
 
 ## Pages
 
@@ -972,7 +975,8 @@ the text of the link of the page. None has a placeholder or is blank. The langua
 The answers use the `Texts` of the `ServerContext` of the application, or those of a middleware
 which enters its own `Texts` for the `404` and `405` of the router. The `403` of a refused
 cross-origin request is answered before the middleware of the application runs, so it has only the
-`Texts` of the `ServerContext`.
+`Texts` of the `ServerContext`; with a `Localization`, that `403` and the `500` page are both in the
+language of the request, see [Localization](localization.md).
 
 ```python
 from paive import ErrorText, ErrorWording, Texts
