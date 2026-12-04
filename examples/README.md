@@ -28,7 +28,11 @@ once and the main features of the library:
     skips a rank, dashed links, two links between the same stages) whose buttons (with ids of their own, so the focus returns) answer with
     `update(view(...))`, a link back over several ranks, and a second graph, laid out left to right,
     which a stream (`live_endpoint`) morphs in place, with a field for a note which the messages keep,
-    the last of them changing only a link
+    the last of them changing only a link,
+    and a third graph, "Services", which the user changes: a form adds a service (with the one it
+    depends on) and a button in each node removes it, the form answered again with the choices of the
+    services there are (`update(views.services(), views.service_form(...))`, a refused name in the
+    field), the graph with no nodes when the last one is gone
 - a form answered with a `422` of a summary and the form (`bind_form`), a field checked live
     (`validate_endpoint`), a due date (`date_field`), attachments dragged in (`drop_zone`,
     `read_multipart`), a title edited in place (`editable`, `edit_form`)

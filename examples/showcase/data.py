@@ -1,6 +1,6 @@
 """The data of the showcase: tasks kept in memory, and the queries the pages ask of them."""
 
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from typing import Annotated, Literal
@@ -176,10 +176,78 @@ def advance_stage(key: str, /) -> str | None:
     return PIPELINE[key]
 
 
+# the services of the flow page, a graph the user changes: a key (``svc-<n>``) and the name typed,
+# and the links, each from a service to one it depends on
+SERVICE_MAX = 12
+SERVICE_LABEL_MAX = 24
+SERVICES: MutableMapping[str, str] = {}
+DEPENDENCIES: MutableSequence[tuple[str, str]] = []
+_service_ids = count(1)
+START_SERVICES: Sequence[str] = ("gateway", "auth", "orders", "db")
+# by position in ``START_SERVICES``: gateway to auth and orders, orders to the db
+START_DEPENDENCIES: Sequence[tuple[int, int]] = ((0, 1), (0, 2), (2, 3))
+
+
+def service_name_error(value: str, /) -> str | None:
+    """What is wrong with the name of a new service, if anything."""
+    if len(value) > SERVICE_LABEL_MAX:
+        return f"Use at most {SERVICE_LABEL_MAX} characters"
+
+    if len(SERVICES) >= SERVICE_MAX:
+        return f"There are {SERVICE_MAX} services already: remove one first"
+
+    return None
+
+
+def _service_name(value: str) -> str:
+    if (error := service_name_error(value)) is not None:
+        raise FieldError(error)
+
+    return value
+
+
+def _service_dependency(value: str) -> str:
+    if value and value not in SERVICES:
+        raise FieldError("Choose one of the services")
+
+    return value
+
+
+class ServiceForm(State):
+    """What the form of a service sends; ``bind_form`` reads it and says what is wrong."""
+
+    name: Annotated[str, Verifier(_service_name)]
+    depends_on: Annotated[str, Verifier(_service_dependency)] = ""
+
+
+def add_service(label: str, depends_on: str | None, /) -> str:
+    """Add a service, depending on another one when ``depends_on`` is its key; gives its key."""
+    key = f"svc-{next(_service_ids)}"
+    SERVICES[key] = label
+    if depends_on:
+        DEPENDENCIES.append((key, depends_on))
+    return key
+
+
+def remove_service(key: str, /) -> bool:
+    """Remove a service and every link which touches it; ``False`` for one there is none of."""
+    if key not in SERVICES:
+        return False
+
+    del SERVICES[key]
+    DEPENDENCIES[:] = [link for link in DEPENDENCIES if key not in link]
+    return True
+
+
 def reset() -> None:
     """Put the sample tasks back."""
-    global _ids  # noqa: PLW0603
+    global _ids, _service_ids  # noqa: PLW0603
     _ids = count(1)
+    _service_ids = count(1)
+    SERVICES.clear()
+    DEPENDENCIES.clear()
+    keys = [add_service(label, None) for label in START_SERVICES]
+    DEPENDENCIES.extend((keys[start], keys[end]) for start, end in START_DEPENDENCIES)
     TASKS.clear()
     PIPELINE.clear()
     PIPELINE.update(dict.fromkeys((key for key, _ in STAGES), STAGE_STATES[0]))

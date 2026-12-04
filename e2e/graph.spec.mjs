@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { scan, test } from "./fixtures.mjs";
+import { HTTP, scan, test } from "./fixtures.mjs";
 
 const EDGE = 4;
 // the part of an edge, in the middle of it, which the links are spread in (and a little more)
@@ -458,4 +458,160 @@ test("the live graph keeps its root and its connection through every message", a
   expect(await connectionOf(live(page))).toEqual(connection);
   expect(connection.every(([, value]) => value !== null)).toBe(true);
   expect(requests).toHaveLength(1);
+});
+
+// -- the services: a graph which the user changes
+
+const SERVICES = '[data-graph][aria-label="Services"]';
+const services = (page) => page.locator(SERVICES);
+const serviceForm = (page) => page.getByRole("form", { name: "Add a service" });
+
+// how many nodes, link items and drawn paths a graph has, and the keys its paths name
+const countsOf = (graph) =>
+  graph.evaluate((root) => {
+    const owned = (selector) =>
+      [...root.querySelectorAll(selector)].filter(
+        (element) => element.closest("[data-graph]") === root,
+      );
+    const paths = owned("path[data-graph-path]");
+    return {
+      links: owned("li[data-graph-link]").length,
+      named: paths.flatMap((path) => [path.dataset.graphFrom, path.dataset.graphTo]),
+      nodes: owned("[data-graph-node]").length,
+      paths: paths.length,
+    };
+  });
+
+const keyOf = (graph, label) =>
+  graph.getByRole("group", { exact: true, name: label }).getAttribute("data-graph-node");
+
+const addService = async (page, name, dependsOn) => {
+  const form = serviceForm(page);
+  await form.getByLabel("Name").fill(name);
+  if (dependsOn) {
+    await form.getByLabel("Depends on").selectOption({ label: dependsOn });
+  }
+  await form.getByRole("button", { name: "Add service" }).click();
+  await expect(services(page).getByRole("group", { exact: true, name })).toBeVisible();
+};
+
+test("a service is added, its link is drawn and attached, and the form is emptied", async ({
+  page,
+}) => {
+  await page.goto("/flow");
+  await attached(services(page));
+  const before = await countsOf(services(page));
+  await addService(page, "billing e2e", "orders");
+  await attached(services(page));
+  const after = await countsOf(services(page));
+  expect(after.nodes).toBe(before.nodes + 1);
+  expect(after.links).toBe(before.links + 1);
+  expect(after.paths).toBe(after.links);
+  const key = await keyOf(services(page), "billing e2e");
+  expect(after.named.filter((name) => name === key)).toHaveLength(1);
+  // the form is made again, with nothing in it and the new service among its choices
+  await expect(serviceForm(page).getByLabel("Name")).toHaveValue("");
+  await expect(
+    serviceForm(page).getByLabel("Depends on").locator("option", { hasText: "billing e2e" }),
+  ).toHaveCount(1);
+  // clean up what this test made, as the data is kept in memory
+  await services(page)
+    .getByRole("group", { exact: true, name: "billing e2e" })
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await expect(services(page).getByRole("group", { exact: true, name: "billing e2e" })).toHaveCount(
+    0,
+  );
+});
+
+test("a blank name is refused with a message under the field", async ({ page }) => {
+  page.tolerate(HTTP.unprocessable);
+  await page.goto("/flow");
+  await attached(services(page));
+  const before = await countsOf(services(page));
+  await serviceForm(page).getByRole("button", { name: "Add service" }).click();
+  await expect(serviceForm(page).getByText("Enter a name")).toBeVisible();
+  expect((await countsOf(services(page))).nodes).toBe(before.nodes);
+});
+
+test("a removed service takes its node and all its links, and the focus stays in the graph", async ({
+  page,
+}) => {
+  await page.goto("/flow");
+  await attached(services(page));
+  await addService(page, "gone e2e", "gateway");
+  await addService(page, "leaf e2e", "gone e2e");
+  await attached(services(page));
+  const key = await keyOf(services(page), "gone e2e");
+  const before = await countsOf(services(page));
+  expect(before.named.filter((name) => name === key)).toHaveLength(2);
+  const remove = services(page)
+    .getByRole("group", { exact: true, name: "gone e2e" })
+    .getByRole("button", { name: "Remove" });
+  await remove.focus();
+  await page.keyboard.press("Enter");
+  await expect(services(page).getByRole("group", { exact: true, name: "gone e2e" })).toHaveCount(0);
+  await attached(services(page));
+  const after = await countsOf(services(page));
+  // the node, its own link and the link which led to it are gone; the paths are the link items
+  expect(after.nodes).toBe(before.nodes - 1);
+  expect(after.links).toBe(before.links - 2);
+  expect(after.paths).toBe(after.links);
+  expect(after.named).not.toContain(key);
+  // where the focus is: inside the graph, on a control which is not the body
+  const landed = await page.evaluate(() => {
+    const active = document.activeElement;
+    return {
+      inGraph: Boolean(active?.closest('[data-graph][aria-label="Services"]')),
+      label: active?.getAttribute("aria-label") ?? active?.textContent?.trim().slice(0, 20),
+      tag: active?.tagName,
+    };
+  });
+  test.info().annotations.push({ description: JSON.stringify(landed), type: "focus landed" });
+  expect(landed.tag).not.toBe("BODY");
+  expect(landed.inGraph).toBe(true);
+  // clean up
+  await services(page)
+    .getByRole("group", { exact: true, name: "leaf e2e" })
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await expect(services(page).getByRole("group", { exact: true, name: "leaf e2e" })).toHaveCount(0);
+});
+
+test("removing while another service is hovered keeps the highlight of that one", async ({
+  page,
+}) => {
+  await page.goto("/flow");
+  await attached(services(page));
+  await addService(page, "hover e2e", "orders");
+  await addService(page, "other e2e", "orders");
+  await attached(services(page));
+  const graph = services(page);
+  const near = async () => (await nearOf(graph)).nodes;
+  await graph.getByRole("group", { exact: true, name: "orders" }).hover();
+  await expect
+    .poll(near)
+    .toEqual(
+      ["gateway", "hover e2e", "orders", "other e2e", "db"].toSorted((one, other) =>
+        one.localeCompare(other),
+      ),
+    );
+  // the pointer is on orders still; a script removes another service, as a click elsewhere would
+  await graph
+    .getByRole("group", { exact: true, name: "other e2e" })
+    .getByRole("button", { name: "Remove" })
+    .evaluate((button) => button.click());
+  await expect(graph.getByRole("group", { exact: true, name: "other e2e" })).toHaveCount(0);
+  await attached(graph);
+  await expect
+    .poll(near)
+    .toEqual(
+      ["gateway", "hover e2e", "orders", "db"].toSorted((one, other) => one.localeCompare(other)),
+    );
+  await graph
+    .getByRole("group", { exact: true, name: "hover e2e" })
+    .getByRole("button", { name: "Remove" })
+    .evaluate((button) => button.click());
+  await expect(graph.getByRole("group", { exact: true, name: "hover e2e" })).toHaveCount(0);
+  await attached(graph);
 });

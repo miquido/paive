@@ -491,6 +491,82 @@ async def test_a_stage_is_moved_on_and_the_graph_is_the_answer(showcase: Starlet
     assert data.PIPELINE["build"] == "running"
 
 
+async def add_service(showcase: Starlette, name: str, depends_on: str = "") -> tuple[int, str]:
+    status, _, answer = await request(
+        showcase,
+        "POST",
+        "/flow/services",
+        headers=FORM,
+        body=form_of(name=name, depends_on=depends_on),
+    )
+    return status, answer
+
+
+@pytest.mark.asyncio
+async def test_a_service_is_added_with_its_dependency_and_the_form_is_emptied(
+    showcase: Starlette,
+) -> None:
+    start = len(data.SERVICES)
+    status, answer = await add_service(showcase, "billing", "svc-4")
+    assert status == 200
+    assert data.SERVICES["svc-5"] == "billing"
+    assert ("svc-5", "svc-4") in data.DEPENDENCIES
+    assert len(data.SERVICES) == start + 1
+    # the graph and the form come back, the form with the new service among its choices, no name
+    assert 'data-graph-node="svc-5"' in answer
+    assert '<option value="svc-5"' in answer
+    assert 'value="billing"' not in answer
+
+
+@pytest.mark.asyncio
+async def test_a_service_is_removed_with_every_link_which_touches_it(showcase: Starlette) -> None:
+    status, _, answer = await request(showcase, "POST", "/flow/services/svc-3/remove")
+    assert status == 200
+    assert "svc-3" not in data.SERVICES
+    assert not any("svc-3" in link for link in data.DEPENDENCIES)
+    assert ("svc-1", "svc-2") in data.DEPENDENCIES
+    assert 'data-graph-node="svc-3"' not in answer
+    assert 'id="remove-svc-2"' in answer
+
+
+@pytest.mark.asyncio
+async def test_removing_every_service_leaves_a_graph_with_no_nodes(showcase: Starlette) -> None:
+    for key in list(data.SERVICES):
+        status, _, answer = await request(showcase, "POST", f"/flow/services/{key}/remove")
+        assert status == 200
+
+    assert not data.SERVICES
+    assert "data-graph-node=" not in answer
+    assert 'aria-label="Services"' in answer
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_service_is_a_404(showcase: Starlette) -> None:
+    assert (await request(showcase, "POST", "/flow/services/svc-99/remove"))[0] == 404
+    assert len(data.SERVICES) == len(data.START_SERVICES)
+
+
+@pytest.mark.asyncio
+async def test_a_blank_name_and_an_unknown_dependency_are_field_errors(
+    showcase: Starlette,
+) -> None:
+    status, answer = await add_service(showcase, "  ")
+    assert (status, "Enter a name" in answer) == (422, True)
+    status, answer = await add_service(showcase, "x", "svc-99")
+    assert (status, "Choose one of the services" in answer) == (422, True)
+    assert len(data.SERVICES) == len(data.START_SERVICES)
+
+
+@pytest.mark.asyncio
+async def test_the_number_of_services_is_capped(showcase: Starlette) -> None:
+    for number in range(data.SERVICE_MAX - len(data.SERVICES)):
+        assert (await add_service(showcase, f"extra {number}"))[0] == 200
+
+    status, answer = await add_service(showcase, "one too many")
+    assert (status, "services already" in answer) == (422, True)
+    assert len(data.SERVICES) == data.SERVICE_MAX
+
+
 @pytest.mark.asyncio
 async def test_a_notice_goes_to_its_own_region(showcase: Starlette) -> None:
     status, _, answer = await request(showcase, "POST", "/lab/notice")

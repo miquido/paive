@@ -13,11 +13,15 @@ from examples.showcase import actions, lab, pages
 from examples.showcase.common import FAVICON_PATH, MUTED_NOTE
 from examples.showcase.data import (
     ASSIGNEES,
+    DEPENDENCIES,
     ESTIMATE_MAX,
     LABELS,
     PER_PAGE,
     PIPELINE,
     PRIORITIES,
+    SERVICE_LABEL_MAX,
+    SERVICE_MAX,
+    SERVICES,
     STAGES,
     STATUSES,
     TEAMS,
@@ -732,4 +736,73 @@ def live_pipeline(finished: int, /, *, held: bool = False) -> Node:
         id=LIVE_ID,
         direction="right",
         live_endpoint=pages.flow_events,
+    )
+
+
+# -- the services: a graph which is changed by a form and by the button of each node
+
+
+@view(name="service-form")
+def service_form(sent: Mapping[str, str], errors: Mapping[str, str], /) -> Node:
+    """The form which adds a service: built again after each change, as its choices follow them.
+
+    A refused form is this one again with what was sent and the errors; an accepted one, with
+    nothing sent.
+    """
+    return ui.form(
+        ui.field(
+            "Name",
+            name="name",
+            required=True,
+            value=sent.get("name", ""),
+            error=errors.get("name"),
+            hint=f"At most {SERVICE_LABEL_MAX} characters, {SERVICE_MAX} services",
+        ),
+        ui.select(
+            "Depends on",
+            name="depends_on",
+            options=[Option(value=key, label=label) for key, label in SERVICES.items()],
+            value=chosen(sent.get("depends_on", ""), list(SERVICES)),
+            placeholder="Nothing",
+            error=errors.get("depends_on"),
+        ),
+        ui.button("Add service", "submit"),
+        endpoint=actions.add_service,
+        label="Add a service",
+        native_validation=False,
+    )
+
+
+def service_node(key: str, label: str, /) -> GraphNode:
+    """A service: its name and a button which removes it, with an id of its own."""
+    return GraphNode(
+        key=key,
+        label=label,
+        content=ui.vstack(
+            ui.text(label, weight="medium"),
+            ui.button(
+                "Remove",
+                Action(endpoint=Endpoint(actions.remove_service, key=key), method="post"),
+                id=f"remove-{key}",
+                variant="danger",
+                size="small",
+            ),
+            gap="small",
+            align="center",
+        ),
+    )
+
+
+@view(name="services")
+def services() -> Node:
+    """The graph of the services, from each to the ones it depends on; none is a graph with no
+    nodes."""
+    return ui.graph(
+        *(service_node(key, label) for key, label in SERVICES.items()),
+        links=[
+            GraphLink(start=start, end=end, tone="success" if index == 0 else "info")
+            for index, (start, end) in enumerate(DEPENDENCIES)
+        ],
+        label="Services",
+        direction="right",
     )

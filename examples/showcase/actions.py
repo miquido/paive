@@ -9,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import data, pages, views
-from examples.showcase.data import Task, TaskForm, suggest_people
+from examples.showcase.data import ServiceForm, Task, TaskForm, suggest_people
 from paive import (
     Endpoint,
     FormErrors,
@@ -268,3 +268,26 @@ async def advance_stage(request: Request) -> Response:
         return refusal("No such stage.", status_code=404)
 
     return update(views.pipeline())
+
+
+async def add_service(request: Request) -> Response:
+    """Add a service: the form again (emptied, or refused with what was sent) and the graph."""
+    values = await read_form(request, limit=4_096, keep_blank_values=True)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(ServiceForm, values, messages={"name": "Enter a name"}):
+        case FormErrors() as refused:
+            return update(views.service_form(values, refused.fields), status_code=422)
+
+        case valid:
+            data.add_service(valid.name.strip(), valid.depends_on or None)
+            return update(views.services(), views.service_form({}, {}))
+
+
+async def remove_service(request: Request) -> Response:
+    """Remove a service with its links: the graph and the form, whose choices follow it."""
+    if not data.remove_service(request.path_params["key"]):
+        return refusal("No such service.", status_code=404)
+
+    return update(views.services(), views.service_form({}, {}))
