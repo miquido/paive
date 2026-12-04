@@ -102,8 +102,8 @@ _GRAPH: Final = htmx.style(
         f" {_HEAD}": {"fill": "var(--pv-border-strong)", "stroke": "none"},
         f" {_TEXT}": {
             "fill": "var(--pv-muted)",
-            "stroke": "var(--pv-surface)",
-            "stroke-width": "4",
+            "stroke": "var(--pv-bg)",
+            "stroke-width": "6",
             "stroke-linejoin": "round",
             "paint-order": "stroke",
             "font-size": "0.75rem",
@@ -362,7 +362,10 @@ def graph(
     other ends, and links between the same two nodes bow apart. Hovering or focusing a node steps
     everything back but the node, its neighbours and the links which touch it. A graph is meant
     for tens of nodes, not thousands: the layout and the drawing are made again after every
-    change.
+    change. The labels on the arrows are placed clear of the nodes, of each other and, where
+    there is room, of other arrows; a halo in the colour of the page (``--pv-bg``) hides what
+    still passes under one, so a graph on another surface, such as a ``card``, shows that halo
+    in the page colour.
 
     The graph is a ``region`` named ``label`` and reachable by the keyboard (it scrolls where it is
     wider than its place, so it takes the focus, as ``scroll_area`` does); each node is a ``group``

@@ -132,7 +132,7 @@ const partOf = (link, { attributes, kind, name }) => {
 // the parts of a link: its path and head, and its label, a text with no place yet, with the places
 // the geometry offers it
 const partsOf = (link, { points }, bow, axis) => {
-  const { arriving, candidates, data } = curve(points, axis, bow);
+  const { arriving, candidates, data, samples } = curve(points, axis, bow);
   const line = partOf(link, { attributes: { d: data }, kind: GRAPH_PATH, name: "path" });
   const head = partOf(link, {
     attributes: { d: headData(points.at(-1), arriving, axis) },
@@ -141,7 +141,7 @@ const partsOf = (link, { points }, bow, axis) => {
   });
   const label = link.item.querySelector(LABEL)?.textContent;
   if (!label) {
-    return { candidates, parts: [line, head], text: null };
+    return { candidates, parts: [line, head], samples, text: null };
   }
   const text = partOf(link, {
     attributes: { x: 0, y: 0 },
@@ -149,17 +149,19 @@ const partsOf = (link, { points }, bow, axis) => {
     name: "text",
   });
   text.textContent = label;
-  return { candidates, parts: [line, head, text], text };
+  return { candidates, parts: [line, head, text], samples, text };
 };
 
-// the labels are put where they clash with no other label and no node: the layer is filled, all the
+// the labels are put where they clash with no other label, no node and, as far as there is room,
+// no stroke of another link: the layer is filled, all the
 // sizes are read, and then all the places are written - no read comes after a write
 const placeTexts = (drawn, boxes) => {
-  const labels = drawn.filter(({ text }) => text);
+  const labels = drawn.map((one, link) => ({ ...one, link })).filter(({ text }) => text);
   const sizes = labels.map(({ text }) => text.getBBox());
   const points = placeLabels(
-    labels.map(({ candidates }, index) => ({ candidates, size: sizes[index] })),
+    labels.map(({ candidates, link }, index) => ({ candidates, link, size: sizes[index] })),
     [...boxes.nodes.values()],
+    drawn.map(({ samples }) => samples),
   );
   for (const [index, { text }] of labels.entries()) {
     text.setAttribute("x", round(points[index].x));
@@ -180,7 +182,11 @@ const draw = (root) => {
   const offsets = bows(links.map((link) => [link.from, link.to]));
   const drawn = links.map((link, index) => partsOf(link, planned[index], offsets[index], axis));
   const drawing = document.createDocumentFragment();
-  drawing.append(...drawn.flatMap(({ parts }) => parts));
+  // the texts come last, over every stroke, so their halos hide what passes under them
+  drawing.append(
+    ...drawn.flatMap(({ parts, text }) => parts.filter((part) => part !== text)),
+    ...drawn.flatMap(({ text }) => text ?? []),
+  );
   layer.replaceChildren(drawing);
   placeTexts(drawn, boxes);
   restore(root);

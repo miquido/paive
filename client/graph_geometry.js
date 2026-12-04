@@ -12,12 +12,20 @@ const BOW = 40;
 // the part of the edge of a node, in the middle of it, which the links at that edge are spread in
 const SPREAD = 0.6;
 // where along a stretch of a curve (as the parameter of the Bezier) a label is tried, in order
-const BEFORE_MIDDLE = 0.35;
-const AFTER_MIDDLE = 0.65;
-const QUARTER = 0.25;
-const LABEL_AT = [HALF, BEFORE_MIDDLE, AFTER_MIDDLE, QUARTER, 1 - QUARTER];
-// the room kept around a label, in pixels
+// the middle first, then each step further to either side
+const NUDGE = 0.1;
+const NUDGES = 4;
+const LABEL_AT = Array.from({ length: NUDGES }, (_, step) =>
+  step === 0 ? [HALF] : [HALF - step * NUDGE, HALF + step * NUDGE],
+).flat();
+// the room kept around a label, in pixels, from the labels and the nodes and from the strokes
 const LABEL_MARGIN = 3;
+const STROKE_MARGIN = 4;
+// what a pixel of overlap with a node or a label costs, against a point of another link's curve in
+// the box of a label: any overlap costs more than every point there can be
+const OVERLAP_COST = 1000;
+// the points of each stretch of a curve which the strokes under a label are looked for at
+const SAMPLES = 24;
 
 // the two ways the ranks run, as the names of what is "along" them and "across" them in a box
 const DOWN_AXIS = { across: ["x0", "x1"], along: ["y0", "y1"], vertical: true };
@@ -140,27 +148,41 @@ const candidatesOf = (curves) => {
   return order.flatMap((index) => LABEL_AT.map((at) => cubic(curves[index], at)));
 };
 
-const around = (point, size) => ({
-  x0: point.x - size.width * HALF - LABEL_MARGIN,
-  x1: point.x + size.width * HALF + LABEL_MARGIN,
-  y0: point.y - size.height * HALF - LABEL_MARGIN,
-  y1: point.y + size.height * HALF + LABEL_MARGIN,
+// the points of the curves, as drawn: where a stroke is
+const samplesOf = (curves) =>
+  curves.flatMap((points) =>
+    Array.from({ length: SAMPLES + 1 }, (_, step) => cubic(points, step / SAMPLES)),
+  );
+
+const around = (point, size, margin) => ({
+  x0: point.x - size.width * HALF - margin,
+  x1: point.x + size.width * HALF + margin,
+  y0: point.y - size.height * HALF - margin,
+  y1: point.y + size.height * HALF + margin,
 });
+
+const holds = (box, point) =>
+  point.x >= box.x0 && point.x <= box.x1 && point.y >= box.y0 && point.y <= box.y1;
 
 const overlap = (one, other) =>
   Math.max(0, Math.min(one.x1, other.x1) - Math.max(one.x0, other.x0)) *
   Math.max(0, Math.min(one.y1, other.y1) - Math.max(one.y0, other.y0));
 
-// the place of each label, in the order given: the first of its candidates whose box touches no
-// label placed before and no obstacle (the boxes of the nodes), else the one which overlaps least.
-// A label is {candidates, size: {width, height}}; gives a point for each
-const placeLabels = (labels, obstacles) => {
+// the place of each label, in the order given: the candidate of the lowest cost, the earlier one
+// when two cost the same. A candidate costs heavily for each pixel its box overlaps with a label
+// placed before or a node (the obstacles), and a little for each sampled point of the curve of
+// another link in it. A label is {candidates, link, size: {width, height}}, "link" the index of its
+// link in "paths", the sampled points of every link; gives a point for each
+const placeLabels = (labels, obstacles, paths) => {
   const taken = [];
   return labels.map((label) => {
+    const strokes = paths.filter((_, index) => index !== label.link).flat();
     let best = null;
     for (const point of label.candidates) {
-      const box = around(point, label.size);
-      const cost = [...obstacles, ...taken].reduce((sum, other) => sum + overlap(box, other), 0);
+      const box = around(point, label.size, LABEL_MARGIN);
+      const area = [...obstacles, ...taken].reduce((sum, other) => sum + overlap(box, other), 0);
+      const wide = around(point, label.size, STROKE_MARGIN);
+      const cost = area * OVERLAP_COST + strokes.filter((stroke) => holds(wide, stroke)).length;
       if (best === null || cost < best.cost) {
         best = { box, cost, point };
       }
@@ -192,6 +214,7 @@ const curve = (points, axis, bow = 0) => {
     arriving: curves.at(-1)[2],
     candidates: candidatesOf(curves),
     data: `M ${text(curves[0][0])} ${curves.map(([, first, second, to]) => `C ${text(first)} ${text(second)} ${text(to)}`).join(" ")}`,
+    samples: samplesOf(curves),
   };
 };
 

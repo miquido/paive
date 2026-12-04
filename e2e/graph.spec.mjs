@@ -5,6 +5,8 @@ const EDGE = 4;
 // the part of an edge, in the middle of it, which the links are spread in (and a little more)
 const SPREAD = 0.6;
 const SLACK = 2;
+// the distance between the points of a path which are looked at for a label on it
+const STROKE_STEP = 4;
 const BY_THE_WAY = 6;
 const APART = 6;
 const SAMPLE = 2;
@@ -147,42 +149,87 @@ test("every link is drawn from its node to its node", async ({ page }) => {
   await expect(graph.locator("path[data-graph-tone=success]").first()).toBeVisible();
 });
 
-test("no two labels of a graph overlap, and none sits on a stage", async ({ page }) => {
+// what is wrong with the labels of a graph, run in the page: two overlapping, one on a stage, one over
+// the stroke of another link (the paths sampled every few pixels, the label box shrunk by a pixel)
+const clashesOf = (root, limits) => {
+  const owned = (selector) =>
+    [...root.querySelectorAll(selector)].filter(
+      (element) => element.closest("[data-graph]") === root,
+    );
+  const kindOf = (part) =>
+    [
+      part.dataset.graphFrom,
+      part.dataset.graphTo,
+      part.dataset.graphLine,
+      part.dataset.graphTone,
+    ].join("|");
+  const labels = owned("text[data-graph-text]").map((text) => ({
+    box: text.getBoundingClientRect(),
+    kind: kindOf(text),
+    name: text.textContent,
+  }));
+  const nodes = owned("[data-graph-node]").map((node) => node.getBoundingClientRect());
+  const touch = (one, other) =>
+    one.left < other.right &&
+    one.right > other.left &&
+    one.top < other.bottom &&
+    one.bottom > other.top;
+  const strokes = owned("path[data-graph-path]").map((path) => {
+    const matrix = path.getScreenCTM();
+    const points = [];
+    for (let at = 0; at <= path.getTotalLength(); at += limits.step) {
+      const point = path.getPointAtLength(at);
+      points.push(new DOMPoint(point.x, point.y).matrixTransform(matrix));
+    }
+    return { kind: kindOf(path), points };
+  });
+  const found = [];
+  for (const [index, label] of labels.entries()) {
+    for (const other of labels.slice(index + 1)) {
+      if (touch(label.box, other.box)) {
+        found.push(`${label.name} and ${other.name}`);
+      }
+    }
+    if (nodes.some((node) => touch(label.box, node))) {
+      found.push(`${label.name} on a stage`);
+    }
+    const { bottom, left, right, top } = label.box;
+    for (const stroke of strokes.filter((one) => one.kind !== label.kind)) {
+      if (
+        stroke.points.some(
+          (point) =>
+            point.x > left + 1 && point.x < right - 1 && point.y > top + 1 && point.y < bottom - 1,
+        )
+      ) {
+        found.push(`${label.name} over a link`);
+        break;
+      }
+    }
+  }
+  return { found, names: labels.map((label) => label.name) };
+};
+
+test("no label of a graph overlaps another, a stage or the stroke of another link", async ({
+  page,
+}) => {
   await page.setViewportSize(WIDE);
   await page.goto("/flow");
   await attached(pipeline(page));
   await attached(live(page));
-  for (const graph of [pipeline(page), live(page)]) {
-    const clashes = await graph.evaluate((root) => {
-      const owned = (selector) =>
-        [...root.querySelectorAll(selector)].filter(
-          (element) => element.closest("[data-graph]") === root,
-        );
-      const labels = owned("text[data-graph-text]").map((text) => ({
-        box: text.getBoundingClientRect(),
-        name: text.textContent,
-      }));
-      const nodes = owned("[data-graph-node]").map((node) => node.getBoundingClientRect());
-      const touch = (one, other) =>
-        one.left < other.right &&
-        one.right > other.left &&
-        one.top < other.bottom &&
-        one.bottom > other.top;
-      const found = [];
-      for (const [index, label] of labels.entries()) {
-        for (const other of labels.slice(index + 1)) {
-          if (touch(label.box, other.box)) {
-            found.push(`${label.name} and ${other.name}`);
-          }
-        }
-        if (nodes.some((node) => touch(label.box, node))) {
-          found.push(`${label.name} on a stage`);
-        }
-      }
-      return { count: labels.length, found };
-    });
-    expect(clashes.count).toBeGreaterThan(0);
-    expect(clashes.found).toEqual([]);
+  const seen = {};
+  // in the dark the halo and the labels change colour, not the words nor the places
+  for (const scheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const [name, graph] of [
+      ["pipeline", pipeline(page)],
+      ["live", live(page)],
+    ]) {
+      const clashes = await graph.evaluate(clashesOf, { step: STROKE_STEP });
+      expect(clashes.names.length).toBeGreaterThan(0);
+      expect(clashes.found).toEqual([]);
+      seen[name] ??= clashes.names;
+      expect(clashes.names).toEqual(seen[name]);
+    }
   }
 });
 
