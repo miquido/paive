@@ -65,5 +65,8 @@ test("the flow page in Polish: headings, link lists, answers and live messages",
   // the form of the services refuses a blank name in Polish
   const form = page.getByRole("form", { name: "Dodaj usługę" });
   await form.getByRole("button", { name: "Dodaj usługę" }).click();
-  await expect(form.getByText("Podaj nazwę")).toBeVisible();
+  // the message is in the summary and under the field, which it describes
+  await expect(form.getByRole("textbox", { name: "Nazwa" })).toHaveAccessibleDescription(
+    /Podaj nazwę/u,
+  );
 });
