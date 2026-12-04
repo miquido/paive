@@ -8,11 +8,16 @@ const PRECISION = 100;
 const HALF = 0.5;
 // how far the control points of a link are pushed sideways for each place it is from the middle of
 // the links which share its two nodes
-const BOW = 20;
+const BOW = 40;
 // the part of the edge of a node, in the middle of it, which the links at that edge are spread in
 const SPREAD = 0.6;
-// the points of a stretch of a curve which its length is measured by
-const SAMPLES = 24;
+// where along a stretch of a curve (as the parameter of the Bezier) a label is tried, in order
+const BEFORE_MIDDLE = 0.35;
+const AFTER_MIDDLE = 0.65;
+const QUARTER = 0.25;
+const LABEL_AT = [HALF, BEFORE_MIDDLE, AFTER_MIDDLE, QUARTER, 1 - QUARTER];
+// the room kept around a label, in pixels
+const LABEL_MARGIN = 3;
 
 // the two ways the ranks run, as the names of what is "along" them and "across" them in a box
 const DOWN_AXIS = { across: ["x0", "x1"], along: ["y0", "y1"], vertical: true };
@@ -124,31 +129,53 @@ const cubic = ([from, first, second, to], at) => {
   return lerp(left, right, at);
 };
 
-// the point halfway along the curves, by their length (measured on points sampled from them)
-const middleOf = (curves) => {
-  const sampled = curves.flatMap((points) =>
-    Array.from({ length: SAMPLES + 1 }, (_, step) => cubic(points, step / SAMPLES)),
+// the places a label of a link may take, best first: the middle stretch of the curve before the
+// others, and on each the middle of it before the places towards its ends
+const candidatesOf = (curves) => {
+  const order = Array.from(curves.keys()).toSorted(
+    (one, other) =>
+      Math.abs(one - (curves.length - 1) * HALF) - Math.abs(other - (curves.length - 1) * HALF) ||
+      one - other,
   );
-  const lengths = sampled
-    .slice(1)
-    .map((point, index) => Math.hypot(point.x - sampled[index].x, point.y - sampled[index].y));
-  const half = lengths.reduce((sum, length) => sum + length, 0) * HALF;
-  let walked = 0;
-  for (const [index, length] of lengths.entries()) {
-    if (walked + length >= half) {
-      const part = length === 0 ? 0 : (half - walked) / length;
-      const from = sampled[index];
-      const to = sampled[index + 1];
-      return { x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part };
+  return order.flatMap((index) => LABEL_AT.map((at) => cubic(curves[index], at)));
+};
+
+const around = (point, size) => ({
+  x0: point.x - size.width * HALF - LABEL_MARGIN,
+  x1: point.x + size.width * HALF + LABEL_MARGIN,
+  y0: point.y - size.height * HALF - LABEL_MARGIN,
+  y1: point.y + size.height * HALF + LABEL_MARGIN,
+});
+
+const overlap = (one, other) =>
+  Math.max(0, Math.min(one.x1, other.x1) - Math.max(one.x0, other.x0)) *
+  Math.max(0, Math.min(one.y1, other.y1) - Math.max(one.y0, other.y0));
+
+// the place of each label, in the order given: the first of its candidates whose box touches no
+// label placed before and no obstacle (the boxes of the nodes), else the one which overlaps least.
+// A label is {candidates, size: {width, height}}; gives a point for each
+const placeLabels = (labels, obstacles) => {
+  const taken = [];
+  return labels.map((label) => {
+    let best = null;
+    for (const point of label.candidates) {
+      const box = around(point, label.size);
+      const cost = [...obstacles, ...taken].reduce((sum, other) => sum + overlap(box, other), 0);
+      if (best === null || cost < best.cost) {
+        best = { box, cost, point };
+      }
+      if (cost === 0) {
+        break;
+      }
     }
-    walked += length;
-  }
-  return sampled.at(-1);
+    taken.push(best.box);
+    return best.point;
+  });
 };
 
 // a cubic Bezier for each stretch, its tangents along the ranks, the control points pushed
 // sideways by "bow". Gives the path data, the last control point (the direction the link arrives
-// from) and the middle of the curve, where its label goes
+// from) and the places its label may take
 const curve = (points, axis, bow = 0) => {
   const curves = points.slice(1).map((to, index) => {
     const from = points[index];
@@ -163,8 +190,8 @@ const curve = (points, axis, bow = 0) => {
   const text = (point) => `${round(point.x)} ${round(point.y)}`;
   return {
     arriving: curves.at(-1)[2],
+    candidates: candidatesOf(curves),
     data: `M ${text(curves[0][0])} ${curves.map(([, first, second, to]) => `C ${text(first)} ${text(second)} ${text(to)}`).join(" ")}`,
-    middle: middleOf(curves),
   };
 };
 
@@ -184,4 +211,4 @@ const headData = (tip, arriving, axis) => {
   return `M ${corners.map((corner) => `${round(corner.x)} ${round(corner.y)}`).join(" L ")} Z`;
 };
 
-export { bows, centre, curve, DOWN_AXIS, HALF, headData, RIGHT_AXIS, round, routes };
+export { bows, centre, curve, DOWN_AXIS, headData, placeLabels, RIGHT_AXIS, round, routes };

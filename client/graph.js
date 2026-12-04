@@ -20,6 +20,7 @@ import {
   curve,
   DOWN_AXIS,
   headData,
+  placeLabels,
   RIGHT_AXIS,
   round,
   routes,
@@ -128,8 +129,10 @@ const partOf = (link, { attributes, kind, name }) => {
   return part;
 };
 
+// the parts of a link: its path and head, and its label, a text with no place yet, with the places
+// the geometry offers it
 const partsOf = (link, { points }, bow, axis) => {
-  const { arriving, data, middle } = curve(points, axis, bow);
+  const { arriving, candidates, data } = curve(points, axis, bow);
   const line = partOf(link, { attributes: { d: data }, kind: GRAPH_PATH, name: "path" });
   const head = partOf(link, {
     attributes: { d: headData(points.at(-1), arriving, axis) },
@@ -138,15 +141,30 @@ const partsOf = (link, { points }, bow, axis) => {
   });
   const label = link.item.querySelector(LABEL)?.textContent;
   if (!label) {
-    return [line, head];
+    return { candidates, parts: [line, head], text: null };
   }
   const text = partOf(link, {
-    attributes: { x: round(middle.x), y: round(middle.y) },
+    attributes: { x: 0, y: 0 },
     kind: GRAPH_TEXT,
     name: "text",
   });
   text.textContent = label;
-  return [line, head, text];
+  return { candidates, parts: [line, head, text], text };
+};
+
+// the labels are put where they clash with no other label and no node: the layer is filled, all the
+// sizes are read, and then all the places are written - no read comes after a write
+const placeTexts = (drawn, boxes) => {
+  const labels = drawn.filter(({ text }) => text);
+  const sizes = labels.map(({ text }) => text.getBBox());
+  const points = placeLabels(
+    labels.map(({ candidates }, index) => ({ candidates, size: sizes[index] })),
+    [...boxes.nodes.values()],
+  );
+  for (const [index, { text }] of labels.entries()) {
+    text.setAttribute("x", round(points[index].x));
+    text.setAttribute("y", round(points[index].y));
+  }
 };
 
 const draw = (root) => {
@@ -156,14 +174,15 @@ const draw = (root) => {
   }
   sizeLayer(layer, root);
   const axis = root.getAttribute(`data-${GRAPH}`) === GRAPH_RIGHT ? RIGHT_AXIS : DOWN_AXIS;
-  const links = linksOf(root, boxesOf(root, layer), axis);
+  const boxes = boxesOf(root, layer);
+  const links = linksOf(root, boxes, axis);
   const planned = routes(links, axis);
   const offsets = bows(links.map((link) => [link.from, link.to]));
+  const drawn = links.map((link, index) => partsOf(link, planned[index], offsets[index], axis));
   const drawing = document.createDocumentFragment();
-  for (const [index, link] of links.entries()) {
-    drawing.append(...partsOf(link, planned[index], offsets[index], axis));
-  }
+  drawing.append(...drawn.flatMap(({ parts }) => parts));
   layer.replaceChildren(drawing);
+  placeTexts(drawn, boxes);
   restore(root);
   mark(root);
 };

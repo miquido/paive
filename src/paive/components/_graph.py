@@ -55,10 +55,12 @@ type GraphDirection = Literal["down", "right"]  # the values of ``GRAPH_DOWN`` a
 type GraphLine = Literal["solid", "dashed"]
 
 _WAYPOINT_SIZE: Final = "0.75rem"
-_NODE_GAP: Final = "1.5rem"
+_NODE_GAP: Final = "2.5rem"
 # room between the ranks for the arrows and the labels on them
-_RANK_GAP: Final = "3rem"
-_RANK_GAP_RIGHT: Final = "5rem"
+_RANK_GAP: Final = "4.5rem"
+_RANK_GAP_RIGHT: Final = "6rem"
+# how far a waypoint spreads across its rank: a link which skips the rank passes clear of the nodes
+_WAYPOINT_SPAN: Final = "2.5rem"
 
 # the markers of what the script draws, as selectors: the root styles them, the script knows no
 # class name
@@ -138,6 +140,7 @@ _DIRECTIONS: Final[Mapping[GraphDirection, tuple[Style, Style]]] = {
             justify_content="center",
             align_items="center",
             gap=_NODE_GAP,
+            when={f" > [data-{GRAPH_WAYPOINT}]": {"width": _WAYPOINT_SPAN}},
         ),
     ),
     GRAPH_RIGHT: (
@@ -152,6 +155,7 @@ _DIRECTIONS: Final[Mapping[GraphDirection, tuple[Style, Style]]] = {
             justify_content="center",
             align_items="center",
             gap=_NODE_GAP,
+            when={f" > [data-{GRAPH_WAYPOINT}]": {"height": _WAYPOINT_SPAN}},
         ),
     ),
 }

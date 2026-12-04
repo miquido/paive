@@ -147,6 +147,45 @@ test("every link is drawn from its node to its node", async ({ page }) => {
   await expect(graph.locator("path[data-graph-tone=success]").first()).toBeVisible();
 });
 
+test("no two labels of a graph overlap, and none sits on a stage", async ({ page }) => {
+  await page.setViewportSize(WIDE);
+  await page.goto("/flow");
+  await attached(pipeline(page));
+  await attached(live(page));
+  for (const graph of [pipeline(page), live(page)]) {
+    const clashes = await graph.evaluate((root) => {
+      const owned = (selector) =>
+        [...root.querySelectorAll(selector)].filter(
+          (element) => element.closest("[data-graph]") === root,
+        );
+      const labels = owned("text[data-graph-text]").map((text) => ({
+        box: text.getBoundingClientRect(),
+        name: text.textContent,
+      }));
+      const nodes = owned("[data-graph-node]").map((node) => node.getBoundingClientRect());
+      const touch = (one, other) =>
+        one.left < other.right &&
+        one.right > other.left &&
+        one.top < other.bottom &&
+        one.bottom > other.top;
+      const found = [];
+      for (const [index, label] of labels.entries()) {
+        for (const other of labels.slice(index + 1)) {
+          if (touch(label.box, other.box)) {
+            found.push(`${label.name} and ${other.name}`);
+          }
+        }
+        if (nodes.some((node) => touch(label.box, node))) {
+          found.push(`${label.name} on a stage`);
+        }
+      }
+      return { count: labels.length, found };
+    });
+    expect(clashes.count).toBeGreaterThan(0);
+    expect(clashes.found).toEqual([]);
+  }
+});
+
 test("a long link passes through its waypoint", async ({ page }) => {
   await page.goto("/flow");
   const graph = pipeline(page);

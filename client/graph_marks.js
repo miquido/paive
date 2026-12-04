@@ -13,10 +13,17 @@ const HOVER = "hover";
 const FOCUS = "focus";
 
 const states = new WeakMap();
-// what the last pointer event came from: a tapped node stays ":hover" with no pointer over it, so
-// only a mouse or a pen, which really are over a node, restores the hover
-let pointerType = "mouse";
+// where the last pointer event of a mouse or a pen was (null for a touch, which is over nothing once
+// it is lifted, and when the pointer left the window). A swap or a resize can leave ":hover" stale,
+// as the browser works it out later, so the node under the pointer is asked for at this place
+let pointer = null;
 const HOVERING = new Set(["mouse", "pen"]);
+
+const follow = (event) => {
+  const left = event.type === "pointerout" && event.relatedTarget === null;
+  pointer =
+    HOVERING.has(event.pointerType) && !left ? { x: event.clientX, y: event.clientY } : null;
+};
 
 const stateOf = (root) => {
   if (!states.has(root)) {
@@ -93,7 +100,6 @@ const nodesAround = (event) => {
 };
 
 const entering = (slot) => (event) => {
-  pointerType = event.pointerType || pointerType;
   for (const node of nodesAround(event)) {
     const root = node.closest(ROOT);
     const state = stateOf(root);
@@ -115,25 +121,28 @@ const leaving = (slot) => (event) => {
   }
 };
 
-// a node which the pointer (a mouse or a pen) is over or which holds the focus is marked again when
-// the graph was replaced (a swap made a new root, which has none): no event tells it, as the pointer did not move
+// a node which the pointer (a mouse or a pen) is over, at the place it was last seen, or which holds
+// the focus is marked again when the graph was replaced (a swap made a new root, which has none): no
+// event tells it, as the pointer did not move. What the layout puts under the pointer wins over a
+// key which is older
 const restore = (root) => {
   const state = stateOf(root);
   forget(root, owned(root, NODE));
-  const slots = [[FOCUS, ":focus-within"]];
-  if (HOVERING.has(pointerType)) {
-    slots.push([HOVER, ":hover"]);
+  if (pointer !== null) {
+    const under = document.elementFromPoint(pointer.x, pointer.y);
+    const node = under && owned(root, NODE).find((one) => one.contains(under));
+    state[HOVER] = node ? nodeKey(node) : null;
   }
-  for (const [slot, selector] of slots) {
-    const node =
-      state[slot] === null ? owned(root, NODE).find((one) => one.matches(selector)) : null;
-    if (node) {
-      state[slot] = nodeKey(node);
-    }
+  if (state[FOCUS] === null) {
+    const node = owned(root, NODE).find((one) => one.matches(":focus-within"));
+    state[FOCUS] = node ? nodeKey(node) : null;
   }
 };
 
 const installMarks = () => {
+  for (const type of ["pointermove", "pointerover", "pointerout"]) {
+    document.addEventListener(type, follow, { capture: true, passive: true });
+  }
   document.addEventListener("pointerover", entering(HOVER));
   document.addEventListener("focusin", entering(FOCUS));
   document.addEventListener("pointerout", leaving(HOVER));
