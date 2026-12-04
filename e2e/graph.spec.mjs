@@ -224,20 +224,25 @@ test("no label of a graph overlaps another, a stage or the stroke of another lin
       ["pipeline", pipeline(page)],
       ["live", live(page)],
     ]) {
+      // the labels are checked against the stages, which move before the drawing follows them, a
+      // frame later (a scrollbar which appears narrows the page): until it has, they may touch
+      await expect
+        .poll(async () => (await graph.evaluate(clashesOf, { step: STROKE_STEP })).found, {
+          timeout: SETTLE,
+        })
+        .toEqual([]);
       const clashes = await graph.evaluate(clashesOf, { step: STROKE_STEP });
       expect(clashes.names.length).toBeGreaterThan(0);
-      expect(clashes.found).toEqual([]);
       seen[name] ??= clashes.names;
       expect(clashes.names).toEqual(seen[name]);
     }
   }
 });
 
-test("a long link passes through its waypoint", async ({ page }) => {
-  await page.goto("/flow");
-  const graph = pipeline(page);
-  await attached(graph);
-  const missed = await graph.evaluate(
+// how far each waypoint of the graph is from the path of its link, run in the page: how many
+// waypoints there are and the farthest of them, in pixels
+const missedOf = (graph) =>
+  graph.evaluate(
     (root, limits) => {
       const items = [...root.querySelectorAll("li[data-graph-via]")].filter(
         (item) => item.dataset.graphVia,
@@ -273,9 +278,18 @@ test("a long link passes through its waypoint", async ({ page }) => {
     },
     { sample: SAMPLE },
   );
+
+test("a long link passes through its waypoint", async ({ page }) => {
+  await page.goto("/flow");
+  const graph = pipeline(page);
+  await attached(graph);
   // the long link, and the two ranks the link back from the deploy to the build crosses
-  expect(missed.count).toBe(3);
-  expect(missed.farthest).toBeLessThan(BY_THE_WAY);
+  expect((await missedOf(graph)).count).toBe(3);
+  // the waypoints move with the stages, and the drawing follows them a frame later (a scrollbar
+  // which appears narrows the page): until it has, the link may pass beside them
+  await expect
+    .poll(async () => (await missedOf(graph)).farthest, { timeout: SETTLE })
+    .toBeLessThan(BY_THE_WAY);
 });
 
 test("links between the same two stages are drawn apart", async ({ page }) => {
