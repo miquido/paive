@@ -56,6 +56,7 @@ type GraphLine = Literal["solid", "dashed"]
 
 _WAYPOINT_SIZE: Final = "0.75rem"
 _NODE_GAP: Final = "2.5rem"
+_NODE_WIDTH: Final = "20rem"
 # room between the ranks for the arrows and the labels on them
 _RANK_GAP: Final = "4.5rem"
 _RANK_GAP_RIGHT: Final = "6rem"
@@ -146,6 +147,7 @@ _DIRECTIONS: Final[Mapping[GraphDirection, tuple[Style, Style]]] = {
     GRAPH_RIGHT: (
         htmx.style(
             grid_auto_flow="column",
+            grid_auto_columns="max-content",
             grid_template_rows="minmax(max-content, 1fr)",
             column_gap=_RANK_GAP_RIGHT,
         ),
@@ -159,10 +161,13 @@ _DIRECTIONS: Final[Mapping[GraphDirection, tuple[Style, Style]]] = {
         ),
     ),
 }
+# a node keeps its own width - up to a limit at which its content wraps - and the graph scrolls
+# instead of squeezing it
 _NODE: Final = htmx.style(
     position="relative",
     box_sizing="border-box",
-    min_width=0,
+    flex="none",
+    max_width=_NODE_WIDTH,
     padding="0.75rem 1rem",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
