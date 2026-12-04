@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from typing import Final, Literal
 
 from paive._zones import local_in, utc_of, zone_of
@@ -6,9 +6,13 @@ from paive.formatting import Formats, formats_of
 
 __all__ = (
     "WallClock",
+    "clock_text",
+    "day_text",
     "local_moment",
+    "moment_text",
     "utc_moment",
     "wall_clock",
+    "whole_day",
     "zoned_moment",
 )
 
@@ -73,3 +77,27 @@ def wall_clock(at: datetime, /, *, formats: Formats | None = None) -> WallClock 
     # in the gap neither reading comes back as ``at``; in the overlap both do
     back: datetime = first.astimezone(UTC).astimezone(zone).replace(tzinfo=None)
     return _AMBIGUOUS if back == at else _NONEXISTENT
+
+
+def whole_day(at: date | None, /) -> date | None:
+    """The date a field shows: for a datetime, the one on the wall clock of the formats' zone."""
+    if isinstance(at, datetime):
+        return local_moment(at).date()
+
+    return None if at is None else date(at.year, at.month, at.day)
+
+
+def day_text(at: date | None, /) -> str | None:
+    """A date as ``2026-01-31``, as a date field writes it - ``None`` for none."""
+    day: date | None = whole_day(at)
+    return None if day is None else day.isoformat()
+
+
+def clock_text(at: time, /, *, seconds: bool) -> str:
+    """The wall clock as ``HH:MM`` or ``HH:MM:SS``, a zone and the fractions of a second dropped."""
+    return at.replace(tzinfo=None).isoformat(timespec="seconds" if seconds else "minutes")
+
+
+def moment_text(at: datetime, /, *, seconds: bool) -> str:
+    """A wall clock datetime as ``2026-01-31T08:05``, with ``:SS`` when ``seconds``."""
+    return at.isoformat(timespec="seconds" if seconds else "minutes")

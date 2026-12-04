@@ -392,6 +392,24 @@
     `ActionAttributes` (exported by `paive.components`), a `HxAttributes` with `data`.
 - `Row(id=...)` of `ui.table`: the `id` of the row element (`str | Target`, by the one rule of ids),
     so an answer can take a row out with `Remove(target=...)`.
+- A form built from a `State`. `form_values(state)` (exported from `paive`) is the other direction
+    of `bind_form`: the keys and texts a form showing `state` sends, exactly what `bind_form` reads
+    (a `Sensitive` field is left out). `ui.fields_of(kind, labels=, value=, errors=)` writes one
+    control for each field, by field name, in the order of the `State`: a text input, a password
+    input for a `Sensitive` text, number inputs, a checkbox, the date, time and datetime inputs, a
+    `select` for a `Literal` or an enumeration (a group of checkboxes for a `Sequence` or `Set` of
+    them), and a `select` or a group of checkboxes for a `str`, `int`, `UUID` or `Sequence[str]`
+    which is given options. The words are `labels`, by field name or form key, every field one -
+    a text or the new `FieldText(label=, hint=, placeholder=, options=)` (exported by
+    `paive.components`), never taken from the attributes. `value` is `None` (the defaults), an
+    instance or the raw submission, redisplayed as typed. `ui.model_form(kind, endpoint=, labels=,
+    ...)` is the whole form: the message and the summary of a `FormErrors`, the controls and a
+    submit button (`submit_label`, else the new `Texts.model_form_submit_label`, "Save"); with an
+    `id` its controls are `<id>-<key>`, so two forms in one page never share an id. `FormErrors` is
+    also exported by `paive.components`, as `model_form` takes it. The showcase builds its service
+    form with `model_form` and a profile form of the lab with `fields_of`.
+- `ui.error_summary(id=)`: the id of the summary, `pv-error-summary` when not given (its title is
+    `<id>-title`), for two forms in one page.
 
 ### Changed
 
@@ -626,6 +644,10 @@
 
 ### Fixed
 
+- A field of a plain `Enum` (not a `StrEnum` or an `IntEnum`) never bound with `bind_form`, though
+    enumerations were supported: its options are now read by the text of the value
+    (`str(member.value)`), as those of a `Literal`. A `Literal` or an enumeration with two choices
+    which a form sends as the same text (`Literal[1, "1"]`) is a `TypeError`.
 - The parts of a `ui.card` which have no margin of their own - a stack, a button group - touched
     each other. A card now sets its parts apart by `--pv-gap`, as a stack does; a paragraph keeps
     its own margin, which collapses with it, and the part under the title keeps the title's spacing.

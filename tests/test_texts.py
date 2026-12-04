@@ -55,6 +55,7 @@ NOT_ON_A_PAGE = {
     "chat_composer_label",
     "typing_text",
     "checkbox_group_required_text",
+    "model_form_submit_label",
     "confirm_dialog_confirm_label",
     "tabs_loading",
     "spinner_label",

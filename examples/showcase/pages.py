@@ -529,7 +529,7 @@ async def flow(request: Request) -> Response:
         ui.section(views.pipeline(), title=words.pipeline_title, heading_level=2),
         ui.section(views.live_pipeline(0), title=words.live_title, heading_level=2),
         ui.section(
-            ui.vstack(views.service_form({}, {}), views.services()),
+            ui.vstack(views.service_form(), views.services()),
             title=words.services_title,
             heading_level=2,
         ),

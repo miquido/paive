@@ -3,6 +3,8 @@
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 
+from haiway import State
+
 from paive import Action, Target, ui
 from paive.components import (
     AccordionItem,
@@ -16,6 +18,11 @@ from paive.components import (
     WaterfallSpan,
 )
 from paive.markup import Node
+
+
+class _Form(State):
+    name: str
+
 
 GO = Action(endpoint="/go", method="post")
 DATA = [Datum(label="a", value=1), Datum(label="b", value=2)]
@@ -41,6 +48,7 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "donut_chart": lambda: ui.donut_chart("T", data=DATA),
     "drop_zone": lambda: ui.drop_zone("L", name="n"),
     "empty_state": lambda: ui.empty_state("x", title="T"),
+    "error_summary": lambda: ui.error_summary({"a": "m"}),
     "field": lambda: ui.field("L", name="n"),
     "fieldset": lambda: ui.fieldset("L", "x"),
     "file_field": lambda: ui.file_field("L", name="n"),
@@ -65,6 +73,7 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "logo": ui.logo,
     "markdown_editor": lambda: ui.markdown_editor("L", name="n", preview_endpoint="/p"),
     "message": lambda: ui.message("x"),
+    "model_form": lambda: ui.model_form(_Form, endpoint="/f", labels={"name": "Name"}),
     "multi_select": lambda: ui.multi_select("L", name="n", options=OPTIONS),
     "nav_list": lambda: ui.nav_list(NavItem(label="a", href="/a"), label="L"),
     "open_dialog": lambda: ui.open_dialog("L", target=Target(id="dlg")),

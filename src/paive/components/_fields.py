@@ -8,7 +8,14 @@ from haiway import State, Verifier
 
 from paive._context import state_of
 from paive._hooks import ERROR_SUFFIX, SLIDER_OUTPUT
-from paive._moments import local_moment, utc_moment
+from paive._moments import (
+    clock_text,
+    day_text,
+    local_moment,
+    moment_text,
+    utc_moment,
+    whole_day,
+)
 from paive._routing import Address
 from paive.components._base import (
     Action,
@@ -575,11 +582,6 @@ def _verified_span(step: int | float | None, what: str, /, *, whole: bool = Fals
         raise MarkupError(f"The step of {what} is {unit} above zero")
 
 
-def _clock_text(at: time, /, *, seconds: bool) -> str:
-    # the wall clock as ``HH:MM`` or ``HH:MM:SS``, a zone and the fractions of a second dropped
-    return at.replace(tzinfo=None).isoformat(timespec="seconds" if seconds else "minutes")
-
-
 def _wants_seconds(step: float | None, *given: time | datetime | None) -> bool:
     # a step below a minute needs the seconds written, so does a value which has some
     return (step is not None and step < _SECONDS_IN_MINUTE) or any(
@@ -631,7 +633,7 @@ def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
         When ``min`` is after ``max``, or ``step`` is not a whole number above zero.
     """
     _verified_span(step, "a date field", whole=True)
-    _refuse_reversed(_whole_day(min), _whole_day(max), "a date field")
+    _refuse_reversed(whole_day(min), whole_day(max), "a date field")
     return field(
         label,
         name=name,
@@ -640,30 +642,16 @@ def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
         required=required,
         autocomplete=autocomplete,
         autofocus=autofocus,
-        value=_day_text(value),
+        value=day_text(value),
         hint=hint,
         error=error,
         step=step,
-        min=_day_text(min),
-        max=_day_text(max),
+        min=day_text(min),
+        max=day_text(max),
         readonly=readonly,
         disabled=disabled,
         validate_endpoint=validate_endpoint,
     )
-
-
-def _whole_day(at: date | None, /) -> date | None:
-    # the date of a datetime is the one on the wall clock of the ``time_zone`` of the ``Formats``,
-    # as for a ``datetime_field``: the time of day is not part of a date
-    if isinstance(at, datetime):
-        return local_moment(at).date()
-
-    return None if at is None else date(at.year, at.month, at.day)
-
-
-def _day_text(at: date | None, /) -> str | None:
-    day: date | None = _whole_day(at)
-    return None if day is None else day.isoformat()
 
 
 @names_control
@@ -710,12 +698,12 @@ def time_field(  # noqa: PLR0913 - the attributes of an input, each one optional
         required=required,
         autocomplete=autocomplete,
         autofocus=autofocus,
-        value=None if value is None else _clock_text(value, seconds=seconds),
+        value=None if value is None else clock_text(value, seconds=seconds),
         hint=hint,
         error=error,
         step=step,
-        min=None if min is None else _clock_text(min, seconds=seconds),
-        max=None if max is None else _clock_text(max, seconds=seconds),
+        min=None if min is None else clock_text(min, seconds=seconds),
+        max=None if max is None else clock_text(max, seconds=seconds),
         readonly=readonly,
         disabled=disabled,
         validate_endpoint=validate_endpoint,
@@ -776,20 +764,16 @@ def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one opti
         required=required,
         autocomplete=autocomplete,
         autofocus=autofocus,
-        value=None if local_value is None else _moment_text(local_value, seconds=seconds),
+        value=None if local_value is None else moment_text(local_value, seconds=seconds),
         hint=hint,
         error=error,
         step=step,
-        min=None if local_min is None else _moment_text(local_min, seconds=seconds),
-        max=None if local_max is None else _moment_text(local_max, seconds=seconds),
+        min=None if local_min is None else moment_text(local_min, seconds=seconds),
+        max=None if local_max is None else moment_text(local_max, seconds=seconds),
         readonly=readonly,
         disabled=disabled,
         validate_endpoint=validate_endpoint,
     )
-
-
-def _moment_text(at: datetime, /, *, seconds: bool) -> str:
-    return at.isoformat(timespec="seconds" if seconds else "minutes")
 
 
 @names_control

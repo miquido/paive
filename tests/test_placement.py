@@ -555,9 +555,9 @@ def test_every_component_with_an_optional_id_adopts_the_id_of_its_view() -> None
 
 
 CONTROLS = frozenset(
-    "chat_composer checkbox checkbox_group combobox date_field datetime_field drop_zone field "
-    "file_field json_editor markdown_editor multi_select radio_group select slider switch "
-    "text_area time_field".split()
+    "chat_composer checkbox checkbox_group combobox date_field datetime_field drop_zone "
+    "error_summary field file_field json_editor markdown_editor multi_select radio_group select "
+    "slider switch text_area time_field".split()
 )
 
 

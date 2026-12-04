@@ -2,15 +2,17 @@ import copy
 from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from datetime import UTC, date, datetime, time, timedelta, timezone
-from enum import StrEnum
+from enum import Enum, IntEnum, StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
 import pytest
-from haiway import State, Verifier, ctx
+from haiway import Sensitive, State, Verifier, ctx
 
-from paive import FieldError, Formats, FormErrors, bind_form, ui
-from paive.markup import render
+from paive import FieldError, Formats, FormErrors, bind_form, form_values, ui
+from paive.components import FieldText
+from paive.markup import htmx, render
+from tests._browser import sent_by
 
 
 class Color(StrEnum):
@@ -632,3 +634,253 @@ async def test_the_messages_of_the_call_come_before_the_words_of_the_clocks() ->
         result = bind_form(Moments, {"at": "2026-10-25T02:30"}, messages={"at": "Pick another"})
 
     assert result == FormErrors(fields={"at": "Pick another"})
+
+
+# -- a plain enumeration, and the form which is built from a State
+
+
+class Planet(Enum):
+    EARTH = 3
+    MARS = 4
+    PAIR = (1, 2)
+
+
+class Level(IntEnum):
+    LOW = 1
+    HIGH = 2
+
+
+class Mood(Enum):
+    GLAD = "glad"
+    SAD = "sad"
+
+
+class Choosing(State):
+    planet: Planet
+    level: Level
+    mood: Mood | None = None
+    moods: Sequence[Mood] = ()
+
+
+def test_a_plain_enumeration_binds_by_the_text_of_its_value() -> None:
+    sent = {"planet": "4", "level": "2", "mood": "sad", "moods": ["glad"]}
+    assert bind_form(Choosing, sent) == Choosing(
+        planet=Planet.MARS, level=Level.HIGH, mood=Mood.SAD, moods=(Mood.GLAD,)
+    )
+    assert bind_form(Choosing, {"planet": "(1, 2)", "level": "1"}) == Choosing(
+        planet=Planet.PAIR, level=Level.LOW
+    )
+    assert bind_form(Choosing, {"planet": "Mars", "level": "1"}) == FormErrors(
+        fields={"planet": "Choose one of the options"}
+    )
+
+
+def test_choices_which_a_form_sends_as_one_text_are_refused() -> None:
+    class Twice(State):
+        mixed: Literal[1, "1"]
+
+    with pytest.raises(TypeError, match="mixed"):
+        bind_form(Twice, {"mixed": "1"})
+
+
+class Account(State):
+    name: str
+    secret: Annotated[str | None, Sensitive] = None
+    count: int = 3
+    ratio: float = 0.5
+    active: bool = False
+    day: date = date(2026, 1, 31)
+    clock: time = time(8, 5)
+    moment: datetime = datetime(2026, 1, 31, 8, 5, tzinfo=UTC)
+    ident: UUID = UUID(int=7)
+    level: Level = Level.LOW
+    kind: Literal["a", "b"] = "a"
+    rank: Literal[1, 2] = 1
+    planet: Planet = Planet.EARTH
+    mood: Mood | None = None
+    moods: Sequence[Mood] = ()
+    ranks: AbstractSet[Literal[1, 2]] = frozenset()
+    tags: Sequence[str] = ()
+    team: str = ""
+    due: date | None = None
+    note: str | None = None
+    colour: Color = Color.RED
+    limit: int | None = None
+    weight: float | None = None
+    owner: UUID | None = None
+    alarm: time | None = None
+    seen: datetime | None = None
+    seats: int = 1
+    ticket: UUID = UUID(int=1)
+
+
+def words_of(kind: type[State], /, **given: str | FieldText) -> Mapping[str, str | FieldText]:
+    return {
+        **{attribute.name: attribute.name.title() for attribute in kind.__FIELDS__},
+        **given,
+    }
+
+
+ACCOUNT_WORDS = words_of(
+    Account,
+    tags=FieldText(label="Tags", options=["a", "b", "c"]),
+    team=FieldText(label="Team", options=["dev", "ops"]),
+    seats=FieldText(label="Seats", options=["1", "2", "3"]),
+    ticket=FieldText(
+        label="Ticket", options=[str(UUID(int=1)), "12345678-1234-5678-1234-567812345678"]
+    ),
+)
+
+
+def test_form_values_are_what_bind_form_reads() -> None:
+    account = Account(
+        name="Ann",
+        secret="hunter2",
+        count=4,
+        ratio=2.0,
+        active=True,
+        clock=time(8, 5, 30),
+        level=Level.HIGH,
+        planet=Planet.PAIR,
+        mood=Mood.SAD,
+        moods=(Mood.SAD, Mood.GLAD),
+        ranks=frozenset({2, 1}),
+        tags=("x", "y"),
+        due=date(2026, 2, 1),
+    )
+
+    values = form_values(account)
+
+    assert values == {
+        "name": ("Ann",),
+        "count": ("4",),
+        "ratio": ("2.0",),
+        "active": ("true",),
+        "day": ("2026-01-31",),
+        "clock": ("08:05:30",),
+        "moment": ("2026-01-31T08:05",),
+        "ident": ("00000000-0000-0000-0000-000000000007",),
+        "level": ("2",),
+        "kind": ("a",),
+        "rank": ("1",),
+        "planet": ("(1, 2)",),
+        "mood": ("sad",),
+        "moods": ("sad", "glad"),
+        "ranks": ("1", "2"),
+        "tags": ("x", "y"),
+        "team": ("",),
+        "due": ("2026-02-01",),
+        "colour": ("red",),
+        "seats": ("1",),
+        "ticket": ("00000000-0000-0000-0000-000000000001",),
+    }
+    # a secret is left out, so what a form shows binds to the rest, the secret at its default
+    assert bind_form(Account, values) == account.updating(secret=None)
+
+
+def test_form_values_leave_out_what_a_form_does_not_send() -> None:
+    values = form_values(Account(name="Ann", secret="hunter2"))
+
+    assert "active" not in values
+    assert "note" not in values
+    assert "secret" not in values
+    assert "mood" not in values
+
+
+def test_form_values_are_keyed_by_the_alias() -> None:
+    from haiway import Alias
+
+    class Person(State):
+        full_name: Annotated[str, Alias("fullName")]
+
+    assert form_values(Person(full_name="Ann")) == {"fullName": ("Ann",)}
+
+
+@pytest.mark.asyncio
+async def test_form_values_write_the_wall_clock_of_the_zone() -> None:
+    at = datetime(2026, 7, 1, 10, 30, tzinfo=UTC)
+    async with ctx.scope("test", WARSAW):
+        values = form_values(Account(name="Ann", moment=at))
+
+        assert values["moment"] == ("2026-07-01T12:30",)
+        assert bind_form(Account, values) == Account(name="Ann", moment=at)
+
+
+class Unreadable(State):
+    inner: Account
+
+
+class Mixed(State):
+    either: str | int
+
+
+@pytest.mark.parametrize("kind", [Unreadable, Mixed, Mapped])
+def test_a_state_which_cannot_be_bound_is_refused_in_every_direction(kind: type[State]) -> None:
+    with pytest.raises(TypeError) as bound:
+        bind_form(kind, {})
+
+    with pytest.raises(TypeError) as shown:
+        form_values(kind.__new__(kind))
+
+    with pytest.raises(TypeError) as built:
+        ui.fields_of(kind, labels={})
+
+    assert str(bound.value) == str(shown.value) == str(built.value)
+
+
+def test_a_form_shown_and_sent_binds_to_what_it_showed() -> None:
+    account = Account(
+        name="Ann",
+        count=-4,
+        ratio=0.1,
+        active=True,
+        day=date(2024, 2, 29),
+        clock=time(23, 59, 59),
+        moment=datetime(2026, 12, 31, 23, 59, 59, tzinfo=UTC),
+        ident=UUID("12345678-1234-5678-1234-567812345678"),
+        level=Level.HIGH,
+        kind="b",
+        rank=2,
+        planet=Planet.PAIR,
+        mood=Mood.GLAD,
+        moods=(Mood.SAD,),
+        ranks=frozenset({1, 2}),
+        tags=("a", "b"),
+        team="ops",
+        due=date(2030, 1, 1),
+        note="a < b & c",
+        colour=Color.BLUE,
+        limit=5,
+        weight=2.25,
+        owner=UUID(int=9),
+        alarm=time(6, 30),
+        seen=datetime(2026, 5, 6, 7, 8, 9, tzinfo=UTC),
+        seats=3,
+        ticket=UUID("12345678-1234-5678-1234-567812345678"),
+    )
+
+    for shown in (account, Account(name="Zed")):
+        html = render(htmx.form(*ui.fields_of(Account, labels=ACCOUNT_WORDS, value=shown).values()))
+
+        assert bind_form(Account, sent_by(html)) == shown
+
+
+@pytest.mark.asyncio
+async def test_a_form_shown_and_sent_binds_in_another_zone() -> None:
+    account = Account(name="Ann", moment=datetime(2026, 7, 1, 10, 30, tzinfo=UTC))
+    async with ctx.scope("test", WARSAW):
+        html = render(
+            htmx.form(*ui.fields_of(Account, labels=ACCOUNT_WORDS, value=account).values())
+        )
+
+        assert bind_form(Account, sent_by(html)) == account
+
+
+def test_no_form_shows_a_secret() -> None:
+    typed = {"name": "Ann", "secret": "hunter2"}
+
+    for shown in (Account(name="Ann", secret="hunter2"), typed, None):
+        html = render(htmx.form(*ui.fields_of(Account, labels=ACCOUNT_WORDS, value=shown).values()))
+
+        assert "hunter2" not in html
+        assert 'type="password"' in html

@@ -13,7 +13,9 @@ from paive.components._base import (
     Target,
     accessible_name,
     adopts_id,
+    element_id,
     focus_ring,
+    names_control,
     optional_name,
     own_id,
     styled,
@@ -286,12 +288,14 @@ def form_actions(*children: Child, align: ActionsAlign = "start") -> Node:
     return htmx.div(*children, css=styled(_ACTIONS, _ACTIONS_ALIGN, align, "alignment"))
 
 
+@names_control
 def error_summary(
     errors: Mapping[str, str],
     *,
     title: str | None = None,
     heading_level: Heading = 2,
     ids: Mapping[str, str | Target] | None = None,
+    id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """The list of the errors of a form, to put above it - a link to the control of each.
 
@@ -302,18 +306,21 @@ def error_summary(
     browser does that for a page, the client script for a swap, by the ``autofocus`` of the summary
     - and a click on a link focuses the control and
     brings its label into view; the client script does that, by ``ERROR_SUMMARY``. Put one summary
-    in a page. Without ``errors`` it renders nothing, so the answer of a form can always pass what
-    it found.
+    in a page - or give each its own ``id`` (``pv-error-summary`` when not given, checked by the one
+    rule of ids; its title is ``<id>-title``), as for two forms in one page. Without ``errors`` it
+    renders nothing, so the answer of a form can always pass what it found - which is why it cannot
+    be the root of a view: put it inside the element the view writes.
     """
     texts: Texts = state_of(Texts)
     title = accessible_name(
         texts.error_summary_title if title is None else title, what="An error summary title"
     )
+    summary_id: str = _ERROR_SUMMARY_ID if id is None else element_id(id, what="Error summary id")
     if not errors:
         return None
 
     given: Mapping[str, str | Target] = ids or {}
-    title_id: str = f"{_ERROR_SUMMARY_ID}-title"
+    title_id: str = f"{summary_id}-title"
     return htmx.div(
         HEADINGS[heading_level](title, id=title_id),
         htmx.ul(
@@ -325,7 +332,7 @@ def error_summary(
             )
             for name, message in errors.items()
         ),
-        id=_ERROR_SUMMARY_ID,
+        id=summary_id,
         # no ``role="alert"``: the summary takes the focus, which announces it with its title - an
         # alert would say it twice, and the errors of the fields are plain text, not alerts
         # a group, so its title names it when the focus lands on it

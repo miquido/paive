@@ -37,11 +37,11 @@ What every component shares:
     icon-only or close button - is refused with a `MarkupError` when it is empty or only whitespace,
     as an empty name leaves the element unnamed; optional names are checked when given. A name which
     belongs to an item is checked by its type, so a blank one cannot be built (a `ValidationError`):
-    `Option`, `OptionGroup`, `NavItem`, `NavSection`, `NavTab`, `Tab`, `LazyTab`, `Crumb`,
-    `BulkAction`, `AccordionItem`, `MenuAction`, `MenuLink`, `GraphNode` and `GraphLink`; the label
-    of a `button`, `menu`, `popover`, `open_dialog`, `link_button` or `tooltip`, the title of a
-    `header_bar` and the summary of a `disclosure` are checked where they are a plain text (a node
-    is not looked into). A text which overrides what a setting shows - `copy_label` without
+    `Option`, `OptionGroup`, `FieldText`, `NavItem`, `NavSection`, `NavTab`, `Tab`, `LazyTab`,
+    `Crumb`, `BulkAction`, `AccordionItem`, `MenuAction`, `MenuLink`, `GraphNode` and `GraphLink`;
+    the label of a `button`, `menu`, `popover`, `open_dialog`, `link_button` or `tooltip`, the title
+    of a `header_bar` and the summary of a `disclosure` are checked where they are a plain text (a
+    node is not looked into). A text which overrides what a setting shows - `copy_label` without
     `copy=True`, `new_tab_text` without `external=True`, `remove_label` without `remove`,
     `select_label` without a `selection`, `required_text` without `required=True`, `dismiss_label`
     of a toast which fades, `folded` of a `text_diff` with `context=None` - is a `MarkupError`,
@@ -850,7 +850,9 @@ htmx.ul(
 | `form(*children, endpoint, method="post", target=None, swap=None, disable=None, label=None, class_=None, id=None, reset=False, multipart=False, native_validation=True, data=None)` | Sends its fields                                                    |
 | `form_actions(*children, align="start")`                                                                                                                                            | The row of a form's buttons; `align` is `start`, `end` or `between` |
 | `fieldset(legend, *children, id=None, hint=None, error=None)`                                                                                                                       | A group of fields named by its legend                               |
-| `error_summary(errors, *, title=, heading_level=2, ids=None)`                                                                                                                       | The errors of a form as links to the control of each                |
+| `error_summary(errors, *, title=, heading_level=2, ids=None, id=None)`                                                                                                              | The errors of a form as links to the control of each                |
+| `model_form(kind, *, endpoint, labels, submit_label=None, value=None, errors=None, method="post", label=None, actions=None, id=None)`                                               | A form built from a `State`, which `bind_form` reads                |
+| `fields_of(kind, *, labels, value=None, errors=None)`                                                                                                                               | The controls of a `State` by field name, for a layout of your own   |
 | `filters(*children, endpoint, target, label, trigger=)`                                                                                                                             | A `GET` form which sends its fields when one changes                |
 | `hidden(*, name, value)`                                                                                                                                                            | A hidden input                                                      |
 
@@ -966,9 +968,9 @@ Validation:
     what was typed. The summary is rendered with `autofocus`, which the browser honours for a page
     and the client script once it is swapped in (so a screen reader reads it first), and a click on
     a link focuses the control and brings its label into view (the client script). Without `errors`
-    it renders nothing, so an answer can always pass what it found. Put one summary in a page. Links
-    go to the id `ids[name]`, or `pv-<name>`; the id of a group is that of its `fieldset`, and the
-    link focuses its first option
+    it renders nothing, so an answer can always pass what it found. Put one summary in a page, or
+    give each its own `id` (`pv-error-summary` when not given). Links go to the id `ids[name]`, or
+    `pv-<name>`; the id of a group is that of its `fieldset`, and the link focuses its first option
 - **Live validation**: `validate_endpoint="check/email"` on a `field`, `text_area` or `select` sends
     the value to that endpoint once it is committed (`change`, never while typing, so a screen
     reader is not interrupted). The control is sent with the form around it, as for any request of a
@@ -1124,8 +1126,99 @@ async def signup(request):
     across fields: with `field` it is the error of that field, without it, or naming no field, the
     error of the form as a whole, which comes back as `FormErrors.form` and not in `fields`. Any
     other exception propagates, as a bug of the application
-- It reads a form into a `State`; filling a form from an object is not provided - fields take
-    `value=` themselves
+- It reads a form into a `State`. `form_values(state)` is the other direction: the keys and texts a
+    form showing `state` sends, exactly what `bind_form` reads - see below
+
+Building the form from the `State` too: `ui.model_form(Signup, ...)` writes the form `bind_form`
+reads, and `ui.fields_of(Signup, ...)` its controls one by one, for a layout of your own. Both take
+the words from you, never from the names of the attributes, a `Description` or a verifier.
+
+```python
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Literal
+
+from haiway import Sensitive, State
+
+from paive import FormErrors, bind_form, fragment_response, read_form_values, ui, update, view
+from paive.components import FieldText
+from paive.markup import Node
+
+
+class Settings(State):
+    name: str
+    port: int = 8080
+    mode: Literal["fast", "safe"] = "safe"
+    admin: bool = False
+    token: Annotated[str | None, Sensitive] = None
+
+
+LABELS: Mapping[str, str | FieldText] = {
+    "name": FieldText(label="Name", hint="Shown to your team"),
+    "port": "Port",
+    "mode": FieldText(label="Mode", placeholder="Choose a mode"),
+    "admin": "Administrator",
+    "token": "Token",
+}
+
+
+@view(name="settings-form")
+def settings_form(
+    value: Settings | Mapping[str, Sequence[str]] | None = None, errors: FormErrors | None = None
+) -> Node:
+    # a view, so the answer of a refusal replaces the whole form, summary included
+    return ui.model_form(
+        Settings, endpoint="settings", labels=LABELS, value=value, errors=errors
+    )
+
+
+async def settings(request):
+    values = await read_form_values(request, limit=16_384)
+    if values is None:
+        return fragment_response(ui.message("Too large.", tone="error"), status_code=413)
+
+    match bind_form(Settings, values):
+        case FormErrors() as errors:
+            return update(settings_form(values, errors), status_code=422)
+
+        case saved:
+            return update(settings_form(saved))
+```
+
+- `model_form(kind, *, endpoint, labels, ...)` (all the parameters are in the table above) writes
+    `ui.message(errors.form)` when there is one, an `error_summary` of `errors.fields`, the controls
+    one under another, and the row with the submit button (`submit_label`, else
+    `model_form_submit_label` of `Texts`) followed by `actions`. Native validation is off: the
+    server is the check, and says what is wrong in your words. The form is the root of a view, which
+    gives it its id
+- `fields_of(kind, *, labels, value=None, errors=None)` is the `Mapping` of the controls by the name
+    of the field, in the order of the `State`. Each sends its value under the form key and has the
+    id `pv-<key>`, which `error_summary` links to. With an `id`, `model_form` gives them
+    `<id>-<key>` and the summary `<id>-error-summary`, so two forms in one page never share an id (a
+    key which is itself `error-summary` would collide: alias such a field)
+- `labels` is keyed by field name or form key, as `messages` of `bind_form`, and has to cover every
+    field; a missing or an unknown key is a `TypeError`. A text is the label, a `FieldText` adds the
+    `hint`, the `placeholder` and the `options`. The label is an accessible name, never empty
+- The control is chosen by the type: `str` and `UUID` a text input (`required` unless the field has
+    a default), `str` marked `Sensitive` a password input which never holds a value, `int` a number
+    input of step 1, `float` one of any step, `bool` a checkbox (never required), `date`, `time` and
+    `datetime` their inputs (a `datetime` as the wall clock of the `time_zone` of the `Formats`, as
+    `datetime_field`; the fractions of a second are lost, and a time with seconds sets `step=1`),
+    `Literal` of `str` or `int` and every enumeration a `select` and a `Sequence` or `Set` of them a
+    group of checkboxes. The value of an option is the text of the value (`str(member.value)` for an
+    enumeration). A `str`, `int` or `UUID` given `options` is a `select`, a `Sequence[str]` given
+    `options` a group of checkboxes. An optional field is its base, empty meaning `None`
+- `value` is `None` (the defaults), an instance (shown through `form_values`) or the raw submission
+    (what `read_form_values` returned, shown as typed: a text which is no choice of a select or a
+    group is dropped, a scalar sent twice shows the last one). A secret is shown from none of them
+- Refused with a `TypeError` when the function is called: whatever `bind_form` cannot read (a nested
+    `State`, a mapping, a union), a sequence of something which is no choice and has no `options`,
+    `Sensitive` on anything but a single text, `options` which are not exactly the choices of a
+    `Literal` or an enumeration (they only word them), and a placeholder or options on a control
+    which has no place for them (a checkbox, a date, a group of checkboxes)
+- The form is the `State`: an optional field with a default other than `None` cannot be cleared back
+    to `None` (a blank is the default), and a `Sensitive` field left blank on editing becomes its
+    default. For a secret which keeps its value when blank, declare it
+    `Annotated[str | None, Sensitive] = None` and read `None` as "keep"
 
 `filters`:
 
@@ -2045,6 +2138,7 @@ Value types, made with keyword arguments only:
 | `Target(id=)`                                                                                                                                | `.id` for the element, `.selector` (`#id`) for the request; taken wherever a `target=` or an `id=` of a component which is a target is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `Paging(total=, per_page=, number=1)`                                                                                                        | Which page of how many; `count`, `slice(items)`, `previous` and `next` derive from it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `Option(value=, label=None, disabled=False)`, `OptionGroup(label=, options=)`                                                                | `select`, `combobox`, `multi_select`, `checkbox_group`, `radio_group`, `segmented`; a text stands for an option of that value and label                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `FieldText(label=, hint=None, placeholder=None, options=None)`                                                                               | `model_form`, `fields_of`: the words of one field of a `State`; `options` make a `select` of a `str`, `int` or `UUID` and a group of checkboxes of a `Sequence[str]`, and word the choices of a `Literal` or an enumeration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `Column(name=, numeric=False, sort=None)`, `ColumnSort(action=, order="none")`, `Row(cells=, current=False, data=None, key=None, id=None)`   | `table`, `table_rows`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `Selection(form=, name="selected", selected=frozenset(), scope="shown")`, `BulkAction(label=, action=, variant="secondary")`                 | `table`, `table_rows`, `bulk_actions`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `Tab(key=, label=, content=)`, `LazyTab(key=, label=, endpoint=, placeholder=)`                                                              | `tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
