@@ -4,6 +4,24 @@ from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from html.parser import HTMLParser
 
 
+def _sanitized(kind: str, value: str, /) -> str:
+    # what a browser does to the value of an input before it sends it: a text input has no line
+    # breaks, a number input holds a number or nothing
+    if kind == "number":
+        try:
+            float(value)
+
+        except ValueError:
+            return ""
+
+        return value
+
+    if kind in {"text", "password", "search", "email", "tel", "url"}:
+        return value.replace("\r", "").replace("\n", "")
+
+    return value
+
+
 class _Controls(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
@@ -38,7 +56,7 @@ class _Controls(HTMLParser):
 
                 return
 
-            self.sent.setdefault(name, []).append(found.get("value") or "")
+            self.sent.setdefault(name, []).append(_sanitized(kind, found.get("value") or ""))
 
     def handle_data(self, data: str) -> None:
         if self.text_area is not None:

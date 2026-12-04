@@ -418,6 +418,10 @@
     attribute; haiway 0.68 binds a jobs runtime in the lifespan of `ServerContext`, which has to be
     left in the task it was entered in, as a server does. paive follows them with no change to its
     own API - `bind_form` reads `int` and `float` fields as before.
+- `bind_form` refuses with a `TypeError` a `Literal` or an enumeration whose choices a form sends
+    as the same text (`Literal[1, "1"]`) or as a blank (`Literal["", "a"]`), as it does any type it
+    cannot read. A key of `messages` which names a field twice, by its name and by its alias, is a
+    `TypeError` too.
 - A swap no longer leaves a gap between inserting new content and wiring it. The default of htmx's
     `defaultSettleDelay` is now `0` in the `htmx-config` of a page (htmx: 1 ms; an application may
     still set it with `HtmxLoading(config=...)`): with 1 ms, content which shares ids with what it
@@ -646,8 +650,7 @@
 
 - A field of a plain `Enum` (not a `StrEnum` or an `IntEnum`) never bound with `bind_form`, though
     enumerations were supported: its options are now read by the text of the value
-    (`str(member.value)`), as those of a `Literal`. A `Literal` or an enumeration with two choices
-    which a form sends as the same text (`Literal[1, "1"]`) is a `TypeError`.
+    (`str(member.value)`), as those of a `Literal`.
 - The parts of a `ui.card` which have no margin of their own - a stack, a button group - touched
     each other. A card now sets its parts apart by `--pv-gap`, as a stack does; a paragraph keeps
     its own margin, which collapses with it, and the part under the title keeps the title's spacing.

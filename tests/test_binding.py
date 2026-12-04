@@ -765,7 +765,7 @@ def test_form_values_are_what_bind_form_reads() -> None:
         "rank": ("1",),
         "planet": ("(1, 2)",),
         "mood": ("sad",),
-        "moods": ("sad", "glad"),
+        "moods": ("glad", "sad"),
         "ranks": ("1", "2"),
         "tags": ("x", "y"),
         "team": ("",),
@@ -775,7 +775,7 @@ def test_form_values_are_what_bind_form_reads() -> None:
         "ticket": ("00000000-0000-0000-0000-000000000001",),
     }
     # a secret is left out, so what a form shows binds to the rest, the secret at its default
-    assert bind_form(Account, values) == account.updating(secret=None)
+    assert bind_form(Account, values) == account.updating(secret=None, moods=(Mood.GLAD, Mood.SAD))
 
 
 def test_form_values_leave_out_what_a_form_does_not_send() -> None:
@@ -884,3 +884,95 @@ def test_no_form_shows_a_secret() -> None:
 
         assert "hunter2" not in html
         assert 'type="password"' in html
+
+
+def test_a_sequence_of_choices_is_sent_once_in_the_order_of_the_choices() -> None:
+    shown = Account(name="Ann", moods=(Mood.SAD, Mood.GLAD, Mood.SAD), tags=("b", "a", "b"))
+
+    assert form_values(shown)["moods"] == ("glad", "sad")
+    html = render(htmx.form(*ui.fields_of(Account, labels=ACCOUNT_WORDS, value=shown).values()))
+    # what the form shows is what form_values says, so what it sends binds the same way
+    assert tuple(sent_by(html)["moods"]) == form_values(shown)["moods"]
+    assert bind_form(Account, sent_by(html)) == shown.updating(
+        moods=(Mood.GLAD, Mood.SAD), tags=("a", "b")
+    )
+
+
+def test_a_sequence_of_texts_with_options_is_sent_in_the_order_of_the_options() -> None:
+    shown = Account(name="Ann", tags=("c", "a", "c"))
+    html = render(htmx.form(*ui.fields_of(Account, labels=ACCOUNT_WORDS, value=shown).values()))
+
+    assert tuple(sent_by(html)["tags"]) == ("a", "c")
+
+
+@pytest.mark.asyncio
+async def test_a_moment_in_a_repeated_hour_of_the_zone_is_refused_when_sent_back() -> None:
+    # the clocks of Warsaw show 02:30 twice on 2026-10-25
+    at = datetime(2026, 10, 25, 0, 30, tzinfo=UTC)
+    async with ctx.scope("test", WARSAW):
+        values = form_values(Account(name="Ann", moment=at))
+
+        assert values["moment"] == ("2026-10-25T02:30",)
+        assert isinstance(bind_form(Account, values), FormErrors)
+
+
+def test_a_datetime_without_a_time_zone_is_read_back_aware() -> None:
+    naive = datetime(2026, 1, 2, 3, 4)
+    read = bind_form(Account, form_values(Account(name="Ann", moment=naive)))
+
+    assert isinstance(read, Account)
+    assert read.moment == naive.replace(tzinfo=UTC)
+    assert read.moment != naive
+
+
+def test_a_time_with_a_time_zone_is_read_back_without_one() -> None:
+    aware = time(6, 30, tzinfo=UTC)
+    read = bind_form(Account, form_values(Account(name="Ann", clock=aware)))
+
+    assert isinstance(read, Account)
+    assert read.clock == time(6, 30)
+    assert read.clock.tzinfo is None
+
+
+def test_an_optional_field_without_a_default_is_required() -> None:
+    class Needed(State):
+        when: date | None
+
+    assert bind_form(Needed, form_values(Needed(when=None))) == FormErrors(
+        fields={"when": "Enter a value"}
+    )
+
+
+def test_a_choice_which_a_form_sends_as_a_blank_is_refused() -> None:
+    class Blank(State):
+        pick: Literal["", "a"]
+
+    with pytest.raises(TypeError, match="pick"):
+        bind_form(Blank, {})
+
+    with pytest.raises(TypeError, match="pick"):
+        ui.fields_of(Blank, labels={"pick": "Pick"})
+
+
+def test_a_field_is_named_by_its_name_or_its_key_but_not_both() -> None:
+    from haiway import Alias
+
+    class Person(State):
+        full_name: Annotated[str, Alias("fullName")]
+
+    with pytest.raises(TypeError, match="twice"):
+        bind_form(Person, {}, messages={"full_name": "a", "fullName": "b"})
+
+    with pytest.raises(TypeError, match="twice"):
+        ui.fields_of(Person, labels={"full_name": "a", "fullName": "b"})
+
+    with pytest.raises(TypeError, match="twice"):
+        ui.fields_of(Person, labels={"full_name": "a"}, errors={"full_name": "a", "fullName": "b"})
+
+
+def test_a_str_is_a_single_line_in_a_form() -> None:
+    shown = Account(name="first\nsecond")
+    html = render(htmx.form(*ui.fields_of(Account, labels=ACCOUNT_WORDS, value=shown).values()))
+
+    # a browser drops the line breaks of what a text input holds
+    assert bind_form(Account, sent_by(html)) == shown.updating(name="firstsecond")

@@ -15,7 +15,6 @@ from paive.components._base import (
     adopts_id,
     element_id,
     focus_ring,
-    names_control,
     optional_name,
     own_id,
     styled,
@@ -42,7 +41,7 @@ from paive.texts import Texts
 
 type ActionsAlign = Literal["start", "end", "between"]
 type FormMethod = Literal["post", "put", "patch", "delete"]
-_ERROR_SUMMARY_ID: Final = "pv-error-summary"
+ERROR_SUMMARY_ID: Final = "pv-error-summary"
 # a form carries the fields of its own - the methods which have a body, never ``get``
 _FORM_METHODS: Final[Sequence[str]] = get_args(FormMethod.__value__)
 # what sends the filters: ``submit`` (Enter in a text field) and ``change`` of the controls which
@@ -288,7 +287,7 @@ def form_actions(*children: Child, align: ActionsAlign = "start") -> Node:
     return htmx.div(*children, css=styled(_ACTIONS, _ACTIONS_ALIGN, align, "alignment"))
 
 
-@names_control
+@adopts_id
 def error_summary(
     errors: Mapping[str, str],
     *,
@@ -308,14 +307,14 @@ def error_summary(
     brings its label into view; the client script does that, by ``ERROR_SUMMARY``. Put one summary
     in a page - or give each its own ``id`` (``pv-error-summary`` when not given, checked by the one
     rule of ids; its title is ``<id>-title``), as for two forms in one page. Without ``errors`` it
-    renders nothing, so the answer of a form can always pass what it found - which is why it cannot
-    be the root of a view: put it inside the element the view writes.
+    renders nothing, so the answer of a form can always pass what it found - which makes it a poor
+    root of a view, whose element is always there: put it inside the element the view writes.
     """
     texts: Texts = state_of(Texts)
     title = accessible_name(
         texts.error_summary_title if title is None else title, what="An error summary title"
     )
-    summary_id: str = _ERROR_SUMMARY_ID if id is None else element_id(id, what="Error summary id")
+    summary_id: str = ERROR_SUMMARY_ID if id is None else element_id(id, what="Error summary id")
     if not errors:
         return None
 

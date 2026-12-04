@@ -33,7 +33,7 @@ from enum import Enum
 from functools import cache
 from math import isfinite
 from types import NoneType, UnionType
-from typing import Annotated, Any, Literal, Self, Union, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, Final, Literal, Self, Union, get_args, get_origin, get_type_hints
 from uuid import UUID
 
 from haiway import State, ValidationError
@@ -175,6 +175,10 @@ _INTEGER = re.compile(r"[+-]?[0-9]+", re.ASCII)
 _DECIMAL = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", re.ASCII)
 
 
+# what a checkbox sends while it is checked (internal): the one owner of the text
+CHECKED: Final = "true"
+
+
 @dataclass(frozen=True, slots=True)
 class FieldShape:
     """What a form holds of one field of a ``State`` (internal, shared with the components)."""
@@ -183,8 +187,6 @@ class FieldShape:
     key: str
     kind: FieldKind
     many: bool
-    # without a default, a form which lacks the field is refused
-    required: bool
     # a secret: shown by no form, echoed by none
     sensitive: bool
     # the default of the field, ``None`` when it has none
@@ -192,6 +194,11 @@ class FieldShape:
     # the values of a ``Literal`` and of an enumeration by the text a form sends: haiway takes no
     # text for an integer ``Literal`` or a plain ``Enum``. Empty for any other field
     choices: Mapping[str, Any]
+
+    @property
+    def required(self) -> bool:
+        """Without a default, a form which lacks the field is refused - ``X | None`` included."""
+        return self.default is None
 
 
 def _unwrapped(annotation: Any) -> Any:
@@ -265,6 +272,9 @@ def _choices(kind: type[State], name: str, annotation: Any, /) -> Mapping[str, A
     else:
         return {}
 
+    if any(not text.strip() for text in texts):
+        raise TypeError(f"{kind.__qualname__}.{name} has a choice which a form sends as a blank")
+
     if len(set(texts)) != len(texts):
         raise TypeError(
             f"{kind.__qualname__}.{name} has choices which a form sends as the same text"
@@ -303,7 +313,6 @@ def field_shapes(kind: type[State]) -> Sequence[FieldShape]:
                 key=attribute.key,
                 kind=resolved[0],
                 many=resolved[1],
-                required=attribute.required,
                 sensitive=attribute.redaction is not None,
                 default=attribute.default if attribute.default.available else None,
                 choices=_choices(kind, attribute.name, hints[attribute.name]),
@@ -311,6 +320,44 @@ def field_shapes(kind: type[State]) -> Sequence[FieldShape]:
         )
 
     return tuple(shapes)
+
+
+def shape_named(shapes: Sequence[FieldShape], name: str, /) -> FieldShape | None:
+    """The field a text names, by its name or else its form key (internal): the one rule of it."""
+    return next((shape for shape in shapes if shape.name == name), None) or next(
+        (shape for shape in shapes if shape.key == name), None
+    )
+
+
+def given_by_field[Item](
+    kind: type[State],
+    shapes: Sequence[FieldShape],
+    given: Mapping[str, Item],
+    /,
+    *,
+    what: str,
+) -> Mapping[str, Item]:
+    """What is given by the name or the form key of fields, by the name of each (internal).
+
+    Raises
+    ------
+    TypeError
+        When a key names no field, or one field is named twice, by its name and by its key.
+    """
+    if unknown := sorted(name for name in given if shape_named(shapes, name) is None):
+        raise TypeError(f"{what} of {kind.__qualname__} name no field: {', '.join(unknown)}")
+
+    found: MutableMapping[str, Item] = {}
+    for name, item in given.items():
+        shape: FieldShape = shape_named(shapes, name)  # pyright: ignore[reportAssignmentType]
+        if shape.name in found:
+            raise TypeError(
+                f"{what} of {kind.__qualname__} name {shape.name} twice, by its name and its key"
+            )
+
+        found[shape.name] = item
+
+    return found
 
 
 def submitted_texts(value: str | Sequence[str] | None, /) -> Sequence[str]:
@@ -353,46 +400,58 @@ def _text_of(shape: FieldShape, item: Any, /) -> str:
 def field_texts(shape: FieldShape, value: Any, /) -> Sequence[str]:
     """What a form showing ``value`` in the field sends under its key: nothing for none (internal).
 
-    A ``bool`` sends ``"true"`` while it is ``True``, as a checkbox, and nothing otherwise.
+    A ``bool`` sends ``CHECKED`` while it is ``True``, as a checkbox, and nothing otherwise. A
+    choice - one of a sequence or a set too - is written in the order of the choices and once, as
+    the group of controls which shows it sends it; a set of anything else is sorted by its texts.
     """
     if value is None:
         return ()
 
     if shape.kind == "bool":
-        return ("true",) if value else ()
+        return (CHECKED,) if value else ()
 
     if not shape.many:
         return (_text_of(shape, value),)
 
     texts: Sequence[str] = tuple(_text_of(shape, item) for item in value)
-    if isinstance(value, AbstractSet):
-        # a set has no order of its own: the order of the choices, else the texts
-        order: Sequence[str] = list(shape.choices)
-        return tuple(
-            sorted(texts, key=lambda text: (order.index(text) if text in order else 0, text))
-        )
+    if shape.kind == "choice":
+        # the controls of a choice send each option once, in the order of the options
+        return tuple(text for text in shape.choices if text in texts)
 
-    return texts
+    # a set has no order of its own
+    return tuple(sorted(texts)) if isinstance(value, AbstractSet) else texts
 
 
 def form_values(state: State, /) -> Mapping[str, Sequence[str]]:
-    """The values a form showing ``state`` sends - exactly what ``bind_form`` reads back.
+    """The values a form showing ``state`` sends: what ``bind_form`` reads, for what a form holds.
 
     The keys are the form keys (the alias of a field, else its name), the values the texts of the
     controls ``ui.fields_of`` writes: numbers as written, ``float`` by ``repr``, a ``date`` as
     ``2026-01-31``, a ``time`` as ``08:05`` (``:SS`` when it has seconds), a ``datetime`` as the
     wall clock of the ``time_zone`` of the ``Formats`` of the context, an enumeration or a
-    ``Literal`` as the text of its value, a sequence or a set as every item. A ``bool`` is
-    ``"true"`` while it is ``True`` and left out otherwise, as a checkbox sends nothing when
-    unchecked, and so is a field which holds ``None``. The fractions of a second of a ``time`` and
-    a ``datetime`` are dropped, as a form has none.
+    ``Literal`` as the text of its value. A ``bool`` is ``"true"`` while it is ``True`` and left out
+    otherwise, as a checkbox sends nothing when unchecked, and so is a field which holds ``None``.
+    A choice in a ``Sequence`` or a ``Set`` is written once, in the order of the choices; any other
+    set in the order of its texts.
 
     A field marked ``Sensitive`` is left out: a secret is shown by no form. A form which shows it
     sends nothing for it, and ``bind_form`` takes its default.
 
     ``bind_form(type(state), form_values(state))`` is ``state`` again, but for what a form cannot
-    hold: the fractions of a second, a blank text (it is absent), the optional field whose default
-    is not ``None`` and which holds ``None``, and a secret.
+    hold:
+
+    - the fractions of a second of a ``time`` and a ``datetime``, and the time zone of a ``time``
+      (read back without one)
+    - a ``datetime`` without a time zone, which is read back aware, as UTC taken in the zone of the
+      ``Formats``; and one in an hour which the clocks of that zone repeat or skip, which
+      ``bind_form`` refuses
+    - a blank text, which is absent, so a required field fails and an optional one is its default
+    - a field which is optional (``X | None``) with a default other than ``None``, holding
+      ``None``, which reads back as the default; and one without a default (``X | None`` is
+      required), which a form cannot send empty
+    - a secret
+    - a ``Sequence[str]`` which ``ui.fields_of`` shows as a group given ``options``: the order is
+      the one of the options, and a repeated text is sent once
 
     Parameters
     ----------
@@ -447,13 +506,14 @@ def _message(
     cause: BaseException | None,
     messages: Mapping[str, str],
 ) -> str:
+    # ``messages`` by the name of the field
     if isinstance(cause, ValidationError):
         cause = cause.cause
 
     if isinstance(cause, FieldError):
         return cause.message
 
-    if (given := messages.get(shape.name) or messages.get(shape.key)) is not None:
+    if (given := messages.get(shape.name)) is not None:
         return given
 
     words: BindingText = state_of(Texts).binding
@@ -481,13 +541,11 @@ def _failure(
     if not isinstance(cause, FieldError):
         return None
 
-    by_name: Mapping[str, FieldShape] = {
-        **{shape.key: shape for shape in shapes},
-        **{shape.name: shape for shape in shapes},
-    }
-    target: FieldShape | None = by_name.get(cause.field) if cause.field is not None else None
+    target: FieldShape | None = (
+        shape_named(shapes, cause.field) if cause.field is not None else None
+    )
     if target is None and path is not None:
-        target = by_name.get(path)
+        target = shape_named(shapes, path)
 
     if target is None:
         return FormErrors(fields={}, form=cause.message)
@@ -573,7 +631,7 @@ def _read_field(
         return {shape.name: attribute.validate(bool(present))}
 
     if not present:
-        if attribute.required:
+        if shape.required:
             raise _Missing
 
         return {}
@@ -639,10 +697,7 @@ def bind_form[S: State](
         The state, or the errors to show.
     """
     shapes: Sequence[FieldShape] = field_shapes(kind)
-    given: Mapping[str, str] = messages or {}
-    known: AbstractSet[str] = {name for shape in shapes for name in (shape.name, shape.key)}
-    if unknown := sorted(set(given) - known):
-        raise TypeError(f"messages of {kind.__qualname__} name no field: {', '.join(unknown)}")
+    given: Mapping[str, str] = given_by_field(kind, shapes, messages or {}, what="messages")
 
     attributes = {attribute.name: attribute for attribute in kind.__FIELDS__}
     validated: MutableMapping[str, Any] = {}

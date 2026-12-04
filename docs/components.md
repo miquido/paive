@@ -1127,7 +1127,7 @@ async def signup(request):
     error of the form as a whole, which comes back as `FormErrors.form` and not in `fields`. Any
     other exception propagates, as a bug of the application
 - It reads a form into a `State`. `form_values(state)` is the other direction: the keys and texts a
-    form showing `state` sends, exactly what `bind_form` reads - see below
+    form showing `state` sends, what `bind_form` reads back for what a form holds - see below
 
 Building the form from the `State` too: `ui.model_form(Signup, ...)` writes the form `bind_form`
 reads, and `ui.fields_of(Signup, ...)` its controls one by one, for a layout of your own. Both take
@@ -1206,19 +1206,34 @@ async def settings(request):
     `Literal` of `str` or `int` and every enumeration a `select` and a `Sequence` or `Set` of them a
     group of checkboxes. The value of an option is the text of the value (`str(member.value)` for an
     enumeration). A `str`, `int` or `UUID` given `options` is a `select`, a `Sequence[str]` given
-    `options` a group of checkboxes. An optional field is its base, empty meaning `None`
+    `options` a group of checkboxes. An optional field (`X | None`) is its base. A `str` is a single
+    line: the browser drops the line breaks of what is typed in a text input, so put a
+    `ui.text_area` of your own beside the generated controls for a longer text
 - `value` is `None` (the defaults), an instance (shown through `form_values`) or the raw submission
     (what `read_form_values` returned, shown as typed: a text which is no choice of a select or a
     group is dropped, a scalar sent twice shows the last one). A secret is shown from none of them
-- Refused with a `TypeError` when the function is called: whatever `bind_form` cannot read (a nested
-    `State`, a mapping, a union), a sequence of something which is no choice and has no `options`,
-    `Sensitive` on anything but a single text, `options` which are not exactly the choices of a
-    `Literal` or an enumeration (they only word them), and a placeholder or options on a control
-    which has no place for them (a checkbox, a date, a group of checkboxes)
-- The form is the `State`: an optional field with a default other than `None` cannot be cleared back
-    to `None` (a blank is the default), and a `Sensitive` field left blank on editing becomes its
-    default. For a secret which keeps its value when blank, declare it
-    `Annotated[str | None, Sensitive] = None` and read `None` as "keep"
+- `bind_form`, `form_values` and `fields_of` raise `TypeError` for whatever `bind_form` cannot read
+    (a nested `State`, a mapping, a union, a choice a form sends as a blank or as the text of
+    another); `fields_of` for a sequence of anything but texts and choices, a sequence of texts
+    without `options`, `Sensitive` on anything but a single text, `options` which are not exactly
+    the choices of a `Literal` or an enumeration (they only word them), and a `labels` or `errors`
+    which names no field, or one twice (by its name and by its key). It raises `MarkupError` for
+    words which ask a control for what it has no place for (a placeholder on a checkbox, a date or a
+    group of checkboxes, `options` on a float or a password), for a value outside the `options` of
+    its select, and for two controls which would write the same id - checked whatever `errors` holds
+    (`name` with `name-hint`, a group `tags` with a field `tags-0`, a key `error-summary`)
+- `form_values` is what `bind_form` reads back, but for what a form cannot hold: the fractions of a
+    second, the time zone of a `time` (read back without one), a `datetime` without a time zone
+    (read back aware, as UTC in the zone of the `Formats`) or in an hour the clocks of the zone
+    repeat or skip (`bind_form` refuses it), a blank text, `X | None` holding `None` with a default
+    other than `None`, a secret, and a `Sequence[str]` given `options` (its order is the options',
+    each text once). A choice in a sequence or a set is always written once, in the order of the
+    choices
+- The form is the `State`: `X | None` without a default is required and cannot be sent empty, an
+    optional field with a default other than `None` cannot be cleared back to `None` (a blank is the
+    default), and a `Sensitive` field left blank on editing becomes its default. For a secret which
+    keeps its value when blank, declare it `Annotated[str | None, Sensitive] = None` and read `None`
+    as "keep"
 
 `filters`:
 

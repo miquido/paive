@@ -4,13 +4,16 @@ from typing import Annotated
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._hooks import ERROR_SUFFIX
 from paive._routing import Address
 from paive.binding import (
+    CHECKED,
     FieldShape,
     FormErrors,
     field_shapes,
     field_texts,
     form_values,
+    given_by_field,
     submitted_texts,
 )
 from paive.components._base import (
@@ -35,8 +38,14 @@ from paive.components._fields import (
     resolved_options,
     select,
 )
-from paive.components._forms import FormMethod, error_summary, form, form_actions
-from paive.markup import Child, Node
+from paive.components._forms import (
+    ERROR_SUMMARY_ID,
+    FormMethod,
+    error_summary,
+    form,
+    form_actions,
+)
+from paive.markup import Child, MarkupError, Node
 from paive.texts import Texts
 
 type FieldValue = State | Mapping[str, str | Sequence[str]] | None
@@ -73,7 +82,13 @@ class FieldText(State):
 
 
 def _refused(kind: type[State], shape: FieldShape, why: str, /) -> TypeError:
+    # the type of the field has no control
     return TypeError(f"{kind.__qualname__}.{shape.name} {why}")
+
+
+def _misused(kind: type[State], shape: FieldShape, why: str, /) -> MarkupError:
+    # the words of the field ask a control for what it has no place for
+    return MarkupError(f"{kind.__qualname__}.{shape.name} {why}")
 
 
 def _words_by_field(
@@ -84,20 +99,14 @@ def _words_by_field(
 ) -> Mapping[str, FieldText]:
     # the words of every field, by its name: given by the name or the form key, as the ``messages``
     # of ``bind_form``
-    known: Sequence[str] = [name for shape in shapes for name in (shape.name, shape.key)]
-    if unknown := sorted(set(labels) - set(known)):
-        raise TypeError(f"labels of {kind.__qualname__} name no field: {', '.join(unknown)}")
-
-    found: MutableMapping[str, FieldText] = {}
-    for shape in shapes:
-        given: str | FieldText | None = labels.get(shape.name, labels.get(shape.key))
-        if given is not None:
-            found[shape.name] = FieldText(label=given) if isinstance(given, str) else given
-
-    if missing := [shape.name for shape in shapes if shape.name not in found]:
+    given: Mapping[str, str | FieldText] = given_by_field(kind, shapes, labels, what="labels")
+    if missing := [shape.name for shape in shapes if shape.name not in given]:
         raise TypeError(f"labels of {kind.__qualname__} lack the fields: {', '.join(missing)}")
 
-    return found
+    return {
+        name: FieldText(label=words) if isinstance(words, str) else words
+        for name, words in given.items()
+    }
 
 
 def _messages_by_key(
@@ -107,18 +116,8 @@ def _messages_by_key(
     /,
 ) -> Mapping[str, str]:
     # the errors by the form key of the field, whether they name it by its key or its name
-    by_name: Mapping[str, str] = {
-        **{shape.name: shape.key for shape in shapes},
-        **{shape.key: shape.key for shape in shapes},
-    }
-    found: MutableMapping[str, str] = {}
-    for name, text in (errors or {}).items():
-        if name not in by_name:
-            raise TypeError(f"errors of {kind.__qualname__} name no field: {name}")
-
-        found[by_name[name]] = text
-
-    return found
+    given: Mapping[str, str] = given_by_field(kind, shapes, errors or {}, what="errors")
+    return {shape.key: given[shape.name] for shape in shapes if shape.name in given}
 
 
 def control_id(prefix: str | None, key: str, /) -> str:
@@ -194,8 +193,11 @@ def _password(
     cid: str,
     error: str | None,
 ) -> Node:
-    if shape.kind != "text" or shape.many or words.options is not None:
+    if shape.kind != "text" or shape.many:
         raise _refused(kind, shape, "is Sensitive and not a single text: nothing can show it")
+
+    if words.options is not None:
+        raise _misused(kind, shape, "is a password, which takes no options")
 
     return field(
         words.label,
@@ -221,22 +223,20 @@ def _choice(
 ) -> Node:
     # a select, or a group of checkboxes for a sequence. ``dropping``: the texts come from a
     # submission, so what is no choice is dropped, not refused
-    if shape.kind not in ("choice", "text", "int", "uuid") or (
-        shape.many and shape.kind not in ("choice", "text")
-    ):
-        raise _refused(kind, shape, "takes no options")
+    if shape.kind not in ("choice", "text", "int", "uuid"):
+        raise _misused(kind, shape, "takes no options")
 
     choices: Sequence[str | Option | OptionGroup] = _choices(kind, shape, words)
     resolved: Sequence[Option] = resolved_options(choices)
     if shape.many:
         if words.placeholder is not None:
-            raise _refused(kind, shape, "has a group of choices, which has no placeholder")
+            raise _misused(kind, shape, "is a group of choices, which has no placeholder")
 
         flat: Sequence[str | Option] = [
             entry for entry in choices if not isinstance(entry, OptionGroup)
         ]
         if len(flat) != len(choices):
-            raise _refused(kind, shape, "has a group of choices, which has no option groups")
+            raise _misused(kind, shape, "is a group of choices, which has no option groups")
 
         known: Sequence[str] = [option.value for option in resolved]
         return checkbox_group(
@@ -277,20 +277,21 @@ def _input(
     text: str | None = texts[-1] if texts else None
     if shape.kind == "bool":
         if words.placeholder is not None:
-            raise _refused(kind, shape, "is a checkbox, which has no placeholder")
+            raise _misused(kind, shape, "is a checkbox, which has no placeholder")
 
         return checkbox(
             words.label,
             name=shape.key,
             id=cid,
             checked=bool(texts),
+            value=CHECKED,
             hint=words.hint,
             error=error,
         )
 
     if shape.kind in _INPUT_TYPES:
         if words.placeholder is not None:
-            raise _refused(kind, shape, "is a date or a time, which has no placeholder")
+            raise _misused(kind, shape, "is a date or a time, which has no placeholder")
 
         # a time with seconds needs the step of a second, or the browser calls it invalid
         seconds: bool = (
@@ -336,13 +337,34 @@ def _widget(
     if shape.sensitive:
         return _password(kind, shape, words, cid=cid, error=error)
 
+    if shape.many and shape.kind not in ("choice", "text"):
+        raise _refused(kind, shape, f"is a sequence of {shape.kind} values, which no control fits")
+
+    if shape.many and shape.kind == "text" and words.options is None:
+        raise _refused(kind, shape, "is a sequence of texts, which has a control only with options")
+
     if shape.kind == "choice" or words.options is not None:
         return _choice(kind, shape, words, texts, cid=cid, error=error, dropping=dropping)
 
-    if shape.many:
-        raise _refused(kind, shape, "is a sequence of something which is no choice: give options")
-
     return _input(kind, shape, words, texts, cid=cid, error=error)
+
+
+def _derived_ids(
+    kind: type[State], shape: FieldShape, words: FieldText, cid: str, /
+) -> Sequence[str]:
+    # every id the control of a field writes, whether it has a hint or an error now or not
+    ids: Sequence[str] = [cid, f"{cid}-hint", f"{cid}{ERROR_SUFFIX}"]
+    if shape.many and not shape.sensitive and (shape.kind == "choice" or words.options is not None):
+        count: int = len(resolved_options(_choices(kind, shape, words)))
+        ids = [*ids, *(f"{cid}-{index}" for index in range(count))]
+
+    return ids
+
+
+def summary_ids(prefix: str | None, /) -> Sequence[str]:
+    """The ids of the error summary of a model form, and of its title (internal)."""
+    summary: str = ERROR_SUMMARY_ID if prefix is None else f"{prefix}-error-summary"
+    return [summary, f"{summary}-title"]
 
 
 def _fields_of(
@@ -352,9 +374,26 @@ def _fields_of(
     value: FieldValue,
     errors: Mapping[str, str] | None,
     prefix: str | None,
+    reserved: Sequence[str] = (),
 ) -> Mapping[str, Node]:
     shapes: Sequence[FieldShape] = field_shapes(kind)
     words: Mapping[str, FieldText] = _words_by_field(kind, shapes, labels)
+    ids: Sequence[str] = [
+        *reserved,
+        *(
+            written
+            for shape in shapes
+            for written in _derived_ids(
+                kind, shape, words[shape.name], control_id(prefix, shape.key)
+            )
+        ),
+    ]
+    if twice := sorted({written for written in ids if ids.count(written) > 1}):
+        raise MarkupError(
+            f"{kind.__qualname__} writes the id {', '.join(twice)} twice: give a field "
+            "another alias, or the form another id"
+        )
+
     messages: Mapping[str, str] = _messages_by_key(kind, shapes, errors)
     shown: Mapping[str, Sequence[str]] = _shown(kind, shapes, value)
     dropping: bool = value is not None and not isinstance(value, State)
@@ -394,8 +433,10 @@ def fields_of[S: State](
     ``str`` or ``int`` and every enumeration a ``select`` (a group of checkboxes for a ``Sequence``
     or a ``Set`` of them), a ``str``, ``int`` or ``UUID`` given ``options`` by its ``FieldText`` a
     ``select`` and a ``Sequence[str]`` given some a group of checkboxes. A field which is optional
-    is its base, empty meaning ``None``; the option value of a choice is the text of its value, as
-    ``form_values`` writes it.
+    (``X | None``) is its base. The option value of a choice is the text of its value, as
+    ``form_values`` writes it. A ``str`` is a single line: the browser drops the line breaks of
+    what is typed in a text input, so put a ``ui.text_area`` of your own beside the generated
+    controls for a text of several lines.
 
     ``value`` fills the controls: ``None`` shows the defaults of ``kind``; an instance, what
     ``form_values`` gives for it; a mapping - what ``read_form_values`` returned for a refused
@@ -408,10 +449,15 @@ def fields_of[S: State](
     is the label, a ``FieldText`` adds the hint, the placeholder and the options. Every field has
     them. Nothing is worded from the attributes of ``kind``.
 
-    A form is the ``State``: a field which is optional but has a default other than ``None`` cannot
-    be cleared back to ``None``, as a blank is the default; a ``Sensitive`` field left blank on
-    editing becomes its default. Give a field which keeps what it was when blank the type
-    ``Annotated[str | None, Sensitive] = None`` and read ``None`` as "keep".
+    A form is the ``State``: ``X | None`` without a default is required, so the form cannot send it
+    empty; one with a default other than ``None`` cannot be cleared back to ``None``, as a blank is
+    the default; a ``Sensitive`` field left blank on editing becomes its default. Give a field which
+    keeps what it was when blank the type ``Annotated[str | None, Sensitive] = None`` and read
+    ``None`` as "keep". What a form shows and sends is what ``form_values`` writes, so a form sent
+    back binds to the state it showed but for the exceptions listed there (the fractions of a
+    second, a ``datetime`` without a time zone or in an hour the clocks of the zone repeat or skip,
+    an aware ``time``, a blank text, a secret, and the order and repeats of a ``Sequence[str]``
+    given ``options``).
 
     Parameters
     ----------
@@ -432,11 +478,18 @@ def fields_of[S: State](
     Raises
     ------
     TypeError
-        When a field has a type ``bind_form`` cannot read, or none which a control fits (a sequence
-        of something which is no choice, given no options; a ``Sensitive`` which is not a single
-        text; options which are not the choices of a ``Literal`` or an enumeration; a placeholder or
-        options a control has no place for), or when ``labels`` or ``errors`` name no field or
+        When a field has a type ``bind_form`` cannot read (or a choice a form would send as a blank
+        or as the text of another), or none which a control fits (a sequence of anything but texts
+        and choices; a sequence of texts given no options; a ``Sensitive`` which is not a single
+        text); when the options are not the choices of a ``Literal`` or an enumeration; or when
+        ``labels`` or ``errors`` name no field, name one twice (by its name and its key), or
         ``labels`` lack one.
+    MarkupError
+        When the words ask a control for what it has no place for (a placeholder on a checkbox, a
+        date or a group of checkboxes, options on a field which takes none or on a password, an
+        ``OptionGroup`` in a group of checkboxes), when a value is not one of the options of its
+        select or group, when two controls would write the same id (a key such as ``name`` and
+        another such as ``name-hint``), or for a label which is not a name.
     """
     return _fields_of(kind, labels=labels, value=value, errors=errors, prefix=None)
 
@@ -501,6 +554,8 @@ def model_form[S: State](
     ------
     TypeError
         As ``fields_of``.
+    MarkupError
+        As ``fields_of``, or for an ``id`` which is not one.
     """
     own: str | None = own_id(id, what="Form id")
     shapes: Sequence[FieldShape] = field_shapes(kind)
@@ -508,7 +563,12 @@ def model_form[S: State](
         kind, shapes, None if errors is None else errors.fields
     )
     controls: Mapping[str, Node] = _fields_of(
-        kind, labels=labels, value=value, errors=messages, prefix=own
+        kind,
+        labels=labels,
+        value=value,
+        errors=messages,
+        prefix=own,
+        reserved=summary_ids(own),
     )
     children: MutableSequence[Child] = []
     if errors is not None:

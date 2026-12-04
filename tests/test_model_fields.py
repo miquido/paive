@@ -352,9 +352,13 @@ def test_options_given_to_a_field_which_takes_none_are_refused() -> None:
         day: date | None = None
         many: Sequence[int] = ()
 
-    for name in ("flag", "ratio", "day", "many"):
-        with pytest.raises(TypeError, match=name):
+    for name in ("flag", "ratio", "day"):
+        with pytest.raises(MarkupError, match=name):
             ui.fields_of(Flag, labels=labels(Flag, **{name: FieldText(label="L", options=["a"])}))
+
+    # a sequence of numbers has no control at all, options or not
+    with pytest.raises(TypeError, match="many"):
+        ui.fields_of(Flag, labels=labels(Flag, many=FieldText(label="L", options=["1"])))
 
 
 def test_a_placeholder_given_to_a_field_which_shows_none_is_refused() -> None:
@@ -364,7 +368,7 @@ def test_a_placeholder_given_to_a_field_which_shows_none_is_refused() -> None:
         colours: Sequence[Colour] = ()
 
     for name in ("flag", "day", "colours"):
-        with pytest.raises(TypeError, match=name):
+        with pytest.raises(MarkupError, match=name):
             ui.fields_of(Many, labels=labels(Many, **{name: FieldText(label="L", placeholder="x")}))
 
 
@@ -372,7 +376,7 @@ def test_a_group_takes_no_option_groups() -> None:
     class Tagged(State):
         tags: Sequence[str] = ()
 
-    with pytest.raises(TypeError, match="tags"):
+    with pytest.raises(MarkupError, match="tags"):
         ui.fields_of(
             Tagged,
             labels={
@@ -590,3 +594,81 @@ def test_the_error_summary_takes_an_id_of_its_own() -> None:
     assert 'aria-labelledby="own-title"' in named
     with pytest.raises(MarkupError):
         ui.error_summary({"a": "m"}, id="a b")
+
+
+def test_a_sequence_of_anything_but_texts_and_choices_has_no_control() -> None:
+    class Numbers(State):
+        numbers: Sequence[int] = ()
+
+    class Words(State):
+        words: Sequence[str] = ()
+
+    with pytest.raises(TypeError, match="no control fits"):
+        ui.fields_of(Numbers, labels={"numbers": "N"})
+
+    with pytest.raises(TypeError, match="only with options"):
+        ui.fields_of(Words, labels={"words": "W"})
+
+
+def test_a_password_takes_no_options() -> None:
+    class Login(State):
+        password: Annotated[str, Sensitive]
+
+    with pytest.raises(MarkupError, match="password"):
+        ui.fields_of(Login, labels={"password": FieldText(label="P", options=["a"])})
+
+
+def test_a_value_outside_the_options_of_a_select_is_a_markup_error() -> None:
+    class Team(State):
+        team: str = "gone"
+
+    with pytest.raises(MarkupError):
+        ui.fields_of(Team, labels={"team": FieldText(label="T", options=["dev"])})
+
+
+def test_controls_which_would_write_the_same_id_are_refused_at_build_time() -> None:
+    class Hinted(State):
+        name: str = ""
+        name_hint: Annotated[str, Alias("name-hint")] = ""
+
+    class Grouped(State):
+        tags: Sequence[str] = ()
+        tags_0: Annotated[str, Alias("tags-0")] = ""
+
+    # nothing is wrong yet - no hint, no error - and it is refused all the same
+    with pytest.raises(MarkupError, match="pv-name-hint"):
+        ui.fields_of(Hinted, labels={"name": "N", "name_hint": "H"})
+
+    with pytest.raises(MarkupError, match="pv-tags-0"):
+        ui.fields_of(Grouped, labels={"tags": FieldText(label="T", options=["a"]), "tags_0": "Z"})
+
+    with pytest.raises(MarkupError, match="one-name-hint"):
+        ui.model_form(Hinted, endpoint="/s", labels={"name": "N", "name_hint": "H"}, id="one")
+
+
+def test_a_field_which_would_take_the_id_of_the_summary_is_refused() -> None:
+    class Summed(State):
+        error_summary: Annotated[str, Alias("error-summary")] = ""
+        other: str = ""
+
+    words = {"error_summary": "E", "other": "O"}
+
+    with pytest.raises(MarkupError, match="pv-error-summary"):
+        ui.model_form(Summed, endpoint="/s", labels=words)
+
+    with pytest.raises(MarkupError, match="one-error-summary"):
+        ui.model_form(Summed, endpoint="/s", labels=words, id="one")
+
+    # the controls alone write no summary
+    assert "error_summary" in ui.fields_of(Summed, labels=words)
+
+
+def test_the_error_summary_is_the_root_of_a_view_which_gives_it_its_id() -> None:
+    @view(name="summary-view")
+    def summary() -> Node:
+        return ui.error_summary({"a": "m"})
+
+    html = render(summary())
+
+    assert 'id="summary-view"' in html
+    assert 'aria-labelledby="summary-view-title"' in html
