@@ -9,6 +9,13 @@
 // where what was swapped in has no control, to the source of the request while it is in the page,
 // else the swap target (or what replaced it). A control which is hidden is never given the focus.
 // Only a focus which was in the source or the target when the swap began is looked after.
+// The element which asks for the focus by "autofocus" in swapped-in content is not left to the
+// browser and htmx: the browser would focus it when it is inserted, and htmx again once the swap
+// settled, either of them taking the focus from what the user (or a script) focused in between. So
+// the attribute is taken off the content before it goes in (AUTOFOCUS marks the element instead),
+// and the first marked element takes the focus once, when the swap settled - always, as the native
+// attribute does, whether or not the focus was in the source of the request. A page which is
+// answered whole keeps its native "autofocus".
 // This module alone writes that record; the button which loads more (load_more.js) has its own
 // rule for the focus, so it is left out here.
 // WebKit (Safari) does not focus a control on a mouse click, so the focus would be on the body when
@@ -17,7 +24,7 @@
 // is not focused moves the focus to it by script, as the other browsers do; it shows no ring, as
 // :focus-visible stays false after a pointer click. A click by script is left alone.
 import { FOCUSABLE, focusMain, focusScripted, isHidden } from "./dom.js";
-import { LOAD_MORE } from "./hooks.js";
+import { AUTOFOCUS, LOAD_MORE } from "./hooks.js";
 
 // registered first by install(): it runs before the capture listener of selection.js, which stops
 // the click of a control which is aria-disabled, so install() of this module precedes it in index.js
@@ -68,6 +75,12 @@ const onBeforeSwap = (event) => {
     holdsFocus(ctx.target) ||
     (tasks ?? []).some((task) => task.type === "partial" && holdsFocus(task.target));
   ctx.pvSwapped = [];
+  for (const task of tasks ?? []) {
+    for (const element of task.fragment?.querySelectorAll?.("[autofocus]") ?? []) {
+      element.removeAttribute("autofocus");
+      element.setAttribute(`data-${AUTOFOCUS}`, "");
+    }
+  }
   // with several partials, the content of the one which held the focus is looked at first
   ctx.pvHeldTask = (tasks ?? []).find((task) => task.type === "partial" && holdsFocus(task.target));
   ctx.pvHeld = [];
@@ -78,6 +91,10 @@ const onBeforeSwap = (event) => {
 
 const onSettle = (event) => {
   const { task, newContent } = event.detail;
+  within(
+    (newContent ?? []).filter((node) => node instanceof Element),
+    `[data-${AUTOFOCUS}]`,
+  )?.focus();
   const ctx = taskContext.get(task);
   if (ctx && (task.type === "main" || task.type === "partial")) {
     const swapped = (newContent ?? []).filter((node) => node instanceof Element);
@@ -154,7 +171,7 @@ const onAfterSwap = (event) => {
   // what asks for it first, then a field the answer marks invalid, then what is enabled beside a
   // disabled control which took the place of the source, then the first control
   (
-    within(swapped, "[autofocus]") ??
+    within(swapped, `[data-${AUTOFOCUS}]`) ??
     within(swapped, "[aria-invalid=true]") ??
     beside(ctx)
   )?.focus();

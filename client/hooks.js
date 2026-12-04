@@ -48,6 +48,7 @@ export const EDIT_FORM = "edit-form";
 export const EDIT_CANCEL = "edit-cancel";
 export const FORM_RESET = "reset-on-success";
 export const ERROR_SUMMARY = "error-summary";
+export const AUTOFOCUS = "autofocus";
 export const ERROR_SUFFIX = "-error";
 export const JSON_EDITOR = "json-editor";
 export const JSON_INVALID = "json-invalid";

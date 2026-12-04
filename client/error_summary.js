@@ -1,5 +1,5 @@
-// an error summary (ERROR_SUMMARY) is rendered with "autofocus", which
-// htmx itself honours for the new content of every swap ("htmx:after:settle"), so a screen reader
+// an error summary (ERROR_SUMMARY) is rendered with "autofocus", which the browser honours for a
+// page and focus.js for the new content of a swap ("htmx:after:settle"), so a screen reader
 // reads it first without a listener here; this script handles only the clicks on its links:
 // a link of an error summary focuses the control it points at instead of only scrolling to it,
 // and brings its label (the legend of a group) into view. The id of a group is its fieldset,

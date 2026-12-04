@@ -182,6 +182,10 @@ the library ships the styles of indicators in `assets/paive.css` itself. They ar
 `False` or `"reload"`, the library default: addresses are pushed, and Back and Forward load the page
 whole - htmx would otherwise swap the body, which runs no inline script of the page. Settings are
 checked once, when `HtmxLoading` is built: a refusal is haiway's `ValidationError`.
+`defaultSettleDelay` is `0` by default (htmx's is 1 ms): new content is inserted, wired and focused
+in one task, so it is never on the page without its `hx-` attributes working. An application may set
+it; htmx then also copies `class`, `style`, `width` and `height` onto an element which replaces one
+of the same id.
 
 ### Checks Used on Their Own
 

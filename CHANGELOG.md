@@ -336,6 +336,19 @@
 
 ### Changed
 
+- A swap no longer leaves a gap between inserting new content and wiring it. The default of htmx's
+    `defaultSettleDelay` is now `0` in the `htmx-config` of a page (htmx: 1 ms; an application may
+    still set it with `HtmxLoading(config=...)`): with 1 ms, content which shares ids with what it
+    replaces was visible but not wired for a task - a click on its button was a native submit -
+    and the focus moved a second time after it. A side effect: htmx no longer carries `class`,
+    `style`, `width` and `height` over to an element of the same id while settling.
+- The focus of swapped-in content is owned by the client script: the `autofocus` of content which
+    is swapped in (the error summary after a refused form) is taken off before it goes in, and the
+    first such element is focused once, when the swap has settled, whether or not the focus was in
+    the source of the request. The browser's own autofocus and htmx's second focus used to take
+    the focus from what a user or a test had focused in between, so the text typed into a refused
+    form could be lost. A page answered whole keeps the native `autofocus`.
+
 - `page(lang=)` is `str | None`: `None`, the new default, is the `Texts.lang` of the context (`"en"`
     unless set), so a page written with `lang="en"` or without it is unchanged. An explicit value
     wins.

@@ -78,13 +78,25 @@ def test_the_head_has_no_stylesheet_of_its_own() -> None:
 
 def test_htmx_is_configured_by_the_head() -> None:
     # Back and Forward load the page whole: htmx would swap the body, which runs no page script
-    default = "&quot;includeIndicatorCSS&quot;:false,&quot;history&quot;:&quot;reload&quot;"
+    # and a swap is inserted, wired and focused in one task: no settle delay
+    default = (
+        "&quot;includeIndicatorCSS&quot;:false,&quot;history&quot;:&quot;reload&quot;,"
+        "&quot;defaultSettleDelay&quot;:0"
+    )
     assert f'content="{{{default}}}"' in render(page_head("T", base="/"))
     assert check_settings(_DEFAULT_HTMX_CONFIG) == _DEFAULT_HTMX_CONFIG
     loading = HtmxLoading(config={"defaultSwap": "outerHTML"})
     configured = render(page_head("T", base="/", htmx_config=loading))
     # what is given adds to the default, which keeps the CSS of indicators out
     assert f'content="{{{default},&quot;defaultSwap&quot;:&quot;outerHTML&quot;}}"' in configured
+    # the delay is the application's to set
+    delayed = HtmxLoading(config={"defaultSettleDelay": 20})
+    assert "&quot;defaultSettleDelay&quot;:20" in render(
+        page_head("T", base="/", htmx_config=delayed)
+    )
+    assert "&quot;defaultSettleDelay&quot;:0" not in render(
+        page_head("T", base="/", htmx_config=delayed)
+    )
 
 
 def test_the_settings_of_htmx_are_checked_where_they_are_given() -> None:

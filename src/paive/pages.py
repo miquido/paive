@@ -60,8 +60,18 @@ _THEMES: Final[Sequence[str]] = get_args(Theme.__value__)
 # itself - paive.css ships the same rules (base.css), so all styling is in the one stylesheet - and
 # that Back and Forward load the page whole. htmx 4 restores history by swapping the body, which
 # runs none of the inline scripts of the page and leaves a guarded page hidden; "reload" still
-# pushes the address of a navigation, which turning history off would not
-_DEFAULT_HTMX_CONFIG: Final[HtmxSettings] = {"includeIndicatorCSS": False, "history": "reload"}
+# pushes the address of a navigation, which turning history off would not. The settle delay is 0:
+# with htmx's default of 1 ms, a swap of content which shares ids with what it replaces is inserted,
+# then waits a task before htmx wires its attributes and focuses it, so the new content is visible
+# but dead (a click on a button is a native submit) and the focus moves again after whatever
+# the user or a script focused in between. With 0 the insertion, the wiring and the focus are one
+# task; what is lost is htmx carrying class, style, width and height over to an element of the
+# same id, which nothing of the library relies on. An application may still set it (``HtmxLoading``)
+_DEFAULT_HTMX_CONFIG: Final[HtmxSettings] = {
+    "includeIndicatorCSS": False,
+    "history": "reload",
+    "defaultSettleDelay": 0,
+}
 
 
 # the default of ``HtmxLoading``: nothing added to what the library sets

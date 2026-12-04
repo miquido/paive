@@ -67,15 +67,9 @@ test("a form sent again after its refusal is replaced once more and then accepte
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("textbox", { name: TITLE })).toHaveAttribute("aria-invalid", "true");
 
-  // typed and sent again, the form is replaced once more and keeps what was typed. The refused
-  // form is visible before htmx settles it, and the settling focuses the summary: a fill landing
-  // between its focus and its typing loses the text to the summary, so it is typed until it stays
+  // typed and sent again, the form is replaced once more and keeps what was typed
   const typed = uniqueTitle("Second try");
-  const title = page.getByRole("textbox", { name: TITLE });
-  await expect(async () => {
-    await title.fill(typed);
-    await expect(title).toHaveValue(typed, { timeout: 100 });
-  }).toPass();
+  await page.getByRole("textbox", { name: TITLE }).fill(typed);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page).toHaveURL(TASK_PAGE);
 });

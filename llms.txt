@@ -753,7 +753,7 @@ Forms and fields:
     when wrong.
 - `ui.error_summary(errors: {name: message}, *, title=, heading_level=2, ids=None)` (`ids` maps a name to the id or `Target` of its control): put it above
     the form in the element the refused answer replaces (answer `422` with summary and form); it is
-    rendered with `autofocus`, which htmx honours once swapped in; renders nothing without errors;
+    rendered with `autofocus`, which the client script honours once swapped in; renders nothing without errors;
     one per page.
 - `ui.json_editor(label, *, name, value=, ...)` checks JSON in the browser; the server reads the
     text with `parse_json_field(text)` (`ValueError` for what is not JSON) and shows the message as

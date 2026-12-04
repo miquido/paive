@@ -298,8 +298,9 @@ def error_summary(
     ``errors`` are the messages by the name of the field; a link goes to the control with the id
     ``ids[name]``, or the one ``field_id`` gives the name (``pv-<name>``) as the fields name theirs
     (the id of a group is the one of its ``fieldset``, and the link moves the focus to its first
-    option). The summary is focused once it is swapped in, so a screen reader reads it first - htmx
-    does that, by the ``autofocus`` of the summary - and a click on a link focuses the control and
+    option). The summary is focused once it is swapped in, so a screen reader reads it first - the
+    browser does that for a page, the client script for a swap, by the ``autofocus`` of the summary
+    - and a click on a link focuses the control and
     brings its label into view; the client script does that, by ``ERROR_SUMMARY``. Put one summary
     in a page. Without ``errors`` it renders nothing, so the answer of a form can always pass what
     it found.
