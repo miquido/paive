@@ -3,7 +3,7 @@ paive - an opinionated library for server-rendered frontends: pages and fragment
 ## Development Toolchain
 
 - Python: 3.15 or newer (`.python-version`, `requires-python`) - ruff and pyright target 3.15. Haiway's native extension needs the GIL build: `.python-version` is `3.15+gil`, which keeps uv off the free-threaded interpreter
-- uv: pinned to 0.13.10 (`[tool.uv] required-version`, `UV_VERSION` in `Makefile`)
+- uv: pinned to 0.13.12 (`[tool.uv] required-version`, `UV_VERSION` in `Makefile`)
 - Virtualenv: managed by uv at `./.venv` (`make venv`); run tools through make targets or `uv run`, no activation required
 - Dependencies: `haiway` and `starlette` only; development tools are dependency groups (`dev`, `docs`)
 - Formatting: Ruff formatter (`make format`), no other formatter
