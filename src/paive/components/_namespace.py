@@ -1,6 +1,6 @@
 from typing import final
 
-from paive.components._buttons import button, icon_button, link_button
+from paive.components._buttons import button, copy_button, icon_button, link_button
 from paive.components._charts import (
     bar_chart,
     donut_chart,
@@ -136,6 +136,7 @@ class ui:
     checkbox = staticmethod(checkbox)
     checkbox_group = staticmethod(checkbox_group)
     code_block = staticmethod(code_block)
+    copy_button = staticmethod(copy_button)
     columns = staticmethod(columns)
     combobox = staticmethod(combobox)
     confirm_dialog = staticmethod(confirm_dialog)

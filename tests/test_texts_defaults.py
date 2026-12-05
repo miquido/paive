@@ -143,7 +143,12 @@ def components() -> Mapping[str, str]:
     written: MutableMapping[str, str] = {}
     written["table"] = render(ui.table(["a"], [], label="T"))
     written.update({**selections(), **choices(), **graphs(), **waterfalls()})
-    written["code_block"] = render(ui.code_block("x", copy=True))
+    written.update(
+        {
+            "code_block": render(ui.code_block("x", copy=True)),
+            "copy_button": render(ui.copy_button(value="x")),
+        }
+    )
     written["json_view more"] = render(ui.json_view([1, 2, 3, 4], max_items=1))
     written["json_view truncated"] = render(ui.json_view({"a": {"b": {"c": 1}}}, max_depth=1))
     written["editable"] = render(ui.editable("x", id="e", endpoint="/e"))

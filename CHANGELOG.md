@@ -30,6 +30,17 @@
     technology in place of its bar - `{start}` and `{duration}`, both required) and `waterfall_more` (the note when
     rows are left out - `{shown}` and `{total}`), checked as the other templates are when the `Texts`
     is made.
+- `ui.copy_button(value=, label=, copied_label=, variant=, size=, id=)`: a button which copies a
+    text (`value` a `str`) or the text content of an element (`value` a `Target`, found by its id)
+    to the clipboard and announces `copied_label` politely in a muted status beside it (the row of the copy button of `code_block`, now shared).
+    A form control is copied by its value, any other element by its text content; an empty text or
+    an element which is not in the page copies and announces nothing.
+    Where the clipboard is not available, a text is copied through the copy command of the browser
+    and an element is selected for the user to copy. Without the script it does nothing, as
+    `code_block(copy=True)`. New `Texts` fields `copy_button_label` and `copy_button_copied_label`;
+    exported: `COPY`, `COPY_TEXT` and `COPY_FROM`, the `data-` attributes of the client script.
+- `ui.markdown(copy=True)`: each fenced code block gets the copy button of `code_block(copy=True)`,
+    in the words of `Texts.code_block_copy_label` and `Texts.code_block_copied_label`.
 - Exported from `paive`: `on_changed` and `changed`, `HtmxLoading` (`page(htmx_config=)`),
     `HtmxSettings` (the type of `HtmxLoading.config`), `PageWidth` (`page(width=)`), `MAIN_CSS` and
     `MAIN_JS`.
