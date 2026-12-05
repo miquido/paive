@@ -163,7 +163,7 @@ def test_directly_built_elements_are_held_to_the_same_rules() -> None:
 
 def test_a_direct_tag_cannot_be_changed() -> None:
     # the tag is the class itself, not a field to give
-    with pytest.raises(TypeError, match="no attribute 'tag'"):
+    with pytest.raises(TypeError, match="Unexpected attribute 'tag'"):
         Div(tag="script")  # pyright: ignore[reportCallIssue]
 
     assert Div().tag == "div"

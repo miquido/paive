@@ -14,6 +14,7 @@ __all__ = (
     "Formats",
     "day",
     "decimal",
+    "duration",
     "moment",
     "number",
     "percent",
@@ -21,6 +22,10 @@ __all__ = (
 )
 
 _HALF_DAY: int = 12
+_PARTS: int = 1000
+_DURATION_DIGITS: int = 400
+_MINUTE: int = 60
+_HOUR: int = 3600
 # the digits of a percentage of the largest float, 1.8e308 times 100
 _PERCENT_DIGITS: int = 400
 
@@ -222,6 +227,77 @@ def percent(fraction: float, /, *, places: int = 0) -> str:
         return f"{int(rounded)}%"
 
     return f"{decimal(float(rounded), places=places, grouped=False)}%"
+
+
+def _half_up(value: Decimal, places: int, /) -> Decimal:
+    # halves away from zero, as ``percent`` rounds; the digits of the largest float fit
+    context: Context = Context(prec=_DURATION_DIGITS, rounding=ROUND_HALF_UP)
+    return value.quantize(Decimal(1).scaleb(-places), context=context)
+
+
+def _below_a_second(exact: Decimal, /) -> str | None:
+    micros: int = int(_half_up(exact.scaleb(6), 0))
+    if micros < 1:
+        return "<1 \u00b5s"
+
+    if micros < _PARTS:
+        return f"{micros} \u00b5s"
+
+    millis: int = int(_half_up(exact.scaleb(3), 0))
+    return f"{millis} ms" if millis < _PARTS else None
+
+
+def duration(seconds: float, *, formats: Formats | None = None) -> str:
+    """A length of time in the unit which suits it - ``40 \u00b5s``, ``412 ms``, ``1.24 s``,
+    ``2 min 05 s``, ``1 h 02 min``.
+
+    Below a millisecond whole microseconds, below a second whole milliseconds, below a minute two
+    decimals of seconds, below an hour minutes and whole seconds, else hours and whole minutes.
+    Halves are rounded away from zero, as ``percent`` does, from the decimal the value is written
+    as, and a value which rounds up to the next unit is written in that unit (``999.5`` ms is
+    ``1.00 s``). Zero is ``0``, no unit; anything above zero and below half a microsecond is
+    ``<1 \u00b5s``. The decimal mark is the one of the ``Formats``; the units are not translated.
+
+    Parameters
+    ----------
+    seconds : float
+        The length, in seconds; finite, not negative.
+    formats : Formats | None
+        The conventions to write it in; the ``Formats`` of the context when ``None``.
+
+    Returns
+    -------
+    str
+        The duration with its unit.
+
+    Raises
+    ------
+    ValueError
+        When ``seconds`` is negative or not finite.
+    """
+    if not isfinite(seconds) or seconds < 0:
+        raise ValueError(f"A duration needs finite, not negative seconds, got {seconds!r}")
+
+    mark: str = formats_of(formats).decimal_mark
+    exact: Decimal = Decimal(repr(float(seconds)))
+    if exact == 0:
+        return "0"
+
+    short: str | None = _below_a_second(exact)
+    if short is not None:
+        return short
+
+    hundredths: Decimal = _half_up(exact, 2)
+    if hundredths < _MINUTE:
+        return f"{hundredths:.2f}".replace(".", mark) + " s"
+
+    total: int = int(_half_up(exact, 0))
+    if total < _HOUR:
+        minutes, rest = divmod(total, _MINUTE)
+        return f"{minutes} min {rest:02d} s"
+
+    hours, minutes = divmod(int(_half_up(exact / _MINUTE, 0)), _MINUTE)
+    return f"{hours} h {minutes:02d} min"
 
 
 def _local(at: datetime, marks: Formats, /) -> datetime:

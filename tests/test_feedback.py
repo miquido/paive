@@ -3,8 +3,9 @@ from collections.abc import Mapping
 
 import pytest
 
+from paive import Target
 from paive.branding import PULSE, SPIN, asset_text
-from paive.components import COPY_CODE, STYLES, VISUALLY_HIDDEN, ui
+from paive.components import COPY, COPY_CODE, COPY_FROM, COPY_TEXT, STYLES, VISUALLY_HIDDEN, ui
 from paive.components._data import code_block
 from paive.components._feedback import (
     _SKELETON_LINE,  # pyright: ignore[reportPrivateUsage]
@@ -324,3 +325,53 @@ def test_progress_and_meter_give_assistive_technology_the_text_which_is_shown() 
     # nothing is shown, so nothing is said
     assert "aria-valuetext" not in render(progress("L", value=0.5, show_value=False))
     assert "aria-valuetext" not in render(progress("L"))
+
+
+def test_a_copy_button_with_a_text_carries_it_and_what_is_announced() -> None:
+    html = render(ui.copy_button(value='a "b" <c>', label="Kopiuj", copied_label="Skopiowano"))
+    assert html.startswith("<span")
+    assert f'data-{COPY}="Skopiowano"' in html
+    assert f'data-{COPY_TEXT}="a &quot;b&quot; &lt;c&gt;"' in html
+    assert f"data-{COPY_FROM}" not in html
+    assert "Kopiuj</button>" in html
+    assert "<svg" in html
+    # the live region is there from the start and empty, a sibling of the button in one row
+    assert 'role="status"' in html
+    assert html.index("<button") < html.index('role="status"')
+    assert render(ui.copy_button(value="x", label="A")) != render(ui.copy_button(value="x"))
+
+
+def test_a_copy_button_with_a_target_names_the_element_by_its_id() -> None:
+    html = render(ui.copy_button(value=Target(id="key")))
+    assert f'data-{COPY_FROM}="key"' in html
+    assert f"data-{COPY_TEXT}" not in html
+    assert render(ui.copy_button(value="key")) != html
+
+
+def test_a_copy_button_takes_the_words_of_the_texts_and_its_own_id() -> None:
+    plain = render(ui.copy_button(value="x"))
+    assert "Copy</button>" in plain
+    assert f'data-{COPY}="Copied"' in plain
+    assert "id=" not in plain
+    assert 'id="copy-id"' in render(ui.copy_button(value="x", id="copy-id"))
+    assert 'id="copy-id"' in render(ui.copy_button(value="x", id=Target(id="copy-id")))
+
+
+def test_a_copy_button_refuses_what_it_cannot_copy_or_say() -> None:
+    for bad in (
+        lambda: ui.copy_button(value=""),
+        lambda: ui.copy_button(value="x", label=" "),
+        lambda: ui.copy_button(value="x", copied_label=""),
+        lambda: ui.copy_button(value="x", id="1a"),
+    ):
+        with pytest.raises(MarkupError):
+            bad()
+
+
+def test_the_copy_buttons_share_one_row_of_a_button_and_its_status() -> None:
+    plain = render(ui.copy_button(value="x"))
+    block = render(code_block("x", copy=True))
+    for html in (plain, block):
+        assert '<span role="status"></span></span>' in html
+        assert html.index("<button") < html.index('role="status"')
+    assert plain.split(">")[0] in block

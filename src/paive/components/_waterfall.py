@@ -1,0 +1,556 @@
+from collections.abc import Callable, Mapping, MutableSequence, MutableSet, Sequence, Set
+from math import inf, isfinite
+from typing import Annotated, Final, NamedTuple, cast
+
+from haiway import State, Verifier
+
+from paive._context import state_of
+from paive.components._base import (
+    KEY_TEXT,
+    TONES,
+    Action,
+    Target,
+    Tone,
+    accessible_name,
+    adopts_id,
+    focus_ring,
+    named,
+    own_id,
+    picked,
+)
+from paive.components._buttons import action_attributes, split_data
+from paive.components._layout import MUTED, VISUALLY_HIDDEN
+from paive.formatting import duration as format_duration
+from paive.markup import Child, HxAttributes, MarkupError, Node, Style, Styles, htmx, svg
+from paive.texts import Texts, checked_text
+
+# how many levels of nesting move the name to the right - deeper ones sit at the last indent, the
+# ``aria-level`` of a row stays the true one
+_MAX_INDENT: Final = 12
+# the number of marks on the scale, the first and the last are always shown
+_SCALE_MARKS: Final = 5
+_NARROW: Final = "(max-width: 600px)"
+_COLUMNS: Final = "minmax(0, 1fr) minmax(0, 2fr) 6rem"
+_NARROW_COLUMNS: Final = "minmax(0, 1fr) minmax(0, 1fr) 4rem"
+_TICK_WIDTH: Final = 2
+# the row buttons of one waterfall: the last request wins
+_SYNC_ROWS: Final = "closest ol:replace"
+
+# the three columns of a row and of the scale over them: the name, the track, the duration
+_GRID: Final = htmx.style(
+    display="grid",
+    grid_template_columns=_COLUMNS,
+    align_items="center",
+    column_gap="0.75rem",
+    media={_NARROW: {"grid-template-columns": _NARROW_COLUMNS}},
+)
+_LIST: Final = htmx.style(list_style="none", margin=0, padding=0)
+_ITEM: Final = htmx.style(border_block_end="1px solid var(--pv-border)")
+# the span being examined stays visible in the list
+_SELECTED: Final = htmx.style(background="var(--pv-accent-soft)")
+_ROW: Final = htmx.style(padding="0.25rem 0.5rem", min_height="2.5rem")
+# an openable row is a ``details``: its summary is the row, a chevron stands in the place which a
+# plain row keeps free, so every name starts at the same place
+_DETAILS: Final = htmx.style(
+    when={
+        " > summary": {"cursor": "pointer", "list-style": "none"},
+        " > summary:hover": {"background": "var(--pv-surface-2)"},
+        " > summary:focus-visible": {**focus_ring(-2)},
+        " > summary > :first-child::before": {
+            "border-inline-end": "2px solid currentcolor",
+            "border-bottom": "2px solid currentcolor",
+            "transform": "rotate(-45deg)",
+        },
+        "[open] > summary > :first-child::before": {"transform": "rotate(45deg)"},
+    }
+)
+# the row which sends an action is one button: the whole row is its target
+_BUTTON: Final = htmx.style(
+    box_sizing="border-box",
+    width="100%",
+    margin=0,
+    font="inherit",
+    color="inherit",
+    text_align="start",
+    background="transparent",
+    border=0,
+    cursor="pointer",
+    when={
+        ":hover": {"background": "var(--pv-surface-2)"},
+        ":focus-visible": {**focus_ring(-2)},
+    },
+)
+_NAME: Final = htmx.style(
+    display="flex",
+    align_items="baseline",
+    gap="0.5rem",
+    min_width=0,
+    when={
+        "::before": {
+            "content": '""',
+            "flex": "none",
+            "align-self": "center",
+            "box-sizing": "border-box",
+            "width": "0.5rem",
+            "height": "0.5rem",
+        }
+    },
+)
+_INDENTS: Final[Mapping[int, Style]] = {
+    level: htmx.style(padding_inline_start=f"{level}rem") for level in range(1, _MAX_INDENT + 1)
+}
+_TRUNCATED: Final = htmx.style(
+    min_width=0, overflow="hidden", text_overflow="ellipsis", white_space="nowrap"
+)
+_DURATION: Final = htmx.style(
+    position="relative",
+    text_align="end",
+    white_space="nowrap",
+    font_variant_numeric="tabular-nums",
+    color="var(--pv-muted)",
+)
+# the axis runs from the left to the right whatever the direction of the text
+_TRACK: Final = htmx.style(
+    display="block",
+    direction="ltr",
+    width="100%",
+    height="1rem",
+    overflow="visible",
+    color="var(--pv-accent)",
+    background="var(--pv-surface-2)",
+    border_radius="2px",
+)
+_TRACK_TONES: Final[Mapping[Tone, Style | None]] = {
+    tone: htmx.style(color=color) if color else None for tone, (_, color) in TONES.items()
+}
+_SCALE: Final = htmx.style(
+    padding_inline="0.5rem",
+    font_size="0.75rem",
+    font_variant_numeric="tabular-nums",
+    color="var(--pv-muted)",
+)
+# an event on the track, over the bar: the colour of the text on the accent
+_EVENT: Final = htmx.style(color="var(--pv-accent-text)")
+_MARKS: Final = htmx.style(display="flex", justify_content="space-between", direction="ltr")
+_MARK_INNER: Final = htmx.style(media={_NARROW: {"display": "none"}})
+_CONTENT: Final = htmx.style(padding="0.5rem 0.5rem 0.75rem 2rem")
+_MORE: Final = htmx.style(margin_block="0.5rem 0")
+
+STYLES: Final = Styles.of(
+    MUTED,
+    VISUALLY_HIDDEN,
+    _GRID,
+    _LIST,
+    _ITEM,
+    _SELECTED,
+    _ROW,
+    _BUTTON,
+    _DETAILS,
+    _NAME,
+    _INDENTS.values(),
+    _TRUNCATED,
+    _DURATION,
+    _TRACK,
+    _EVENT,
+    (style for style in _TRACK_TONES.values() if style is not None),
+    _SCALE,
+    _MARKS,
+    _MARK_INNER,
+    _CONTENT,
+    _MORE,
+)
+
+
+def _finite_start(value: float) -> float:
+    if not isfinite(value):
+        raise ValueError("A waterfall span start has to be finite")
+
+    return value
+
+
+def _finite_duration(value: float) -> float:
+    if not isfinite(value) or value < 0:
+        raise ValueError("A waterfall span duration has to be finite and not negative")
+
+    return value
+
+
+def _finite_marks(value: Sequence[float]) -> Sequence[float]:
+    for mark in value:
+        if not isfinite(mark):
+            raise ValueError(f"A waterfall span mark has to be finite, got {mark!r}")
+
+    return value
+
+
+def _key(value: str | None) -> str | None:
+    if value is not None and KEY_TEXT.fullmatch(value) is None:
+        raise ValueError(
+            "A waterfall span key is 1 to 32 letters, digits, underscores or hyphens, "
+            f"not {value!r}"
+        )
+
+    return value
+
+
+class WaterfallSpan(State):
+    """One span of a ``waterfall``: a named stretch of time, with the spans it contains.
+
+    Parameters
+    ----------
+    label : str
+        The name of the span, not empty.
+    start : float
+        Seconds from an origin the spans of one waterfall share - any, it need not be zero. Finite.
+    duration : float
+        How long it lasts, in seconds; finite, not negative. A span which ends before it starts
+        (clock skew) is for the application to bring to ``0`` with ``max(0, ...)``.
+    key : str | None
+        What identifies the span within the waterfall: 1 to 32 letters, digits, underscores or
+        hyphens, each key given once. It names the span for ``current`` and gives the control of
+        its row the id ``<waterfall id>-<key>``, so after ``update(...)`` replaced the waterfall
+        the focus goes back to the same row. Needed for a row with an ``Action`` where the
+        focus matters, and for ``current``.
+    tone : Tone
+        Colours the bar (``success``, ``warning``, ``error``); ``info``, the default, is the plain
+        look. The colour is no more than a hint - say the outcome in the label or the
+        ``description``.
+    description : str | None
+        A muted text after the label - a service, a status.
+    detail : Child | Action
+        What the row leads to, one or the other. A node: the row opens to show it (a native
+        ``details``). An ``Action``: the row is a button which sends it - the whole row is the
+        target, reachable by keyboard, and the handler answers with the details (``update(...)``
+        placing them in a panel). Nothing: a plain row.
+    marks : Sequence[float]
+        Moments in seconds from the same origin as ``start`` (the events of a trace), drawn as thin
+        ticks on its bar. Any finite number: a mark outside the span, as clock skew puts one, is
+        drawn at the nearer end of the span.
+    children : Sequence[WaterfallSpan]
+        The spans inside this one: the nesting is the tree, and sets the depth of each. Siblings
+        are shown in the order of their ``start``.
+    """
+
+    label: Annotated[str, Verifier(named("A waterfall span label"))]
+    start: Annotated[float, Verifier(_finite_start)]
+    duration: Annotated[float, Verifier(_finite_duration)]
+    key: Annotated[str | None, Verifier(_key)] = None
+    tone: Tone = "info"
+    description: str | None = None
+    detail: Child | Action = None
+    marks: Annotated[Sequence[float], Verifier(_finite_marks)] = ()
+    children: Sequence[WaterfallSpan] = ()
+
+
+class _Row(NamedTuple):
+    span: WaterfallSpan
+    depth: int
+
+
+class _Walk(NamedTuple):
+    rows: Sequence[_Row]
+    total: int
+    low: float
+    high: float
+    keys: Set[str]
+
+
+def _by_start(spans: Sequence[WaterfallSpan], /) -> Sequence[WaterfallSpan]:
+    return sorted(spans, key=lambda span: span.start)
+
+
+def _walk(spans: Sequence[WaterfallSpan], limit: int | None, /) -> _Walk:
+    # depth first, siblings by start, with a stack: a tree of any depth is walked. The range and
+    # the keys are of every span, the ones left out of the rows too
+    rows: MutableSequence[_Row] = []
+    stack: MutableSequence[_Row] = [_Row(span, 0) for span in reversed(_by_start(spans))]
+    keys: MutableSet[str] = set()
+    total: int = 0
+    low: float = inf
+    high: float = -inf
+    while stack:
+        span, depth = stack.pop()
+        total += 1
+        low = min(low, span.start)
+        high = max(high, span.start + span.duration)
+        if span.key is not None:
+            if span.key in keys:
+                raise MarkupError(f"The waterfall span key {span.key!r} is used twice")
+
+            keys.add(span.key)
+
+        children: Sequence[WaterfallSpan] = span.children
+        if limit is None or len(rows) < limit:
+            rows.append(_Row(span, depth))
+            children = _by_start(children)
+
+        stack.extend(_Row(child, depth + 1) for child in reversed(children))
+
+    return _Walk(rows, total, low, high, keys)
+
+
+def _percent(value: float, /) -> str:
+    # a share of the range, to the thousandth of a percent (the most a length of an SVG takes) -
+    # no coarser step; kept within the track
+    return f"{min(max(value, 0.0), 100.0):.3f}".rstrip("0").rstrip(".") + "%"
+
+
+def _scale(length: float, format: Callable[[float], str], /) -> Node:  # noqa: A002
+    points: Sequence[float] = (
+        [0.0]
+        if length == 0
+        else [length * index / (_SCALE_MARKS - 1) for index in range(_SCALE_MARKS)]
+    )
+    return htmx.div(
+        htmx.span(),
+        htmx.div(
+            (
+                htmx.span(format(mark), css=_MARK_INNER if 0 < index < len(points) - 1 else None)
+                for index, mark in enumerate(points)
+            ),
+            css=_MARKS,
+        ),
+        htmx.span(),
+        aria_hidden=True,
+        css=[_GRID, _SCALE],
+    )
+
+
+def _track(span: WaterfallSpan, low: float, length: float, /) -> Node:
+    begin: float = (span.start - low) / length * 100 if length > 0 else 0.0
+    extent: float = span.duration / length * 100 if length > 0 else 0.0
+    end: float = span.start + span.duration
+    return svg.svg(
+        svg.rect(x=_percent(begin), y=0, width=_TICK_WIDTH, height="100%", fill="currentColor"),
+        (
+            svg.rect(
+                x=_percent(begin),
+                y=0,
+                width=_percent(extent),
+                height="100%",
+                rx=2,
+                fill="currentColor",
+            )
+            if extent > 0
+            else None
+        ),
+        *(
+            svg.rect(
+                # an event outside its span is drawn at the nearer end of it
+                x=_percent((min(max(mark, span.start), end) - low) / length * 100)
+                if length > 0
+                else "0%",
+                y=0,
+                width=1,
+                height="100%",
+                fill="currentColor",
+                css=_EVENT,
+            )
+            for mark in span.marks
+        ),
+        aria_hidden=True,
+        focusable="false",
+        css=[_TRACK, *picked(_TRACK_TONES, span.tone, "waterfall tone")],
+    )
+
+
+def _row(
+    row: _Row,
+    low: float,
+    length: float,
+    format: Callable[[float], str],  # noqa: A002
+    span_text: str,
+    list_id: str | None,
+    current: str | None,
+    /,
+) -> Node:
+    span, depth = row
+    cells: Sequence[Node] = [
+        htmx.span(
+            htmx.span(span.label, css=_TRUNCATED),
+            htmx.span(span.description, css=[_TRUNCATED, MUTED])
+            if span.description is not None
+            else None,
+            css=[_NAME, *([_INDENTS[min(depth, _MAX_INDENT)]] if depth > 0 else [])],
+        ),
+        _track(span, low, length),
+        htmx.span(
+            htmx.span(format(span.duration), aria_hidden=True),
+            htmx.span(
+                span_text.format(start=format(span.start - low), duration=format(span.duration)),
+                css=VISUALLY_HIDDEN,
+            ),
+            css=_DURATION,
+        ),
+    ]
+    selected: bool = current is not None and span.key == current
+    css: Sequence[Style] = [_ITEM, *([_SELECTED] if selected else [])]
+    # the control of the row has an id of its own, so the focus returns to it after a swap
+    control_id: str | None = (
+        f"{list_id}-{span.key}" if list_id is not None and span.key is not None else None
+    )
+    detail: Child | Action = span.detail
+    if isinstance(detail, Action):
+        sent, written = split_data(action_attributes(detail))
+        # the last row examined wins over one still on its way
+        sent = cast(HxAttributes, {**sent, "hx_sync": _SYNC_ROWS})
+        return htmx.li(
+            htmx.button(
+                *cells,
+                id=control_id,
+                type="button",
+                aria_current="true" if selected else None,
+                data=written,
+                css=[_GRID, _ROW, _BUTTON],
+                **sent,
+            ),
+            aria_level=depth + 1,
+            css=css,
+        )
+
+    if detail is None:
+        return htmx.li(
+            htmx.div(*cells, css=[_GRID, _ROW]),
+            aria_level=depth + 1,
+            aria_current="true" if selected else None,
+            css=css,
+        )
+
+    return htmx.li(
+        htmx.details(
+            htmx.summary(*cells, id=control_id, css=[_GRID, _ROW]),
+            htmx.div(detail, css=_CONTENT),
+            css=_DETAILS,
+        ),
+        aria_level=depth + 1,
+        aria_current="true" if selected else None,
+        css=css,
+    )
+
+
+@adopts_id
+def waterfall(
+    *spans: WaterfallSpan,
+    label: str,
+    current: str | None = None,
+    max_spans: int | None = 500,
+    format: Callable[[float], str] = format_duration,  # noqa: A002
+    span_text: str | None = None,
+    more: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """Spans of time as bars on one shared axis, nested as a tree - a trace, a build, a plan.
+
+    Each row is a span: its name (indented by its depth) and ``description``, a bar placed by its
+    ``start`` and ``duration`` on a track, and the duration as text. The tree is the nesting of
+    ``WaterfallSpan``; rows are shown depth first, siblings in the order of their ``start``. The
+    axis runs from the earliest start to the latest end of every span - also of those cut by
+    ``max_spans`` - labelled from 0 to the total over the track. It runs left to right also in a
+    right-to-left page. A span of no duration, or all of them, is drawn as a tick only. Below
+    600px the middle marks of the scale go and the track gets narrower. The bar is drawn in
+    ``currentColor``; the ``tone`` of a span is colour alone, so say the outcome in its
+    ``label`` or ``description``.
+
+    What a row leads to is its ``detail``: a node opens inline (a native ``details``); an
+    ``Action`` makes the row a button which sends it, so the handler answers with the span's
+    details (``update(...)`` placing them in a panel) and the waterfall again with ``current`` set
+    to the key of the span, which stays highlighted. Rows sending an action are synced with
+    ``replace``: of several clicks the last one wins. Give the spans a ``key`` and the waterfall an
+    ``id`` (a view gives it one): the control of a row then has the id ``<id>-<key>``, and the
+    focus returns to it after the answer replaced the waterfall.
+
+    It fits the spans of a trace (OpenTelemetry): the status ``ERROR`` is the ``error`` tone,
+    ``UNSET`` and ``OK`` the default - also said in the ``description``; the events are ``marks``.
+    Pass the times as offsets from the start of the trace in seconds,
+    ``(span_start_ns - trace_start_ns) / 1e9``, not as epoch seconds: a float holds nanoseconds
+    of an epoch time no more. A span whose parent is not in the data is a top-level span here.
+    Thousands of spans are fast to write; ``max_spans`` bounds the page.
+
+    The list is an ``ol`` named ``label``, each row an ``li`` with its ``aria-level``. The bars are
+    hidden from assistive technology; each row says ``span_text`` instead, beside the duration.
+    Traversal is iterative, so a tree of any depth is shown (the name stops moving right at the
+    twelfth level; the ``aria-level`` stays true).
+
+    Parameters
+    ----------
+    *spans : WaterfallSpan
+        The top-level spans.
+    label : str
+        Names the list for assistive technology, not empty.
+    current : str | None
+        The key of the span being examined: its row is highlighted and ``aria-current="true"`` -
+        on the button of a row with an ``Action``, on the row otherwise. A key which no span has,
+        or any key when no span has one, is refused.
+    max_spans : int | None
+        How many rows are written at most, from the first; ``None`` writes them all. When some are
+        left out the ``more`` text follows the list. At least 1.
+    format : Callable[[float], str]
+        Writes seconds as text - the durations and the scale. ``formatting.duration`` by default.
+    span_text : str | None
+        What each row says to assistive technology, in place of its bar and the visible duration;
+        ``{start}`` (from the start of the axis) and ``{duration}`` are the only placeholders
+        allowed, and both are required. ``None`` is the text of ``Texts``.
+    more : str | None
+        The note which follows when rows are left out; ``{shown}`` and ``{total}`` are the only
+        placeholders allowed. ``None`` is the text of ``Texts``.
+    id : str | Target | None
+        The identifier of the element, checked by the one rule of ids.
+
+    Raises
+    ------
+    MarkupError
+        When ``label`` is blank, ``max_spans`` is below 1 or not an integer, a text uses another
+        placeholder (or leaves a required one out), a span key is used twice, ``current`` names no
+        span, or the range of the spans is not finite. A span itself is checked when it is made: a
+        value or a tone which is not allowed is a ``ValidationError`` there.
+    """
+    list_label: str = accessible_name(label, what="A waterfall label")
+    list_id: str | None = own_id(id, what="Waterfall id")
+    # the type says an int, the caller may not
+    given = cast("object", max_spans)
+    if given is not None and (isinstance(given, bool) or not isinstance(given, int) or given < 1):
+        raise MarkupError(f"A waterfall shows at least 1 span, got {max_spans!r}")
+
+    texts: Texts = state_of(Texts)
+    # the visible duration is hidden from assistive technology: this text is where it is read
+    row_text: str = checked_text(
+        accessible_name(span_text, what="The span text of a waterfall")
+        if span_text is not None
+        else texts.waterfall_span_text,
+        frozenset({"start", "duration"}),
+        required=frozenset({"start", "duration"}),
+    )
+    more_text: str = checked_text(
+        more if more is not None else texts.waterfall_more, frozenset({"shown", "total"})
+    )
+
+    walked: _Walk = _walk(spans, max_spans)
+    if current is not None and current not in walked.keys:
+        raise MarkupError(
+            f"The current span {current!r} is not the key of a span of the waterfall"
+            if walked.keys
+            else "A current span needs the spans to have keys"
+        )
+
+    length: float = walked.high - walked.low if walked.rows else 0.0
+    if not isfinite(length):
+        raise MarkupError("The spans of a waterfall reach further than a float holds")
+
+    return htmx.div(
+        _scale(length, format) if walked.rows else None,
+        htmx.ol(
+            (
+                _row(row, walked.low, length, format, row_text, list_id, current)
+                for row in walked.rows
+            ),
+            role="list",
+            aria_label=list_label,
+            css=_LIST,
+        ),
+        (
+            htmx.p(more_text.format(shown=len(walked.rows), total=walked.total), css=[MUTED, _MORE])
+            if walked.total > len(walked.rows)
+            else None
+        ),
+        id=list_id,
+    )

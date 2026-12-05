@@ -4,10 +4,10 @@ The ready-made pieces every page needs, written with [`paive.markup`](markup.md)
 styles defined in code. Their styles are always in `assets/paive.css`: nothing is declared for them.
 
 The components are building blocks for whole app screens: layout stacks and containers, text and
-icons, lists and navigation, forms and fields, overlays, feedback, data, charts, graphs and chat. A
-screen is made of them, with the page as the frame (the main navigation of an app screen goes in
-`page(side=PageSide(...))`, outside `main`; `page(..., width="full")` is for a `split_view` side
-pane), and needs no styles of its own for the common cases.
+icons, lists and navigation, forms and fields, overlays, feedback, data, charts, graphs, waterfalls
+and chat. A screen is made of them, with the page as the frame (the main navigation of an app screen
+goes in `page(side=PageSide(...))`, outside `main`; `page(..., width="full")` is for a `split_view`
+side pane), and needs no styles of its own for the common cases.
 
 Every component is a function of the `ui` namespace, which `paive` and `paive.components` both
 export. It returns a `Node`, except `ui.dialog_body` and `ui.field_target`, which return a `Target`:
@@ -37,11 +37,11 @@ What every component shares:
     icon-only or close button - is refused with a `MarkupError` when it is empty or only whitespace,
     as an empty name leaves the element unnamed; optional names are checked when given. A name which
     belongs to an item is checked by its type, so a blank one cannot be built (a `ValidationError`):
-    `Option`, `OptionGroup`, `NavItem`, `NavSection`, `NavTab`, `Tab`, `LazyTab`, `Crumb`,
-    `BulkAction`, `AccordionItem`, `MenuAction`, `MenuLink`, `GraphNode` and `GraphLink`; the label
-    of a `button`, `menu`, `popover`, `open_dialog`, `link_button` or `tooltip`, the title of a
-    `header_bar` and the summary of a `disclosure` are checked where they are a plain text (a node
-    is not looked into). A text which overrides what a setting shows - `copy_label` without
+    `Option`, `OptionGroup`, `FieldText`, `NavItem`, `NavSection`, `NavTab`, `Tab`, `LazyTab`,
+    `Crumb`, `BulkAction`, `AccordionItem`, `MenuAction`, `MenuLink`, `GraphNode` and `GraphLink`;
+    the label of a `button`, `menu`, `popover`, `open_dialog`, `link_button` or `tooltip`, the title
+    of a `header_bar` and the summary of a `disclosure` are checked where they are a plain text (a
+    node is not looked into). A text which overrides what a setting shows - `copy_label` without
     `copy=True`, `new_tab_text` without `external=True`, `remove_label` without `remove`,
     `select_label` without a `selection`, `required_text` without `required=True`, `dismiss_label`
     of a toast which fades, `folded` of a `text_diff` with `context=None` - is a `MarkupError`,
@@ -303,6 +303,7 @@ ui.icon("warning", label="Late")
 | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | `button(label, action=None, *, variant="primary", size="medium", block=False, class_=None, id=None, data=None, disabled=False, icon=None)` | A button which sends an `Action`, submits its form (`"submit"`) or does nothing itself |
 | `icon_button(icon, label, action=None, *, variant="ghost", size="medium", class_=None, id=None, data=None, disabled=False)`                | A square button which shows an icon alone, named by `label`                            |
+| `copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`                                        | A button which copies a text, or the text of an element, to the clipboard              |
 | `link_button(label, *, href, variant="secondary", size="medium", block=False, class_=None, id=None, data=None, icon=None)`                 | A link which looks like a button, for leaving the page                                 |
 | `button_group(*buttons, label)`                                                                                                            | Buttons which belong together, in a row, as a named group                              |
 
@@ -335,6 +336,15 @@ Accessibility and behaviour:
     still says what the button does. `icon_button` shows the icon alone, so its `label` is required
     (not empty): it is the accessible name and the `title` tooltip. Its `medium` size is 2.25rem and
     `small` 2rem, both beyond the 24px of a target; it sends and drops repeats as `button` does
+- `copy_button(value=)` copies to the clipboard and needs no request: a `str` is the text copied, a
+    `Target` the element - by its id, not a CSS selector - whose text content is copied at the
+    moment of the click. The client script announces `copied_label`
+    (`Texts.copy_button_copied_label`) in a muted status beside the button; `label` is
+    `Texts.copy_button_label`. A form control named by the `Target` is copied by its current value,
+    any other element by its text content; an empty text and an id which is not in the page copy
+    nothing and announce nothing. Where the clipboard is not available, a text is copied through the
+    browser's copy command (nothing is announced if that fails too) and an element is selected for
+    the user to copy. Without the script it does nothing, as the copy button of `code_block`
 - Options of the request (`include`, `disable`, `push_url`, `confirm`, `trigger`) are fields of
     `Action`, options of the look (`block`, `class_`, `data`) arguments of `button`
 - Where the answer goes is the handler's to say: `update` replaces the elements of the ids it is
@@ -840,7 +850,9 @@ htmx.ul(
 | `form(*children, endpoint, method="post", target=None, swap=None, disable=None, label=None, class_=None, id=None, reset=False, multipart=False, native_validation=True, data=None)` | Sends its fields                                                    |
 | `form_actions(*children, align="start")`                                                                                                                                            | The row of a form's buttons; `align` is `start`, `end` or `between` |
 | `fieldset(legend, *children, id=None, hint=None, error=None)`                                                                                                                       | A group of fields named by its legend                               |
-| `error_summary(errors, *, title=, heading_level=2, ids=None)`                                                                                                                       | The errors of a form as links to the control of each                |
+| `error_summary(errors, *, title=, heading_level=2, ids=None, id=None)`                                                                                                              | The errors of a form as links to the control of each                |
+| `model_form(kind, *, endpoint, labels, submit_label=None, value=None, errors=None, method="post", label=None, actions=None, id=None)`                                               | A form built from a `State`, which `bind_form` reads                |
+| `fields_of(kind, *, labels, value=None, errors=None)`                                                                                                                               | The controls of a `State` by field name, for a layout of your own   |
 | `filters(*children, endpoint, target, label, trigger=)`                                                                                                                             | A `GET` form which sends its fields when one changes                |
 | `hidden(*, name, value)`                                                                                                                                                            | A hidden input                                                      |
 
@@ -956,9 +968,9 @@ Validation:
     what was typed. The summary is rendered with `autofocus`, which the browser honours for a page
     and the client script once it is swapped in (so a screen reader reads it first), and a click on
     a link focuses the control and brings its label into view (the client script). Without `errors`
-    it renders nothing, so an answer can always pass what it found. Put one summary in a page. Links
-    go to the id `ids[name]`, or `pv-<name>`; the id of a group is that of its `fieldset`, and the
-    link focuses its first option
+    it renders nothing, so an answer can always pass what it found. Put one summary in a page, or
+    give each its own `id` (`pv-error-summary` when not given). Links go to the id `ids[name]`, or
+    `pv-<name>`; the id of a group is that of its `fieldset`, and the link focuses its first option
 - **Live validation**: `validate_endpoint="check/email"` on a `field`, `text_area` or `select` sends
     the value to that endpoint once it is committed (`change`, never while typing, so a screen
     reader is not interrupted). The control is sent with the form around it, as for any request of a
@@ -1114,8 +1126,114 @@ async def signup(request):
     across fields: with `field` it is the error of that field, without it, or naming no field, the
     error of the form as a whole, which comes back as `FormErrors.form` and not in `fields`. Any
     other exception propagates, as a bug of the application
-- It reads a form into a `State`; filling a form from an object is not provided - fields take
-    `value=` themselves
+- It reads a form into a `State`. `form_values(state)` is the other direction: the keys and texts a
+    form showing `state` sends, what `bind_form` reads back for what a form holds - see below
+
+Building the form from the `State` too: `ui.model_form(Signup, ...)` writes the form `bind_form`
+reads, and `ui.fields_of(Signup, ...)` its controls one by one, for a layout of your own. Both take
+the words from you, never from the names of the attributes, a `Description` or a verifier.
+
+```python
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Literal
+
+from haiway import Sensitive, State
+
+from paive import FormErrors, bind_form, fragment_response, read_form_values, ui, update, view
+from paive.components import FieldText
+from paive.markup import Node
+
+
+class Settings(State):
+    name: str
+    port: int = 8080
+    mode: Literal["fast", "safe"] = "safe"
+    admin: bool = False
+    token: Annotated[str | None, Sensitive] = None
+
+
+LABELS: Mapping[str, str | FieldText] = {
+    "name": FieldText(label="Name", hint="Shown to your team"),
+    "port": "Port",
+    "mode": FieldText(label="Mode", placeholder="Choose a mode"),
+    "admin": "Administrator",
+    "token": "Token",
+}
+
+
+@view(name="settings-form")
+def settings_form(
+    value: Settings | Mapping[str, Sequence[str]] | None = None, errors: FormErrors | None = None
+) -> Node:
+    # a view, so the answer of a refusal replaces the whole form, summary included
+    return ui.model_form(
+        Settings, endpoint="settings", labels=LABELS, value=value, errors=errors
+    )
+
+
+async def settings(request):
+    values = await read_form_values(request, limit=16_384)
+    if values is None:
+        return fragment_response(ui.message("Too large.", tone="error"), status_code=413)
+
+    match bind_form(Settings, values):
+        case FormErrors() as errors:
+            return update(settings_form(values, errors), status_code=422)
+
+        case saved:
+            return update(settings_form(saved))
+```
+
+- `model_form(kind, *, endpoint, labels, ...)` (all the parameters are in the table above) writes
+    `ui.message(errors.form)` when there is one, an `error_summary` of `errors.fields`, the controls
+    one under another, and the row with the submit button (`submit_label`, else
+    `model_form_submit_label` of `Texts`) followed by `actions`. Native validation is off: the
+    server is the check, and says what is wrong in your words. The form is the root of a view, which
+    gives it its id
+- `fields_of(kind, *, labels, value=None, errors=None)` is the `Mapping` of the controls by the name
+    of the field, in the order of the `State`. Each sends its value under the form key and has the
+    id `pv-<key>`, which `error_summary` links to. With an `id`, `model_form` gives them
+    `<id>-<key>` and the summary `<id>-error-summary`, so two forms in one page never share an id (a
+    key which is itself `error-summary` would collide: alias such a field)
+- `labels` is keyed by field name or form key, as `messages` of `bind_form`, and has to cover every
+    field; a missing or an unknown key is a `TypeError`. A text is the label, a `FieldText` adds the
+    `hint`, the `placeholder` and the `options`. The label is an accessible name, never empty
+- The control is chosen by the type: `str` and `UUID` a text input (`required` unless the field has
+    a default), `str` marked `Sensitive` a password input which never holds a value, `int` a number
+    input of step 1, `float` one of any step, `bool` a checkbox (never required), `date`, `time` and
+    `datetime` their inputs (a `datetime` as the wall clock of the `time_zone` of the `Formats`, as
+    `datetime_field`; the fractions of a second are lost, and a time with seconds sets `step=1`),
+    `Literal` of `str` or `int` and every enumeration a `select` and a `Sequence` or `Set` of them a
+    group of checkboxes. The value of an option is the text of the value (`str(member.value)` for an
+    enumeration). A `str`, `int` or `UUID` given `options` is a `select`, a `Sequence[str]` given
+    `options` a group of checkboxes. An optional field (`X | None`) is its base. A `str` is a single
+    line: the browser drops the line breaks of what is typed in a text input, so put a
+    `ui.text_area` of your own beside the generated controls for a longer text
+- `value` is `None` (the defaults), an instance (shown through `form_values`) or the raw submission
+    (what `read_form_values` returned, shown as typed: a text which is no choice of a select or a
+    group is dropped, a scalar sent twice shows the last one). A secret is shown from none of them
+- `bind_form`, `form_values` and `fields_of` raise `TypeError` for whatever `bind_form` cannot read
+    (a nested `State`, a mapping, a union, a choice a form sends as a blank or as the text of
+    another); `fields_of` for a sequence of anything but texts and choices, a sequence of texts
+    without `options`, `Sensitive` on anything but a single text, `options` which are not exactly
+    the choices of a `Literal` or an enumeration (they only word them), and a `labels` or `errors`
+    which names no field, or one twice (by its name and by its key). It raises `MarkupError` for
+    words which ask a control for what it has no place for (a placeholder on a checkbox, a date or a
+    group of checkboxes, `options` on a float or a password), for a value outside the `options` of
+    its select, and for two controls which would write the same id - checked whatever `errors` holds
+    (`name` with `name-hint`, a group `tags` with a field `tags-0`, a key `error-summary`)
+- `form_values` is what `bind_form` reads back, but for what a form cannot hold: the fractions of a
+    second, the time zone of a `time` (read back without one), a `datetime` without a time zone
+    (read back aware, as UTC in the zone of the `Formats`) or in an hour the clocks of the zone
+    repeat or skip (`bind_form` refuses it), a blank text, `X | None` holding `None` with a default
+    other than `None`, a secret, and a `Sequence[str]` given `options` (its order is the options',
+    each text once). A choice in a sequence or a set is always written once, in the order of the
+    choices
+- The form is the `State`: `X | None` without a default is required and cannot be sent empty, an
+    optional field with a default other than `None` cannot be cleared back to `None` (a blank is the
+    default), and a `Sensitive` field left blank on editing becomes its default. For a secret which
+    keeps its value when blank, declare it `Annotated[str | None, Sensitive] = None` and read `None`
+    as "keep"
 
 `filters`:
 
@@ -1385,7 +1503,7 @@ ui.form(
 | `code_block(text, *, label=None, language=None, copy=False, copy_label=None, copied_label=None)`                              | Preformatted text, with an optional copy button |
 | `json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, ...)`                                               | A read-only tree of a JSON value                |
 | `json_block(value, *, label=None)`                                                                                            | A JSON value, indented, in a `code_block`       |
-| `markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200000, table_label=None)`                        | Safe rendering of Markdown from users           |
+| `markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200000, table_label=None, copy=False)`            | Safe rendering of Markdown from users           |
 | `text_diff(old, new, *, label=None, old_label=None, new_label=None, context=3, ...)`                                          | Two texts side by side, with the changes marked |
 | `editable(display, *, id, endpoint, edit_label=None)`, `edit_form(*fields, id, endpoint, cancel_endpoint, method="put", ...)` | A value which turns into a form in place        |
 
@@ -1440,6 +1558,9 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     click and announces `copied_label` (`Texts.code_block_copied_label`) politely; where the
     clipboard is not available, the text is selected for the user to copy. `json_block` and
     `json_view` refuse `NaN` and the infinities, which JSON has no form for (`MarkupError`)
+- `markdown(copy=True)` gives each fenced code block the copy row of `code_block(copy=True)`, with
+    the same words (`Texts.code_block_copy_label`, `Texts.code_block_copied_label`); code spans have
+    none
 - `json_view`: objects and arrays open and close with their size, `expanded` levels open at first.
     Every type has its form besides its colour (strings quoted, `null`, `true` and `false` as
     words). `max_items` limits the listed members (the others are the `more` text, `{count}` its
@@ -1908,6 +2029,120 @@ ui.graph(
     `{label}` is followed by it. `None` is the field of `Texts`, a given text wins; a text with
     another placeholder, without `{end}`, or a blank one, is a `MarkupError`
 
+## Waterfall
+
+| Component                                                                                                                                                                                                                             | Purpose                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None, more=None, id=None)`, `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())` | Spans of time as bars on one shared axis, nested as a tree: a trace, a build |
+
+`waterfall` shows what took how long, and inside what. A `WaterfallSpan` is a named stretch of time:
+`start` and `duration` in seconds (finite, `duration` not negative; the origin is the application's,
+the spans of one waterfall share it), and `children`, the spans inside it. The tree is the nesting,
+the depth of a row comes from it, and the library sorts the siblings by `start`.
+
+```python
+from paive import Action, ui
+from paive.components import WaterfallSpan
+from paive.markup import htmx
+
+ui.waterfall(
+    WaterfallSpan(
+        label="GET /orders",
+        description="gateway",
+        start=0,
+        duration=1.24,
+        marks=[0.02],
+        children=[
+            WaterfallSpan(label="Authorize", description="auth", start=0.01, duration=0.18),
+            WaterfallSpan(
+                label="Load the orders",
+                description="orders",
+                start=0.2,
+                duration=0.9,
+                detail=htmx.p("SELECT * FROM orders WHERE owner = ?"),
+                children=[
+                    WaterfallSpan(label="Query", description="database", start=0.25, duration=0.31),
+                    WaterfallSpan(
+                        key="prices",
+                        label="Query the prices",
+                        description="prices - timed out",
+                        start=0.6,
+                        duration=0.45,
+                        tone="error",
+                        detail=Action(endpoint="spans/prices", method="get"),
+                    ),
+                ],
+            ),
+        ],
+    ),
+    label="A request",
+    current="prices",
+    id="request",
+    max_spans=200,
+)
+```
+
+- Rows: an `ol` named by `label`, one `li` for each span, depth first, with `aria-level` the true
+    depth. A row has the name (indented by its depth, up to 12 levels, then it stays; the
+    `description` follows, muted), a track with the bar and the duration as text (tabular digits).
+    Names which do not fit are cut with an ellipsis. Over the track a scale of five marks, from 0 to
+    the total, written by `format`; below 600px the track narrows and the middle marks go
+- The axis: from the earliest `start` to the latest end of **every** span - also of those cut by
+    `max_spans` - so the scale does not move when rows are cut. It runs from left to right also on a
+    right-to-left page. When every span is an instant the range is nil: the spans are drawn as a
+    tick, and the scale has one mark. A span of no duration is a tick. Positions are shares of the
+    range kept to the thousandth of a percent, not rounded to a coarse step
+- `tone` colours the bar (`success`, `warning`, `error`; `info`, the default, is the accent). It is
+    colour alone: say the outcome in the `label` or the `description` ("prices - timed out")
+- `key` identifies a span: 1 to 32 letters, digits, underscores or hyphens, each used once in a
+    waterfall (a duplicate is a `MarkupError`, a bad key a `ValidationError` of the span). With an
+    `id` on the waterfall - or when it is the root of a view, which gives it one - the control of a
+    row (the button of an `Action` row, the summary of an openable one) has the id `<id>-<key>`, so
+    after `update(...)` replaced the waterfall the focus returns to the same row
+- `detail`, a node or an `Action`, is what a row leads to. A node: the row opens to show it inline
+    (a native `details`, no script), with a chevron. An `Action`: the row is one real `button`
+    sending it - the whole row is clickable, reachable by keyboard, with a hover and a focus ring.
+    The row buttons of a waterfall are synced with `replace`: of several clicks the last one wins.
+    Nothing: a plain row. The handler of an action answers with `update(...)`, placing the details
+    of the span wherever the page has room, and the waterfall again with `current` set
+- `current` is the key of the span being examined: its row is highlighted and `aria-current="true"`
+    (on the button of an `Action` row, on the row otherwise). A key which no span has, or any key
+    when no span has one, is a `MarkupError`
+- `marks` are moments - in seconds, from the same origin as `start` - drawn as thin ticks on the bar
+    of a span, the events of a trace. Any finite number; one outside the span (clock skew) is drawn
+    at the nearer end of it. A mark which is not finite is a `ValidationError` of the span
+- `max_spans` (500; `None` for every span) is the most rows written, from the first in order; when
+    spans are cut, a note follows the list (`more`, `{shown}` and `{total}`;
+    `Texts.waterfall_more`). At least 1; a `bool` is refused. Walking the tree needs no recursion,
+    so a tree of any depth is written; the spans themselves are values, built by the application
+- Texts: each row says to assistive technology when it starts and how long it lasts, in place of the
+    bar (`span_text`, `{start}` from the start of the axis and `{duration}`, both required;
+    `Texts.waterfall_span_text`, "starts at +1.50 s, lasts 250 ms"); the visible duration is hidden
+    from it, as that text holds it. `None` is the field of `Texts`; a text with another placeholder,
+    without one of the two, or a blank `span_text`, is a `MarkupError`
+- `format` writes seconds as text, the durations and the scale; the default is
+    [`formatting.duration`](frontend.md#formatting) (`40 µs`, `412 ms`, `1.24 s`, `2 min 05 s`,
+    `1 h 02 min`, `0` for zero, with the decimal mark of the `Formats`)
+
+### Traces
+
+The component fits the spans of a trace (OpenTelemetry):
+
+- The status maps to the tone: `ERROR` is `"error"`, `UNSET` and `OK` the default - and the outcome
+    is in the `description` as well. The events of a span are its `marks`. The service, or the kind
+    of the span, is its `description`. The attributes and events are the `detail` of the row - a
+    node for a few, an `Action` for the rest, answered by the panel of the span
+- Times are float seconds, and a float holds nothing like the nanoseconds of an epoch time: pass
+    **offsets from the start of the trace**, `(span.start_ns - trace_start_ns) / 1e9`, never epoch
+    seconds. A clock which is skewed can end a span before it starts: the `duration` is
+    `max(0, ...)`
+- A trace comes as flat records naming their parent. A span whose parent is missing (a partial
+    trace) is shown as a top-level span. The recipe "Examining spans" builds the tree from the
+    records and answers a click with a panel
+- Thousands of spans are written quickly (5000 take well under a second to build and write) but a
+    page of that many rows is heavy: keep `max_spans` at what a person reads, and let the rest be
+    the note
+
 ## Values and Constants
 
 Value types, made with keyword arguments only:
@@ -1918,6 +2153,7 @@ Value types, made with keyword arguments only:
 | `Target(id=)`                                                                                                                                | `.id` for the element, `.selector` (`#id`) for the request; taken wherever a `target=` or an `id=` of a component which is a target is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `Paging(total=, per_page=, number=1)`                                                                                                        | Which page of how many; `count`, `slice(items)`, `previous` and `next` derive from it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `Option(value=, label=None, disabled=False)`, `OptionGroup(label=, options=)`                                                                | `select`, `combobox`, `multi_select`, `checkbox_group`, `radio_group`, `segmented`; a text stands for an option of that value and label                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `FieldText(label=, hint=None, placeholder=None, options=None)`                                                                               | `model_form`, `fields_of`: the words of one field of a `State`; `options` make a `select` of a `str`, `int` or `UUID` and a group of checkboxes of a `Sequence[str]`, and word the choices of a `Literal` or an enumeration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `Column(name=, numeric=False, sort=None)`, `ColumnSort(action=, order="none")`, `Row(cells=, current=False, data=None, key=None, id=None)`   | `table`, `table_rows`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `Selection(form=, name="selected", selected=frozenset(), scope="shown")`, `BulkAction(label=, action=, variant="secondary")`                 | `table`, `table_rows`, `bulk_actions`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `Tab(key=, label=, content=)`, `LazyTab(key=, label=, endpoint=, placeholder=)`                                                              | `tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |

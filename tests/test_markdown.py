@@ -525,3 +525,20 @@ def test_the_regions_of_several_tables_have_names_of_their_own() -> None:
     html = render(markdown(f"{table}\n\n> {table.replace(chr(10), chr(10) + '> ')}\n\n{table}"))
     names = re.findall(r'role="region" aria-label="([^"]*)"', html)
     assert names == ["Table", "Table 2", "Table 3"]
+
+
+def test_a_fenced_code_block_has_a_copy_row_only_with_copy() -> None:
+    text = "```py\nx = 1\n```\n\nand `span`"
+    assert "<button" not in render(markdown(text))
+    html = render(markdown(text, copy=True))
+    assert html.count("<button") == 1
+    assert 'data-copy-code="Copied"' in html
+    assert ">Copy</button>" in html
+    assert html.index("<pre") < html.index("<button")
+    assert '<span role="status"></span>' in html
+    assert "<button" not in render(markdown("`span`", copy=True))
+
+
+def test_every_fenced_code_block_of_a_text_has_its_own_copy_row() -> None:
+    html = render(markdown("```\na\n```\n\n> ```\n> b\n> ```", copy=True))
+    assert html.count("<button") == 2

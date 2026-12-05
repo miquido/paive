@@ -403,12 +403,18 @@ class Texts(State):
         ``ui.code_block``: the copy button, with ``copy=True``.
     code_block_copied_label : str
         ``ui.code_block``: announced once its text was copied.
+    copy_button_label : str
+        ``ui.copy_button``: the button.
+    copy_button_copied_label : str
+        ``ui.copy_button``: announced once its text was copied.
     json_view_more : str
         ``ui.json_view``: the members left out - ``{count}``.
     editable_edit_label : str
         ``ui.editable``: the Edit button.
     edit_form_save_label, edit_form_cancel_label : str
         ``ui.edit_form``: its two buttons.
+    model_form_submit_label : str
+        ``ui.model_form``: its submit button.
     link_new_tab_text : str
         ``ui.link``: said to assistive technology of a link which opens a new tab.
     tag_remove_label : str
@@ -471,6 +477,13 @@ class Texts(State):
         ``ui.graph``: what is said of a link which leaves a node - ``{end}`` is the label of the
         node it leads to, which both have to use; in the second one, for a link with a label,
         ``{label}`` is the label of the link. A text without ``{label}`` is followed by it.
+    waterfall_span_text : str
+        ``ui.waterfall``: what a row says to assistive technology in place of its bar - ``{start}``
+        (from the start of the axis) and ``{duration}``, written by the ``format`` of the
+        waterfall; both are required.
+    waterfall_more : str
+        ``ui.waterfall``: the note when rows are left out - ``{shown}`` and ``{total}``, numbers
+        of spans.
     tabs_loading : str
         ``ui.tabs``: a panel of a ``LazyTab`` until it is loaded.
     breadcrumbs_label, load_more_label : str
@@ -517,10 +530,13 @@ class Texts(State):
     bulk_actions_clear_label: Annotated[str, Verifier(_filled)] = "Clear selection"
     code_block_copy_label: Annotated[str, Verifier(_filled)] = "Copy"
     code_block_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
+    copy_button_label: Annotated[str, Verifier(_filled)] = "Copy"
+    copy_button_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
     json_view_more: Annotated[str, Verifier(_template("count"))] = "… {count} more"
     editable_edit_label: Annotated[str, Verifier(_filled)] = "Edit"
     edit_form_save_label: Annotated[str, Verifier(_filled)] = "Save"
     edit_form_cancel_label: Annotated[str, Verifier(_filled)] = "Cancel"
+    model_form_submit_label: Annotated[str, Verifier(_filled)] = "Save"
     link_new_tab_text: Annotated[str, Verifier(_filled)] = "(opens in a new tab)"
     tag_remove_label: Annotated[str, Verifier(_filled_template("label"))] = "Remove {label}"
     combobox_empty: Annotated[str, Verifier(_filled)] = "No results"
@@ -578,6 +594,12 @@ class Texts(State):
     graph_link_labelled_text: Annotated[
         str, Verifier(_filled_template("end", "label", required={"end"}))
     ] = "Leads to {end}: {label}"
+    waterfall_span_text: Annotated[
+        str, Verifier(_filled_template("start", "duration", required={"start", "duration"}))
+    ] = "starts at +{start}, lasts {duration}"
+    waterfall_more: Annotated[str, Verifier(_template("shown", "total"))] = (
+        "Showing the first {shown} of {total} spans."
+    )
     tabs_loading: str = "Loading…"
     breadcrumbs_label: Annotated[str, Verifier(_filled)] = "Breadcrumb"
     load_more_label: Annotated[str, Verifier(_filled)] = "Load more"

@@ -227,15 +227,17 @@ def test_json_view_keeps_braces_written_twice() -> None:
 
 
 def test_a_copyable_code_block_is_as_wide_as_a_plain_one() -> None:
+    from paive.components._buttons import (
+        _COPY_ROW,  # pyright: ignore[reportPrivateUsage]
+    )
     from paive.components._data import (
-        _CODE_COPY_ROW,  # pyright: ignore[reportPrivateUsage]
         _CODE_COPYABLE,  # pyright: ignore[reportPrivateUsage]
     )
 
     # the wrapper does not shrink its children to their text: no justify-items
     assert "justify-items" not in _CODE_COPYABLE.css
     assert "display:grid" in _CODE_COPYABLE.css.replace(": ", ":")
-    assert "justify-self:start" in _CODE_COPY_ROW.css.replace(": ", ":")
+    assert "justify-self:start" in _COPY_ROW.css.replace(": ", ":")
 
 
 def test_key_values_put_a_name_and_its_value_on_one_baseline() -> None:

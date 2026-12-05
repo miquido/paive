@@ -34,12 +34,14 @@ MODULES = (
     "paive.components._lists",
     "paive.components._markdown",
     "paive.components._menus",
+    "paive.components._model_fields",
     "paive.components._namespace",
     "paive.components._navigation",
     "paive.components._overlays",
     "paive.components._text",
     "paive.components._timeline",
     "paive.components._toasts",
+    "paive.components._waterfall",
 )
 
 # the modules which define no style of their own to check: ``_base`` and ``_namespace`` define none,
@@ -49,6 +51,7 @@ WITHOUT_STYLES: Set[str] = {
     "paive.components._base",
     "paive.components._editors",
     "paive.components._graph_layout",
+    "paive.components._model_fields",
     "paive.components._namespace",
 }
 

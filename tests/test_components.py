@@ -609,6 +609,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "columns",
         "combobox",
         "confirm_dialog",
+        "copy_button",
         "date_field",
         "datetime_field",
         "dialog",
@@ -623,6 +624,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "error_summary",
         "field",
         "field_target",
+        "fields_of",
         "fieldset",
         "file_field",
         "filters",
@@ -656,6 +658,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "menu",
         "message",
         "meter",
+        "model_form",
         "multi_select",
         "nav_list",
         "nav_tabs",
@@ -698,6 +701,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "tooltip",
         "typing",
         "vstack",
+        "waterfall",
     }
     exposed = {name for name in vars(ui) if not name.startswith("_")}
     assert exposed == expected
@@ -738,7 +742,7 @@ def test_styles_of_the_components_hold_the_styles_of_every_module() -> None:
             found += 1
             assert {style.name for style in own.styles} <= declared, info.name
 
-    assert found == 25
+    assert found == 26
 
 
 def test_filters_and_nav_tabs_keep_the_behaviour_of_toolbar_and_tabs() -> None:
@@ -902,6 +906,7 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
     builders = {
         "button": lambda i: ui.button("x", id=i),
         "icon_button": lambda i: ui.icon_button("check", "X", id=i),
+        "copy_button": lambda i: ui.copy_button(value="x", id=i),
         "field": lambda i: ui.field("F", name="f", id=i),
         "select": lambda i: ui.select("S", name="s", options=["a"], id=i),
         "text_area": lambda i: ui.text_area("T", name="t", id=i),
@@ -924,6 +929,7 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
         "button_group": lambda i: ui.button_group(label="B", id=i),
         "scroll_area": lambda i: ui.scroll_area(label="S", id=i),
         "vstack": lambda i: ui.vstack(id=i),
+        "waterfall": lambda i: ui.waterfall(label="W", id=i),
         "hstack": lambda i: ui.hstack(id=i),
         "flow": lambda i: ui.flow(id=i),
         "graph": lambda i: ui.graph(label="G", id=i),

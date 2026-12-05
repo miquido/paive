@@ -1,6 +1,6 @@
 from typing import final
 
-from paive.components._buttons import button, icon_button, link_button
+from paive.components._buttons import button, copy_button, icon_button, link_button
 from paive.components._charts import (
     bar_chart,
     donut_chart,
@@ -84,6 +84,7 @@ from paive.components._layout import (
 from paive.components._lists import list_row, list_view, nav_list, steps
 from paive.components._markdown import markdown
 from paive.components._menus import menu
+from paive.components._model_fields import fields_of, model_form
 from paive.components._navigation import breadcrumbs, load_more, nav_tabs, pagination, tabs
 from paive.components._overlays import (
     confirm_dialog,
@@ -97,6 +98,7 @@ from paive.components._overlays import (
 from paive.components._text import avatar, divider, heading, image, link, logo, tag, text
 from paive.components._timeline import timeline, timeline_entries
 from paive.components._toasts import toast, toast_region
+from paive.components._waterfall import waterfall
 
 
 @final
@@ -135,6 +137,7 @@ class ui:
     checkbox = staticmethod(checkbox)
     checkbox_group = staticmethod(checkbox_group)
     code_block = staticmethod(code_block)
+    copy_button = staticmethod(copy_button)
     columns = staticmethod(columns)
     combobox = staticmethod(combobox)
     confirm_dialog = staticmethod(confirm_dialog)
@@ -151,6 +154,7 @@ class ui:
     empty_state = staticmethod(empty_state)
     error_summary = staticmethod(error_summary)
     field = staticmethod(field)
+    fields_of = staticmethod(fields_of)
     field_target = staticmethod(field_target)
     fieldset = staticmethod(fieldset)
     file_field = staticmethod(file_field)
@@ -185,6 +189,7 @@ class ui:
     menu = staticmethod(menu)
     message = staticmethod(message)
     meter = staticmethod(meter)
+    model_form = staticmethod(model_form)
     multi_select = staticmethod(multi_select)
     nav_list = staticmethod(nav_list)
     nav_tabs = staticmethod(nav_tabs)
@@ -227,3 +232,4 @@ class ui:
     tooltip = staticmethod(tooltip)
     typing = staticmethod(typing)
     vstack = staticmethod(vstack)
+    waterfall = staticmethod(waterfall)

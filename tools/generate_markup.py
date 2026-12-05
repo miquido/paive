@@ -358,7 +358,7 @@ def _elements_module(elements: Mapping[str, Mapping[str, Kind]]) -> str:
 
         function: str = _function_name(tag)
         verifier: str = f'SPECS["{tag}"]'
-        defaults: str = "" if required else " = {}"
+        defaults: str = "" if required else " = Default(factory=dict[str, str | bool])"
         classes.append(
             f"class {class_name}(Element):\n"
             f"{_class_docstring(tag, class_name, function)}"
@@ -410,7 +410,7 @@ def _elements_module(elements: Mapping[str, Mapping[str, Kind]]) -> str:
         HEADER
         + "from collections.abc import Mapping, Sequence\n"
         + "from typing import Annotated, ClassVar, Literal, Required, TypedDict, Unpack\n\n"
-        + "from haiway import Verifier\n\n"
+        + "from haiway import Default, Verifier\n\n"
         + "from paive.markup._attributes import (\n"
         + "    attributes_verifier,\n    build_attributes,\n    children_verifier,\n    make,\n)\n"
         + "from paive.markup._htmx_values import FetchConfig, Poll, Swap, SwapStyle, Trigger\n"

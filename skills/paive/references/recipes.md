@@ -210,7 +210,87 @@ replaces them with the welcome.
 - A `FieldError(message, field=...)` raised by the `__init__` of the `State` is an error of that
     field, without `field` (or naming no field) an error of the form as a whole: `errors.form`, not
     in `errors.fields`. Other exceptions propagate.
-- It does not fill a form from an object: pass `value=` to each field, as in the recipe above.
+- It does not write the form: pass `value=` to each field, as above, or build the form from the
+    `State` (next recipe).
+
+## A form built from a `State`
+
+`ui.model_form` writes the form `bind_form` reads, `ui.fields_of` its controls by field name for a
+layout of your own. The words are the application's: `labels` covers every field, a text is the
+label and a `FieldText` adds a hint, a placeholder and the options of a `str`, `int`, `UUID` or
+`Sequence[str]` (the choices of a `Literal` or an enumeration are worded by them too). A refused
+form is the same form again with the raw submission as `value` and the `FormErrors`, which shows the
+`errors.form` message, the summary and each message under its control; a secret (`Sensitive`) is
+never written into a page. With an `id` the controls are `<id>-<key>`, so two forms never share one.
+
+```python
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Literal
+
+from haiway import Sensitive, State
+
+from paive import FormErrors, bind_form, read_form_values, refusal, ui, update, view
+from paive.components import FieldText
+from paive.markup import Node
+
+
+class Account(State):
+    email: str
+    plan: Literal["free", "team"] = "free"
+    seats: int = 1
+    # None keeps the password: a blank Sensitive field is its default, so the default says "keep"
+    password: Annotated[str | None, Sensitive] = None
+
+
+LABELS: Mapping[str, str | FieldText] = {
+    "email": FieldText(label="Email", hint="Where the invoices go"),
+    "plan": FieldText(
+        label="Plan",
+        options=["free", "team"],
+        placeholder="Choose a plan",
+    ),
+    "seats": "Seats",
+    "password": "New password",
+}
+
+
+@view(name="account-form")
+def account_form(
+    value: Account | Mapping[str, Sequence[str]] | None = None,
+    errors: FormErrors | None = None,
+) -> Node:
+    return ui.model_form(
+        Account,
+        endpoint="account",
+        labels=LABELS,
+        submit_label="Save account",
+        value=value,
+        errors=errors,
+    )
+
+
+async def save_account(request):
+    values = await read_form_values(request, limit=16_384)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(Account, values):
+        case FormErrors() as errors:
+            return update(account_form(values, errors), status_code=422)
+
+        case account:
+            return update(account_form(account))
+```
+
+- `form_values(account)` is the mapping a form showing `account` sends, what `bind_form` reads back;
+    a `Sensitive` field is left out, a `bool` is `"true"` while it is `True`, a `datetime` the wall
+    clock of the `time_zone` of the `Formats` (the fractions of a second are lost).
+- `fields_of(Account, labels=LABELS)` returns `{"email": node, ...}` in the order of the `State`:
+    `ui.form(columns(fields["email"], fields["seats"]), ...)` lays them out; put `ui.error_summary`
+    above them yourself, its links go to `pv-<key>`.
+- A field which `bind_form` cannot read (a nested `State`, a mapping, a union), a sequence of
+    something which is no choice without `options`, a `Sensitive` which is not a single text, and
+    `options` which are not exactly the choices of a `Literal` or an enumeration raise `TypeError`.
 
 ## A table with filters and paging
 
@@ -950,6 +1030,149 @@ async def build_events(request: Request) -> Response:
 - What the arrows show is also text: a hidden list in each node says where its links lead (words of
     `Texts`; `{end}` is required in them). Say the meaning in the labels of the nodes and the links, not in a tone or a dashed
     line alone.
+
+## Examining spans with `ui.waterfall`
+
+A trace as bars on one axis, nested as a tree, where a click on a span shows its attributes and
+events in a panel and keeps the span marked in the list. A trace is stored as flat records which
+name their parent; the nesting is built from them, a span whose parent is missing (a partial trace)
+becomes a root.
+
+```python
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+
+from haiway import Default, State
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, Endpoint, refusal, ui, update, view
+from paive.components import WaterfallSpan
+from paive.markup import Node
+
+
+class Event(State):
+    name: str
+    at: float  # seconds from the start of the trace
+    attributes: Mapping[str, str] = Default(factory=dict[str, str])
+
+
+class Record(State):
+    span_id: str
+    parent_id: str | None
+    name: str
+    service: str
+    start: float  # seconds from the start of the trace: (start_ns - trace_start_ns) / 1e9
+    duration: float
+    failed: bool = False  # the status ERROR; UNSET and OK are not
+    attributes: Mapping[str, str] = Default(factory=dict[str, str])
+    events: Sequence[Event] = ()
+
+
+TRACE: Sequence[Record] = (
+    Record(span_id="a", parent_id=None, name="POST /chat", service="web", start=0, duration=1.8),
+    Record(
+        span_id="b",
+        parent_id="a",
+        name="llm.chat",
+        service="llm",
+        start=0.2,
+        duration=1.4,
+        attributes={"gen_ai.request.model": "large-1"},
+        events=(Event(name="first.token", at=0.6),),
+    ),
+    Record(
+        span_id="c",
+        parent_id="b",
+        name="tool.search",
+        service="search",
+        start=0.7,
+        duration=0.5,
+        failed=True,
+    ),
+)
+
+
+def spans_of(records: Sequence[Record], /) -> Sequence[WaterfallSpan]:
+    known = {record.span_id for record in records}
+    children: MutableMapping[str | None, MutableSequence[Record]] = {}
+    for record in records:
+        # an orphan is promoted to a root
+        parent = record.parent_id if record.parent_id in known else None
+        children.setdefault(parent, []).append(record)
+
+    def build(record: Record, /) -> WaterfallSpan:
+        return WaterfallSpan(
+            key=record.span_id,  # the row gets the id <view id>-<key>: the focus comes back to it
+            label=record.name,
+            # the outcome in words as well as in the tone
+            description=f"{record.service} - error" if record.failed else record.service,
+            start=record.start,
+            # clock skew can end a span before it starts; a duration is never negative
+            duration=max(0, record.duration),
+            tone="error" if record.failed else "info",
+            marks=[event.at for event in record.events],  # outside the span: drawn at its end
+            detail=Action(endpoint=Endpoint(examine, key=record.span_id), method="get"),
+            children=[build(child) for child in children.get(record.span_id, ())],
+        )
+
+    return [build(root) for root in children.get(None, ())]
+
+
+@view(name="trace")
+def trace(selected: str | None = None) -> Node:
+    return ui.waterfall(*spans_of(TRACE), label="A trace", current=selected, max_spans=500)
+
+
+@view(name="span")
+def span_panel(selected: str | None = None) -> Node:
+    record = next((item for item in TRACE if item.span_id == selected), None)
+    if record is None:
+        return ui.card(ui.text("Choose a span.", tone="muted"), title="Span")
+
+    return ui.card(
+        ui.key_values({"Service": record.service} | dict(record.attributes)),
+        ui.table(
+            ["Event", "At"],
+            [[event.name, f"+{event.at:.2f} s"] for event in record.events],
+            label="Events",
+            empty="No events.",
+        ),
+        title=record.name,
+    )
+
+
+async def examine(request: Request) -> Response:
+    key = request.path_params["key"]
+    if not any(record.span_id == key for record in TRACE):
+        return refusal("No such span.", status_code=404)
+
+    # the waterfall again with the span selected, and the panel: each is placed by its id
+    return update(trace(key), span_panel(key))
+```
+
+- Put `trace()` and `span_panel()` in the page (`ui.vstack(trace(), span_panel())`, or side by
+  side in a `ui.grid`) and the route `/spans/{key}` for `examine` in the application. The row is a
+  button sending its `Action`: no `target` or `swap`, the answer places each view by its id. Each
+  span has a `key` (its `span_id`) and the waterfall is a view, so the control of a row has the id
+  `<view id>-<key>`: after the answer replaced the waterfall the focus is on the same row, and a
+  keyboard user goes on with the next. `current=key` marks the examined row: highlighted, and
+  `aria-current="true"` on its button. Row buttons are synced with `replace`: of several clicks
+  the last one wins.
+- Times are float seconds. OpenTelemetry timestamps are nanoseconds since the epoch, more than a
+  float holds: take offsets from the start of the trace, `(span.start_ns - trace_start_ns) / 1e9`.
+  A skewed clock can end a span before it starts, so the duration is `max(0, ...)`; an event may
+  lie outside its span, and its mark is drawn at the nearer end of it. Tone is colour only:
+  `ERROR` is `tone="error"`, `UNSET` and `OK` the default, and the outcome is said in the
+  `description` too ("search - error").
+- Spans which are parents of each other in a cycle never reach a root, so `spans_of` drops them;
+  check the records first if the source cannot be trusted.
+- A tree of any depth is written without recursion, but the `build` above is recursive: a trace
+  deeper than the recursion limit of Python needs the tree made with a stack, or its deepest spans
+  cut. Show what a person reads: `max_spans` bounds the rows (the axis still covers the cut spans,
+  and a note says how many were left out); thousands of spans are written quickly but make a heavy
+  page.
+- A row can also open to a node instead (`detail=ui.key_values(...)`, a native `details`) - the
+  right choice for a little detail which needs no request.
 
 ## A markdown editor with a preview
 

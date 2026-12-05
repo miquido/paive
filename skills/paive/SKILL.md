@@ -143,7 +143,9 @@ knows every element, attribute and CSS property: let it correct you.
     keeps the last value of a repeated key: use `read_form_values` for a `checkbox_group` and
     `read_multipart` (a `MultipartForm` of `fields` and `files`) for `form(multipart=True)`.
     `bind_form(State, values)` turns what they return into a `State`, or into `FormErrors` with
-    every error at once (`errors.fields` is what `ui.error_summary` takes).
+    every error at once (`errors.fields` is what `ui.error_summary` takes). The form itself can be
+    made from the `State`: `ui.model_form(State, ...)`, or its controls by field name with
+    `ui.fields_of(State, ...)`; `form_values(state)` is what a form showing `state` sends.
 - Live updates are a stream: `event_stream_response(messages)` answers with nodes (swapped into the
     connected element) and `ServerEvent`s (fired on it), the page connects with `hx_sse_connect=`
     (`hx_trigger=ON_READY` on a guarded page); a finite stream puts `hx_sse_close=STREAM_END` on
@@ -164,7 +166,7 @@ knows every element, attribute and CSS property: let it correct you.
     `Action`, `Target`, `Paging`, `TOASTS`,
     `Address`, `Endpoint`, `Handler`, `address`, `routing`, `application`, `same_origin`, `SameOrigin`,
     `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `ErrorWording`, `Theme`, `Guard`, `Branding`, `Logo`,
-    `PageMeta`, `PageSide`, `bind_form`, `FormErrors`,
+    `PageMeta`, `PageSide`, `bind_form`, `form_values`, `FormErrors`,
     `FieldError`, `Formats`, `Language`, `Localization`, `language_address`, `localization_middleware`,
     `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
     `JS`, `MAIN_CSS`, `MAIN_JS`, `changed`, `on_changed`, `HtmxLoading`, `HtmxSettings`, `PageWidth`, `fragment_response`, `page_response`, `page_policy`, `shared_routes`, `static_route`,
@@ -191,12 +193,12 @@ paive already ships helpers agents tend to hand-write: `Target`/`Action`, `ui.fo
 with errors and live validation, `ui.error_summary`, `ui.table`, `ui.nav_tabs`/`ui.tabs`,
 `ui.filters`, `ui.menu`, `ui.vstack`/`ui.hstack`/`ui.grid`,
 `ui.section`/`ui.split_view`/`ui.header_bar`, `ui.list_view`/`ui.list_row`/`ui.nav_list`,
-`ui.icon`/`ui.icon_button`, `ui.avatar`/`ui.tag`, `ui.message`, `ui.badge`, `ui.toast`,
+`ui.icon`/`ui.icon_button`/`ui.copy_button`, `ui.avatar`/`ui.tag`, `ui.message`, `ui.badge`, `ui.toast`,
 `ui.dialog`/`ui.sheet`/`ui.confirm_dialog`/`ui.popover`/`ui.tooltip`, `ui.search`/`ui.segmented`,
 `Paging` and `ui.pagination`/`ui.load_more`, `ui.editable`/`ui.edit_form`, `ui.markdown`,
 `ui.json_view`, `ui.bar_chart`/`ui.line_chart`, `ui.chat_log`, `ui.timeline` (a dated activity list,
 paged and live), `ui.graph` (a directed graph of nodes with any content, laid out by the server,
-drawn by the script, live), `ui.date_field`/`ui.time_field`/`ui.datetime_field`, `ui.drop_zone`,
+drawn by the script, live), `ui.waterfall` (nested spans of time on one axis - traces; a row opens or sends an action), `ui.date_field`/`ui.time_field`/`ui.datetime_field`, `ui.model_form`/`ui.fields_of`, `ui.drop_zone`,
 `paive.application`, `refusal`, `changed`/`on_changed`,
 `htmx.respond` (with `navigate=PushUrl(...)`, `ReplaceUrl(...)` or `"keep"` for the address) and
 `htmx.place`, `read_form`/`read_form_values`/`read_multipart`, `bind_form`, `event_stream_response`,
@@ -256,14 +258,14 @@ Read the one that matches the task; each is self-contained.
     change.
 - `references/components.md` - the `ui` namespace: buttons, icons, text, menus, forms and fields
     (live validation, the error summary, search), layout, containers, lists and navigation, tables,
-    tabs, load more, timeline, graph, date and time fields, drop zone, feedback, toasts, dialogs, sheets, popovers, tooltips, paging, inline editing,
+    tabs, load more, timeline, graph, waterfall, date and time fields, drop zone, feedback, toasts, dialogs, sheets, popovers, tooltips, paging, inline editing,
     markdown, JSON, chat, charts; formatting helpers. Read it before building a widget.
 - `references/htmx.md` - htmx 4 through typed attributes: triggers, targets, swaps, out-of-band,
     inheritance, status handling, and its constraints under the policy. Read it when a request or a
     swap misbehaves.
 - `references/recipes.md` - preferred solutions with code: an application, a form with errors, a
     validated form with live checks and an error summary, a table with filters and paging, a chat, a
-    markdown editor with a preview, an activity timeline, a graph, a dashboard of stats and charts, an app screen with a side
+    markdown editor with a preview, an activity timeline, a graph, examining spans (a waterfall), a dashboard of stats and charts, an app screen with a side
     navigation, a list and a confirmed delete, row menus, bulk actions on a table, choosing from many, an infinite list, live refresh, page
     scripts, testing.
 - `references/overlooked.md` - "instead of X use Y" table. Read it before writing any helper.

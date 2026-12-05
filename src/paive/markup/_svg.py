@@ -9,7 +9,7 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from collections.abc import Set as AbstractSet
 from typing import Annotated, ClassVar, Final, Literal, TypedDict, Unpack, final
 
-from haiway import Verifier, Verifying
+from haiway import Default, Verifier, Verifying
 
 from paive.markup._attributes import (
     STATUS_PREFIX,
@@ -344,7 +344,9 @@ class Svg(SvgRoot):
     """The ``<svg>`` element as a node, made by ``svg.svg``."""
 
     tag: ClassVar[str] = "svg"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("svg"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("svg"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("svg"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -356,7 +358,9 @@ class SvgG(SvgPart):
     """The ``<g>`` element as a node, made by ``svg.g``."""
 
     tag: ClassVar[str] = "g"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("g"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("g"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("g"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -368,7 +372,9 @@ class SvgPath(SvgPart):
     """The ``<path>`` element as a node, made by ``svg.path``."""
 
     tag: ClassVar[str] = "path"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("path"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("path"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("path"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -380,7 +386,9 @@ class SvgLine(SvgPart):
     """The ``<line>`` element as a node, made by ``svg.line``."""
 
     tag: ClassVar[str] = "line"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("line"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("line"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("line"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -392,7 +400,9 @@ class SvgPolyline(SvgPart):
     """The ``<polyline>`` element as a node, made by ``svg.polyline``."""
 
     tag: ClassVar[str] = "polyline"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("polyline"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("polyline"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("polyline"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -404,7 +414,9 @@ class SvgPolygon(SvgPart):
     """The ``<polygon>`` element as a node, made by ``svg.polygon``."""
 
     tag: ClassVar[str] = "polygon"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("polygon"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("polygon"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("polygon"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -416,7 +428,9 @@ class SvgRect(SvgPart):
     """The ``<rect>`` element as a node, made by ``svg.rect``."""
 
     tag: ClassVar[str] = "rect"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("rect"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("rect"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("rect"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -428,7 +442,9 @@ class SvgCircle(SvgPart):
     """The ``<circle>`` element as a node, made by ``svg.circle``."""
 
     tag: ClassVar[str] = "circle"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("circle"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("circle"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("circle"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -440,7 +456,9 @@ class SvgEllipse(SvgPart):
     """The ``<ellipse>`` element as a node, made by ``svg.ellipse``."""
 
     tag: ClassVar[str] = "ellipse"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("ellipse"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("ellipse"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("ellipse"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -452,7 +470,9 @@ class SvgText(SvgPart):
     """The ``<text>`` element as a node, made by ``svg.text``."""
 
     tag: ClassVar[str] = "text"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("text"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("text"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("text"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -464,7 +484,9 @@ class SvgTspan(SvgPart):
     """The ``<tspan>`` element as a node, made by ``svg.tspan``."""
 
     tag: ClassVar[str] = "tspan"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("tspan"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("tspan"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("tspan"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -476,7 +498,9 @@ class SvgTitle(SvgPart):
     """The ``<title>`` element as a node, made by ``svg.title``."""
 
     tag: ClassVar[str] = "title"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("title"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("title"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("title"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -488,7 +512,9 @@ class SvgDesc(SvgPart):
     """The ``<desc>`` element as a node, made by ``svg.desc``."""
 
     tag: ClassVar[str] = "desc"
-    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("desc"))] = {}
+    attributes: Annotated[Mapping[str, str | bool], Verifier(_attributes("desc"))] = Default(
+        factory=dict[str, str | bool]
+    )
     children: Annotated[Sequence[Node], Verifier(_children("desc"))] = ()
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:

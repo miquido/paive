@@ -11,7 +11,10 @@ they use. The components are described by area in [Components](../components.md)
         - CHAT_COMPOSER
         - CHAT_LOG
         - COMBOBOX
+        - COPY
         - COPY_CODE
+        - COPY_FROM
+        - COPY_TEXT
         - DROP_ZONE
         - EDIT_CANCEL
         - EDIT_FORM
@@ -64,6 +67,8 @@ they use. The components are described by area in [Components](../components.md)
         - DiffGutter
         - EditMethod
         - Endpoint
+        - FieldText
+        - FormErrors
         - FormMethod
         - Collapse
         - Gap
@@ -121,6 +126,7 @@ they use. The components are described by area in [Components](../components.md)
         - Tone
         - TooltipPlacement
         - Variant
+        - WaterfallSpan
         - parse_json_field
 
 ## The `ui` namespace
@@ -210,6 +216,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._overlays.confirm_dialog
     options:
       heading: ui.confirm_dialog
+      show_root_full_path: false
+
+::: paive.components._buttons.copy_button
+    options:
+      heading: ui.copy_button
       show_root_full_path: false
 
 ::: paive.components._fields.date_field
@@ -645,4 +656,9 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._layout.vstack
     options:
       heading: ui.vstack
+      show_root_full_path: false
+
+::: paive.components._waterfall.waterfall
+    options:
+      heading: ui.waterfall
       show_root_full_path: false

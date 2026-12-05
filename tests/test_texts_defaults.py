@@ -28,6 +28,7 @@ from paive.components import (
     Series,
     Tab,
     Target,
+    WaterfallSpan,
 )
 from paive.markup import render
 from paive.pages import no_script_notice
@@ -35,6 +36,11 @@ from tests._asgi import call, request_of
 from tests.test_examples import VALID, multipart_of
 
 BASELINE = Path(__file__).with_name("texts_baseline.json")
+
+
+class Named(State):
+    name: str
+
 
 TARGETS: Sequence[str] = (
     "/",
@@ -112,6 +118,7 @@ def choices() -> Mapping[str, str]:
         "checkbox_group required": render(
             ui.checkbox_group("G", name="g", options=["a"], required=True)
         ),
+        "model_form": render(ui.model_form(Named, endpoint="/m", labels={"name": "Name"})),
     }
 
 
@@ -126,12 +133,28 @@ def graphs() -> Mapping[str, str]:
     return {"graph": render(graph)}
 
 
+def waterfalls() -> Mapping[str, str]:
+    """What a waterfall says of a row and of the rows it leaves out."""
+    waterfall = ui.waterfall(
+        WaterfallSpan(label="a", start=0, duration=1),
+        WaterfallSpan(label="b", start=1, duration=1),
+        label="W",
+        max_spans=1,
+    )
+    return {"waterfall": render(waterfall)}
+
+
 def components() -> Mapping[str, str]:
     """What the components write with every default text of theirs."""
     written: MutableMapping[str, str] = {}
     written["table"] = render(ui.table(["a"], [], label="T"))
-    written.update({**selections(), **choices(), **graphs()})
-    written["code_block"] = render(ui.code_block("x", copy=True))
+    written.update({**selections(), **choices(), **graphs(), **waterfalls()})
+    written.update(
+        {
+            "code_block": render(ui.code_block("x", copy=True)),
+            "copy_button": render(ui.copy_button(value="x")),
+        }
+    )
     written["json_view more"] = render(ui.json_view([1, 2, 3, 4], max_items=1))
     written["json_view truncated"] = render(ui.json_view({"a": {"b": {"c": 1}}}, max_depth=1))
     written["editable"] = render(ui.editable("x", id="e", endpoint="/e"))

@@ -56,6 +56,7 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "hstack": lambda name: ui.hstack(label=name),
     "grid": lambda name: ui.grid(label=name),
     "graph": lambda name: ui.graph(label=name),
+    "waterfall": lambda name: ui.waterfall(label=name),
     "list_view": lambda name: ui.list_view(label=name),
     "form": lambda name: ui.form(endpoint="/x", label=name),
     "filters": lambda name: ui.filters(endpoint="/x", target="#out", label=name),
@@ -69,6 +70,8 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "code_block": lambda name: ui.code_block("x", label=name),
     "code_block copy": lambda name: ui.code_block("x", copy=True, copy_label=name),
     "code_block copied": lambda name: ui.code_block("x", copy=True, copied_label=name),
+    "copy_button": lambda name: ui.copy_button(value="x", label=name),
+    "copy_button copied": lambda name: ui.copy_button(value="x", copied_label=name),
     "json_view": lambda name: ui.json_view({}, label=name),
     "json_block": lambda name: ui.json_block({}, label=name),
     "bulk_actions": lambda name: ui.bulk_actions(

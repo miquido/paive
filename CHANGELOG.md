@@ -4,6 +4,43 @@
 
 ### Added
 
+- `ui.waterfall` and `WaterfallSpan`: spans of time as bars on one shared axis, nested as a tree -
+    a trace, a build, a plan. A `WaterfallSpan` has a `label`, a `start` and a `duration` in
+    seconds (finite, the duration not negative), a `tone`, a `description` (muted, after the label),
+    `children` (the nesting is the tree; siblings are sorted by `start`), a `key` (1 to 32 letters,
+    digits, underscores or hyphens, unique in the waterfall: the control of its row gets the id
+    `<id>-<key>`, so the focus returns to it after an answer replaced the waterfall), a `detail`
+    which is a node (the row opens to it, a native `details`) or an `Action` (the row is one button
+    which sends it; the row buttons are synced with `replace`) and `marks`, finite moments drawn as
+    ticks on its bar, at the nearer end of the span when they lie outside it.
+    `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None,
+    more=None, id=None)` - `current` is the key of the span being examined: highlighted, with
+    `aria-current="true"` on the button of its row or on the row; a key no span has is refused -
+    writes an `ol` with an `li` for each span, depth first, each with its `aria-level`; the axis runs
+    from the earliest start to the latest end of every span, also of those cut by `max_spans`, with
+    a scale of five marks, from left to right also on a right-to-left page. It is written without
+    recursion, so a tree of any depth is shown, and without script. Exported: `WaterfallSpan`. It
+    fits OpenTelemetry spans: the status is the `tone`, the events are the `marks`, the times
+    offsets from the start of the trace.
+- `paive.formatting.duration(seconds, *, formats=None)`: a length of time in the unit which suits it -
+    `40 µs`, `412 ms`, `1.24 s`, `2 min 05 s`, `1 h 02 min` - with the decimal mark of the `Formats`;
+    halves are rounded away from zero, zero is `0` and less than half a microsecond `<1 µs`; a
+    negative or not finite value is a `ValueError`. It is what `ui.waterfall` writes by default.
+- The `Texts` fields `waterfall_span_text` (what a row of `ui.waterfall` says to assistive
+    technology in place of its bar - `{start}` and `{duration}`, both required) and `waterfall_more` (the note when
+    rows are left out - `{shown}` and `{total}`), checked as the other templates are when the `Texts`
+    is made.
+- `ui.copy_button(value=, label=, copied_label=, variant=, size=, id=)`: a button which copies a
+    text (`value` a `str`) or the text content of an element (`value` a `Target`, found by its id)
+    to the clipboard and announces `copied_label` politely in a muted status beside it (the row of the copy button of `code_block`, now shared).
+    A form control is copied by its value, any other element by its text content; an empty text or
+    an element which is not in the page copies and announces nothing.
+    Where the clipboard is not available, a text is copied through the copy command of the browser
+    and an element is selected for the user to copy. Without the script it does nothing, as
+    `code_block(copy=True)`. New `Texts` fields `copy_button_label` and `copy_button_copied_label`;
+    exported: `COPY`, `COPY_TEXT` and `COPY_FROM`, the `data-` attributes of the client script.
+- `ui.markdown(copy=True)`: each fenced code block gets the copy button of `code_block(copy=True)`,
+    in the words of `Texts.code_block_copy_label` and `Texts.code_block_copied_label`.
 - Exported from `paive`: `on_changed` and `changed`, `HtmxLoading` (`page(htmx_config=)`),
     `HtmxSettings` (the type of `HtmxLoading.config`), `PageWidth` (`page(width=)`), `MAIN_CSS` and
     `MAIN_JS`.
@@ -355,9 +392,36 @@
     `ActionAttributes` (exported by `paive.components`), a `HxAttributes` with `data`.
 - `Row(id=...)` of `ui.table`: the `id` of the row element (`str | Target`, by the one rule of ids),
     so an answer can take a row out with `Remove(target=...)`.
+- A form built from a `State`. `form_values(state)` (exported from `paive`) is the other direction
+    of `bind_form`: the keys and texts a form showing `state` sends, exactly what `bind_form` reads
+    (a `Sensitive` field is left out). `ui.fields_of(kind, labels=, value=, errors=)` writes one
+    control for each field, by field name, in the order of the `State`: a text input, a password
+    input for a `Sensitive` text, number inputs, a checkbox, the date, time and datetime inputs, a
+    `select` for a `Literal` or an enumeration (a group of checkboxes for a `Sequence` or `Set` of
+    them), and a `select` or a group of checkboxes for a `str`, `int`, `UUID` or `Sequence[str]`
+    which is given options. The words are `labels`, by field name or form key, every field one -
+    a text or the new `FieldText(label=, hint=, placeholder=, options=)` (exported by
+    `paive.components`), never taken from the attributes. `value` is `None` (the defaults), an
+    instance or the raw submission, redisplayed as typed. `ui.model_form(kind, endpoint=, labels=,
+    ...)` is the whole form: the message and the summary of a `FormErrors`, the controls and a
+    submit button (`submit_label`, else the new `Texts.model_form_submit_label`, "Save"); with an
+    `id` its controls are `<id>-<key>`, so two forms in one page never share an id. `FormErrors` is
+    also exported by `paive.components`, as `model_form` takes it. The showcase builds its service
+    form with `model_form` and a profile form of the lab with `fields_of`.
+- `ui.error_summary(id=)`: the id of the summary, `pv-error-summary` when not given (its title is
+    `<id>-title`), for two forms in one page.
 
 ### Changed
 
+- paive requires haiway `~=0.68.1` (was `~=0.65.0`). haiway 0.66 refuses a mutable default of a
+    `State` attribute, reads no number from a text in validation and runs every `Verifier` of an
+    attribute; haiway 0.68 binds a jobs runtime in the lifespan of `ServerContext`, which has to be
+    left in the task it was entered in, as a server does. paive follows them with no change to its
+    own API - `bind_form` reads `int` and `float` fields as before.
+- `bind_form` refuses with a `TypeError` a `Literal` or an enumeration whose choices a form sends
+    as the same text (`Literal[1, "1"]`) or as a blank (`Literal["", "a"]`), as it does any type it
+    cannot read. A key of `messages` which names a field twice, by its name and by its alias, is a
+    `TypeError` too.
 - A swap no longer leaves a gap between inserting new content and wiring it. The default of htmx's
     `defaultSettleDelay` is now `0` in the `htmx-config` of a page (htmx: 1 ms; an application may
     still set it with `HtmxLoading(config=...)`): with 1 ms, content which shares ids with what it
@@ -584,6 +648,9 @@
 
 ### Fixed
 
+- A field of a plain `Enum` (not a `StrEnum` or an `IntEnum`) never bound with `bind_form`, though
+    enumerations were supported: its options are now read by the text of the value
+    (`str(member.value)`), as those of a `Literal`.
 - The parts of a `ui.card` which have no margin of their own - a stack, a button group - touched
     each other. A card now sets its parts apart by `--pv-gap`, as a stack does; a paragraph keeps
     its own margin, which collapses with it, and the part under the title keeps the title's spacing.

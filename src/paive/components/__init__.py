@@ -4,7 +4,10 @@ from paive._hooks import (
     CHAT_COMPOSER,
     CHAT_LOG,
     COMBOBOX,
+    COPY,
     COPY_CODE,
+    COPY_FROM,
+    COPY_TEXT,
     DROP_ZONE,
     EDIT_CANCEL,
     EDIT_FORM,
@@ -29,6 +32,7 @@ from paive._hooks import (
     TOOLTIP,
 )
 from paive._routing import Address, Endpoint, Handler
+from paive.binding import FormErrors
 from paive.components import (
     _buttons,
     _charts,
@@ -55,6 +59,7 @@ from paive.components import (
     _text,
     _timeline,
     _toasts,
+    _waterfall,
 )
 from paive.components._base import (
     Action,
@@ -115,6 +120,7 @@ from paive.components._layout import (
 from paive.components._lists import NavItem, NavSection, Orientation, StepState
 from paive.components._markdown import PROSE
 from paive.components._menus import MenuAction, MenuLink, MenuVariant, Separator
+from paive.components._model_fields import FieldText
 from paive.components._namespace import ui
 from paive.components._navigation import (
     PAGE_PARAM,
@@ -138,6 +144,7 @@ from paive.components._text import (
 )
 from paive.components._timeline import TimelineEntry
 from paive.components._toasts import TOASTS
+from paive.components._waterfall import WaterfallSpan
 from paive.markup import Styles
 from paive.texts import ChartText, DiffGutter
 
@@ -145,7 +152,10 @@ __all__ = (
     "CHAT_COMPOSER",
     "CHAT_LOG",
     "COMBOBOX",
+    "COPY",
     "COPY_CODE",
+    "COPY_FROM",
+    "COPY_TEXT",
     "DROP_ZONE",
     "EDIT_CANCEL",
     "EDIT_FORM",
@@ -199,6 +209,8 @@ __all__ = (
     "DiffGutter",
     "EditMethod",
     "Endpoint",
+    "FieldText",
+    "FormErrors",
     "FormMethod",
     "Gap",
     "GraphDirection",
@@ -255,6 +267,7 @@ __all__ = (
     "Tone",
     "TooltipPlacement",
     "Variant",
+    "WaterfallSpan",
     "parse_json_field",
     "ui",
 )
@@ -285,4 +298,5 @@ STYLES: Final[Styles] = _layout.STYLES.merged(
     _editors.STYLES,
     _timeline.STYLES,
     _graph.STYLES,
+    _waterfall.STYLES,
 )
