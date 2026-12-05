@@ -140,7 +140,7 @@ the transfer ends) or a `Path` (sent by Starlette, which answers ranges, not con
     (`refusal(...)`) and nothing downloads. `update(navigate=...)` alone is fine.
 - A file of another origin: list the origin in the context, `DownloadSources(origins=("https://files.example.com",))`
     (a `State`, as `Branding`; exactly `scheme://host[:port]`, no path or wildcard, `https` or `http`
-    for `localhost`, `127.0.0.1`, `[::1]`; duplicates kept once). Its absolute address is then the
+    for `localhost`, `127.0.0.1`; a host name, no IPv6 address; duplicates kept once). Its absolute address is then the
     `endpoint` of `ui.download_button` and of `Download` - otherwise a `MarkupError` - and the page
     script saves it through a hidden `iframe sandbox="allow-downloads"`, which keeps the page and its
     streams. `page_policy` adds `frame-src` of those origins. The source must answer

@@ -2,6 +2,7 @@
 # trusts with it, ``DownloadSources`` the ones a page may save files from, and a download address
 # is reduced to it to be compared with them
 
+import re
 from collections.abc import Mapping
 from typing import Final
 from urllib.parse import urlsplit
@@ -11,6 +12,10 @@ __all__ = (
     "origin_of",
 )
 
+# a host name: labels of letters, digits and hyphens, none empty and none beginning or ending with
+# a hyphen, joined by dots - an IPv4 address is one; the host sources of a policy are no more
+_LABEL: Final = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+_HOST: Final = re.compile(rf"{_LABEL}(?:\.{_LABEL})*")
 # the port a browser leaves out of an origin, by the scheme
 _DEFAULT_PORTS: Final[Mapping[str, int]] = {"http": 80, "https": 443}
 
@@ -55,7 +60,9 @@ def checked_origin(origin: str, /, *, what: str = "trusted origin") -> str:
 
 def origin_of(address: str, /) -> str | None:
     # the origin of an absolute address as a browser writes it, ``None`` for an address which has
-    # none: relative, another scheme than http(s), no host, a user or a port which is no number
+    # none: relative, another scheme than http(s), no host name (an IPv6 address is none, as a
+    # policy cannot name it), a user, or a port which is no number. The one normalisation of
+    # an origin: a listed origin is accepted only when it is its own
     try:
         parts = urlsplit(address)
         port: int | None = parts.port
@@ -64,19 +71,18 @@ def origin_of(address: str, /) -> str | None:
         return None
 
     scheme: str = parts.scheme.lower()
+    host: str = parts.hostname or ""
     if (
         scheme not in _DEFAULT_PORTS
-        or not parts.hostname
+        or _HOST.fullmatch(host) is None
         or "@" in parts.netloc
-        or not address.isascii()
+        or not parts.netloc.isascii()
         or port == 0
     ):
         return None
 
-    host: str = parts.netloc.lower()
-    if port is not None:
-        host = host.removesuffix(f":{port}")
-        if port != _DEFAULT_PORTS[scheme]:
-            host = f"{host}:{port}"
-
-    return f"{scheme}://{host}"
+    return (
+        f"{scheme}://{host}"
+        if port in (None, _DEFAULT_PORTS[scheme])
+        else f"{scheme}://{host}:{port}"
+    )

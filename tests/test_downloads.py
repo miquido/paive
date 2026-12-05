@@ -639,7 +639,7 @@ def test_an_origin_is_kept_in_lower_case() -> None:
 
 @pytest.mark.parametrize(
     "origin",
-    ["http://localhost", "http://localhost:8765", "http://127.0.0.1:3000", "http://[::1]:9"],
+    ["http://localhost", "http://localhost:8765", "http://127.0.0.1:3000"],
 )
 def test_a_loopback_host_may_be_a_source_over_http(origin: str) -> None:
     assert DownloadSources(origins=(origin,)).origins == (origin,)
@@ -655,7 +655,18 @@ def test_a_loopback_host_may_be_a_source_over_http(origin: str) -> None:
         ("https://files.example.com?x=1", "no path"),
         ("https://files.example.com:443", "default port"),
         ("http://localhost:80", "default port"),
-        ("https://*.example.com", "wildcard"),
+        ("https://*.example.com", "any address"),
+        ("http://[::1]:9", "any address"),
+        ("https://[::1]", "any address"),
+        ("https://[0:0::1]", "any address"),
+        ("https://files.example.com:08443", "any address"),
+        ("https://files.example.com:", "any address"),
+        ("https://..", "any address"),
+        ("https://-", "any address"),
+        ("https://a..b", "any address"),
+        ("https://-a.example", "any address"),
+        ("https://a-.example", "any address"),
+        ("https://a.example.", "any address"),
         ("https://user@files.example.com", "no path"),
         ("files.example.com", "no path"),
         ("ftp://files.example.com", "no path"),
@@ -817,7 +828,30 @@ async def test_the_region_holds_the_failure_toast_only_with_sources() -> None:
 def test_origin_of_reads_an_address_as_a_browser_writes_its_origin() -> None:
     assert origin_of("https://Example.com:8443/a?b#c") == "https://example.com:8443"
     assert origin_of("http://example.com:80/") == "http://example.com"
-    assert origin_of("http://[::1]:9/a") == "http://[::1]:9"
+    assert origin_of("http://[::1]:9/a") is None
+    assert origin_of("https://files.example.com:08443/a") == "https://files.example.com:8443"
+    assert origin_of("https://files.example.com:/a") == "https://files.example.com"
+    assert origin_of("https://a..b/") is None
+    # only the host is held to ASCII: a path in another language is no reason to refuse the origin
+    assert origin_of("https://files.example.com/raport-ż.pdf") == _FILES
+    assert origin_of("https://files.exämple.com/") is None
     assert origin_of("/a/b") is None
     assert origin_of("mailto:a@example.com") is None
     assert origin_of("https://u:p@example.com/") is None
+
+
+@pytest.mark.asyncio
+async def test_a_file_of_another_origin_marks_its_link_and_a_file_of_this_site_does_not(
+    serve: Serve,
+) -> None:
+    async with ctx.scope("test", _SOURCES):
+        foreign = await _rendered(
+            serve, lambda: ui.download_button("Export", endpoint=f"{_FILES}/a.csv", data={"k": "v"})
+        )
+        local = await _rendered(serve, lambda: ui.download_button("Export", endpoint="/export"))
+        relative = await _rendered(serve, lambda: ui.download_button("Export", endpoint="a.csv"))
+
+    assert 'data-download-frame=""' in foreign
+    assert 'data-k="v"' in foreign
+    assert "data-download-frame" not in local
+    assert "data-download-frame" not in relative

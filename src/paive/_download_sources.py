@@ -1,4 +1,3 @@
-import re
 from collections.abc import MutableMapping, Sequence
 from typing import Annotated, Final
 from urllib.parse import urlsplit
@@ -17,26 +16,26 @@ __all__ = (
 
 # the hosts which are the machine itself: a page of a developer is served from one and the files
 # from another, over http, as they never leave the machine
-_LOOPBACK: Final = frozenset({"localhost", "127.0.0.1", "::1"})
-# what the host of an origin is written with: labels of letters, digits and hyphens, or an address
-_HOST: Final = re.compile(r"[a-z0-9.:-]+")
+_LOOPBACK: Final = frozenset({"localhost", "127.0.0.1"})
 
 
 def _verified_origins(value: Sequence[str]) -> Sequence[str]:
     checked: MutableMapping[str, None] = {}
     for origin in value:
         written: str = checked_origin(origin, what="download source")
-        parts = urlsplit(written)
-        if _HOST.fullmatch(parts.hostname or "") is None:
+        # the origin of an address is written one way only, and a source which is not that is one
+        # which no address could match
+        if origin_of(written) != written:
             raise ValueError(
-                f"The download source {origin!r} has a host which is not a name or an address: "
-                "a wildcard is no origin"
+                f"The download source {origin!r} is not the origin of any address: it needs a "
+                "host name (letters, digits, hyphens and dots, no wildcard or IPv6 address) and "
+                "a port written as a browser writes it, without leading zeros"
             )
 
-        if parts.scheme != "https" and parts.hostname not in _LOOPBACK:
+        if urlsplit(written).scheme != "https" and urlsplit(written).hostname not in _LOOPBACK:
             raise ValueError(
                 f"The download source {origin!r} is not secure: a source is 'https', or 'http' "
-                "for 'localhost', '127.0.0.1' and '[::1]' only"
+                "for 'localhost' and '127.0.0.1' only"
             )
 
         # a repeated origin is one origin, in the order it was first written
@@ -63,9 +62,9 @@ class DownloadSources(State):
     origins : Sequence[str]
         Each an origin exactly - ``https://files.example.com`` or ``https://files.example.com:8443``:
         a scheme, a host and an optional port, no path, query or trailing slash, in lower case,
-        without the default port of the scheme, the host in punycode, no wildcard. ``https`` only,
-        except ``http`` for ``localhost``, ``127.0.0.1`` and ``[::1]``. An origin written twice is
-        kept once, in the order it first stands. None by default: only this site.
+        without the default port of the scheme, the host a name in punycode (no wildcard, no IPv6
+        address). ``https`` only, except ``http`` for ``localhost`` and ``127.0.0.1``. An origin
+        written twice is kept once, in the order it first stands. None by default: only this site.
 
     Raises
     ------

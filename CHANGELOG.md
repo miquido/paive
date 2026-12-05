@@ -59,8 +59,8 @@
     change nor a navigation it is still refused.
 - `DownloadSources(origins=)` (`paive`, `paive.serving`): a `State` of the context, read as `Branding`
     is, which lists the other origins the page saves files from - each exactly `scheme://host[:port]`
-    (no path, no default port, no wildcard, host in punycode; `https`, or `http` for `localhost`,
-    `127.0.0.1` and `[::1]`; duplicates kept once, a `ValidationError` for any other). An absolute
+    (no path, no default port, a host name in punycode - no wildcard, no IPv6 address, which a
+    policy cannot name; `https`, or `http` for `localhost` and `127.0.0.1`; duplicates kept once, a `ValidationError` for any other). An absolute
     address of a listed origin is then accepted as the `endpoint` of `ui.download_button` and of
     `Download`, by one rule: a relative address, or an `http(s)` one whose origin as a browser writes
     it is listed; without the State (the default) an absolute address is a `MarkupError` as before,

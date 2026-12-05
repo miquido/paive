@@ -164,3 +164,28 @@ test("an origin which is not listed is refused by the server and nothing is foll
   await expect(page.locator("iframe")).toHaveCount(0);
   await expect(page).toHaveURL(ACTIVITY_URL);
 });
+
+test("a link of another origin which is no download button is left as it is", async ({ page }) => {
+  await open(page);
+  // the link is the application's own, so the script leaves its click alone: it keeps no frame and
+  // does not prevent the default. The test stops the navigation itself, after reading that
+  const seen = await page.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = `http://localhost:${location.port}/activity/export?rows=3`;
+    link.download = "";
+    document.body.append(link);
+    let prevented = null;
+    document.addEventListener(
+      "click",
+      (event) => {
+        prevented = event.defaultPrevented;
+        event.preventDefault();
+      },
+      { once: true },
+    );
+    link.click();
+    return { frames: document.querySelectorAll("iframe").length, prevented };
+  });
+
+  expect(seen).toEqual({ frames: 0, prevented: false });
+});

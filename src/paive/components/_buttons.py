@@ -2,7 +2,8 @@ from collections.abc import Mapping, Sequence
 from typing import Final, Literal, cast
 
 from paive._context import state_of
-from paive._hooks import COPY, COPY_FROM, COPY_TEXT
+from paive._hooks import COPY, COPY_FROM, COPY_TEXT, DOWNLOAD_FRAME
+from paive._origin_text import origin_of
 from paive._routing import Address, address_for, download_address
 from paive.components import _icons
 from paive.components._base import (
@@ -427,13 +428,16 @@ def download_button(
     ``icon`` (the download icon by default), ``class_``, ``id`` and ``data`` are as for
     ``link_button``.
     """
+    href: str = download_address(endpoint)
     return htmx.a(
         None if icon is None else _icons.icon(icon),
         plain_name(label, what="A button label"),
-        href=download_address(endpoint),
+        href=href,
         download=True,
         id=own_id(id, what="Button id"),
         class_=class_,
-        data=data,
+        # a file of another origin is saved by the script through a frame, which it does for this
+        # mark only: the server checked the address, the script does not decide it again
+        data={**(data or {}), DOWNLOAD_FRAME: ""} if origin_of(href) is not None else data,
         css=button_styles(variant, size, block),
     )

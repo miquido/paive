@@ -616,7 +616,7 @@ async def create(request: Request) -> Response:
   accepted as the `endpoint` of `ui.download_button` and of `Download` (else a `MarkupError`), and
   `page_policy` adds `frame-src` of exactly those origins (none while the list is empty). Each is
   `scheme://host[:port]` only: no path, no default port, no wildcard, `https` (`http` for
-  `localhost`, `127.0.0.1`, `[::1]`); duplicates are kept once. The script saves such a file through
+  `localhost`, `127.0.0.1`; a host name, no IPv6 address); duplicates are kept once. The script saves such a file through
   a hidden `iframe sandbox="allow-downloads"`, keeping the page and its streams; a failure (the
   source answered no attachment) removes the frame and shows `Texts.download_failed_text`. The
   source has to answer `Content-Disposition: attachment`; one which forbids framing fails in

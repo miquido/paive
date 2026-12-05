@@ -60,6 +60,10 @@ QUERY_PARAM: Final = "query"
 # the key of the detail of the ``pv:download`` event (``DOWNLOAD`` of ``_events.py``) which holds
 # the address of the file to save - not a ``data-`` attribute
 DOWNLOAD_URL: Final = "url"
+# the attribute which marks the link of a ``download_button`` to another origin (one it checked
+# against ``DownloadSources``): the client script saves the file of such a link through a hidden
+# frame, and leaves every other link as it is
+DOWNLOAD_FRAME: Final = "download-frame"
 # the attribute which marks the ``template`` inside a ``toast_region`` which holds the toast the
 # client script shows when a file of another origin could not be saved: the toast is written in
 # Python, with its styles and its words, and the script only copies it into the region

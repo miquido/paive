@@ -1300,21 +1300,22 @@ app = application(
 ```
 
 `DownloadSources(origins=...)` lists origins exactly - a scheme, a host and an optional port, no
-path or query, lower case, no default port, no wildcard; `https` only, except `http` for
-`localhost`, `127.0.0.1` and `[::1]`. An origin listed twice is kept once. By default none is
-listed: an absolute address is a `MarkupError`, from `ui.download_button` and from the `Download`
-alike, which apply one rule - a relative address, or an absolute `http` or `https` one whose origin,
-as a browser writes it (lower case, the default port left out), is listed. An address with a user,
-no host or another scheme is never accepted.
+path or query, lower case, no default port, a host name (no wildcard, no IPv6 address, which a
+policy cannot name); `https` only, except `http` for `localhost` and `127.0.0.1`. An origin listed
+twice is kept once. By default none is listed: an absolute address is a `MarkupError`, from
+`ui.download_button` and from the `Download` alike, which apply one rule - a relative address, or an
+absolute `http` or `https` one whose origin, as a browser writes it (lower case, the default port
+left out), is listed. An address with a user, no host or another scheme is never accepted.
 
 A link to another origin ignores `download` and navigates, which replaces the page by an error
 answer and stops the event streams of WebKit. So the script of the page saves such a file through a
 hidden `iframe` with `sandbox="allow-downloads"` and `referrerpolicy="no-referrer"`, which keeps the
-page and its streams; the click on the link of a `download_button` to another origin is taken over
-for it (without the script the link remains a plain link). The page needs the policy to allow the
-frame: `page_policy` writes `frame-src` with exactly the listed origins - and no `frame-src` while
-none is listed, as `default-src 'none'` blocks frames. Every redirect of the file has to lead to a
-listed origin.
+page and its streams; the click on the link of a `download_button` to another origin, which the
+button marks (`data-download-frame`) once it checked the address, is taken over for it - a link of
+any other kind is left as it is, and without the script the link remains a plain link. The page
+needs the policy to allow the frame: `page_policy` writes `frame-src` with exactly the listed
+origins - and no `frame-src` while none is listed, as `default-src 'none'` blocks frames. Every
+redirect of the file has to lead to a listed origin.
 
 - The frame stays in the page - hidden - until the answer ends, as removing it earlier cancels the
     transfer: a browser fires no event for a file which is saved, so the frame of a saved file stays

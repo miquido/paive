@@ -14,7 +14,7 @@
 // region) is shown. The frame stays until then, or until the page is left: a frame removed
 // earlier cancels the transfer, so a saved file leaves its frame in the page, which is hidden.
 // A network failure of WebKit fires nothing, so shows nothing.
-import { DOWNLOAD, DOWNLOAD_FAILED, DOWNLOAD_URL, TOAST } from "./hooks.js";
+import { DOWNLOAD, DOWNLOAD_FAILED, DOWNLOAD_FRAME, DOWNLOAD_URL, TOAST } from "./hooks.js";
 
 const PRIMARY_BUTTON = 0;
 const WEB = new Set(["http:", "https:"]);
@@ -29,12 +29,22 @@ const parsed = (address) => {
 
 const isForeign = (url) => WEB.has(url.protocol) && url.origin !== globalThis.location.origin;
 
+// the template holds what `toast()` wrote: the wrapper, whose out-of-band swap says where the toast
+// goes (the polite part of the region for a status, the region for an alert), and the toast. It is
+// placed there as htmx would place it, so where it goes is decided by the one writer of toasts
+const OOB_PLACE = "beforeend:";
+
 const showFailure = () => {
   const template = document.querySelector(`template[data-${DOWNLOAD_FAILED}]`);
-  const toast = template?.content.querySelector(`[data-${TOAST}]`);
-  if (toast) {
-    template.parentElement.append(document.importNode(toast, true));
+  const wrapper = template?.content.firstElementChild;
+  const toast = wrapper?.querySelector(`[data-${TOAST}]`);
+  const destination = wrapper?.getAttribute("hx-swap-oob");
+  if (!(toast && destination?.startsWith(OOB_PLACE))) {
+    return;
   }
+  document
+    .querySelector(destination.slice(OOB_PLACE.length))
+    ?.append(document.importNode(toast, true));
 };
 
 const saveThroughFrame = (url) => {
@@ -52,7 +62,9 @@ const saveThroughFrame = (url) => {
   });
   globalThis.addEventListener("pagehide", release);
   frame.src = url.href;
-  document.body.append(frame);
+  // not in the body: a boosted navigation replaces the body, and a frame removed with it would
+  // cancel the transfer it is saving
+  document.documentElement.append(frame);
 };
 
 const saveThroughLink = (url) => {
@@ -78,9 +90,11 @@ const onDownload = (event) => {
   }
 };
 
-// the link of a `download_button` to another origin: without the script it is a plain link
+// the link of a `download_button` to another origin, which the server marked (DOWNLOAD_FRAME) after
+// checking the address against the listed origins: without the script it is a plain link, and a
+// link which is not marked - one the application wrote itself - is left as it is
 const onClick = (event) => {
-  const link = event.target.closest?.("a[download]");
+  const link = event.target.closest?.(`a[data-${DOWNLOAD_FRAME}]`);
   if (
     !link ||
     event.defaultPrevented ||
