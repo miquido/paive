@@ -25,6 +25,7 @@ constants are in `paive.components`); verify signatures with `help(...)`.
 | a custom event name for refreshing a view                                     | `changed(key)` in the response and `on_changed(key)` in the trigger (`paive.pages`)                                                                                                           |
 | a polling loop or a hand-written `EventSource` for live updates               | `event_stream_response(messages)` with `ServerEvent`, and `hx_sse_connect` / `hx_sse_close` on an element (`hx_trigger=ON_READY` on a guarded page)                                           |
 | a loading trigger for page content                                            | `hx_trigger=ON_READY` (`paive.pages`), and `"load"` for content swapped in later                                                                                                              |
+| a form written field by field for a `State`, and filled from an instance by hand | `ui.model_form(State, ...)` (or `ui.fields_of(State, ...)` for your own layout), `form_values(state)` |
 | hand-written parsing of a form into a typed object, one error at a time       | `bind_form(State, values)`: every error at once as `FormErrors` (`fields` goes to `ui.error_summary`), `FieldError` for your own messages                                                     |
 | `request.form()`, `await request.body()`                                      | `read_form(request, limit=...)` / `read_form_values` / `read_multipart` / `read_body(request, limit=...)`, `None` above the limit                                                             |
 | `request.base_url` or a hand-prefixed absolute URL                            | `routing()` and a handler or `Endpoint` as the address; `address(...)` for text; `mount_base(request)` for static assets                                                                                          |
@@ -98,9 +99,12 @@ constants are in `paive.components`); verify signatures with `help(...)`.
 - **`reset=True` resets only after the form's own successful submit** of what was sent: not after a
     live `validate_endpoint=` check, an editor preview or a button's request inside it, not after a refused
     (4xx) answer, and not when the user edited the form while the request ran.
-- **`bind_form` reads a form into a `State`, it does not fill one.** A blank value (empty or
-    whitespace only) is absent and a `bool` is a checkbox (`False` when absent, never
-    `bool | None`); every error is collected. Pass `value=` to each field to show a form with data.
+- **`bind_form` reads a form into a `State`; `ui.model_form` / `ui.fields_of` write it.** A blank value
+    (empty or whitespace only) is absent and a `bool` is a checkbox (`False` when absent, never
+    `bool | None`); every error is collected. A form built from a `State` is the `State`: an optional
+    field with a default other than `None` cannot be cleared back to `None`, and a `Sensitive` field
+    left blank on editing becomes its default - declare `Annotated[str | None, Sensitive] = None` and
+    read `None` as "keep". Its words are `labels` (`FieldText`), never the names of the attributes.
     An error of the form as a whole (`FieldError` without `field` from `__init__`) is `errors.form`,
     not in `errors.fields`.
 - **`read_form` keeps the last value of a repeated key.** A `checkbox_group` (or any repeated

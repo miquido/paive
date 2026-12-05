@@ -279,11 +279,11 @@ async def add_service(request: Request) -> Response:
 
     match bind_form(ServiceForm, values, messages={"name": ctx.state(ShowcaseTexts).name_missing}):
         case FormErrors() as refused:
-            return update(views.service_form(values, refused.fields), status_code=422)
+            return update(views.service_form(values, refused), status_code=422)
 
         case valid:
             data.add_service(valid.name.strip(), valid.depends_on or None)
-            return update(views.services(), views.service_form({}, {}))
+            return update(views.services(), views.service_form())
 
 
 async def remove_service(request: Request) -> Response:
@@ -291,4 +291,4 @@ async def remove_service(request: Request) -> Response:
     if not data.remove_service(request.path_params["key"]):
         return refusal(ctx.state(ShowcaseTexts).no_such_service, status_code=404)
 
-    return update(views.services(), views.service_form({}, {}))
+    return update(views.services(), views.service_form())

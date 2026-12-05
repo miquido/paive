@@ -32,7 +32,9 @@ once and the main features of the library:
     and a third graph, "Services", which the user changes: a form adds a service (with the one it
     depends on) and a button in each node removes it, the form answered again with the choices of the
     services there are (`update(views.services(), views.service_form(...))`, a refused name in the
-    field), the graph with no nodes when the last one is gone
+    field), the graph with no nodes when the last one is gone. The form is built from a `State`
+    (`ui.model_form(ServiceForm, ...)`, its words in both languages, its choices the services there
+    are), and the profile form of `/lab` lays out the controls of `ui.fields_of(Profile, ...)` by hand
 - `/lab`: a `waterfall` of a request (nested spans, an error, a row which opens), and a trace built from flat
     records (a span whose parent is missing becomes a root) whose rows are buttons: a click answers with
     `update(trace(key), span_panel(key))`, the span current and its attributes and events in a panel

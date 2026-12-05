@@ -110,6 +110,49 @@ the handler runs or after it fails. The `403` of a refused cross-origin request 
 are in the language of the request, and so is the `exception_handler` of the application when it
 runs.
 
+## Labels of a form from a State
+
+`ui.model_form` and `ui.fields_of` write the controls of a `State`, but never its words: the label,
+hint and placeholder of each field are the application's, taken from a mapping by field name (or
+form key) as `FieldText`, so they are in the language of the request like any other `content`. The
+text of the submit button is `submit_label`, or `model_form_submit_label` of `Texts`.
+
+```python
+from haiway import State, ctx
+
+from paive import ui
+from paive.components import FieldText
+from paive.markup import Node
+
+
+class Profile(State):
+    name: str
+    newsletter: bool = False
+
+
+class ProfileWords(State):
+    name: str
+    name_hint: str
+    newsletter: str
+    save: str
+
+
+def profile_form() -> Node:
+    words = ctx.state(ProfileWords)
+    return ui.model_form(
+        Profile,
+        endpoint="profile",
+        labels={
+            "name": FieldText(label=words.name, hint=words.name_hint),
+            "newsletter": words.newsletter,
+        },
+        submit_label=words.save,
+    )
+```
+
+Every field needs words: a key missing from `labels` is a `TypeError` when the form is written, not
+a bare attribute name on the page.
+
 ## Addresses
 
 A handler used as an address (`address(handler)`, `Action(endpoint=handler)`, `Endpoint(...)`, a

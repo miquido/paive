@@ -210,7 +210,87 @@ replaces them with the welcome.
 - A `FieldError(message, field=...)` raised by the `__init__` of the `State` is an error of that
     field, without `field` (or naming no field) an error of the form as a whole: `errors.form`, not
     in `errors.fields`. Other exceptions propagate.
-- It does not fill a form from an object: pass `value=` to each field, as in the recipe above.
+- It does not write the form: pass `value=` to each field, as above, or build the form from the
+    `State` (next recipe).
+
+## A form built from a `State`
+
+`ui.model_form` writes the form `bind_form` reads, `ui.fields_of` its controls by field name for a
+layout of your own. The words are the application's: `labels` covers every field, a text is the
+label and a `FieldText` adds a hint, a placeholder and the options of a `str`, `int`, `UUID` or
+`Sequence[str]` (the choices of a `Literal` or an enumeration are worded by them too). A refused
+form is the same form again with the raw submission as `value` and the `FormErrors`, which shows the
+`errors.form` message, the summary and each message under its control; a secret (`Sensitive`) is
+never written into a page. With an `id` the controls are `<id>-<key>`, so two forms never share one.
+
+```python
+from collections.abc import Mapping, Sequence
+from typing import Annotated, Literal
+
+from haiway import Sensitive, State
+
+from paive import FormErrors, bind_form, read_form_values, refusal, ui, update, view
+from paive.components import FieldText
+from paive.markup import Node
+
+
+class Account(State):
+    email: str
+    plan: Literal["free", "team"] = "free"
+    seats: int = 1
+    # None keeps the password: a blank Sensitive field is its default, so the default says "keep"
+    password: Annotated[str | None, Sensitive] = None
+
+
+LABELS: Mapping[str, str | FieldText] = {
+    "email": FieldText(label="Email", hint="Where the invoices go"),
+    "plan": FieldText(
+        label="Plan",
+        options=["free", "team"],
+        placeholder="Choose a plan",
+    ),
+    "seats": "Seats",
+    "password": "New password",
+}
+
+
+@view(name="account-form")
+def account_form(
+    value: Account | Mapping[str, Sequence[str]] | None = None,
+    errors: FormErrors | None = None,
+) -> Node:
+    return ui.model_form(
+        Account,
+        endpoint="account",
+        labels=LABELS,
+        submit_label="Save account",
+        value=value,
+        errors=errors,
+    )
+
+
+async def save_account(request):
+    values = await read_form_values(request, limit=16_384)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(Account, values):
+        case FormErrors() as errors:
+            return update(account_form(values, errors), status_code=422)
+
+        case account:
+            return update(account_form(account))
+```
+
+- `form_values(account)` is the mapping a form showing `account` sends, what `bind_form` reads back;
+    a `Sensitive` field is left out, a `bool` is `"true"` while it is `True`, a `datetime` the wall
+    clock of the `time_zone` of the `Formats` (the fractions of a second are lost).
+- `fields_of(Account, labels=LABELS)` returns `{"email": node, ...}` in the order of the `State`:
+    `ui.form(columns(fields["email"], fields["seats"]), ...)` lays them out; put `ui.error_summary`
+    above them yourself, its links go to `pv-<key>`.
+- A field which `bind_form` cannot read (a nested `State`, a mapping, a union), a sequence of
+    something which is no choice without `options`, a `Sensitive` which is not a single text, and
+    `options` which are not exactly the choices of a `Literal` or an enumeration raise `TypeError`.
 
 ## A table with filters and paging
 

@@ -190,6 +190,7 @@ POLISH = Language(
         editable_edit_label="Edytuj",
         edit_form_save_label="Zapisz",
         edit_form_cancel_label="Anuluj",
+        model_form_submit_label="Zapisz",
         graph_links_label="Powiązania",
         graph_link_text="Prowadzi do {end}",
         graph_link_labelled_text="Prowadzi do {end}: {label}",

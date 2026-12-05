@@ -547,7 +547,7 @@ async def create(request: Request) -> Response:
     `ValidationError` of verifiers are collected, every error is collected; a message is the
     `FieldError` of a verifier, else `messages` of the field, else a default by type.
     `FieldError(message, field=None)` may also come from `__init__` (without a field, or naming
-    none, it is an error of the form). It reads a form, it does not fill one (fields take `value=`).
+    none, it is an error of the form). To fill a form from a `State` see `ui.model_form` below.
 
     ```python
     from collections.abc import Mapping
@@ -754,10 +754,71 @@ Forms and fields:
     also inside `form(multipart=True)`, so `read_form` reads it (as for the markdown preview). The endpoint answers the
     **same field** (same `validate_endpoint`, `id`, type) with `value=` echoing what was sent, and an `error`
     when wrong.
-- `ui.error_summary(errors: {name: message}, *, title=, heading_level=2, ids=None)` (`ids` maps a name to the id or `Target` of its control): put it above
+- `ui.error_summary(errors: {name: message}, *, title=, heading_level=2, ids=None, id=None)` (`ids` maps a name to the id or `Target` of its control): put it above
     the form in the element the refused answer replaces (answer `422` with summary and form); it is
     rendered with `autofocus`, which the client script honours once swapped in; renders nothing without errors;
-    one per page.
+    one per page, or one with an `id` of its own for each (`pv-error-summary` when not given).
+- A form built from a `State`: `ui.model_form(kind, *, endpoint, labels, submit_label=None, value=None, errors=None,
+    method="post", label=None, actions=None, id=None)` writes the form `bind_form(kind, ...)` reads: the
+    `errors.form` message, the `error_summary`, one control for each field and the submit button
+    (`Texts.model_form_submit_label`, "Save", when `submit_label` is not given); native validation is off.
+    `ui.fields_of(kind, *, labels, value=None, errors=None)` is the `{field name: control}` mapping of
+    the controls, for a layout of your own. `labels` is `{field name or form key: str | FieldText(label=,
+    hint=None, placeholder=None, options=None)}` and covers every field (else `TypeError`); the words are
+    never taken from the attributes. The control follows the type: `str`/`UUID` a text input (required without a default),
+    `str` with `Sensitive` a password input without a value, `int`/`float` a number input, `bool` a checkbox,
+    `date`/`time`/`datetime` their inputs, `Literal` and enumerations a `select` (checkbox group for a `Sequence` or
+    `Set`), `str`/`int`/`UUID` with `options` a `select`, `Sequence[str]` with `options` a checkbox group. `value` is
+    `None` (defaults), an instance (`form_values(instance)` is what it shows) or the raw submission, shown as typed;
+    a secret is shown from none of them. Controls have the ids `pv-<key>`, with an `id` of the form `<id>-<key>`.
+    What bind_form cannot read, a sequence of non-choices without options, `Sensitive` on anything but a single text
+    and options which are not the choices of a `Literal` or an enumeration are a `TypeError`. A blank is the default:
+    an optional field with a default other than `None` cannot be cleared, and a `Sensitive` left blank becomes its
+    default - declare a secret which is kept when blank as `Annotated[str | None, Sensitive] = None`.
+
+    ```python
+    from collections.abc import Mapping, Sequence
+    from typing import Literal
+
+    from haiway import State
+
+    from paive import FormErrors, bind_form, read_form_values, refusal, ui, update, view
+    from paive.components import FieldText
+    from paive.markup import Node
+
+
+    class Settings(State):
+        name: str
+        mode: Literal["fast", "safe"] = "safe"
+
+
+    @view(name="settings-form")
+    def settings_form(
+        value: Settings | Mapping[str, Sequence[str]] | None = None,
+        errors: FormErrors | None = None,
+    ) -> Node:
+        return ui.model_form(
+            Settings,
+            endpoint="settings",
+            labels={"name": FieldText(label="Name", hint="Shown to your team"), "mode": "Mode"},
+            value=value,
+            errors=errors,
+        )
+
+
+    async def settings(request):
+        values = await read_form_values(request, limit=16_384)
+        if values is None:
+            return refusal("The form is too large.", status_code=413)
+
+        match bind_form(Settings, values):
+            case FormErrors() as errors:
+                return update(settings_form(values, errors), status_code=422)
+
+            case saved:
+                return update(settings_form(saved))
+    ```
+
 - `ui.json_editor(label, *, name, value=, ...)` checks JSON in the browser; the server reads the
     text with `parse_json_field(text)` (`ValueError` for what is not JSON) and shows the message as
     `error=`. `ui.markdown_editor(label, *, name, preview_endpoint, value=, ...)`: Write and Preview

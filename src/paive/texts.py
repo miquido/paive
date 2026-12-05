@@ -413,6 +413,8 @@ class Texts(State):
         ``ui.editable``: the Edit button.
     edit_form_save_label, edit_form_cancel_label : str
         ``ui.edit_form``: its two buttons.
+    model_form_submit_label : str
+        ``ui.model_form``: its submit button.
     link_new_tab_text : str
         ``ui.link``: said to assistive technology of a link which opens a new tab.
     tag_remove_label : str
@@ -534,6 +536,7 @@ class Texts(State):
     editable_edit_label: Annotated[str, Verifier(_filled)] = "Edit"
     edit_form_save_label: Annotated[str, Verifier(_filled)] = "Save"
     edit_form_cancel_label: Annotated[str, Verifier(_filled)] = "Cancel"
+    model_form_submit_label: Annotated[str, Verifier(_filled)] = "Save"
     link_new_tab_text: Annotated[str, Verifier(_filled)] = "(opens in a new tab)"
     tag_remove_label: Annotated[str, Verifier(_filled_template("label"))] = "Remove {label}"
     combobox_empty: Annotated[str, Verifier(_filled)] = "No results"
