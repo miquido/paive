@@ -61,6 +61,13 @@ QUERY_PARAM: Final = "query"
 # once the text was copied
 COPY_CODE: Final = "copy-code"
 
+# the attribute which marks a ``copy_button``; its value is what is announced once the text was
+# copied. The text comes from ``COPY_TEXT`` (the text itself) or ``COPY_FROM`` (the id of the
+# element whose text content it is)
+COPY: Final = "copy"
+COPY_TEXT: Final = "copy-text"
+COPY_FROM: Final = "copy-from"
+
 # the attribute which marks the button of an ``open_dialog`` that loads: the client script puts the
 # first content back in the body of the dialog when the request starts
 DIALOG_LOAD: Final = "dialog-load"

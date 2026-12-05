@@ -743,8 +743,11 @@ class _Document:
     """The blocks of a text, read line by line; what is nested is read again as lines of its own,
     to the depth which is allowed."""
 
-    def __init__(self, *, offset: int, images: bool, breaks: bool, table_label: str) -> None:
+    def __init__(
+        self, *, offset: int, images: bool, breaks: bool, table_label: str, copy: bool
+    ) -> None:
         self.offset: int = offset
+        self.copy: bool = copy
         self.table_label: str = table_label
         # the tables read so far, in the order of the text: each one after the first is numbered
         self.tables: int = 0
@@ -813,7 +816,10 @@ class _Document:
             content.append(_cut(lines[index], indent))
             index += 1
 
-        return code_block("\n".join(content), language=_language(info)), index
+        return (
+            code_block("\n".join(content), language=_language(info), copy=self.copy),
+            index,
+        )
 
     def _heading(self, lines: Sequence[str], index: int, depth: int) -> tuple[_Block, int] | None:
         del depth
@@ -1025,6 +1031,7 @@ def markdown(
     breaks: bool = False,
     max_length: int = 200_000,
     table_label: str | None = None,
+    copy: bool = False,
 ) -> Node:
     """A safe rendering of Markdown, for text which comes from users.
 
@@ -1083,6 +1090,10 @@ def markdown(
         The name of the region each table of the text is wrapped in: it scrolls, so it takes the
         focus and needs a name; ``Texts.markdown_table_label`` when not given. The tables after
         the first are told apart by their number in the text: "Table", "Table 2", "Table 3".
+    copy : bool
+        Whether each fenced code block has a copy button under it, as ``code_block(copy=True)``
+        gives it - with its words, ``Texts.code_block_copy_label`` and
+        ``Texts.code_block_copied_label``. Code spans are not given one.
 
     Returns
     -------
@@ -1110,6 +1121,7 @@ def markdown(
         images=images,
         breaks=breaks,
         table_label=table_label,
+        copy=copy,
     )
     blocks, _ = document.blocks(_normalized(text), 0)
     return htmx.div(*(document.build(block) for block in blocks), css=PROSE)

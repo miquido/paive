@@ -30,7 +30,7 @@ from paive.components._base import (
     requested,
     selectable_key,
 )
-from paive.components._buttons import action_attributes, button_styles
+from paive.components._buttons import action_attributes, button_styles, copy_row
 from paive.components._icons import icon
 from paive.components._layout import MUTED
 from paive.markup import Child, JsonValue, MarkupError, Node, Style, Styles, htmx
@@ -159,14 +159,6 @@ _CODE: Final = htmx.style(
 # the document - the client script takes the text from the element before it, and the focus reaches
 # the button after the text
 _CODE_COPYABLE: Final = htmx.style(display="grid", gap="0.35rem", min_width=0)
-_CODE_COPY_ROW: Final = htmx.style(
-    display="flex",
-    justify_self="start",
-    align_items="center",
-    gap="0.5rem",
-    font_size="0.85rem",
-    color="var(--pv-muted)",
-)
 
 _JSON_VIEW: Final = htmx.style(
     padding="0.6rem 0.75rem",
@@ -238,7 +230,6 @@ STYLES: Final = Styles.of(
     _SORT,
     _CODE,
     _CODE_COPYABLE,
-    _CODE_COPY_ROW,
     _JSON_VIEW,
     _JSON_ROW,
     _JSON_KEY,
@@ -885,15 +876,13 @@ def code_block(
     # changes, not when it appears
     return htmx.div(
         block,
-        htmx.div(
+        copy_row(
             htmx.button(
                 copy_label,
                 type="button",
                 data={COPY_CODE: copied_label},
                 css=button_styles("ghost", "small", False),
-            ),
-            htmx.span(role="status"),
-            css=_CODE_COPY_ROW,
+            )
         ),
         css=_CODE_COPYABLE,
     )

@@ -191,7 +191,7 @@ paive already ships helpers agents tend to hand-write: `Target`/`Action`, `ui.fo
 with errors and live validation, `ui.error_summary`, `ui.table`, `ui.nav_tabs`/`ui.tabs`,
 `ui.filters`, `ui.menu`, `ui.vstack`/`ui.hstack`/`ui.grid`,
 `ui.section`/`ui.split_view`/`ui.header_bar`, `ui.list_view`/`ui.list_row`/`ui.nav_list`,
-`ui.icon`/`ui.icon_button`, `ui.avatar`/`ui.tag`, `ui.message`, `ui.badge`, `ui.toast`,
+`ui.icon`/`ui.icon_button`/`ui.copy_button`, `ui.avatar`/`ui.tag`, `ui.message`, `ui.badge`, `ui.toast`,
 `ui.dialog`/`ui.sheet`/`ui.confirm_dialog`/`ui.popover`/`ui.tooltip`, `ui.search`/`ui.segmented`,
 `Paging` and `ui.pagination`/`ui.load_more`, `ui.editable`/`ui.edit_form`, `ui.markdown`,
 `ui.json_view`, `ui.bar_chart`/`ui.line_chart`, `ui.chat_log`, `ui.timeline` (a dated activity list,
