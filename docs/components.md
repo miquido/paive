@@ -336,7 +336,10 @@ Accessibility and behaviour:
 - A `download_button` saves a file and leaves the page, with its live streams, as it is: the server
     names the file (`download_response`). A refusal behind a link is not shown to the user, so link
     only to what the page has just listed; an export which has to be validated is an `Action` whose
-    handler answers `update(..., navigate=Download(...))`, see [Downloads](frontend.md#downloads)
+    handler answers `update(..., navigate=Download(...))`, see [Downloads](frontend.md#downloads).
+    The `endpoint` is of this site, or an absolute address of an origin listed in `DownloadSources`,
+    which the page saves through a hidden frame, see
+    [Files of other origins](frontend.md#files-of-other-origins)
 - `icon=` (on `button` and `link_button`) puts a decorative [icon](#icons) before the label, which
     still says what the button does. `icon_button` shows the icon alone, so its `label` is required
     (not empty): it is the accessible name and the `title` tooltip. Its `medium` size is 2.25rem and

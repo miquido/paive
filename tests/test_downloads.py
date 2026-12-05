@@ -11,9 +11,21 @@ from starlette.responses import FileResponse, Response
 from starlette.routing import Mount, Route
 
 from paive import Download as DownloadAnswer
-from paive import Endpoint, download_response, ui, update
-from paive.markup import MarkupError, render
-from tests._asgi import Serve, call
+from paive import (
+    DownloadSources,
+    Endpoint,
+    Texts,
+    download_response,
+    error_response,
+    page_policy,
+    page_response,
+    ui,
+    update,
+)
+from paive._origin_text import origin_of
+from paive.components._toasts import toast_region
+from paive.markup import Document, MarkupError, htmx, render
+from tests._asgi import Serve, call, request_of
 from tests.test_telemetry import Recorder
 
 _FIXED: Final[Mapping[str, str]] = {
@@ -601,3 +613,211 @@ async def test_a_handler_is_resolved_and_checked_when_update_is_called(serve: Se
 
     assert status == 200
     assert headers["hx-trigger"] == '{"pv:download":{"url":"/export"}}'
+
+
+# -- the files of other origins: DownloadSources
+
+_FILES: Final = "https://files.example.com"
+_SOURCES: Final = DownloadSources(origins=(_FILES, "http://localhost:8765"))
+
+
+def test_no_origin_is_a_source_by_default() -> None:
+    assert DownloadSources().origins == ()
+
+
+def test_the_origins_are_kept_once_in_the_order_they_stand() -> None:
+    sources = DownloadSources(
+        origins=("https://b.example", "https://a.example", "https://b.example")
+    )
+
+    assert sources.origins == ("https://b.example", "https://a.example")
+
+
+def test_an_origin_is_kept_in_lower_case() -> None:
+    assert DownloadSources(origins=("https://Files.Example.com",)).origins == (_FILES,)
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["http://localhost", "http://localhost:8765", "http://127.0.0.1:3000", "http://[::1]:9"],
+)
+def test_a_loopback_host_may_be_a_source_over_http(origin: str) -> None:
+    assert DownloadSources(origins=(origin,)).origins == (origin,)
+
+
+@pytest.mark.parametrize(
+    ("origin", "reason"),
+    [
+        ("http://files.example.com", "not secure"),
+        ("http://127.0.0.2", "not secure"),
+        ("https://files.example.com/", "no path"),
+        ("https://files.example.com/path", "no path"),
+        ("https://files.example.com?x=1", "no path"),
+        ("https://files.example.com:443", "default port"),
+        ("http://localhost:80", "default port"),
+        ("https://*.example.com", "wildcard"),
+        ("https://user@files.example.com", "no path"),
+        ("files.example.com", "no path"),
+        ("ftp://files.example.com", "no path"),
+        ("", "no path"),
+        ("https://bücher.example", "punycode"),
+    ],
+)
+def test_an_origin_which_is_not_exactly_an_origin_or_not_secure_is_refused(
+    origin: str, reason: str
+) -> None:
+    with pytest.raises(ValidationError, match=reason):
+        DownloadSources(origins=(origin,))
+
+
+@pytest.mark.asyncio
+async def test_the_button_and_the_answer_take_an_address_of_a_source(serve: Serve) -> None:
+    url = f"{_FILES}/exports/a.csv?sig=1"
+    async with ctx.scope("test", _SOURCES):
+        html = await _rendered(serve, lambda: ui.download_button("Export", endpoint=url))
+        answer = DownloadAnswer(endpoint=url)
+
+        async def handler(request: Request) -> Response:
+            return update(navigate=answer)
+
+        app = await serve([Route("/go", handler)])
+        _, headers, _ = await call(app, "GET", "/go")
+
+    assert f'href="{url}"' in html
+    assert " download " in html
+    assert (
+        headers["hx-trigger"]
+        == '{"pv:download":{"url":"https://files.example.com/exports/a.csv?sig=1"}}'
+    )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "HTTPS://FILES.EXAMPLE.COM:443/a",
+        "https://files.example.com:443/a",
+        "https://files.example.com",
+        "http://localhost:8765/a",
+    ],
+)
+@pytest.mark.asyncio
+async def test_the_origin_of_an_address_is_compared_as_a_browser_writes_it(url: str) -> None:
+    async with ctx.scope("test", _SOURCES):
+        assert DownloadAnswer(endpoint=url).endpoint == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://other.example.com/a",
+        "https://files.example.com:8443/a",
+        "http://files.example.com/a",
+        "https://files.example.com.evil.example/a",
+        "https://evil.example/@files.example.com",
+        "https://files.example.com@evil.example/a",
+        "https://files.example.com:443@evil.example/a",
+        "https://files.example.com\\@evil.example/a",
+        "https:files.example.com/a",
+        "https:///a",
+        "//files.example.com/a",
+        "javascript:alert(1)",
+        "ftp://files.example.com/a",
+        "https://files.example.com:0/a",
+        "https://files.example.com:x/a",
+        "https://files.exämple.com/a",
+        "https://files.example.com/a b",
+        "http://localhost:9/a",
+    ],
+)
+@pytest.mark.asyncio
+async def test_an_address_of_an_origin_which_is_not_a_source_is_refused(url: str) -> None:
+    async with ctx.scope("test", _SOURCES):
+        with pytest.raises(ValidationError):
+            DownloadAnswer(endpoint=url)
+
+
+def test_an_absolute_address_is_refused_naming_the_sources() -> None:
+    with pytest.raises(ValidationError, match="DownloadSources"):
+        DownloadAnswer(endpoint="https://files.example.com/a")
+
+
+@pytest.mark.asyncio
+async def test_the_answer_is_checked_again_when_update_is_called(serve: Serve) -> None:
+    # made where the source is listed, answered where it is not: the one rule says no both times
+    async with ctx.scope("test", _SOURCES):
+        answer = DownloadAnswer(endpoint=f"{_FILES}/a.csv")
+
+    async def handler(request: Request) -> Response:
+        try:
+            return update(navigate=answer)
+
+        except MarkupError as error:
+            return Response(f"ERROR {error}", status_code=500)
+
+    app = await serve([Route("/go", handler)])
+    status, _, body = await call(app, "GET", "/go")
+
+    assert status == 500
+    assert b"DownloadSources" in body
+
+
+# -- the policy of the page and the toast of the region
+
+
+def _page() -> Document:
+    return htmx.document(htmx.head(), htmx.body(), lang="en")
+
+
+@pytest.mark.asyncio
+async def test_the_policy_has_no_frame_source_without_origins() -> None:
+    assert "frame-src" not in page_policy(_page())
+    async with ctx.scope("test", DownloadSources()):
+        assert "frame-src" not in page_policy(_page())
+
+
+@pytest.mark.asyncio
+async def test_the_policy_allows_exactly_the_origins_as_frame_sources() -> None:
+    async with ctx.scope("test", _SOURCES):
+        policy = page_policy(_page())
+        response = page_response(_page())
+
+    assert "frame-src https://files.example.com http://localhost:8765; form-action" in policy
+    assert "default-src 'none'" in policy
+    assert "frame-ancestors 'none'" in policy
+    assert response.headers["content-security-policy"] == policy
+
+
+@pytest.mark.asyncio
+async def test_an_error_page_is_answered_with_and_without_sources() -> None:
+    request = request_of()
+    outside = error_response(request, 500)
+    async with ctx.scope("test", _SOURCES):
+        inside = error_response(request, 404)
+
+    assert outside.status_code == 500
+    assert "frame-src" not in outside.headers["content-security-policy"]
+    assert inside.status_code == 404
+    assert "frame-src https://files.example.com" in inside.headers["content-security-policy"]
+
+
+@pytest.mark.asyncio
+async def test_the_region_holds_the_failure_toast_only_with_sources() -> None:
+    assert "download-failed" not in render(toast_region())
+    async with ctx.scope("test", _SOURCES):
+        html = render(toast_region())
+    async with ctx.scope("test", _SOURCES, Texts(download_failed_text="Nie pobrano.")):
+        polish = render(toast_region())
+
+    assert '<template data-download-failed="">' in html
+    assert "The file could not be downloaded." in html
+    assert 'role="alert"' in html
+    assert "Nie pobrano." in polish
+
+
+def test_origin_of_reads_an_address_as_a_browser_writes_its_origin() -> None:
+    assert origin_of("https://Example.com:8443/a?b#c") == "https://example.com:8443"
+    assert origin_of("http://example.com:80/") == "http://example.com"
+    assert origin_of("http://[::1]:9/a") == "http://[::1]:9"
+    assert origin_of("/a/b") is None
+    assert origin_of("mailto:a@example.com") is None
+    assert origin_of("https://u:p@example.com/") is None

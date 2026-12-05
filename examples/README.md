@@ -27,6 +27,13 @@ once and the main features of the library:
 - `/activity` also exports: `download_button` saves the whole activity as CSV (`download_response`) while
   the live feed goes on, and a form with a number of rows answers with `Download` - or a toast when
   the number is refused, and nothing is downloaded
+- `/activity` also saves files of another origin, listed in the `DownloadSources` of the context
+    (`common.FILES_ORIGIN`: the same server under another name, which stands for a file server - the
+    environment variable `SHOWCASE_FILES_ORIGIN`, `http://localhost:8000` by default, as `make
+    examples` serves on port 8000 and the pages are at `127.0.0.1`; the browser tests set it for
+    their port): a `download_button` and a `Download` answer to it, a missing file (a toast, as the
+    frame the file is saved through fires `load`), and an origin which is not listed (refused by the
+    server)
 - `/flow`: a `graph` of a release pipeline (branches, a retry which closes a cycle, a link which
     skips a rank, dashed links, two links between the same stages) whose buttons (with ids of their own, so the focus returns) answer with
     `update(view(...))`, a link back over several ranks, and a second graph, laid out left to right,

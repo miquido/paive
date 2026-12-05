@@ -528,7 +528,8 @@ async def create(request: Request) -> Response:
 - The policy is derived per page: `script-src` and `style-src` are `'self'` (the two assets) plus
     the `'sha256-...'` of every inline script and style, plus `default-src 'none'`,
     `img-src 'self' https: data:`, `font-src 'self'`, `connect-src 'self'`, `form-action 'self'`,
-    `base-uri 'none'`, `frame-ancestors 'none'`.
+    `base-uri 'none'`, `frame-ancestors 'none'`, plus `frame-src` of the origins of the
+    `DownloadSources` of the context when it lists any.
 
 - Telemetry goes into the haiway scope of the request, bounded values only: served assets, the kind
     of every response, a message of an event stream that fails to render and a refused body are
@@ -610,6 +611,17 @@ async def create(request: Request) -> Response:
   validation, by `update(ui.toast(...), navigate=Download(endpoint=Endpoint(handler, query=...)))`
   (a route taking `GET`, of this site; the page script saves it; a
   refusal is a `refusal(...)` toast). `update(navigate=...)` may stand alone.
+- `DownloadSources(origins=("https://files.example.com",))`, a `State` of the context (as
+  `Branding`): the other origins whose files the page saves - an absolute address of one is then
+  accepted as the `endpoint` of `ui.download_button` and of `Download` (else a `MarkupError`), and
+  `page_policy` adds `frame-src` of exactly those origins (none while the list is empty). Each is
+  `scheme://host[:port]` only: no path, no default port, no wildcard, `https` (`http` for
+  `localhost`, `127.0.0.1`, `[::1]`); duplicates are kept once. The script saves such a file through
+  a hidden `iframe sandbox="allow-downloads"`, keeping the page and its streams; a failure (the
+  source answered no attachment) removes the frame and shows `Texts.download_failed_text`. The
+  source has to answer `Content-Disposition: attachment`; one which forbids framing fails in
+  Safari (proxy it through `download_response`); a redirect of this site to the source is not
+  supported (answer with a `Download` of the source's address).
 - `event_stream_response(messages)`: server-sent events (a haiway `StreamResponse`) from an async
     iterable of nodes and `ServerEvent(name=, data="")`. A node is an unnamed message, swapped into
     the connected element by its `hx_swap`; a `ServerEvent` is fired on that element as an event
@@ -1161,7 +1173,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 (`"Remove {label}"`), `combobox_empty`, `multi_select_empty`, `suggested_empty`,
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added_text` (`"{label} added"`),
 `multi_select_removed_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
-(`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`) and the `drop_zone_*` texts
+(`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
 `drop_zone_too_many`: `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_more` with `{shown}` and `{total}`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers

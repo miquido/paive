@@ -9,6 +9,9 @@ const LAST_LIVE_ENTRY = "Deployed.";
 const REFUSED = /Choose between 1 and \d+ rows\./u;
 const READY = "Export ready";
 const ACTIVITY_URL = /\/activity$/u;
+const FAILED = "The file could not be downloaded.";
+const NOT_LISTED = "That origin is not one the page saves files from.";
+const SHOWN_ROWS = 3;
 const SETTLE_MS = 500; // a download which would follow the toast has started by then
 
 const open = async (page) => {
@@ -16,6 +19,10 @@ const open = async (page) => {
   return {
     amount: page.getByLabel("Rows to export"),
     exportAll: page.getByRole("link", { name: "Export all" }),
+    exportAnswered: page.getByRole("button", { name: "Export from the file server, answered" }),
+    exportElsewhere: page.getByRole("button", { name: "Export from another origin" }),
+    exportExternal: page.getByRole("link", { name: "Export from the file server" }),
+    exportMissing: page.getByRole("link", { name: "Export a missing file" }),
     exportPart: page.getByRole("button", { name: "Export a part" }),
     list: page.getByRole("list", { name: "Activity" }),
   };
@@ -85,4 +92,75 @@ test("a refused export answers a toast and downloads nothing", async ({ page }) 
   // the toast is there: the answer was handled, and no download followed it
   await page.waitForTimeout(SETTLE_MS);
   expect(downloads).toHaveLength(0);
+});
+
+// the next four are files of another origin (the same server under the name `localhost`, listed in
+// `DownloadSources`), saved through a hidden frame: a navigation would stop the live feed in
+// WebKit, and replace the page by the answer of the file server when it is an error
+
+test("a link to a file of another origin saves it and leaves the page and its stream be", async ({
+  page,
+}) => {
+  const { exportExternal, list } = await open(page);
+  await expect(list.getByText(FIRST_LIVE_ENTRY, { exact: true })).toBeVisible();
+  await expect(list.getByText(LAST_LIVE_ENTRY, { exact: true })).toHaveCount(0);
+  const saved = page.waitForEvent("download");
+  await exportExternal.click();
+  const download = await saved;
+
+  expect(download.suggestedFilename()).toBe(FILENAME);
+  const lines = await linesOf(download);
+  expect(lines).toHaveLength(SHOWN_ROWS + 1);
+  expect(lines[0]).toBe(HEADER);
+  await expect(page).toHaveURL(ACTIVITY_URL);
+  await expect(list.getByText(LAST_LIVE_ENTRY, { exact: true })).toBeVisible();
+  await expect(page.getByText(FAILED)).toHaveCount(0);
+});
+
+test("an answer with a file of another origin saves it and leaves the page and its stream be", async ({
+  page,
+}) => {
+  const { exportAnswered, list } = await open(page);
+  await expect(list.getByText(FIRST_LIVE_ENTRY, { exact: true })).toBeVisible();
+  await expect(list.getByText(LAST_LIVE_ENTRY, { exact: true })).toHaveCount(0);
+  const saved = page.waitForEvent("download");
+  await exportAnswered.click();
+  const download = await saved;
+
+  expect(download.suggestedFilename()).toBe(FILENAME);
+  const lines = await linesOf(download);
+  expect(lines).toHaveLength(SHOWN_ROWS + 1);
+  await expect(page.getByText(READY)).toBeVisible();
+  await expect(page).toHaveURL(ACTIVITY_URL);
+  await expect(list.getByText(LAST_LIVE_ENTRY, { exact: true })).toBeVisible();
+});
+
+test("a missing file of another origin shows a toast and keeps the page", async ({ page }) => {
+  page.tolerate(HTTP.notFound);
+  const downloads = [];
+  page.on("download", (download) => downloads.push(download));
+  const { exportMissing, list } = await open(page);
+  await expect(list.getByText(FIRST_LIVE_ENTRY, { exact: true })).toBeVisible();
+  await exportMissing.click();
+
+  await expect(page.getByText(FAILED)).toBeVisible();
+  await expect(page).toHaveURL(ACTIVITY_URL);
+  await expect(list.getByText(LAST_LIVE_ENTRY, { exact: true })).toBeVisible();
+  expect(downloads).toHaveLength(0);
+});
+
+test("an origin which is not listed is refused by the server and nothing is followed", async ({
+  page,
+}) => {
+  page.tolerate(HTTP.unprocessable);
+  const downloads = [];
+  page.on("download", (download) => downloads.push(download));
+  const { exportElsewhere } = await open(page);
+  await exportElsewhere.click();
+
+  await expect(page.getByText(NOT_LISTED)).toBeVisible();
+  await page.waitForTimeout(SETTLE_MS);
+  expect(downloads).toHaveLength(0);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect(page).toHaveURL(ACTIVITY_URL);
 });

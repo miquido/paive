@@ -57,6 +57,24 @@
     `changed=` is kept). The address is resolved as any other, has to take `GET` and be of this
     site: a text is checked when the `Download` is made, as a `Redirect`'s is. `update` accepts a `navigate` alone; with neither a
     change nor a navigation it is still refused.
+- `DownloadSources(origins=)` (`paive`, `paive.serving`): a `State` of the context, read as `Branding`
+    is, which lists the other origins the page saves files from - each exactly `scheme://host[:port]`
+    (no path, no default port, no wildcard, host in punycode; `https`, or `http` for `localhost`,
+    `127.0.0.1` and `[::1]`; duplicates kept once, a `ValidationError` for any other). An absolute
+    address of a listed origin is then accepted as the `endpoint` of `ui.download_button` and of
+    `Download`, by one rule: a relative address, or an `http(s)` one whose origin as a browser writes
+    it is listed; without the State (the default) an absolute address is a `MarkupError` as before,
+    now naming `DownloadSources`. A `Download` made from text is checked in the context it is made
+    in, and again by `update`. The script of the page saves such a file through a hidden
+    `iframe sandbox="allow-downloads"` (the click on the link of a `download_button` to another
+    origin is taken over), which keeps the page and its event streams where a navigation would stop
+    them in WebKit and replace the page by an error answer; `page_policy` adds `frame-src` of exactly
+    the listed origins (none while there are none, and it reads the State from the context). The
+    source has to answer `Content-Disposition: attachment`; an answer which is not one removes the
+    frame and shows a toast, the new `Texts.download_failed_text`, which `ui.toast_region` carries
+    (a `template`, only while origins are listed). A route of the site which redirects to the source
+    is not supported, and a source which forbids framing fails in Safari - see Downloads of the
+    documentation.
 - Exported from `paive`: `on_changed` and `changed`, `HtmxLoading` (`page(htmx_config=)`),
     `HtmxSettings` (the type of `HtmxLoading.config`), `PageWidth` (`page(width=)`), `MAIN_CSS` and
     `MAIN_JS`.

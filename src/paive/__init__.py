@@ -1,4 +1,5 @@
 from paive._application import application
+from paive._download_sources import DownloadSources
 from paive._events import changed, on_changed
 from paive._localization import Language, Localization, language_address, localization_middleware
 from paive._origin import SameOrigin, same_origin
@@ -54,6 +55,7 @@ __all__ = (
     "BindingText",
     "Branding",
     "Download",
+    "DownloadSources",
     "Endpoint",
     "ErrorText",
     "ErrorWording",

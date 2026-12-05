@@ -16,6 +16,7 @@ The root package re-exports the names applications use most.
         - BindingText
         - Branding
         - Download
+        - DownloadSources
         - Endpoint
         - ErrorText
         - ErrorWording

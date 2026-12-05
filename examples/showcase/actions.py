@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from haiway import State, ctx
+from haiway import State, ValidationError, ctx
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import Response
@@ -54,6 +54,19 @@ async def export_activity(request: Request) -> Response:
         ui.toast("Export ready", tone="success"),
         navigate=Download(endpoint=Endpoint(pages.activity_download, query={"rows": rows})),
     )
+
+
+async def export_elsewhere(request: Request) -> Response:
+    """Export from a file server: the origin of the address decides if the page may save it."""
+    origin = request.query_params.get("origin", "")
+    try:
+        answer = Download(endpoint=f"{origin}/activity/export?rows=3")
+
+    except ValidationError:
+        # an origin which `DownloadSources` does not list is refused when the answer is made
+        return refusal("That origin is not one the page saves files from.", status_code=422)
+
+    return update(ui.toast("Export ready", tone="success"), navigate=answer)
 
 
 async def save_task(request: Request) -> Response:

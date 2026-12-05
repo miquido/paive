@@ -1220,7 +1220,9 @@ response is sent.
 
 Two ways lead the page to a download, and both keep it where it is, with its live
 [streams](#server-sent-events): a plain link or a redirect to an attachment stops every event stream
-of the page in WebKit, a link with the `download` attribute does not.
+of the page in WebKit, a link with the `download` attribute does not. Both save a file of this site,
+or of another origin which the application lists, see
+[Files of other origins](#files-of-other-origins).
 
 - `ui.download_button(label, endpoint=export)` is a link with `download` which looks like a button,
     for a route which answers `GET`. A browser takes the status of a link as the whole answer, so a
@@ -1228,10 +1230,11 @@ of the page in WebKit, a link with the `download` attribute does not.
     for what the page has just listed
 - `update(..., navigate=Download(endpoint=Endpoint(export, query={"year": 2026})))` is the answer of
     an action which validates first. The address is resolved as any other (the route has to take
-    `GET`), has to be of this site (a text address is checked when the `Download` is made), and
-    travels in a header (`HX-Trigger`, beside the event of `changed=`) which the script of the page
-    reads, to save the file as a link would. A refusal is an answer like any other - a toast - and
-    nothing is downloaded. An `update` may be a `navigate` alone
+    `GET`), has to be of this site or of a listed origin (a text address is checked when the
+    `Download` is made, and again when `update` is called), and travels in a header (`HX-Trigger`,
+    beside the event of `changed=`) which the script of the page reads, to save the file as a link
+    would. A refusal is an answer like any other - a toast - and nothing is downloaded. An `update`
+    may be a `navigate` alone
 
 ```python
 from starlette.requests import Request
@@ -1269,6 +1272,65 @@ async def request_export(request: Request) -> Response:
         navigate=Download(endpoint=Endpoint(export, query={"year": year})),
     )
 ```
+
+#### Files of other origins
+
+A file kept elsewhere - an object store, a file server - is saved by the same two ways, with its
+absolute address as the `endpoint`, once its origin is listed in the context:
+
+```python
+from haiway.starlette import ServerContext
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+
+from paive import DownloadSources, application, fragment_response, ui
+
+
+async def reports(request: Request) -> Response:
+    return fragment_response(
+        ui.download_button("Report", endpoint="https://files.example.com/reports/2026.csv")
+    )
+
+
+app = application(
+    ServerContext(DownloadSources(origins=("https://files.example.com",))),
+    routes=[Route("/", reports)],
+)
+```
+
+`DownloadSources(origins=...)` lists origins exactly - a scheme, a host and an optional port, no
+path or query, lower case, no default port, no wildcard; `https` only, except `http` for
+`localhost`, `127.0.0.1` and `[::1]`. An origin listed twice is kept once. By default none is
+listed: an absolute address is a `MarkupError`, from `ui.download_button` and from the `Download`
+alike, which apply one rule - a relative address, or an absolute `http` or `https` one whose origin,
+as a browser writes it (lower case, the default port left out), is listed. An address with a user,
+no host or another scheme is never accepted.
+
+A link to another origin ignores `download` and navigates, which replaces the page by an error
+answer and stops the event streams of WebKit. So the script of the page saves such a file through a
+hidden `iframe` with `sandbox="allow-downloads"` and `referrerpolicy="no-referrer"`, which keeps the
+page and its streams; the click on the link of a `download_button` to another origin is taken over
+for it (without the script the link remains a plain link). The page needs the policy to allow the
+frame: `page_policy` writes `frame-src` with exactly the listed origins - and no `frame-src` while
+none is listed, as `default-src 'none'` blocks frames. Every redirect of the file has to lead to a
+listed origin.
+
+- The frame stays in the page - hidden - until the answer ends, as removing it earlier cancels the
+    transfer: a browser fires no event for a file which is saved, so the frame of a saved file stays
+    until the page is left. An answer which is no attachment (a refusal, a missing file, a page)
+    fires the `load` of the frame: the frame is removed, nothing is saved, the page stays, and the
+    toast of `Texts.download_failed_text` is shown - written into the page by `ui.toast_region`,
+    only while origins are listed. That is all a failure can tell: the reason is not readable
+- The source has to answer with `Content-Disposition: attachment`: a file it would show in the
+    browser is a failure. For an object store that is a setting of the signed address, such as the
+    `response-content-disposition` of an S3 presigned URL
+- A source which forbids framing (`X-Frame-Options: DENY`, `frame-ancestors 'none'`) fails in
+    Safari, which then saves nothing and shows the toast. Proxy the file through `download_response`
+    with an async iterable instead, a file of this site
+- A route of this site which redirects to the other origin is not supported - in WebKit the
+    navigation stops the event streams. Answer with a `Download` of the address of the file instead
+- A network failure in WebKit fires nothing, so it shows nothing
 
 ### Assets
 
@@ -1337,12 +1399,13 @@ The policy is not a constant. `page_policy(page)` derives it from the document:
 these become the `script-src` and `style-src` sources, each next to `'self'`, which allows the two
 linked assets. The rest of the policy is `default-src 'none'`, `img-src 'self' https: data:`,
 `font-src 'self'`, `connect-src 'self'`, `form-action 'self'`, `base-uri 'none'` and
-`frame-ancestors 'none'`. `'unsafe-inline'` is never used, so only code which is in the page can
-run, and `page_response` applies the policy through `document_response` of the markup library, the
-only way to send a `Document`. Scripts of the same origin, linked with `src`, run
-(`script-src 'self'`); scripts of other origins do not, and neither do inline handlers or an inline
-script inside a fragment, as the policy allows only hashes: the scripts of a page go through
-`page(script=...)`.
+`frame-ancestors 'none'`, and a `frame-src` of the origins of the `DownloadSources` of the context
+when there are any (read when the policy is made: build the page in the context of the request).
+`'unsafe-inline'` is never used, so only code which is in the page can run, and `page_response`
+applies the policy through `document_response` of the markup library, the only way to send a
+`Document`. Scripts of the same origin, linked with `src`, run (`script-src 'self'`); scripts of
+other origins do not, and neither do inline handlers or an inline script inside a fragment, as the
+policy allows only hashes: the scripts of a page go through `page(script=...)`.
 
 `HtmxLoading(config=...)` of `paive.pages` is the only setting of how htmx is configured, taken by
 `page` and `page_head`, typed as `HtmxSettings` (a `TypedDict` of `paive.pages`);

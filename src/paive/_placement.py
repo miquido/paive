@@ -7,6 +7,7 @@ from typing import Annotated, Any, Concatenate, Final, Literal, cast, overload
 from haiway import State, Verifier
 from starlette.responses import Response
 
+from paive._download_sources import checked_download
 from paive._events import DOWNLOAD
 from paive._events import changed as changed_event
 from paive._hooks import DOWNLOAD_URL
@@ -29,7 +30,6 @@ from paive.markup import (
     ReplaceUrl,
     htmx,
 )
-from paive.markup._urls import check_url
 from paive.markup._values import JsonValue
 
 __all__ = (
@@ -65,10 +65,10 @@ class Remove(State):
 
 
 def _verified_endpoint(value: Address) -> Address:
-    # a text is checked as the address of this site when made, as the address of a ``Redirect`` is;
+    # a text is checked by the rule of a download when made, as the address of a ``Redirect`` is;
     # a handler is resolved - and checked once more - when ``update`` is called
     if isinstance(value, str):
-        check_url(value, "local", what="Download")
+        checked_download(value)
 
     return value
 
@@ -80,9 +80,11 @@ class Download(State):
     ----------
     endpoint : Address
         The route which sends the file with ``download_response``: a path, or a handler or
-        ``Endpoint`` resolved when ``update`` is called, which has to take ``GET``. Of this site
-        only: a text is checked when this is made (an absolute address is a ``MarkupError``), a
-        handler when ``update`` is called, and the page saves nothing from another origin.
+        ``Endpoint`` resolved when ``update`` is called, which has to take ``GET``. Of this site,
+        or an absolute address of an origin of the ``DownloadSources`` of the context: a text is
+        checked when this is made, so within that context (an absolute address of another origin
+        is a ``MarkupError``), a handler when ``update`` is called, and the page saves nothing
+        from an origin which is not listed.
     """
 
     endpoint: Annotated[Address, Verifier(_verified_endpoint)]

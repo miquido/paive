@@ -1305,7 +1305,9 @@ async def sales(request: Request) -> Response:
     )
 ```
 
-A `Download` leads to a route which takes `GET` and is of this site; the file is named by the
+A `Download` leads to a route which takes `GET` and is of this site, or to an absolute address of an
+origin listed in the context as `DownloadSources(origins=(...))` (the same for `ui.download_button`);
+the file is named by the
 server (`download_response` writes the one `Content-Disposition`). A file too large for memory is an
 async iterable of `bytes` or a `Path`.
 

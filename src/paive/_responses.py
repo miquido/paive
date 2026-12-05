@@ -1,9 +1,11 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import Response
 
+from paive._context import state_of
+from paive._download_sources import DownloadSources
 from paive.markup import Document, InlineSources, Node, document_response, html_response
 
 __all__ = (
@@ -18,10 +20,13 @@ __all__ = (
 def _policy(sources: InlineSources, /) -> str:
     scripts: str = " ".join(("'self'", *sources.scripts))
     styles: str = " ".join(("'self'", *sources.styles))
+    # the files of other origins are saved through a hidden frame, which `default-src` blocks
+    origins: Sequence[str] = state_of(DownloadSources).origins
+    frames: str = f"frame-src {' '.join(origins)}; " if origins else ""
     return (
         f"default-src 'none'; script-src {scripts}; style-src {styles}; "
-        "img-src 'self' https: data:; font-src 'self'; connect-src 'self'; form-action 'self'; "
-        "base-uri 'none'; frame-ancestors 'none'"
+        "img-src 'self' https: data:; font-src 'self'; connect-src 'self'; "
+        f"{frames}form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     )
 
 
@@ -30,6 +35,11 @@ def page_policy(page: Document, /) -> str:
 
     The sources come from the document itself, so nothing is listed by hand and nothing which is
     not in the page is allowed. The main script and stylesheet are linked, hence ``'self'``.
+
+    It reads the ``DownloadSources`` of the context: with origins listed there the policy has a
+    ``frame-src`` of exactly those origins, which the page needs to save a file of another origin
+    through a hidden frame, and without any it has no ``frame-src`` and frames are blocked. Call it
+    in the context the page is answered in.
     """
     return _policy(page.inline_sources())
 

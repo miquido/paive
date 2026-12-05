@@ -138,6 +138,17 @@ the transfer ends) or a `Path` (sent by Starlette, which answers ranges, not con
     route must take `GET` and be of this site; the answer carries the address in a header which the
     script of the page reads (`changed=` is kept) to save the file. A refusal is a toast
     (`refusal(...)`) and nothing downloads. `update(navigate=...)` alone is fine.
+- A file of another origin: list the origin in the context, `DownloadSources(origins=("https://files.example.com",))`
+    (a `State`, as `Branding`; exactly `scheme://host[:port]`, no path or wildcard, `https` or `http`
+    for `localhost`, `127.0.0.1`, `[::1]`; duplicates kept once). Its absolute address is then the
+    `endpoint` of `ui.download_button` and of `Download` - otherwise a `MarkupError` - and the page
+    script saves it through a hidden `iframe sandbox="allow-downloads"`, which keeps the page and its
+    streams. `page_policy` adds `frame-src` of those origins. The source must answer
+    `Content-Disposition: attachment` (for S3, `response-content-disposition` on the presigned URL);
+    otherwise, or when the file is missing, the frame fires `load`, is removed and the toast of
+    `Texts.download_failed_text` shows - the only failure it can tell. A source which forbids framing
+    fails in Safari: proxy it with `download_response` and an async iterable. A route of this site
+    which redirects to the source is not supported: answer with a `Download` of its address.
 
 See `recipes.md` for an export with validation.
 
@@ -150,7 +161,8 @@ that is not in the page is allowed:
     page's inline scripts; `style-src` is `'self'` (the linked `assets/paive.css`) plus the hashes
     of its inline styles.
 - The rest is fixed: `default-src 'none'`, `img-src 'self' https: data:`, `font-src 'self'`,
-    `connect-src 'self'`, `form-action 'self'`, `base-uri 'none'`, `frame-ancestors 'none'`.
+    `connect-src 'self'`, `form-action 'self'`, `base-uri 'none'`, `frame-ancestors 'none'`; and
+    `frame-src` of the origins of the `DownloadSources` of the context, when it lists any.
 - `'unsafe-inline'` is never used. A `script` of another origin does not run, since `script-src`
     allows only `'self'` and hashes; frames and media, and fonts of other origins, are blocked by
     `default-src 'none'` and `font-src 'self'`. Images may be `https:` or `data:`.
