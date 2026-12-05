@@ -10,6 +10,7 @@ from paive.markup import MarkupError
 from paive.markup._urls import check_url
 
 __all__ = (
+    "CheckedDownload",
     "DownloadSources",
     "checked_download",
 )
@@ -75,7 +76,19 @@ class DownloadSources(State):
     origins: Annotated[Sequence[str], Verifier(_verified_origins)] = ()
 
 
-def checked_download(address: str, /) -> str:
+class CheckedDownload(State):
+    """The address of a download which passed the rule of ``checked_download`` (internal).
+
+    ``foreign`` tells which way it passed: ``False`` for an address of this site, ``True`` for one
+    of an origin of the ``DownloadSources`` - the one decision the button and the ``Download``
+    answer pass on to the client script, which saves a foreign file through a frame.
+    """
+
+    address: str
+    foreign: bool
+
+
+def checked_download(address: str, /) -> CheckedDownload:
     """The address of a file to save, as text: of this site, or of an origin of ``DownloadSources``.
 
     Internal. The one rule of ``ui.download_button`` and of the ``Download`` of ``update``, applied
@@ -91,7 +104,7 @@ def checked_download(address: str, /) -> str:
         its origin is not one of the ``DownloadSources`` of the context.
     """
     try:
-        return check_url(address, "local", what="Download")
+        return CheckedDownload(address=check_url(address, "local", what="Download"), foreign=False)
 
     except MarkupError:
         pass
@@ -105,4 +118,4 @@ def checked_download(address: str, /) -> str:
             "the origins listed there"
         )
 
-    return address
+    return CheckedDownload(address=address, foreign=True)

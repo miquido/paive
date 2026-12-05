@@ -29,6 +29,7 @@ export const OPTION_ACTIVE = "active";
 export const OPTION_EMPTY = "empty";
 export const QUERY_PARAM = "query";
 export const DOWNLOAD_URL = "url";
+export const DOWNLOAD_FOREIGN = "foreign";
 export const DOWNLOAD_FRAME = "download-frame";
 export const DOWNLOAD_FAILED = "download-failed";
 export const COPY_CODE = "copy-code";

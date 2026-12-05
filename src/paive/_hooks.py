@@ -60,6 +60,9 @@ QUERY_PARAM: Final = "query"
 # the key of the detail of the ``pv:download`` event (``DOWNLOAD`` of ``_events.py``) which holds
 # the address of the file to save - not a ``data-`` attribute
 DOWNLOAD_URL: Final = "url"
+# the key of that detail which says the file is of another origin - the server decided it when it
+# checked the address against ``DownloadSources``, and the script saves such a file through a frame
+DOWNLOAD_FOREIGN: Final = "foreign"
 # the attribute which marks the link of a ``download_button`` to another origin (one it checked
 # against ``DownloadSources``): the client script saves the file of such a link through a hidden
 # frame, and leaves every other link as it is

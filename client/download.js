@@ -14,7 +14,14 @@
 // region) is shown. The frame stays until then, or until the page is left: a frame removed
 // earlier cancels the transfer, so a saved file leaves its frame in the page, which is hidden.
 // A network failure of WebKit fires nothing, so shows nothing.
-import { DOWNLOAD, DOWNLOAD_FAILED, DOWNLOAD_FRAME, DOWNLOAD_URL, TOAST } from "./hooks.js";
+import {
+  DOWNLOAD,
+  DOWNLOAD_FAILED,
+  DOWNLOAD_FOREIGN,
+  DOWNLOAD_FRAME,
+  DOWNLOAD_URL,
+  TOAST,
+} from "./hooks.js";
 
 const PRIMARY_BUTTON = 0;
 const WEB = new Set(["http:", "https:"]);
@@ -27,7 +34,10 @@ const parsed = (address) => {
   }
 };
 
-const isForeign = (url) => WEB.has(url.protocol) && url.origin !== globalThis.location.origin;
+// what the server said is of another origin (DOWNLOAD_FOREIGN of an answer, DOWNLOAD_FRAME of a
+// link) goes through a frame: the server checked the address, this only refuses what is no web
+// address, and the policy of the page allows the frame for the listed origins only
+const isWeb = (url) => WEB.has(url.protocol);
 
 // the template holds what `toast()` wrote: the wrapper, whose out-of-band swap says where the toast
 // goes (the polite part of the region for a status, the region for an alert), and the toast. It is
@@ -83,8 +93,10 @@ const onDownload = (event) => {
   if (!url) {
     return;
   }
-  if (isForeign(url)) {
-    saveThroughFrame(url);
+  if (event.detail[DOWNLOAD_FOREIGN] === true) {
+    if (isWeb(url)) {
+      saveThroughFrame(url);
+    }
   } else if (url.origin === globalThis.location.origin) {
     saveThroughLink(url);
   }
@@ -107,7 +119,7 @@ const onClick = (event) => {
     return;
   }
   const url = parsed(link.href);
-  if (url && isForeign(url)) {
+  if (url && isWeb(url)) {
     event.preventDefault();
     saveThroughFrame(url);
   }

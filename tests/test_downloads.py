@@ -23,6 +23,7 @@ from paive import (
     update,
 )
 from paive._origin_text import origin_of
+from paive.components import Target
 from paive.components._toasts import toast_region
 from paive.markup import Document, MarkupError, htmx, render
 from tests._asgi import Serve, call, request_of
@@ -531,7 +532,7 @@ async def test_the_answer_fires_the_download_event_with_the_address(serve: Serve
     status, headers, body = await call(app, "POST", "/go")
 
     assert status == 200
-    assert headers["hx-trigger"] == '{"pv:download":{"url":"/export/csv?y=1"}}'
+    assert headers["hx-trigger"] == '{"pv:download":{"url":"/export/csv?y=1","foreign":false}}'
     assert "Export ready" in body.decode()
     assert headers["hx-reswap"] == "none"
 
@@ -546,7 +547,7 @@ async def test_the_answer_may_be_a_navigation_alone(serve: Serve) -> None:
 
     assert status == 200
     assert body == b""
-    assert headers["hx-trigger"] == '{"pv:download":{"url":"/export"}}'
+    assert headers["hx-trigger"] == '{"pv:download":{"url":"/export","foreign":false}}'
 
 
 @pytest.mark.asyncio
@@ -557,7 +558,9 @@ async def test_the_download_does_not_replace_what_changed_announces(serve: Serve
     app = await serve([*_routes(), Route("/go", handler, methods=["POST"])])
     _, headers, _ = await call(app, "POST", "/go")
 
-    assert headers["hx-trigger"] == '{"exports:changed":{},"pv:download":{"url":"/export"}}'
+    assert headers["hx-trigger"] == (
+        '{"exports:changed":{},"pv:download":{"url":"/export","foreign":false}}'
+    )
 
 
 @pytest.mark.asyncio
@@ -568,7 +571,7 @@ async def test_the_address_is_written_below_the_mount_and_the_root_path(serve: S
     app = await serve([Mount("/m", routes=[Route("/export", export), Route("/go", handler)])])
     _, headers, _ = await call(app, "GET", "/ext/m/go", root_path="/ext")
 
-    assert headers["hx-trigger"] == '{"pv:download":{"url":"/ext/m/export"}}'
+    assert headers["hx-trigger"] == '{"pv:download":{"url":"/ext/m/export","foreign":false}}'
 
 
 @pytest.mark.parametrize(
@@ -612,7 +615,7 @@ async def test_a_handler_is_resolved_and_checked_when_update_is_called(serve: Se
     status, headers, _ = await call(app, "GET", "/go")
 
     assert status == 200
-    assert headers["hx-trigger"] == '{"pv:download":{"url":"/export"}}'
+    assert headers["hx-trigger"] == '{"pv:download":{"url":"/export","foreign":false}}'
 
 
 # -- the files of other origins: DownloadSources
@@ -698,7 +701,7 @@ async def test_the_button_and_the_answer_take_an_address_of_a_source(serve: Serv
     assert " download " in html
     assert (
         headers["hx-trigger"]
-        == '{"pv:download":{"url":"https://files.example.com/exports/a.csv?sig=1"}}'
+        == '{"pv:download":{"url":"https://files.example.com/exports/a.csv?sig=1","foreign":true}}'
     )
 
 
@@ -823,6 +826,17 @@ async def test_the_region_holds_the_failure_toast_only_with_sources() -> None:
     assert "The file could not be downloaded." in html
     assert 'role="alert"' in html
     assert "Nie pobrano." in polish
+
+
+@pytest.mark.asyncio
+async def test_the_failure_toast_of_a_region_goes_to_that_region() -> None:
+    async with ctx.scope("test", _SOURCES):
+        default = render(toast_region())
+        own = render(toast_region(id=Target(id="lab-notices")))
+
+    assert 'hx-swap-oob="beforeend:#toasts"' in default
+    assert 'hx-swap-oob="beforeend:#lab-notices"' in own
+    assert "#toasts" not in own
 
 
 def test_origin_of_reads_an_address_as_a_browser_writes_its_origin() -> None:

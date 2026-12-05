@@ -7,10 +7,10 @@ from typing import Annotated, Any, Concatenate, Final, Literal, cast, overload
 from haiway import State, Verifier
 from starlette.responses import Response
 
-from paive._download_sources import checked_download
+from paive._download_sources import CheckedDownload, checked_download
 from paive._events import DOWNLOAD
 from paive._events import changed as changed_event
-from paive._hooks import DOWNLOAD_URL
+from paive._hooks import DOWNLOAD_FOREIGN, DOWNLOAD_URL
 from paive._routing import Address, download_address
 from paive.components._base import (
     KEY_TEXT,
@@ -194,10 +194,10 @@ def update(
         # one HX-Trigger header holds every event, so the download does not replace ``changed``;
         # the page's script saves the file - the event reaches the document whichever element sent
         # the request or was replaced
-        url: str = download_address(navigate.endpoint)
+        checked: CheckedDownload = download_address(navigate.endpoint)
         trigger = {
             **({} if changed is None else {changed_event(changed): {}}),
-            DOWNLOAD: {DOWNLOAD_URL: url},
+            DOWNLOAD: {DOWNLOAD_URL: checked.address, DOWNLOAD_FOREIGN: checked.foreign},
         }
         navigate = None
 

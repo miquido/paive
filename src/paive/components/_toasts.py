@@ -110,7 +110,7 @@ def toast_region(*, id: str | Target = TOASTS) -> Node:  # noqa: A002
     # as it cannot write a toast of its own - only where there are such origins
     failure: Node | None = (
         htmx.template(
-            toast(state_of(Texts).download_failed_text, tone="error"),
+            toast(state_of(Texts).download_failed_text, tone="error", target=id),
             data={DOWNLOAD_FAILED: ""},
         )
         if state_of(DownloadSources).origins
