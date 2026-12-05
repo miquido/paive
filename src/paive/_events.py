@@ -36,6 +36,14 @@ SHOW: Final = "pv:show"
 STREAM_END: Final = "pv:end"
 
 
+# the event an answer fires to make the page save a file (``update(navigate=Download(...))``): it
+# carries the address of the file in its detail (``DOWNLOAD_URL`` of ``_hooks.py``), and the script
+# of the page saves what that address sends. A response writes it in ``HX-Trigger``, which htmx
+# fires on the document when the element which sent the request is gone. Internal: written by
+# ``update`` and read by the script, not a name for applications to listen to, so it is not exported
+DOWNLOAD: Final = "pv:download"
+
+
 def changed(key: str) -> str:
     """The event a response announces that the data of ``key`` changed with.
 

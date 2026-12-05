@@ -429,6 +429,9 @@ class Texts(State):
     multi_select_added_text, multi_select_removed_text : str
         ``ui.multi_select``: said in its status when a chip is added or removed - ``{label}`` is
         its text; a text without it is followed by the text.
+    download_failed_text : str
+        The toast of ``ui.download_button`` and ``Download`` when a file of another origin could
+        not be saved - written by ``ui.toast_region``, shown by the script of the page; not empty.
     toast_dismiss_label : str
         ``ui.toast``: the dismiss button.
     checkbox_group_required_text : str
@@ -550,6 +553,7 @@ class Texts(State):
         "{label} removed"
     )
     toast_dismiss_label: Annotated[str, Verifier(_filled)] = "Dismiss"
+    download_failed_text: Annotated[str, Verifier(_filled)] = "The file could not be downloaded."
     checkbox_group_required_text: Annotated[str, Verifier(_filled)] = "required"
     steps_label: Annotated[str, Verifier(_filled)] = "Progress"
     steps_done_text: str = "completed"

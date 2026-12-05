@@ -25,6 +25,7 @@ from starlette.routing import BaseRoute, Host, Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from paive._context import state_of
+from paive._download_sources import CheckedDownload, checked_download
 from paive._responses import mount_base_of
 from paive.markup import MarkupError
 
@@ -563,6 +564,21 @@ def address_for(target: Address, method: str, /) -> str:
     resolved: Resolved = resolve(target)
     checked_method(resolved, method)
     return resolved.address
+
+
+def download_address(target: Address, /) -> CheckedDownload:
+    """The address of a download: ``address_for`` a ``GET``, of this site or of a download source.
+
+    Internal. The one rule of ``ui.download_button`` and of the ``Download`` of ``update``: the
+    page saves what its own site sends, and what the origins of the ``DownloadSources`` of the
+    context send - any other absolute address is refused, see ``checked_download``.
+
+    Raises
+    ------
+    MarkupError
+        As ``address_for`` does, or when the address is of another origin than the sources allow.
+    """
+    return checked_download(address_for(target, "get"))
 
 
 def address(target: Address, /) -> str:

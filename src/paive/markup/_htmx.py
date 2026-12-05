@@ -59,10 +59,11 @@ _TRIGGER_HEADER: Final = "HX-Trigger"
 
 # what a response is, as telemetry names it - every response the library produces records its kind
 # once, in the scope of the request, where it is produced
-type ResponseKind = Literal["page", "fragment", "event_stream"]
+type ResponseKind = Literal["page", "fragment", "event_stream", "download"]
 PAGE_RESPONSE: Final = "page"
 FRAGMENT_RESPONSE: Final = "fragment"
 EVENT_STREAM_RESPONSE: Final = "event_stream"
+DOWNLOAD_RESPONSE: Final = "download"
 RESPONSE_KIND: Final = "paive.response.kind"
 
 

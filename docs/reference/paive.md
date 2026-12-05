@@ -15,6 +15,8 @@ The root package re-exports the names applications use most.
         - Address
         - BindingText
         - Branding
+        - Download
+        - DownloadSources
         - Endpoint
         - ErrorText
         - ErrorWording
@@ -46,6 +48,7 @@ The root package re-exports the names applications use most.
         - application
         - bind_form
         - changed
+        - download_response
         - error_handlers
         - error_response
         - event_stream_response

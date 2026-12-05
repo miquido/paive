@@ -41,6 +41,40 @@
     exported: `COPY`, `COPY_TEXT` and `COPY_FROM`, the `data-` attributes of the client script.
 - `ui.markdown(copy=True)`: each fenced code block gets the copy button of `code_block(copy=True)`,
     in the words of `Texts.code_block_copy_label` and `Texts.code_block_copied_label`.
+- `download_response(content, *, filename, media_type=None)` (`paive`, `paive.serving`): a file the
+    browser saves, from `bytes`, a `str`, an async iterable of `bytes` or a `Path`. It is always an
+    attachment and the one writer of `Content-Disposition` (a plain name and the whole one as
+    `filename*`; an empty, blank or only-dots name, control or invisible formatting characters and
+    path separators are refused), types the file by its name, and is never cached or sniffed and
+    sent under `default-src 'none'; sandbox`. An async iterable is closed when the transfer ends.
+    Telemetry records the response kind `download`.
+- `ui.download_button`: a link with `download` which looks like a button, for a route which answers
+    `GET` with a download. The page and its event streams stay as they are, which a plain link to an
+    attachment does not in WebKit. A refusal behind a link is not shown, so it is for what the page
+    just listed.
+- `Download(endpoint=)` (`paive`) as the `navigate` of `update`: the answer of an action which
+    validates first makes the page save a file the same way (a header which the page script reads;
+    `changed=` is kept). The address is resolved as any other, has to take `GET` and be of this
+    site: a text is checked when the `Download` is made, as a `Redirect`'s is. `update` accepts a `navigate` alone; with neither a
+    change nor a navigation it is still refused.
+- `DownloadSources(origins=)` (`paive`, `paive.serving`): a `State` of the context, read as `Branding`
+    is, which lists the other origins the page saves files from - each exactly `scheme://host[:port]`
+    (no path, no default port, a host name in punycode - no wildcard, no IPv6 address, which a
+    policy cannot name; `https`, or `http` for `localhost` and `127.0.0.1`; duplicates kept once, a `ValidationError` for any other). An absolute
+    address of a listed origin is then accepted as the `endpoint` of `ui.download_button` and of
+    `Download`, by one rule: a relative address, or an `http(s)` one whose origin as a browser writes
+    it is listed; without the State (the default) an absolute address is a `MarkupError` as before,
+    now naming `DownloadSources`. A `Download` made from text is checked in the context it is made
+    in, and again by `update`. The script of the page saves such a file through a hidden
+    `iframe sandbox="allow-downloads"` (the click on the link of a `download_button` to another
+    origin is taken over), which keeps the page and its event streams where a navigation would stop
+    them in WebKit and replace the page by an error answer; `page_policy` adds `frame-src` of exactly
+    the listed origins (none while there are none, and it reads the State from the context). The
+    source has to answer `Content-Disposition: attachment`; an answer which is not one removes the
+    frame and shows a toast, the new `Texts.download_failed_text`, which `ui.toast_region` carries
+    (a `template`, only while origins are listed). A route of the site which redirects to the source
+    is not supported, and a source which forbids framing fails in Safari - see Downloads of the
+    documentation.
 - Exported from `paive`: `on_changed` and `changed`, `HtmxLoading` (`page(htmx_config=)`),
     `HtmxSettings` (the type of `HtmxLoading.config`), `PageWidth` (`page(width=)`), `MAIN_CSS` and
     `MAIN_JS`.
@@ -651,6 +685,9 @@
 - A field of a plain `Enum` (not a `StrEnum` or an `IntEnum`) never bound with `bind_form`, though
     enumerations were supported: its options are now read by the text of the value
     (`str(member.value)`), as those of a `Literal`.
+- `event_stream_response` closes the `messages` it was given when the stream ends before they do
+    (the client went away, a message did not render), so an async generator which holds a
+    connection or a scope runs its cleanup at once instead of when it is collected.
 - The parts of a `ui.card` which have no margin of their own - a stack, a button group - touched
     each other. A card now sets its parts apart by `--pv-gap`, as a stack does; a paragraph keeps
     its own margin, which collapses with it, and the part under the title keeps the title's spacing.

@@ -1,6 +1,6 @@
 import re
 from collections.abc import AsyncGenerator, AsyncIterable
-from typing import Annotated, Final
+from typing import Annotated, Any, Final
 
 from haiway import State, Verifier, ctx
 from haiway.starlette import StreamResponse
@@ -90,28 +90,45 @@ def _frame(message: Node | ServerEvent, /) -> bytes:
     return f"{head}{lines}\n".encode()
 
 
+async def close_source(source: AsyncIterable[Any], /) -> None:
+    """Close the iterable a response was given, when it can be closed (an async generator is).
+
+    A response which stops reading before the source is done - the client went away, a message
+    did not render - owns what it was given: a generator holding a connection or a scope is closed
+    here, not left to the garbage collector.
+    """
+    closer = getattr(source, "aclose", None)
+    if closer is not None:
+        await closer()
+
+
 async def _stream(messages: AsyncIterable[Node | ServerEvent], /) -> AsyncGenerator[bytes]:
-    async for message in messages:
-        try:
-            frame: bytes = _frame(message)
+    try:
+        async for message in messages:
+            try:
+                frame: bytes = _frame(message)
 
-        except MarkupError as exc:
-            # the response is under way: nothing can be answered any more, only the stream ended.
-            # The cause is recorded by its class - never its message, which may quote the content
-            ctx.record_error(
-                event=_STREAM_RENDER_FAILED,
-                attributes={
-                    RESPONSE_KIND: EVENT_STREAM_RESPONSE,
-                    "paive.error.type": type(exc).__name__,
-                },
-            )
-            break
+            except MarkupError as exc:
+                # the response is under way: nothing can be answered any more, only the stream
+                # ended. The cause is recorded by its class - never its message, which may quote
+                # the content
+                ctx.record_error(
+                    event=_STREAM_RENDER_FAILED,
+                    attributes={
+                        RESPONSE_KIND: EVENT_STREAM_RESPONSE,
+                        "paive.error.type": type(exc).__name__,
+                    },
+                )
+                break
 
-        yield frame
+            yield frame
 
-    # reached when the source ends or a message failed to render - an error of the source or a
-    # cancellation leaves the loop by raising, so the client reconnects, as a live feed should
-    yield _frame(ServerEvent(name=STREAM_END))
+        # reached when the source ends or a message failed to render - an error of the source or a
+        # cancellation leaves the loop by raising, so the client reconnects, as a live feed should
+        yield _frame(ServerEvent(name=STREAM_END))
+
+    finally:
+        await close_source(messages)
 
 
 def event_stream_response(messages: AsyncIterable[Node | ServerEvent], /) -> StreamResponse:
