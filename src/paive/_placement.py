@@ -266,13 +266,9 @@ def _written(
             "the element - put it inside a container such as ui.vstack(...)"
         )
 
-    if "id" in attributes:
-        raise MarkupError(
-            f"The element of a view takes its id from the view: remove id={attributes['id']!r}"
-        )
-
     # the component which made the root is made again with the id, so what it derives from its
-    # id is written for it; any other element has the id set
+    # id is written for it; any other element has the id set. Only a component which was called
+    # without an id has this, so an id it wrote by default is not the function's own
     if made is not None and made.again is not None:
         again: Node = made.again(wanted)
         if not isinstance(again, Element) or again.parts()[1].get("id") != wanted.id:
@@ -282,6 +278,11 @@ def _written(
             )
 
         return again
+
+    if "id" in attributes:
+        raise MarkupError(
+            f"The element of a view takes its id from the view: remove id={attributes['id']!r}"
+        )
 
     return node.updating(attributes={**attributes, "id": wanted.id})
 

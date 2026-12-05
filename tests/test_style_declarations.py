@@ -34,6 +34,7 @@ MODULES = (
     "paive.components._lists",
     "paive.components._markdown",
     "paive.components._menus",
+    "paive.components._model_fields",
     "paive.components._namespace",
     "paive.components._navigation",
     "paive.components._overlays",
@@ -50,6 +51,7 @@ WITHOUT_STYLES: Set[str] = {
     "paive.components._base",
     "paive.components._editors",
     "paive.components._graph_layout",
+    "paive.components._model_fields",
     "paive.components._namespace",
 }
 

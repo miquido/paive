@@ -32,6 +32,7 @@ from paive._hooks import (
     TOOLTIP,
 )
 from paive._routing import Address, Endpoint, Handler
+from paive.binding import FormErrors
 from paive.components import (
     _buttons,
     _charts,
@@ -119,6 +120,7 @@ from paive.components._layout import (
 from paive.components._lists import NavItem, NavSection, Orientation, StepState
 from paive.components._markdown import PROSE
 from paive.components._menus import MenuAction, MenuLink, MenuVariant, Separator
+from paive.components._model_fields import FieldText
 from paive.components._namespace import ui
 from paive.components._navigation import (
     PAGE_PARAM,
@@ -207,6 +209,8 @@ __all__ = (
     "DiffGutter",
     "EditMethod",
     "Endpoint",
+    "FieldText",
+    "FormErrors",
     "FormMethod",
     "Gap",
     "GraphDirection",

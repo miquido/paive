@@ -1,7 +1,8 @@
 """The components page: what the other pages have no use for, each in a small realistic piece."""
 
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence, Set
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time
+from typing import Literal
 
 from haiway import Default, State
 from starlette.requests import Request
@@ -13,9 +14,11 @@ from examples.showcase.data import ASSIGNEES
 from paive import (
     Action,
     Endpoint,
+    FormErrors,
     Guard,
     Remove,
     Target,
+    bind_form,
     fragment_response,
     mount_base,
     read_form_values,
@@ -24,7 +27,15 @@ from paive import (
     update,
 )
 from paive import view as view_of
-from paive.components import AccordionItem, BulkAction, Option, Row, Selection, WaterfallSpan
+from paive.components import (
+    AccordionItem,
+    BulkAction,
+    FieldText,
+    Option,
+    Row,
+    Selection,
+    WaterfallSpan,
+)
 from paive.markup import Node, htmx
 from paive.pages import RELEASE
 
@@ -172,6 +183,25 @@ TRACE: Sequence[TraceRecord] = (
 )
 
 
+class Profile(State):
+    """A profile: the form of it is made from this ``State`` by ``ui.fields_of``."""
+
+    name: str
+    age: int = 30
+    birthday: date | None = None
+    role: Literal["admin", "editor", "viewer"] = "viewer"
+    newsletter: bool = False
+
+
+PROFILE_LABELS: Mapping[str, str | FieldText] = {
+    "name": FieldText(label="Name", hint="How people know you"),
+    "age": "Age",
+    "birthday": "Birthday",
+    "role": FieldText(label="Role", placeholder="No role"),
+    "newsletter": "Send me the newsletter",
+}
+
+
 def team_rows(people: Sequence[tuple[str, str]], /) -> Sequence[Row]:
     return [Row(key=key, cells=[name, key]) for key, name in people]
 
@@ -198,6 +228,34 @@ def owner_form(owner: str | Option, /) -> Node:
             label="Owner",
         ),
         ui.message(f"Owner: {owner if isinstance(owner, str) else owner.value}", tone="info"),
+    )
+
+
+@view_of()
+def profile_form(
+    value: Profile | Mapping[str, str | Sequence[str]] | None = None,
+    errors: FormErrors | None = None,
+    /,
+) -> Node:
+    """The profile form, laid out by hand from the controls of ``fields_of``: two of them side by
+    side. A refused form is this one again with what was sent and the errors."""
+    fields = ui.fields_of(
+        Profile,
+        labels=PROFILE_LABELS,
+        value=value,
+        errors=None if errors is None else errors.fields,
+    )
+    return ui.form(
+        ui.message("Saved.", tone="success") if isinstance(value, Profile) else None,
+        ui.error_summary({} if errors is None else errors.fields),
+        ui.columns(fields["name"], fields["age"]),
+        fields["birthday"],
+        fields["role"],
+        fields["newsletter"],
+        ui.form_actions(ui.button("Save profile", "submit")),
+        endpoint=save_profile,
+        label="Profile",
+        native_validation=False,
     )
 
 
@@ -478,6 +536,11 @@ def sections(base: str) -> Node:
             title="Choices",
         ),
         ui.section(
+            profile_form(),
+            title="A form from a State",
+            description="The controls come from the fields of one State",
+        ),
+        ui.section(
             ui.toolbar(
                 ui.button(
                     "Only two",
@@ -598,6 +661,19 @@ async def set_owner(request: Request) -> Response:
     return fragment_response(
         owner_form(next((person for person in OWNERS if person.value == sent), sent))
     )
+
+
+async def save_profile(request: Request) -> Response:
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(Profile, values):
+        case FormErrors() as refused:
+            return update(profile_form(values, refused), status_code=422)
+
+        case saved:
+            return update(profile_form(saved))
 
 
 async def check_reviewer(request: Request) -> Response:

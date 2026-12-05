@@ -143,7 +143,9 @@ knows every element, attribute and CSS property: let it correct you.
     keeps the last value of a repeated key: use `read_form_values` for a `checkbox_group` and
     `read_multipart` (a `MultipartForm` of `fields` and `files`) for `form(multipart=True)`.
     `bind_form(State, values)` turns what they return into a `State`, or into `FormErrors` with
-    every error at once (`errors.fields` is what `ui.error_summary` takes).
+    every error at once (`errors.fields` is what `ui.error_summary` takes). The form itself can be
+    made from the `State`: `ui.model_form(State, ...)`, or its controls by field name with
+    `ui.fields_of(State, ...)`; `form_values(state)` is what a form showing `state` sends.
 - Live updates are a stream: `event_stream_response(messages)` answers with nodes (swapped into the
     connected element) and `ServerEvent`s (fired on it), the page connects with `hx_sse_connect=`
     (`hx_trigger=ON_READY` on a guarded page); a finite stream puts `hx_sse_close=STREAM_END` on
@@ -164,7 +166,7 @@ knows every element, attribute and CSS property: let it correct you.
     `Action`, `Target`, `Paging`, `TOASTS`,
     `Address`, `Endpoint`, `Handler`, `address`, `routing`, `application`, `same_origin`, `SameOrigin`,
     `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `ErrorWording`, `Theme`, `Guard`, `Branding`, `Logo`,
-    `PageMeta`, `PageSide`, `bind_form`, `FormErrors`,
+    `PageMeta`, `PageSide`, `bind_form`, `form_values`, `FormErrors`,
     `FieldError`, `Formats`, `Language`, `Localization`, `language_address`, `localization_middleware`,
     `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
     `JS`, `MAIN_CSS`, `MAIN_JS`, `changed`, `on_changed`, `HtmxLoading`, `HtmxSettings`, `PageWidth`, `fragment_response`, `page_response`, `page_policy`, `shared_routes`, `static_route`,
@@ -196,7 +198,7 @@ with errors and live validation, `ui.error_summary`, `ui.table`, `ui.nav_tabs`/`
 `Paging` and `ui.pagination`/`ui.load_more`, `ui.editable`/`ui.edit_form`, `ui.markdown`,
 `ui.json_view`, `ui.bar_chart`/`ui.line_chart`, `ui.chat_log`, `ui.timeline` (a dated activity list,
 paged and live), `ui.graph` (a directed graph of nodes with any content, laid out by the server,
-drawn by the script, live), `ui.waterfall` (nested spans of time on one axis - traces; a row opens or sends an action), `ui.date_field`/`ui.time_field`/`ui.datetime_field`, `ui.drop_zone`,
+drawn by the script, live), `ui.waterfall` (nested spans of time on one axis - traces; a row opens or sends an action), `ui.date_field`/`ui.time_field`/`ui.datetime_field`, `ui.model_form`/`ui.fields_of`, `ui.drop_zone`,
 `paive.application`, `refusal`, `changed`/`on_changed`,
 `htmx.respond` (with `navigate=PushUrl(...)`, `ReplaceUrl(...)` or `"keep"` for the address) and
 `htmx.place`, `read_form`/`read_form_values`/`read_multipart`, `bind_form`, `event_stream_response`,

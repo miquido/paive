@@ -28,6 +28,7 @@ from examples.showcase.data import (
     TITLE_MAX,
     Order,
     Query,
+    ServiceForm,
     SortKey,
     Task,
 )
@@ -37,6 +38,7 @@ from paive import (
     Address,
     Branding,
     Endpoint,
+    FormErrors,
     Guard,
     Localization,
     Logo,
@@ -59,6 +61,7 @@ from paive.components import (
     Column,
     ColumnSort,
     Crumb,
+    FieldText,
     GraphLink,
     GraphNode,
     MenuAction,
@@ -752,34 +755,36 @@ def live_pipeline(finished: int, /, *, held: bool = False) -> Node:
 
 
 @view(name="service-form")
-def service_form(sent: Mapping[str, str], errors: Mapping[str, str], /) -> Node:
-    """The form which adds a service: built again after each change, as its choices follow them.
+def service_form(
+    sent: Mapping[str, str] | None = None,
+    errors: FormErrors | None = None,
+    /,
+) -> Node:
+    """The form which adds a service, made from ``ServiceForm``: built again after each change, as
+    its choices follow them.
 
     A refused form is this one again with what was sent and the errors; an accepted one, with
     nothing sent.
     """
     words = ctx.state(ShowcaseTexts)
-    return ui.form(
-        ui.field(
-            words.service_name,
-            name="name",
-            required=True,
-            value=sent.get("name", ""),
-            error=errors.get("name"),
-            hint=words.service_hint.format(limit=SERVICE_LABEL_MAX, max=SERVICE_MAX),
-        ),
-        ui.select(
-            words.service_depends_on,
-            name="depends_on",
-            options=[Option(value=key, label=label) for key, label in SERVICES.items()],
-            value=chosen(sent.get("depends_on", ""), list(SERVICES)),
-            placeholder=words.service_nothing,
-            error=errors.get("depends_on"),
-        ),
-        ui.button(words.service_add, "submit"),
+    return ui.model_form(
+        ServiceForm,
         endpoint=actions.add_service,
+        labels={
+            "name": FieldText(
+                label=words.service_name,
+                hint=words.service_hint.format(limit=SERVICE_LABEL_MAX, max=SERVICE_MAX),
+            ),
+            "depends_on": FieldText(
+                label=words.service_depends_on,
+                placeholder=words.service_nothing,
+                options=[Option(value=key, label=label) for key, label in SERVICES.items()],
+            ),
+        },
+        submit_label=words.service_add,
+        value=sent,
+        errors=errors,
         label=words.service_form,
-        native_validation=False,
     )
 
 

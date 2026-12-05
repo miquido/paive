@@ -37,6 +37,11 @@ from tests.test_examples import VALID, multipart_of
 
 BASELINE = Path(__file__).with_name("texts_baseline.json")
 
+
+class Named(State):
+    name: str
+
+
 TARGETS: Sequence[str] = (
     "/",
     "/tasks",
@@ -113,6 +118,7 @@ def choices() -> Mapping[str, str]:
         "checkbox_group required": render(
             ui.checkbox_group("G", name="g", options=["a"], required=True)
         ),
+        "model_form": render(ui.model_form(Named, endpoint="/m", labels={"name": "Name"})),
     }
 
 

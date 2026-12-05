@@ -95,7 +95,7 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
 | `ui.filters(*children, endpoint, target, label)`            | `trigger=` (a text, a `Trigger` or a `Poll`; replaces the default). A `GET` form, `role="search"`: a choice (select, checkbox, radio, range) sends as soon as it changes, a text, number or date field on `submit` (Enter) only, a text area nothing by itself (its text goes along with the next request of another control); the newest request replaces a running one                                                                                                                                                         |
 | `ui.fieldset(legend, *children, ...)`                       | `id=None`, `hint=None`, `error=None`; a `hint` or `error` needs an `id` (else `MarkupError`)                                                                                                                                                                                                                                                                                                                      |
 | `ui.form_actions(*buttons, align="start")`                  | The row of the buttons of a form; `align` is `start`, `end` or `between`                                                                                                                                                                                                                                                                                                                                          |
-| `ui.error_summary(errors, ...)`                             | `errors` maps a field name to its message; `title=None`, `heading_level=2`, `ids=None` (name to the id or `Target` of the control). Renders nothing for no errors; one per page                                                                                                                                                                                                                                          |
+| `ui.error_summary(errors, ...)`                             | `errors` maps a field name to its message; `title=None`, `heading_level=2`, `ids=None` (name to the id or `Target` of the control), `id=None` (`pv-error-summary`; its title is `<id>-title`; not a view root). Renders nothing for no errors; one per page, or one with an `id` for each                                                                                                                                                                                                                                          |
 | `ui.field(label, *, name, ...)`                             | `id`, `type="text"` (`text`, `password`, `email`, `search`, `url`, `tel`, `number`, `date`, `time`, `datetime-local`, `month`, `week`), `required`, `autocomplete`, `autofocus`, `placeholder`, `value`, `hint`, `error`, `step`, `min`, `max`, `min_length`, `max_length`, `pattern`, `input_mode`, `readonly`, `disabled`, `suggestions`, `validate_endpoint`                                                            |
 | `ui.select(label, *, name, options, ...)`                   | `options` are strings, `Option(value=, label=None, disabled=False)` or `OptionGroup(label=, options=)`; `id`, `value`, `required`, `placeholder=None` (the text of the empty first option, empty when `None`), `disabled`, `hint`, `error`, `validate_endpoint`                                                                                                                                                                               |
 | `ui.text_area(label, *, name, ...)`                         | `id`, `value`, `rows=4`, `required`, `monospace=False`, `hint`, `error`, `max_length`, `min_length`, `placeholder`, `readonly`, `disabled`, `autogrow=False`, `validate_endpoint`                                                                                                                                                                                                                                          |
@@ -160,7 +160,24 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
     time which the clocks of the zone show twice or never is a field error: `BindingText`
     `ambiguous_datetime`, `nonexistent_datetime`); pass `errors.fields` to `ui.error_summary` and
     `errors.form` to `ui.message`; the answer is the refused form with `422` (recipe in
-    `recipes.md`). It does not fill a form from an object: fields take `value=`.
+    `recipes.md`). To show a form from an object use `ui.model_form` / `ui.fields_of` (below), or the
+    `value=` of each field.
+- **`ui.model_form(kind, *, endpoint, labels, submit_label=None, value=None, errors=None, method="post",
+  label=None, actions=None, id=None)`** writes the form `bind_form(kind, ...)` reads: `errors.form` as
+  a `ui.message`, `ui.error_summary(errors.fields)`, a control for each field and the submit button
+  (`Texts.model_form_submit_label`, "Save", unless `submit_label`); native validation off. With an `id`
+  the controls are `<id>-<key>` and the summary `<id>-error-summary`. **`ui.fields_of(kind, *, labels,
+  value=None, errors=None)`** is the `{field name: control}` mapping, ids `pv-<key>`. `labels` is `{field
+  name or form key: str | FieldText(label=, hint=None, placeholder=None, options=None)}`, covering every
+  field, never taken from attribute names. Controls: `str`/`UUID` text (required without a default),
+  `Sensitive` `str` a password input which never holds a value, `int`/`float` number, `bool` checkbox,
+  `date`/`time`/`datetime` their inputs, `Literal` and enumerations `select` (checkbox group for a
+  `Sequence`/`Set`), `str`/`int`/`UUID` with `options` a `select`, `Sequence[str]` with `options` a
+  checkbox group. `value` is `None` (defaults), an instance (`form_values(instance)`) or the raw submission,
+  shown as typed. `TypeError` for what `bind_form` cannot read, a sequence of non-choices without options,
+  `Sensitive` on anything but one text, options which are not the choices of a `Literal`/enumeration. A blank
+  is the default: an optional field with a non-`None` default cannot be cleared, a `Sensitive` left blank
+  becomes its default - use `Annotated[str | None, Sensitive] = None` and read `None` as "keep".
 - **`ui.json_editor`** parses the text in the browser shortly after typing stops and marks it
     invalid (a server `error` stays until the first edit); the browser is a help, the server the authority: read the field with
     `parse_json_field(text)` (`paive.components`), which raises `ValueError` (message: reason and

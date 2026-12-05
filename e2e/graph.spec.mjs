@@ -544,7 +544,10 @@ test("a blank name is refused with a message under the field", async ({ page }) 
   await attached(services(page));
   const before = await countsOf(services(page));
   await serviceForm(page).getByRole("button", { name: "Add service" }).click();
-  await expect(serviceForm(page).getByText("Enter a name")).toBeVisible();
+  // the message is in the summary and under the field: the field is described by it
+  await expect(
+    serviceForm(page).getByRole("textbox", { name: "Name" }),
+  ).toHaveAccessibleDescription(/Enter a name/u);
   expect((await countsOf(services(page))).nodes).toBe(before.nodes);
 });
 
