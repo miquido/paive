@@ -480,6 +480,17 @@ async def test_the_live_build_streams_its_graph_again_and_ends(showcase: Starlet
 
 
 @pytest.mark.asyncio
+async def test_the_jobs_are_rebuilt_and_the_graph_in_a_viewport_is_the_answer(
+    showcase: Starlette,
+) -> None:
+    status, _, answer = await request(showcase, "POST", "/flow/jobs/rebuild")
+    assert status == 200
+    assert 'hx-target="#large-flow"' in answer
+    assert 'data-graph-steps="' in answer
+    assert answer.count("data-graph-tools") == 1
+
+
+@pytest.mark.asyncio
 async def test_a_stage_is_moved_on_and_the_graph_is_the_answer(showcase: Starlette) -> None:
     assert data.PIPELINE["build"] == "waiting"
     status, _, answer = await request(showcase, "POST", "/flow/build/advance")

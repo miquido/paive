@@ -1,11 +1,23 @@
 // what the modules of a graph (graph.js, graph_marks.js) share of its markup: the selectors of its
 // parts, the elements of a root which are its own, and the nodes a link joins.
-import { GRAPH, GRAPH_LINK, GRAPH_NODE, GRAPH_WAYPOINT } from "./hooks.js";
+import { GRAPH, GRAPH_LAYER, GRAPH_LINK, GRAPH_NODE, GRAPH_VIEW, GRAPH_WAYPOINT } from "./hooks.js";
 
 const ROOT = `[data-${GRAPH}]`;
 const NODE = `[data-${GRAPH_NODE}]`;
 const WAYPOINT = `[data-${GRAPH_WAYPOINT}]`;
 const LINK = `[data-${GRAPH_LINK}]`;
+const VIEW = `[data-${GRAPH_VIEW}]`;
+// the view and the layer of a root, as its own children
+const OWN_VIEW = `:scope > ${VIEW}`;
+const OWN_LAYER = `${OWN_VIEW} > [data-${GRAPH_LAYER}]`;
+
+// the layer is held at nothing while the area of the view is measured, or it would keep that area
+// open (scrollbars and all) after the content has shrunk
+const holdLayer = (root) => {
+  const layer = root.querySelector(OWN_LAYER);
+  layer?.setAttribute("width", "0");
+  layer?.setAttribute("height", "0");
+};
 
 // the elements of the root which are its own, not those of a graph inside a node of it
 const owned = (root, selector) =>
@@ -20,4 +32,4 @@ const endsOf = (item) => {
   return { end: item.getAttribute(`data-${GRAPH_LINK}`), start, startKey: nodeKey(start) };
 };
 
-export { endsOf, LINK, NODE, nodeKey, owned, ROOT, WAYPOINT };
+export { endsOf, holdLayer, LINK, NODE, nodeKey, OWN_LAYER, OWN_VIEW, owned, ROOT, VIEW, WAYPOINT };

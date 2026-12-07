@@ -103,7 +103,14 @@ from paive.components._fields import (
     TextType,
 )
 from paive.components._forms import ActionsAlign, FormMethod
-from paive.components._graph import GraphDirection, GraphLine, GraphLink, GraphNode
+from paive.components._graph import (
+    GraphDirection,
+    GraphHeight,
+    GraphLine,
+    GraphLink,
+    GraphNode,
+    GraphViewport,
+)
 from paive.components._icons import ICON_NAMES, IconName, IconSize
 from paive.components._layout import (
     LIST,
@@ -214,9 +221,11 @@ __all__ = (
     "FormMethod",
     "Gap",
     "GraphDirection",
+    "GraphHeight",
     "GraphLine",
     "GraphLink",
     "GraphNode",
+    "GraphViewport",
     "Handler",
     "Heading",
     "HeadingSize",

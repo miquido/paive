@@ -139,11 +139,27 @@ ERROR_SUFFIX: Final = "-error"
 # nodes it joins as ``-from`` and ``-to`` and the tone and line of the link; and it marks the root
 # ``-focus`` while a node is hovered or has the focus, and the node, its neighbours and the links
 # which touch it ``-near``, and the rest of its own nodes and drawn parts ``-far``. The value of
-# the root is ``GRAPH_DOWN`` or ``GRAPH_RIGHT``, the two directions of ``GraphDirection``
+# the root is ``GRAPH_DOWN`` or ``GRAPH_RIGHT``, the two directions of ``GraphDirection``. The
+# root holds the ``-view`` (the element which scrolls and takes the focus), which holds the
+# ``-layer`` and the ``-canvas`` (the ranks). A root with a viewport has the zoom steps it offers
+# (percentages, a space between them) as ``-steps`` and, after the ``-view``, the ``-tools``: the
+# buttons ``-zoom-in``, ``-zoom-out`` and ``-fit`` and the ``-level`` text. The script writes the
+# percentage the canvas is shown at as ``-zoom`` on the root, and into the ``-level``
 GRAPH: Final = "graph"
 GRAPH_DOWN: Final = "down"
 GRAPH_RIGHT: Final = "right"
 GRAPH_LAYER: Final = f"{GRAPH}-layer"
+GRAPH_VIEW: Final = f"{GRAPH}-view"
+GRAPH_CANVAS: Final = f"{GRAPH}-canvas"
+GRAPH_STEPS: Final = f"{GRAPH}-steps"
+GRAPH_ZOOM: Final = f"{GRAPH}-zoom"
+# the step of the zoom which shows a graph at its own size, in percent: a fit never goes beyond it
+GRAPH_FULL: Final = "100"
+GRAPH_TOOLS: Final = f"{GRAPH}-tools"
+GRAPH_ZOOM_IN: Final = f"{GRAPH}-zoom-in"
+GRAPH_ZOOM_OUT: Final = f"{GRAPH}-zoom-out"
+GRAPH_FIT: Final = f"{GRAPH}-fit"
+GRAPH_LEVEL: Final = f"{GRAPH}-level"
 GRAPH_NODE: Final = f"{GRAPH}-node"
 GRAPH_WAYPOINT: Final = f"{GRAPH}-waypoint"
 GRAPH_LINK: Final = f"{GRAPH}-link"

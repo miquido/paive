@@ -480,6 +480,9 @@ class Texts(State):
         ``ui.graph``: what is said of a link which leaves a node - ``{end}`` is the label of the
         node it leads to, which both have to use; in the second one, for a link with a label,
         ``{label}`` is the label of the link. A text without ``{label}`` is followed by it.
+    graph_zoom_in_label, graph_zoom_out_label, graph_fit_label : str
+        ``ui.graph`` with a viewport: the names of the buttons which zoom in, zoom out and fit the
+        graph to its view; not empty.
     waterfall_span_text : str
         ``ui.waterfall``: what a row says to assistive technology in place of its bar - ``{start}``
         (from the start of the axis) and ``{duration}``, written by the ``format`` of the
@@ -598,6 +601,9 @@ class Texts(State):
     graph_link_labelled_text: Annotated[
         str, Verifier(_filled_template("end", "label", required={"end"}))
     ] = "Leads to {end}: {label}"
+    graph_zoom_in_label: Annotated[str, Verifier(_filled)] = "Zoom in"
+    graph_zoom_out_label: Annotated[str, Verifier(_filled)] = "Zoom out"
+    graph_fit_label: Annotated[str, Verifier(_filled)] = "Fit to view"
     waterfall_span_text: Annotated[
         str, Verifier(_filled_template("start", "duration", required={"start", "duration"}))
     ] = "starts at +{start}, lasts {duration}"
