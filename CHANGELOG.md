@@ -693,7 +693,8 @@ changes of the API are marked **Breaking** under Changed.
     `https://x:`), an empty label (`https://a..b`), a wildcard (`https://*.example.com`), an IPv6
     address not written as a browser writes it (`http://[0:0::1]`, `http://[::ffff:1.2.3.4]` - write
     `[::ffff:102:304]`), an IPv4 address not in canonical dotted form (`https://01.2.3.4`,
-    `https://0x7f.0.0.1`). An IPv6 origin as a browser writes it (`http://[::1]:8000`) is accepted,
+    `https://0x7f.0.0.1`), a character other than a letter, a digit, a hyphen or an underscore in
+    the host (`https://a~b.example`). An IPv6 origin as a browser writes it (`http://[::1]:8000`) is accepted,
     and the error names what is wrong.
 - A field of a plain `Enum` (not a `StrEnum` or an `IntEnum`) never bound with `bind_form`, though
     enumerations were supported: its options are now read by the text of the value

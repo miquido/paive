@@ -22,8 +22,8 @@ _LOOPBACK: Final = frozenset({"localhost", "127.0.0.1"})
 
 
 # a host a policy can name: the host-char of the grammar of CSP is a letter, a digit or a hyphen, so
-# a browser drops a source with an underscore or a trailing dot, and the labels begin and end with
-# a letter or a digit
+# an underscore cannot be in a source; a trailing dot and a label which begins or ends with a hyphen
+# are allowed by the grammar but refused here by choice - no host of a file server is written so
 _POLICY_LABEL: Final = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
 _POLICY_HOST: Final = re.compile(rf"{_POLICY_LABEL}(?:\.{_POLICY_LABEL})*")
 
