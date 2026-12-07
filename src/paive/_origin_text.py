@@ -4,7 +4,7 @@
 
 import ipaddress
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Final
 from urllib.parse import urlsplit
 
@@ -13,19 +13,41 @@ __all__ = (
     "origin_of",
 )
 
-# a host name: labels of letters, digits and hyphens, none empty and none beginning or ending with
-# a hyphen, joined by dots - an IPv4 address is one; the host sources of a policy are no more
-_LABEL: Final = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
-_HOST: Final = re.compile(rf"{_LABEL}(?:\.{_LABEL})*")
-_IPV4_SHAPE: Final = re.compile(r"[0-9.]+")
+# a domain host as browsers keep it: labels of letters, digits, hyphens and underscores, none empty
+# but for the one a trailing dot makes
+_HOST: Final = re.compile(r"[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?")
+# a last label which makes the host a number to a browser: digits or ``0x`` and hex digits
+_NUMBER: Final = re.compile(r"[0-9]+|0x[0-9a-f]*")
 # the port a browser leaves out of an origin, by the scheme
 _DEFAULT_PORTS: Final[Mapping[str, int]] = {"http": 80, "https": 443}
 _MAX_PORT: Final = 65535
 
 
+def _ipv6_text(address: ipaddress.IPv6Address, /) -> str:
+    # an IPv6 address as a browser writes it (the URL standard): eight hex pieces, the first longest
+    # run of two or more zero pieces compressed, never a dotted IPv4 tail
+    pieces: Sequence[int] = [int.from_bytes(address.packed[i : i + 2]) for i in range(0, 16, 2)]
+    start: int = -1
+    length: int = 1
+    run_start: int = 0
+    for index, piece in enumerate([*pieces, 1]):
+        if piece != 0:
+            if index - run_start > length:
+                start, length = run_start, index - run_start
+
+            run_start = index + 1
+
+    if start < 0:
+        return ":".join(f"{piece:x}" for piece in pieces)
+
+    head: str = ":".join(f"{piece:x}" for piece in pieces[:start])
+    tail: str = ":".join(f"{piece:x}" for piece in pieces[start + length :])
+    return f"{head}::{tail}"
+
+
 def _host_error(host: str, /) -> str | None:
-    # why a host is not one a browser writes in an origin, ``None`` when it is: the one rule of
-    # both readings. An IPv6 address is bracketed and written as ``IPv6Address.compressed`` does
+    # why a host can never be the one of an origin a browser writes, ``None`` when it may: the one
+    # rule of both readings. An IPv6 address is bracketed and written as the browsers write it
     if host.startswith("["):
         inner: str = host[1:-1]
         try:
@@ -34,20 +56,20 @@ def _host_error(host: str, /) -> str | None:
         except ValueError:
             return "it is not an IPv6 address in brackets, like '[::1]'"
 
-        if "%" in inner or address.compressed != inner or not host.endswith("]"):
-            return (
-                f"an IPv6 address is written compressed, without a zone: '[{address.compressed}]'"
-            )
+        written: str = _ipv6_text(address)
+        if "%" in inner or written != inner or not host.endswith("]"):
+            return f"an IPv6 address is written as eight hex pieces, compressed: '[{written}]'"
 
         return None
 
     if _HOST.fullmatch(host) is None:
         return (
-            "a host name is labels of letters, digits and hyphens joined by dots - none empty, "
-            "none beginning or ending with a hyphen, no wildcard or trailing dot"
+            "a host name is labels of letters, digits, hyphens and underscores joined by dots - "
+            "none empty, no wildcard"
         )
 
-    if _IPV4_SHAPE.fullmatch(host) is not None:
+    # the last label being a number makes the whole an IPv4 address to a browser
+    if _NUMBER.fullmatch(host.rstrip(".").rsplit(".", 1)[-1]):
         try:
             ipaddress.IPv4Address(host)
 
@@ -110,11 +132,16 @@ def checked_origin(origin: str, /, *, what: str = "trusted origin") -> str:
 
     host, port = _split(authority)
     if (reason := _host_error(host)) is not None:
-        raise ValueError(f"The {what} {origin!r} has a host a browser never writes: {reason}")
+        raise ValueError(
+            f"The {what} {origin!r} has a host which can never be the origin of a page: {reason}"
+        )
 
     if port is not None:
         if (reason := _port_error(port)) is not None:
-            raise ValueError(f"The {what} {origin!r} has a port a browser never writes: {reason}")
+            raise ValueError(
+                f"The {what} {origin!r} has a port which can never be the origin of a page: "
+                f"{reason}"
+            )
 
         if int(port) == _DEFAULT_PORTS[scheme]:
             raise ValueError(
@@ -140,8 +167,15 @@ def origin_of(address: str, /) -> str | None:
     scheme: str = parts.scheme.lower()
     host: str = parts.hostname or ""
     if ":" in host:
-        # ``urlsplit`` has refused a bracketed host which is no IPv6 address
-        host = f"[{ipaddress.IPv6Address(host).compressed}]"
+        # ``urlsplit`` accepts a bracketed host which is no IPv6 address (IPvFuture)
+        try:
+            if "%" in host:
+                return None
+
+            host = f"[{_ipv6_text(ipaddress.IPv6Address(host))}]"
+
+        except ValueError:
+            return None
 
     if (
         scheme not in _DEFAULT_PORTS
