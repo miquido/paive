@@ -24,16 +24,15 @@ def _verified_origins(value: Sequence[str]) -> Sequence[str]:
     checked: MutableMapping[str, None] = {}
     for origin in value:
         written: str = checked_origin(origin, what="download source")
-        # the origin of an address is written one way only, and a source which is not that is one
-        # which no address could match
-        if origin_of(written) != written:
+        host: str | None = urlsplit(written).hostname
+        # a policy cannot name an IPv6 address: a browser drops it from the host sources
+        if host is not None and ":" in host:
             raise ValueError(
-                f"The download source {origin!r} is not the origin of any address: it needs a "
-                "host name (letters, digits, hyphens and dots, no wildcard or IPv6 address) and "
-                "a port written as a browser writes it, without leading zeros"
+                f"The download source {origin!r} is an IPv6 address, which a policy cannot name: "
+                "use a host name"
             )
 
-        if urlsplit(written).scheme != "https" and urlsplit(written).hostname not in _LOOPBACK:
+        if urlsplit(written).scheme != "https" and host not in _LOOPBACK:
             raise ValueError(
                 f"The download source {origin!r} is not secure: a source is 'https', or 'http' "
                 "for 'localhost' and '127.0.0.1' only"

@@ -946,14 +946,17 @@ request passes or is refused by the first of these which applies:
 
 `trusted_origins` are the origins of other sites which may send such requests, as
 `https://app.example.com` or `http://localhost:3000`: a scheme (`http` or `https`), a host and
-optionally a port, no path, query or trailing slash, compared without regard to case. One which is
-not of that form is a `ValueError` when the middleware is made, as is one with the default port of
-its scheme (`https://x:443`, which a browser never sends - write it without the port) or a host
-which is not ASCII (write it in punycode). Behind a proxy over plain HTTP the proxy has to forward
-the original `Host`, else an unsafe request is refused. A refused request is answered with `403` by
-[`error_response`](#error-pages-and-toasts): an error page, or a toast for a partial request of
-htmx. The answer is written before the middleware of the application runs, so its words are those of
-the `ServerContext` only.
+optionally a port, no path, query or trailing slash, compared without regard to case. It is written
+as a browser writes an `Origin`: a host name of labels of letters, digits and hyphens (none empty,
+no wildcard or trailing dot), an IPv4 address or a bracketed IPv6 address written compressed
+(`http://[::1]:8000`), a port from 1 to 65535 without leading zeros. One which is not of that form
+is a `ValueError` when the middleware is made, since it would never match, as is one with the
+default port of its scheme (`https://x:443`, which a browser never sends - write it without the
+port) or a host which is not ASCII (write it in punycode). Behind a proxy over plain HTTP the proxy
+has to forward the original `Host`, else an unsafe request is refused. A refused request is answered
+with `403` by [`error_response`](#error-pages-and-toasts): an error page, or a toast for a partial
+request of htmx. The answer is written before the middleware of the application runs, so its words
+are those of the `ServerContext` only.
 
 ### Error Pages and Toasts
 

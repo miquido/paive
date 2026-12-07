@@ -682,6 +682,12 @@
 
 ### Fixed
 
+- `same_origin` refuses a trusted origin a browser never writes in an `Origin` header, which before
+    silently never matched: a port with a leading zero or none (`https://x:08443`, `https://x:`),
+    an empty label (`https://a..b`), a wildcard (`https://*.example.com`), a label beginning with a
+    hyphen (`https://-`), a trailing dot, an IPv6 address not written compressed
+    (`http://[0:0::1]`). An IPv6 origin as a browser writes it (`http://[::1]:8000`) is accepted, and
+    the error names what is wrong.
 - A field of a plain `Enum` (not a `StrEnum` or an `IntEnum`) never bound with `bind_form`, though
     enumerations were supported: its options are now read by the text of the value
     (`str(member.value)`), as those of a `Literal`.
