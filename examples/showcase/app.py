@@ -73,6 +73,7 @@ def routes() -> Sequence[BaseRoute]:
         Route("/files/missing", pages.missing_file),
         Route("/flow", pages.flow),
         Route("/flow/events", pages.flow_events),
+        Route("/flow/jobs/rebuild", actions.rebuild_jobs, methods=["POST"]),
         Route("/flow/{key}/advance", actions.advance_stage, methods=["POST"]),
         Route("/flow/services", actions.add_service, methods=["POST"]),
         Route("/flow/services/{key}/remove", actions.remove_service, methods=["POST"]),

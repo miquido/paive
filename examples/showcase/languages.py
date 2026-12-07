@@ -61,6 +61,10 @@ class ShowcaseTexts(State):
     history: str
     pipeline_title: str  # the flow page: the section and the label of its first graph
     live_title: str
+    large_title: str  # a graph in a viewport
+    large_job: str  # "{number}"
+    large_steps: str  # the label of the graph inside a job
+    large_rebuild: str
     services_title: str
     stages: Mapping[str, str]  # the stages of the pipeline, by key
     live_stages: Mapping[str, str]
@@ -133,6 +137,10 @@ ENGLISH = Language(
             history="History",
             pipeline_title="Release pipeline",
             live_title="Live build",
+            large_title="Nightly jobs",
+            large_job="Job {number}",
+            large_steps="Job steps",
+            large_rebuild="Rebuild the jobs",
             services_title="Services",
             stages={
                 "commit": "Commit",
@@ -194,6 +202,9 @@ POLISH = Language(
         graph_links_label="Powiązania",
         graph_link_text="Prowadzi do {end}",
         graph_link_labelled_text="Prowadzi do {end}: {label}",
+        graph_zoom_in_label="Powiększ",
+        graph_zoom_out_label="Pomniejsz",
+        graph_fit_label="Dopasuj do widoku",
         waterfall_span_text="zaczyna się po {start}, trwa {duration}",
         waterfall_more="Pokazano pierwsze {shown} z {total} przedziałów.",
         errors=ErrorText(
@@ -256,6 +267,10 @@ POLISH = Language(
             history="Historia",
             pipeline_title="Potok wydań",
             live_title="Budowa na żywo",
+            large_title="Zadania nocne",
+            large_job="Zadanie {number}",
+            large_steps="Kroki zadania",
+            large_rebuild="Zbuduj zadania od nowa",
             services_title="Usługi",
             stages={
                 "commit": "Zatwierdzenie",

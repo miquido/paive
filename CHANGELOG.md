@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `ui.graph(..., viewport=None)`, the exported `GraphViewport` and `GraphHeight`: `GraphViewport`
+    is a `State` - `height: GraphHeight = "medium"` (`"small"`, `"medium"` or `"large"`: `20rem`,
+    `32rem` or `max(32rem, 80dvh)`) and the optional `zoom_in_label`, `zoom_out_label` and
+    `fit_label` (not blank when given; `None` is the `Texts` field) - which makes a graph a frame
+    of a fixed height, bordered as `ui.scroll_area` is, in which it scrolls both ways, for a graph
+    too large for its place (`ui.graph(..., viewport=GraphViewport(height="large"))`). It opens
+    fitted to the view (the largest zoom step up to 100% which shows all of it) and is fitted again
+    whenever it is drawn again until the user zooms. A toolbar in a corner of the frame has the
+    buttons zoom out and zoom in, the zoom as a percentage (a polite live region, in the language
+    of the page) and fit to view; a button which can go no further is `aria-disabled`, does nothing
+    and keeps the focus. The zoom goes in the steps 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100,
+    110, 125, 150, 175 and 200 percent, keeps the point under the pointer (the centre of the view
+    for the buttons and the keys) in place, also on a right-to-left page and inside another zoomed
+    graph, and is kept for the `id` of the graph across `update(view(...))` and live morphs. Ctrl or
+    Cmd with the wheel (over the view or the toolbar) and the pinch of a trackpad in WebKit zoom as
+    well; with the focus on the view, `+` (or `=`) zooms in, `-` zooms out and `0` fits. The strokes
+    of the links keep their width at any zoom. Without a `viewport` a graph is as it was: no frame,
+    no buttons and no zoom.
+- The `Texts` fields `graph_zoom_in_label` ("Zoom in"), `graph_zoom_out_label` ("Zoom out") and
+    `graph_fit_label` ("Fit to view"), not empty.
+- The icon `"fit"` (four corner brackets) of `ui.icon` and `ui.icon_button`.
+- The data hooks of a graph (`paive._hooks`, read by the client script): `GRAPH_VIEW`
+    (`data-graph-view`), `GRAPH_CANVAS` (`data-graph-canvas`), and, with a viewport, `GRAPH_STEPS`,
+    `GRAPH_FULL` (the step which shows the graph at its own size), `GRAPH_ZOOM` (written by the script on the root), `GRAPH_TOOLS`, `GRAPH_ZOOM_IN`,
+    `GRAPH_ZOOM_OUT`, `GRAPH_FIT` and `GRAPH_LEVEL`.
+- The showcase has a graph of 36 plain nodes in a viewport.
+
+### Changed
+
+- The element of a `ui.graph` which scrolls and takes the focus (`tabindex="0"`, the focus ring and
+    the `overflow`) is now the inner `data-graph-view` element, no longer the root `data-graph`
+    element, and it is also the `region` with the name of the graph (`role` and `aria-label` moved
+    from the root to the view); the root keeps its `id` and the connection of a live graph, and has
+    no role. The
+    ranks (and the padding of the graph) are in a `data-graph-canvas` element inside the view, beside
+    the layer: an application which styles or scripts the root of a graph (its padding, its scroll position, its
+    focus) now meets the view and the canvas instead.
+
 ## 0.2.0
 
 Placement (`update(view(...))`) and route handlers as addresses, localization, error answers and

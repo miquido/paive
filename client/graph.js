@@ -8,12 +8,13 @@
 // root styles what is marked (the tone and the line of a path, the near and the far part), as the
 // script knows no class name. The drawing follows the layout, so it is made again, once for each
 // frame at most, after every swap and when the page is ready, whenever the root or a node changes
-// size (a node holds any content) and once the fonts are loaded. A root which left the page is
-// forgotten at the next pass, so graphs which live updates replace again and again leave nothing
-// behind. All the boxes are measured first and the whole drawing is built after, then put in the
-// layer in one go; the geometry is in graph_geometry.js, what is marked as near in graph_marks.js.
+// size (a node holds any content), when the zoom changes and once the fonts are loaded. A root which
+// left the page is forgotten at the next pass, so graphs which live updates replace again and again
+// leave nothing behind. All the boxes are measured first and the whole drawing is built after, then
+// put in the layer in one go; the geometry is in graph_geometry.js, what is marked as near in
+// graph_marks.js, the zoom of a graph with a viewport in graph_zoom.js.
 import { onContent } from "./dom.js";
-import { endsOf, LINK, NODE, owned, ROOT, WAYPOINT } from "./graph_dom.js";
+import { endsOf, holdLayer, LINK, NODE, OWN_LAYER, owned, ROOT, WAYPOINT } from "./graph_dom.js";
 import {
   bows,
   centre,
@@ -26,11 +27,11 @@ import {
   routes,
 } from "./graph_geometry.js";
 import { installMarks, mark, restore } from "./graph_marks.js";
+import { install as installZoom, prune, settle, zoomOf } from "./graph_zoom.js";
 import {
   GRAPH,
   GRAPH_FROM,
   GRAPH_HEAD,
-  GRAPH_LAYER,
   GRAPH_LINE,
   GRAPH_LINK_LABEL,
   GRAPH_NODE,
@@ -44,7 +45,6 @@ import {
 } from "./hooks.js";
 
 const LABEL = `[data-${GRAPH_LINK_LABEL}]`;
-const LAYER = `:scope > [data-${GRAPH_LAYER}]`;
 const SVG = "http://www.w3.org/2000/svg";
 
 const watchers = new WeakMap();
@@ -54,16 +54,19 @@ const tracked = new Set();
 // -- measuring
 
 // where the layer begins, in the coordinates of the page: the drawing is measured against the layer
-// itself, so it does not depend on the writing direction or on how far the root is scrolled
-const boxesOf = (root, layer) => {
+// itself, so it does not depend on the writing direction or on how far the view is scrolled. What
+// is measured is in the pixels of the page, which every zoom of an element around the layer and the
+// zoom of the graph itself have scaled: over the factor, it is in the layer's own units, which the
+// view box of the layer makes as large
+const boxesOf = (root, layer, factor) => {
   const origin = layer.getBoundingClientRect();
   const boxOf = (element) => {
     const box = element.getBoundingClientRect();
     return {
-      x0: box.left - origin.left,
-      x1: box.right - origin.left,
-      y0: box.top - origin.top,
-      y1: box.bottom - origin.top,
+      x0: (box.left - origin.left) / factor,
+      x1: (box.right - origin.left) / factor,
+      y0: (box.top - origin.top) / factor,
+      y1: (box.bottom - origin.top) / factor,
     };
   };
   const keyed = (elements, attribute) =>
@@ -95,15 +98,21 @@ const linksOf = (root, boxes, axis) =>
     })
     .filter((link) => link.start && link.end);
 
-// the layer covers the scroll area of the root; it is held at nothing while that is measured, or
-// it would keep the area open after the content has shrunk
-const sizeLayer = (layer, root) => {
-  layer.setAttribute("width", "0");
-  layer.setAttribute("height", "0");
-  const { scrollHeight, scrollWidth } = root;
+// the layer covers the scroll area of the view; it is held at nothing while that is measured. Its
+// view box is the area over the zoom of the graph (the layer is outside the canvas which is zoomed),
+// so what is drawn in it - the strokes and the texts too - is as large as the nodes. Returns the
+// factor from the pixels of the page to the units of the layer: its zoom and the one of whatever
+// is zoomed around it, which the layer shows by its size on the page against its own
+const sizeLayer = (root) => {
+  const layer = root.querySelector(OWN_LAYER);
+  const zoom = zoomOf(root);
+  holdLayer(root);
+  const { scrollHeight, scrollWidth } = layer.parentElement;
   layer.setAttribute("width", String(scrollWidth));
   layer.setAttribute("height", String(scrollHeight));
-  layer.setAttribute("viewBox", `0 0 ${scrollWidth} ${scrollHeight}`);
+  layer.setAttribute("viewBox", `0 0 ${scrollWidth / zoom} ${scrollHeight / zoom}`);
+  const around = scrollWidth > 0 ? layer.getBoundingClientRect().width / scrollWidth : 1;
+  return around * zoom;
 };
 
 // -- building
@@ -170,13 +179,14 @@ const placeTexts = (drawn, boxes) => {
 };
 
 const draw = (root) => {
-  const layer = root.querySelector(LAYER);
+  const layer = root.querySelector(OWN_LAYER);
   if (!layer) {
     return;
   }
-  sizeLayer(layer, root);
+  settle(root);
+  const factor = sizeLayer(root);
   const axis = root.getAttribute(`data-${GRAPH}`) === GRAPH_RIGHT ? RIGHT_AXIS : DOWN_AXIS;
-  const boxes = boxesOf(root, layer);
+  const boxes = boxesOf(root, layer, factor);
   const links = linksOf(root, boxes, axis);
   const planned = routes(links, axis);
   const offsets = bows(links.map((link) => [link.from, link.to]));
@@ -254,6 +264,8 @@ const schedule = (root) => {
   }
 };
 
+// the zoom is put back at once, before the next paint - a root which was replaced or morphed has
+// lost it - and the drawing is made at the next frame
 const scan = () => {
   for (const root of tracked) {
     if (!root.isConnected) {
@@ -261,12 +273,15 @@ const scan = () => {
     }
   }
   for (const root of document.querySelectorAll(ROOT)) {
+    settle(root);
     schedule(root);
   }
+  prune();
 };
 
 export const install = () => {
   onContent(scan);
   document.fonts?.ready.then(scan);
   installMarks();
+  installZoom(schedule, sizeLayer);
 };

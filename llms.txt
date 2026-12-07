@@ -1019,10 +1019,11 @@ Navigation, overlays and updates:
     `{duration}`; `Texts.waterfall_more`, `{shown}` `{total}`). `tone` is colour only; the axis
     runs left to right also in RTL. No script.
 - `ui.graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None,
-    links_label=None, link_text=None, link_labelled_text=None)` with `GraphNode(key=, label=,
+    links_label=None, link_text=None, link_labelled_text=None, viewport=None)` with `GraphNode(key=, label=,
     content=None)` and `GraphLink(start=, end=, label=None, tone="info", line="solid")`
     (`paive.components`; `GraphDirection` is `"down"` or `"right"`, `GraphLine` `"solid"` or
-    `"dashed"`): a directed graph whose nodes hold any components. A `key` is 1 to 32 letters,
+    `"dashed"`, `GraphHeight` `"small"`, `"medium"` or `"large"`, `GraphViewport(height="medium",
+    zoom_in_label=None, zoom_out_label=None, fit_label=None)`): a directed graph whose nodes hold any components. A `key` is 1 to 32 letters,
     digits, underscores or hyphens; `start` and `end` name keys; a duplicate key, a link to no node
     or of a node to itself, and a `live_endpoint` without an `id` (unless the graph is the root of a
     view, which gives it one) are a `MarkupError`. The server
@@ -1037,8 +1038,24 @@ Navigation, overlays and updates:
     of an event stream whose messages are the very same `ui.graph(...)` call (same `id`, same
     `live_endpoint`; one without it closes the connection), morphed onto the root (`outerMorph`; the root carries the connection, no
     wrapper; `id` required unless the graph is a view root). The graph is a focusable labelled
-    `region` (scrollable by keyboard), each node a labelled `group`; a visually hidden list in each node says "Leads to ..." for each link which leaves it
+    `region` (its scrolling area, `data-graph-view`, is the region and takes the focus; the root
+    has no role), each node a labelled `group`; a visually hidden list in each node says "Leads to ..." for each link which leaves it
     (the `Texts` fields `graph_links_label`, `graph_link_text` and `graph_link_labelled_text`).
+    `viewport` (`ui.graph(..., viewport=GraphViewport(height="large"))` for a graph too large for its place) frames the
+    graph at a fixed height (20rem, 32rem, or the greater of 32rem and 80% of the window height),
+    bordered like `scroll_area`, scrolling both ways, with a toolbar in the top end corner: Zoom
+    out, the level in percent, Zoom in and Fit to view (icons `minus`, `plus`, `fit`; names
+    `zoom_out_label`, `zoom_in_label`, `fit_label` of the `GraphViewport`, else the `Texts` fields `graph_zoom_out_label`,
+    `graph_zoom_in_label`, `graph_fit_label`). Steps: 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100,
+    110, 125, 150, 175, 200 percent. It opens fitted (the largest step up to 100% which shows all of
+    it) and is fitted again on every redraw until the user zooms; Fit or `0` returns to fitting.
+    Ctrl or Cmd with the wheel and the pinch zoom around the pointer; `+`/`=`, `-`, `0` work when
+    the scrolling area has the focus. The zoom is kept across redraws, stream messages and
+    `update(view(...))` when the graph has an `id`. A button at its limit is `aria-disabled` and does nothing; the level is a polite live region;
+    link strokes keep their width at any zoom. Without `viewport` there is no frame, toolbar or
+    zoom. Structure: root (id, stream attributes) holds `data-graph-view` (scrolls) which holds the
+    SVG layer and `data-graph-canvas`; with a viewport also `data-graph-tools`; the script writes
+    `data-graph-zoom` on the root.
 - `ui.load_more(*, endpoint, label=None, auto=True, container="div"|"li"|"tr", columns=1)`:
     the endpoint answers the next items **and a new `load_more`** (items alone at the end); the
     answer replaces the wrapper. `container="li"` as the last child of a `ul`.
@@ -1178,7 +1195,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 (`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
 `drop_zone_too_many`: `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_more` with `{shown}` and `{total}`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
-`graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
+`graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a
 `ChartText` (what `text=` of a chart takes; import it from `paive.components`) and `binding` a
 `BindingText` (`missing`, `missing_choice`, `invalid`, `invalid_int`, `invalid_float`,

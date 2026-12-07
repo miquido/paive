@@ -101,6 +101,10 @@ OUTSIDE_UI = {
     # the toast the client script shows of a file of another origin which could not be saved
     "download_failed_text",
     "guard_no_script",
+    # the labels of the buttons of a ``GraphViewport``, a field of a ``State`` and no parameter
+    "graph_zoom_in_label",
+    "graph_zoom_out_label",
+    "graph_fit_label",
     "chart",
     "binding",
     "errors",

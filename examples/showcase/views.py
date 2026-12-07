@@ -64,6 +64,7 @@ from paive.components import (
     FieldText,
     GraphLink,
     GraphNode,
+    GraphViewport,
     MenuAction,
     MenuLink,
     NavItem,
@@ -748,6 +749,57 @@ def live_pipeline(finished: int, /, *, held: bool = False) -> Node:
         id=LIVE_ID,
         direction="right",
         live_endpoint=pages.flow_events,
+    )
+
+
+# a graph too large for its place, in a viewport: the jobs are in LARGE_RANKS rows of LARGE_WIDTH,
+# and each leads to the job below it and to its neighbour there
+LARGE_RANKS = 6
+LARGE_WIDTH = 6
+LARGE_NESTED = 8  # the number of the job which holds a graph
+
+
+@view(name="large-flow")  # what the button of the page answers with whole: the zoom is kept
+def large_pipeline() -> Node:
+    """A graph of many plain nodes in a viewport, which opens fitted and zooms.
+
+    One job holds a small graph of its own, which the zoom of the large one scales too.
+    """
+    words = ctx.state(ShowcaseTexts)
+    steps = ui.graph(
+        GraphNode(key="build", label=words.stages["build"]),
+        GraphNode(key="unit", label=words.stages["unit"]),
+        links=[GraphLink(start="build", end="unit")],
+        label=words.large_steps,
+    )
+    keys = [f"job-{number}" for number in range(1, LARGE_RANKS * LARGE_WIDTH + 1)]
+    links: Sequence[GraphLink] = []
+    for index in range(LARGE_WIDTH * (LARGE_RANKS - 1)):
+        neighbour = index + LARGE_WIDTH + (1 if (index + 1) % LARGE_WIDTH else -1)
+        links = [
+            *links,
+            GraphLink(start=keys[index], end=keys[index + LARGE_WIDTH]),
+            GraphLink(start=keys[index], end=keys[neighbour]),
+        ]
+    return ui.graph(
+        *(
+            GraphNode(
+                key=key,
+                label=words.large_job.format(number=number),
+                content=ui.vstack(
+                    ui.text(words.large_job.format(number=number), weight="medium"),
+                    steps,
+                    gap="small",
+                    align="center",
+                )
+                if number == LARGE_NESTED
+                else None,
+            )
+            for number, key in enumerate(keys, start=1)
+        ),
+        links=links,
+        label=words.large_title,
+        viewport=GraphViewport(height="medium"),
     )
 
 

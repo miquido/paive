@@ -11,8 +11,11 @@ from paive.components import (
     GRAPH,
     STYLES,
     GraphDirection,
+    GraphHeight,
     GraphLink,
     GraphNode,
+    GraphViewport,
+    IconName,
 )
 from paive.components import (
     _graph as graph_module,
@@ -189,14 +192,18 @@ def _graph(**more: object) -> Node:
     )
 
 
-def test_a_graph_is_a_focusable_named_region_with_the_layer_and_the_ranks() -> None:
+def test_a_graph_is_a_named_region_with_a_focusable_view_holding_the_layer_and_the_canvas() -> None:
     html = render(_graph(id="flow"))
-    assert html.startswith(
-        '<div id="flow" role="region" aria-label="Flow" tabindex="0" data-graph="down"'
-    )
+    assert html.startswith('<div id="flow" data-graph="down"')
+    # the name and the focus are on one element, the view, and the root has no role
+    assert 'role="region" aria-label="Flow" tabindex="0" data-graph-view=""' in html
+    assert html.count("tabindex") == 1
+    assert html.count('data-graph="down"') == 1
     assert f"data-{GRAPH}" in html
     assert re.search(r'<svg aria-hidden="true" focusable="false" data-graph-layer=""></svg>', html)
-    assert html.index("<svg") < html.index("data-graph-node=")
+    # the root holds the view, which holds the layer and then the canvas, which holds the ranks
+    assert html.index("data-graph-view") < html.index("<svg") < html.index("data-graph-canvas")
+    assert html.index("data-graph-canvas") < html.index("data-graph-node=")
     assert html.count("data-graph-node=") == 3
     assert "hx-sse" not in html
 
@@ -450,9 +457,9 @@ def test_a_bad_id_is_refused_and_a_target_is_accepted() -> None:
     assert 'id="flow"' in render(ui.graph(label="G", id=Target(id="flow")))
 
 
-def test_an_empty_graph_is_the_root_and_the_layer() -> None:
+def test_an_empty_graph_is_the_root_the_view_the_canvas_and_the_layer() -> None:
     html = render(ui.graph(label="G"))
-    assert html.count("<div") == 1
+    assert html.count("<div") == 3
     assert "<svg" in html
 
 
@@ -461,7 +468,7 @@ def test_an_empty_graph_is_the_root_and_the_layer() -> None:
 
 def test_a_live_graph_carries_the_stream_on_its_root_and_morphs_onto_it() -> None:
     html = render(_graph(id="flow", live_endpoint="/events"))
-    assert html.startswith('<div id="flow" role="region"')
+    assert html.startswith('<div id="flow" data-graph="down"')
     assert 'hx-sse:connect="/events"' in html
     assert f'hx-trigger="{ON_READY}"' in html
     assert 'hx-swap="outerMorph"' in html
@@ -501,10 +508,16 @@ def _flow() -> Node:
     return ui.graph(_node("a"), _node("b"), links=[_link("a", "b")], label="Flow")
 
 
+@view()
+def _big() -> Node:
+    return ui.graph(_node("a"), label="G", viewport=GraphViewport(height="small"))
+
+
 def test_a_graph_is_the_root_of_a_view_which_gives_it_its_id() -> None:
     identifier = _flow.target().id
     html = render(_flow())
-    assert html.startswith(f'<div id="{identifier}" role="region" aria-label="Flow"')
+    assert html.startswith(f'<div id="{identifier}" data-graph="down"')
+    assert 'role="region" aria-label="Flow"' in html
     assert f'id="{identifier}-a"' in html
     assert f'id="{identifier}-b"' in html
 
@@ -513,7 +526,7 @@ def test_update_replaces_the_graph_by_its_id() -> None:
     identifier = _flow.target().id
     body = bytes(update(_flow()).body).decode()  # pyright: ignore[reportAttributeAccessIssue,reportUnknownMemberType,reportUnknownArgumentType]
     assert body.startswith(f'<hx-partial hx-target="#{identifier}" hx-swap="outerHTML">')
-    assert f'<div id="{identifier}" role="region"' in body
+    assert f'<div id="{identifier}" data-graph="down"' in body
     assert f'id="{identifier}-a"' in body
 
 
@@ -527,7 +540,7 @@ def _live() -> Node:
 def test_a_live_graph_is_the_root_of_a_view_without_an_id_given() -> None:
     identifier = _live.target().id
     html = render(_live())
-    assert html.startswith(f'<div id="{identifier}" role="region"')
+    assert html.startswith(f'<div id="{identifier}" data-graph="down"')
     assert 'hx-sse:connect="/events"' in html
     assert html.count(f'id="{identifier}"') == 1
 
@@ -560,14 +573,14 @@ def test_a_live_graph_without_an_id_inside_a_view_but_not_its_root_is_refused() 
 
 def test_a_live_graph_with_an_id_inside_a_view_is_kept() -> None:
     html = render(_nested_live_with_id())
-    assert '<div id="g" role="region"' in html
+    assert '<div id="g" data-graph="down"' in html
 
 
 def test_update_replaces_a_live_graph_by_its_id() -> None:
     identifier = _live.target().id
     body = bytes(update(_live()).body).decode()  # pyright: ignore[reportAttributeAccessIssue,reportUnknownMemberType,reportUnknownArgumentType]
     assert body.startswith(f'<hx-partial hx-target="#{identifier}" hx-swap="outerHTML">')
-    assert f'<div id="{identifier}" role="region"' in body
+    assert f'<div id="{identifier}" data-graph="down"' in body
     assert 'hx-swap="outerMorph"' in body
 
 
@@ -660,3 +673,159 @@ def test_a_graph_inside_a_node_has_a_root_of_its_own() -> None:
     html = render(ui.graph(_node("a", content=inner), label="Outer"))
     assert html.count("data-graph=") == 2
     assert html.count("data-graph-layer") == 2
+
+
+# -- the viewport
+
+STEPS = (10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200)
+
+
+def test_a_graph_without_a_viewport_has_no_frame_no_tools_and_no_zoom() -> None:
+    html = render(_graph())
+    for hook in ("steps", "tools", "zoom", "level", "fit"):
+        assert f"data-graph-{hook}" not in html
+
+    assert "<button" not in html
+
+
+def test_a_viewport_has_the_steps_and_the_tools_after_the_view() -> None:
+    html = render(_graph(viewport=GraphViewport(height="medium")))
+    assert f'data-graph-steps="{" ".join(str(step) for step in STEPS)}"' in html
+    assert html.index("data-graph-view") < html.index("data-graph-tools")
+    tools = html[html.index("data-graph-tools") :]
+    assert html.count("<button") == 3
+    assert '<span aria-live="polite" data-graph-level="">100%</span>' in tools
+    assert tools.index("data-graph-zoom-out") < tools.index("data-graph-level")
+    assert tools.index("data-graph-level") < tools.index("data-graph-zoom-in")
+    assert tools.index("data-graph-zoom-in") < tools.index("data-graph-fit")
+    # the buttons are the script's: no request, and no form
+    assert "hx-" not in tools
+    assert 'type="button"' in tools
+
+
+def test_the_buttons_of_a_viewport_are_named_by_the_texts() -> None:
+    html = render(_graph(viewport=GraphViewport(height="small")))
+    for name in ("Zoom in", "Zoom out", "Fit to view"):
+        assert f'aria-label="{name}"' in html
+
+
+@pytest.mark.asyncio
+async def test_the_buttons_of_a_viewport_are_named_by_the_texts_of_the_context() -> None:
+    texts = Texts(
+        graph_zoom_in_label="Bigger", graph_zoom_out_label="Smaller", graph_fit_label="Whole"
+    )
+    async with ctx.scope("test", texts):
+        html = render(_graph(viewport=GraphViewport(height="large")))
+
+    for name in ("Bigger", "Smaller", "Whole"):
+        assert f'aria-label="{name}"' in html
+
+    assert "Zoom in" not in html
+
+
+def test_the_labels_given_win_over_the_texts() -> None:
+    html = render(
+        _graph(
+            viewport=GraphViewport(
+                height="small", zoom_in_label="In", zoom_out_label="Out", fit_label="All"
+            )
+        )
+    )
+    for name in ("In", "Out", "All"):
+        assert f'aria-label="{name}"' in html
+
+    assert "Zoom in" not in html
+
+
+@pytest.mark.parametrize("keyword", ["zoom_in_label", "zoom_out_label", "fit_label"])
+def test_a_blank_label_of_the_buttons_is_refused(keyword: str) -> None:
+    with pytest.raises(ValidationError):
+        GraphViewport(**{keyword: "  "})  # pyright: ignore[reportArgumentType]
+
+
+def test_the_texts_refuse_a_blank_label_of_the_buttons() -> None:
+    for field in ("graph_zoom_in_label", "graph_zoom_out_label", "graph_fit_label"):
+        with pytest.raises(ValidationError):
+            Texts(**{field: " "})
+
+
+def test_an_unknown_height_of_the_viewport_is_refused() -> None:
+    with pytest.raises((MarkupError, ValidationError)):
+        _graph(viewport=GraphViewport(height="huge"))  # pyright: ignore[reportArgumentType]
+
+
+def test_a_viewport_is_a_state_with_a_medium_height_and_no_labels_by_default() -> None:
+    viewport = GraphViewport()
+    assert viewport.height == "medium"
+    assert (viewport.zoom_in_label, viewport.zoom_out_label, viewport.fit_label) == (None,) * 3
+    assert render(_graph(viewport=viewport)) == render(
+        _graph(viewport=GraphViewport(height="medium"))
+    )
+
+
+def _root_classes(html: str) -> str:
+    found = re.search(r'class="([^"]+)"', html)
+    assert found is not None
+    return found.group(1)
+
+
+def test_the_heights_are_the_exported_literal_and_fixed_each() -> None:
+    assert set(get_args(GraphHeight.__value__)) == {"small", "medium", "large"}
+    sheet = STYLES.stylesheet()
+    for height in ("20rem", "32rem", "max(32rem, 80dvh)"):
+        assert f"{{height:{height}}}" in sheet
+
+    heights = {
+        height: _root_classes(render(_graph(viewport=GraphViewport(height=height))))
+        for height in ("small", "medium", "large")
+    }
+    assert len(set(heights.values())) == 3
+
+
+def test_every_step_but_the_full_one_has_a_rule_which_zooms_the_canvas_of_its_own_root() -> None:
+    sheet = STYLES.stylesheet()
+    for step in STEPS:
+        selector = f'[data-graph-zoom="{step}"] > [data-graph-view] > [data-graph-canvas]'
+        assert (selector in sheet) is (step != 100)
+
+    assert "{zoom:0.5}" in sheet
+    assert "{zoom:2}" in sheet
+    # a rule which does not start from the root of the zoom would reach the graph inside a node
+    for rule in re.findall(r"[^{}]*data-graph-zoom[^{}]*", sheet):
+        assert re.search(r"\]\s>\s\[data-graph-view\]\s>\s\[data-graph-canvas\]$", rule.strip())
+
+
+def test_the_steps_are_written_from_the_one_list_the_rules_are() -> None:
+    assert tuple(graph_module._ZOOM_STEPS) == STEPS  # pyright: ignore[reportPrivateUsage]
+
+
+def test_a_graph_inside_a_node_of_a_viewport_has_no_viewport_of_its_own() -> None:
+    inner = ui.graph(_node("x"), label="Inner")
+    html = render(
+        ui.graph(_node("a", content=inner), label="Outer", viewport=GraphViewport(height="medium"))
+    )
+    assert html.count("data-graph-steps") == 1
+    assert html.count("data-graph-tools") == 1
+    assert html.count("data-graph-view") == 2
+    assert html.count("data-graph-canvas") == 2
+
+
+def test_a_viewport_graph_is_the_root_of_a_view_and_keeps_its_id() -> None:
+    html = render(_big())
+    assert f'id="{_big.target().id}"' in html
+    assert "data-graph-tools" in html
+
+
+def test_the_fit_icon_is_drawn_with_the_others() -> None:
+    assert "fit" in get_args(IconName.__value__)
+    assert "<path" in render(ui.icon("fit"))
+
+
+def test_the_strokes_of_the_links_keep_their_width_at_any_zoom() -> None:
+    assert "vector-effect:non-scaling-stroke" in STYLES.stylesheet()
+
+
+def test_a_button_which_can_go_no_further_is_marked_by_the_script_alone() -> None:
+    html = render(_graph(viewport=GraphViewport()))
+    assert "aria-disabled" not in html
+    assert "disabled" not in html.replace("aria-disabled", "")

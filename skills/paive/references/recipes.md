@@ -906,7 +906,10 @@ async def activity_events(request: Request) -> Response:
 
 Nodes which hold any components, and the arrows between them. The server lays them out in ranks;
 the client script draws the arrows. A button inside a node answers with the whole graph through
-`update(view(...))`, and `live_endpoint` streams the graph again and again.
+`update(view(...))`, and `live_endpoint` streams the graph again and again. A graph too large for
+its place gets `viewport=GraphViewport(height="small")` (or `"medium"`, `"large"`): a frame of a fixed height in which it
+scrolls and zooms (a toolbar, Ctrl or Cmd with the wheel, the keys `+`, `-` and `0`), kept across
+redraws when the graph has an `id`.
 
 ```python
 import asyncio

@@ -23,8 +23,11 @@ const AROUND_BUILD = ["Build", "Commit", "Deploy", "Lint", "Package", "Unit test
 // the links of the pipeline which touch the build
 const BUILD_LINKS = 6;
 
-const pipeline = (page) => page.getByRole("region", { exact: true, name: "Release pipeline" });
-const live = (page) => page.getByRole("region", { exact: true, name: "Live build" });
+// the region is the view, named and focusable; a graph here is its root, the parent of that
+const rootOf = (region) => region.locator("xpath=..");
+const pipeline = (page) =>
+  rootOf(page.getByRole("region", { exact: true, name: "Release pipeline" }));
+const live = (page) => rootOf(page.getByRole("region", { exact: true, name: "Live build" }));
 const stage = (graph, name) => graph.getByRole("group", { exact: true, name });
 // the attributes of a root which make and close its connection, with their values
 const connectionOf = (graph) =>
@@ -351,9 +354,11 @@ test("an overflowing graph is a focusable region and has no accessibility violat
   await attached(pipeline(page));
   await attached(live(page));
   for (const graph of [pipeline(page), live(page)]) {
-    await expect(graph).toHaveAttribute("tabindex", "0");
+    await expect(viewOf(graph)).toHaveAttribute("tabindex", "0");
   }
-  const overflows = await live(page).evaluate((root) => root.scrollWidth > root.clientWidth);
+  const overflows = await viewOf(live(page)).evaluate(
+    (view) => view.scrollWidth > view.clientWidth,
+  );
   expect(overflows).toBe(true);
   expect(await scan(page)).toEqual([]);
 });
@@ -476,7 +481,7 @@ test("the live graph keeps its root and its connection through every message", a
 
 // -- the services: a graph which the user changes
 
-const SERVICES = '[data-graph][aria-label="Services"]';
+const SERVICES = '[data-graph]:has(> [data-graph-view][aria-label="Services"])';
 const services = (page) => page.locator(SERVICES);
 const serviceForm = (page) => page.getByRole("form", { name: "Add a service" });
 
@@ -579,7 +584,7 @@ test("a removed service takes its node and all its links, and the focus stays in
   const landed = await page.evaluate(() => {
     const active = document.activeElement;
     return {
-      inGraph: Boolean(active?.closest('[data-graph][aria-label="Services"]')),
+      inGraph: Boolean(active?.closest('[data-graph-view][aria-label="Services"]')),
       label: active?.getAttribute("aria-label") ?? active?.textContent?.trim().slice(0, 20),
       tag: active?.tagName,
     };
@@ -632,3 +637,245 @@ test("removing while another service is hovered keeps the highlight of that one"
   await expect(graph.getByRole("group", { exact: true, name: "hover e2e" })).toHaveCount(0);
   await attached(graph);
 });
+
+// -- a graph in a viewport: fitted, zoomed by the buttons, the wheel and the keys
+
+const FULL_ZOOM = 100;
+const MAX_ZOOM = 200;
+const MAX_STEPS = 20;
+const WHEEL = 100;
+const SCROLLED = 6;
+const DRIFT = 4;
+
+const large = (page) => rootOf(page.getByRole("region", { exact: true, name: "Nightly jobs" }));
+// the graph inside a job of the large one
+const steps = (page) => rootOf(page.getByRole("region", { exact: true, name: "Job steps" }));
+const viewOf = (graph) => graph.locator("xpath=./*[@data-graph-view]");
+const levelOf = (graph) => graph.locator("[data-graph-level]");
+const zoomIn = (graph) => graph.getByRole("button", { exact: true, name: "Zoom in" });
+const zoomOut = (graph) => graph.getByRole("button", { exact: true, name: "Zoom out" });
+const fitButton = (graph) => graph.getByRole("button", { exact: true, name: "Fit to view" });
+const zoomOf = async (graph) => Number(await graph.getAttribute("data-graph-zoom"));
+// the zoom is what the level says and what the root carries
+const levelIs = (graph, zoom) => expect(levelOf(graph)).toHaveText(`${zoom}%`);
+// how the canvas, at its zoom, is placed in the view
+const fitOf = (graph) =>
+  graph.evaluate((root) => {
+    const view = root.querySelector(":scope > [data-graph-view]");
+    const canvas = view.querySelector(":scope > [data-graph-canvas]").getBoundingClientRect();
+    return {
+      fits: canvas.width <= view.clientWidth + 1 && canvas.height <= view.clientHeight + 1,
+      scrolls: view.scrollWidth > view.clientWidth || view.scrollHeight > view.clientHeight,
+    };
+  });
+const opened = async (page) => {
+  await page.setViewportSize(WIDE);
+  await page.goto("/flow");
+  const graph = large(page);
+  await graph.scrollIntoViewIfNeeded();
+  await attached(graph);
+  return graph;
+};
+
+test("a graph in a viewport opens fitted, with its arrows on its nodes", async ({ page }) => {
+  const graph = await opened(page);
+  const zoom = await zoomOf(graph);
+  expect(zoom).toBeLessThan(FULL_ZOOM);
+  await levelIs(graph, zoom);
+  expect((await fitOf(graph)).fits).toBe(true);
+  // the focusable view is the named region, and the root has no role
+  await expect(viewOf(graph)).toHaveAttribute("tabindex", "0");
+  await expect(viewOf(graph)).toHaveAttribute("role", "region");
+  await expect(graph).not.toHaveAttribute("role");
+  // a graph without a viewport has neither the zoom nor the buttons
+  await expect(pipeline(page).locator("[data-graph-tools]")).toHaveCount(0);
+  await expect(pipeline(page)).not.toHaveAttribute("data-graph-zoom");
+  expect(await scan(page)).toEqual([]);
+});
+
+test("the buttons zoom the graph by a step, and the arrows stay on the nodes", async ({ page }) => {
+  const graph = await opened(page);
+  const fitted = await zoomOf(graph);
+  await zoomIn(graph).click();
+  await expect.poll(() => zoomOf(graph)).toBeGreaterThan(fitted);
+  const zoomed = await zoomOf(graph);
+  await levelIs(graph, zoomed);
+  await attached(graph);
+  await zoomOut(graph).click();
+  await expect.poll(() => zoomOf(graph)).toBe(fitted);
+  await levelIs(graph, fitted);
+  await attached(graph);
+  // zoomed in beyond the view, the graph scrolls, and the fit button gets it all in view again
+  for (let step = 0; step < 4; step += 1) {
+    await zoomIn(graph).click();
+  }
+  expect((await fitOf(graph)).scrolls).toBe(true);
+  await attached(graph);
+  await fitButton(graph).click();
+  await expect.poll(() => zoomOf(graph)).toBe(fitted);
+  expect((await fitOf(graph)).fits).toBe(true);
+  await attached(graph);
+});
+
+test("control and the wheel zoom the graph and do not scroll the page", async ({ page }) => {
+  const graph = await opened(page);
+  const fitted = await zoomOf(graph);
+  const box = await viewOf(graph).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -WHEEL);
+  await page.keyboard.up("Control");
+  await expect.poll(() => zoomOf(graph)).toBeGreaterThan(fitted);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  await levelIs(graph, await zoomOf(graph));
+  await attached(graph);
+  // over the toolbar it zooms the same graph
+  const zoomed = await zoomOf(graph);
+  const tools = await graph.locator("[data-graph-tools]").boundingBox();
+  await page.mouse.move(tools.x + tools.width / 2, tools.y + tools.height / 2);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, WHEEL);
+  await page.keyboard.up("Control");
+  await expect.poll(() => zoomOf(graph)).toBeLessThan(zoomed);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+});
+
+test("the keys zoom a graph whose view has the focus, and only then", async ({ page }) => {
+  const graph = await opened(page);
+  const fitted = await zoomOf(graph);
+  await viewOf(graph).focus();
+  await page.keyboard.press("+");
+  await expect.poll(() => zoomOf(graph)).toBeGreaterThan(fitted);
+  await page.keyboard.press("-");
+  await expect.poll(() => zoomOf(graph)).toBe(fitted);
+  await page.keyboard.press("-");
+  await expect.poll(() => zoomOf(graph)).toBeLessThan(fitted);
+  await attached(graph);
+  await page.keyboard.press("0");
+  await expect.poll(() => zoomOf(graph)).toBe(fitted);
+  // on a button the keys are not the graph's
+  await zoomOut(graph).focus();
+  await page.keyboard.press("+");
+  expect(await zoomOf(graph)).toBe(fitted);
+});
+
+test("the zoom stops at the largest step, where the button is marked and keeps the focus", async ({
+  page,
+}) => {
+  const graph = await opened(page);
+  await viewOf(graph).focus();
+  for (let step = 0; step < MAX_STEPS; step += 1) {
+    await page.keyboard.press("=");
+  }
+  expect(await zoomOf(graph)).toBe(MAX_ZOOM);
+  await levelIs(graph, MAX_ZOOM);
+  await expect(zoomIn(graph)).toHaveAttribute("aria-disabled", "true");
+  await expect(zoomIn(graph)).not.toHaveAttribute("disabled");
+  await expect(zoomOut(graph)).not.toHaveAttribute("aria-disabled");
+  await attached(graph);
+  // pressed at the limit it does nothing, and the focus stays on it
+  await zoomIn(graph).focus();
+  await zoomIn(graph).click({ force: true });
+  expect(await zoomOf(graph)).toBe(MAX_ZOOM);
+  await expect(zoomIn(graph)).toBeFocused();
+  await fitButton(graph).click();
+  await expect(zoomIn(graph)).not.toHaveAttribute("aria-disabled");
+});
+
+test("a graph inside a node of a zoomed graph is drawn right at every zoom", async ({ page }) => {
+  const graph = await opened(page);
+  const inner = steps(page);
+  await attached(inner);
+  await viewOf(graph).focus();
+  for (let step = 0; step < MAX_STEPS; step += 1) {
+    await page.keyboard.press("=");
+  }
+  await expect.poll(() => zoomOf(graph)).toBe(MAX_ZOOM);
+  await attached(graph);
+  await attached(inner);
+  await page.keyboard.press("0");
+  await attached(graph);
+  await attached(inner);
+});
+
+test("a graph replaced whole keeps its zoom, and one never zoomed is fitted again", async ({
+  page,
+}) => {
+  const graph = await opened(page);
+  const fitted = await zoomOf(graph);
+  const replaced = () => graph.evaluate((root) => root.dataset.e2eOld !== "yes");
+  // fitted: replaced, it is fitted
+  await graph.evaluate((root) => {
+    root.dataset.e2eOld = "yes";
+  });
+  await page.getByRole("button", { name: "Rebuild the jobs" }).click();
+  await expect.poll(replaced).toBe(true);
+  await attached(graph);
+  expect(await zoomOf(graph)).toBe(fitted);
+  // zoomed by the user: replaced, it keeps the step, and is not fitted again
+  await zoomIn(graph).click();
+  await zoomIn(graph).click();
+  const chosen = await zoomOf(graph);
+  expect(chosen).toBeGreaterThan(fitted);
+  await graph.evaluate((root) => {
+    root.dataset.e2eOld = "yes";
+  });
+  await page.getByRole("button", { name: "Rebuild the jobs" }).click();
+  await expect.poll(replaced).toBe(true);
+  await attached(graph);
+  expect(await zoomOf(graph)).toBe(chosen);
+  await levelIs(graph, chosen);
+  // a morph takes the attribute the script wrote off the root: the swap puts it back at once
+  await graph.evaluate((root) => {
+    root.removeAttribute("data-graph-zoom");
+    document.body.dispatchEvent(new CustomEvent("htmx:after:swap", { bubbles: true, detail: {} }));
+  });
+  expect(await zoomOf(graph)).toBe(chosen);
+});
+
+// where the point of the canvas under the centre of the view is, as fractions of the canvas
+const centreOf = (graph) =>
+  graph.evaluate((root) => {
+    const view = root.querySelector(":scope > [data-graph-view]");
+    const canvas = view.querySelector(":scope > [data-graph-canvas]").getBoundingClientRect();
+    const box = view.getBoundingClientRect();
+    return {
+      height: canvas.height,
+      width: canvas.width,
+      x: (box.left + box.width / 2 - canvas.left) / canvas.width,
+      y: (box.top + box.height / 2 - canvas.top) / canvas.height,
+    };
+  });
+
+for (const direction of ["ltr", "rtl"]) {
+  test(`a zoom by the keys keeps the point at the centre of the view in place (${direction})`, async ({
+    page,
+  }) => {
+    const graph = await opened(page);
+    await page.evaluate((dir) => {
+      document.documentElement.dir = dir;
+    }, direction);
+    await viewOf(graph).focus();
+    // beyond the view, so that it scrolls, and off the middle of it
+    for (let step = 0; step < SCROLLED; step += 1) {
+      await page.keyboard.press("+");
+    }
+    // to the middle of the scroll area, whichever side it begins on
+    await viewOf(graph).evaluate(
+      (view, sign) => {
+        view.scrollLeft = (sign * (view.scrollWidth - view.clientWidth)) / 2;
+        view.scrollTop = (view.scrollHeight - view.clientHeight) / 2;
+      },
+      direction === "rtl" ? -1 : 1,
+    );
+    for (const key of ["+", "+", "-"]) {
+      const before = await centreOf(graph);
+      await page.keyboard.press(key);
+      await expect.poll(async () => (await centreOf(graph)).width).not.toBe(before.width);
+      const after = await centreOf(graph);
+      expect(Math.abs(after.x - before.x) * after.width).toBeLessThan(DRIFT);
+      expect(Math.abs(after.y - before.y) * after.height).toBeLessThan(DRIFT);
+    }
+  });
+}

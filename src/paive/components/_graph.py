@@ -8,11 +8,15 @@ from paive._context import state_of
 from paive._events import ON_READY, STREAM_END
 from paive._hooks import (
     GRAPH,
+    GRAPH_CANVAS,
     GRAPH_DOWN,
     GRAPH_FAR,
+    GRAPH_FIT,
     GRAPH_FOCUS,
+    GRAPH_FULL,
     GRAPH_HEAD,
     GRAPH_LAYER,
+    GRAPH_LEVEL,
     GRAPH_LINE,
     GRAPH_LINK,
     GRAPH_LINK_LABEL,
@@ -20,10 +24,16 @@ from paive._hooks import (
     GRAPH_NODE,
     GRAPH_PATH,
     GRAPH_RIGHT,
+    GRAPH_STEPS,
     GRAPH_TEXT,
     GRAPH_TONE,
+    GRAPH_TOOLS,
     GRAPH_VIA,
+    GRAPH_VIEW,
     GRAPH_WAYPOINT,
+    GRAPH_ZOOM,
+    GRAPH_ZOOM_IN,
+    GRAPH_ZOOM_OUT,
 )
 from paive._routing import Address, address_for
 from paive.components._base import (
@@ -38,7 +48,9 @@ from paive.components._base import (
     named,
     named_or_none,
     own_id,
+    picked,
 )
+from paive.components._buttons import icon_button
 from paive.components._graph_layout import (
     GraphLayout,
     Slot,
@@ -53,6 +65,7 @@ from paive.texts import Texts, checked_text
 
 type GraphDirection = Literal["down", "right"]  # the values of ``GRAPH_DOWN`` and ``GRAPH_RIGHT``
 type GraphLine = Literal["solid", "dashed"]
+type GraphHeight = Literal["small", "medium", "large"]
 
 _WAYPOINT_SIZE: Final = "0.75rem"
 _NODE_GAP: Final = "2.5rem"
@@ -72,31 +85,26 @@ _HEAD: Final = f"[data-{GRAPH_HEAD}]"
 _TEXT: Final = f"[data-{GRAPH_TEXT}]"
 _DRAWN: Final = f":is({_PATH}, {_HEAD}, {_TEXT})"
 _FOCUS: Final = f"[data-{GRAPH_FOCUS}]"
+_VIEW: Final = f"[data-{GRAPH_VIEW}]"
+_CANVAS: Final = f"[data-{GRAPH_CANVAS}]"
 _NEAR: Final = f"[data-{GRAPH_NEAR}]"
 _FAR: Final = f"[data-{GRAPH_FAR}]"
 
-# the root is the positioning context of the layer, which is drawn by script over the whole scroll
-# area and sits behind the nodes (they are positioned too and come after it). A rank is a row (a
-# column for ``right``); the root is one column (row) as wide (high) as its longest rank, so that
-# the ranks are centred on one axis and a rank wider than the root scrolls from its start
+# the root is the positioning context of the toolbar and holds the view, the element which scrolls
+# and takes the focus. The layer is drawn by script over the whole scroll area of the view and sits
+# behind the canvas, which is positioned too and comes after it. A rank is a row (a column for
+# ``right``); the canvas is one column (row) as wide (high) as its longest rank, so that the ranks
+# are centred on one axis and a rank wider than the view scrolls from its start
 _GRAPH: Final = htmx.style(
     position="relative",
     box_sizing="border-box",
-    display="grid",
-    overflow="auto",
-    padding="1.5rem",
     when={
-        f" > {_LAYER}": {
-            "position": "absolute",
-            "inset-block-start": 0,
-            "inset-inline-start": 0,
-            "max-width": "none",
-            "pointer-events": "none",
-        },
         f" {_PATH}": {
             "fill": "none",
             "stroke": "var(--pv-border-strong)",
             "stroke-width": "1.5",
+            # the line keeps its width at any zoom, or it is gone at 10%
+            "vector-effect": "non-scaling-stroke",
         },
         f" {_PATH}[data-{GRAPH_LINE}=dashed]": {"stroke-dasharray": "6 4"},
         f" {_HEAD}": {"fill": "var(--pv-border-strong)", "stroke": "none"},
@@ -115,8 +123,106 @@ _GRAPH: Final = htmx.style(
         f" {_NODE_PART}{_FAR}": {"opacity": 0.35},
         f" {_DRAWN}{_FAR}": {"opacity": 0.2},
         f"{_FOCUS} {_PATH}{_NEAR}": {"stroke-width": "2.5"},
-        # the root scrolls, so it takes the focus for the keyboard to scroll it
+    },
+)
+# the view scrolls, so it takes the focus for the keyboard to scroll it
+_GRAPH_VIEW: Final = htmx.style(
+    position="relative",
+    box_sizing="border-box",
+    overflow="auto",
+    when={
+        f" > {_LAYER}": {
+            "position": "absolute",
+            "inset-block-start": 0,
+            "inset-inline-start": 0,
+            "max-width": "none",
+            "pointer-events": "none",
+        },
         ":focus-visible": focus_ring(2),
+    },
+)
+_GRAPH_CANVAS: Final = htmx.style(
+    position="relative",
+    box_sizing="border-box",
+    display="grid",
+    padding="1.5rem",
+)
+# the heights of a viewport are fixed, not a limit: fitting the graph needs to know the view
+_VIEWPORTS: Final[Mapping[GraphHeight, Style]] = {
+    "small": htmx.style(height="20rem"),
+    "medium": htmx.style(height="32rem"),
+    "large": htmx.style(height="max(32rem, 80dvh)"),
+}
+# the root of a viewport is the frame, as a ``scroll_area`` is, and its view fills it; the canvas
+# is as large as its content, which centres it where it is smaller than the view and lets the view
+# scroll where it is larger
+_VIEWPORT: Final = htmx.style(
+    display="grid",
+    grid_template_columns="minmax(0, 1fr)",
+    grid_template_rows="minmax(0, 1fr)",
+    background="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="var(--pv-radius)",
+)
+_VIEWPORT_VIEW: Final = htmx.style(
+    display="flex",
+    overscroll_behavior="contain",
+    border_radius="inherit",
+)
+_VIEWPORT_CANVAS: Final = htmx.style(flex="none", margin="auto")
+_TOOLS: Final = htmx.style(
+    position="absolute",
+    inset_block_start="0.5rem",
+    inset_inline_end="1.25rem",
+    display="flex",
+    align_items="center",
+    gap="0.125rem",
+    padding="0.125rem",
+    background="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="var(--pv-radius)",
+    box_shadow="var(--pv-shadow)",
+    when={
+        " [aria-disabled=true]": {"opacity": 0.4, "cursor": "default"},
+        f" [data-{GRAPH_LEVEL}]": {
+            "min-width": "3.25rem",
+            "text-align": "center",
+            "font-size": "0.75rem",
+            "font-variant-numeric": "tabular-nums",
+            "color": "var(--pv-muted)",
+        },
+    },
+)
+# the steps of the zoom, in percent: the one source of the rules below and of ``GRAPH_STEPS``,
+# which the script reads. The script writes the step as ``GRAPH_ZOOM`` on the root; the child
+# combinators keep a graph inside a node from taking the zoom of the one around it
+_FULL_ZOOM: Final = int(GRAPH_FULL)
+_ZOOM_STEPS: Final[Sequence[int]] = (
+    10,
+    15,
+    20,
+    25,
+    30,
+    40,
+    50,
+    60,
+    70,
+    80,
+    90,
+    100,
+    110,
+    125,
+    150,
+    175,
+    200,
+)
+_ZOOM: Final = htmx.style(
+    when={
+        f'[data-{GRAPH_ZOOM}="{step}"] > [data-{GRAPH_VIEW}] > {_CANVAS}': {
+            "zoom": f"{step / 100:g}"
+        }
+        for step in _ZOOM_STEPS
+        if step != _FULL_ZOOM
     },
 )
 _GRAPH_TONES: Final = htmx.style(
@@ -131,7 +237,7 @@ _GRAPH_TONES: Final = htmx.style(
         )
     },
 )
-# for each direction the style of the root and the one of a rank: a rank is a row for ``down``
+# for each direction the style of the canvas and the one of a rank: a rank is a row for ``down``
 _DIRECTIONS: Final[Mapping[GraphDirection, tuple[Style, Style]]] = {
     GRAPH_DOWN: (
         htmx.style(grid_template_columns="minmax(max-content, 1fr)", row_gap=_RANK_GAP),
@@ -182,6 +288,14 @@ _WAYPOINT: Final = htmx.style(
 STYLES: Final = Styles.of(
     VISUALLY_HIDDEN,
     _GRAPH,
+    _GRAPH_VIEW,
+    _GRAPH_CANVAS,
+    _VIEWPORTS.values(),
+    _VIEWPORT,
+    _VIEWPORT_VIEW,
+    _VIEWPORT_CANVAS,
+    _TOOLS,
+    _ZOOM,
     _GRAPH_TONES,
     (style for styles in _DIRECTIONS.values() for style in styles),
     _NODE,
@@ -254,6 +368,29 @@ class GraphLink(State):
     label: Annotated[str | None, Verifier(named_or_none("A graph link label"))] = None
     tone: Tone = "info"
     line: GraphLine = "solid"
+
+
+class GraphViewport(State):
+    """A frame of a fixed height for a ``graph`` too large for its place, with a zoom.
+
+    Parameters
+    ----------
+    height : GraphHeight
+        ``"small"`` (20rem), ``"medium"`` (32rem, the default) or ``"large"`` (the greater of 32rem
+        and 80% of the height of the window).
+    zoom_in_label, zoom_out_label, fit_label : str | None
+        The names of the three buttons of the toolbar; the ``Texts`` fields ``graph_zoom_in_label``,
+        ``graph_zoom_out_label`` and ``graph_fit_label`` when ``None``. Not blank when given.
+    """
+
+    height: GraphHeight = "medium"
+    zoom_in_label: Annotated[
+        str | None, Verifier(named_or_none("The zoom in label of a graph"))
+    ] = None
+    zoom_out_label: Annotated[
+        str | None, Verifier(named_or_none("The zoom out label of a graph"))
+    ] = None
+    fit_label: Annotated[str | None, Verifier(named_or_none("The fit label of a graph"))] = None
 
 
 def _spoken(template: str, end: str, label: Node, /) -> Sequence[Node]:
@@ -346,6 +483,7 @@ def graph(
     links_label: str | None = None,
     link_text: str | None = None,
     link_labelled_text: str | None = None,
+    viewport: GraphViewport | None = None,
 ) -> Node:
     """An interactive display of a directed graph: nodes, which are containers for any content,
     and the arrows between them.
@@ -367,12 +505,13 @@ def graph(
     still passes under one, so a graph on another surface, such as a ``card``, shows that halo
     in the page colour.
 
-    The graph is a ``region`` named ``label`` and reachable by the keyboard (it scrolls where it is
-    wider than its place, so it takes the focus, as ``scroll_area`` does); each node is a ``group``
-    named by its ``label``. What the arrows show is also written as text, which is how it is read
-    to assistive technology: a visually hidden list in each node says which nodes its links lead to
-    (and the label of each link), words of ``Texts``. It is also the one source the script draws
-    from.
+    The graph is a ``region`` named ``label``: the view (``GRAPH_VIEW``) which holds its content,
+    scrolls where the graph is wider or higher than its place and is reachable by the keyboard, so
+    it takes the focus, as ``scroll_area`` does. The root, which keeps the ``id`` and the
+    connection of a live graph, has no role. Each node is a ``group`` named by its ``label``.
+    What the arrows show is also written as text, which is how it is read to assistive technology: a
+    visually hidden list in each node says which nodes its links lead to (and the label of each
+    link), words of ``Texts``. It is also the one source the script draws from.
 
     A graph is replaced whole by ``update(view(...))``, and the script draws it again; the focus
     goes back only to a control of a node which has an id of its own. With ``live_endpoint`` the
@@ -383,6 +522,24 @@ def graph(
     ids) keep what a morph keeps of them. A message must carry ``live_endpoint`` too: one without
     it would take the connection attributes off the root, and htmx closes the connection of an
     element which loses them. A finite stream ends with ``STREAM_END`` and the graph closes it.
+
+    With a ``viewport`` (a ``GraphViewport``) the graph is a frame of a fixed height - bordered as
+    a ``scroll_area`` is - in which the view scrolls both ways, for a graph too large for its
+    place. It opens fitted: zoomed out as far as the whole graph needs to be seen (never beyond
+    100%), and refitted whenever it is drawn again, as long as the user has not zoomed. A toolbar
+    in the corner of the frame has the buttons to zoom out and in, the zoom as a percentage between
+    them (a polite live region), and a button to fit the graph to the view again; a button which
+    can go no further is ``aria-disabled`` and does nothing. The zoom goes in steps (10, 15, 20,
+    25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175 and 200 percent) and keeps the place
+    under the pointer (the centre of the view for the buttons and the keys) where it is. Ctrl or
+    Cmd with the mouse wheel - over the view or the toolbar - and the pinch of a trackpad (as
+    WebKit reports it) zoom too, and a plain wheel scrolls; with the focus on the view itself - not
+    on a control in a node - ``+`` (or ``=``) zooms in, ``-`` out and ``0`` fits. The strokes of
+    the links keep their width at any zoom. The zoom is kept by the script for the graph by its
+    ``id``: a graph replaced whole by ``update(view(...))`` or morphed by its stream keeps it (a
+    graph with no ``id`` keeps it while its element stays). The buttons are the script's alone,
+    without an action. Without a viewport the graph is as high as its content, has no frame, no
+    buttons and no zoom.
 
     Parameters
     ----------
@@ -408,20 +565,28 @@ def graph(
         is the label of the node it leads to, ``{label}`` (in the second only) the label of the
         link; the ``Texts`` fields when ``None``. A ``link_labelled_text`` without ``{label}`` is
         followed by the label.
+    viewport : GraphViewport | None
+        The frame, its height and the names of its buttons; ``None``, the default, is a graph with
+        no frame, no zoom and no buttons.
 
     Raises
     ------
     MarkupError
         When a key is used by two nodes, a link names a key which is no node or joins a node to
         itself, ``live_endpoint`` is given without ``id``, the label or a text is blank, a text
-        uses another placeholder or leaves out ``{end}``, or the direction is not one of the two.
+        uses another placeholder or leaves out ``{end}``, or the direction or the height of the
+        viewport is not one of the values.
     """
     name: str = accessible_name(label, what="A graph label")
     graph_id: str | None = own_id(id, what="Graph id")
     if direction not in _DIRECTIONS:
         raise MarkupError(f"Unknown graph direction: {direction!r}")
 
-    root_style, rank_style = _DIRECTIONS[direction]
+    framed: bool = viewport is not None
+    heights: Sequence[Style] = (
+        [] if viewport is None else picked(_VIEWPORTS, viewport.height, "graph viewport height")
+    )
+    canvas_style, rank_style = _DIRECTIONS[direction]
     ranked: GraphLayout = _laid_out(nodes, links)
     texts: Texts = state_of(Texts)
     links_label = accessible_name(
@@ -457,18 +622,66 @@ def graph(
         node.key: _node(node, graph_id, leaving[node.key], links_label) for node in nodes
     }
     live_address: str | None = None if live_endpoint is None else address_for(live_endpoint, "get")
+    tools: Node = None
+    if viewport is not None:
+        tools = htmx.div(
+            icon_button(
+                "minus",
+                accessible_name(
+                    texts.graph_zoom_out_label
+                    if viewport.zoom_out_label is None
+                    else viewport.zoom_out_label,
+                    what="The zoom out label of a graph",
+                ),
+                size="small",
+                data={GRAPH_ZOOM_OUT: ""},
+            ),
+            htmx.span(f"{_FULL_ZOOM}%", aria_live="polite", data={GRAPH_LEVEL: ""}),
+            icon_button(
+                "plus",
+                accessible_name(
+                    texts.graph_zoom_in_label
+                    if viewport.zoom_in_label is None
+                    else viewport.zoom_in_label,
+                    what="The zoom in label of a graph",
+                ),
+                size="small",
+                data={GRAPH_ZOOM_IN: ""},
+            ),
+            icon_button(
+                "fit",
+                accessible_name(
+                    texts.graph_fit_label if viewport.fit_label is None else viewport.fit_label,
+                    what="The fit label of a graph",
+                ),
+                size="small",
+                data={GRAPH_FIT: ""},
+            ),
+            data={GRAPH_TOOLS: ""},
+            css=_TOOLS,
+        )
     root: Element = htmx.div(
-        svg.svg(aria_hidden=True, focusable="false", data={GRAPH_LAYER: ""}),
-        *(
-            htmx.div(*(_slot(slot, built) for slot in members), css=rank_style)
-            for members in ranked.ranks
+        htmx.div(
+            svg.svg(aria_hidden=True, focusable="false", data={GRAPH_LAYER: ""}),
+            htmx.div(
+                *(
+                    htmx.div(*(_slot(slot, built) for slot in members), css=rank_style)
+                    for members in ranked.ranks
+                ),
+                data={GRAPH_CANVAS: ""},
+                css=[_GRAPH_CANVAS, canvas_style, *([_VIEWPORT_CANVAS] if framed else [])],
+            ),
+            role="region",
+            aria_label=name,
+            tabindex=0,
+            data={GRAPH_VIEW: ""},
+            css=[_GRAPH_VIEW, *([_VIEWPORT_VIEW] if framed else [])],
         ),
+        tools,
         id=graph_id,
-        role="region",
-        aria_label=name,
-        tabindex=0,
-        data={GRAPH: direction},
-        css=[_GRAPH, _GRAPH_TONES, root_style],
+        data={GRAPH: direction}
+        | ({GRAPH_STEPS: " ".join(str(step) for step in _ZOOM_STEPS)} if framed else {}),
+        css=[_GRAPH, _GRAPH_TONES, *([_VIEWPORT, *heights, _ZOOM] if framed else [])],
         hx_sse_connect=live_address,
         hx_trigger=ON_READY if live_address is not None else None,
         hx_swap="outerMorph" if live_address is not None else None,

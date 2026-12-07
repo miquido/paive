@@ -51,6 +51,7 @@ type IconName = Literal[
     "image",
     "login",
     "logout",
+    "fit",
 ]
 type IconSize = Literal["small", "medium", "large"]
 
@@ -256,6 +257,12 @@ _SHAPES: Final[Mapping[IconName, Sequence[Node]]] = {
         _path("M10 4 H5 V20 H10"),
         _line(9, 12, 20, 12),
         _polyline((16, 8), (20, 12), (16, 16)),
+    ),
+    "fit": (
+        _path("M4 9 V4 H9"),
+        _path("M15 4 H20 V9"),
+        _path("M20 15 V20 H15"),
+        _path("M9 20 H4 V15"),
     ),
 }
 ICON_NAMES: Final[Sequence[IconName]] = get_args(IconName.__value__)

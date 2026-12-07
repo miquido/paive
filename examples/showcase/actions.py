@@ -306,6 +306,11 @@ async def advance_stage(request: Request) -> Response:
     return update(views.pipeline())
 
 
+async def rebuild_jobs(request: Request) -> Response:
+    """Answer with the whole graph of the jobs again: a graph with a viewport keeps its zoom."""
+    return update(views.large_pipeline())
+
+
 async def add_service(request: Request) -> Response:
     """Add a service: the form again (emptied, or refused with what was sent) and the graph."""
     values = await read_form(request, limit=4_096, keep_blank_values=True)
