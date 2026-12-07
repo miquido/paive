@@ -1,6 +1,12 @@
 from typing import final
 
-from paive.components._buttons import button, copy_button, icon_button, link_button
+from paive.components._buttons import (
+    button,
+    copy_button,
+    download_button,
+    icon_button,
+    link_button,
+)
 from paive.components._charts import (
     bar_chart,
     donut_chart,
@@ -148,6 +154,7 @@ class ui:
     disclosure = staticmethod(disclosure)
     divider = staticmethod(divider)
     donut_chart = staticmethod(donut_chart)
+    download_button = staticmethod(download_button)
     drop_zone = staticmethod(drop_zone)
     edit_form = staticmethod(edit_form)
     editable = staticmethod(editable)

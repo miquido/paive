@@ -124,7 +124,7 @@ Styles: `innerHTML`, `outerHTML`, `outerSync`, `innerMorph`, `outerMorph`, `text
 ## Server-sent events
 
 `hx_sse_connect="updates"` (`hx-sse:connect`) opens a stream from an endpoint answered with
-`event_stream_response` (`serving.md`); the official `hx-sse` extension is bundled into `paive.js`,
+`event_stream_response` (`serving.md`); a file the page saves is `download_response` (`serving.md`), never a plain link or `HX-Redirect`; the official `hx-sse` extension is bundled into `paive.js`,
 so there is nothing to load and no `extensions` setting. An unnamed message (a node) is swapped into
 the target of the connected element by its `hx_swap` (`"beforeend"` for a feed); a named
 `ServerEvent` is fired as an event on that element and swaps nothing, so other elements react with

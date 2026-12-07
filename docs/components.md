@@ -299,13 +299,14 @@ ui.icon("warning", label="Late")
 
 ## Actions
 
-| Component                                                                                                                                  | Purpose                                                                                |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `button(label, action=None, *, variant="primary", size="medium", block=False, class_=None, id=None, data=None, disabled=False, icon=None)` | A button which sends an `Action`, submits its form (`"submit"`) or does nothing itself |
-| `icon_button(icon, label, action=None, *, variant="ghost", size="medium", class_=None, id=None, data=None, disabled=False)`                | A square button which shows an icon alone, named by `label`                            |
-| `copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`                                        | A button which copies a text, or the text of an element, to the clipboard              |
-| `link_button(label, *, href, variant="secondary", size="medium", block=False, class_=None, id=None, data=None, icon=None)`                 | A link which looks like a button, for leaving the page                                 |
-| `button_group(*buttons, label)`                                                                                                            | Buttons which belong together, in a row, as a named group                              |
+| Component                                                                                                                                  | Purpose                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `button(label, action=None, *, variant="primary", size="medium", block=False, class_=None, id=None, data=None, disabled=False, icon=None)` | A button which sends an `Action`, submits its form (`"submit"`) or does nothing itself                               |
+| `icon_button(icon, label, action=None, *, variant="ghost", size="medium", class_=None, id=None, data=None, disabled=False)`                | A square button which shows an icon alone, named by `label`                                                          |
+| `copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`                                        | A button which copies a text, or the text of an element, to the clipboard                                            |
+| `link_button(label, *, href, variant="secondary", size="medium", block=False, class_=None, id=None, data=None, icon=None)`                 | A link which looks like a button, for leaving the page                                                               |
+| `download_button(label, *, endpoint, variant="secondary", size="medium", block=False, class_=None, id=None, data=None, icon="download")`   | A link which looks like a button and saves the file a route sends with `download_response`, without leaving the page |
+| `button_group(*buttons, label)`                                                                                                            | Buttons which belong together, in a row, as a named group                                                            |
 
 Variants are `primary`, `secondary`, `ghost` and `danger`; sizes `small` and `medium`.
 
@@ -332,6 +333,13 @@ Accessibility and behaviour:
 - A button with no action is a plain button for scripts, which react through `data=`
 - A `danger` variant is a colour: say what is destroyed in the label (`Delete the order`)
 - A `link_button` is a link: use it to leave the page, and `button` for a request
+- A `download_button` saves a file and leaves the page, with its live streams, as it is: the server
+    names the file (`download_response`). A refusal behind a link is not shown to the user, so link
+    only to what the page has just listed; an export which has to be validated is an `Action` whose
+    handler answers `update(..., navigate=Download(...))`, see [Downloads](frontend.md#downloads).
+    The `endpoint` is of this site, or an absolute address of an origin listed in `DownloadSources`,
+    which the page saves through a hidden frame, see
+    [Files of other origins](frontend.md#files-of-other-origins)
 - `icon=` (on `button` and `link_button`) puts a decorative [icon](#icons) before the label, which
     still says what the button does. `icon_button` shows the icon alone, so its `label` is required
     (not empty): it is the accessible name and the `title` tooltip. Its `medium` size is 2.25rem and

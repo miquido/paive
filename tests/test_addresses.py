@@ -81,6 +81,10 @@ def _build_external_link() -> Node:
     return ui.link("Go", href=plain, external=True)
 
 
+def _build_download_button() -> Node:
+    return ui.download_button("Get", endpoint=plain)
+
+
 def _build_link_button() -> Node:
     return ui.link_button("Go", href=plain)
 
@@ -276,6 +280,7 @@ POSTED: Mapping[str, Callable[[], Node]] = {
     ),
     "link": lambda: ui.link("Go", href=create),
     "link_button": lambda: ui.link_button("Go", href=create),
+    "download_button": lambda: ui.download_button("Go", endpoint=create),
     "list_row": lambda: ui.list_row("Row", href=create),
     "breadcrumbs": lambda: ui.breadcrumbs([Crumb(label="Home", href=create), Crumb(label="Here")]),
     "menu": lambda: ui.menu("Menu", id="m", items=[MenuLink(label="Open", href=create)]),
@@ -298,6 +303,7 @@ def _page(case: str) -> Node:
         "link": _build_link,
         "external_link": _build_external_link,
         "link_button": _build_link_button,
+        "download_button": _build_download_button,
         "field": _build_field,
         "list_row": _build_list_row,
         "breadcrumbs": _build_breadcrumbs,
@@ -402,6 +408,7 @@ EXPECTED: Mapping[str, str] = {
     "link": 'href="/items/3"',
     "external_link": 'href="/plain"',
     "link_button": 'href="/plain"',
+    "download_button": 'href="/plain"',
     "field": 'hx-post="/validating"',
     "list_row": 'href="/items/4"',
     "breadcrumbs": 'href="/plain"',
