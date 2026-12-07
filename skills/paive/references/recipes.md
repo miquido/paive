@@ -1228,6 +1228,89 @@ async def save(request: Request) -> Response:
     return update(htmx.div(ui.markdown(body), id=post_form.target().id))
 ```
 
+## An export with validation and a download
+
+A file the page just listed is a `ui.download_button` (a link with `download`: the page, and its live
+streams, stay as they are). An export which depends on what the user chose is an action: the handler
+validates, then answers with `Download`, which makes the page save the file - or refuses with a
+toast and nothing is downloaded, which a link cannot show.
+
+```python
+import csv
+import io
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import (
+    Download,
+    Endpoint,
+    download_response,
+    page,
+    read_form,
+    refusal,
+    ui,
+    update,
+)
+
+ROWS = [("2026-01", 12), ("2026-02", 15), ("2026-03", 14)]
+
+
+async def report(request: Request) -> Response:
+    # a link, for what the page lists
+    return download_response("month,total\n2026-01,12\n", filename="report.csv")
+
+
+async def sales_csv(request: Request) -> Response:
+    try:
+        rows = int(request.query_params.get("rows", len(ROWS)))
+
+    except ValueError:
+        return refusal("There is no such number of rows.", status_code=404)
+
+    out = io.StringIO()
+    csv.writer(out).writerows(ROWS[:rows])
+    return download_response(out.getvalue(), filename="sales.csv")
+
+
+async def export(request: Request) -> Response:
+    values = await read_form(request, limit=4_096)
+    try:
+        rows = int("" if values is None else values.get("rows", ""))
+
+    except ValueError:
+        rows = 0
+
+    if not 1 <= rows <= len(ROWS):
+        return refusal(f"Choose between 1 and {len(ROWS)} rows.", status_code=422)
+
+    return update(
+        ui.toast("Export ready", tone="success"),
+        navigate=Download(endpoint=Endpoint(sales_csv, query={"rows": rows})),
+    )
+
+
+async def sales(request: Request) -> Response:
+    return page(
+        request,
+        "Sales",
+        ui.download_button("Download the report", endpoint=report),
+        ui.form(
+            ui.field("Rows", name="rows", type="number", value=str(len(ROWS))),
+            ui.button("Export", "submit"),
+            endpoint=export,
+            swap="none",
+            label="Export",
+        ),
+    )
+```
+
+A `Download` leads to a route which takes `GET` and is of this site, or to an absolute address of an
+origin listed in the context as `DownloadSources(origins=(...))` (the same for `ui.download_button`);
+the file is named by the
+server (`download_response` writes the one `Content-Disposition`). A file too large for memory is an
+async iterable of `bytes` or a `Path`.
+
 ## A dashboard: stats, charts and layout primitives
 
 Layout is `vstack`, `hstack`, `grid` and `flow`, never `style=`. Every chart takes a title, its data

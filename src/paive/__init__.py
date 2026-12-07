@@ -1,8 +1,9 @@
 from paive._application import application
+from paive._download_sources import DownloadSources
 from paive._events import changed, on_changed
 from paive._localization import Language, Localization, language_address, localization_middleware
 from paive._origin import SameOrigin, same_origin
-from paive._placement import KeyedView, Remove, View, update, view
+from paive._placement import Download, KeyedView, Remove, View, update, view
 from paive._routing import Address, Endpoint, Handler, address, routing
 from paive.binding import FieldError, FormErrors, bind_form, form_values
 from paive.branding import Branding, Logo
@@ -18,6 +19,7 @@ from paive.serving import (
     MultipartForm,
     ServerEvent,
     UploadedFile,
+    download_response,
     error_handlers,
     error_response,
     event_stream_response,
@@ -52,6 +54,8 @@ __all__ = (
     "Address",
     "BindingText",
     "Branding",
+    "Download",
+    "DownloadSources",
     "Endpoint",
     "ErrorText",
     "ErrorWording",
@@ -83,6 +87,7 @@ __all__ = (
     "application",
     "bind_form",
     "changed",
+    "download_response",
     "error_handlers",
     "error_response",
     "event_stream_response",

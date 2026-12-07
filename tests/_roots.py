@@ -60,6 +60,7 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
         links=[GraphLink(start="a", end="b")],
         label="L",
     ),
+    "download_button": lambda: ui.download_button("L", endpoint="/x"),
     "grid": lambda: ui.grid("x"),
     "grouped_bar_chart": lambda: ui.grouped_bar_chart("T", labels=["p", "q"], series=SERIES),
     "header_bar": lambda: ui.header_bar("T"),

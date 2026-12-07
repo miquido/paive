@@ -205,6 +205,7 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "sparkline": lambda name: ui.sparkline([1.0, 2.0], label=name),
     "button": ui.button,
     "link_button": lambda name: ui.link_button(name, href="/x"),
+    "download_button": lambda name: ui.download_button(name, endpoint="/x"),
     "menu": lambda name: ui.menu(name, id="m", items=[MenuLink(label="x", href="/x")]),
     "menu action": lambda name: ui.menu(
         "m", id="m", items=[MenuAction(label=name, action=_ACTION)]

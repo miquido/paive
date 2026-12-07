@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Sequence, Set
 from types import MappingProxyType
 from typing import Final, final
 from urllib.parse import urlsplit
@@ -9,6 +9,7 @@ from starlette.requests import Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from paive._errors import error_response
+from paive._origin_text import checked_origin
 
 __all__ = (
     "SameOrigin",
@@ -20,46 +21,6 @@ __all__ = (
 _SAFE: Final[Set[str]] = frozenset({"GET", "HEAD", "OPTIONS"})
 # the values of ``Sec-Fetch-Site`` of a request the user's own page or the user made
 _OWN: Final[Set[str]] = frozenset({"same-origin", "none"})
-# the port a browser leaves out of an origin, by the scheme
-_DEFAULT_PORTS: Final[Mapping[str, int]] = {"http": 80, "https": 443}
-
-
-def _checked(origin: str, /) -> str:
-    # ``scheme://host[:port]`` and nothing else, in the form the browsers write an origin in
-    try:
-        parts = urlsplit(origin)
-        port: int | None = parts.port
-
-    except ValueError as exc:
-        raise ValueError(f"The trusted origin {origin!r} is not a valid origin: {exc}") from exc
-
-    if not origin.isascii():
-        raise ValueError(
-            f"The trusted origin {origin!r} has a host which is not ASCII: write it in punycode, "
-            "as a browser sends it ('https://xn--bcher-kva.example')"
-        )
-
-    if port is not None and port == _DEFAULT_PORTS.get(parts.scheme):
-        raise ValueError(
-            f"The trusted origin {origin!r} names the default port of its scheme, which a browser "
-            f"leaves out of an origin: write it without ':{port}'"
-        )
-
-    lowered: str = origin.lower()
-    if (
-        parts.scheme not in ("http", "https")
-        or not parts.hostname
-        or "@" in parts.netloc
-        or port == 0
-        or lowered != f"{parts.scheme}://{parts.netloc.lower()}"
-    ):
-        raise ValueError(
-            f"The trusted origin {origin!r} has to be a scheme, a host and an optional port, "
-            "like 'https://example.com' or 'http://localhost:8000' - no path, query or trailing "
-            "slash"
-        )
-
-    return lowered
 
 
 def _host_of(origin: str, /) -> str | None:
@@ -132,7 +93,7 @@ class SameOrigin(Middleware):
     """
 
     def __init__(self, *, trusted_origins: Sequence[str] = ()) -> None:
-        trusted: Set[str] = frozenset(_checked(origin) for origin in trusted_origins)
+        trusted: Set[str] = frozenset(checked_origin(origin) for origin in trusted_origins)
         super().__init__(SameOriginMiddleware, trusted=trusted)
         # read-only: what the origins were checked into cannot be replaced after
         self.kwargs = MappingProxyType(self.kwargs)

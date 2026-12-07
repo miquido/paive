@@ -3,7 +3,15 @@ from math import isfinite
 from typing import Final, Literal
 
 from paive._context import state_of
-from paive._hooks import TOAST, TOAST_DISMISS, TOAST_FADE, TOAST_REGION, TOAST_STATUSES
+from paive._download_sources import DownloadSources
+from paive._hooks import (
+    DOWNLOAD_FAILED,
+    TOAST,
+    TOAST_DISMISS,
+    TOAST_FADE,
+    TOAST_REGION,
+    TOAST_STATUSES,
+)
 from paive.components._base import (
     TONES,
     Target,
@@ -88,14 +96,29 @@ def toast_region(*, id: str | Target = TOASTS) -> Node:  # noqa: A002
     alerts are put into the container itself, beside it, and carry their own ``role="alert"``.
     Status toasts come first, alerts after them, each in the order they arrived.
 
+    With ``DownloadSources`` in the context the region also holds, inert, the error toast of
+    ``Texts.download_failed_text``: the page script copies it into the region when a file of
+    another origin, saved through a frame (see ``ui.download_button``), could not be.
+
     Parameters
     ----------
     id : str | Target
         The identifier of the region - what ``toast(target=...)`` is sent to, ``TOASTS`` when not
         given.
     """
+    # the toast of a file of another origin which could not be saved, which the page script shows
+    # as it cannot write a toast of its own - only where there are such origins
+    failure: Node | None = (
+        htmx.template(
+            toast(state_of(Texts).download_failed_text, tone="error", target=id),
+            data={DOWNLOAD_FAILED: ""},
+        )
+        if state_of(DownloadSources).origins
+        else None
+    )
     return htmx.div(
         htmx.div(aria_live="polite", data={TOAST_STATUSES: ""}),
+        failure,
         id=element_id(id, what="Toast region id"),
         data={TOAST_REGION: ""},
         css=_TOAST_REGION,

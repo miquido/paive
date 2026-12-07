@@ -34,6 +34,7 @@ OTHERWISE: Mapping[tuple[str, str], str] = {
     ("PageMeta", "image"): "an absolute URL, which is no address of the application",
     ("ui.avatar", "image"): "a static asset, which is no route of the application",
     ("ui.button", "icon"): "the name of an icon",
+    ("ui.download_button", "icon"): "the name of an icon",
     ("ui.icon_button", "icon"): "the name of an icon",
     ("ui.link_button", "icon"): "the name of an icon",
     ("NavItem", "icon"): "an icon shown before the label",

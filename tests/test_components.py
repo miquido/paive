@@ -617,6 +617,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "disclosure",
         "divider",
         "donut_chart",
+        "download_button",
         "drop_zone",
         "edit_form",
         "editable",

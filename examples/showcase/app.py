@@ -10,10 +10,10 @@ from starlette.applications import Starlette
 from starlette.routing import BaseRoute, Route
 
 from examples.showcase import actions, lab, pages
-from examples.showcase.common import FAVICON
+from examples.showcase.common import FAVICON, FILES_ORIGIN
 from examples.showcase.languages import LOCALIZATION
 from examples.showcase.views import LOGO, LOGO_DARK, STYLES
-from paive import Branding, Localization, application, static_route
+from paive import Branding, DownloadSources, Localization, application, static_route
 
 
 def create_app(localization: Localization = LOCALIZATION) -> Starlette:
@@ -28,6 +28,8 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
                 dark_variables={"--pv-accent": "#34c79a", "--pv-accent-soft": "#16322a"},
             ),
             STYLES,
+            # the origins besides its own the pages save files from: see `common.FILES_ORIGIN`
+            DownloadSources(origins=(FILES_ORIGIN,)),
         ),
         # handlers are addresses: `Action(endpoint=handler)`, `Endpoint(handler, task_id=7)`
         routes=routes(),
@@ -65,6 +67,10 @@ def routes() -> Sequence[BaseRoute]:
         Route("/activity", pages.activity),
         Route("/activity/more", pages.activity_more),
         Route("/activity/events", pages.activity_events),
+        Route("/activity/export", pages.activity_download),
+        Route("/activity/export", actions.export_activity, methods=["POST"]),
+        Route("/activity/export/elsewhere", actions.export_elsewhere, methods=["POST"]),
+        Route("/files/missing", pages.missing_file),
         Route("/flow", pages.flow),
         Route("/flow/events", pages.flow_events),
         Route("/flow/{key}/advance", actions.advance_stage, methods=["POST"]),
