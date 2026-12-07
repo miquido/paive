@@ -142,6 +142,32 @@ async def test_a_trusted_origin_passes_by_either_header() -> None:
         "https://example.com:0",
         "https://example.com:99999",
         "https://[::1",
+        "https://x:08443",
+        "https://x:",
+        "https://x:65536",
+        "https://x:-1",
+        "https://a..b",
+        "https://*.example.com",
+        "https://999.1.1.1",
+        "https://1.2.3",
+        "https://01.2.3.4",
+        "https://0x7f.0.0.1",
+        "https://example.123",
+        "https://1.2.3.4.",
+        "http://[::ffff:1.2.3.4]",
+        "http://[::1.2.3.4]",
+        "http://[v1.a:b]",
+        "https://.",
+        "http://[0:0::1]",
+        "http://[::1]x",
+        "http://[::1]:",
+        "http://[::1]:08000",
+        "http://[::1%eth0]",
+        "http://[::g]",
+        "http://[::1]/",
+        "https://example.com:443",
+        "http://example.com:80",
+        "https://bücher.example",
     ],
 )
 def test_a_malformed_trusted_origin_is_refused_when_the_middleware_is_made(origin: str) -> None:
@@ -261,3 +287,59 @@ async def test_what_is_not_http_passes_untouched() -> None:
         )
 
     assert seen == ["lifespan", "websocket"]
+
+
+@pytest.mark.parametrize(
+    ("origin", "reason"),
+    [
+        ("https://x:08443", "leading zeros"),
+        ("https://x:", "decimal number"),
+        ("https://x:65536", "from 1 to 65535"),
+        ("https://a..b", "labels of letters"),
+        ("https://*.example.com", "no wildcard"),
+        ("https://1.2.3", "IPv4"),
+        ("http://[0:0::1]", r"'\[::1\]'"),
+        ("http://[::ffff:1.2.3.4]", r"'\[::ffff:102:304\]'"),
+        ("http://[::1.2.3.4]", r"'\[::102:304\]'"),
+        ("http://[::g]", "IPv6 address in brackets"),
+        ("https://example.com:443", "default port"),
+        ("https://bücher.example", "punycode"),
+        ("https://example.com/", "no path"),
+    ],
+)
+def test_the_error_of_a_trusted_origin_names_what_is_wrong(origin: str, reason: str) -> None:
+    with pytest.raises(ValueError, match=reason):
+        same_origin(trusted_origins=[origin])
+
+
+@pytest.mark.asyncio
+async def test_an_origin_a_browser_writes_is_trusted_as_written() -> None:
+    trusted = (
+        "http://[::1]:8000",
+        "https://example.com:8443",
+        "http://127.0.0.1:8000",
+        "https://[2001:db8::1]",
+        "https://Upper.EXAMPLE.com",
+        "http://[::ffff:102:304]",
+        "https://my_app.example",
+        "https://example.com.",
+        "https://-a.example",
+        "https://a-.example",
+    )
+    cross = {"Sec-Fetch-Site": "cross-site"}
+    for origin in (
+        "http://[::1]:8000",
+        "https://example.com:8443",
+        "http://127.0.0.1:8000",
+        "https://[2001:db8::1]",
+        "https://upper.example.com",
+        "https://UPPER.example.com",
+        "http://[::ffff:102:304]",
+        "https://my_app.example",
+        "https://example.com.",
+        "https://-a.example",
+        "https://a-.example",
+    ):
+        assert await status_of({**cross, "Origin": origin}, trusted=trusted) == 200
+
+    assert await status_of({**cross, "Origin": "http://[::1]:9000"}, trusted=trusted) == 403

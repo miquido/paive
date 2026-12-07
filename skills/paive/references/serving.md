@@ -372,9 +372,11 @@ it is not HTTP); otherwise by `Sec-Fetch-Site` when present (`same-origin` and `
 other value only for a trusted `Origin`), else by `Origin` when present (its host and port equal
 those of `Host`, the scheme is not compared, or it is trusted; `null` is refused), and with neither
 header (no browser) it passes. `trusted_origins` are `https://app.example.com` or
-`http://localhost:3000`: scheme, host and optional port, nothing else, else `ValueError` - also for
-the default port of the scheme (`https://x:443`) and a host which is not ASCII (write punycode).
-Behind a proxy over plain HTTP the proxy has to forward the original `Host`.
+`http://localhost:3000`: scheme, host and optional port, nothing else, else `ValueError` for an
+origin which can never match (a wildcard, an empty label, a port with a leading zero or none, an
+IPv6 address not bracketed and written as a browser writes it, an IPv4 address not in dotted
+decimal) - also for the default port of the scheme (`https://x:443`) and a host which is not ASCII
+(write punycode). Behind a proxy over plain HTTP the proxy has to forward the original `Host`.
 
 ## Wiring an application
 

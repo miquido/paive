@@ -76,9 +76,9 @@ src/paive/
 
 ## Browser side and CSP
 
-Pages are served with `default-src 'none'`, a `script-src` made of the `'sha256-...'` hashes of the page's inline scripts (`'none'` when it has none), a `style-src` of `'self'` plus the hashes of its inline styles, and `frame-ancestors 'none'` (`page_policy` in `serving.py`). So:
+Pages are served with `default-src 'none'`, a `script-src` of `'self'` (the linked `paive.js`) plus the `'sha256-...'` hashes of the page's inline scripts, a `style-src` of `'self'` plus the hashes of its inline styles, `img-src 'self' https: data:`, `font-src 'self'`, `connect-src 'self'`, `form-action 'self'`, `base-uri 'none'` and `frame-ancestors 'none'` - and a `frame-src` of the origins of `DownloadSources` when the context lists any (`page_policy` in `serving.py`). So:
 
-- no `onclick`, no `style=""`; the only inline code is `htmx.inline_script(...)` / `htmx.inline_style(...)`, allowed by hash. A linked `<script src>` does not run
+- no `onclick`, no `style=""`; the only inline code is `htmx.inline_script(...)` / `htmx.inline_style(...)`, allowed by hash. A linked `<script src>` runs only from the site itself - put code in `client/`, bundled into `paive.js`
 - no `hx-on:*`, no `js:` prefix in `hx-vals`/`hx-confirm`, no `[filter]` expressions in `hx-trigger` - htmx
   evaluates those with `Function`. If one is ever really needed, load the `hx-csp` extension rather than
   adding `unsafe-eval`

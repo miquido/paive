@@ -1,3 +1,4 @@
+import re
 from collections.abc import MutableMapping, Sequence
 from typing import Annotated, Final
 from urllib.parse import urlsplit
@@ -20,20 +21,33 @@ __all__ = (
 _LOOPBACK: Final = frozenset({"localhost", "127.0.0.1"})
 
 
+# a host a policy can name: the host-char of the grammar of CSP is a letter, a digit or a hyphen, so
+# an underscore cannot be in a source; a trailing dot and a label which begins or ends with a hyphen
+# are allowed by the grammar but refused here by choice - no host of a file server is written so
+_POLICY_LABEL: Final = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+_POLICY_HOST: Final = re.compile(rf"{_POLICY_LABEL}(?:\.{_POLICY_LABEL})*")
+
+
 def _verified_origins(value: Sequence[str]) -> Sequence[str]:
     checked: MutableMapping[str, None] = {}
     for origin in value:
         written: str = checked_origin(origin, what="download source")
-        # the origin of an address is written one way only, and a source which is not that is one
-        # which no address could match
-        if origin_of(written) != written:
+        host: str | None = urlsplit(written).hostname
+        # a policy cannot name an IPv6 address: a browser drops it from the host sources
+        if host is not None and ":" in host:
             raise ValueError(
-                f"The download source {origin!r} is not the origin of any address: it needs a "
-                "host name (letters, digits, hyphens and dots, no wildcard or IPv6 address) and "
-                "a port written as a browser writes it, without leading zeros"
+                f"The download source {origin!r} is an IPv6 address, which a policy cannot name: "
+                "use a host name"
             )
 
-        if urlsplit(written).scheme != "https" and urlsplit(written).hostname not in _LOOPBACK:
+        if host is not None and _POLICY_HOST.fullmatch(host) is None:
+            raise ValueError(
+                f"The download source {origin!r} has a host a policy cannot name: its labels are "
+                "letters, digits and hyphens, none beginning or ending with a hyphen, no "
+                "underscore or trailing dot"
+            )
+
+        if urlsplit(written).scheme != "https" and host not in _LOOPBACK:
             raise ValueError(
                 f"The download source {origin!r} is not secure: a source is 'https', or 'http' "
                 "for 'localhost' and '127.0.0.1' only"
