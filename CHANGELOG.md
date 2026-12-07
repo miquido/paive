@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+Placement (`update(view(...))`) and route handlers as addresses, localization, error answers and
+`same_origin`, new components (`ui.graph`, `ui.timeline`, `ui.waterfall`, `ui.drop_zone`, the
+combobox and multi-select, typed date and time fields, `ui.copy_button`, `ui.download_button`),
+forms built from a `State`, file downloads (also from other origins) and haiway 0.68.1. Breaking
+changes of the API are marked **Breaking** under Changed.
 
 ### Added
 
