@@ -771,7 +771,6 @@ def large_pipeline() -> Node:
         GraphNode(key="unit", label=words.stages["unit"]),
         links=[GraphLink(start="build", end="unit")],
         label=words.large_steps,
-        direction="right",
     )
     keys = [f"job-{number}" for number in range(1, LARGE_RANKS * LARGE_WIDTH + 1)]
     links: Sequence[GraphLink] = []
@@ -787,7 +786,14 @@ def large_pipeline() -> Node:
             GraphNode(
                 key=key,
                 label=words.large_job.format(number=number),
-                content=steps if number == LARGE_NESTED else None,
+                content=ui.vstack(
+                    ui.text(words.large_job.format(number=number), weight="medium"),
+                    steps,
+                    gap="small",
+                    align="center",
+                )
+                if number == LARGE_NESTED
+                else None,
             )
             for number, key in enumerate(keys, start=1)
         ),
