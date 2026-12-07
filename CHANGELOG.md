@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
+
+Placement (`update(view(...))`) and route handlers as addresses, localization, error answers and
+`same_origin`, new components (`ui.graph`, `ui.timeline`, `ui.waterfall`, `ui.drop_zone`, the
+combobox and multi-select, typed date and time fields, `ui.copy_button`, `ui.download_button`),
+forms built from a `State`, file downloads (also from other origins) and haiway 0.68.1. Breaking
+changes of the API are marked **Breaking** under Changed.
 
 ### Added
 
@@ -682,6 +688,14 @@
 
 ### Fixed
 
+- `same_origin` refuses a trusted origin which can never be the `Origin` of a request, and which
+    before silently never matched: a port with a leading zero or none (`https://x:08443`,
+    `https://x:`), an empty label (`https://a..b`), a wildcard (`https://*.example.com`), an IPv6
+    address not written as a browser writes it (`http://[0:0::1]`, `http://[::ffff:1.2.3.4]` - write
+    `[::ffff:102:304]`), an IPv4 address not in canonical dotted form (`https://01.2.3.4`,
+    `https://0x7f.0.0.1`), a character other than a letter, a digit, a hyphen or an underscore in
+    the host (`https://a~b.example`). An IPv6 origin as a browser writes it (`http://[::1]:8000`) is accepted,
+    and the error names what is wrong.
 - A field of a plain `Enum` (not a `StrEnum` or an `IntEnum`) never bound with `bind_form`, though
     enumerations were supported: its options are now read by the text of the value
     (`str(member.value)`), as those of a `Literal`.

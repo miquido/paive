@@ -946,14 +946,17 @@ request passes or is refused by the first of these which applies:
 
 `trusted_origins` are the origins of other sites which may send such requests, as
 `https://app.example.com` or `http://localhost:3000`: a scheme (`http` or `https`), a host and
-optionally a port, no path, query or trailing slash, compared without regard to case. One which is
-not of that form is a `ValueError` when the middleware is made, as is one with the default port of
-its scheme (`https://x:443`, which a browser never sends - write it without the port) or a host
-which is not ASCII (write it in punycode). Behind a proxy over plain HTTP the proxy has to forward
-the original `Host`, else an unsafe request is refused. A refused request is answered with `403` by
-[`error_response`](#error-pages-and-toasts): an error page, or a toast for a partial request of
-htmx. The answer is written before the middleware of the application runs, so its words are those of
-the `ServerContext` only.
+optionally a port, no path, query or trailing slash, compared without regard to case. One which can
+never be the `Origin` of a request is a `ValueError` when the middleware is made, since it would
+never match: a wildcard or an empty label in the host, an IPv4 address not in dotted decimal, an
+IPv6 address not bracketed and written as a browser writes it (`http://[::1]:8000`,
+`[::ffff:102:304]`), a port with a leading zero, empty or outside 1 to 65535. So is one with the
+default port of its scheme (`https://x:443`, which a browser never sends - write it without the
+port) or a host which is not ASCII (write it in punycode). Behind a proxy over plain HTTP the proxy
+has to forward the original `Host`, else an unsafe request is refused. A refused request is answered
+with `403` by [`error_response`](#error-pages-and-toasts): an error page, or a toast for a partial
+request of htmx. The answer is written before the middleware of the application runs, so its words
+are those of the `ServerContext` only.
 
 ### Error Pages and Toasts
 

@@ -658,18 +658,19 @@ def test_a_loopback_host_may_be_a_source_over_http(origin: str) -> None:
         ("https://files.example.com?x=1", "no path"),
         ("https://files.example.com:443", "default port"),
         ("http://localhost:80", "default port"),
-        ("https://*.example.com", "any address"),
-        ("http://[::1]:9", "any address"),
-        ("https://[::1]", "any address"),
-        ("https://[0:0::1]", "any address"),
-        ("https://files.example.com:08443", "any address"),
-        ("https://files.example.com:", "any address"),
-        ("https://..", "any address"),
-        ("https://-", "any address"),
-        ("https://a..b", "any address"),
-        ("https://-a.example", "any address"),
-        ("https://a-.example", "any address"),
-        ("https://a.example.", "any address"),
+        ("https://*.example.com", "host name is labels"),
+        ("http://[::1]:9", "IPv6 address, which a policy"),
+        ("https://[::1]", "IPv6 address, which a policy"),
+        ("https://[0:0::1]", "eight hex pieces"),
+        ("https://files.example.com:08443", "leading zeros"),
+        ("https://files.example.com:", "decimal number"),
+        ("https://..", "host name is labels"),
+        ("https://-", "a policy cannot name"),
+        ("https://a..b", "host name is labels"),
+        ("https://my_app.example", "a policy cannot name"),
+        ("https://-a.example", "a policy cannot name"),
+        ("https://a-.example", "a policy cannot name"),
+        ("https://a.example.", "a policy cannot name"),
         ("https://user@files.example.com", "no path"),
         ("files.example.com", "no path"),
         ("ftp://files.example.com", "no path"),
@@ -741,6 +742,8 @@ async def test_the_origin_of_an_address_is_compared_as_a_browser_writes_it(url: 
         "https://files.exämple.com/a",
         "https://files.example.com/a b",
         "http://localhost:9/a",
+        "https://[v1.a:b]/f",
+        "http://[::1]:9/a",
     ],
 )
 @pytest.mark.asyncio
@@ -842,7 +845,18 @@ async def test_the_failure_toast_of_a_region_goes_to_that_region() -> None:
 def test_origin_of_reads_an_address_as_a_browser_writes_its_origin() -> None:
     assert origin_of("https://Example.com:8443/a?b#c") == "https://example.com:8443"
     assert origin_of("http://example.com:80/") == "http://example.com"
-    assert origin_of("http://[::1]:9/a") is None
+    assert origin_of("http://[::1]:9/a") == "http://[::1]:9"
+    assert origin_of("http://[0:0::1]/a") == "http://[::1]"
+    assert origin_of("http://[::1%eth0]/a") is None
+    assert origin_of("http://01.2.3.4/") is None
+    assert origin_of("https://[v1.a:b]/f") is None
+    assert origin_of("http://[::ffff:1.2.3.4]/") == "http://[::ffff:102:304]"
+    assert origin_of("http://[::1.2.3.4]/") == "http://[::102:304]"
+    assert origin_of("http://[2001:0:0:1:0:0:0:1]/") == "http://[2001:0:0:1::1]"
+    assert origin_of("http://[1:0:0:2:0:0:3:4]/") == "http://[1::2:0:0:3:4]"
+    assert origin_of("https://my_app.example./") == "https://my_app.example."
+    assert origin_of("https://0x7f.0.0.1/") is None
+    assert origin_of("https://example.123/") is None
     assert origin_of("https://files.example.com:08443/a") == "https://files.example.com:8443"
     assert origin_of("https://files.example.com:/a") == "https://files.example.com"
     assert origin_of("https://a..b/") is None
