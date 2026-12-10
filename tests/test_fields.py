@@ -146,6 +146,27 @@ def test_text_area_takes_its_added_attributes() -> None:
     assert "field-sizing:content" in _FIELD_AUTOGROW.css.replace(" ", "")
 
 
+def test_a_text_area_and_a_select_write_autocomplete_and_autofocus_on_their_control() -> None:
+    area = render(
+        text_area("Address", name="address", autocomplete="street-address", autofocus=True)
+    )
+    assert 'name="address" rows="4" autocomplete="street-address" autofocus' in area
+
+    chosen = render(
+        select(
+            "Country", name="country", options=("pl", "de"), autocomplete="country", autofocus=True
+        )
+    )
+    assert '<select id="pv-country" name="country" autocomplete="country" autofocus' in chosen
+
+    for plain in (
+        render(text_area("T", name="t")),
+        render(select("S", name="s", options=("a",))),
+    ):
+        assert "autocomplete" not in plain
+        assert "autofocus" not in plain
+
+
 def test_select_takes_options_groups_and_disabled_ones() -> None:
     html = render(
         select(
@@ -675,6 +696,31 @@ def test_the_typed_fields_refuse_a_range_turned_around_and_a_step_below_one() ->
     datetime_field("A", name="a", min=datetime(2026, 1, 1), max=datetime(2026, 1, 2, tzinfo=UTC))
     # a time with a zone and one without are accepted too
     time_field("T", name="t", min=time(9), max=time(10, tzinfo=UTC))
+
+
+@pytest.mark.asyncio
+async def test_a_datetime_range_at_the_ends_of_the_calendar_is_compared_and_written() -> None:
+    # in UTC the first is in the year 0 and the last in the year 10000, which no datetime holds
+    first = datetime(1, 1, 1, tzinfo=timezone(timedelta(hours=14)))
+    last = datetime(9999, 12, 31, 23, 59, 59, tzinfo=timezone(timedelta(hours=-14)))
+    html = render(datetime_field("At", name="at", min=first, max=datetime(2026, 1, 1)))
+    # a bound past an end of the calendar on the wall clock is not written
+    assert "min=" not in html
+    assert 'max="2026-01-01T00:00"' in html
+    html = render(datetime_field("At", name="at", min=datetime(2026, 1, 1), max=last))
+    assert 'min="2026-01-01T00:00"' in html
+    assert "max=" not in html
+    assert "min=" not in render(datetime_field("At", name="at", min=first, max=last))
+
+    with pytest.raises(MarkupError, match="min"):
+        datetime_field("At", name="at", min=last, max=first)
+
+    async with ctx.scope("test", Formats(time_zone="Asia/Tokyo")):
+        # 20:00 UTC on the last day is 05:00 of the year 10000 in Tokyo
+        html = render(datetime_field("At", name="at", max=datetime(9999, 12, 31, 20, 0)))
+        assert "max=" not in html
+        html = render(datetime_field("At", name="at", max=datetime(9999, 12, 31, 14, 59)))
+        assert 'max="9999-12-31T23:59"' in html
 
 
 def test_a_time_field_takes_a_range_over_midnight() -> None:

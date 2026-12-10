@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from haiway import State, Verifier, ctx
 
 from examples.showcase.languages import ShowcaseTexts
-from paive import FieldError
+from paive import Bounds, Control, FieldError, Length
 from paive.components import PAGE_PARAM, TimelineEntry, parse_json_field
 
 Status = Literal["open", "in progress", "done"]
@@ -215,6 +215,22 @@ class ServiceForm(State):
     depends_on: Annotated[str, Verifier(_service_dependency)] = ""
 
 
+# the limits of a note: the markers of ``Note`` and the words of its form are written from these
+NOTE_TITLE = Length(min=3, max=40)
+NOTE_RATING = Bounds(min=1, max=5)
+
+
+class Note(State):
+    """A note of the lab: its form is ``ui.model_form``, which clears itself once saved."""
+
+    title: Annotated[str, NOTE_TITLE, Control(autocomplete="off")]
+    rating: Annotated[int, NOTE_RATING] = 3
+
+
+# the notes which were saved, newest last
+NOTES: MutableSequence[Note] = []
+
+
 def add_service(label: str, depends_on: str | None, /) -> str:
     """Add a service, depending on another one when ``depends_on`` is its key; gives its key."""
     key = f"svc-{next(_service_ids)}"
@@ -241,6 +257,7 @@ def reset() -> None:
     _service_ids = count(1)
     SERVICES.clear()
     DEPENDENCIES.clear()
+    NOTES.clear()
     keys = [add_service(label, None) for label in START_SERVICES]
     DEPENDENCIES.extend((keys[start], keys[end]) for start, end in START_DEPENDENCIES)
     TASKS.clear()

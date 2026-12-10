@@ -115,7 +115,11 @@ runs.
 `ui.model_form` and `ui.fields_of` write the controls of a `State`, but never its words: the label,
 hint and placeholder of each field are the application's, taken from a mapping by field name (or
 form key) as `FieldText`, so they are in the language of the request like any other `content`. The
-text of the submit button is `submit_label`, or `model_form_submit_label` of `Texts`.
+text of the submit button is `submit_label`, or `model_form_submit_label` of `Texts`. The messages
+of a limit declared with `Length` or `Bounds` are `too_short`, `too_long`, `too_small`, `too_large`,
+`too_early` and `too_late` of `BindingText`, each with its placeholder (`{count}`, `{min}`,
+`{max}`): `too_small` and `too_large` are for an `int` or a `float`, `too_early` and `too_late` for
+a date, a time or a datetime.
 
 ```python
 from haiway import State, ctx

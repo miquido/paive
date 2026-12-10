@@ -44,10 +44,14 @@ once and the main features of the library:
     services there are (`update(views.services(), views.service_form(...))`, a refused name in the
     field), the graph with no nodes when the last one is gone. The form is built from a `State`
     (`ui.model_form(ServiceForm, ...)`, its words in both languages, its choices the services there
-    are), and the profile form of `/lab` lays out the controls of `ui.fields_of(Profile, ...)` by hand
+    are)
 - `/lab`: a `waterfall` of a request (nested spans, an error, a row which opens), and a trace built from flat
     records (a span whose parent is missing becomes a root) whose rows are buttons: a click answers with
-    `update(trace(key), span_panel(key))`, the span current and its attributes and events in a panel
+    `update(trace(key), span_panel(key))`, the span current and its attributes and events in a panel,
+    the profile form, which lays out the controls of `ui.fields_of(Profile, ...)` by hand (a `Length` and an
+    `autocomplete` on its name, a text area for the bio by `Control(lines=3)`, a `Bounds` on the
+    age), and the notes form, a `ui.model_form` whose
+    saved answer is `update(notes_view(), note_form())` and whose refusal is the form with a `422`
 - a form answered with a `422` of a summary and the form (`bind_form`), a field checked live
     (`validate_endpoint`), a due date (`date_field`), attachments dragged in (`drop_zone`,
     `read_multipart`), a title edited in place (`editable`, `edit_form`)

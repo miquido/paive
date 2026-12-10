@@ -107,7 +107,10 @@ constants are in `paive.components`); verify signatures with `help(...)`.
     left blank on editing becomes its default - declare `Annotated[str | None, Sensitive] = None` and
     read `None` as "keep". Its words are `labels` (`FieldText`), never the names of the attributes.
     An error of the form as a whole (`FieldError` without `field` from `__init__`) is `errors.form`,
-    not in `errors.fields`.
+    not in `errors.fields`. Limits are `Annotated[str, Length(...)]` / `Annotated[int, Bounds(...)]` on the
+    type (`Annotated` outermost, as haiway requires; `Control(...)` is the marker for a text area
+    and `autocomplete`; the focus is the `autofocus=` of the call), not verifiers: a `Length` is checked before the verifiers, and
+    `bind_form(..., strip=True)` is the way to drop surrounding whitespace.
 - **`read_form` keeps the last value of a repeated key.** A `checkbox_group` (or any repeated
     `name`) is read with `read_form_values`; a form with a `file_field` is `ui.form(multipart=True)`
     read with `read_multipart` (`fields` and `files`), never `read_form`.

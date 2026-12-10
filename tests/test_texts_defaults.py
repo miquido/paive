@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Mapping, MutableMapping, Sequence
 from datetime import date, datetime, time
 from enum import Enum
 from pathlib import Path
+from typing import Annotated
 from uuid import UUID
 
 import pytest
@@ -13,7 +14,7 @@ from starlette.applications import Starlette
 
 from examples.showcase import data, pages
 from examples.showcase.app import create_app
-from paive import Formats, bind_form, error_response, ui
+from paive import Bounds, Formats, Length, bind_form, error_response, ui
 from paive.components import (
     Action,
     BulkAction,
@@ -94,6 +95,12 @@ class Probe(State):
     identity: UUID
     colour: Colour
     other: Colour
+
+
+class Limited(State):
+    short: Annotated[str, Length(min=3, max=5)]
+    count: Annotated[int, Bounds(min=1, max=9)]
+    day: Annotated[date, Bounds(min=date(2026, 1, 1), max=date(2026, 12, 31))]
 
 
 def selections() -> Mapping[str, str]:
@@ -249,7 +256,16 @@ def bound() -> Mapping[str, str]:
         "colour": "green",
     }
     result = bind_form(Probe, values)
-    return {} if isinstance(result, Probe) else dict(result.fields)
+    written = {} if isinstance(result, Probe) else dict(result.fields)
+    for name, sent in (
+        ("below", {"short": "a", "count": "0", "day": "2025-12-31"}),
+        ("above", {"short": "abcdefg", "count": "10", "day": "2027-01-01"}),
+    ):
+        limited = bind_form(Limited, sent)
+        if not isinstance(limited, Limited):
+            written.update({f"{name} {key}": text for key, text in limited.fields.items()})
+
+    return written
 
 
 async def bound_in_a_zone() -> Mapping[str, str]:
@@ -287,6 +303,13 @@ async def pages_of(app: Starlette) -> Mapping[str, str]:
             app, "POST", "/chat/send", headers=FORM, body=b"message=" + b"x" * 9_000
         )
         written["POST /chat/send too long"] = f"{status} {content.decode()}"
+        # the limits of a form made from a State: too short and too large, then too long and small
+        for name, path, body in (
+            ("note", "/lab/notes", b"title=a&rating=9"),
+            ("profile", "/lab/profile", b"name=" + b"x" * 41 + b"&age=-1"),
+        ):
+            status, _, content = await call(app, "POST", path, headers=FORM, body=body)
+            written[f"POST {path} {name} outside the limits"] = f"{status} {content.decode()}"
     return written
 
 

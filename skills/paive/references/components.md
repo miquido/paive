@@ -98,8 +98,8 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
 | `ui.form_actions(*buttons, align="start")`                  | The row of the buttons of a form; `align` is `start`, `end` or `between`                                                                                                                                                                                                                                                                                                                                          |
 | `ui.error_summary(errors, ...)`                             | `errors` maps a field name to its message; `title=None`, `heading_level=2`, `ids=None` (name to the id or `Target` of the control), `id=None` (`pv-error-summary`; its title is `<id>-title`; not a view root). Renders nothing for no errors; one per page, or one with an `id` for each                                                                                                                                                                                                                                          |
 | `ui.field(label, *, name, ...)`                             | `id`, `type="text"` (`text`, `password`, `email`, `search`, `url`, `tel`, `number`, `date`, `time`, `datetime-local`, `month`, `week`), `required`, `autocomplete`, `autofocus`, `placeholder`, `value`, `hint`, `error`, `step`, `min`, `max`, `min_length`, `max_length`, `pattern`, `input_mode`, `readonly`, `disabled`, `suggestions`, `validate_endpoint`                                                            |
-| `ui.select(label, *, name, options, ...)`                   | `options` are strings, `Option(value=, label=None, disabled=False)` or `OptionGroup(label=, options=)`; `id`, `value`, `required`, `placeholder=None` (the text of the empty first option, empty when `None`), `disabled`, `hint`, `error`, `validate_endpoint`                                                                                                                                                                               |
-| `ui.text_area(label, *, name, ...)`                         | `id`, `value`, `rows=4`, `required`, `monospace=False`, `hint`, `error`, `max_length`, `min_length`, `placeholder`, `readonly`, `disabled`, `autogrow=False`, `validate_endpoint`                                                                                                                                                                                                                                          |
+| `ui.select(label, *, name, options, ...)`                   | `options` are strings, `Option(value=, label=None, disabled=False)` or `OptionGroup(label=, options=)`; `id`, `value`, `required`, `autocomplete`, `autofocus`, `placeholder=None` (the text of the empty first option, empty when `None`), `disabled`, `hint`, `error`, `validate_endpoint`                                                                                                                                                                               |
+| `ui.text_area(label, *, name, ...)`                         | `id`, `value`, `rows=4`, `required`, `autocomplete`, `autofocus`, `monospace=False`, `hint`, `error`, `max_length`, `min_length`, `placeholder`, `readonly`, `disabled`, `autogrow=False`, `validate_endpoint`                                                                                                                                                                                                                                          |
 | `ui.checkbox(label, *, name, ...)`                          | `id`, `checked=False`, `value="true"`, `required=False`, `disabled=False`, `hint`, `error`. Sends `value` only while checked: an absent name means unchecked                                                                                                                                                                                                                                                                                          |
 | `ui.switch(label, *, name, ...)`                            | As `checkbox` plus `role="switch"` and `action=None` (an `Action` sent as it changes; `GET`/`DELETE` send the switch alone, `POST`/`PUT`/`PATCH` the form around it; the newest request replaces a running one): a setting which applies at once                                                                                                                                                                                                                                                                                                                                   |
 | `ui.checkbox_group(legend, *, name, options, ...)`          | `values=()` (the checked ones), `id`, `required` (the mark, and `required_text` said to assistive technology - the server checks "at least one"), `hint`, `error`, `layout="stack"` or `"inline"`. Options `str` or `Option`. Sends one `name` per checked option                                                                                                                                                                                              |
@@ -163,22 +163,44 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
     `errors.form` to `ui.message`; the answer is the refused form with `422` (recipe in
     `recipes.md`). To show a form from an object use `ui.model_form` / `ui.fields_of` (below), or the
     `value=` of each field.
-- **`ui.model_form(kind, *, endpoint, labels, submit_label=None, value=None, errors=None, method="post",
+- **`ui.model_form(kind, *children, endpoint, labels, submit_label=None, value=None, errors=None, autofocus=None, method="post",
   label=None, actions=None, id=None)`** writes the form `bind_form(kind, ...)` reads: `errors.form` as
-  a `ui.message`, `ui.error_summary(errors.fields)`, a control for each field and the submit button
-  (`Texts.model_form_submit_label`, "Save", unless `submit_label`); native validation off. With an `id`
+  a `ui.message`, `ui.error_summary(errors.fields)`, a control for each field, the `children` (before the buttons) and the
+  submit button (`Texts.model_form_submit_label`, "Save", unless `submit_label`); native validation off. No
+  `target`/`swap`: the handler places the answer by id with `update` (recipe in `recipes.md`). With an `id`
   the controls are `<id>-<key>` and the summary `<id>-error-summary`. **`ui.fields_of(kind, *, labels,
-  value=None, errors=None)`** is the `{field name: control}` mapping, ids `pv-<key>`. `labels` is `{field
-  name or form key: str | FieldText(label=, hint=None, placeholder=None, options=None)}`, covering every
+  value=None, errors=None, autofocus=None, prefix=None)`** is the `{field name: control}` mapping, ids `pv-<key>` (`<prefix>-<key>`
+  with a `prefix`: give each such form of a page its own, and its `ui.error_summary` the matching `ids=` and an `id=`).
+  `labels` is `{field
+  name or form key: str | FieldText(label=, hint=None, placeholder=None, options=None)}` (words only), covering every
   field, never taken from attribute names. Controls: `str`/`UUID` text (required without a default),
   `Sensitive` `str` a password input which never holds a value, `int`/`float` number, `bool` checkbox,
   `date`/`time`/`datetime` their inputs, `Literal` and enumerations `select` (checkbox group for a
   `Sequence`/`Set`), `str`/`int`/`UUID` with `options` a `select`, `Sequence[str]` with `options` a
   checkbox group. `value` is `None` (defaults), an instance (`form_values(instance)`) or the raw submission,
   shown as typed. `TypeError` for what `bind_form` cannot read, a sequence of non-choices without options,
-  `Sensitive` on anything but one text, options which are not the choices of a `Literal`/enumeration. A blank
-  is the default: an optional field with a non-`None` default cannot be cleared, a `Sensitive` left blank
+  `Sensitive` on anything but one text, options which are not the choices of a `Literal`/enumeration, a
+  marker (`Length`, `Bounds`, `Control`) which does not fit its field (a `Control` only for `fields_of`). A blank is the default: an optional field with a non-`None` default cannot be cleared, a `Sensitive` left blank
   becomes its default - use `Annotated[str | None, Sensitive] = None` and read `None` as "keep".
+  Markers go on the type, `Annotated` outermost (`Annotated[str | None, Length(max=3)]`, haiway
+  refuses `Annotated[str, ...] | None`): `Annotated[str, Length(min=, max=)]` (a single `str`, a
+  password too) and `Annotated[int, Bounds(min=, max=)]` (`int`, `float`, `date`, `time`,
+  `datetime`, bounds of the field's kind) - `bind_form` refuses a value outside them
+  (`BindingText.too_short`/`too_long`; `too_small`/`too_large` for `int`/`float`,
+  `too_early`/`too_late` for `date`/`time`/`datetime`; a `Length` is checked before the verifiers,
+  `Bounds` after) and the control gets `minlength` (no `maxlength`: the browser would cut a longer text, where `bind_form`
+  refuses it with `too_long`) and `min`/`max`;
+  `from paive import Bounds, Control, Length` (keyword-only haiway `State`s, `Length(max=80)`; a
+  wrong value raises haiway's `ValidationError`, neither end, `min` above `max` or `Bounds` of different kinds a `ValueError`);
+  `Annotated[str, Control(lines=4)]` is a text area, `Control(autocomplete="email")` goes to an
+  input, a text area or a select; a `Control` the control cannot take (`lines` on anything but a
+  text area, `autocomplete` on a checkbox or a group) is a `TypeError` of `fields_of`, and
+  `bind_form` does not read it. `autofocus="<field name or form key>"` of `fields_of`/`model_form`
+  gives the focus to the one control of that field (an input, a password, a text area or a select;
+  a name which matches no field, a checkbox or a group is a `TypeError`; a `ui.error_summary` with
+  errors of fields, placed before the controls as `model_form` does, takes the focus instead). `bind_form(..., strip=True)` strips the texts of the `str` fields which are not
+  `Sensitive` (the server then counts the stripped text, the browser's `minlength` what was
+  typed). `Length` counts UTF-16 code units, as the browser.
 - **`ui.json_editor`** parses the text in the browser shortly after typing stops and marks it
     invalid (a server `error` stays until the first edit); the browser is a help, the server the authority: read the field with
     `parse_json_field(text)` (`paive.components`), which raises `ValueError` (message: reason and
@@ -613,7 +635,7 @@ def editing(value: str, error: str | None = None) -> Node:
 
 `paive.formatting`: `number(1234567)` is `1 234 567` (spaces), `decimal(1234.5678)` is `1 234.568`
 (`places=3`: up to that many decimals, trailing zeros dropped, no `-0`), `percent(0.125)` is `13%` (halves away from zero, finite only, `places=1` for a decimal; also what `ui.progress`, `ui.meter` and the charts write), `duration(seconds)` is `40 µs`, `412 ms`, `1.24 s`, `2 min 05 s`, `1 h 02 min` (finite, not negative), `moment(at)` writes a
-moment in UTC to the minute (`2026-01-31 08:05 UTC`), `time_of(at)` is a `time` element holding
+moment in UTC to the minute (`2026-01-31 08:05 UTC`; to the second with `seconds=True`), `time_of(at)` is a `time` element holding
 `moment(at)` with a machine-readable `datetime` to whole seconds (`2026-01-31T08:05:03+00:00`). A
 `datetime` without a time zone is taken as UTC.
 

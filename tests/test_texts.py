@@ -74,6 +74,9 @@ NOT_ON_A_PAGE = {
     "binding.nonexistent_datetime",
     "binding.invalid_time",
     "binding.invalid_choice",
+    # no form of the showcase has a date, time or datetime with bounds
+    "binding.too_early",
+    "binding.too_late",
     # the showcase answers its failures with the pages of ``error_response`` only by the library
     # and does not use ``paive.application``
     "errors.not_found.title",
@@ -124,7 +127,8 @@ WORDINGS = (
 
 def flat(texts: type[State], /) -> Sequence[str]:
     # the groups, the wordings of ``ErrorText``, and the language, which is a tag and no text
-    groups = {"chart", "binding", "errors", "lang", *WORDINGS}
+    # the wordings are fields of ``ErrorText`` only: ``BindingText.too_large`` is a text
+    groups = {"chart", "binding", "errors", "lang", *(WORDINGS if texts is ErrorText else ())}
     return [item.name for item in texts.__FIELDS__ if item.name not in groups]
 
 

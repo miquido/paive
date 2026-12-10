@@ -537,8 +537,8 @@ async def create(request: Request) -> Response:
     of every response, a message of an event stream that fails to render and a refused body are
     recorded. The names and values are in <https://miquido.github.io/paive/frontend/#telemetry>.
 
-- `bind_form(State, values, *, messages=None)` reads the values of `read_form`, `read_form_values`
-    or `MultipartForm.fields` into a `State`, or returns `FormErrors` (`fields`: name to message,
+- `bind_form(State, values, *, messages=None, strip=False)` reads the values of `read_form`,
+    `read_form_values` or `MultipartForm.fields` into a `State`, or returns `FormErrors` (`fields`: name to message,
     `form`: a failure of the whole). Supported: `str`, `int`, `float`, `bool`, `date`, `datetime`,
     `time`, `UUID`, enumerations, `Literal` of `str`/`int`, optional (not `bool`) or as a
     `Sequence`/`Set` (not of `bool`), else `TypeError`. A `datetime` sent without an offset (what
@@ -549,6 +549,22 @@ async def create(request: Request) -> Response:
     `int`/`float` take ASCII notation only (finite), only `ValueError`, `TypeError` and
     `ValidationError` of verifiers are collected, every error is collected; a message is the
     `FieldError` of a verifier, else `messages` of the field, else a default by type.
+    Markers go on the type with `Annotated`, which haiway requires to be the outermost annotation
+    (`Annotated[str | None, Length(max=3)]`, never `Annotated[str, ...] | None`):
+    `Annotated[str, Length(min=, max=)]` (UTF-16 code units of a single `str` as the browser counts
+    them, a line break as one; checked before the verifiers) and
+    `Annotated[int, Bounds(min=, max=)]` (also `float`, `date`, `time`, `datetime`; checked after
+    them); messages `BindingText.too_short`, `too_long`, `too_small`/`too_large` (`int`, `float`) and
+    `too_early`/`too_late` (`date`, `time`, `datetime`; a time bound is written on the clock of the
+    `Formats`). A marker where it does not fit is a `TypeError`; `from paive import Bounds,
+    Control, Length` imports the markers, haiway `State`s with keyword-only fields
+    (`Length(max=80)`), checked whenever made: a wrong value is haiway's `ValidationError`, neither
+    end, `min` above `max` or `Bounds` of different kinds a `ValueError`.
+    `Control(lines=, autocomplete=)` is the third marker, which `bind_form` and `form_values` do
+    not read and `ui.fields_of` writes into the control (`lines` a text area, `autocomplete` for an
+    input, a text area or a select; a `Control` which does not fit is a `TypeError` of
+    `fields_of`). `strip=True` strips the texts of every `str` field which is not `Sensitive`
+    first (the server then counts the stripped text, the browser's `minlength` what was typed).
     `FieldError(message, field=None)` may also come from `__init__` (without a field, or naming
     none, it is an error of the form). To fill a form from a `State` see `ui.model_form` below.
 
@@ -728,9 +744,11 @@ Forms and fields:
     `max`, `step` only for numbers and dates, `pattern`, `min_length`, `max_length` for text (others
     are refused), `placeholder`, `autocomplete`, `input_mode`, `readonly`, `disabled`,
     `suggestions`.
-    `ui.select(label, *, name, options, value=, required=, placeholder=None, validate_endpoint=, ...)`
+    `ui.select(label, *, name, options, value=, required=, placeholder=None, autocomplete=None,
+    autofocus=False, validate_endpoint=, ...)`
     (`str`, `Option(value=, label=, disabled=)`, `OptionGroup(label=, options=)`),
-    `ui.text_area(label, *, name, rows=4, monospace=, autogrow=, validate_endpoint=, ...)`, `ui.checkbox` (`required=`, `disabled=`),
+    `ui.text_area(label, *, name, rows=4, monospace=, autogrow=, autocomplete=None, autofocus=False,
+    validate_endpoint=, ...)`, `ui.checkbox` (`required=`, `disabled=`),
     `ui.switch` (`value="true"`, sent only while checked; `required=`, `disabled=`, `action=Action(...)` sends it as it changes: `GET`/`DELETE` the switch alone, `POST`/`PUT`/`PATCH` the form around it),
     `ui.checkbox_group(legend, *, name, options, values=())` (repeated `name`),
     `ui.combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, id=,
@@ -784,21 +802,37 @@ Forms and fields:
     the form in the element the refused answer replaces (answer `422` with summary and form); it is
     rendered with `autofocus`, which the client script honours once swapped in; renders nothing without errors;
     one per page, or one with an `id` of its own for each (`pv-error-summary` when not given).
-- A form built from a `State`: `ui.model_form(kind, *, endpoint, labels, submit_label=None, value=None, errors=None,
-    method="post", label=None, actions=None, id=None)` writes the form `bind_form(kind, ...)` reads: the
-    `errors.form` message, the `error_summary`, one control for each field and the submit button
-    (`Texts.model_form_submit_label`, "Save", when `submit_label` is not given); native validation is off.
-    `ui.fields_of(kind, *, labels, value=None, errors=None)` is the `{field name: control}` mapping of
-    the controls, for a layout of your own. `labels` is `{field name or form key: str | FieldText(label=,
-    hint=None, placeholder=None, options=None)}` and covers every field (else `TypeError`); the words are
-    never taken from the attributes. The control follows the type: `str`/`UUID` a text input (required without a default),
-    `str` with `Sensitive` a password input without a value, `int`/`float` a number input, `bool` a checkbox,
-    `date`/`time`/`datetime` their inputs, `Literal` and enumerations a `select` (checkbox group for a `Sequence` or
-    `Set`), `str`/`int`/`UUID` with `options` a `select`, `Sequence[str]` with `options` a checkbox group. `value` is
-    `None` (defaults), an instance (`form_values(instance)` is what it shows) or the raw submission, shown as typed;
-    a secret is shown from none of them. Controls have the ids `pv-<key>`, with an `id` of the form `<id>-<key>`.
-    What bind_form cannot read, a sequence of non-choices without options, `Sensitive` on anything but a single text
-    and options which are not the choices of a `Literal` or an enumeration are a `TypeError`. A blank is the default:
+- A form built from a `State`: `ui.model_form(kind, *children, endpoint, labels,
+    submit_label=None, value=None, errors=None, autofocus=None, method="post", label=None,
+    actions=None, id=None)` writes the form `bind_form(kind, ...)` reads: the `errors.form` message, the `error_summary`,
+    one control for each field, the `children` (before the buttons) and the submit button
+    (`Texts.model_form_submit_label`, "Save", when `submit_label` is not given); native validation
+    is off. There is no `target`/`swap`: the handler places the answer by id with `update` - the
+    list and a fresh form when valid, the form with `status_code=422` when refused (see
+    `docs/components.md`). `ui.fields_of(kind, *, labels, value=None, errors=None, autofocus=None,
+    prefix=None)` is the `{field name: control}` mapping of the controls, for a layout of your own (ids
+    `pv-<key>`, or `<prefix>-<key>` with a `prefix`: give each such form of a page its own prefix, and its `ui.error_summary` the
+    matching `ids=` and an `id=`). `labels` is `{field name or form key: str |
+    FieldText(label=, hint=None, placeholder=None, options=None)}` (words only; `Control` on the
+    `State` makes a text area or sets `autocomplete`, a `TypeError` where its control cannot take it:
+    `lines` on anything but a text area, `autocomplete` on a checkbox or a group) and covers every
+    field (else `TypeError`); the words are never taken from the attributes. `autofocus=` of
+    `fields_of`/`model_form` names the one field, by field name or form key, whose control takes
+    the focus - an input, a password, a text area or a select - and is a `TypeError` for a name
+    which matches no field or for a checkbox or a group; a `ui.error_summary` with errors of fields,
+    placed before the controls (`model_form` places it there), takes the focus instead. The control follows the type:
+    `str`/`UUID` a text input (required without a default), `str` with `Sensitive` a password input
+    without a value, `int`/`float` a number input, `bool` a checkbox, `date`/`time`/`datetime` their
+    inputs, `Literal` and enumerations a `select` (checkbox group for a `Sequence` or `Set`),
+    `str`/`int`/`UUID` with `options` a `select`, `Sequence[str]` with `options` a checkbox group.
+    `value` is `None` (defaults), an instance (`form_values(instance)` is what it shows) or the raw
+    submission, shown as typed; a secret is shown from none of them. `Length` gives the control
+    `minlength` (no `maxlength`: the browser would cut a longer text, where `bind_form` refuses it
+    with `too_long`), `Bounds` `min`/`max`. Controls have the ids `pv-<key>`, with an `id` of
+    the form `<id>-<key>`. What bind_form cannot read, a sequence of non-choices without options,
+    `Sensitive` on anything but a single text, options which are not the choices of a `Literal` or
+    an enumeration, and a marker (`Length`, `Bounds`, `Control`) which does not fit its field are a
+    `TypeError`. A blank is the default:
     an optional field with a default other than `None` cannot be cleared, and a `Sensitive` left blank becomes its
     default - declare a secret which is kept when blank as `Annotated[str | None, Sensitive] = None`.
 
@@ -1172,8 +1206,9 @@ fragment_response(htmx.fragment(htmx.li("saved"), ui.toast("Saved", tone="succes
 (`places=3`, trailing zeros dropped; `grouped=False` leaves the thousands together),
 `percent(0.125)` is `13%` (halves away from zero; `places=1` writes `12.3%` for `0.1225`; the rule of
 `ui.progress`, `ui.meter` and the charts), `day(date)` is
-`2026-11-24`, `moment(at)` is `2026-11-24 09:30 UTC`, `time_of(at)` a `time` element holding it with
-a machine-readable `datetime` (always UTC). A `datetime` without a time zone is taken as UTC.
+`2026-11-24`, `moment(at)` is `2026-11-24 09:30 UTC` (`moment(at, seconds=True)` is
+`2026-11-24 09:30:15 UTC`), `time_of(at)` a `time` element holding it with a machine-readable
+`datetime` (always UTC). A `datetime` without a time zone is taken as UTC.
 
 The conventions are `Formats` (`from paive import Formats`): `time_zone` (IANA key, default `UTC`;
 another zone needs `tzdata` on Windows), `decimal_mark` (`.`/`,`), `group_mark` (space, no-break
@@ -1200,8 +1235,10 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `ChartText` (what `text=` of a chart takes; import it from `paive.components`) and `binding` a
 `BindingText` (`missing`, `missing_choice`, `invalid`, `invalid_int`, `invalid_float`,
 `invalid_date`, `invalid_datetime`, `invalid_time`, `invalid_choice`, `ambiguous_datetime`,
-`nonexistent_datetime`: the messages of `bind_form`, after the `FieldError` of a verifier and
-`messages=`). `lang` of `Texts` (`"en"`) is the language of the texts: the default `lang` of `page` and of an error page.
+`nonexistent_datetime`, and `too_short` and `too_long` with the required `{count}`, `too_small` and
+`too_early` with the required `{min}`, `too_large` and `too_late` with the required `{max}`: the messages of `bind_form`, after
+the `FieldError` of a verifier and `messages=`). `lang` of `Texts` (`"en"`) is the language of the
+texts: the default `lang` of `page` and of an error page.
 A text parameter of a component is `str | None`; `None` is the field, a given text always wins, and
 without a `Texts` in the context the English defaults apply. Set the language per request:
 `async with ctx.scope("request", Texts(table_empty="Brak danych.", dialog_close_label="Zamknij")):`.

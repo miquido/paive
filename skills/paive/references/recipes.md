@@ -222,6 +222,15 @@ label and a `FieldText` adds a hint, a placeholder and the options of a `str`, `
 form is the same form again with the raw submission as `value` and the `FormErrors`, which shows the
 `errors.form` message, the summary and each message under its control; a secret (`Sensitive`) is
 never written into a page. With an `id` the controls are `<id>-<key>`, so two forms never share one.
+Declare limits on the type - `Annotated[str, Length(max=80)]`,
+`Annotated[int, Bounds(min=0, max=150)]` - and `bind_form` refuses a value outside them while the
+control gets `minlength`, `min` and `max` (no `maxlength`: `bind_form` says a text is too long); `Annotated[str, Control(lines=3)]` makes a `str` a text
+area (`Control` also takes `autocomplete`, for an input, a text area or a select). The
+`autofocus="<field>"` of `model_form` and `fields_of` gives the control of one field the focus (a
+`ui.error_summary` with errors of fields, placed before the controls, takes it instead). `Annotated` is always the outermost
+annotation: `Annotated[str | None, Length(max=80)] = None`. `model_form(State, *children, ...)`
+puts `children` before the buttons; it has no `target`: the handler places the answer with
+`update` (below).
 
 ```python
 from collections.abc import Mapping, Sequence
@@ -287,10 +296,13 @@ async def save_account(request):
     clock of the `time_zone` of the `Formats` (the fractions of a second are lost).
 - `fields_of(Account, labels=LABELS)` returns `{"email": node, ...}` in the order of the `State`:
     `ui.form(columns(fields["email"], fields["seats"]), ...)` lays them out; put `ui.error_summary`
-    above them yourself, its links go to `pv-<key>`.
+    above them yourself, its links go to `pv-<key>`. Two such forms in one page each get a
+    `prefix=` (ids `<prefix>-<key>`) and their summary the matching `ids=` and an `id=`.
 - A field which `bind_form` cannot read (a nested `State`, a mapping, a union), a sequence of
     something which is no choice without `options`, a `Sensitive` which is not a single text, and
-    `options` which are not exactly the choices of a `Literal` or an enumeration raise `TypeError`.
+    `options` which are not exactly the choices of a `Literal` or an enumeration, and a marker which
+    does not fit its field (`Length` on anything but a single `str`, `Bounds` of another kind, a
+    `Control` the field cannot take - `fields_of` only -, a marker twice) raise `TypeError`.
 
 ## A table with filters and paging
 

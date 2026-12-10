@@ -30,9 +30,81 @@
     `GRAPH_FULL` (the step which shows the graph at its own size), `GRAPH_ZOOM` (written by the script on the root), `GRAPH_TOOLS`, `GRAPH_ZOOM_IN`,
     `GRAPH_ZOOM_OUT`, `GRAPH_FIT` and `GRAPH_LEVEL`.
 - The showcase has a graph of 36 plain nodes in a viewport.
+- `Length(min=None, max=None)` and `Bounds(min=None, max=None)`, also `paive.Length` and
+    `paive.Bounds` (`paive.binding`): limits declared on a field of a `State` with `Annotated`,
+    which has to be the outermost annotation of the field (`Annotated[str | None, Length(max=80)]
+    = None`), a `type` alias of an `Annotated` included.
+    `Length` is the number of characters of a single `str` (a `Sensitive` one too), `Bounds` the
+    smallest and largest value of an `int`, `float`, `date`, `time` or `datetime`, of the kind of
+    the field (a `datetime` bound without a time zone is UTC). Both are haiway `State`s with
+    keyword-only fields (`Length(max=80)`; `Length(80)` is a `TypeError`), and every way of making
+    one checks it: the constructor, `updating`, `copy.replace`, `validate`, `from_mapping`. A field
+    which is wrongly typed or out of range raises haiway's `ValidationError`, which is not a
+    `ValueError` (a `Length` with a negative `min`, a `max` below 1, a non-integer or a `bool`;
+    `Bounds` with a `bool`, a `float` which is not finite, a `time` or `datetime` with a fraction
+    of a second, a `time` with a time zone); what spans the fields is a `ValueError` (neither end;
+    `min` above `max`; `Bounds` of different kinds). A marker on another field, of another kind,
+    given twice, or given as its class (`Annotated[str, Length]`), is a `TypeError` of `bind_form`,
+    `form_values` and `fields_of`.
+    `bind_form` refuses a text outside its `Length` - counted as the browser counts `minlength` and
+    `maxlength`, in UTF-16 code units (an emoji is two) with a `"\r\n"` as one, and checked before
+    the verifiers - and a value outside its `Bounds` after the verifiers; `ui.fields_of` and
+    `ui.model_form` give the control `minlength` from a `Length` and `min` and `max` from `Bounds`
+    (a `datetime` as the wall clock of the `time_zone` of the `Formats`; a bound with seconds sets
+    `step=1`). A `Length` writes no `maxlength`: the browser would cut a longer text as it is typed
+    or pasted, where `bind_form` refuses it with `too_long` and the user sees why.
+- The `BindingText` fields `too_short` ("Characters: at least {count}"), `too_long` ("Characters: at
+    most {count}"), `too_small` ("Enter a value of at least {min}"), `too_large` ("Enter a value of
+    at most {max}"), `too_early` ("Enter {min} or later") and `too_late` ("Enter {max} or
+    earlier"): each has to use its one placeholder. `too_small` and `too_large` are the messages of
+    an `int` or a `float` outside its `Bounds`, `too_early` and `too_late` of a `date`, `time` or
+    `datetime`. `{count}` is written as a whole number and `{min}` and `{max}` as a number, a date,
+    a time or a datetime in the `Formats` of the context (a time on its clock - `8:00 AM` under
+    `clock="12h"`, `08:00` on the 24-hour clock - with the seconds when it has some). They come
+    after a `FieldError` of a verifier and `messages=`.
+- `bind_form(..., strip=False)`: with `strip=True` every text of a `str` field which is not
+    `Sensitive` is stripped of its surrounding whitespace before the `Length` and the verifiers.
+- `Control(lines=None, autocomplete=None)`, also `paive.Control`: the third marker, for how
+    `ui.fields_of` and `ui.model_form` write the control of a field where that is no word. A haiway
+    `State` with keyword-only fields, checked in every way of making one, like `Length` and
+    `Bounds`: a `lines` below 1 or not whole and a blank `autocomplete` raise haiway's
+    `ValidationError`. `lines` makes a single `str` which is not `Sensitive` a `ui.text_area` of
+    that many rows; `autocomplete` goes to an input (a text, a password, a number, a `UUID`, a date,
+    a time or a datetime), a text area and a select (one made by `FieldText(options=...)` or of a
+    single `Literal` or enumeration). `Control()` with nothing set changes nothing. A `Control`
+    which does not fit its field - `lines` on anything but a text area (a select made by `options`
+    included), `autocomplete` on a checkbox or a group of checkboxes - is a `TypeError` of
+    `ui.fields_of` and `ui.model_form`, the only place which knows the control; `bind_form` and
+    `form_values` do not read a `Control`. One given twice to a field is a `TypeError` of all of
+    them. `fields_of` also refuses an option which the `Length` or `Bounds` of its field always
+    refuse (`MarkupError`). `FieldText` stays the words: the label, the hint, the placeholder and
+    the options.
+- `ui.fields_of(..., autofocus=None)` and `ui.model_form(..., autofocus=None)`: the name of the one
+    field whose control takes the focus, by its field name or its form key as `labels` and `errors`
+    are keyed. An input, a password, a text area and a select (one made by `options` included)
+    take it. A name which matches no field, or a field whose control is a checkbox or a group of
+    checkboxes, is a `TypeError`. The focus is chosen per call, so it is no part of the `State`.
+    A `ui.error_summary` with errors of fields, placed before the controls (`ui.model_form` places
+    it there), takes the focus instead; a refusal of the form alone has no summary.
+- `ui.text_area` and `ui.select` gain the keyword-only `autocomplete: str | None = None` and
+    `autofocus: bool = False`, written to the control as `ui.field` writes them to its input.
+- `ui.model_form(kind, *children, ...)`: `children` follow the generated controls, before the
+    buttons.
+- `formatting.moment(..., seconds=False)`: with `seconds=True` the time of day is written to the
+    second (`2026-01-31 08:05:30 UTC`), in the 24-hour and the 12-hour clock.
+- `ui.fields_of(..., prefix=None)`: the ids of the controls are `<prefix>-<key>`, as the ones of
+    `ui.model_form(id=)`; give each `fields_of` form of one page its own, and its `ui.error_summary`
+    the matching `ids=` and an `id=`.
+- The showcase has a form of notes with limits (`Length`, `Bounds`) which adds to a list, and the
+    profile form of `/lab` a text area and limits.
 
 ### Changed
 
+- paive requires haiway `~=0.70.2` (was `~=0.68.1`). Haiway 0.70 requires `Annotated` to be
+    the outermost annotation of a `State` field: `Annotated[str, Length(max=80)] | None` is a
+    `TypeError`, write `Annotated[str | None, Length(max=80)]` - it matters for the `State` of
+    every `bind_form` and `ui.fields_of` form which marks a field (`Sensitive`, `Alias`,
+    `Verifier`, `Length`...).
 - The element of a `ui.graph` which scrolls and takes the focus (`tabindex="0"`, the focus ring and
     the `overflow`) is now the inner `data-graph-view` element, no longer the root `data-graph`
     element, and it is also the `region` with the name of the graph (`role` and `aria-label` moved
@@ -41,6 +113,12 @@
     ranks (and the padding of the graph) are in a `data-graph-canvas` element inside the view, beside
     the layer: an application which styles or scripts the root of a graph (its padding, its scroll position, its
     focus) now meets the view and the canvas instead.
+
+### Fixed
+
+- `ui.datetime_field` no longer raises `OverflowError` for a `min` or `max` whose wall clock in the
+    `time_zone` of the `Formats` is past an end of the calendar (years 1 to 9999): the two are
+    compared as moments, and such an end is not written to the control.
 
 ## 0.2.0
 

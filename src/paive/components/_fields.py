@@ -1,6 +1,6 @@
 import re
 from collections.abc import Collection, Mapping, Sequence
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from math import floor, isfinite
 from typing import Annotated, Final, Literal, get_args
 
@@ -11,9 +11,11 @@ from paive._hooks import ERROR_SUFFIX, SLIDER_OUTPUT
 from paive._moments import (
     clock_text,
     day_text,
+    instant,
     local_moment,
     moment_text,
-    utc_moment,
+    shown_moment,
+    wants_seconds,
     whole_day,
 )
 from paive._routing import Address
@@ -62,7 +64,6 @@ _ACCEPTED: Final = re.compile(r"\.[A-Za-z0-9]+|[a-z]+/(?:[a-z0-9][a-z0-9.+_-]*|\
 
 # what the label of a field is called in the refusal of a blank one - the one text for every field
 FIELD_LABEL_WHAT: Final = "A field label"
-_SECONDS_IN_MINUTE: Final = 60
 FIELD: Final = htmx.style(display="grid", gap="0.25rem", font_size="0.92rem")
 FIELD_LABEL: Final = htmx.style(font_weight=500)
 # the mark of a required field, after its label - the native attribute is the signal for assistive
@@ -582,14 +583,7 @@ def _verified_span(step: int | float | None, what: str, /, *, whole: bool = Fals
         raise MarkupError(f"The step of {what} is {unit} above zero")
 
 
-def _wants_seconds(step: float | None, *given: time | datetime | None) -> bool:
-    # a step below a minute needs the seconds written, so does a value which has some
-    return (step is not None and step < _SECONDS_IN_MINUTE) or any(
-        at is not None and at.second != 0 for at in given
-    )
-
-
-def _refuse_reversed[Value: (date, datetime)](
+def _refuse_reversed[Value: (date, timedelta)](
     first: Value | None,
     last: Value | None,
     what: str,
@@ -689,7 +683,7 @@ def time_field(  # noqa: PLR0913 - the attributes of an input, each one optional
         When ``step`` is not a number of seconds above zero.
     """
     _verified_span(step, "a time field")
-    seconds: bool = _wants_seconds(step, value, min, max)
+    seconds: bool = wants_seconds(step, value, min, max)
     return field(
         label,
         name=name,
@@ -738,7 +732,9 @@ def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one opti
     below a minute or one of them has seconds. ``bind_form`` reads such a text back in the same
     zone. ``step`` is in seconds. A ``value`` outside ``min`` and ``max`` is written as it is - the
     browser shows it as invalid. ``min`` and ``max`` are compared as moments, before they are
-    written, so an hour which the clocks repeat does not make a range look reversed.
+    written, so an hour which the clocks repeat does not make a range look reversed; one whose
+    wall clock is past an end of the calendar (the last hours of the year 9999 in Tokyo, say) is
+    not written, as the input cannot hold it.
 
     Raises
     ------
@@ -748,14 +744,14 @@ def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one opti
     """
     _verified_span(step, "a datetime field")
     _refuse_reversed(
-        None if min is None else utc_moment(min),
-        None if max is None else utc_moment(max),
+        None if min is None else instant(min),
+        None if max is None else instant(max),
         "a datetime field",
     )
-    local_value, local_min, local_max = (
-        None if at is None else local_moment(at).replace(tzinfo=None) for at in (value, min, max)
-    )
-    seconds: bool = _wants_seconds(step, local_value, local_min, local_max)
+    local_value = None if value is None else local_moment(value).replace(tzinfo=None)
+    # a bound past an end of the calendar on the wall clock is not written: the input cannot hold it
+    local_min, local_max = (None if at is None else shown_moment(at) for at in (min, max))
+    seconds: bool = wants_seconds(step, local_value, local_min, local_max)
     return field(
         label,
         name=name,
@@ -963,7 +959,7 @@ def _select_option(option: str | Option, /, *, value: str | None) -> Node:
 
 
 @names_control
-def select(
+def select(  # noqa: PLR0913 - the attributes of a select, each one optional
     label: str,
     *,
     name: str,
@@ -971,6 +967,8 @@ def select(
     id: str | Target | None = None,  # noqa: A002
     value: str | None = None,
     required: bool = False,
+    autocomplete: str | None = None,
+    autofocus: bool = False,
     placeholder: str | None = None,
     disabled: bool = False,
     hint: str | None = None,
@@ -986,8 +984,9 @@ def select(
     chooses (with ``placeholder`` as its text, empty when ``None``). An empty ``Option`` value or
     an empty ``OptionGroup`` is refused when it is made.
     The ``id`` of the select is ``id``, or ``pv-<name>`` when not given - give an ``id`` when the
-    same ``name`` appears twice in a page. ``validate_endpoint`` checks the choice live, as for a
-    ``field``.
+    same ``name`` appears twice in a page. ``autocomplete`` (``"country"``, ``"off"``) and
+    ``autofocus`` are written to the select, as ``field`` writes them to its input.
+    ``validate_endpoint`` checks the choice live, as for a ``field``.
     """
     value = chosen_value(value)
     known: Sequence[Option] = resolved_options(options)
@@ -1022,6 +1021,8 @@ def select(
             id=control_id,
             name=name,
             required=required,
+            autocomplete=autocomplete,
+            autofocus=autofocus,
             disabled=disabled,
             aria_describedby=described(control_id, hint=hint, error=error),
             aria_invalid=True if error else None,
@@ -1043,6 +1044,8 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
     value: str | None = None,
     rows: int = 4,
     required: bool = False,
+    autocomplete: str | None = None,
+    autofocus: bool = False,
     monospace: bool = False,
     hint: str | None = None,
     error: str | None = None,
@@ -1060,8 +1063,9 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
     same ``name`` appears twice in a page. ``min_length`` and ``max_length`` limit the text the
     browser accepts - they write no hint, give the ``hint`` from the same constant. With
     ``autogrow`` the area grows with its text, between 4.5rem and 24rem, where the browser
-    supports ``field-sizing`` (the others keep ``rows``). ``validate_endpoint`` checks the text
-    live, as for a ``field``.
+    supports ``field-sizing`` (the others keep ``rows``). ``autocomplete`` (``"street-address"``,
+    ``"off"``) and ``autofocus`` are written to the text area, as ``field`` writes them to its
+    input. ``validate_endpoint`` checks the text live, as for a ``field``.
     """
     return unlabelled_text_area(
         label,
@@ -1070,6 +1074,8 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
         value=value,
         rows=rows,
         required=required,
+        autocomplete=autocomplete,
+        autofocus=autofocus,
         monospace=monospace,
         hint=hint,
         error=error,
@@ -1091,6 +1097,8 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
     value: str | None = None,
     rows: int = 4,
     required: bool = False,
+    autocomplete: str | None = None,
+    autofocus: bool = False,
     monospace: bool = False,
     hint: str | None = None,
     error: str | None = None,
@@ -1125,6 +1133,8 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
             name=name,
             rows=rows,
             required=required,
+            autocomplete=autocomplete,
+            autofocus=autofocus,
             maxlength=max_length,
             minlength=min_length,
             placeholder=placeholder,
