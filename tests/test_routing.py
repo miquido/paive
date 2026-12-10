@@ -716,7 +716,7 @@ async def test_a_bulk_action_with_a_handler_is_written_in_a_request(serve: Serve
         # a ``get`` action is given the selection by ``include``, which updates the action
         actions = [BulkAction(label="Open", action=Action(endpoint=Endpoint(item, task_id=2)))]
         selection = Selection(form=Target(id="bar"))
-        return PlainTextResponse(render(ui.bulk_actions(actions, selection=selection)))
+        return PlainTextResponse(render(ui.bulk_actions(*actions, selection=selection)))
 
     app = await serve(routes=(Route("/bulk", bulk), Route("/items/{task_id:int}", item)))
     status, _, content = await call(app, "GET", "/bulk")

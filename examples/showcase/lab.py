@@ -337,17 +337,15 @@ def reviewers() -> Node:
 def people_bar() -> Node:
     """The bar of the bulk actions, outside of the table it acts on: a replaced table keeps it."""
     return ui.bulk_actions(
-        [
-            BulkAction(
-                label="Choose",
-                action=Action(endpoint=chosen, method="get", target=CHOSEN),
-            ),
-            BulkAction(
-                label="Remove",
-                action=Action(endpoint=chosen, method="delete", target=CHOSEN),
-                variant="danger",
-            ),
-        ],
+        BulkAction(
+            label="Choose",
+            action=Action(endpoint=chosen, method="get", target=CHOSEN),
+        ),
+        BulkAction(
+            label="Remove",
+            action=Action(endpoint=chosen, method="delete", target=CHOSEN),
+            variant="danger",
+        ),
         selection=people_selection(),
         label="People",
     )
@@ -374,12 +372,10 @@ def pages_selection() -> Selection:
 def pages_bar(part: int, /) -> Node:
     """The bar of the table by pages, outside of it: a replaced table does not replace the bar."""
     return ui.bulk_actions(
-        [
-            BulkAction(
-                label="Dismiss",
-                action=Action(endpoint=Endpoint(dismiss, query={"part": part}), target=PAGES),
-            )
-        ],
+        BulkAction(
+            label="Dismiss",
+            action=Action(endpoint=Endpoint(dismiss, query={"part": part}), target=PAGES),
+        ),
         selection=pages_selection(),
         label="Scientists",
     )

@@ -1259,7 +1259,7 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
     required: bool = False,
     autocomplete: str | None = None,
     autofocus: bool = False,
-    monospace: bool = False,
+    mono: bool = False,
     hint: str | None = None,
     error: str | None = None,
     max_length: int | None = None,
@@ -1270,7 +1270,7 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
     autogrow: bool = False,
     validate_endpoint: Address | None = None,
 ) -> Node:
-    """A labelled multi-line text input; ``monospace`` for code and data such as JSON.
+    """A labelled multi-line text input; ``mono`` for code and data such as JSON.
 
     The ``id`` of the input is ``id``, or ``pv-<name>`` when not given - give an ``id`` when the
     same ``name`` appears twice in a page. ``min_length`` and ``max_length`` limit the text the
@@ -1289,7 +1289,7 @@ def text_area(  # noqa: PLR0913 - the attributes of a text area, each one option
         required=required,
         autocomplete=autocomplete,
         autofocus=autofocus,
-        monospace=monospace,
+        mono=mono,
         hint=hint,
         error=error,
         max_length=max_length,
@@ -1312,7 +1312,7 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
     required: bool = False,
     autocomplete: str | None = None,
     autofocus: bool = False,
-    monospace: bool = False,
+    mono: bool = False,
     hint: str | None = None,
     error: str | None = None,
     max_length: int | None = None,
@@ -1353,12 +1353,12 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
             placeholder=placeholder,
             readonly=readonly,
             disabled=disabled,
-            spellcheck=False if monospace else None,
+            spellcheck=False if mono else None,
             aria_describedby=described(control_id, hint=hint, error=error, error_slot=error_slot),
             aria_invalid=True if error else None,
             css=[
                 FIELD_INPUT,
-                *([FIELD_MONOSPACE] if monospace else []),
+                *([FIELD_MONOSPACE] if mono else []),
                 *([_FIELD_AUTOGROW] if autogrow else []),
             ],
             **live_validation(validate_endpoint, control_id),

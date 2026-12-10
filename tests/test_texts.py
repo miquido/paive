@@ -44,7 +44,6 @@ NOT_TEXTS = {
     ("checkbox", "value"),  # the value a checkbox sends
     ("switch", "value"),
     ("text_area", "placeholder"),  # nothing, not English
-    ("sparkline", "empty"),  # a dash, no language
     ("json_view", "truncated"),  # an ellipsis, no language
     ("filters", "trigger"),  # the events of htmx
     ("pagination", "param"),  # the name of a query parameter
@@ -70,6 +69,7 @@ NOT_ON_A_PAGE = {
     "grouped_bar_chart_empty",
     "line_chart_empty",
     "donut_chart_empty",
+    "sparkline_empty",
     "chart.one_category",
     "chart.donut_zero_summary",
     "binding.missing_choice",
@@ -393,13 +393,16 @@ async def test_the_texts_of_the_innermost_context_apply() -> None:
 @pytest.mark.asyncio
 async def test_the_charts_take_the_chart_text_of_the_context_unless_given_one() -> None:
     chart = ChartText(category_head="Kategoria", value_head="Wartość")
-    async with ctx.scope("test", Texts(chart=chart, bar_chart_empty="Brak.")):
+    texts = Texts(chart=chart, bar_chart_empty="Brak.", sparkline_empty="n/d")
+    async with ctx.scope("test", texts):
         assert "Kategoria" in render(ui.bar_chart("T", data=[Datum(label="a", value=1)]))
         given = ChartText(category_head="Rubrik")
         shown = render(ui.bar_chart("T", data=[Datum(label="a", value=1)], text=given))
         assert "Rubrik" in shown
         assert "Kategoria" not in shown
         assert "Brak." in render(ui.bar_chart("T", data=[]))
+        assert ">n/d<" in render(ui.sparkline([], label="S"))
+        assert ">?<" in render(ui.sparkline([], label="S", empty="?"))
 
 
 def test_a_template_with_another_placeholder_is_refused_when_the_texts_are_made() -> None:
@@ -551,7 +554,7 @@ async def test_the_guard_and_the_notice_say_what_the_texts_say_where_they_are_re
 
 def test_a_lazy_tab_and_the_pagination_use_the_texts_outside_of_a_context() -> None:
     items = [Tab(key="a", label="A", content="x"), LazyTab(key="b", label="B", endpoint="/b")]
-    tabs = render(ui.tabs(items, label="L", id="t"))
+    tabs = render(ui.tabs(*items, label="L", id="t"))
     assert "Loading…" in tabs
     paging = Paging(total=50, per_page=10, number=2)
     shown = render(ui.pagination(paging, endpoint="/p", target="t", param="page"))

@@ -711,11 +711,11 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
     )
 
 
-def suggested(options: Sequence[str | Option], *, empty: str | None = None) -> Node:
+def suggested(*options: str | Option, empty: str | None = None) -> Node:
     """The answer of the endpoint of ``Suggestions``: the options to offer, as the content of the
     list of a ``combobox`` or a ``multi_select``.
 
-    Answer with it - ``fragment_response(ui.suggested([...]))`` - for the text sent in the query
+    Answer with it - ``fragment_response(ui.suggested(*names))`` - for the text sent in the query
     parameter ``QUERY_PARAM``. An option is a text or an ``Option``, whose ``label`` is what the
     user reads and whose ``value`` is what is sent; a disabled one is shown and cannot be chosen.
     The client script gives them their ids and marks the chosen ones. Where there is nothing to

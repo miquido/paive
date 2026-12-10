@@ -655,7 +655,8 @@ async def test_navigation_components_compare_addresses_without_the_language() ->
             request,
             "Tabs",
             ui.nav_tabs(
-                [NavTab(label="Home", endpoint=home), NavTab(label="Tasks", endpoint="/tasks")],
+                NavTab(label="Home", endpoint=home),
+                NavTab(label="Tasks", endpoint="/tasks"),
                 current="/",
                 target=Target(id="panel"),
                 label="Tabs",

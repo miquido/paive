@@ -265,7 +265,8 @@ def test_markdown_editor_refuses_what_it_cannot_point_at_and_escapes() -> None:
 def test_the_tabs_still_load_their_panels_once_as_before() -> None:
     html = render(
         tabs(
-            [Tab(key="a", label="A", content=None), LazyTab(key="b", label="B", endpoint="/b")],
+            Tab(key="a", label="A", content=None),
+            LazyTab(key="b", label="B", endpoint="/b"),
             label="x",
             id="t",
         )

@@ -574,7 +574,7 @@ SECTIONS = [
 def view(current: str) -> Node:
     # the content of #view: the tabs with `current` selected, then its panel
     return htmx.fragment(
-        ui.nav_tabs(SECTIONS, current=current, target=VIEW, label="Sections"),
+        ui.nav_tabs(*SECTIONS, current=current, target=VIEW, label="Sections"),
         htmx.p(f"This is {current}."),
     )
 
@@ -1466,7 +1466,7 @@ def assignment_form(
 
 async def assignees(request: Request) -> Response:
     text = request.query_params.get(QUERY_PARAM, "").casefold()
-    return fragment_response(ui.suggested([name for name in PEOPLE if text in name.casefold()]))
+    return fragment_response(ui.suggested(*[name for name in PEOPLE if text in name.casefold()]))
 
 
 async def save(request: Request) -> Response:
@@ -1540,18 +1540,16 @@ def orders_view(notice: str | None = None) -> Node:
     return htmx.fragment(
         ui.message(notice, tone="success") if notice else None,
         ui.bulk_actions(
-            [
-                BulkAction(
-                    label="Delete",
-                    action=Action(
-                        endpoint="orders/delete",
-                        method="post",
-                        target=ORDERS,
-                        confirm="Delete the selected orders?",
-                    ),
-                    variant="danger",
-                )
-            ],
+            BulkAction(
+                label="Delete",
+                action=Action(
+                    endpoint="orders/delete",
+                    method="post",
+                    target=ORDERS,
+                    confirm="Delete the selected orders?",
+                ),
+                variant="danger",
+            ),
             selection=selection,
         ),
         ui.table(
@@ -1619,20 +1617,18 @@ def users_table(names: Mapping[int, str]) -> Node:
                     name,
                     ui.menu(
                         ("Actions", htmx.span(f" for {name}", css=VISUALLY_HIDDEN)),
-                        items=[
-                            MenuLink(label="Open profile", href=f"users/{uid}"),
-                            "separator",
-                            MenuAction(
-                                label="Delete user",
-                                action=Action(
-                                    endpoint=f"users/{uid}",
-                                    method="delete",
-                                    target=USERS,
-                                    confirm=f"Delete {name}?",
-                                ),
-                                variant="danger",
+                        MenuLink(label="Open profile", href=f"users/{uid}"),
+                        "separator",
+                        MenuAction(
+                            label="Delete user",
+                            action=Action(
+                                endpoint=f"users/{uid}",
+                                method="delete",
+                                target=USERS,
+                                confirm=f"Delete {name}?",
                             ),
-                        ],
+                            variant="danger",
+                        ),
                         id=f"user-{uid}-menu",
                         size="small",
                         align="end",

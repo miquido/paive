@@ -21,6 +21,7 @@ Breaking changes of the API are marked **Breaking** under Changed.
     the one of the `max` is a `MarkupError`.
 - The showcase uses `ui.number_field` for the rows of the export of the activity, and its lab a
     `ui.month_field` and a `ui.week_field`.
+- `Texts.sparkline_empty` (`"-"`): what `ui.sparkline` says without values.
 
 ### Changed
 
@@ -54,6 +55,19 @@ Breaking changes of the API are marked **Breaking** under Changed.
     are gone. Before: `ui.open_dialog("Details", target=DETAILS, load=Action(endpoint=details,
     target=ui.dialog_body(DETAILS)))`; after: `ui.open_dialog("Details", target=DETAILS,
     load_endpoint=details)`. The request is a `GET`; the behaviour in the browser is the same.
+- **Breaking:** the items of `ui.breadcrumbs`, `ui.nav_tabs`, `ui.tabs`, `ui.bulk_actions`,
+    `ui.suggested` and `ui.menu` are separate positional arguments, as the children of the other
+    components are, in place of a list: `ui.breadcrumbs([Crumb(...), Crumb(...)])` becomes
+    `ui.breadcrumbs(Crumb(...), Crumb(...))` and `ui.menu("Actions", id=..., items=[...])` becomes
+    `ui.menu("Actions", *items, id=...)`. A list in hand is passed with `*`
+    (`ui.nav_tabs(*tabs, ...)`). `key_values(items)`, `sparkline(values)` and the rows of a table
+    stay sequences.
+- **Breaking:** `ui.text_area(monospace=)` is `ui.text_area(mono=)`.
+- **Breaking:** `ui.tabs(selected=)` is `ui.tabs(current=)`, the key of the tab shown first.
+- The `orientation` of `ui.bar_chart` and `ui.grouped_bar_chart` is typed `Orientation`, as that
+    of `ui.nav_list`; the values are the same.
+- `ui.sparkline(empty=)` is `None` by default, which writes `Texts.sparkline_empty` (`"-"`, as
+    before); a text given is written as it is.
 
 ## 0.3.0
 

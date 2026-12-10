@@ -157,7 +157,7 @@ def test_the_bar_is_the_form_of_the_selection_with_a_polite_count_and_the_button
     action = Action(endpoint="/done", method="post", target=Target(id="list"))
     html = render(
         ui.bulk_actions(
-            [BulkAction(label="Done", action=action)], selection=Selection(form=FORM, scope="all")
+            BulkAction(label="Done", action=action), selection=Selection(form=FORM, scope="all")
         )
     )
     assert html.startswith('<form id="bar" aria-label="Bulk actions"')
@@ -177,7 +177,7 @@ def test_the_bar_is_the_form_of_the_selection_with_a_polite_count_and_the_button
 def test_the_count_and_the_buttons_follow_the_keys_selected_as_rendered() -> None:
     html = render(
         ui.bulk_actions(
-            [BulkAction(label="Done", action=Action(endpoint="/d", method="post"))],
+            BulkAction(label="Done", action=Action(endpoint="/d", method="post")),
             selection=Selection(form=FORM, selected={"a", "b", "c"}),
             status="Wybrano: {count}",
             label="Zbiorczo",
@@ -195,7 +195,7 @@ def test_a_get_and_a_delete_include_the_checkboxes_of_the_form_a_post_sends_the_
 
     def sent(method: str, include: str | None = None) -> str:
         action = Action(endpoint="/x", method=method, include=include)  # pyright: ignore[reportArgumentType]
-        return render(ui.bulk_actions([BulkAction(label="Go", action=action)], selection=selection))
+        return render(ui.bulk_actions(BulkAction(label="Go", action=action), selection=selection))
 
     for method in ("get", "delete"):
         assert 'hx-include="[form=&quot;bar&quot;]"' in sent(method)
@@ -210,7 +210,7 @@ def test_a_get_and_a_delete_include_the_checkboxes_of_the_form_a_post_sends_the_
 def test_the_bar_refuses_no_action_and_a_status_which_cannot_be_formatted() -> None:
     selection = Selection(form=FORM)
     with pytest.raises(MarkupError, match="at least one"):
-        ui.bulk_actions([], selection=selection)
+        ui.bulk_actions(selection=selection)
 
     action = BulkAction(label="Go", action=Action(endpoint="/x", method="post"))
     # the client fills the count by its plain name only: a specification or a conversion would be
@@ -218,7 +218,7 @@ def test_the_bar_refuses_no_action_and_a_status_which_cannot_be_formatted() -> N
     # field of ``Texts`` is
     for status in ("{number}", "{count[0]}", "{count:d}", "{count!r}", "{}", "{"):
         with pytest.raises(MarkupError, match=r"count|formatted"):
-            ui.bulk_actions([action], selection=selection, status=status)
+            ui.bulk_actions(action, selection=selection, status=status)
 
         with pytest.raises(ValidationError):
             Texts(bulk_actions_status=status)
@@ -242,7 +242,7 @@ async def test_the_texts_of_the_selection_come_from_the_context_unless_given() -
         assert 'aria-label="Select' not in table
         later = render(ui.table_rows(HEAD, rows("a"), selection=selection))
         assert 'aria-label="Wybierz"' in later
-        bar = render(ui.bulk_actions([action], selection=selection))
+        bar = render(ui.bulk_actions(action, selection=selection))
         assert ">Wybrano: 0<" in bar
         assert 'aria-label="Akcje"' in bar
         assert ">Wyczyść<" in bar

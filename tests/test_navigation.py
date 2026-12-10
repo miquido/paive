@@ -21,7 +21,7 @@ def _items() -> Sequence[Tab | LazyTab]:
 
 
 def test_tabs_wire_each_tab_to_its_panel() -> None:
-    html = render(tabs(_items(), label="Sections", id="sec"))
+    html = render(tabs(*_items(), label="Sections", id="sec"))
     assert 'role="tablist" aria-label="Sections"' in html
     for key in ("one", "two", "three"):
         assert f'id="sec-tab-{key}"' in html
@@ -33,7 +33,7 @@ def test_tabs_wire_each_tab_to_its_panel() -> None:
 
 
 def test_the_first_tab_is_selected_by_default_and_is_the_only_one_in_the_tab_order() -> None:
-    html = render(tabs(_items(), label="x", id="sec"))
+    html = render(tabs(*_items(), label="x", id="sec"))
     assert html.count('aria-selected="true"') == 1
     assert 'aria-selected="true" tabindex="0"' in html
     assert html.count('tabindex="-1"') == 2
@@ -42,21 +42,21 @@ def test_the_first_tab_is_selected_by_default_and_is_the_only_one_in_the_tab_ord
     assert 'id="sec-panel-one" aria-labelledby="sec-tab-one" tabindex="0" class="' in html
 
 
-def test_the_selected_key_picks_the_tab_and_the_panel_to_show() -> None:
-    html = render(tabs(_items(), label="x", id="sec", selected="two"))
+def test_the_current_key_picks_the_tab_and_the_panel_to_show() -> None:
+    html = render(tabs(*_items(), label="x", id="sec", current="two"))
     assert 'id="sec-tab-two" aria-controls="sec-panel-two" aria-selected="true"' in html
     assert 'id="sec-panel-two" aria-labelledby="sec-tab-two" tabindex="0" class="' in html
     assert 'id="sec-panel-one" aria-labelledby="sec-tab-one" tabindex="0" hidden' in html
 
 
 def test_a_lazy_panel_loads_when_shown_or_at_once_when_selected() -> None:
-    lazy = render(tabs(_items(), label="x", id="sec"))
+    lazy = render(tabs(*_items(), label="x", id="sec"))
     assert f'hx-get="/three" hx-trigger="{SHOW} once"' in lazy
     assert 'role="status"' in lazy
     assert "Loading…" in lazy
-    selected = render(tabs(_items(), label="x", id="sec", selected="three"))
+    selected = render(tabs(*_items(), label="x", id="sec", current="three"))
     assert 'hx-get="/three" hx-trigger="load"' in selected
-    assert "hx-get" not in render(tabs(_items()[:2], label="x", id="sec"))
+    assert "hx-get" not in render(tabs(*_items()[:2], label="x", id="sec"))
 
 
 def test_a_lazy_panel_shows_its_content_as_the_placeholder_and_the_loading_text_is_given() -> None:
@@ -64,7 +64,7 @@ def test_a_lazy_panel_shows_its_content_as_the_placeholder_and_the_loading_text_
         LazyTab(key="a", label="A", endpoint="/a", placeholder="wait"),
         LazyTab(key="b", label="B", endpoint="/b"),
     ]
-    html = render(tabs(items, label="x", id="sec", loading="Ładowanie"))
+    html = render(tabs(*items, label="x", id="sec", loading="Ładowanie"))
     assert "wait" in html
     assert "Ładowanie" in html
     assert "Loading" not in html
@@ -72,15 +72,15 @@ def test_a_lazy_panel_shows_its_content_as_the_placeholder_and_the_loading_text_
 
 def test_tabs_refuse_what_cannot_be_wired() -> None:
     with pytest.raises(MarkupError):
-        tabs([], label="x", id="sec")
+        tabs(label="x", id="sec")
     with pytest.raises(MarkupError):
-        tabs([*_items(), Tab(key="one", label="Again", content=None)], label="x", id="sec")
+        tabs(*_items(), Tab(key="one", label="Again", content=None), label="x", id="sec")
     with pytest.raises(MarkupError):
-        tabs(_items(), label="x", id="sec", selected="missing")
+        tabs(*_items(), label="x", id="sec", current="missing")
     with pytest.raises(MarkupError):
-        tabs(_items(), label="x", id="has space")
+        tabs(*_items(), label="x", id="has space")
     with pytest.raises(MarkupError):
-        tabs(_items(), label="x", id="")
+        tabs(*_items(), label="x", id="")
 
 
 def test_a_tab_key_is_an_identifier() -> None:
@@ -90,7 +90,7 @@ def test_a_tab_key_is_an_identifier() -> None:
 
 
 def test_tabs_escape_hostile_text() -> None:
-    html = render(tabs([Tab(key="a", label=HOSTILE, content=HOSTILE)], label=HOSTILE, id="sec"))
+    html = render(tabs(Tab(key="a", label=HOSTILE, content=HOSTILE), label=HOSTILE, id="sec"))
     assert "<script>" not in html
 
 
@@ -101,11 +101,9 @@ def test_the_tab_hook_is_the_one_the_client_script_reads() -> None:
 def test_breadcrumbs_mark_the_current_page_and_link_the_path() -> None:
     html = render(
         breadcrumbs(
-            [
-                Crumb(label="Home", href="/"),
-                Crumb(label="Docs", href="/docs"),
-                Crumb(label="Page", href=None),
-            ]
+            Crumb(label="Home", href="/"),
+            Crumb(label="Docs", href="/docs"),
+            Crumb(label="Page", href=None),
         )
     )
     assert html.startswith('<nav aria-label="Breadcrumb"><ol')
@@ -114,27 +112,27 @@ def test_breadcrumbs_mark_the_current_page_and_link_the_path() -> None:
     assert '<span aria-current="page">Page</span>' in html
     assert html.count('aria-current="page"') == 1
     assert 'aria-label="Ścieżka"' in render(
-        breadcrumbs([Crumb(label="A", href=None)], label="Ścieżka")
+        breadcrumbs(Crumb(label="A", href=None), label="Ścieżka")
     )
 
 
 def test_the_address_of_the_current_page_is_not_a_link() -> None:
-    html = render(breadcrumbs([Crumb(label="Home", href="/"), Crumb(label="Page", href="/page")]))
+    html = render(breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Page", href="/page")))
     assert html.count("<a ") == 1
     assert "/page" not in html
 
 
 def test_breadcrumbs_refuse_a_missing_address_or_no_items() -> None:
     with pytest.raises(MarkupError):
-        breadcrumbs([])
+        breadcrumbs()
     with pytest.raises(MarkupError):
-        breadcrumbs([Crumb(label="Home", href=None), Crumb(label="Page", href=None)])
+        breadcrumbs(Crumb(label="Home", href=None), Crumb(label="Page", href=None))
 
 
 def test_breadcrumbs_escape_hostile_text() -> None:
     html = render(
         breadcrumbs(
-            [Crumb(label=HOSTILE, href='/"><x'), Crumb(label=HOSTILE, href=None)], label=HOSTILE
+            Crumb(label=HOSTILE, href='/"><x'), Crumb(label=HOSTILE, href=None), label=HOSTILE
         )
     )
     assert "<script>" not in html
@@ -192,7 +190,7 @@ def test_a_tab_has_content_and_a_lazy_tab_has_an_address_and_never_both() -> Non
         Tab(key="a", label="A")  # pyright: ignore[reportCallIssue]
     with pytest.raises((TypeError, ValidationError)):
         LazyTab(key="a", label="A")  # pyright: ignore[reportCallIssue]
-    html = render(tabs([Tab(key="a", label="A", content="body")], label="x", id="t"))
+    html = render(tabs(Tab(key="a", label="A", content="body"), label="x", id="t"))
     assert "hx-get" not in html
     assert "body" in html
 
@@ -227,14 +225,14 @@ def test_nav_tabs_take_nav_tab_items_and_the_target_as_a_text_or_a_target() -> N
     from paive.components import NavTab, Target
 
     items = [NavTab(label="A", endpoint="/a"), NavTab(label="B", endpoint="/b")]
-    html = render(ui.nav_tabs(items, current="/b", target=Target(id="p"), label="T"))
+    html = render(ui.nav_tabs(*items, current="/b", target=Target(id="p"), label="T"))
     with pytest.raises(AttributeError):
-        ui.nav_tabs(items, current="/b", target="p", label="T")  # pyright: ignore[reportArgumentType]
+        ui.nav_tabs(*items, current="/b", target="p", label="T")  # pyright: ignore[reportArgumentType]
 
     assert 'hx-get="/a"' in html
     assert 'id="p-tab-1" aria-current="true"' in html
     with pytest.raises(MarkupError):
-        ui.nav_tabs(items, current="/x", target=Target(id="p"), label="T")
+        ui.nav_tabs(*items, current="/x", target=Target(id="p"), label="T")
 
     with pytest.raises(ValidationError):
         Target(id="a b")
@@ -247,21 +245,21 @@ def test_nav_tabs_push_the_address_of_a_tab_only_when_it_has_a_push_url() -> Non
         NavTab(label="A", endpoint="/a"),
         NavTab(label="B", endpoint="/b", push_url="/page?tab=b"),
     ]
-    html = render(ui.nav_tabs(items, current="/a", target=Target(id="p"), label="T"))
+    html = render(ui.nav_tabs(*items, current="/a", target=Target(id="p"), label="T"))
     assert html.count("hx-push-url") == 1
     assert 'hx-push-url="/page?tab=b"' in html
 
     # current is matched by the address of the page as well as by the endpoint
-    by_page = render(ui.nav_tabs(items, current="/page?tab=b", target=Target(id="p"), label="T"))
+    by_page = render(ui.nav_tabs(*items, current="/page?tab=b", target=Target(id="p"), label="T"))
     assert 'id="p-tab-1" aria-current="true"' in by_page
     assert by_page.count("aria-current") == 1
     with pytest.raises(MarkupError):
-        ui.nav_tabs(items, current="/page?tab=c", target=Target(id="p"), label="T")
+        ui.nav_tabs(*items, current="/page?tab=c", target=Target(id="p"), label="T")
 
 
 def test_a_crumb_needs_an_address_unless_it_is_the_last() -> None:
     assert Crumb(label="Page").href is None
-    html = render(breadcrumbs([Crumb(label="Home", href="/"), Crumb(label="Page")]))
+    html = render(breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Page")))
     assert html.count("<a ") == 1
 
 
@@ -269,12 +267,12 @@ def test_the_id_of_tabs_is_a_text_or_a_target_checked_by_the_one_rule() -> None:
     from paive.components import Target
 
     items = [Tab(key="a", label="A", content="x")]
-    assert render(tabs(items, label="T", id=Target(id="t"))) == render(
-        tabs(items, label="T", id="t")
+    assert render(tabs(*items, label="T", id=Target(id="t"))) == render(
+        tabs(*items, label="T", id="t")
     )
     for bad in ("1a", "a.b", "a b"):
         with pytest.raises(MarkupError):
-            tabs(items, label="T", id=bad)
+            tabs(*items, label="T", id=bad)
 
     with pytest.raises(ValidationError):
         Tab(key="a.b", label="A", content="x")

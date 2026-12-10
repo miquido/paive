@@ -134,7 +134,7 @@ def test_the_label_of_a_chosen_option_is_shown_by_every_mode() -> None:
     )
     assert 'id="pv-o-input" type="text" value="Grace"' in html
     assert '<option value="usr_7" selected>Grace</option>' in html
-    html = render(ui.suggested([Option(value="usr_7", label="Grace"), "plain"]))
+    html = render(ui.suggested(Option(value="usr_7", label="Grace"), "plain"))
     assert '<li role="option" data-value="usr_7">Grace</li>' in html
     assert '<li role="option" data-value="plain">plain</li>' in html
 
@@ -361,7 +361,7 @@ async def test_the_context_words_every_text() -> None:
         assert 'aria-label="R {label}"' in multi
         assert f'data-{COMBOBOX}-added="+ {{label}}"' in multi
         assert f'data-{COMBOBOX}-removed="- {{label}}"' in multi
-        assert render(ui.suggested([])) == says("S0")
+        assert render(ui.suggested()) == says("S0")
 
 
 def test_a_text_which_cannot_be_filled_is_refused() -> None:
@@ -395,9 +395,7 @@ def test_a_text_which_cannot_be_filled_is_refused() -> None:
 
 
 def test_suggested_is_the_options_of_the_list() -> None:
-    html = render(
-        ui.suggested(["a", Option(value="b", label="B"), Option(value="c", disabled=True)])
-    )
+    html = render(ui.suggested("a", Option(value="b", label="B"), Option(value="c", disabled=True)))
     assert html == (
         '<li role="option" data-value="a">a</li>'
         '<li role="option" data-value="b">B</li>'
@@ -410,20 +408,20 @@ def says(text: str, /) -> str:
 
 
 def test_suggested_says_when_there_is_nothing_to_offer() -> None:
-    assert render(ui.suggested([])) == says("No results")
-    assert render(ui.suggested([], empty="None found")) == says("None found")
+    assert render(ui.suggested()) == says("No results")
+    assert render(ui.suggested(empty="None found")) == says("None found")
     with pytest.raises(MarkupError):
-        ui.suggested([], empty=" ")
+        ui.suggested(empty=" ")
 
 
 def test_suggested_refuses_what_a_list_cannot_hold_and_escapes_the_rest() -> None:
     with pytest.raises(MarkupError):
-        ui.suggested(["a", "a"])
+        ui.suggested("a", "a")
 
     with pytest.raises(MarkupError):
-        ui.suggested([""])
+        ui.suggested("")
 
-    html = render(ui.suggested([Option(value=HOSTILE, label=HOSTILE)]))
+    html = render(ui.suggested(Option(value=HOSTILE, label=HOSTILE)))
     assert "<script>" not in html
     assert "<script>" not in render(ui.combobox("C", name="c", options=[HOSTILE], value=HOSTILE))
     assert "<script>" not in render(

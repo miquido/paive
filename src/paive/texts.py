@@ -591,6 +591,8 @@ class Texts(State):
         The same for ``ui.donut_chart``.
     bar_chart_empty, grouped_bar_chart_empty, line_chart_empty, donut_chart_empty : str
         What a chart without data says.
+    sparkline_empty : str
+        What ``ui.sparkline`` says without values - a dash by default.
     json_editor_invalid : str
         ``ui.json_editor``: said while the text is not JSON - ``{reason}``, the message of the
         browser.
@@ -711,6 +713,7 @@ class Texts(State):
     line_chart_empty: str = "No data to show."
     donut_chart_data_label: Annotated[str, Verifier(_filled)] = "Show data"
     donut_chart_empty: str = "No data to show."
+    sparkline_empty: str = "-"
     json_editor_invalid: Annotated[str, Verifier(_client_template("reason"))] = (
         "Not valid JSON: {reason}"
     )

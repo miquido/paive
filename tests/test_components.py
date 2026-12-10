@@ -1,6 +1,6 @@
 import inspect
-from collections.abc import MutableSet, Sequence, Set
-from typing import TypeAliasType, get_args, get_type_hints
+from collections.abc import Iterable, Mapping, MutableSet, Sequence, Set
+from typing import TypeAliasType, get_args, get_origin, get_type_hints
 
 import pytest
 from haiway import State, ValidationError
@@ -211,7 +211,7 @@ def test_checkbox_select_and_text_area() -> None:
     required = render(select("Tone", name="tone", options=("a",), required=True))
     assert '<option value="" selected></option>' in required  # chosen first, or required is moot
 
-    area = render(text_area("Data", name="data", value=HOSTILE, monospace=True, error="bad"))
+    area = render(text_area("Data", name="data", value=HOSTILE, mono=True, error="bad"))
     assert 'spellcheck="false"' in area
     assert "&lt;script&gt;" in area
     assert 'aria-invalid="true"' in area
@@ -284,7 +284,7 @@ def test_row_refuses_a_text_for_cells() -> None:
 
 def test_tabs_mark_the_current_one() -> None:
     items = (NavTab(label="A", endpoint="panel/a"), NavTab(label="B", endpoint="panel/b"))
-    html = render(nav_tabs(items, current="panel/b", target=Target(id="p"), label="T"))
+    html = render(nav_tabs(*items, current="panel/b", target=Target(id="p"), label="T"))
     assert html.startswith("<nav ")
     assert 'aria-label="T"' in html
     assert "role=" not in html
@@ -300,7 +300,7 @@ def test_tabs_mark_the_current_one() -> None:
 def test_tabs_refuse_an_unknown_current() -> None:
     with pytest.raises(MarkupError):
         nav_tabs(
-            (NavTab(label="A", endpoint="panel/a"),),
+            NavTab(label="A", endpoint="panel/a"),
             current="panel/z",
             target=Target(id="p"),
             label="T",
@@ -377,7 +377,7 @@ def test_every_style_of_the_components_is_declared() -> None:
                 field("c", name="c", hint="h", error="e"),
                 checkbox("d", name="d"),
                 select("e", name="e", options=("a",)),
-                text_area("f", name="f", monospace=True),
+                text_area("f", name="f", mono=True),
                 endpoint="x",
             ),
             *(message("m", tone=tone) for tone in ("info", "success", "warning", "error")),
@@ -430,7 +430,7 @@ def test_components_take_a_target_or_a_selector() -> None:
         assert 'hx-target="closest tr"' in build("closest tr")
 
     # the tabs need the Target: its id gives each tab one of its own
-    html = render(nav_tabs(items, current="panel/a", target=target, label="T"))
+    html = render(nav_tabs(*items, current="panel/a", target=target, label="T"))
     assert 'hx-target="#notes"' in html
 
 
@@ -493,7 +493,8 @@ def test_a_request_writes_the_attribute_of_its_method_and_never_another() -> Non
 def test_nav_tabs_replace_a_running_request_with_the_newer_click() -> None:
     html = render(
         nav_tabs(
-            (NavTab(label="A", endpoint="a"), NavTab(label="B", endpoint="b")),
+            NavTab(label="A", endpoint="a"),
+            NavTab(label="B", endpoint="b"),
             current="a",
             target=Target(id="p"),
             label="T",
@@ -758,7 +759,8 @@ def test_filters_and_nav_tabs_keep_the_behaviour_of_toolbar_and_tabs() -> None:
     assert 'hx-sync="this:replace"' in html
     nav = render(
         nav_tabs(
-            (NavTab(label="A", endpoint="a"), NavTab(label="B", endpoint="b")),
+            NavTab(label="A", endpoint="a"),
+            NavTab(label="B", endpoint="b"),
             current="b",
             target=Target(id="p"),
             label="T",
@@ -882,6 +884,44 @@ def test_every_type_in_a_public_signature_is_exported() -> None:
                 missing.update(f"{name}.{field_name}: {n}" for n in found)
 
     assert not missing, sorted(missing)
+
+
+_COLLECTIONS = (Sequence, Iterable, Mapping)
+
+# the pairs which are positional collections of their own, not the items of the main content
+_POSITIONAL_COLLECTIONS = {
+    "table": {"head", "rows"},
+    "table_rows": {"head", "rows"},
+    "key_values": {"items"},
+    "error_summary": {"errors"},
+    "sparkline": {"values"},
+}
+
+
+def _holds_a_collection(annotation: object) -> bool:
+    if get_origin(annotation) in _COLLECTIONS or annotation in _COLLECTIONS:
+        return True
+
+    return any(_holds_a_collection(part) for part in get_args(annotation))
+
+
+def test_the_items_of_the_main_content_are_positional_arguments_not_a_collection() -> None:
+    from paive.components import ui
+
+    collections: MutableSet[str] = set()
+    for name, function in vars(ui).items():
+        if not name.startswith("_") and callable(function):
+            hints = get_type_hints(function)
+            for parameter in inspect.signature(function).parameters.values():
+                if (
+                    parameter.kind
+                    in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                    and parameter.name not in _POSITIONAL_COLLECTIONS.get(name, set())
+                    and _holds_a_collection(hints.get(parameter.name))
+                ):
+                    collections.add(f"ui.{name}({parameter.name})")
+
+    assert not collections, sorted(collections)
 
 
 def test_the_id_of_a_button_is_checked_by_the_one_rule_of_ids() -> None:

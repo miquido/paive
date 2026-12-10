@@ -9,6 +9,7 @@ from paive._context import state_of
 from paive.components._base import Target, accessible_name, adopts_id, own_id
 from paive.components._data import Column, table
 from paive.components._layout import MUTED
+from paive.components._lists import Orientation
 from paive.formatting import Formats, decimal, percent
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx, svg
 from paive.texts import ChartText, Texts, is_blank
@@ -910,7 +911,7 @@ def _bar_figure(
     categories: Sequence[str],
     series: Sequence[Series],
     *,
-    orientation: Literal["vertical", "horizontal"],
+    orientation: Orientation,
     stacked: bool,
     summary: str | None,
     format: Callable[[float], str],  # noqa: A002
@@ -1002,7 +1003,7 @@ def bar_chart(
     title: str,
     *,
     data: Sequence[Datum],
-    orientation: Literal["vertical", "horizontal"] = "vertical",
+    orientation: Orientation = "vertical",
     summary: str | None = None,
     format: Callable[[float], str] = _plain,  # noqa: A002
     data_label: str | None = None,
@@ -1062,7 +1063,7 @@ def grouped_bar_chart(
     labels: Sequence[str],
     series: Sequence[Series],
     stacked: bool = False,
-    orientation: Literal["vertical", "horizontal"] = "vertical",
+    orientation: Orientation = "vertical",
     summary: str | None = None,
     format: Callable[[float], str] = _plain,  # noqa: A002
     data_label: str | None = None,
@@ -1580,7 +1581,7 @@ def sparkline(
     *,
     label: str,
     format: Callable[[float], str] = _plain,  # noqa: A002
-    empty: str = "-",
+    empty: str | None = None,
     text: ChartText | None = None,
 ) -> Node:
     """A small line of ``values`` for the flow of a text - no axes, no table.
@@ -1588,8 +1589,9 @@ def sparkline(
     It is an image for assistive technology, named by ``label`` and the first, last, lowest and
     highest value (the ``sparkline`` template of ``text``): a trend at a glance, not the place to
     read values from - show them next to it, or draw a ``line_chart`` for them. ``format`` writes
-    a value as text. Without values the ``empty`` text is shown. Values which are not finite
-    numbers, or more than 2000, are a ``MarkupError``.
+    a value as text. Without values the ``empty`` text is shown, ``None`` being
+    ``sparkline_empty`` of ``Texts``. Values which are not finite numbers, or more than 2000, are
+    a ``MarkupError``.
     """
     name: str = _checked_title(label, what="A sparkline label")
     words: ChartText = _checked_text(state_of(Texts).chart if text is None else text)
@@ -1598,7 +1600,7 @@ def sparkline(
 
     numbers: Sequence[float] = [_finite(value, "A value") for value in values]
     if not numbers:
-        return htmx.span(empty, css=MUTED)
+        return htmx.span(state_of(Texts).sparkline_empty if empty is None else empty, css=MUTED)
 
     if len(numbers) > _MAX_POINTS:
         raise MarkupError(f"A sparkline shows at most {_MAX_POINTS} values")

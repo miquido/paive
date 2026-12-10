@@ -98,11 +98,11 @@ def _build_list_row() -> Node:
 
 
 def _build_breadcrumbs() -> Node:
-    return ui.breadcrumbs([Crumb(label="Home", href=plain), Crumb(label="Here")])
+    return ui.breadcrumbs(Crumb(label="Home", href=plain), Crumb(label="Here"))
 
 
 def _build_menu() -> Node:
-    return ui.menu("Menu", id="m", items=[MenuLink(label="Open", href=Endpoint(item, task_id=5))])
+    return ui.menu("Menu", MenuLink(label="Open", href=Endpoint(item, task_id=5)), id="m")
 
 
 def _build_load_more() -> Node:
@@ -135,10 +135,8 @@ def _build_pagination() -> Node:
 
 def _build_lazy_tab() -> Node:
     return ui.tabs(
-        [
-            Tab(key="a", label="A", content=ui.text("A")),
-            LazyTab(key="b", label="B", endpoint=Endpoint(item, task_id=6)),
-        ],
+        Tab(key="a", label="A", content=ui.text("A")),
+        LazyTab(key="b", label="B", endpoint=Endpoint(item, task_id=6)),
         label="Tabs",
         id="tabs",
     )
@@ -194,10 +192,8 @@ def _build_nav_list_unknown() -> Node:
 
 def _build_nav_tabs() -> Node:
     return ui.nav_tabs(
-        [
-            NavTab(label="One", endpoint=Endpoint(searched, query={"tab": "one"})),
-            NavTab(label="Two", endpoint=Endpoint(searched, query={"tab": "two"})),
-        ],
+        NavTab(label="One", endpoint=Endpoint(searched, query={"tab": "one"})),
+        NavTab(label="Two", endpoint=Endpoint(searched, query={"tab": "two"})),
         current=Endpoint(searched, query={"tab": "two"}),
         target=Target(id="panel"),
         label="Tabs",
@@ -206,7 +202,8 @@ def _build_nav_tabs() -> Node:
 
 def _build_nav_tabs_text_current() -> Node:
     return ui.nav_tabs(
-        [NavTab(label="One", endpoint=plain), NavTab(label="Two", endpoint=item_two())],
+        NavTab(label="One", endpoint=plain),
+        NavTab(label="Two", endpoint=item_two()),
         current="/plain",
         target=Target(id="panel"),
         label="Tabs",
@@ -215,7 +212,7 @@ def _build_nav_tabs_text_current() -> Node:
 
 def _build_nav_tabs_unknown() -> Node:
     return ui.nav_tabs(
-        [NavTab(label="One", endpoint=plain)],
+        NavTab(label="One", endpoint=plain),
         current=Endpoint(searched, query={"tab": "x"}),
         target=Target(id="panel"),
         label="Tabs",
@@ -270,20 +267,20 @@ POSTED: Mapping[str, Callable[[], Node]] = {
         Paging(total=30, per_page=10), endpoint=create, target=Target(id="l")
     ),
     "nav_tabs": lambda: ui.nav_tabs(
-        [NavTab(label="One", endpoint=create)],
+        NavTab(label="One", endpoint=create),
         current=create,
         target=Target(id="panel"),
         label="Tabs",
     ),
     "lazy_tab": lambda: ui.tabs(
-        [LazyTab(key="b", label="B", endpoint=create)], label="Tabs", id="tabs"
+        LazyTab(key="b", label="B", endpoint=create), label="Tabs", id="tabs"
     ),
     "link": lambda: ui.link("Go", href=create),
     "link_button": lambda: ui.link_button("Go", href=create),
     "download_button": lambda: ui.download_button("Go", endpoint=create),
     "list_row": lambda: ui.list_row("Row", href=create),
-    "breadcrumbs": lambda: ui.breadcrumbs([Crumb(label="Home", href=create), Crumb(label="Here")]),
-    "menu": lambda: ui.menu("Menu", id="m", items=[MenuLink(label="Open", href=create)]),
+    "breadcrumbs": lambda: ui.breadcrumbs(Crumb(label="Home", href=create), Crumb(label="Here")),
+    "menu": lambda: ui.menu("Menu", MenuLink(label="Open", href=create), id="m"),
     "nav_list": lambda: ui.nav_list(NavItem(label="Go", href=create), label="Main"),
     "logo": _build_posted_logo,
 }
@@ -353,7 +350,7 @@ def _build_relative(case: str) -> Node:
 
         case "nav_tabs":
             return ui.nav_tabs(
-                [NavTab(label="One", endpoint="plain")],
+                NavTab(label="One", endpoint="plain"),
                 current=plain,
                 target=Target(id="panel"),
                 label="Tabs",

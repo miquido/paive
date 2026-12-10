@@ -418,7 +418,7 @@ Accessibility:
 | `popover(label, *content, id, variant="secondary", size="medium", align="start", title=None)`                             | A button which opens a panel of any content next to it, the page staying usable         |
 | `tooltip(label, text, *, id, placement="top", action=None, variant="ghost", size="small")`                                | A button with a short description shown on hover and focus                              |
 | `open_dialog(label, *, target, load_endpoint=None, variant="primary", size="medium", id=None, data=None)`                 | The button which opens the dialog of `target`, loading its content from `load_endpoint` |
-| `menu(label, *, id, items, variant="secondary", size="medium", align="start")`                                            | A button which opens a list of actions                                                  |
+| `menu(label, *items, id, variant="secondary", size="medium", align="start")`                                              | A button which opens a list of actions                                                  |
 | `toast_region(*, id=TOASTS)`, `toast(text, *, tone="info", target=TOASTS, dismiss_label=None, duration=None)`             | Notices in a corner of the page                                                         |
 
 A `Target` is made once and gives both the `id` of an element and the selector of a request,
@@ -439,20 +439,18 @@ ui.dialog(ui.loading(), id=DETAILS, title="Order 7")
 
 ui.menu(
     "Actions",
+    MenuAction(
+        label="Archive",
+        action=Action(endpoint="orders/7/archive", method="post", target="#orders"),
+    ),
+    MenuLink(label="Print", href="orders/7/print"),
+    "separator",
+    MenuAction(
+        label="Delete the order",
+        action=Action(endpoint="orders/7", method="delete", target="#orders"),
+        variant="danger",
+    ),
     id="order-7-menu",
-    items=[
-        MenuAction(
-            label="Archive",
-            action=Action(endpoint="orders/7/archive", method="post", target="#orders"),
-        ),
-        MenuLink(label="Print", href="orders/7/print"),
-        "separator",
-        MenuAction(
-            label="Delete the order",
-            action=Action(endpoint="orders/7", method="delete", target="#orders"),
-            variant="danger",
-        ),
-    ],
 )
 
 SETTINGS = Target(id="settings")
@@ -721,9 +719,9 @@ ui.timeline(
 
 | Component                                                                                         | Purpose                                                |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `tabs(items, *, label, id, selected=None, loading=None)`                                          | A tab widget which switches panels in the browser      |
-| `nav_tabs(items, *, current, target, label)`                                                      | Tabs as navigation: each loads its panel into `target` |
-| `breadcrumbs(items, *, label=None)`                                                               | The path to the current page                           |
+| `tabs(*items, label, id, current=None, loading=None)`                                             | A tab widget which switches panels in the browser      |
+| `nav_tabs(*items, current, target, label)`                                                        | Tabs as navigation: each loads its panel into `target` |
+| `breadcrumbs(*items, label=None)`                                                                 | The path to the current page                           |
 | `pagination(page, *, endpoint, target, id=None, param="page", previous_label=, next_label=, ...)` | Previous and next buttons around `Page n of m`         |
 | `load_more(*, endpoint, label=None, auto=True, container="div", columns=1)`                       | A button which loads the next items of a list          |
 
@@ -732,22 +730,18 @@ from paive import Target, ui
 from paive.components import Crumb, LazyTab, NavTab, Tab
 
 ui.tabs(
-    [
-        Tab(key="info", label="Info", content=ui.key_values({"Status": "open"})),
-        LazyTab(key="history", label="History", endpoint="orders/7/history"),
-    ],
+    Tab(key="info", label="Info", content=ui.key_values({"Status": "open"})),
+    LazyTab(key="history", label="History", endpoint="orders/7/history"),
     label="Order",
     id="order-tabs",
 )
 
-ui.breadcrumbs([Crumb(label="Orders", href="/orders"), Crumb(label="Order 7")])
+ui.breadcrumbs(Crumb(label="Orders", href="/orders"), Crumb(label="Order 7"))
 
 PANEL = Target(id="panel")
 ui.nav_tabs(
-    [
-        NavTab(label="Open", endpoint="orders/open"),
-        NavTab(label="Closed", endpoint="orders/closed"),
-    ],
+    NavTab(label="Open", endpoint="orders/open"),
+    NavTab(label="Closed", endpoint="orders/closed"),
     current="orders/open",
     target=PANEL,
     label="Orders",
@@ -871,7 +865,7 @@ Fields:
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `field(label, *, name, type="text", ...)`                                                               | A labelled input of text; see below for its type and options                                                                                                                                                                                |
 | `number_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                          | A number input, with `int` or `float` values                                                                                                                                                                                                |
-| `text_area(label, *, name, rows=4, monospace=False, autogrow=False, ...)`                               | Multi-line text                                                                                                                                                                                                                             |
+| `text_area(label, *, name, rows=4, mono=False, autogrow=False, ...)`                                    | Multi-line text                                                                                                                                                                                                                             |
 | `select(label, *, name, options, value=None, placeholder=None, ...)`                                    | One of the `options`                                                                                                                                                                                                                        |
 | `checkbox(label, *, name, checked=False, value="true", required=False, disabled=False, ...)`            | Sends `value` only while checked                                                                                                                                                                                                            |
 | `switch(label, *, name, checked=False, value="true", required=False, disabled=False, action=None, ...)` | A checkbox with `role="switch"`, for a setting which applies at once; with an `action`, a `GET` or `DELETE` sends the switch alone (only while it is on), a `POST`, `PUT` or `PATCH` the form around it, or the switch alone outside of one |
@@ -879,7 +873,7 @@ Fields:
 | `radio_group(legend, *, name, options, value=None, ..., layout="stack")`                                | A choice of one option                                                                                                                                                                                                                      |
 | `combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, ...)`                 | One of many options, searched by typing                                                                                                                                                                                                     |
 | `multi_select(label, *, name, options=(), suggestions=None, values=(), custom=False, ...)`              | Any number of many options, shown as chips                                                                                                                                                                                                  |
-| `suggested(options, *, empty=None)`                                                                     | The answer of an endpoint of `Suggestions`                                                                                                                                                                                                  |
+| `suggested(*options, empty=None)`                                                                       | The answer of an endpoint of `Suggestions`                                                                                                                                                                                                  |
 | `slider(label, *, name, min, max, step=None, value=None, ...)`                                          | A range input with its value shown beside the label                                                                                                                                                                                         |
 | `date_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                            | A date input, with `date` values                                                                                                                                                                                                            |
 | `time_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                            | A time of day input, with `time` values                                                                                                                                                                                                     |
@@ -1471,7 +1465,7 @@ def assignment_form() -> Node:
 
 async def people(request: Request) -> Response:
     text = request.query_params.get(QUERY_PARAM, "").lower()
-    return fragment_response(ui.suggested([name for name in PEOPLE if text in name.lower()]))
+    return fragment_response(ui.suggested(*[name for name in PEOPLE if text in name.lower()]))
 ```
 
 - **Options and values.** `options` are texts, `Option` or `OptionGroup`, as for `select`; the
@@ -1487,8 +1481,8 @@ async def people(request: Request) -> Response:
 - **Suggestions.** `Suggestions(endpoint=, delay=0.3)` makes the text input ask the endpoint with
     `GET` once the typing pauses for `delay` seconds (0 to 5; a newer request replaces a running
     one), the text in the query parameter `QUERY_PARAM` (`?query=ada`) and nothing else - the form
-    around the input is not sent. The endpoint answers `ui.suggested(options, empty=None)`, which is
-    the content of the list: options with a `value` and a `label`, or the text of no results. The
+    around the input is not sent. The endpoint answers `ui.suggested(*options, empty=None)`, which
+    is the content of the list: options with a `value` and a `label`, or the text of no results. The
     `options` of the page are what is offered before anything is typed, and what the text filters
     locally without `suggestions`. The filter input is unnamed and never sent. A `custom` combobox
     takes either `suggestions` or `validate_endpoint`, not both, as each is a request of its one
@@ -1626,7 +1620,7 @@ ui.form(
 | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `table(head, rows, *, label, empty=None, row_headers=False, selection=None, ...)`                                             | A table, scrolling sideways when too wide       |
 | `table_rows(head, rows, *, row_headers=False, selection=None, select_label=None)`                                             | The rows of a table alone, to add to it         |
-| `bulk_actions(actions, *, selection, label=None, status=None, clear_label=None)`                                              | The bar of actions on the rows selected         |
+| `bulk_actions(*actions, selection, label=None, status=None, clear_label=None)`                                                | The bar of actions on the rows selected         |
 | `key_values(items, *, layout="rows")`                                                                                         | Names and their values as a description list    |
 | `code_block(text, *, label=None, language=None, copy=False, copy_label=None, copied_label=None)`                              | Preformatted text, with an optional copy button |
 | `json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, ...)`                                               | A read-only tree of a JSON value                |
@@ -1759,22 +1753,20 @@ BAR = Target(id="orders-bar")  # the form of the bulk actions, which the checkbo
 selection = Selection(form=BAR, name="order", selected={"7"}, scope="all")
 
 ui.bulk_actions(
-    [
-        BulkAction(
-            label="Archive",
-            action=Action(endpoint="orders/archive", method="post", target=ORDERS),
+    BulkAction(
+        label="Archive",
+        action=Action(endpoint="orders/archive", method="post", target=ORDERS),
+    ),
+    BulkAction(
+        label="Delete",
+        action=Action(
+            endpoint="orders",
+            method="delete",
+            target=ORDERS,
+            confirm="Delete the selected orders?",
         ),
-        BulkAction(
-            label="Delete",
-            action=Action(
-                endpoint="orders",
-                method="delete",
-                target=ORDERS,
-                confirm="Delete the selected orders?",
-            ),
-            variant="danger",
-        ),
-    ],
+        variant="danger",
+    ),
     selection=selection,
 )
 ui.table(
@@ -1989,7 +1981,7 @@ async def send(request: Request) -> Response:
 | `grouped_bar_chart(title, *, labels, series, stacked=False, orientation="vertical", ...)` | Several `Series` of bars over the labels |
 | `line_chart(title, *, labels, series, area=False, markers=None, ...)`                     | Lines, one for each `Series`             |
 | `donut_chart(title, *, data, center=None, ...)`                                           | A ring of at most 6 parts                |
-| `sparkline(values, *, label, format=, empty="-", text=)`                                  | A small line for the flow of a text      |
+| `sparkline(values, *, label, format=, empty=None, text=)`                                 | A small line for the flow of a text      |
 
 The four charts share `summary`, `format`, `data_label=None`, `empty` and `text`, and `id`; a
 `Datum(label=, value=)` is one bar or part, a `Series(name=, values=)` a named run of values.
@@ -2049,7 +2041,8 @@ Accessibility:
     the total in the hole; the percentages are rounded to one decimal each (`formatting.percent`),
     so the shown texts may add up to a little more or less than 100%
 - `sparkline` is an image named by the `label` and its first, last, lowest and highest value: a
-    trend at a glance, not the place to read values from
+    trend at a glance, not the place to read values from. Without values it says `empty`, by default
+    `sparkline_empty` of `Texts` (`-`)
 - The words which are not data (table heads, the templates of the summaries) are a `ChartText`, to
     be written in the language of the page, and are the `chart` of `Texts` unless `text=` is given;
     a template with a placeholder it does not know is refused when the `ChartText` is made

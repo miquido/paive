@@ -231,28 +231,26 @@ def markdown_editor(
         )
     )
     editor: Node = tabs(
-        [
-            Tab(
-                key="write",
-                label=write_label,
-                # the label is the one above the tabs: the area is named by it (``for``)
-                content=unlabelled_text_area(
-                    None,
-                    name=name,
-                    id=control_id,
-                    value=value,
-                    rows=rows,
-                    required=required,
-                    hint=hint,
-                    error=error,
-                ),
+        Tab(
+            key="write",
+            label=write_label,
+            # the label is the one above the tabs: the area is named by it (``for``)
+            content=unlabelled_text_area(
+                None,
+                name=name,
+                id=control_id,
+                value=value,
+                rows=rows,
+                required=required,
+                hint=hint,
+                error=error,
             ),
-            Tab(
-                key="preview",
-                label=preview_label,
-                content=htmx.div(loading_placeholder(loading), **sent),
-            ),
-        ],
+        ),
+        Tab(
+            key="preview",
+            label=preview_label,
+            content=htmx.div(loading_placeholder(loading), **sent),
+        ),
         label=label,
         id=editor_id,
     )

@@ -29,7 +29,7 @@ def test_every_request_of_an_action_is_urlencoded_inside_a_multipart_form() -> N
     assert Action(endpoint="x", method="get").attributes()["hx_encoding"] == FORM_ENCODING
     for node in (
         ui.button("b", action),
-        ui.menu("m", id="m", items=[MenuAction(label="i", action=action)]),
+        ui.menu("m", MenuAction(label="i", action=action), id="m"),
         ui.search("Find", name="q", endpoint="s", target="#r"),
     ):
         assert f'hx-encoding="{FORM_ENCODING}"' in render(node)

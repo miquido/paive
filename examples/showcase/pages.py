@@ -290,70 +290,68 @@ async def task_page(request: Request) -> Response:
             ui.vstack(
                 views.title_view(task),
                 ui.tabs(
-                    [
-                        Tab(
-                            key="overview",
-                            label=words.overview,
-                            content=ui.key_values(
-                                {
-                                    "Status": views.status_badge(task),
-                                    "Assignee": task.assignee,
-                                    "Estimate": f"{task.estimate} h",
-                                    "Due": formatting.day(task.due) if task.due else "-",
-                                    "Labels": ui.flow(*(ui.tag(label) for label in task.labels)),
-                                    "Notes": task.notes or "-",
-                                }
-                            ),
+                    Tab(
+                        key="overview",
+                        label=words.overview,
+                        content=ui.key_values(
+                            {
+                                "Status": views.status_badge(task),
+                                "Assignee": task.assignee,
+                                "Estimate": f"{task.estimate} h",
+                                "Due": formatting.day(task.due) if task.due else "-",
+                                "Labels": ui.flow(*(ui.tag(label) for label in task.labels)),
+                                "Notes": task.notes or "-",
+                            }
                         ),
-                        Tab(
-                            key="description",
-                            label=words.description_tab,
-                            content=ui.markdown(task.description, copy=True),
+                    ),
+                    Tab(
+                        key="description",
+                        label=words.description_tab,
+                        content=ui.markdown(task.description, copy=True),
+                    ),
+                    Tab(
+                        key="changes",
+                        label=words.changes,
+                        content=ui.text_diff(
+                            task.previous, task.description, label="The last change"
                         ),
-                        Tab(
-                            key="changes",
-                            label=words.changes,
-                            content=ui.text_diff(
-                                task.previous, task.description, label="The last change"
-                            ),
-                        ),
-                        Tab(
-                            key="data",
-                            label=words.data,
-                            content=ui.vstack(
-                                ui.json_view(metadata, label="Metadata"),
-                                ui.json_block(metadata, label="As JSON"),
-                                ui.hstack(
-                                    htmx.code(f"/tasks/{task.id}", id=address.id),
-                                    ui.copy_button(value=address, label="Copy the address"),
-                                    ui.copy_button(value=str(task.id)),
-                                    ui.field(
-                                        "Link",
-                                        name="link",
-                                        value=f"/tasks/{task.id}",
-                                        readonly=True,
-                                        id=link,
-                                    ),
-                                    ui.copy_button(value=link, label="Copy the link"),
-                                    htmx.span(id=blank.id),
-                                    ui.copy_button(value=blank, label="Copy the blank"),
-                                    wrap=True,
+                    ),
+                    Tab(
+                        key="data",
+                        label=words.data,
+                        content=ui.vstack(
+                            ui.json_view(metadata, label="Metadata"),
+                            ui.json_block(metadata, label="As JSON"),
+                            ui.hstack(
+                                htmx.code(f"/tasks/{task.id}", id=address.id),
+                                ui.copy_button(value=address, label="Copy the address"),
+                                ui.copy_button(value=str(task.id)),
+                                ui.field(
+                                    "Link",
+                                    name="link",
+                                    value=f"/tasks/{task.id}",
+                                    readonly=True,
+                                    id=link,
                                 ),
-                                ui.code_block(
-                                    f"curl -X GET /tasks/{task.id}",
-                                    label="Ask for it",
-                                    language="shell",
-                                    copy=True,
-                                ),
+                                ui.copy_button(value=link, label="Copy the link"),
+                                htmx.span(id=blank.id),
+                                ui.copy_button(value=blank, label="Copy the blank"),
+                                wrap=True,
+                            ),
+                            ui.code_block(
+                                f"curl -X GET /tasks/{task.id}",
+                                label="Ask for it",
+                                language="shell",
+                                copy=True,
                             ),
                         ),
-                        LazyTab(
-                            key="history",
-                            label=words.history,
-                            endpoint=Endpoint(task_history, task_id=task.id),
-                            placeholder=ui.skeleton(2),
-                        ),
-                    ],
+                    ),
+                    LazyTab(
+                        key="history",
+                        label=words.history,
+                        endpoint=Endpoint(task_history, task_id=task.id),
+                        placeholder=ui.skeleton(2),
+                    ),
                     label=words.task,
                     id="task-tabs",
                 ),

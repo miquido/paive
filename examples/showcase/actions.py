@@ -101,7 +101,7 @@ async def suggest_title(request: Request) -> Response:
 async def suggest_assignee(request: Request) -> Response:
     """The options of the assignee field for what was typed: the content of its list."""
     return fragment_response(
-        ui.suggested(suggest_people(request.query_params.get(QUERY_PARAM, "")))
+        ui.suggested(*suggest_people(request.query_params.get(QUERY_PARAM, "")))
     )
 
 
