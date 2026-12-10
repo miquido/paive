@@ -895,8 +895,9 @@ fractions, as for a `slider`; the `min` and `max` of a date are text such as `"2
 `date_field`, `time_field` and `datetime_field` take values instead, see
 [Dates and times](#dates-and-times)), `pattern`, `min_length` and `max_length` for text. A limit
 which does not belong to the type is a `MarkupError`. Limits are what the browser accepts: they
-write no hint, so give the `hint` from the same constant. `layout` of a group is `stack` or
-`inline`.
+write no hint, so give the `hint` from the same constant (the controls of a form built from a
+`State` are different: they write a default hint from the limits it declares, see the markers of
+`bind_form` below). `layout` of a group is `stack` or `inline`.
 
 ```python
 from paive import ui
@@ -1155,6 +1156,19 @@ async def signup(request):
     `bind_form(..., strip=True)` strips every text of a `str` field which is not `Sensitive` before
     the `Length` and the verifiers, so the server counts the stripped text where the `minlength` of
     the browser counts what was typed; a secret is never stripped
+- A field which declares a limit also tells the user of `ui.fields_of` and `ui.model_form` what it
+    is: with no `hint` in its `FieldText`, its control gets a default hint written from the limits,
+    "Characters: at least 2", "Characters: at most 80", "Characters: 2 to 80" or, when `min` equals
+    `max`, "Characters: exactly 8" for a `Length`, "At least 0", "At most 150" or "From 0 to 150"
+    for the `Bounds` of an `int` or a `float`, and "Earliest: {min}", "Latest: {max}" or "From {min}
+    to {max}" for those of a `date`, a `time` or a `datetime` (`hint_length_min`, `hint_length_max`,
+    `hint_length_range`, `hint_length_exact`, `hint_number_min`, `hint_number_max`,
+    `hint_number_range`, `hint_earliest`, `hint_latest`, `hint_period` of `BindingText`; `Bounds`
+    with the same `min` and `max` use the range text). Counts are written by the number format and
+    bounds in the `Formats` of the context exactly as the refusal messages write them. A field
+    without a limit, or with only a `Length` of `min=0`, which refuses nothing, and a select made by
+    `options`, which offers only what the limits take, get no default hint; a `hint` of your own
+    always wins and is never merged with the default, so to add words write the whole hint
 - `Length`, `Bounds` and `Control` are haiway `State`s with keyword-only fields (`Length(max=80)`;
     `Length(80)` is a `TypeError`). Every way of making one checks it - the constructor, `updating`,
     `copy.replace`, `validate`, `from_mapping` - and a field which is wrongly typed or out of range
@@ -1268,7 +1282,8 @@ async def settings(request):
 - `labels` is keyed by field name or form key, as `messages` of `bind_form`, and has to cover every
     field; a missing or an unknown key is a `TypeError`. A text is the label, a `FieldText` adds the
     `hint`, the `placeholder` and the `options` - words only; what else a control needs is a
-    `Control` on the `State`. The label is an accessible name, never empty
+    `Control` on the `State`. A field with a limit and no `hint` gets the default hint of its limits
+    (see the markers of `bind_form` above). The label is an accessible name, never empty
 - The control is chosen by the type: `str` and `UUID` a text input (`required` unless the field has
     a default), `str` marked `Sensitive` a password input which never holds a value, `int` a number
     input of step 1, `float` one of any step, `bool` a checkbox (never required), `date`, `time` and
@@ -1290,12 +1305,15 @@ async def settings(request):
     there), takes the focus instead, and a refusal of the form alone has no summary. A `Length`
     gives a text input, a text area or a password `minlength` and no `maxlength` - the browser would
     cut a longer text as it is typed or pasted, where `bind_form` refuses it with `too_long` and the
-    user sees why. A `Bounds` gives a number, date, time or datetime input `min` and `max` (a
-    `datetime` as the wall clock of the `time_zone` of the `Formats`; seconds in a bound set `step=1`;
-    a `datetime` bound which cannot be shown in that zone, as its wall clock there falls outside
-    the years 1 to 9999, is not written to the control at that end, and the refusal writes the bound
-    in UTC, or as it is given where it is past the calendar in UTC too); a select takes no limit,
-    `bind_form` still enforces it, so an option which the limits always refuse is a `MarkupError`
+    user sees why; the default hint is how the user learns the maximum before that. A `Bounds` gives
+    a number, date, time or datetime input `min` and `max` (a `datetime` as the wall clock of the
+    `time_zone` of the `Formats`; seconds in a bound set `step=1`; a `datetime` bound which cannot be
+    shown in that zone, as its wall clock there falls outside the years 1 to 9999, is not written to
+    the control at that end, and the refusal writes the bound in UTC, or as it is given where it is
+    past the calendar in UTC too); a select takes no limit, `bind_form` still enforces it, so an
+    option which the limits always refuse is a `MarkupError`. A select gets no default hint of the
+    limits (see the markers above), as it offers only what they take; a `hint` of your own is shown
+    as for any control
 - `value` is `None` (the defaults), an instance (shown through `form_values`) or the raw submission
     (what `read_form_values` returned, shown as typed: a text which is no choice of a select or a
     group is dropped, a scalar sent twice shows the last one). A secret is shown from none of them
@@ -2291,7 +2309,7 @@ Value types, made with keyword arguments only:
 | `Target(id=)`                                                                                                                                | `.id` for the element, `.selector` (`#id`) for the request; taken wherever a `target=` or an `id=` of a component which is a target is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `Paging(total=, per_page=, number=1)`                                                                                                        | Which page of how many; `count`, `slice(items)`, `previous` and `next` derive from it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `Option(value=, label=None, disabled=False)`, `OptionGroup(label=, options=)`                                                                | `select`, `combobox`, `multi_select`, `checkbox_group`, `radio_group`, `segmented`; a text stands for an option of that value and label                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `FieldText(label=, hint=None, placeholder=None, options=None)`                                                                               | `model_form`, `fields_of`: the words of one field of a `State`; `options` make a `select` of a `str`, `int` or `UUID` and a group of checkboxes of a `Sequence[str]`, and word the choices of a `Literal` or an enumeration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `FieldText(label=, hint=None, placeholder=None, options=None)`                                                                               | `model_form`, `fields_of`: the words of one field of a `State`; without a `hint` a field with a `Length` or `Bounds` (not a select) gets a default hint from its limits; `options` make a `select` of a `str`, `int` or `UUID` and a group of checkboxes of a `Sequence[str]`, and word the choices of a `Literal` or an enumeration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `Column(name=, numeric=False, sort=None)`, `ColumnSort(action=, order="none")`, `Row(cells=, current=False, data=None, key=None, id=None)`   | `table`, `table_rows`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `Selection(form=, name="selected", selected=frozenset(), scope="shown")`, `BulkAction(label=, action=, variant="secondary")`                 | `table`, `table_rows`, `bulk_actions`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `Tab(key=, label=, content=)`, `LazyTab(key=, label=, endpoint=, placeholder=)`                                                              | `tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |

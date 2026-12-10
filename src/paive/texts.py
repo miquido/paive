@@ -249,12 +249,15 @@ class DiffGutter(State):
 
 
 class BindingText(State):
-    """The messages ``bind_form`` shows for a field when nothing says better - by what went wrong.
+    """The messages ``bind_form`` shows for a field when nothing says better - by what went wrong -
+    and the hints ``ui.fields_of`` writes for the limits of a field.
 
     A message a verifier of the field raises as a ``FieldError``, and one given as ``messages`` of
-    ``bind_form`` for the field, come first; these are the rest. None of them is blank. Only the
-    six of the limits (``too_short``, ``too_long``, ``too_small``, ``too_large``, ``too_early``,
-    ``too_late``) have a placeholder, which each has to use; no other has one.
+    ``bind_form`` for the field, come first; these are the rest. A ``hint_*`` text is the hint of
+    the control of a field with a ``Length`` or ``Bounds`` whose ``FieldText`` gives no ``hint``:
+    a hint of the application is shown instead, never together with it. None of them is blank.
+    Only the texts of the limits (``too_*``) and of the hints (``hint_*``) have placeholders, each
+    those named below and every one of them; no other has one.
 
     Parameters
     ----------
@@ -283,6 +286,28 @@ class BindingText(State):
         ``{min}`` for ``too_early``, ``{max}`` for ``too_late`` - is the bound, written in the
         ``Formats`` of the context: a date in its order and marks, a time on its clock (with the
         seconds when it has some), a datetime as a moment of its time zone and clock.
+    hint_length_min, hint_length_max : str
+        The hint of a text whose ``Length`` has only a ``min`` - ``{min}`` - or only a ``max`` -
+        ``{max}``: the count, written in the ``Formats`` of the context; a text which reads right
+        for any count.
+    hint_length_range : str
+        The hint of a text whose ``Length`` has a ``min`` and a larger ``max`` - ``{min}`` and
+        ``{max}``, as above.
+    hint_length_exact : str
+        The hint of a text whose ``Length`` has a ``min`` equal to its ``max`` - ``{count}``, as
+        above.
+    hint_number_min, hint_number_max : str
+        The hint of an ``int`` or a ``float`` whose ``Bounds`` have only a ``min`` - ``{min}`` - or
+        only a ``max`` - ``{max}``: the bound, written in the ``Formats`` of the context exactly as
+        ``too_small`` and ``too_large`` write it.
+    hint_number_range : str
+        The same for ``Bounds`` with both - ``{min}`` and ``{max}`` -, equal ones included.
+    hint_earliest, hint_latest : str
+        The hint of a date, time or datetime whose ``Bounds`` have only a ``min`` - ``{min}`` - or
+        only a ``max`` - ``{max}``: the bound, written in the ``Formats`` of the context exactly as
+        ``too_early`` and ``too_late`` write it.
+    hint_period : str
+        The same for ``Bounds`` with both - ``{min}`` and ``{max}`` -, equal ones included.
     """
 
     missing: Annotated[str, Verifier(_filled_template())] = "Enter a value"
@@ -318,6 +343,36 @@ class BindingText(State):
     too_late: Annotated[str, Verifier(_filled_template("max", required={"max"}))] = (
         "Enter {max} or earlier"
     )
+    hint_length_min: Annotated[str, Verifier(_filled_template("min", required={"min"}))] = (
+        "Characters: at least {min}"
+    )
+    hint_length_max: Annotated[str, Verifier(_filled_template("max", required={"max"}))] = (
+        "Characters: at most {max}"
+    )
+    hint_length_range: Annotated[
+        str, Verifier(_filled_template("min", "max", required={"min", "max"}))
+    ] = "Characters: {min} to {max}"
+    hint_length_exact: Annotated[str, Verifier(_filled_template("count", required={"count"}))] = (
+        "Characters: exactly {count}"
+    )
+    hint_number_min: Annotated[str, Verifier(_filled_template("min", required={"min"}))] = (
+        "At least {min}"
+    )
+    hint_number_max: Annotated[str, Verifier(_filled_template("max", required={"max"}))] = (
+        "At most {max}"
+    )
+    hint_number_range: Annotated[
+        str, Verifier(_filled_template("min", "max", required={"min", "max"}))
+    ] = "From {min} to {max}"
+    hint_earliest: Annotated[str, Verifier(_filled_template("min", required={"min"}))] = (
+        "Earliest: {min}"
+    )
+    hint_latest: Annotated[str, Verifier(_filled_template("max", required={"max"}))] = (
+        "Latest: {max}"
+    )
+    hint_period: Annotated[
+        str, Verifier(_filled_template("min", "max", required={"min", "max"}))
+    ] = "From {min} to {max}"
 
 
 class ErrorWording(State):

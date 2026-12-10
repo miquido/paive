@@ -113,13 +113,19 @@ runs.
 ## Labels of a form from a State
 
 `ui.model_form` and `ui.fields_of` write the controls of a `State`, but never its words: the label,
-hint and placeholder of each field are the application's, taken from a mapping by field name (or
-form key) as `FieldText`, so they are in the language of the request like any other `content`. The
-text of the submit button is `submit_label`, or `model_form_submit_label` of `Texts`. The messages
-of a limit declared with `Length` or `Bounds` are `too_short`, `too_long`, `too_small`, `too_large`,
-`too_early` and `too_late` of `BindingText`, each with its placeholder (`{count}`, `{min}`,
-`{max}`): `too_small` and `too_large` are for an `int` or a `float`, `too_early` and `too_late` for
-a date, a time or a datetime.
+hint and placeholder of each field are the application's (only a field with a limit and no hint,
+other than a select, gets a default hint, worded by `BindingText` as below), taken from a mapping by
+field name (or form key) as `FieldText`, so they are in the language of the request like any other
+`content`. The text of the submit button is `submit_label`, or `model_form_submit_label` of `Texts`.
+The messages of a limit declared with `Length` or `Bounds` are `too_short`, `too_long`, `too_small`,
+`too_large`, `too_early` and `too_late` of `BindingText`, each with its placeholder (`{count}`,
+`{min}`, `{max}`): `too_small` and `too_large` are for an `int` or a `float`, `too_early` and
+`too_late` for a date, a time or a datetime. The same limits give a field without a `hint` of its
+own a default hint, in the words of `hint_length_min`, `hint_length_max`, `hint_length_range` and
+`hint_length_exact` (a `Length`), `hint_number_min`, `hint_number_max` and `hint_number_range` (an
+`int` or a `float`) and `hint_earliest`, `hint_latest` and `hint_period` (a date, a time or a
+datetime) of `BindingText`, each with its placeholder (`{count}`, `{min}`, `{max}`); a `hint` of the
+application replaces the default whole.
 
 ```python
 from haiway import State, ctx

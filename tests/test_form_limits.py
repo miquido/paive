@@ -1,3 +1,4 @@
+import re
 from collections.abc import Mapping, Sequence
 from copy import replace
 from datetime import UTC, date, datetime, time, timedelta, timezone
@@ -632,20 +633,39 @@ async def test_a_time_bound_is_written_on_the_clock_of_the_formats() -> None:
         assert refused(Night, {"at": "13:00"}) == {"at": "Enter 12:00:05 or earlier"}
 
 
-def test_the_texts_of_the_limits_name_their_placeholder_and_no_other() -> None:
-    for field, placeholder in (
-        ("too_short", "count"),
-        ("too_long", "count"),
-        ("too_small", "min"),
-        ("too_large", "max"),
-        ("too_early", "min"),
-        ("too_late", "max"),
+def test_the_texts_of_the_limits_name_their_placeholders_and_no_other() -> None:
+    for field, placeholders in (
+        ("too_short", ("count",)),
+        ("too_long", ("count",)),
+        ("too_small", ("min",)),
+        ("too_large", ("max",)),
+        ("too_early", ("min",)),
+        ("too_late", ("max",)),
+        ("hint_length_min", ("min",)),
+        ("hint_length_max", ("max",)),
+        ("hint_length_range", ("min", "max")),
+        ("hint_length_exact", ("count",)),
+        ("hint_number_min", ("min",)),
+        ("hint_number_max", ("max",)),
+        ("hint_number_range", ("min", "max")),
+        ("hint_earliest", ("min",)),
+        ("hint_latest", ("max",)),
+        ("hint_period", ("min", "max")),
     ):
+        every: str = " ".join("{" + placeholder + "}" for placeholder in placeholders)
+        assert getattr(BindingText(**{field: every}), field) == every
+
         with pytest.raises(ValidationError, match=field):
             BindingText(**{field: "No placeholder"})
 
         with pytest.raises(ValidationError, match=field):
-            BindingText(**{field: "{" + placeholder + "} {other}"})
+            BindingText(**{field: every + " {other}"})
+
+        # a text of a range uses both of its ends
+        if len(placeholders) > 1:
+            for placeholder in placeholders:
+                with pytest.raises(ValidationError, match=field):
+                    BindingText(**{field: "{" + placeholder + "}"})
 
 
 # -- strip
@@ -1384,3 +1404,293 @@ def test_an_option_which_the_limits_always_refuse_is_an_error() -> None:
             "name": FieldText(label="Name", options=[Option(value="abcd", disabled=True)]),
         },
     )
+
+
+# -- the hints of the limits
+
+
+def hint_of(html: str, /) -> str | None:
+    # the text of the hint of a control, ``None`` where it has none
+    found = re.search(r'id="[^"]*-hint"[^>]*>([^<]*)</span>', html)
+    return None if found is None else found.group(1)
+
+
+class Hinted(State):
+    fewest: Annotated[str, Length(min=2)] = "xx"
+    most: Annotated[str, Length(max=80)] = ""
+    one: Annotated[str, Length(max=1)] = ""
+    between: Annotated[str, Length(min=2, max=5)] = "xx"
+    exact: Annotated[str, Length(min=4, max=4)] = "xxxx"
+    exactly_one: Annotated[str, Length(min=1, max=1)] = "x"
+    up_to: Annotated[str, Length(min=0, max=40)] = ""
+    any_length: Annotated[str, Length(min=0)] = ""
+    least: Annotated[int, Bounds(min=1)] = 1
+    largest: Annotated[int, Bounds(max=1_000)] = 1
+    count: Annotated[int, Bounds(min=-3, max=9)] = 1
+    same: Annotated[int, Bounds(min=7, max=7)] = 7
+    share: Annotated[float, Bounds(min=0.25)] = 1.0
+    whole: Annotated[float, Bounds(max=2)] = 1.0
+    ratio: Annotated[float, Bounds(min=1e-12, max=0.30000000000000004)] = 0.1
+    since: Annotated[date | None, Bounds(min=date(2026, 1, 1))] = None
+    until: Annotated[date | None, Bounds(max=date(2026, 12, 31))] = None
+    year: Annotated[date | None, Bounds(min=date(2026, 1, 1), max=date(2026, 12, 31))] = None
+    opens: Annotated[time | None, Bounds(min=time(8, 0))] = None
+    closes: Annotated[time | None, Bounds(max=time(17, 30, 15))] = None
+    hours: Annotated[time | None, Bounds(min=time(0, 30), max=time(12, 0, 5))] = None
+    after: Annotated[datetime | None, Bounds(min=datetime(2026, 1, 1, 8, 0))] = None
+    before: Annotated[datetime | None, Bounds(max=datetime(2026, 1, 1, 18, 0, 30, tzinfo=UTC))] = (
+        None
+    )
+    window: Annotated[
+        datetime | None,
+        Bounds(min=datetime(2026, 1, 1, 8, 0), max=datetime(2026, 1, 1, 18, 0, tzinfo=UTC)),
+    ] = None
+    plain: str = ""
+    amount: int = 0
+    flag: bool = False
+    ident: UUID | None = None
+    choice: Literal["a", "b"] = "a"
+    moment: datetime | None = None
+
+
+HINTED_WORDS: Mapping[str, str | FieldText] = {
+    shape.name: shape.name.title() for shape in field_shapes(Hinted)
+}
+
+
+@pytest.mark.parametrize(
+    ("name", "hint"),
+    [
+        ("fewest", "Characters: at least 2"),
+        ("most", "Characters: at most 80"),
+        ("one", "Characters: at most 1"),
+        ("between", "Characters: 2 to 5"),
+        ("exact", "Characters: exactly 4"),
+        ("exactly_one", "Characters: exactly 1"),
+        # a min of 0 refuses nothing, so it is no end to state
+        ("up_to", "Characters: at most 40"),
+        ("least", "At least 1"),
+        ("largest", f"At most {number(1_000)}"),
+        ("count", "From -3 to 9"),
+        # equal bounds are a range
+        ("same", "From 7 to 7"),
+        ("share", "At least 0.25"),
+        # an int bound on a float field is written exactly
+        ("whole", "At most 2"),
+        # a float bound with every decimal it has
+        ("ratio", "From 0.000000000001 to 0.30000000000000004"),
+        ("since", "Earliest: 2026-01-01"),
+        ("until", "Latest: 2026-12-31"),
+        ("year", "From 2026-01-01 to 2026-12-31"),
+        ("opens", "Earliest: 08:00"),
+        # with its seconds when it has some
+        ("closes", "Latest: 17:30:15"),
+        ("hours", "From 00:30 to 12:00:05"),
+        ("after", "Earliest: 2026-01-01 08:00 UTC"),
+        ("before", "Latest: 2026-01-01 18:00:30 UTC"),
+        ("window", "From 2026-01-01 08:00 UTC to 2026-01-01 18:00 UTC"),
+    ],
+)
+def test_a_field_with_limits_and_no_hint_is_hinted_at_its_limits(name: str, hint: str) -> None:
+    assert hint_of(html_of(Hinted, HINTED_WORDS)[name]) == hint
+
+
+@pytest.mark.parametrize(
+    "name", ["plain", "amount", "flag", "ident", "choice", "moment", "any_length"]
+)
+def test_a_field_without_limits_has_no_hint(name: str) -> None:
+    html = html_of(Hinted, HINTED_WORDS)[name]
+
+    assert "-hint" not in html
+    assert "aria-describedby" not in html
+
+
+@pytest.mark.parametrize(
+    ("name", "sent", "hint", "message"),
+    [
+        (
+            "ratio",
+            "0",
+            "From 0,000000000001 to 0,30000000000000004",
+            "Enter a value of at least 0,000000000001",
+        ),
+        ("whole", "3", "At most 2", "Enter a value of at most 2"),
+        ("year", "2025-12-31", "From 01.01.2026 to 31.12.2026", "Enter 01.01.2026 or later"),
+        ("closes", "18:00", "Latest: 5:30:15 PM", "Enter 5:30:15 PM or earlier"),
+        ("hours", "00:00", "From 12:30 AM to 12:00:05 PM", "Enter 12:30 AM or later"),
+        (
+            "after",
+            "2026-01-01T08:00",
+            "Earliest: 01.01.2026 5:00 PM UTC+09:00",
+            "Enter 01.01.2026 5:00 PM UTC+09:00 or later",
+        ),
+        (
+            "before",
+            "2026-01-02T08:00",
+            "Latest: 02.01.2026 3:00:30 AM UTC+09:00",
+            "Enter 02.01.2026 3:00:30 AM UTC+09:00 or earlier",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_a_hint_writes_a_bound_as_the_refusal_does(
+    name: str, sent: str, hint: str, message: str
+) -> None:
+    formats = Formats(
+        clock="12h", time_zone="Asia/Tokyo", decimal_mark=",", date_order="dmy", date_mark="."
+    )
+    async with ctx.scope("test", formats):
+        assert refused(Hinted, {name: sent}) == {name: message}
+        assert hint_of(html_of(Hinted, HINTED_WORDS)[name]) == hint
+
+
+@pytest.mark.asyncio
+async def test_the_hint_of_a_time_follows_the_clock_of_the_formats() -> None:
+    async with ctx.scope("test", Formats(clock="12h")):
+        html = html_of(Hinted, HINTED_WORDS)
+        assert hint_of(html["opens"]) == "Earliest: 8:00 AM"
+        assert hint_of(html["closes"]) == "Latest: 5:30:15 PM"
+        # midnight and noon are 12 on a 12-hour clock
+        assert hint_of(html["hours"]) == "From 12:30 AM to 12:00:05 PM"
+
+    async with ctx.scope("test", Formats(clock="24h", time_zone="Asia/Tokyo")):
+        # a time of day has no time zone: the zone of the formats does not move it
+        assert hint_of(html_of(Hinted, HINTED_WORDS)["hours"]) == "From 00:30 to 12:00:05"
+
+
+@pytest.mark.asyncio
+async def test_the_hint_of_a_datetime_is_in_the_time_zone_of_the_formats() -> None:
+    async with ctx.scope("test", Formats(time_zone="Asia/Tokyo")):
+        assert hint_of(html_of(Hinted, HINTED_WORDS)["window"]) == (
+            "From 2026-01-01 17:00 UTC+09:00 to 2026-01-02 03:00 UTC+09:00"
+        )
+        # a bound past an end of the calendar on the wall clock of the zone is said in UTC
+        assert hint_of(html_of(Late, {"at": "At"})["at"]) == (
+            "From 2026-01-01 09:00 UTC+09:00 to 9999-12-31 20:00 UTC"
+        )
+
+    # outside the calendar in UTC as well, as it is
+    assert hint_of(html_of(Edges, {"at": "At"})["at"]) == (
+        "From 0001-01-01 00:00+14:00 to 9999-12-31 23:59:59-14:00"
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_count_of_a_hint_is_written_in_the_formats_of_the_context() -> None:
+    class Long(State):
+        text: Annotated[str, Length(min=1_000, max=20_000)]
+
+    async with ctx.scope("test", Formats(group_mark=",")):
+        assert hint_of(html_of(Hinted, HINTED_WORDS)["largest"]) == "At most 1,000"
+        assert hint_of(html_of(Long, {"text": "T"})["text"]) == "Characters: 1,000 to 20,000"
+
+
+class Wired(State):
+    name: Annotated[str, Length(max=3)]
+    password: Annotated[str, Sensitive, Length(min=8)]
+    body: Annotated[str, Length(min=3), Control(lines=4)] = "abc"
+    pick: Annotated[str, Length(max=3)] = "abc"
+    count: Annotated[int, Bounds(min=1, max=3)] = 1
+    day: Annotated[date | None, Bounds(min=date(2026, 1, 1))] = None
+
+
+WIRED_WORDS: Mapping[str, str | FieldText] = {
+    "name": "Name",
+    "password": "Password",
+    "body": "Body",
+    "pick": FieldText(label="Pick", options=["abc", "d"]),
+    "count": FieldText(label="Count", options=["1", "2"]),
+    "day": "Day",
+}
+
+
+def _given_hint(words: str | FieldText, hint: str, /) -> FieldText:
+    if isinstance(words, str):
+        return FieldText(label=words, hint=hint)
+
+    return words.updating(hint=hint)
+
+
+@pytest.mark.parametrize("name", ["name", "password", "body", "day"])
+def test_the_hint_of_the_limits_is_written_and_wired_as_a_hint_of_the_application(
+    name: str,
+) -> None:
+    hinted = html_of(Wired, WIRED_WORDS, errors={name: "Wrong"})[name]
+    hint = hint_of(hinted)
+    assert hint is not None
+    given = html_of(
+        Wired, {**WIRED_WORDS, name: _given_hint(WIRED_WORDS[name], hint)}, errors={name: "Wrong"}
+    )[name]
+
+    assert hinted == given
+    assert f'aria-describedby="pv-{name}-hint pv-{name}-error"' in hinted
+
+
+def test_a_password_states_its_length() -> None:
+    html = html_of(Wired, WIRED_WORDS)["password"]
+
+    assert 'type="password"' in html
+    assert hint_of(html) == "Characters: at least 8"
+
+
+@pytest.mark.parametrize("name", ["pick", "count"])
+def test_a_select_made_from_options_has_no_hint_of_its_limits(name: str) -> None:
+    html = html_of(Wired, WIRED_WORDS)[name]
+
+    assert "<select" in html
+    assert "-hint" not in html
+    assert "aria-describedby" not in html
+
+
+@pytest.mark.parametrize("name", ["pick", "count"])
+def test_a_select_made_from_options_shows_a_hint_of_the_application(name: str) -> None:
+    words = {**WIRED_WORDS, name: _given_hint(WIRED_WORDS[name], "Pick one")}
+
+    assert hint_of(html_of(Wired, words)[name]) == "Pick one"
+
+
+def test_a_hint_of_the_application_wins_whole() -> None:
+    html = html_of(Wired, {**WIRED_WORDS, "name": FieldText(label="Name", hint="Your initials")})
+
+    assert hint_of(html["name"]) == "Your initials"
+    assert "Characters" not in html["name"]
+    # the id of the hint and the reference to it, nothing more
+    assert html["name"].count("-hint") == 2
+
+
+def test_a_model_form_hints_at_the_limits_of_its_fields() -> None:
+    html = render(ui.model_form(Wired, endpoint="/wired", labels=WIRED_WORDS, id="wired"))
+
+    assert '<span id="wired-name-hint"' in html
+    assert "Characters: at most 3" in html
+    assert "Characters: at least 8" in html
+
+
+@pytest.mark.asyncio
+async def test_the_hints_of_the_limits_are_those_of_the_context() -> None:
+    words = Texts(
+        binding=BindingText(
+            hint_length_min="Min {min}",
+            hint_length_max="Max {max}",
+            hint_length_range="{min}-{max} chars",
+            hint_length_exact="Just {count}",
+            hint_number_min="From {min} up",
+            hint_number_max="Up to {max}",
+            hint_number_range="{min}..{max}",
+            hint_earliest="Since {min}",
+            hint_latest="Until {max}",
+            hint_period="{min} - {max}",
+        )
+    )
+    async with ctx.scope("test", words):
+        html = html_of(Hinted, HINTED_WORDS)
+        assert hint_of(html["fewest"]) == "Min 2"
+        assert hint_of(html["most"]) == "Max 80"
+        assert hint_of(html["between"]) == "2-5 chars"
+        assert hint_of(html["exact"]) == "Just 4"
+        assert hint_of(html["least"]) == "From 1 up"
+        assert hint_of(html["whole"]) == "Up to 2"
+        assert hint_of(html["count"]) == "-3..9"
+        assert hint_of(html["since"]) == "Since 2026-01-01"
+        assert hint_of(html["closes"]) == "Until 17:30:15"
+        assert hint_of(html["year"]) == "2026-01-01 - 2026-12-31"

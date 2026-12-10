@@ -125,7 +125,7 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
     the same id, need an explicit `id`. The label is connected by `for`, `hint` and `error` by
     `aria-describedby`; groups are a `fieldset` with the legend, their options `<id>-0`, `<id>-1`...
     A `hint` is the place to say what a limit is (`max_length`, `pattern`, `min`...): the attributes
-    write none.
+    write none (`ui.model_form` and `ui.fields_of` write a default hint from `Length` and `Bounds`).
 - **Type decides what applies**: `min`, `max`, `step` belong to numbers and dates (dates as text
     `"2026-01-31"`; `date_field`, `time_field` and `datetime_field` take `date`, `time` and `datetime`), `pattern`, `min_length`, `max_length` to text; others are a `MarkupError`.
     `suggestions` is a `datalist` (not for a password). `Option(value="")` and an empty
@@ -195,7 +195,12 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
   `Annotated[str, Control(lines=4)]` is a text area, `Control(autocomplete="email")` goes to an
   input, a text area or a select; a `Control` the control cannot take (`lines` on anything but a
   text area, `autocomplete` on a checkbox or a group) is a `TypeError` of `fields_of`, and
-  `bind_form` does not read it. `autofocus="<field name or form key>"` of `fields_of`/`model_form`
+  `bind_form` does not read it. A field with a `Length` or `Bounds` and no `hint` in its `FieldText`
+  gets a default hint from the limits (`BindingText.hint_length_min`/`hint_length_max`/
+  `hint_length_range`/`hint_length_exact`, `hint_number_min`/`hint_number_max`/`hint_number_range`
+  for `int`/`float`, `hint_earliest`/`hint_latest`/`hint_period` for `date`/`time`/`datetime`; bounds
+  in the `Formats` as the refusals write them; also for a password; never for a select made by `options`); a
+  field without limits (or only a `Length` of `min=0`) gets none, a given `hint` wins whole and is never merged. `autofocus="<field name or form key>"` of `fields_of`/`model_form`
   gives the focus to the one control of that field (an input, a password, a text area or a select;
   a name which matches no field, a checkbox or a group is a `TypeError`; a `ui.error_summary` with
   errors of fields, placed before the controls as `model_form` does, takes the focus instead). `bind_form(..., strip=True)` strips the texts of the `str` fields which are not
