@@ -301,7 +301,6 @@ class GlobalAttributes(HxAttributes, total=False):
     itemref: str | Sequence[str] | Literal[False] | None
     itemscope: bool | None
     itemtype: str | Sequence[str] | Literal[False] | None
-    nonce: str | Literal[False] | None
     part: str | Sequence[str | Literal[False] | None] | Literal[False] | None
     popover: bool | Literal["auto", "manual", "hint"] | None
     role: (
@@ -3058,7 +3057,7 @@ class Elements:
     def a(*children: Child, **attributes: Unpack[AAttributes]) -> A:
         """The ``<a>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/a
         Every rule of the library: ``docs/markup.md``.
@@ -3073,7 +3072,7 @@ class Elements:
     def abbr(*children: Child, **attributes: Unpack[AbbrAttributes]) -> Abbr:
         """The ``<abbr>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/abbr
         Every rule of the library: ``docs/markup.md``.
@@ -3088,7 +3087,7 @@ class Elements:
     def address(*children: Child, **attributes: Unpack[AddressAttributes]) -> Address:
         """The ``<address>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/address
         Every rule of the library: ``docs/markup.md``.
@@ -3114,7 +3113,7 @@ class Elements:
     def article(*children: Child, **attributes: Unpack[ArticleAttributes]) -> Article:
         """The ``<article>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/article
         Every rule of the library: ``docs/markup.md``.
@@ -3129,7 +3128,7 @@ class Elements:
     def aside(*children: Child, **attributes: Unpack[AsideAttributes]) -> Aside:
         """The ``<aside>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/aside
         Every rule of the library: ``docs/markup.md``.
@@ -3144,7 +3143,7 @@ class Elements:
     def audio(*children: Child, **attributes: Unpack[AudioAttributes]) -> Audio:
         """The ``<audio>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/audio
         Every rule of the library: ``docs/markup.md``.
@@ -3159,7 +3158,7 @@ class Elements:
     def b(*children: Child, **attributes: Unpack[BAttributes]) -> B:
         """The ``<b>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/b
         Every rule of the library: ``docs/markup.md``.
@@ -3185,7 +3184,7 @@ class Elements:
     def bdi(*children: Child, **attributes: Unpack[BdiAttributes]) -> Bdi:
         """The ``<bdi>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/bdi
         Every rule of the library: ``docs/markup.md``.
@@ -3200,7 +3199,7 @@ class Elements:
     def bdo(*children: Child, **attributes: Unpack[BdoAttributes]) -> Bdo:
         """The ``<bdo>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/bdo
         Every rule of the library: ``docs/markup.md``.
@@ -3215,7 +3214,7 @@ class Elements:
     def blockquote(*children: Child, **attributes: Unpack[BlockquoteAttributes]) -> Blockquote:
         """The ``<blockquote>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/blockquote
         Every rule of the library: ``docs/markup.md``.
@@ -3230,7 +3229,7 @@ class Elements:
     def body(*children: Child, **attributes: Unpack[BodyAttributes]) -> Body:
         """The ``<body>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/body
         Every rule of the library: ``docs/markup.md``.
@@ -3256,7 +3255,7 @@ class Elements:
     def button(*children: Child, **attributes: Unpack[ButtonAttributes]) -> Button:
         """The ``<button>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/button
         Every rule of the library: ``docs/markup.md``.
@@ -3271,7 +3270,7 @@ class Elements:
     def canvas(*children: Child, **attributes: Unpack[CanvasAttributes]) -> Canvas:
         """The ``<canvas>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/canvas
         Every rule of the library: ``docs/markup.md``.
@@ -3286,7 +3285,7 @@ class Elements:
     def caption(*children: Child, **attributes: Unpack[CaptionAttributes]) -> Caption:
         """The ``<caption>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/caption
         Every rule of the library: ``docs/markup.md``.
@@ -3301,7 +3300,7 @@ class Elements:
     def cite(*children: Child, **attributes: Unpack[CiteAttributes]) -> Cite:
         """The ``<cite>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/cite
         Every rule of the library: ``docs/markup.md``.
@@ -3316,7 +3315,7 @@ class Elements:
     def code(*children: Child, **attributes: Unpack[CodeAttributes]) -> Code:
         """The ``<code>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/code
         Every rule of the library: ``docs/markup.md``.
@@ -3342,7 +3341,7 @@ class Elements:
     def colgroup(*children: Child, **attributes: Unpack[ColgroupAttributes]) -> Colgroup:
         """The ``<colgroup>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/colgroup
         Every rule of the library: ``docs/markup.md``.
@@ -3357,7 +3356,7 @@ class Elements:
     def data(*children: Child, **attributes: Unpack[DataAttributes]) -> Data:
         """The ``<data>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/data
         Every rule of the library: ``docs/markup.md``.
@@ -3372,7 +3371,7 @@ class Elements:
     def datalist(*children: Child, **attributes: Unpack[DatalistAttributes]) -> Datalist:
         """The ``<datalist>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/datalist
         Every rule of the library: ``docs/markup.md``.
@@ -3387,7 +3386,7 @@ class Elements:
     def dd(*children: Child, **attributes: Unpack[DdAttributes]) -> Dd:
         """The ``<dd>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dd
         Every rule of the library: ``docs/markup.md``.
@@ -3402,7 +3401,7 @@ class Elements:
     def del_(*children: Child, **attributes: Unpack[DelAttributes]) -> Del:
         """The ``<del>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/del
         Every rule of the library: ``docs/markup.md``.
@@ -3417,7 +3416,7 @@ class Elements:
     def details(*children: Child, **attributes: Unpack[DetailsAttributes]) -> Details:
         """The ``<details>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/details
         Every rule of the library: ``docs/markup.md``.
@@ -3432,7 +3431,7 @@ class Elements:
     def dfn(*children: Child, **attributes: Unpack[DfnAttributes]) -> Dfn:
         """The ``<dfn>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dfn
         Every rule of the library: ``docs/markup.md``.
@@ -3447,7 +3446,7 @@ class Elements:
     def dialog(*children: Child, **attributes: Unpack[DialogAttributes]) -> Dialog:
         """The ``<dialog>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dialog
         Every rule of the library: ``docs/markup.md``.
@@ -3462,7 +3461,7 @@ class Elements:
     def div(*children: Child, **attributes: Unpack[DivAttributes]) -> Div:
         """The ``<div>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/div
         Every rule of the library: ``docs/markup.md``.
@@ -3477,7 +3476,7 @@ class Elements:
     def dl(*children: Child, **attributes: Unpack[DlAttributes]) -> Dl:
         """The ``<dl>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dl
         Every rule of the library: ``docs/markup.md``.
@@ -3492,7 +3491,7 @@ class Elements:
     def dt(*children: Child, **attributes: Unpack[DtAttributes]) -> Dt:
         """The ``<dt>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/dt
         Every rule of the library: ``docs/markup.md``.
@@ -3507,7 +3506,7 @@ class Elements:
     def em(*children: Child, **attributes: Unpack[EmAttributes]) -> Em:
         """The ``<em>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/em
         Every rule of the library: ``docs/markup.md``.
@@ -3533,7 +3532,7 @@ class Elements:
     def fieldset(*children: Child, **attributes: Unpack[FieldsetAttributes]) -> Fieldset:
         """The ``<fieldset>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/fieldset
         Every rule of the library: ``docs/markup.md``.
@@ -3548,7 +3547,7 @@ class Elements:
     def figcaption(*children: Child, **attributes: Unpack[FigcaptionAttributes]) -> Figcaption:
         """The ``<figcaption>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/figcaption
         Every rule of the library: ``docs/markup.md``.
@@ -3563,7 +3562,7 @@ class Elements:
     def figure(*children: Child, **attributes: Unpack[FigureAttributes]) -> Figure:
         """The ``<figure>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/figure
         Every rule of the library: ``docs/markup.md``.
@@ -3578,7 +3577,7 @@ class Elements:
     def footer(*children: Child, **attributes: Unpack[FooterAttributes]) -> Footer:
         """The ``<footer>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/footer
         Every rule of the library: ``docs/markup.md``.
@@ -3593,7 +3592,7 @@ class Elements:
     def form(*children: Child, **attributes: Unpack[FormAttributes]) -> Form:
         """The ``<form>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/form
         Every rule of the library: ``docs/markup.md``.
@@ -3608,7 +3607,7 @@ class Elements:
     def h1(*children: Child, **attributes: Unpack[H1Attributes]) -> H1:
         """The ``<h1>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/h1
         Every rule of the library: ``docs/markup.md``.
@@ -3623,7 +3622,7 @@ class Elements:
     def h2(*children: Child, **attributes: Unpack[H2Attributes]) -> H2:
         """The ``<h2>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/h2
         Every rule of the library: ``docs/markup.md``.
@@ -3638,7 +3637,7 @@ class Elements:
     def h3(*children: Child, **attributes: Unpack[H3Attributes]) -> H3:
         """The ``<h3>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/h3
         Every rule of the library: ``docs/markup.md``.
@@ -3653,7 +3652,7 @@ class Elements:
     def h4(*children: Child, **attributes: Unpack[H4Attributes]) -> H4:
         """The ``<h4>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/h4
         Every rule of the library: ``docs/markup.md``.
@@ -3668,7 +3667,7 @@ class Elements:
     def h5(*children: Child, **attributes: Unpack[H5Attributes]) -> H5:
         """The ``<h5>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/h5
         Every rule of the library: ``docs/markup.md``.
@@ -3683,7 +3682,7 @@ class Elements:
     def h6(*children: Child, **attributes: Unpack[H6Attributes]) -> H6:
         """The ``<h6>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/h6
         Every rule of the library: ``docs/markup.md``.
@@ -3698,7 +3697,7 @@ class Elements:
     def head(*children: Child, **attributes: Unpack[HeadAttributes]) -> Head:
         """The ``<head>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/head
         Every rule of the library: ``docs/markup.md``.
@@ -3713,7 +3712,7 @@ class Elements:
     def header(*children: Child, **attributes: Unpack[HeaderAttributes]) -> Header:
         """The ``<header>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/header
         Every rule of the library: ``docs/markup.md``.
@@ -3728,7 +3727,7 @@ class Elements:
     def hgroup(*children: Child, **attributes: Unpack[HgroupAttributes]) -> Hgroup:
         """The ``<hgroup>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/hgroup
         Every rule of the library: ``docs/markup.md``.
@@ -3754,7 +3753,7 @@ class Elements:
     def html(*children: Child, **attributes: Unpack[HtmlAttributes]) -> Html:
         """The ``<html>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords. Required: ``lang``.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/html
         Every rule of the library: ``docs/markup.md``.
@@ -3769,7 +3768,7 @@ class Elements:
     def i(*children: Child, **attributes: Unpack[IAttributes]) -> I:
         """The ``<i>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/i
         Every rule of the library: ``docs/markup.md``.
@@ -3817,7 +3816,7 @@ class Elements:
     def ins(*children: Child, **attributes: Unpack[InsAttributes]) -> Ins:
         """The ``<ins>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/ins
         Every rule of the library: ``docs/markup.md``.
@@ -3832,7 +3831,7 @@ class Elements:
     def kbd(*children: Child, **attributes: Unpack[KbdAttributes]) -> Kbd:
         """The ``<kbd>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/kbd
         Every rule of the library: ``docs/markup.md``.
@@ -3847,7 +3846,7 @@ class Elements:
     def label(*children: Child, **attributes: Unpack[LabelAttributes]) -> Label:
         """The ``<label>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/label
         Every rule of the library: ``docs/markup.md``.
@@ -3862,7 +3861,7 @@ class Elements:
     def legend(*children: Child, **attributes: Unpack[LegendAttributes]) -> Legend:
         """The ``<legend>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/legend
         Every rule of the library: ``docs/markup.md``.
@@ -3877,7 +3876,7 @@ class Elements:
     def li(*children: Child, **attributes: Unpack[LiAttributes]) -> Li:
         """The ``<li>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/li
         Every rule of the library: ``docs/markup.md``.
@@ -3903,7 +3902,7 @@ class Elements:
     def main(*children: Child, **attributes: Unpack[MainAttributes]) -> Main:
         """The ``<main>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/main
         Every rule of the library: ``docs/markup.md``.
@@ -3918,7 +3917,7 @@ class Elements:
     def map(*children: Child, **attributes: Unpack[MapAttributes]) -> Map:
         """The ``<map>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/map
         Every rule of the library: ``docs/markup.md``.
@@ -3933,7 +3932,7 @@ class Elements:
     def mark(*children: Child, **attributes: Unpack[MarkAttributes]) -> Mark:
         """The ``<mark>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/mark
         Every rule of the library: ``docs/markup.md``.
@@ -3948,7 +3947,7 @@ class Elements:
     def menu(*children: Child, **attributes: Unpack[MenuAttributes]) -> Menu:
         """The ``<menu>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/menu
         Every rule of the library: ``docs/markup.md``.
@@ -3974,7 +3973,7 @@ class Elements:
     def meter(*children: Child, **attributes: Unpack[MeterAttributes]) -> Meter:
         """The ``<meter>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/meter
         Every rule of the library: ``docs/markup.md``.
@@ -3989,7 +3988,7 @@ class Elements:
     def nav(*children: Child, **attributes: Unpack[NavAttributes]) -> Nav:
         """The ``<nav>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/nav
         Every rule of the library: ``docs/markup.md``.
@@ -4004,7 +4003,7 @@ class Elements:
     def noscript(*children: Child, **attributes: Unpack[NoscriptAttributes]) -> Noscript:
         """The ``<noscript>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/noscript
         Every rule of the library: ``docs/markup.md``.
@@ -4019,7 +4018,7 @@ class Elements:
     def object(*children: Child, **attributes: Unpack[ObjectAttributes]) -> Object:
         """The ``<object>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/object
         Every rule of the library: ``docs/markup.md``.
@@ -4034,7 +4033,7 @@ class Elements:
     def ol(*children: Child, **attributes: Unpack[OlAttributes]) -> Ol:
         """The ``<ol>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/ol
         Every rule of the library: ``docs/markup.md``.
@@ -4049,7 +4048,7 @@ class Elements:
     def optgroup(*children: Child, **attributes: Unpack[OptgroupAttributes]) -> Optgroup:
         """The ``<optgroup>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/optgroup
         Every rule of the library: ``docs/markup.md``.
@@ -4079,7 +4078,7 @@ class Elements:
     def output(*children: Child, **attributes: Unpack[OutputAttributes]) -> Output:
         """The ``<output>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/output
         Every rule of the library: ``docs/markup.md``.
@@ -4094,7 +4093,7 @@ class Elements:
     def p(*children: Child, **attributes: Unpack[PAttributes]) -> P:
         """The ``<p>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/p
         Every rule of the library: ``docs/markup.md``.
@@ -4109,7 +4108,7 @@ class Elements:
     def picture(*children: Child, **attributes: Unpack[PictureAttributes]) -> Picture:
         """The ``<picture>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/picture
         Every rule of the library: ``docs/markup.md``.
@@ -4124,7 +4123,7 @@ class Elements:
     def pre(*children: Child, **attributes: Unpack[PreAttributes]) -> Pre:
         """The ``<pre>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/pre
         Every rule of the library: ``docs/markup.md``.
@@ -4139,7 +4138,7 @@ class Elements:
     def progress(*children: Child, **attributes: Unpack[ProgressAttributes]) -> Progress:
         """The ``<progress>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/progress
         Every rule of the library: ``docs/markup.md``.
@@ -4154,7 +4153,7 @@ class Elements:
     def q(*children: Child, **attributes: Unpack[QAttributes]) -> Q:
         """The ``<q>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/q
         Every rule of the library: ``docs/markup.md``.
@@ -4169,7 +4168,7 @@ class Elements:
     def rp(*children: Child, **attributes: Unpack[RpAttributes]) -> Rp:
         """The ``<rp>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/rp
         Every rule of the library: ``docs/markup.md``.
@@ -4184,7 +4183,7 @@ class Elements:
     def rt(*children: Child, **attributes: Unpack[RtAttributes]) -> Rt:
         """The ``<rt>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/rt
         Every rule of the library: ``docs/markup.md``.
@@ -4199,7 +4198,7 @@ class Elements:
     def ruby(*children: Child, **attributes: Unpack[RubyAttributes]) -> Ruby:
         """The ``<ruby>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/ruby
         Every rule of the library: ``docs/markup.md``.
@@ -4214,7 +4213,7 @@ class Elements:
     def s(*children: Child, **attributes: Unpack[SAttributes]) -> S:
         """The ``<s>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/s
         Every rule of the library: ``docs/markup.md``.
@@ -4229,7 +4228,7 @@ class Elements:
     def samp(*children: Child, **attributes: Unpack[SampAttributes]) -> Samp:
         """The ``<samp>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/samp
         Every rule of the library: ``docs/markup.md``.
@@ -4255,7 +4254,7 @@ class Elements:
     def search(*children: Child, **attributes: Unpack[SearchAttributes]) -> Search:
         """The ``<search>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/search
         Every rule of the library: ``docs/markup.md``.
@@ -4270,7 +4269,7 @@ class Elements:
     def section(*children: Child, **attributes: Unpack[SectionAttributes]) -> Section:
         """The ``<section>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/section
         Every rule of the library: ``docs/markup.md``.
@@ -4285,7 +4284,7 @@ class Elements:
     def select(*children: Child, **attributes: Unpack[SelectAttributes]) -> Select:
         """The ``<select>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/select
         Every rule of the library: ``docs/markup.md``.
@@ -4302,7 +4301,7 @@ class Elements:
     ) -> Selectedcontent:
         """The ``<selectedcontent>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/selectedcontent
         Every rule of the library: ``docs/markup.md``.
@@ -4317,7 +4316,7 @@ class Elements:
     def slot(*children: Child, **attributes: Unpack[SlotAttributes]) -> Slot:
         """The ``<slot>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/slot
         Every rule of the library: ``docs/markup.md``.
@@ -4332,7 +4331,7 @@ class Elements:
     def small(*children: Child, **attributes: Unpack[SmallAttributes]) -> Small:
         """The ``<small>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/small
         Every rule of the library: ``docs/markup.md``.
@@ -4358,7 +4357,7 @@ class Elements:
     def span(*children: Child, **attributes: Unpack[SpanAttributes]) -> Span:
         """The ``<span>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/span
         Every rule of the library: ``docs/markup.md``.
@@ -4373,7 +4372,7 @@ class Elements:
     def strong(*children: Child, **attributes: Unpack[StrongAttributes]) -> Strong:
         """The ``<strong>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/strong
         Every rule of the library: ``docs/markup.md``.
@@ -4388,7 +4387,7 @@ class Elements:
     def sub(*children: Child, **attributes: Unpack[SubAttributes]) -> Sub:
         """The ``<sub>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/sub
         Every rule of the library: ``docs/markup.md``.
@@ -4403,7 +4402,7 @@ class Elements:
     def summary(*children: Child, **attributes: Unpack[SummaryAttributes]) -> Summary:
         """The ``<summary>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/summary
         Every rule of the library: ``docs/markup.md``.
@@ -4418,7 +4417,7 @@ class Elements:
     def sup(*children: Child, **attributes: Unpack[SupAttributes]) -> Sup:
         """The ``<sup>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/sup
         Every rule of the library: ``docs/markup.md``.
@@ -4433,7 +4432,7 @@ class Elements:
     def table(*children: Child, **attributes: Unpack[TableAttributes]) -> Table:
         """The ``<table>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/table
         Every rule of the library: ``docs/markup.md``.
@@ -4448,7 +4447,7 @@ class Elements:
     def tbody(*children: Child, **attributes: Unpack[TbodyAttributes]) -> Tbody:
         """The ``<tbody>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/tbody
         Every rule of the library: ``docs/markup.md``.
@@ -4463,7 +4462,7 @@ class Elements:
     def td(*children: Child, **attributes: Unpack[TdAttributes]) -> Td:
         """The ``<td>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/td
         Every rule of the library: ``docs/markup.md``.
@@ -4478,7 +4477,7 @@ class Elements:
     def template(*children: Child, **attributes: Unpack[TemplateAttributes]) -> Template:
         """The ``<template>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/template
         Every rule of the library: ``docs/markup.md``.
@@ -4508,7 +4507,7 @@ class Elements:
     def tfoot(*children: Child, **attributes: Unpack[TfootAttributes]) -> Tfoot:
         """The ``<tfoot>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/tfoot
         Every rule of the library: ``docs/markup.md``.
@@ -4523,7 +4522,7 @@ class Elements:
     def th(*children: Child, **attributes: Unpack[ThAttributes]) -> Th:
         """The ``<th>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/th
         Every rule of the library: ``docs/markup.md``.
@@ -4538,7 +4537,7 @@ class Elements:
     def thead(*children: Child, **attributes: Unpack[TheadAttributes]) -> Thead:
         """The ``<thead>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/thead
         Every rule of the library: ``docs/markup.md``.
@@ -4553,7 +4552,7 @@ class Elements:
     def time(*children: Child, **attributes: Unpack[TimeAttributes]) -> Time:
         """The ``<time>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/time
         Every rule of the library: ``docs/markup.md``.
@@ -4583,7 +4582,7 @@ class Elements:
     def tr(*children: Child, **attributes: Unpack[TrAttributes]) -> Tr:
         """The ``<tr>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/tr
         Every rule of the library: ``docs/markup.md``.
@@ -4609,7 +4608,7 @@ class Elements:
     def u(*children: Child, **attributes: Unpack[UAttributes]) -> U:
         """The ``<u>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/u
         Every rule of the library: ``docs/markup.md``.
@@ -4624,7 +4623,7 @@ class Elements:
     def ul(*children: Child, **attributes: Unpack[UlAttributes]) -> Ul:
         """The ``<ul>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/ul
         Every rule of the library: ``docs/markup.md``.
@@ -4639,7 +4638,7 @@ class Elements:
     def var(*children: Child, **attributes: Unpack[VarAttributes]) -> Var:
         """The ``<var>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/var
         Every rule of the library: ``docs/markup.md``.
@@ -4654,7 +4653,7 @@ class Elements:
     def video(*children: Child, **attributes: Unpack[VideoAttributes]) -> Video:
         """The ``<video>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://developer.mozilla.org/en-US/docs/Web/HTML/Element/video
         Every rule of the library: ``docs/markup.md``.
@@ -4680,7 +4679,7 @@ class Elements:
     def partial(*children: Child, **attributes: Unpack[HxPartialAttributes]) -> HxPartial:
         """The ``<hx-partial>`` element.
 
-        Children are positional: nodes, text, numbers, ``None`` and iterables.
+        Children are positional: nodes, text, numbers, ``None`` and sequences of them.
         Attributes are keywords.
         Reference: https://htmx.org/docs/
         Every rule of the library: ``docs/markup.md``.

@@ -1,11 +1,15 @@
 import math
 import re
+import time
+from array import array
+from collections import UserString
 from collections.abc import MutableMapping, MutableSequence
+from types import MappingProxyType
 
 import pytest
 from haiway import ValidationError
 
-from paive.branding import asset_text
+from paive._hooks import SCROLL_CUE
 from paive.components import (
     STYLES,
     Action,
@@ -16,7 +20,7 @@ from paive.components import (
 )
 from paive.components._data import Term, code_block, json_block, json_view, key_values, table
 from paive.markup import MarkupError, htmx, render
-from tests._helpers import compact
+from tests._helpers import compact, shallow_then_endless
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -53,6 +57,37 @@ def test_json_block_refuses_what_is_not_json() -> None:
     for value in (object(), {1, 2}, cyclic, {"k": b"x"}):
         with pytest.raises(MarkupError):
             json_block(value)  # pyright: ignore[reportArgumentType]
+
+
+def test_json_block_writes_any_mapping_and_sequence_as_deep_as_json_writes() -> None:
+    value: object = MappingProxyType({"a": range(2)})
+    assert "&quot;a&quot;: [\n    0,\n    1\n  ]" in render(json_block(value))  # pyright: ignore[reportArgumentType]
+    # no limit of its own: what parse_json_field reads back is shown again
+    for _ in range(200):
+        value = MappingProxyType({"a": value})
+
+    assert render(json_block(value)).count("&quot;a&quot;: {") == 200  # pyright: ignore[reportArgumentType]
+
+    # what holds itself, what is too deep for json and text which is not a str are refused
+    holder: MutableMapping[str, object] = {}
+    holder["a"] = MappingProxyType(holder)
+    twice: MutableMapping[str, object] = {}
+    twice["a"] = twice
+    twice["b"] = twice
+    endless = shallow_then_endless()
+    assert not list(endless)  # read once: endlessly deep from now on
+    for refused in (holder, twice, {"a": UserString("ab")}):
+        started: float = time.perf_counter()
+        with pytest.raises(MarkupError):
+            json_block(refused)  # pyright: ignore[reportArgumentType]
+
+        assert time.perf_counter() - started < 1
+
+    # recursing until the stack runs out takes a while under the load of the whole suite (the
+    # collector walks every object the levels made) - it is refused, its time is not the point
+    refused = endless
+    with pytest.raises(MarkupError):
+        json_block(refused)  # pyright: ignore[reportArgumentType]
 
 
 def test_json_block_and_json_view_refuse_numbers_which_json_has_no_form_for() -> None:
@@ -153,9 +188,12 @@ def test_json_view_with_a_label_is_a_focusable_named_region() -> None:
 def test_json_view_shows_a_scalar_and_refuses_what_is_not_json() -> None:
     assert "&quot;x&quot;" in render(json_view("x"))
     assert "<details" not in render(json_view(3))
-    for value in (object(), b"x", {1, 2}):
+    # text which is not a str is not shown as its letters, nor bytes as their numbers: as json
+    # refuses to write them
+    for value in (object(), b"x", {1, 2}, UserString("ab"), array("w", "ab"), memoryview(b"x")):
         with pytest.raises(MarkupError):
             json_view(value)  # pyright: ignore[reportArgumentType]
+    assert "[2]" in render(json_view(array("i", (1, 2))))  # pyright: ignore[reportArgumentType]
     with pytest.raises(MarkupError):
         json_view({"n": 10**5000})
 
@@ -325,12 +363,6 @@ def test_the_rows_of_a_json_view_which_open_are_targets_of_at_least_24px() -> No
     assert "min-block-size:24px" in compact(_data.STYLES)
 
 
-def test_table_region_carries_the_scroll_cue_and_the_stylesheet_draws_it() -> None:
+def test_table_region_carries_the_scroll_cue() -> None:
     written = render(table(["A"], [["x"]], label="Things"))
-    assert written.startswith(f'<div data-{_data.SCROLL_CUE}="" ')
-    base = asset_text("paive", "base.css")
-    assert "@supports (animation-timeline: scroll())" in base
-    assert "[data-scroll-cue] {" in base
-    assert "mask-image: linear-gradient(" in base
-    assert "@property --scroll-fade-start" in base
-    assert "@keyframes pv-scroll-cue " in base
+    assert written.startswith(f'<div data-{SCROLL_CUE}="" ')

@@ -562,7 +562,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
             **live_validation(validate_endpoint, control_id),
         ),
         htmx.datalist(
-            (htmx.option(value=suggestion) for suggestion in suggestions),
+            [htmx.option(value=suggestion) for suggestion in suggestions],
             id=suggestions_id,
         )
         if suggestions
@@ -1009,15 +1009,15 @@ def select(  # noqa: PLR0913 - the attributes of a select, each one optional
             None
             if value is not None and required
             else htmx.option(placeholder, value="", selected=value is None),
-            (
+            [
                 htmx.optgroup(
-                    (_select_option(option, value=value) for option in entry.options),
+                    [_select_option(option, value=value) for option in entry.options],
                     label=entry.label,
                 )
                 if isinstance(entry, OptionGroup)
                 else _select_option(entry, value=value)
                 for entry in options
-            ),
+            ],
             id=control_id,
             name=name,
             required=required,
@@ -1227,7 +1227,7 @@ def _choice_group(
     return field_group(
         legend,
         htmx.div(
-            (
+            [
                 htmx.label(
                     htmx.input(
                         id=f"{group_id}-{index}",
@@ -1244,7 +1244,7 @@ def _choice_group(
                     css=_CHOICE,
                 )
                 for index, option in enumerate(known)
-            ),
+            ],
             css=picked(_CHOICE_LAYOUTS, layout, "layout"),
         ),
         group_id=group_id,

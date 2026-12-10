@@ -2,7 +2,10 @@ import copy
 import itertools
 import json
 import time
-from collections.abc import Mapping, MutableSequence, Sequence
+from array import array
+from collections import UserString
+from collections.abc import Callable, Iterator, Mapping, MutableMapping, MutableSequence, Sequence
+from types import MappingProxyType
 from typing import Any
 
 import pytest
@@ -29,8 +32,9 @@ from paive.markup import (
     render,
 )
 from paive.markup._elements import A, Div, Script
-from paive.markup._htmx_values import _TRIGGER_SPLIT
-from paive.markup._nodes import Raw
+from paive.markup._htmx_values import _split_triggers
+from paive.markup._nodes import Raw, flatten
+from tests._helpers import shallow_then_endless
 
 
 class ReplacingText(str):
@@ -102,10 +106,17 @@ def test_text_is_written_as_the_string_it_is_whatever_its_class() -> None:
 
 def test_children_are_limited() -> None:
     with pytest.raises(MarkupError, match="Too many"):
-        htmx.div(itertools.count())
+        htmx.div(range(200_000))
+
+    # an endless iterator is no child, and flatten, which takes one, stops it
+    with pytest.raises(MarkupError, match="count is not a valid child"):
+        htmx.div(itertools.count())  # pyright: ignore[reportArgumentType]
 
     with pytest.raises(MarkupError, match="Too many"):
-        htmx.div(itertools.repeat("x"))
+        flatten(itertools.count())
+
+    with pytest.raises(MarkupError, match="Too many"):
+        flatten(itertools.repeat("x"))
 
     assert len(htmx.div(range(1000)).children) == 1000
 
@@ -160,6 +171,208 @@ def test_deep_json_is_refused_cleanly() -> None:
 
     with pytest.raises(MarkupError):
         htmx.respond(htmx.p("x"), trigger=deep)
+
+
+def test_json_is_read_as_htmx_and_browsers_read_it() -> None:
+    # htmx parses JSON only from text which starts with {, reading the rest as name:value pairs -
+    # and JSON.parse has no NaN or infinities, which Python reads
+    for name in ("hx-vals", "hx-headers", "hx-config"):
+        assert Div(attributes={name: "{}"})
+        for text in (" {}", "\n{}", '{"a":NaN}', '{"a":Infinity}', '{"a":-Infinity}'):
+            with pytest.raises(ValidationError):
+                Div(attributes={name: text})
+
+    assert htmx.meta(name="htmx-config", content='{"defaultSettleDelay":0}')
+    for content in (' {"defaultSettleDelay":0}', '{"defaultSettleDelay":NaN}'):
+        with pytest.raises(MarkupError):
+            htmx.meta(name="htmx-config", content=content)
+
+    # a JSON script is read by JSON.parse alone, which takes any value and whitespace around it
+    assert JsonScript(identifier="data", data=' [1, {"a": null}]')
+    for data in ("NaN", "[1,Infinity]", '{"a":-Infinity}'):
+        with pytest.raises(ValidationError):
+            JsonScript(identifier="data", data=data)
+
+
+def test_json_data_with_a_lone_surrogate_is_written_escaped() -> None:
+    # data comes from outside: what cannot be encoded is written as its escape, never a failure
+    assert (
+        render(htmx.div(hx_vals={"a": "x\ud800ł"}))
+        == '<div hx-vals="{&quot;a&quot;:&quot;x\\ud800\\u0142&quot;}"></div>'
+    )
+    # a header cannot carry it, whatever the JSON
+    with pytest.raises(MarkupError):
+        htmx.div(hx_headers={"X-Name": "x\ud800"})
+
+
+def test_json_data_of_any_mapping_and_sequence_is_written() -> None:
+    data = MappingProxyType({"a": range(3), "b": (1, "x"), "c": MappingProxyType({})})
+    assert (
+        render(htmx.div(hx_vals=data))
+        == '<div hx-vals="{&quot;a&quot;:[0,1,2],&quot;b&quot;:[1,&quot;x&quot;],'
+        '&quot;c&quot;:{}}"></div>'
+    )
+    assert (
+        render(htmx.json_script("data", data))
+        == '<script type="application/json" id="data">{"a":[0,1,2],"b":[1,"x"],"c":{}}</script>'
+    )
+    with pytest.raises(MarkupError):
+        htmx.json_script("data", {"a": b"bytes"})  # pyright: ignore[reportArgumentType]
+
+    for binary in (bytearray(b"x"), memoryview(b"x")):
+        with pytest.raises(MarkupError):
+            htmx.div(hx_vals={"a": binary})  # pyright: ignore[reportArgumentType]
+
+
+def _nested(levels: int, kind: str, /) -> Any:
+    # a JSON value of so many levels: lists, mappings and sequences json writes only converted
+    value: Any = "x"
+    for _ in range(levels):
+        match kind:
+            case "list":
+                value = [value]
+
+            case "proxy":
+                value = MappingProxyType({"a": value})
+
+            case _:
+                value = range(1) if value == "x" else (value, range(2))
+
+    return value
+
+
+@pytest.mark.parametrize("kind", ["list", "proxy", "range"])
+def test_json_data_is_limited_to_64_levels_however_it_nests(kind: str) -> None:
+    sites = (
+        lambda data: htmx.json_script("data", data),
+        # the mapping of these is a level of its own
+        lambda data: htmx.div(hx_vals={"a": data}),
+        lambda data: htmx.respond(htmx.fragment(), trigger={"a": data}),
+    )
+    for index, site in enumerate(sites):
+        top: int = 0 if index == 0 else 1
+        site(_nested(64 - top, kind))
+        with pytest.raises(MarkupError, match="nested too deeply"):
+            site(_nested(65 - top, kind))
+
+    # what holds itself through a converted mapping is refused by json, never recursed into
+    holder: MutableMapping[str, object] = {}
+    holder["a"] = MappingProxyType(holder)
+    for site in sites:
+        with pytest.raises(MarkupError):
+            site(holder)
+
+
+def test_json_data_which_holds_itself_twice_or_a_number_too_long_is_refused_quickly() -> None:
+    # read path by path, what holds itself twice is 2**65 paths at the limit
+    twice: MutableMapping[str, object] = {}
+    twice["a"] = twice
+    twice["b"] = MappingProxyType(twice)
+    for site in (
+        lambda data: htmx.json_script("data", data),
+        lambda data: htmx.div(hx_vals={"a": data}),
+        lambda data: htmx.respond(htmx.fragment(), trigger={"a": data}),
+    ):
+        for data in (twice, {"n": 10**5000}):
+            started: float = time.perf_counter()
+            with pytest.raises(MarkupError):
+                site(data)
+
+            assert time.perf_counter() - started < 1
+
+
+def test_json_data_which_reads_shallow_then_endlessly_deep_is_refused_as_markup() -> None:
+    # the value is written once, and what was written is what is checked
+    assert render(htmx.json_script("data", {"a": shallow_then_endless()})) == (
+        '<script type="application/json" id="data">{"a":[]}</script>'
+    )
+    assert render(htmx.div(hx_vals={"a": shallow_then_endless()})) == (
+        '<div hx-vals="{&quot;a&quot;:[]}"></div>'
+    )
+    trigger = {"a": shallow_then_endless()}
+    assert htmx.respond(htmx.fragment(), trigger=trigger).headers["hx-trigger"] == '{"a":[]}'
+    for site in (
+        lambda data: htmx.json_script("data", data),
+        lambda data: htmx.div(hx_vals={"a": data}),
+        lambda data: htmx.respond(htmx.fragment(), trigger={"a": data}),
+    ):
+        # json recursing until the stack runs out is a refusal of the library, never a
+        # RecursionError
+        endless = shallow_then_endless()
+        assert not list(endless)  # read once: endlessly deep from now on
+        with pytest.raises(MarkupError):
+            site(endless)
+
+
+def _shallow_then_deep() -> Mapping[str, object]:
+    # read shallow the first time and 100 levels deep after, as a hostile mapping could be
+    reads: MutableSequence[None] = []
+
+    class ShallowThenDeep(Mapping[str, object]):
+        def __getitem__(self, key: str) -> object:
+            reads.append(None)
+            return "x" if len(reads) == 1 else _nested(100, "list")
+
+        def __iter__(self) -> Iterator[str]:
+            return iter(("a",))
+
+        def __len__(self) -> int:
+            return 1
+
+    return ShallowThenDeep()
+
+
+@pytest.mark.parametrize(
+    ("site", "written"),
+    [
+        (
+            lambda data: render(htmx.json_script("data", {"a": data})),
+            '<script type="application/json" id="data">{"a":{"a":"x"}}</script>',
+        ),
+        (
+            lambda data: render(htmx.div(hx_vals={"a": data})),
+            '<div hx-vals="{&quot;a&quot;:{&quot;a&quot;:&quot;x&quot;}}"></div>',
+        ),
+        (
+            lambda data: htmx.respond(htmx.fragment(), trigger={"a": data}).headers["hx-trigger"],
+            '{"a":{"a":"x"}}',
+        ),
+    ],
+    ids=["script", "attribute", "trigger"],
+)
+def test_json_data_is_held_to_the_limit_by_what_was_written(
+    site: Callable[[object], str], written: str
+) -> None:
+    # read once, as it is written - however it reads after
+    assert site(_shallow_then_deep()) == written
+    # read shallow by whatever looked at it first, and deep as it is written
+    value = _shallow_then_deep()
+    assert value["a"] == "x"
+    with pytest.raises(MarkupError, match="nested too deeply"):
+        site(value)
+
+
+def test_a_json_script_built_directly_is_held_to_the_limit() -> None:
+    assert JsonScript(identifier="data", data="[" * 64 + "]" * 64)
+    with pytest.raises(ValidationError):
+        JsonScript(identifier="data", data="[" * 65 + "]" * 65)
+
+
+@pytest.mark.parametrize("text", [UserString("ab"), array("w", "ab")])
+def test_json_data_refuses_text_which_is_not_a_str(text: object) -> None:
+    # text of another type is no JSON value - written as it reads, it would be a list of letters
+    for site in (
+        lambda data: htmx.json_script("data", data),
+        lambda data: htmx.div(hx_vals={"a": data}),
+        lambda data: htmx.respond(htmx.fragment(), trigger={"a": data}),
+    ):
+        with pytest.raises(MarkupError, match="is not JSON serializable"):
+            site({"a": text})
+
+    # an array of numbers is a sequence of them
+    assert render(htmx.div(hx_vals={"a": array("i", (1, 2))})) == (
+        '<div hx-vals="{&quot;a&quot;:[1,2]}"></div>'
+    )
 
 
 @pytest.mark.parametrize(
@@ -255,20 +468,24 @@ def test_nodes_are_reusable_and_do_not_share_state() -> None:
     first = htmx.div(shared, shared)
     assert render(first) == "<div><b>x</b><b>x</b></div>"
     assert render(htmx.div(first, first)).count("<b>x</b>") == 4
-    items = ["a", "b"]
-    built = htmx.ul(htmx.li(item) for item in items)
-    items.append("c")
+    items = [htmx.li("a"), htmx.li("b")]
+    built = htmx.ul(items)
+    items.append(htmx.li("c"))
     assert render(built) == "<ul><li>a</li><li>b</li></ul>"
 
 
-def test_generators_are_consumed_once_and_in_order() -> None:
+def test_generators_are_refused_and_unpacked_in_order() -> None:
     def numbers() -> Any:
         yield "a"
         yield [htmx.b("1"), (htmx.i("2"),)]
         yield None
         yield "z"
 
-    assert render(htmx.p(numbers())) == "<p>a<b>1</b><i>2</i>z</p>"
+    # a child is a node or a sequence: a generator is refused, unpacked it is read once, in order
+    with pytest.raises(MarkupError, match="generator is not a valid child"):
+        htmx.p(numbers())
+
+    assert render(htmx.p(*numbers())) == "<p>a<b>1</b><i>2</i>z</p>"
 
 
 def test_fragments_inside_elements_inside_fragments() -> None:
@@ -743,9 +960,9 @@ def test_selectors_of_triggers_with_commas_or_parentheses_are_quoted() -> None:
 
 def test_triggers_are_split_where_htmx_splits_them() -> None:
     # a quote opened inside parentheses is not closed before the comma - htmx keeps it as one part
-    assert len(_TRIGGER_SPLIT.split('click from:"div:is(.a", keyup from:"x)"')) == 1
-    assert len(_TRIGGER_SPLIT.split("click, keyup")) == 2
-    assert len(_TRIGGER_SPLIT.split('click from:"a, b"')) == 1
+    assert len(_split_triggers('click from:"div:is(.a", keyup from:"x)"')) == 1
+    assert len(_split_triggers("click, keyup")) == 2
+    assert len(_split_triggers('click from:"a, b"')) == 1
 
 
 def test_intervals_and_thresholds_are_read_as_htmx_reads_them() -> None:
@@ -973,22 +1190,41 @@ def test_headers_carry_latin_1_and_addresses_are_written_escaped() -> None:
 
 
 def test_endless_iterables_of_nothing_are_stopped() -> None:
-    with pytest.raises(MarkupError, match="Too many"):
-        htmx.div([] for _ in itertools.count())
+    # a child is never an iterator, so an endless one is refused before it is walked
+    with pytest.raises(MarkupError, match="generator is not a valid child"):
+        htmx.div([] for _ in itertools.count())  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(MarkupError, match="repeat is not a valid child"):
+        htmx.div(itertools.repeat(None))  # pyright: ignore[reportArgumentType]
 
     with pytest.raises(MarkupError, match="Too many"):
         htmx.div(((),) * 200_000)
 
+    # flatten itself takes any iterable of children, and stops an endless one
     with pytest.raises(MarkupError, match="Too many"):
-        htmx.div(itertools.repeat(None))
+        flatten([] for _ in itertools.count())
+
+    with pytest.raises(MarkupError, match="Too many"):
+        flatten(itertools.repeat(None))
 
 
 def test_unordered_collections_are_not_children() -> None:
-    for children in ({"a": 1}, {"a", "b"}, frozenset({"a"})):
-        with pytest.raises(MarkupError, match="no order"):
-            htmx.div(children)
+    keyed = {"a": 1}
+    for children in ({"a", "b"}, frozenset({"a"}), keyed, keyed.keys(), keyed.values()):
+        with pytest.raises(MarkupError, match="is not a valid child"):
+            htmx.div(children)  # pyright: ignore[reportArgumentType]
 
     assert render(htmx.div(list("ab"), tuple("cd"), range(2))) == "<div>abcd01</div>"
+
+
+def test_bytes_and_text_which_is_no_str_are_not_children() -> None:
+    # sequences, but not of children: their items would be written as numbers or letters
+    for children in (b"<b>", bytearray(b"<b>"), memoryview(b"<b>"), UserString("<b>")):
+        with pytest.raises(MarkupError, match="is not a valid child"):
+            htmx.div(children)  # pyright: ignore[reportArgumentType]
+
+        with pytest.raises(MarkupError, match="is not a valid child"):
+            htmx.div([children])  # pyright: ignore[reportArgumentType]
 
 
 def test_numbers_are_written_with_ascii_digits_only() -> None:

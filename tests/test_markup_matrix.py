@@ -66,13 +66,13 @@ def _build(tag: str, attribute: str, value: Any) -> str:
 
 # attributes which every element takes - global, ARIA and htmx ones - are the ones of a div, which
 # has none of its own. They are held to their kind once, and each element is checked to take them
-SHARED = dict(SPECS["div"].attributes)
+SHARED = dict(SPECS["div"].kinds())
 
 
 def _cases() -> Sequence[tuple[str, str, Any]]:
     cases = [("div", attribute, kind) for attribute, kind in SHARED.items()]
     for tag, spec in SPECS.items():
-        for attribute, kind in spec.attributes.items():
+        for attribute, kind in spec.kinds().items():
             if attribute not in SHARED:
                 cases.append((tag, attribute, kind))
 
@@ -182,6 +182,8 @@ def test_every_attribute_refuses_what_is_dangerous_for_its_kind(  # noqa: C901, 
         hostile = ['a"b', "a<b", "a\u202eb", "a=b", ["a b\u2028c"]]
         if kind.values is not None:
             hostile.append("definitely-not-a-value")
+    elif isinstance(kind, kinds.KeptTokens):
+        hostile = ['a"b', "a<b", "a\u202eb", "definitely-not-a-value", ["a b\u2028c"]]
     elif isinstance(kind, kinds.Ids):
         hostile = ['a"b', "a<b", "a\u202eb", "a=b", ["a b\u2028c"]]
     elif isinstance(kind, kinds.Identifier):
@@ -225,8 +227,8 @@ def test_every_attribute_accepts_what_is_valid_for_its_kind(  # noqa: C901, PLR0
         valid = [0, 1.5]
     elif isinstance(kind, kinds.Tokens):
         valid = [list(kind.values[:2])] if kind.values else [["a", "b-c"], "d e"]
-        if kind.values and "allow-scripts" in kind.values:
-            valid = [["allow-forms"], []]
+    elif isinstance(kind, kinds.KeptTokens):
+        valid = [[kind.values[1]], []]
     elif isinstance(kind, kinds.Ids):
         valid = [["a", "b-c"], "d e"]
     elif isinstance(kind, kinds.UrlList):
@@ -301,7 +303,7 @@ def test_target_blank_gets_noopener_on_every_element_which_has_a_target_and_a_re
 def test_every_element_takes_the_shared_attributes_of_the_same_kind() -> None:
     for tag, spec in SPECS.items():
         for attribute, kind in SHARED.items():
-            assert spec.attributes[attribute] == kind, (tag, attribute)
+            assert spec.kinds()[attribute] == kind, (tag, attribute)
 
 
 def test_inherited_variants_hold_what_the_attribute_holds() -> None:

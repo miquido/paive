@@ -1,4 +1,3 @@
-import json
 import re
 from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from typing import TYPE_CHECKING, Final, Literal, cast
@@ -9,7 +8,7 @@ from paive.markup._errors import MarkupError, make
 from paive.markup._htmx_values import check_settings, check_status
 from paive.markup._kinds import Kind
 from paive.markup._style import Style
-from paive.markup._values import scrubbed, verified_children
+from paive.markup._values import htmx_object, scrubbed, verified_children
 
 if TYPE_CHECKING:  # nodes depend on the spec, which depends on this
     from paive.markup._nodes import Node
@@ -49,20 +48,22 @@ class TagSpec(State):
     content : TagContent
         What the element holds: ``"void"`` nothing, no end tag; ``"empty"`` nothing, with an end
         tag; ``"text"`` text only; ``"any"`` any nodes.
-    attributes : Mapping[str, Kind]
-        Attributes the element accepts, with what each holds.
-    names : Mapping[str, str]
-        Keyword of the element function for each of them, with the name in HTML: ``class_`` is
-        ``class``, ``hx_get_inherited`` is ``hx-get:inherited``.
+    attributes : Mapping[str, tuple[str, Kind]]
+        Attributes the element accepts, by the keyword of the element function, each with its
+        name in HTML and what it holds: ``class_`` is ``class``, ``hx_get_inherited`` is
+        ``hx-get:inherited``.
     required : Sequence[str]
-        Attributes which have to be present.
+        Attributes which have to be present, by their name in HTML.
     """
 
     tag: str
     content: TagContent
-    attributes: Mapping[str, Kind]
-    names: Mapping[str, str]
+    attributes: Mapping[str, tuple[str, Kind]]
     required: Sequence[str] = ()
+
+    def kinds(self) -> Mapping[str, Kind]:
+        """What each attribute holds, by its name in HTML - as a written element names it."""
+        return dict(self.attributes.values())
 
 
 def _expanded(prefix: str, key: str, value: object, /) -> Mapping[str, str | bool]:
@@ -95,11 +96,11 @@ def _add_attribute(
     /,
 ) -> None:
     given: str = str.__str__(key)
-    name: str | None = spec.names.get(given)
-    if name is None:
+    attribute: tuple[str, Kind] | None = spec.attributes.get(given)
+    if attribute is None:
         raise MarkupError(f"Attribute {given!r} is not allowed on <{spec.tag}>")
 
-    kind: Kind = spec.attributes[name]
+    name, kind = attribute
     if value is False and not kind.accepts_false():
         return  # as in hidden=condition, class_=condition and "x"
 
@@ -223,7 +224,7 @@ def _verified_value(kind: Kind, name: str, value: str | bool, /) -> str | bool:
     raise MarkupError(f"Attribute {name!r} takes text")
 
 
-def _verified(spec: TagSpec, attributes: Attributes, /) -> Attributes:
+def _verified(spec: TagSpec, kinds: Mapping[str, Kind], attributes: Attributes, /) -> Attributes:
     verified: MutableMapping[str, str | bool] = {}
     for given_name, given_value in attributes.items():
         # as strings themselves - the checks below are of what is written, not of a subclass
@@ -236,7 +237,7 @@ def _verified(spec: TagSpec, attributes: Attributes, /) -> Attributes:
             verified[name] = open_value
             continue
 
-        kind: Kind | None = spec.attributes.get(name)
+        kind: Kind | None = kinds.get(name)
         if kind is None:
             raise MarkupError(f"Attribute {name!r} is not allowed on <{spec.tag}>")
 
@@ -274,16 +275,7 @@ def _htmx_config_is_checked(attributes: Mapping[str, str | bool]) -> Mapping[str
     if str(attributes.get("name", "")).strip().lower() != "htmx-config":
         return attributes
 
-    try:
-        settings: object = json.loads(str(attributes.get("content", "")))
-
-    except ValueError as exc:
-        raise MarkupError("htmx-config content has to be a JSON object") from exc
-
-    if not isinstance(settings, Mapping):
-        raise MarkupError("htmx-config content has to be a JSON object")
-
-    check_settings(cast(Mapping[str, object], settings))
+    check_settings(htmx_object(str(attributes.get("content", "")), what="htmx-config content"))
     return attributes
 
 
@@ -310,25 +302,75 @@ _RULES: Final[Mapping[str, Callable[[Mapping[str, str | bool]], Mapping[str, str
 }
 
 
-# elements the keyboard reaches whatever their attributes are, and the ones it reaches with a link
-_ALWAYS_FOCUSABLE: Final = frozenset({"button", "select", "textarea"})
+# elements the keyboard reaches whatever their attributes are - a summary of its details, a frame
+# to scroll - the ones it reaches with a link, and the media it reaches with their controls
+_ALWAYS_FOCUSABLE: Final = frozenset({"button", "select", "textarea", "summary", "iframe"})
 _FOCUSABLE_LINKS: Final = frozenset({"a", "area"})
-# elements with no role of their own: ARIA prohibits a name on them, a name needs a role to name
-_GENERIC: Final = frozenset({"div", "span"})
+_FOCUSABLE_MEDIA: Final = frozenset({"audio", "video"})
+# controls which disabled are not focused at all, whatever their tabindex
+_DISABLED_CONTROLS: Final = frozenset({"button", "input", "select", "textarea"})
+# the implicit role of the elements whose own role prohibits a name (HTML-AAM): only those which
+# have it whatever their context and attributes - a header, a footer or a section has another role
+# by where it stands or whether it is named, an a or an area another by its href
+_IMPLICIT_ROLES: Final[Mapping[str, str]] = {
+    "b": "generic",
+    "bdi": "generic",
+    "bdo": "generic",
+    "body": "generic",
+    "caption": "caption",
+    "code": "code",
+    "data": "generic",
+    "del": "deletion",
+    "div": "generic",
+    "em": "emphasis",
+    "i": "generic",
+    "ins": "insertion",
+    "p": "paragraph",
+    "pre": "generic",
+    "q": "generic",
+    "s": "deletion",
+    "samp": "generic",
+    "small": "generic",
+    "span": "generic",
+    "strong": "strong",
+    "sub": "subscript",
+    "sup": "superscript",
+    "u": "generic",
+}
+# the roles which WAI-ARIA 1.2 prohibits a name on, and none, the synonym of presentation
+_NAME_PROHIBITED: Final = frozenset(
+    {
+        "caption",
+        "code",
+        "deletion",
+        "emphasis",
+        "generic",
+        "insertion",
+        "none",
+        "paragraph",
+        "presentation",
+        "strong",
+        "subscript",
+        "superscript",
+    }
+)
 
 
 def _is_focusable(tag: str, attributes: Mapping[str, str | bool], /) -> bool:
-    if tag in _ALWAYS_FOCUSABLE:
-        return True
+    if tag in _DISABLED_CONTROLS and "disabled" in attributes:
+        return False
 
     if tag == "input":
         return str(attributes.get("type", "")).lower() != "hidden"
 
-    if tag in _FOCUSABLE_LINKS and "href" in attributes:
-        return True
-
-    # tabindex is checked to be an integer, so a negative one - reached by script only - is not
-    return int(str(attributes.get("tabindex", "-1"))) >= 0
+    return (
+        tag in _ALWAYS_FOCUSABLE
+        or (tag in _FOCUSABLE_LINKS and "href" in attributes)
+        or (tag in _FOCUSABLE_MEDIA and "controls" in attributes)
+        or attributes.get("contenteditable", "false") != "false"
+        # tabindex is checked to be an integer, so a negative one - reached by script only - is not
+        or int(str(attributes.get("tabindex", "-1"))) >= 0
+    )
 
 
 def _check_hidden_is_not_focusable(tag: str, attributes: Mapping[str, str | bool], /) -> None:
@@ -338,9 +380,16 @@ def _check_hidden_is_not_focusable(tag: str, attributes: Mapping[str, str | bool
         raise MarkupError(f'<{tag}> can be focused, so it must not be aria-hidden="true"')
 
 
-def _check_generic_has_no_name(tag: str, attributes: Mapping[str, str | bool], /) -> None:
-    if not attributes.get("role"):
-        raise MarkupError(f"<{tag}> has no role, so aria-label and aria-labelledby do not name it")
+def _check_name_is_allowed(tag: str, attributes: Mapping[str, str | bool], /) -> None:
+    # the first of the roles given is the one a browser takes - each is checked to be a role -
+    # else the element has its own
+    roles: Sequence[str] = str(attributes.get("role", "")).split()
+    role: str | None = roles[0] if roles else _IMPLICIT_ROLES.get(tag)
+    if role in _NAME_PROHIBITED:
+        raise MarkupError(
+            f'<{tag}> has the role "{role}", which cannot be named by aria-label and '
+            "aria-labelledby"
+        )
 
 
 def _ruled(tag: str, attributes: Mapping[str, str | bool], /) -> Attributes:
@@ -348,8 +397,8 @@ def _ruled(tag: str, attributes: Mapping[str, str | bool], /) -> Attributes:
     if "aria-hidden" in attributes:
         _check_hidden_is_not_focusable(tag, attributes)
 
-    if tag in _GENERIC and ("aria-label" in attributes or "aria-labelledby" in attributes):
-        _check_generic_has_no_name(tag, attributes)
+    if "aria-label" in attributes or "aria-labelledby" in attributes:
+        _check_name_is_allowed(tag, attributes)
 
     rule = _RULES.get(tag)
     return rule(attributes) if rule is not None else attributes
@@ -358,26 +407,37 @@ def _ruled(tag: str, attributes: Mapping[str, str | bool], /) -> Attributes:
 def attributes_verifier(spec: TagSpec, /) -> Verifying[Attributes]:
     """Verifier of the attributes field of an element ``State``, following the spec."""
 
+    # looked up by the names an element is written with, found once for each element
+    kinds: Mapping[str, Kind] = spec.kinds()
+
     def verify(value: Attributes) -> Attributes:
-        return _verified(spec, value)
+        return _verified(spec, kinds, value)
 
     return verify
 
 
-def _written_text(children: Sequence[Node], /) -> str:
-    return "".join(str(child) for child in children if child is not None)
+def _title_has_text(children: Sequence[Node], /) -> None:
+    # a page is told apart by its title - one which says nothing names no page
+    if not "".join(str(child) for child in children if child is not None).strip():
+        raise MarkupError("<title> needs text")
+
+
+# rules of what an element holds, beyond what its content allows
+_CHILDREN_RULES: Final[Mapping[str, Callable[[Sequence[Node]], None]]] = {
+    "title": _title_has_text,
+}
 
 
 def children_verifier(spec: TagSpec, /) -> Verifying[Sequence[Node]]:
     """Verifier of the children field of an element ``State``, following the spec."""
+    rule: Callable[[Sequence[Node]], None] | None = _CHILDREN_RULES.get(spec.tag)
 
     def verify(value: Sequence[Node]) -> Sequence[Node]:
         if spec.content in ("void", "empty") and value:
             raise MarkupError(f"<{spec.tag}> takes no children")
 
-        # a page is told apart by its title - one which says nothing names no page
-        if spec.tag == "title" and not _written_text(value).strip():
-            raise MarkupError("<title> needs text")
+        if rule is not None:
+            rule(value)
 
         children: Sequence[Node] = verified_children(value)
         for child in children:

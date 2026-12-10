@@ -185,7 +185,7 @@ def nav_tabs(
 
     target_id: str = target.id
     return htmx.nav(
-        (
+        [
             htmx.button(
                 tab.label,
                 type="button",
@@ -201,7 +201,7 @@ def nav_tabs(
                 css=_TAB,
             )
             for index, tab in enumerate(items)
-        ),
+        ],
         aria_label=accessible_name(label, what="A tabs label"),
         css=_TABS,
     )
@@ -542,7 +542,7 @@ def tabs(
 
     return htmx.div(
         htmx.div(
-            (
+            [
                 htmx.button(
                     item.label,
                     type="button",
@@ -555,13 +555,13 @@ def tabs(
                     css=_TAB,
                 )
                 for item in items
-            ),
+            ],
             role="tablist",
             aria_label=accessible_name(label, what="A tab list label"),
             data={TABS: ""},
             css=_TABS,
         ),
-        (
+        [
             htmx.div(
                 _panel_content(item, loading),
                 role="tabpanel",
@@ -581,7 +581,7 @@ def tabs(
                 css=_TAB_PANEL,
             )
             for item in items
-        ),
+        ],
     )
 
 
@@ -632,7 +632,7 @@ def breadcrumbs(
 
     return htmx.nav(
         htmx.ol(
-            (
+            [
                 htmx.li(
                     htmx.a(
                         crumb.label,
@@ -641,7 +641,7 @@ def breadcrumbs(
                     css=_BREADCRUMB,
                 )
                 for crumb in path
-            ),
+            ],
             htmx.li(
                 htmx.span(current.label, aria_current="page"),
                 css=_BREADCRUMB,

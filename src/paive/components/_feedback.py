@@ -101,7 +101,7 @@ _EMPTY: Final = htmx.style(
 _SKELETON: Final = htmx.style(display="grid", gap="0.5rem", margin="0 0 0.75rem")
 # the blocks give way to a border where forced colors drop their background. The bars are
 # --pv-border-strong: decorative, but they have to be seen. Against --pv-bg and --pv-surface it is
-# 3.09 and 3.32 in light (#858e9a on #f6f7f9, #ffffff) and 3.83 and 3.5 in dark (#6b7480 on #13161a,
+# 3.30 and 3.54 in light (#808996 on #f6f7f9, #ffffff) and 3.83 and 3.5 in dark (#6b7480 on #13161a,
 # #1b1f24) at full opacity - the pulse peak, and what stands still under reduced motion; the
 # --pv-surface-2 it replaces was 1.05 and 1.12 in light, 1.22 and 1.12 in dark, and --pv-border
 # would be no better than 1.27 to 1.6
@@ -371,7 +371,7 @@ def skeleton(lines: int = 3, label: str | None = None) -> Node:
 
     return htmx.div(
         htmx.span(label, css=VISUALLY_HIDDEN),
-        (htmx.div(aria_hidden=True, css=_SKELETON_LINE) for _ in range(lines)),
+        [htmx.div(aria_hidden=True, css=_SKELETON_LINE) for _ in range(lines)],
         role="status",
         css=_SKELETON,
     )

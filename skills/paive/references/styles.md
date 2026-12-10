@@ -32,7 +32,8 @@ view = htmx.div("...", css=CARD)
     property; typos (`colour`), deprecated and non-standard ones, and uppercase raise `MarkupError`.
 - `declarations` (the positional mapping) takes what is not a valid keyword, such as custom
     properties `{"--gap": "2rem"}`. The mappings of `declarations`, `when` and `media` use names as
-    CSS writes them (`"box-shadow"`).
+    CSS writes them (`"box-shadow"`). A property given both in `declarations` and as a keyword, or
+    by two keywords which CSS writes the same (`font_size`, `font_size_`), raises `MarkupError`.
 - `when` maps what follows the class in the selector to declarations; `media` maps a media condition
     to declarations.
 - **Numbers** are accepted only for unitless properties (`opacity`, `z_index`, `line_height`,
@@ -81,18 +82,19 @@ Keep variants as separate small styles listed after the base one, as the compone
 ## Declaring: `Styles`
 
 ```python
-from paive import Branding
+from paive import Branding, LightDark
 from paive.markup import Styles, htmx
 
 CARD = htmx.style(padding="1rem")  # the application's own styles
 DANGER = htmx.style(color="var(--pv-bad)")
 
 STYLES = Styles.of(CARD, [DANGER])
-BRANDING = Branding(variables={"--pv-accent": "#0a7"})
+BRANDING = Branding(variables={"--pv-accent": LightDark(light="#007652", dark="#3dc9a0")})
 ```
 
 - `Styles.of(style, [more, styles], generator)` declares styles one by one or in groups; equal
-    styles are declared once. `.merged(*others)` combines sets. `styles.stylesheet()` is the CSS.
+    styles are declared once, where the first stands (also in `Styles(styles=...)`).
+    `.merged(*others)` combines sets. `styles.stylesheet()` is the CSS.
 - `Styles` is `State` in the context, and optional: without it the stylesheet holds only the
     library's. `shared_routes()` serves it as the last part of `assets/paive.css` (after the tokens,
     `base.css` and the styles of the components); pages link that with `main_css_src(base)` (`page`
@@ -120,21 +122,22 @@ BRANDING = Branding(variables={"--pv-accent": "#0a7"})
 styles are not customizable.
 
 ```python
-from paive import Branding
+from paive import Branding, LightDark
 
 BRANDING = Branding(
-    variables={"--pv-accent": "#0a7"},
-    dark_variables={"--pv-accent": "#3dc9a0"},
+    variables={
+        "--pv-radius": "4px",  # every scheme
+        "--pv-accent": LightDark(light="#007652", dark="#3dc9a0"),  # one value per scheme
+    }
 )
 css = BRANDING.stylesheet()
 ```
 
-| Field            | Meaning                                                     |
-| ---------------- | ----------------------------------------------------------- |
-| `variables`      | Overrides of tokens in every scheme                         |
-| `dark_variables` | Overrides in the dark scheme only, winning over `variables` |
-| `icon`           | Address of the favicon, for pages which give no `PageMeta.icon` |
-| `logo`           | A `Logo(src=, alt=, dark_src=None, size=None)` for `ui.logo`  |
+| Field       | Meaning                                                                      |
+| ----------- | ---------------------------------------------------------------------------- |
+| `variables` | Overrides of tokens: a text for every scheme, or a `LightDark(light=, dark=)` |
+| `icon`      | Address of the favicon, for pages which give no `PageMeta.icon`              |
+| `logo`      | A `Logo(src=, alt=, dark_src=None, size=None)` for `ui.logo`                 |
 
 - An unknown token name or an invalid value raises haiway's `ValidationError` when the value is
     made.
@@ -149,12 +152,13 @@ css = BRANDING.stylesheet()
     rules of the bundled fonts and before `base.css`, the component styles and your `Styles`: the
     light scheme, the dark one for `prefers-color-scheme: dark` and for `data-theme="dark"`
     (`page(theme="dark")` sets it on `html` to force dark, `page(theme="light")` forces light).
-- `dark_variables` may override any token. The colors and `--pv-shadow` have a dark value of their
-    own, written in the dark scheme either way (the override, or else the `variables` value or the
-    default). `--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius` and `--pv-gap` are written there
-    only when `dark_variables` gives them a value; the light value holds otherwise.
-- When you override `--pv-accent` or any other colour, give a dark value in `dark_variables` too and
-    keep a contrast of at least 4.5:1 between text and its background in both schemes.
+- `LightDark` needs both values, each checked as CSS, and may be given for any token. The colors
+    and `--pv-shadow` have a dark value of their own, written in the dark scheme either way (the
+    override's, or else the default). `--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius` and
+    `--pv-gap` are written there only when a `LightDark` gives them a dark value; the light value
+    holds otherwise.
+- When you override `--pv-accent` or any other colour, give it as a `LightDark` and keep a contrast
+    of at least 4.5:1 between text and its background in both schemes.
 
 | Token                                                 | Use                               | Light                                                            | Dark                                                             |
 | ----------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
@@ -164,10 +168,10 @@ css = BRANDING.stylesheet()
 | `--pv-gap`                                            | standard spacing                  | `1rem`                                                           | same                                                             |
 | `--pv-bg`, `--pv-surface`, `--pv-surface-2`           | page, card and secondary surfaces | `#f6f7f9`, `#ffffff`, `#f0f2f5`                                  | `#13161a`, `#1b1f24`, `#23282f`                                  |
 | `--pv-border`                                         | borders                           | `#d9dde3`                                                        | `#343b44`                                                        |
-| `--pv-border-strong`                                  | boundary of form controls (3:1)   | `#858e9a`                                                        | `#6b7480`                                                        |
-| `--pv-text`, `--pv-muted`                             | text and secondary text           | `#1d232b`, `#656e7a`                                             | `#e3e7ec`, `#929ba6`                                             |
+| `--pv-border-strong`                                  | boundary of form controls (3:1)   | `#808996`                                                        | `#6b7480`                                                        |
+| `--pv-text`, `--pv-muted`                             | text and secondary text           | `#1d232b`, `#5f6874`                                             | `#e3e7ec`, `#929ba6`                                             |
 | `--pv-accent`, `--pv-accent-text`, `--pv-accent-soft` | accent, text on it, soft accent   | `#2264d7`, `#ffffff`, `#e5eefc`                                  | `#6b9cf0`, `#0d1117`, `#1e2b40`                                  |
-| `--pv-ok`, `--pv-warn`, `--pv-bad`                    | status colors                     | `#1c7d45`, `#946219`, `#c53030`                                  | `#4cc27f`, `#e0a84a`, `#f06b6b`                                  |
+| `--pv-ok`, `--pv-warn`, `--pv-bad`                    | status colors                     | `#1b7a44`, `#915f18`, `#c53030`                                  | `#4cc27f`, `#e0a84a`, `#f06b6b`                                  |
 | `--pv-shadow`                                         | elevation                         | `0 1px 2px rgb(0 0 0 / 0.05)`                                    | `none`                                                           |
 | `--pv-chart-1` to `--pv-chart-6`                      | categorical palette of the charts | `#00588a`, `#c47a00`, `#00574d`, `#c9669f`, `#8f2410`, `#4b8fcf` | `#3d7fd6`, `#f2b233`, `#1c8a6e`, `#f2a6d4`, `#d9553a`, `#d9d44a` |
 

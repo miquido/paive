@@ -1,14 +1,17 @@
 import copy
+import random
 import re
-from collections.abc import Mapping
+import time
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, get_args, get_type_hints
+from typing import Any, Literal, get_args, get_type_hints
 
 import pytest
 from haiway import State, ValidationError
 from starlette.requests import Request
 
 from paive.markup import (
+    Intersection,
     Location,
     MarkupError,
     Poll,
@@ -30,6 +33,7 @@ from paive.markup._htmx_values import (
     _TRIGGER_TOKENS,  # pyright: ignore[reportPrivateUsage]
     FetchConfig,
     HtmxSettings,
+    _split_triggers,  # pyright: ignore[reportPrivateUsage]
     check_hx_config,
     check_scroll_targets,
     check_select_oob,
@@ -40,6 +44,7 @@ from paive.markup._htmx_values import (
     triggers_text,
 )
 from paive.markup._spec import SPECS
+from paive.markup._values import MAX_GRAMMAR_LENGTH
 from tests._asgi import request_of
 
 BUILD = Path(__file__).parent.parent / "src" / "paive" / "htmx.min.js"
@@ -53,7 +58,7 @@ def test_the_typed_htmx_attributes_are_the_ones_of_the_vendored_build() -> None:
     # the attributes of the bundled hx-sse extension, which has the same tag as the core
     in_sse = set(re.findall(r"hx-sse:[a-z]+", SSE_BUILD.read_text(encoding="utf-8")))
     assert in_sse == {"hx-sse:connect", "hx-sse:close"}
-    offered = {name for name in SPECS["div"].attributes if name.startswith("hx-")}
+    offered = {name for name in SPECS["div"].kinds() if name.startswith("hx-")}
     assert {name for name in offered if not name.endswith(":inherited")} == in_build | in_sse
     # inherited are the ones htmx looks up through the parents: read by its attribute lookup,
     # by its JSON values reader, or as the verb of a request
@@ -67,8 +72,8 @@ def test_the_typed_htmx_attributes_are_the_ones_of_the_vendored_build() -> None:
 
 def test_every_element_takes_htmx_attributes() -> None:
     for tag, spec in SPECS.items():
-        assert "hx-get" in spec.attributes, tag
-        assert "hx-swap" in spec.attributes, tag
+        assert "hx-get" in spec.kinds(), tag
+        assert "hx-swap" in spec.kinds(), tag
 
 
 def test_hx_on_is_not_available() -> None:
@@ -139,6 +144,77 @@ def test_triggers() -> None:
 def test_filters_and_code_in_triggers_are_refused(trigger: str) -> None:
     with pytest.raises(MarkupError):
         htmx.div(hx_trigger=trigger)
+
+
+# the parts the split of the vendored htmx gives, recorded by running it under node: the
+# expression looks at the text after each comma, so unbalanced text is cut as it decides
+@pytest.mark.parametrize(
+    ("text", "parts"),
+    [
+        ("", [""]),
+        (",", ["", ""]),
+        ("a,", ["a", ""]),
+        (",a", ["", "a"]),
+        ("a,,b", ["a", "", "b"]),
+        (" a , b ,c ", [" a ", " b ", "c "]),
+        ("click, keyup", ["click", " keyup"]),
+        ("click,\nkeyup", ["click", "\nkeyup"]),
+        ('click from:"a, b", keyup', ['click from:"a, b"', " keyup"]),
+        ("click from:'a, b', keyup", ["click from:'a, b'", " keyup"]),
+        ("click[ctrlKey, shiftKey], keyup", ["click[ctrlKey, shiftKey]", " keyup"]),
+        ("click from:div:is(.a,.b), keyup", ["click from:div:is(.a,.b)", " keyup"]),
+        ("every 2s [x], click", ["every 2s [x]", " click"]),
+        ("load, revealed threshold:0.5", ["load", " revealed threshold:0.5"]),
+        ("(a,(b),c)", ["(a", "(b),c)"]),
+        ("click, keyup)", ["click, keyup)"]),
+        ("click, keyup]", ["click, keyup]"]),
+        ("click, keyup[", ["click", " keyup["]),
+        ("click[, keyup", ["click[", " keyup"]),
+        ("click[a,(b]),c", ["click[a,(b])", "c"]),
+        ("a,]b[,c", ["a,]b[", "c"]),
+        ("a,)b(,c", ["a,)b(", "c"]),
+        ('a"b,c', ['a"b', "c"]),
+        ("a'b,c", ["a'b", "c"]),
+        ('a"b,c"d,e', ['a"b,c"d', "e"]),
+        ("a'b\",c'd,e", ["a'b\",c'd", "e"]),
+        ("'\",\"',x", ["'\",\"'", "x"]),
+        ('","', ['","']),
+        ("x,y/>", ["x,y/>"]),
+        ("x,<y/>", ["x", "<y/>"]),
+        ("x,y/><z", ["x,y/><z"]),
+        ("x,<a,b/>", ["x", "<a,b/>"]),
+        ("a,b/,c>", ["a", "b/", "c>"]),
+        ("a,/>b<,c", ["a,/>b<", "c"]),
+        ("<,/>", ["<,/>"]),
+        ("ą,ü,日本,😀,x", ["ą", "ü", "日本", "😀", "x"]),
+        ('😀",😀"', ['😀",😀"']),
+    ],
+)
+def test_a_trigger_is_cut_where_htmx_cuts_it(text: str, parts: Sequence[str]) -> None:
+    assert list(_split_triggers(text)) == parts
+
+
+def test_a_trigger_is_cut_as_the_expression_of_the_vendored_htmx_cuts_it() -> None:
+    # the expression itself, read from the build, decides: an upgrade which cuts otherwise fails
+    found = re.search(r"split:e=>e\.split\(/(.+?)/\),merge\(", BUILD.read_text(encoding="utf-8"))
+    assert found is not None
+    expression = re.compile(found.group(1))
+    generator = random.Random(20261209)
+    for _ in range(5000):
+        text = "".join(generator.choice(",[]()<>/\"' ab") for _ in range(generator.randint(0, 24)))
+        assert list(_split_triggers(text)) == expression.split(text), text
+
+
+def test_the_longest_trigger_is_cut_in_linear_time() -> None:
+    # every comma is a cut to consider: htmx's expression takes quadratic time over such a text,
+    # some 60ms for each of these, which one scan reads in well under a millisecond
+    texts = [f"{',' * (MAX_GRAMMAR_LENGTH - 2)}{n:02}" for n in range(50)]
+    started = time.perf_counter()
+    for text in texts:
+        with pytest.raises(MarkupError):
+            check_trigger(text)
+
+    assert time.perf_counter() - started < 0.5
 
 
 def test_a_trigger_needs_an_event_and_polling_is_its_own_value() -> None:
@@ -353,9 +429,6 @@ def test_a_swap_is_checked_when_made(values: Mapping[str, Any]) -> None:
         ("click", {"from_": "{x}"}),
         ("click", {"from_": 'it\'s a "both" x'}),
         ("click", {"target": 'a"b'}),
-        ("intersect", {"threshold": "2"}),
-        ("intersect", {"root_margin": "10px;"}),
-        ("intersect", {"root": "js:x"}),
     ],
 )
 def test_a_trigger_is_checked_when_made(event: str, values: Mapping[str, Any]) -> None:
@@ -366,51 +439,100 @@ def test_a_trigger_is_checked_when_made(event: str, values: Mapping[str, Any]) -
         Trigger(event=event, **values)
 
 
-@pytest.mark.parametrize("option", ["root", "root_margin", "threshold"])
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"event": "intersect", "threshold": "2"},
+        {"event": "intersect", "root_margin": "10px;"},
+        {"event": "revealed", "root": "js:x"},
+        {"event": "revealed", "root": "a[b]"},
+        {"event": "click", "threshold": "0.5"},
+        {"event": "every"},
+    ],
+)
+def test_an_intersection_is_checked_when_made(values: Mapping[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        Intersection(**values)
+
+    with pytest.raises(ValidationError):
+        Intersection.from_mapping(values)
+
+    with pytest.raises(ValidationError):
+        Trigger.from_mapping({"event": values})
+
+
+@pytest.mark.parametrize(
+    ("event", "options", "text"),
+    [
+        ("intersect", {"threshold": "0.5"}, "intersect threshold:0.5"),
+        ("revealed", {"root": "#a"}, "revealed root:#a"),
+        ("intersect", {"root_margin": "10px 5%"}, 'intersect rootMargin:"10px 5%"'),
+        (
+            "revealed",
+            {"root": ".a .b", "root_margin": "0px", "threshold": ".25"},
+            'revealed root:".a .b" rootMargin:0px threshold:.25',
+        ),
+    ],
+)
+def test_the_options_of_intersection_are_written_as_before(
+    event: Literal["intersect", "revealed"], options: Mapping[str, str], text: str
+) -> None:
+    # the text the helper wrote when it took ``root``, ``root_margin`` and ``threshold`` itself
+    trigger = htmx.trigger(Intersection(event=event, **options))
+    assert trigger.text() == text
+    assert check_trigger(text) == text
+    assert render(htmx.div(hx_trigger=trigger)) == render(htmx.div(hx_trigger=text))
+    # the modifiers of the trigger come before the options, as they did
+    assert htmx.trigger(Intersection(event=event, **options), once=True, delay="1s").text() == (
+        text.replace(event, f"{event} once delay:1s", 1)
+    )
+    # an intersection without options is the plain event
+    assert htmx.trigger(Intersection(event=event)).text() == htmx.trigger(event).text() == event
+
+
+@pytest.mark.parametrize("option", ["root", "rootMargin", "threshold"])
 def test_the_options_of_intersection_belong_to_the_events_which_observe_it(option: str) -> None:
-    value = {"root": "#a", "root_margin": "10px", "threshold": "0.5"}[option]
-    # named as htmx reads it: ``rootMargin``
-    name = {"root_margin": "rootMargin"}.get(option, option)
-    with pytest.raises(MarkupError, match=name):
-        htmx.trigger("click", **{option: value})
+    value = {"root": "#a", "rootMargin": "10px", "threshold": "0.5"}[option]
+    # a trigger holds them only in an ``Intersection``, which names one of its own events; the text
+    # of the attribute is held to the same rule
+    with pytest.raises(MarkupError, match=option):
+        htmx.div(hx_trigger=f"click {option}:{value}")
 
-    # the same rule holds for the text of the attribute
-    with pytest.raises(MarkupError, match=name):
-        htmx.div(hx_trigger=f"click {name}:{value}")
-
-    with pytest.raises(MarkupError, match=name):
-        htmx.div(hx_trigger="every 2s " + f"{name}:{value}")
+    with pytest.raises(MarkupError, match=option):
+        htmx.div(hx_trigger="every 2s " + f"{option}:{value}")
 
     for event in ("intersect", "revealed"):
-        assert htmx.div(hx_trigger=f"{event} {name}:{value}")
+        assert htmx.div(hx_trigger=f"{event} {option}:{value}")
 
-    for event in ("intersect", "revealed"):
-        assert htmx.trigger(event, **{option: value}).text().startswith(event)
+
+def test_a_trigger_takes_no_options_of_intersection_of_its_own() -> None:
+    for option in ("root", "root_margin", "threshold"):
+        with pytest.raises(TypeError):
+            Trigger(event="intersect", **{option: "0.5"})
+
+        with pytest.raises(TypeError):
+            htmx.trigger("intersect", **{option: "0.5"})
+
+    with pytest.raises(TypeError):
+        Trigger(evnt="click")  # pyright: ignore[reportCallIssue]
 
 
 def test_a_trigger_cannot_leave_the_rules_by_any_way_of_making_it() -> None:
-    trigger = htmx.trigger("intersect", threshold="0.5")
-    values = {"event": "click", "threshold": "0.5"}
-    with pytest.raises(MarkupError):
-        trigger.updating(event="click")
-
-    with pytest.raises(MarkupError):
-        copy.replace(trigger, event="click")
-
-    with pytest.raises(MarkupError):
-        Trigger.validate(values)
-
-    with pytest.raises(MarkupError):
-        Trigger.from_mapping(values)
-
-    with pytest.raises(ValueError, match="only apply to the events"):
-        Trigger.from_json('{"event": "click", "threshold": "0.5"}')
-
+    trigger = htmx.trigger(Intersection(event="intersect", threshold="0.5"))
     with pytest.raises(ValidationError):
         trigger.updating(delay="soon")
 
     with pytest.raises(ValidationError):
         copy.replace(trigger, delay="soon")
+
+    with pytest.raises(ValidationError):
+        copy.replace(trigger, event="every")
+
+    with pytest.raises(ValidationError):
+        Trigger.from_mapping({"event": {"event": "click", "threshold": "0.5"}})
+
+    with pytest.raises(ValueError, match="event"):
+        Trigger.from_json('{"event": {"event": "intersect", "threshold": "2"}}')
 
     with pytest.raises(ValidationError):
         Swap.from_mapping({"style": "innerHTML", "swap_delay": "soon"})
@@ -419,7 +541,11 @@ def test_a_trigger_cannot_leave_the_rules_by_any_way_of_making_it() -> None:
         copy.replace(htmx.swap("none"), target="a b")
 
     assert trigger.updating(delay="1s").text() == "intersect delay:1s threshold:0.5"
-    assert copy.replace(trigger, event="revealed").text() == "revealed threshold:0.5"
+    revealed = copy.replace(trigger, event=Intersection(event="revealed", threshold="0.5"))
+    assert revealed.text() == "revealed threshold:0.5"
+    # an event of its own leaves the options behind: they belong to the intersection
+    assert copy.replace(trigger, event="click").text() == "click"
+    assert Trigger.from_json(trigger.to_json()) == trigger
     assert Trigger.from_json('{"event": "click"}') == htmx.trigger("click")
 
 
@@ -458,8 +584,11 @@ def test_every_field_of_a_value_written_is_text_htmx_accepts() -> None:
         swap_empty=True,
         target="#t",
     )
+    intersection = Intersection(
+        event="intersect", root="#r", root_margin="10px 5%", threshold="0.5"
+    )
     trigger = htmx.trigger(
-        "intersect",
+        intersection,
         once=True,
         changed=True,
         prevent=True,
@@ -472,9 +601,6 @@ def test_every_field_of_a_value_written_is_text_htmx_accepts() -> None:
         throttle="2s",
         from_="form input",
         target="div:is(.a,.b)",
-        root="#r",
-        root_margin="10px 5%",
-        threshold="0.5",
     )
     assert check_swap(swap.text()) == swap.text()
     assert check_trigger(trigger.text()) == trigger.text()
@@ -483,7 +609,8 @@ def test_every_field_of_a_value_written_is_text_htmx_accepts() -> None:
     own = set(get_type_hints(Swap)) - set(get_type_hints(State))
     assert len(swap.text().split(" ")) == len(own) + 1  # a scroll target comes with its edge
     own = set(get_type_hints(Trigger)) - set(get_type_hints(State))
-    assert len(_TRIGGER_TOKENS.findall(trigger.text())) == len(own)
+    options = set(get_type_hints(Intersection)) - set(get_type_hints(State)) - {"event"}
+    assert len(_TRIGGER_TOKENS.findall(trigger.text())) == len(own) + len(options)
 
 
 def test_the_text_of_a_value_is_only_written(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -636,8 +763,8 @@ def test_a_trigger_refuses_the_options_of_intersection_for_other_events_in_every
     with pytest.raises(MarkupError, match="intersect"):
         check_trigger("click threshold:0.5")
 
-    with pytest.raises(MarkupError):
-        Trigger(event="click", threshold="0.5")
+    with pytest.raises(ValidationError):
+        Intersection(event="click", threshold="0.5")  # pyright: ignore[reportArgumentType]
 
     assert check_trigger("revealed threshold:0.5, click")
 

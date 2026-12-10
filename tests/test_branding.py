@@ -1,10 +1,12 @@
+import re
 from collections.abc import Mapping
+from pathlib import Path
 from typing import get_args
 
 import pytest
 from haiway import ValidationError
 
-from paive import Branding, Logo
+from paive import Branding, LightDark, Logo
 from paive.branding import TOKENS, Token
 from tests._helpers import contrast
 
@@ -24,12 +26,69 @@ def test_branding_accepts_only_design_tokens(name: str) -> None:
         Branding(variables={name: "red"})  # pyright: ignore[reportArgumentType]
 
 
-def test_branding_overrides_apply_in_every_scheme() -> None:
-    sheet = Branding(variables={"--pv-accent": "red"}, dark_variables={"--pv-accent": "blue"})
-    light, _, dark = sheet.stylesheet().partition("@media")
+def _schemes(branding: Branding) -> tuple[str, str, str]:
+    # the light block, then the dark one for the system preference and the one for data-theme
+    light, _, dark = branding.stylesheet().partition("@media")
+    system, _, forced = dark.partition("}\n}\n")
+    assert light.startswith(":root {")
+    assert ":root:not(" in system
+    assert ":root[data-theme" in forced
+    return light, system, forced
+
+
+def test_a_text_override_applies_in_every_scheme() -> None:
+    light, system, forced = _schemes(Branding(variables={"--pv-accent": " red "}))
     assert "--pv-accent: red;" in light
-    assert "--pv-accent: blue;" in dark
-    assert "--pv-accent: red;" not in dark
+    for dark in (system, forced):
+        assert "--pv-accent: red;" in dark
+        assert TOKENS["--pv-accent"][1] not in dark  # instead of the dark default
+
+
+def test_a_light_dark_override_gives_each_scheme_its_value() -> None:
+    accent = LightDark(light="red", dark="blue")
+    light, system, forced = _schemes(Branding(variables={"--pv-accent": accent}))
+    assert "--pv-accent: red;" in light
+    assert "--pv-accent: blue;" not in light
+    for dark in (system, forced):
+        assert "--pv-accent: blue;" in dark
+        assert "--pv-accent: red;" not in dark
+
+
+def test_a_light_dark_override_of_a_token_without_a_dark_value_is_written_in_both() -> None:
+    font = LightDark(light="Georgia, serif", dark="Verdana, sans-serif")
+    radius = LightDark(light="2px", dark="0")
+    light, system, forced = _schemes(Branding(variables={"--pv-font": font, "--pv-radius": radius}))
+    assert "--pv-font: Georgia, serif;" in light
+    assert "--pv-radius: 2px;" in light
+    assert "Verdana" not in light
+    for dark in (system, forced):
+        assert "--pv-font: Verdana, sans-serif;" in dark
+        assert "--pv-radius: 0;" in dark
+        assert "--pv-gap" not in dark  # not given, so not repeated in the dark scheme
+
+
+def test_the_values_of_a_light_dark_are_checked_and_kept_as_checked() -> None:
+    assert LightDark(light=" red ", dark="\tblue\n") == LightDark(light="red", dark="blue")
+    for unsafe in ("red; } body { display: none", "url(https://evil)", "", "  "):
+        with pytest.raises(ValidationError, match="Invalid CSS value"):
+            LightDark(light=unsafe, dark="blue")
+
+        with pytest.raises(ValidationError, match="Invalid CSS value"):
+            LightDark(light="red", dark=unsafe)
+
+
+def test_a_light_dark_needs_both_values() -> None:
+    with pytest.raises(ValidationError):
+        LightDark(light="red")  # pyright: ignore[reportCallIssue]
+
+    with pytest.raises(ValidationError):
+        LightDark(dark="red")  # pyright: ignore[reportCallIssue]
+
+
+def test_branding_has_no_dark_variables() -> None:
+    # replaced by a LightDark value in variables
+    with pytest.raises(TypeError, match="dark_variables"):
+        Branding(dark_variables={"--pv-accent": "blue"})  # pyright: ignore[reportCallIssue]
 
 
 def test_the_token_type_names_the_tokens_of_the_table() -> None:
@@ -38,15 +97,6 @@ def test_the_token_type_names_the_tokens_of_the_table() -> None:
 
 def test_branding_has_no_token_of_a_shell() -> None:
     assert "--pv-nav-w" not in Branding().stylesheet()
-
-
-def test_a_dark_override_of_a_token_without_a_dark_value_is_kept() -> None:
-    sheet = Branding(dark_variables={"--pv-font": "Georgia, serif", "--pv-radius": "0"})
-    light, _, dark = sheet.stylesheet().partition("@media")
-    assert "--pv-font: Georgia" not in light
-    assert dark.count("--pv-font: Georgia, serif;") == 2  # for the system preference and data-theme
-    assert dark.count("--pv-radius: 0;") == 2
-    assert "--pv-gap" not in dark  # not given, so not repeated in the dark scheme
 
 
 def test_a_light_override_alone_does_not_add_tokens_to_the_dark_scheme() -> None:
@@ -65,15 +115,12 @@ def test_text_tokens_are_readable_on_the_surfaces(scheme: int) -> None:
     failing = [
         (text, surface, round(contrast(colors[text], colors[surface]), 2))
         for text in ("--pv-text", "--pv-muted", "--pv-accent", "--pv-ok", "--pv-warn", "--pv-bad")
-        for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2")
+        for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2", "--pv-accent-soft")
         if contrast(colors[text], colors[surface]) < 4.5
     ]
     failing += [
         (text, surface, round(contrast(colors[text], colors[surface]), 2))
-        for text, surface in (
-            ("--pv-accent", "--pv-accent-soft"),
-            ("--pv-accent-text", "--pv-accent"),
-        )
+        for text, surface in (("--pv-accent-text", "--pv-accent"),)
         if contrast(colors[text], colors[surface]) < 4.5
     ]
     assert not failing
@@ -82,8 +129,51 @@ def test_text_tokens_are_readable_on_the_surfaces(scheme: int) -> None:
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 def test_the_border_of_controls_is_visible_on_the_surfaces(scheme: int) -> None:
     colors = _scheme_values(scheme)
-    for surface in ("--pv-bg", "--pv-surface"):
-        assert contrast(colors["--pv-border-strong"], colors[surface]) >= 3
+    for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2"):
+        assert contrast(colors["--pv-border-strong"], colors[surface]) >= 3, surface
+
+
+def _quick_start_accents() -> Mapping[int, str]:
+    # the accent the quick start of the README gives to the light scheme (0) and the dark one (1)
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    color = "(#[0-9a-f]{6})"
+    accent = re.search(
+        rf'\bvariables={{"--pv-accent": LightDark\(light="{color}", dark="{color}"\)}}', readme
+    )
+    assert accent is not None
+    return {0: accent.group(1), 1: accent.group(2)}
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_accent_of_the_quick_start_is_readable_and_visible_in_its_scheme(scheme: int) -> None:
+    # one value cannot do both: white text needs a dark accent, the dark accent text a light one
+    colors = _scheme_values(scheme)
+    accent = _quick_start_accents()[scheme]
+    assert contrast(colors["--pv-accent-text"], accent) >= 4.5
+    for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2", "--pv-accent-soft"):
+        assert contrast(accent, colors[surface]) >= 4.5, surface  # text, above the 3:1 of a ring
+
+
+def test_every_copy_of_the_quick_start_accent_is_the_one_checked() -> None:
+    # the documents repeat the accent of the README, which the test above checks - a copy which
+    # kept an old pair would pass unseen
+    root = Path(__file__).resolve().parent.parent
+    pair = re.compile(r'"--pv-accent": LightDark\(light="(#[0-9a-f]{6})", dark="(#[0-9a-f]{6})"\)')
+    checked = _quick_start_accents()
+    copies = 0
+    for name in (
+        "README.md",
+        "llms.txt",
+        "docs/index.md",
+        "docs/frontend.md",
+        "examples/hello.py",
+        "skills/paive/references/styles.md",
+    ):
+        for found in pair.finditer((root / name).read_text(encoding="utf-8")):
+            copies += 1
+            assert (found.group(1), found.group(2)) == (checked[0], checked[1]), name
+
+    assert copies >= 7
 
 
 CHART_TOKENS = tuple(f"--pv-chart-{number}" for number in range(1, 7))

@@ -6,8 +6,9 @@ from typing import Annotated, Final, assert_never
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._hooks import SCROLL_CUE
 from paive.components._base import accessible_name, focus_ring, optional_name, refuse_unused
-from paive.components._data import SCROLL_CUE, TABLE_WRAP
+from paive.components._data import TABLE_WRAP
 from paive.components._layout import MONO, MUTED, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import DiffGutter, Texts, checked_text

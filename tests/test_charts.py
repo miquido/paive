@@ -802,7 +802,7 @@ def test_a_series_is_not_a_pair_and_a_pair_is_not_a_series() -> None:
 
 
 def _sheet() -> str:
-    return _main_css((), (), Styles()).text
+    return _main_css((), Styles()).text
 
 
 def test_the_palette_tokens_and_every_style_of_the_charts_are_in_the_stylesheet() -> None:

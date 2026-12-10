@@ -5,7 +5,7 @@ from typing import Annotated, Final, Literal
 
 from haiway import Default, State, Verifier
 
-from paive._hooks import TOAST_FADE
+from paive._hooks import PULSE, SPIN, TOAST_FADE
 from paive._verifiers import verified_url
 from paive.markup import MarkupError, check_declaration
 from paive.texts import is_blank
@@ -16,6 +16,7 @@ __all__ = (
     "TOAST_FADE",
     "TOKENS",
     "Branding",
+    "LightDark",
     "Logo",
     "Token",
 )
@@ -63,15 +64,16 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     "--pv-surface": ("#ffffff", "#1b1f24"),
     "--pv-surface-2": ("#f0f2f5", "#23282f"),
     "--pv-border": ("#d9dde3", "#343b44"),
-    # the boundary of form controls - 3:1 against the surfaces, which the decorative border lacks
-    "--pv-border-strong": ("#858e9a", "#6b7480"),
+    # the boundary of form controls - 3:1 against bg, surface and surface-2, which the decorative
+    # border lacks
+    "--pv-border-strong": ("#808996", "#6b7480"),
     "--pv-text": ("#1d232b", "#e3e7ec"),
-    "--pv-muted": ("#656e7a", "#929ba6"),
+    "--pv-muted": ("#5f6874", "#929ba6"),
     "--pv-accent": ("#2264d7", "#6b9cf0"),
     "--pv-accent-text": ("#ffffff", "#0d1117"),
     "--pv-accent-soft": ("#e5eefc", "#1e2b40"),
-    "--pv-ok": ("#1c7d45", "#4cc27f"),
-    "--pv-warn": ("#946219", "#e0a84a"),
+    "--pv-ok": ("#1b7a44", "#4cc27f"),
+    "--pv-warn": ("#915f18", "#e0a84a"),
     "--pv-bad": ("#c53030", "#f06b6b"),
     # the categorical palette of the charts, Okabe-Ito hues (blue, orange, bluish green, reddish
     # purple, vermillion, sky blue / yellow) in an order which alternates dark and light, so
@@ -89,7 +91,6 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     "--pv-chart-6": ("#4b8fcf", "#d9d44a"),
     "--pv-shadow": ("0 1px 2px rgb(0 0 0 / 0.05)", "none"),
 }
-_NAMES: Final = frozenset(TOKENS)
 
 # Which colour scheme is active - the one owner of the rule, which ``stylesheet()`` writes the
 # tokens by and every component with a rule of its own per scheme (``ui.logo``) derives its
@@ -121,20 +122,50 @@ def asset_text(package: str, name: str) -> str:
     return files(package).joinpath(name).read_text(encoding="utf-8")
 
 
-def _verified_variables(value: Mapping[Token, str]) -> Mapping[Token, str]:
-    # what is checked is what is kept - a subclass of str could write itself as anything it likes
-    checked: MutableMapping[Token, str] = {}
+def _verified_value(value: str) -> str:
+    # what is checked is what is kept - a subclass of str could write itself as anything it likes.
+    # Any token name would do: the value of every custom property is checked alike
+    try:
+        _, written_value = check_declaration("--pv-value", value)
+
+    except MarkupError as exc:
+        raise ValueError("Invalid CSS value of a design token") from exc
+
+    return written_value
+
+
+class LightDark(State):
+    """The values of a design token in the light and the dark scheme.
+
+    Parameters
+    ----------
+    light : str
+        The value in the light scheme, checked as a CSS value.
+    dark : str
+        The value in the dark scheme, checked as a CSS value.
+    """
+
+    light: Annotated[str, Verifier(_verified_value)]
+    dark: Annotated[str, Verifier(_verified_value)]
+
+
+def _verified_variables(value: Mapping[Token, str | LightDark]) -> Mapping[Token, str | LightDark]:
+    checked: MutableMapping[Token, str | LightDark] = {}
     for name, declared in value.items():
-        try:
-            written_name, written_value = check_declaration(name, declared)
+        # the name is a token already: haiway checks the keys against ``Token`` and hands over the
+        # literal itself, never what only compared equal to it
+        match declared:
+            case LightDark():
+                # its values were checked when it was made
+                checked[name] = declared
 
-        except MarkupError as exc:
-            raise ValueError(f"Invalid CSS variable {name!r}") from exc
+            case str():
+                # checked by the one rule of a token value, as each value of a ``LightDark`` is
+                try:
+                    checked[name] = _verified_value(declared)
 
-        if written_name not in _NAMES:
-            raise ValueError(f"Unknown design token: {name!r}")
-
-        checked[written_name] = written_value
+                except ValueError as exc:
+                    raise ValueError(f"Invalid CSS variable {name!r}") from exc
 
     return checked
 
@@ -142,12 +173,6 @@ def _verified_variables(value: Mapping[Token, str]) -> Mapping[Token, str]:
 def _block(selector: str, values: Mapping[str, str], scheme: str) -> str:
     declarations: str = "".join(f"  {name}: {value};\n" for name, value in values.items())
     return f"{selector} {{\n{declarations}  color-scheme: {scheme};\n}}\n"
-
-
-# the names of the animations of a spinner and of the pulse of a typing indicator or a skeleton -
-# keyframes of base.css, held still by the styles under prefers-reduced-motion
-SPIN: Final = "pv-spin"
-PULSE: Final = "pv-pulse"
 
 
 def _verified_alt(value: str) -> str:
@@ -197,10 +222,11 @@ class Branding(State):
 
     Parameters
     ----------
-    variables : Mapping[Token, str]
-        Overrides of the tokens in every color scheme, e.g. ``{"--pv-accent": "#0a7"}``.
-    dark_variables : Mapping[Token, str]
-        Overrides of the tokens in the dark scheme only, winning over ``variables``.
+    variables : Mapping[Token, str | LightDark]
+        Overrides of the tokens. A text is the value in every color scheme, e.g.
+        ``{"--pv-radius": "4px"}``; a ``LightDark`` gives one value to each scheme, e.g.
+        ``{"--pv-accent": LightDark(light="#007652", dark="#3dc9a0")}``, also to a token
+        without a dark value of its own (the fonts, ``--pv-size``, ``--pv-radius``, ``--pv-gap``).
     icon : str | None
         Address of the favicon, written as ``<link rel="icon">`` by every page which does not
         give its own (``PageMeta.icon``). No ``type`` is written - browsers read it from the
@@ -209,11 +235,8 @@ class Branding(State):
         The logo ``ui.logo`` shows; where there is none it shows nothing.
     """
 
-    variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = Default(
-        factory=dict[Token, str]
-    )
-    dark_variables: Annotated[Mapping[Token, str], Verifier(_verified_variables)] = Default(
-        factory=dict[Token, str]
+    variables: Annotated[Mapping[Token, str | LightDark], Verifier(_verified_variables)] = Default(
+        factory=dict[Token, str | LightDark]
     )
     icon: Annotated[str | None, Verifier(verified_url("icon", "Icon"))] = None
     logo: Logo | None = None
@@ -227,18 +250,25 @@ class Branding(State):
             The light scheme, followed by the dark one for the system preference and for an
             explicit ``data-theme="dark"``. Derived from the table on every call, never stored.
         """
-        light: Mapping[str, str] = {
-            name: self.variables.get(name, default) for name, (default, _) in TOKENS.items()
-        }
+        light: MutableMapping[str, str] = {}
         dark: MutableMapping[str, str] = {}
-        for name, (_, dark_default) in TOKENS.items():
-            if name in self.dark_variables:
-                dark[name] = self.dark_variables[name]
+        for name, (light_default, dark_default) in TOKENS.items():
+            # a token without a dark value is written in the dark scheme only when given one - the
+            # light scheme holds there as well
+            match self.variables.get(name):
+                case None:
+                    light[name] = light_default
+                    if dark_default is not None:
+                        dark[name] = dark_default
 
-            # a token without a dark value of its own is written in the dark scheme only when given
-            # one - the light scheme holds there as well
-            elif dark_default is not None:
-                dark[name] = self.variables.get(name, dark_default)
+                case LightDark(light=light_value, dark=dark_value):
+                    light[name] = light_value
+                    dark[name] = dark_value
+
+                case str() as value:
+                    light[name] = value
+                    if dark_default is not None:
+                        dark[name] = value
 
         return (
             _block(":root", light, "light")

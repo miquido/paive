@@ -13,6 +13,7 @@ __all__ = (
     "PathData",
     "PointList",
     "PreserveAspectRatio",
+    "SvgLength",
     "SvgNumber",
     "Transform",
     "ViewBox",
@@ -85,38 +86,65 @@ def _bounded(text: str, minimum: float | None, maximum: float | None, *, what: s
 
 
 class SvgNumber(Kind):
-    """A finite number, written compactly, optionally within a range - or a percentage.
+    """A finite number, written compactly, optionally within a range.
 
     Parameters
     ----------
-    percent : bool
-        Whether text such as ``"100%"`` is a value as well.
     minimum : float | None
         The least value allowed.
     maximum : float | None
         The greatest value allowed.
     """
 
-    percent: bool = False
     minimum: float | None = None
     maximum: float | None = None
 
     @override
     def annotation(self) -> str:
-        return "int | float | str" if self.percent else "int | float"
+        return "int | float"
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
-        if self.percent and isinstance(value, str):
+        return compact(value, what=what)
+
+    @override
+    def check(self, text: str, /, *, what: str) -> str:
+        if _PLAIN_NUMBER.fullmatch(text) is None:
+            raise MarkupError(f"{what} takes a number")
+
+        _bounded(text, self.minimum, self.maximum, what=what)
+        return text
+
+
+class SvgLength(Kind):
+    """A number as ``SvgNumber`` takes it, or a percentage given as text, such as ``"100%"``.
+
+    Parameters
+    ----------
+    minimum : float | None
+        The least value allowed, the number of a percentage too.
+    maximum : float | None
+        The greatest value allowed, the number of a percentage too.
+    """
+
+    minimum: float | None = None
+    maximum: float | None = None
+
+    @override
+    def annotation(self) -> str:
+        return "int | float | str"
+
+    @override
+    def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
+        if isinstance(value, str):
             return _plain(value)
 
         return compact(value, what=what)
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        pattern: re.Pattern[str] = _LENGTH if self.percent else _PLAIN_NUMBER
-        if pattern.fullmatch(text) is None:
-            raise MarkupError(f"{what} takes a number{' or a percentage' if self.percent else ''}")
+        if _LENGTH.fullmatch(text) is None:
+            raise MarkupError(f"{what} takes a number or a percentage")
 
         _bounded(text, self.minimum, self.maximum, what=what)
         return text

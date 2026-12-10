@@ -5,7 +5,7 @@ from typing import get_type_hints
 
 import pytest
 
-from paive.markup import HxAttributes, htmx, render
+from paive.markup import HxAttributes, MarkupError, htmx, render
 from paive.markup._css_spec import PROPERTIES, UNITLESS
 from paive.markup._elements import GlobalAttributes
 from paive.markup._kinds import HistoryUrlKind, ImageSet, Json, Url, UrlList
@@ -44,8 +44,8 @@ def test_generated_files_are_up_to_date() -> None:
 
 def test_every_attribute_has_one_keyword() -> None:
     for tag, spec in SPECS.items():
-        assert sorted(spec.names.values()) == sorted(spec.attributes), tag
-        for keyword, name in spec.names.items():
+        assert len(spec.kinds()) == len(spec.attributes), tag  # one keyword for each name
+        for keyword, (name, _) in spec.attributes.items():
             assert keyword == name.replace("-", "_").replace(":", "_") or keyword == f"{name}_", (
                 tag,
                 name,
@@ -81,12 +81,23 @@ def test_the_refused_elements_and_attributes_are_not_offered() -> None:
     assert "style" not in SPECS
     assert "style" not in html_spec.GLOBAL_ATTRIBUTES
     for tag, spec in SPECS.items():
-        assert not set(spec.attributes) & html_spec.EXCLUDED_ATTRIBUTES, tag
+        assert not set(spec.kinds()) & html_spec.EXCLUDED_ATTRIBUTES, tag
+
+
+def test_a_nonce_is_not_offered() -> None:
+    # inline code is allowed by its hash, never by a nonce - one would only be a way around that
+    assert "nonce" not in html_spec.GLOBAL_ATTRIBUTES
+    assert "nonce" not in GlobalAttributes.__annotations__
+    for tag, spec in SPECS.items():
+        assert "nonce" not in spec.attributes, tag
+
+    with pytest.raises(MarkupError):
+        htmx.script(src="/a.js", nonce="abc")  # pyright: ignore[reportCallIssue]
 
 
 def test_attributes_which_hold_urls_have_a_url_kind() -> None:
     for tag, spec in SPECS.items():
-        for name, kind in spec.attributes.items():
+        for name, kind in spec.kinds().items():
             if name in URL_ATTRIBUTES:
                 assert isinstance(kind, Url | UrlList | ImageSet), (tag, name)
 
@@ -104,7 +115,7 @@ def test_attributes_which_hold_urls_have_a_url_kind() -> None:
 
 def test_attributes_named_like_urls_are_checked_as_urls() -> None:
     for tag, spec in SPECS.items():
-        for name, kind in spec.attributes.items():
+        for name, kind in spec.kinds().items():
             if name.endswith(("url", "uri", "href", "src")):
                 assert isinstance(kind, Url | UrlList | ImageSet | HistoryUrlKind), (tag, name)
 
@@ -117,17 +128,14 @@ def test_void_elements_are_the_standard_ones() -> None:
 
 def test_only_boolean_attributes_and_flags_can_be_bare() -> None:
     bare = {
-        name
-        for spec in SPECS.values()
-        for name, kind in spec.attributes.items()
-        if kind.is_boolean()
+        name for spec in SPECS.values() for name, kind in spec.kinds().items() if kind.is_boolean()
     }
     assert {"disabled", "checked", "hidden", "required", "autofocus", "hx-ignore"} <= bare
     assert "id" not in bare
 
 
 def test_htmx_json_attributes() -> None:
-    assert isinstance(SPECS["div"].attributes["hx-vals"], Json)
+    assert isinstance(SPECS["div"].kinds()["hx-vals"], Json)
 
 
 def test_the_snapshot_records_its_source() -> None:

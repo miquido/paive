@@ -12,6 +12,7 @@ from paive.markup._css_spec import StyleProperties
 from paive.markup._elements import Body, Elements, Head, HtmlAttributes, HxPartial
 from paive.markup._errors import MarkupError
 from paive.markup._htmx_values import (
+    Intersection,
     Location,
     Poll,
     PushUrl,
@@ -41,12 +42,7 @@ from paive.markup._nodes import (
     render_with_sources,
 )
 from paive.markup._style import Style, define_style
-from paive.markup._values import (
-    MAX_JSON_DEPTH,
-    JsonValue,
-    check_header,
-    json_depth,
-)
+from paive.markup._values import JsonValue, check_header, compact_json, htmx_object
 
 __all__ = (
     "HtmxRequest",
@@ -162,9 +158,6 @@ class TriggerModifiers(TypedDict, total=False):
     throttle: str
     from_: str
     target: str
-    root: str
-    root_margin: str
-    threshold: str
 
 
 class HtmxRequest(State):
@@ -218,21 +211,18 @@ def _trigger_header(trigger: str | Mapping[str, JsonValue], /) -> str:
     if isinstance(trigger, str):
         return check_event(trigger, what="trigger")
 
-    if json_depth(trigger) > MAX_JSON_DEPTH:
-        raise MarkupError("Trigger details are nested too deeply")
-
-    # the events are the keys - named as a text trigger is
+    # json would write a key of another type as text: ``True`` as the event ``true``
     for event in trigger:
         if not isinstance(event, str):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise MarkupError("Trigger events are named by text")
 
+    text: str = compact_json(trigger, what="The data of a trigger")
+    # the limit and the names are checked on what was written, parsed as htmx reads it: nothing
+    # reads the header after, and a container may read differently each time it is read
+    for event in htmx_object(text, what="The data of a trigger"):
         check_event(event, what="trigger")
 
-    try:
-        return json.dumps(trigger, separators=(",", ":"), allow_nan=False)
-
-    except (TypeError, ValueError, RecursionError) as exc:
-        raise MarkupError("Trigger details have to be JSON serializable") from exc
+    return text
 
 
 def _response(
@@ -419,7 +409,7 @@ class htmx(Elements):
         Parameters
         ----------
         *children : Child
-            Nodes, and iterables of them at any depth, which are flattened.
+            Nodes, and sequences of them (lists, tuples) at any depth, which are flattened.
 
         Returns
         -------
@@ -510,7 +500,8 @@ class htmx(Elements):
             htmx.div("...", css=card)
 
         Only properties of CSS are accepted, and numbers only where CSS reads them without a
-        unit (``opacity``, ``z-index``...) or are ``0`` - ``width="10rem"``, not ``width=10``.
+        unit (``opacity``, ``z-index``...) or are ``0`` - ``width="10rem"``, not ``width=10``. A
+        property is given once: ``{"font-size": ...}`` together with ``font_size=`` is refused.
 
         A style is a plain value, named by what it holds, so it may be a module constant. The
         content security policy allows no inline styles: the application declares the styles it
@@ -566,13 +557,15 @@ class htmx(Elements):
         )
 
     @staticmethod
-    def trigger(event: str, /, **modifiers: Unpack[TriggerModifiers]) -> Trigger:
+    def trigger(event: str | Intersection, /, **modifiers: Unpack[TriggerModifiers]) -> Trigger:
         """A trigger of ``hx_trigger``: an event with modifiers.
 
         Parameters
         ----------
-        event : str
-            Name of the event which triggers the request, checked as any event name.
+        event : str | Intersection
+            Name of the event which triggers the request, checked as any event name, or an
+            ``Intersection``: ``intersect`` or ``revealed`` with the options of its observer,
+            such as ``Intersection(event="revealed", threshold="0.5")``.
         **modifiers : Unpack[TriggerModifiers]
             ``once``, ``delay``, ``throttle``, ``from_`` and the other modifiers of a trigger, each
             checked when made.
@@ -672,8 +665,8 @@ class htmx(Elements):
             extra["HX-Retarget"] = check_selector(retarget, what="retarget")
 
         if reswap is not None:
-            # a Swap was checked when made
-            # checked as text either way - a Swap is checked per field, the whole once more here
+            # checked as text either way - a Swap was checked per field when made, the whole is
+            # checked once more here
             extra["HX-Reswap"] = check_swap(reswap.text() if isinstance(reswap, Swap) else reswap)
 
         if reselect is not None:

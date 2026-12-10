@@ -466,7 +466,7 @@ def test_nothing_is_offered_which_loads_or_runs() -> None:
     }
     # no attribute of any element can hold a reference, a handler or inline style
     for spec in _SPECS.values():
-        for name in spec.attributes:
+        for name in spec.kinds():
             assert not name.startswith(("on", "xlink", "hx", "aria-hidden-")), name
             assert name not in {"href", "style", "src", "xmlns", "clip-path", "mask", "filter"}
 
@@ -488,6 +488,14 @@ def test_aria_rules_hold_as_for_html() -> None:
     assert 'aria-hidden="true"' in render(svg.svg(svg.g(aria_hidden=True)))
     with pytest.raises(MarkupError):
         svg.g(role="nonsense")  # pyright: ignore[reportArgumentType]
+
+    # SVG elements are named without a role, unless one given prohibits it
+    for tag in _SPECS:
+        assert getattr(svg, tag)(aria_label="n").attributes["aria-label"] == "n"
+
+    assert 'aria-label="n"' in render(svg.svg(aria_label="n", role="img"))
+    with pytest.raises(MarkupError, match='role "presentation"'):
+        svg.g(role="presentation", aria_label="n")
 
 
 def test_styles_are_classes_after_those_given() -> None:
@@ -730,8 +738,7 @@ def test_typed_dictionaries_match_the_specs() -> None:
     assert set(expected) == set(_SPECS)
     for tag, typed in expected.items():
         spec = _SPECS[tag]
-        assert set(get_type_hints(typed)) == {*spec.names, "data", "css"}, tag
-        assert set(spec.names.values()) == set(spec.attributes), tag
+        assert set(get_type_hints(typed)) == {*spec.attributes, "data", "css"}, tag
         assert spec.tag == tag
 
 
@@ -814,7 +821,7 @@ TAGS = sorted(_SPECS)
 def drawings(draw: st.DrawFn) -> tuple[str, Mapping[str, Any]]:
     tag = draw(st.sampled_from(TAGS))
     spec = _SPECS[tag]
-    keywords = [*spec.names, "data", "css", "onclick", "style", "href", "hx_status", "xmlns"]
+    keywords = [*spec.attributes, "data", "css", "onclick", "style", "href", "hx_status", "xmlns"]
     chosen = draw(st.lists(st.sampled_from(keywords), max_size=5, unique=True))
     return tag, {keyword: draw(ANYTHING) for keyword in chosen}
 
@@ -856,14 +863,14 @@ def test_any_call_is_refused_cleanly_or_is_safe(
     for name, attrs in collector.tags:
         spec = _SPECS[name]
         # a parser lowercases the names, SVG does not
-        names = {written.lower(): written for written in spec.attributes}
+        names = {written.lower(): written for written in spec.kinds()}
         for attribute, value in attrs.items():
             assert not attribute.startswith("on"), (name, attribute)
             assert attribute not in {"style", "href", "xmlns"}, (name, attribute)
             assert attribute in names or attribute.startswith("data-"), (name, attribute)
             if attribute in names:
                 assert value is not None
-                spec.attributes[names[attribute]].check(value, what=attribute)
+                spec.kinds()[names[attribute]].check(value, what=attribute)
 
 
 def _tree_tags(node: Any) -> Sequence[str]:
@@ -893,7 +900,7 @@ def test_written_numbers_read_back_within_rounding(number: float) -> None:
 def test_kinds_state_the_types_of_the_functions() -> None:
     annotations = {
         name: kind.annotation()
-        for name, kind in _SPECS["svg"].attributes.items() | _SPECS["polyline"].attributes.items()
+        for name, kind in _SPECS["svg"].kinds().items() | _SPECS["polyline"].kinds().items()
     }
 
     assert annotations["viewBox"] == "tuple[int | float, int | float, int | float, int | float]"

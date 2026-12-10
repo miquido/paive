@@ -1,14 +1,13 @@
 import re
-from collections.abc import Iterable, Mapping, MutableSequence, Sequence, Set
+from collections.abc import Iterable, Mapping, MutableMapping, MutableSequence, Sequence, Set
 from functools import lru_cache
+from itertools import pairwise
 from types import UnionType
 from typing import (
     Annotated,
-    Any,
     Final,
     Literal,
     NamedTuple,
-    Self,
     TypeAliasType,
     TypedDict,
     Union,
@@ -33,6 +32,7 @@ __all__ = (
     "SWAP_STYLES",
     "FetchConfig",
     "HtmxSettings",
+    "Intersection",
     "Location",
     "Poll",
     "PushUrl",
@@ -89,12 +89,9 @@ _MARGIN: Final = re.compile(r"[0-9a-z% .\-]+")
 # a word, with the value of a modifier after a colon: bare, or quoted when it holds spaces
 _TRIGGER_TOKEN: Final = r"""[^\s"':]+(?::(?:"[^"]*"|'[^']*'|[^\s"']*))?"""
 _TRIGGER_TOKENS: Final = re.compile(_TRIGGER_TOKEN)
-# triggers are split by htmx's own expression (the one of its `split` helper), so a trigger is cut
-# where htmx cuts it: not inside quotes, brackets, parentheses or a tag - from:"a, b" is one
-_TRIGGER_SPLIT: Final = re.compile(
-    r""",(?![^\[]*\])(?![^(]*\))(?![^<]*/>)(?=(?:[^"']|"[^"]*"|'[^']*')*$)"""
-)
 _QUOTED_CHARACTER: Final = re.compile(r"[\s,()]")
+# what can keep a comma of a trigger from being a cut: a quote, a bracket, a tag opened or closed
+_CUT_CHANGERS: Final = re.compile(r"""["'\[\]()<]|/>""")
 _TRIGGER_PART: Final = re.compile(rf"{_TRIGGER_TOKEN}(?: {_TRIGGER_TOKEN})*")
 _EVENT: Final = re.compile(r"[A-Za-z][A-Za-z0-9:._\-]*")
 # no brackets - those open filter expressions, which htmx evaluates as code
@@ -141,6 +138,10 @@ _TRIGGER_MODIFIERS: Final[Sequence[tuple[str, str, _TriggerArgument]]] = (
     ("throttle", "throttle", "time"),
     ("from_", "from", "selector"),
     ("target", "target", "selector"),
+)
+# the options of an intersection observer, the fields of ``Intersection``: they mean something only
+# for the events which use one, and are written after the modifiers above
+_INTERSECTION_MODIFIERS: Final[Sequence[tuple[str, str, _TriggerArgument]]] = (
     ("root", "root", "selector"),
     ("root_margin", "rootMargin", "margin"),
     ("threshold", "threshold", "threshold"),
@@ -149,11 +150,11 @@ _TRIGGER_FLAGS: Final = frozenset(
     name for _, name, argument in _TRIGGER_MODIFIERS if argument == "bare"
 )
 _TRIGGER_ARGUMENTS: Final[Mapping[str, _TriggerArgument]] = {
-    name: argument for _, name, argument in _TRIGGER_MODIFIERS if argument != "bare"
+    name: argument
+    for _, name, argument in (*_TRIGGER_MODIFIERS, *_INTERSECTION_MODIFIERS)
+    if argument != "bare"
 }
-# the options of an intersection observer: they mean something only for the events which use one
-_INTERSECT_OPTIONS: Final = frozenset({"root", "rootMargin", "threshold"})
-_INTERSECT_EVENTS: Final = frozenset({"intersect", "revealed"})
+_INTERSECT_OPTIONS: Final = frozenset(name for _, name, _ in _INTERSECTION_MODIFIERS)
 # htmx runs what follows either prefix as code, in any attribute value it reads as such
 _CODE_PREFIXES: Final = ("js:", "javascript:")
 _STATUS_MODIFIERS: Final = frozenset({"swap", "target", "select", "push", "replace", "transition"})
@@ -281,7 +282,8 @@ def check_scroll_targets(names: Iterable[str], /) -> None:
     """Refuse a ``scrollTarget`` or ``showTarget`` without the ``scroll`` or ``show`` it is for.
 
     ``names`` are the modifiers of one swap. htmx reads the selector only together with its edge,
-    so alone it does nothing: the one rule, which the text of ``hx-swap`` and ``Swap`` both follow.
+    so alone it does nothing. The text of ``hx-swap`` is held to it; a ``Swap`` cannot break it, as
+    a ``ScrollTo`` is the edge and its selector as one value.
     """
     given: Set[str] = frozenset(names)
     for edge in _SWAP_EDGE_MODIFIERS:
@@ -370,12 +372,9 @@ def _check_no_code(part: str, /) -> None:
         raise MarkupError("Trigger must not hold filter expressions or code")
 
 
-def check_intersect_options(event: str, options: Iterable[str], /) -> None:
-    """Refuse the options of an intersection observer on an event which uses none.
-
-    ``options`` are the modifiers of one trigger, by the names htmx reads. The one rule, which the
-    text of ``hx-trigger`` and ``Trigger`` both follow.
-    """
+def _check_intersect_options(event: str, options: Iterable[str], /) -> None:
+    # ``options`` are the modifiers of one trigger, by the names htmx reads. A ``Trigger`` cannot
+    # break the rule, as an ``Intersection`` is the event and its options as one value
     given: Sequence[str] = sorted(_INTERSECT_OPTIONS.intersection(options))
     if given and event not in _INTERSECT_EVENTS:
         raise MarkupError(
@@ -408,14 +407,64 @@ def _check_trigger_part(part: str) -> None:
     for modifier in modifiers:
         _check_trigger_modifier(modifier)
 
-    check_intersect_options(head, (modifier.partition(":")[0] for modifier in modifiers))
+    _check_intersect_options(head, (modifier.partition(":")[0] for modifier in modifiers))
+
+
+def _split_triggers(value: str, /) -> Sequence[str]:
+    # a trigger is cut where htmx cuts it, by the expression of its `split` helper:
+    # ,(?![^\[]*\])(?![^(]*\))(?![^<]*\/>)(?=(?:[^"']|"[^"]*"|'[^']*')*$)
+    # - at a comma after which the nearer bracket is no `]`, the nearer parenthesis no `)`, no
+    # `/>` comes before a `<`, and the quotes pair up when read from there. Each condition is on
+    # the text after the comma, which one scan from the end reads in linear time - the expression
+    # itself takes quadratic time. Tracking what is open from the start would differ on
+    # unbalanced text: htmx cuts `a"b,c` and does not cut `click, keyup)`
+    if _CUT_CHANGERS.search(value) is None:
+        return value.split(",")  # nothing after a comma can keep it from being a cut
+
+    square_closes: bool = False
+    parenthesis_closes: bool = False
+    tag_closes: bool = False
+    next_quote: MutableMapping[str, int] = {}
+    # whether the quotes of the text from each position on pair up
+    paired: MutableSequence[bool] = [True] * (len(value) + 1)
+    cuts: MutableSequence[int] = []
+    for index in range(len(value) - 1, -1, -1):
+        char: str = value[index]
+        if (
+            char == ","
+            and not square_closes
+            and not parenthesis_closes
+            and not tag_closes
+            and paired[index + 1]
+        ):
+            cuts.append(index)
+
+        if char in "\"'":
+            closing: int | None = next_quote.get(char)
+            paired[index] = closing is not None and paired[closing + 1]
+            next_quote[char] = index
+
+        else:
+            paired[index] = paired[index + 1]
+
+        if char in "[]":
+            square_closes = char == "]"
+
+        elif char in "()":
+            parenthesis_closes = char == ")"
+
+        elif char == "<" or value.startswith("/>", index):
+            tag_closes = char == "/"
+
+    bounds: Sequence[int] = [-1, *reversed(cuts), len(value)]
+    return [value[start + 1 : end] for start, end in pairwise(bounds)]
 
 
 @lru_cache(maxsize=1024)
 def check_trigger(value: str, /) -> str:
     """Accept the text of ``hx-trigger``: events with modifiers, never filters or code."""
     check_length(value, MAX_GRAMMAR_LENGTH, what="Trigger")
-    parts: Sequence[str] = [part.strip() for part in _TRIGGER_SPLIT.split(value)]
+    parts: Sequence[str] = [part.strip() for part in _split_triggers(value)]
     for part in parts:
         _check_trigger_part(part)
 
@@ -705,7 +754,6 @@ class Swap(State):
             The swap style followed by its modifiers, such as ``innerHTML swap:100ms``.
         """
         parts: MutableSequence[str] = [self.style]
-        written: MutableSequence[str] = []
         for field, name, _ in _SWAP_MODIFIERS:
             value: object = getattr(self, field)
             if value is None:
@@ -716,7 +764,6 @@ class Swap(State):
                 # what it belongs to, which is why the two are one value
                 parts.append(f"{name}:{value.edge}")
                 parts.append(f"{name}Target:{value.target}")
-                written.append(f"{name}Target")
 
             elif isinstance(value, bool):
                 parts.append(f"{name}:{'true' if value else 'false'}")
@@ -724,15 +771,15 @@ class Swap(State):
             else:
                 parts.append(f"{name}:{value}")
 
-            written.append(name)
-
-        # a ``ScrollTo`` always brings its edge, so this holds - the rule has one owner all the same
-        check_scroll_targets(written)
         return " ".join(parts)
 
 
-def _verified_event(value: str) -> str:
-    # polling is its own value, and what is not a name of an event is no event
+def _verified_event(value: str | Intersection) -> str | Intersection:
+    # an intersection names one of its own events; polling is its own value, and what is not a
+    # name of an event is no event
+    if isinstance(value, Intersection):
+        return value
+
     if _EVENT.fullmatch(value) is None or value == "every":
         raise MarkupError(f"Event name {value!r} is not valid")
 
@@ -760,9 +807,55 @@ def _trigger_verifier(name: str, /) -> Verifier[str | None]:
 
 _TRIGGER_VERIFIERS: Final[Mapping[str, Verifier[str | None]]] = {
     field: _trigger_verifier(name)
-    for field, name, argument in _TRIGGER_MODIFIERS
+    for field, name, argument in (*_TRIGGER_MODIFIERS, *_INTERSECTION_MODIFIERS)
     if argument != "bare"
 }
+
+
+def _modifiers_text(value: State, modifiers: Sequence[tuple[str, str, _TriggerArgument]], /) -> str:
+    parts: MutableSequence[str] = []
+    for field, name, argument in modifiers:
+        given: object = getattr(value, field)
+        if argument == "bare":
+            if given:
+                parts.append(name)
+
+        elif given is not None:
+            parts.append(f"{name}:{_quoted(str(given))}")
+
+    return " ".join(parts)
+
+
+class Intersection(State):
+    """The event of a trigger which observes the element entering the viewport, with its options.
+
+    Parameters
+    ----------
+    event : Literal["intersect", "revealed"]
+        ``intersect`` fires each time the element comes to intersect its root, ``revealed`` only
+        the first time.
+    root : str | None
+        Selector of the element whose box the intersection is measured against, the viewport when
+        not given.
+    root_margin : str | None
+        Margin around the root, such as ``10px``.
+    threshold : str | None
+        How much of the element has to be visible, between ``0`` and ``1``.
+
+    Notes
+    -----
+    The options of an intersection observer mean something only for these two events, which is
+    why they are one value: ``htmx.trigger(Intersection(event="revealed", threshold="0.5"))``.
+    """
+
+    event: Literal["intersect", "revealed"]
+    root: Annotated[str | None, _TRIGGER_VERIFIERS["root"]] = None
+    root_margin: Annotated[str | None, _TRIGGER_VERIFIERS["root_margin"]] = None
+    threshold: Annotated[str | None, _TRIGGER_VERIFIERS["threshold"]] = None
+
+
+# the events which use an intersection observer, as ``Intersection`` declares them
+_INTERSECT_EVENTS: Final[Set[str]] = frozenset(get_args(get_type_hints(Intersection)["event"]))
 
 
 class Trigger(State):
@@ -770,8 +863,9 @@ class Trigger(State):
 
     Parameters
     ----------
-    event : str
-        Name of the event, such as ``click`` or ``pv:ready``.
+    event : str | Intersection
+        Name of the event, such as ``click`` or ``pv:ready``, or an ``Intersection`` - the
+        ``intersect`` or ``revealed`` event with the options of its observer.
     once, changed, prevent, stop, consume, halt, capture, passive : bool
         Flag modifiers.
     delay, throttle : str | None
@@ -780,23 +874,9 @@ class Trigger(State):
         Selector of the element to listen on, ``document``, ``window``, ``body``...
     target : str | None
         Fire only when the event target matches the selector.
-    root : str | None
-        Root of an ``intersect`` trigger.
-    root_margin : str | None
-        Margin around the root of an ``intersect`` trigger, such as ``10px``.
-    threshold : str | None
-        Threshold of an ``intersect`` trigger, between ``0`` and ``1``.
-
-    Notes
-    -----
-    The three options of an ``intersect`` trigger are refused for any event but ``intersect`` and
-    ``revealed``. Every way of making a trigger checks it, as for ``Swap``, so ``text`` only
-    writes it. A refusal of one field is a ``ValidationError`` caused by a ``MarkupError``; the
-    options against the event are refused with a ``MarkupError`` itself, as ``Paging`` refuses a
-    page beyond the last with a ``ValueError``.
     """
 
-    event: Annotated[str, Verifier(_verified_event)]
+    event: Annotated[str | Intersection, Verifier(_verified_event)]
     once: bool = False
     changed: bool = False
     prevent: bool = False
@@ -809,42 +889,6 @@ class Trigger(State):
     throttle: Annotated[str | None, _TRIGGER_VERIFIERS["throttle"]] = None
     from_: Annotated[str | None, _TRIGGER_VERIFIERS["from_"]] = None
     target: Annotated[str | None, _TRIGGER_VERIFIERS["target"]] = None
-    root: Annotated[str | None, _TRIGGER_VERIFIERS["root"]] = None
-    root_margin: Annotated[str | None, _TRIGGER_VERIFIERS["root_margin"]] = None
-    threshold: Annotated[str | None, _TRIGGER_VERIFIERS["threshold"]] = None
-
-    def __init__(self, **values: Any) -> None:
-        """Make the trigger, checking its fields and the options against the event.
-
-        Parameters
-        ----------
-        **values : Any
-            The fields of the trigger, as named by the class.
-
-        Raises
-        ------
-        ValidationError
-            When a field is refused, caused by a ``MarkupError``.
-        MarkupError
-            When the options of an ``intersect`` trigger are given for another event.
-        """
-        super().__init__(**values)
-        # the fields are verified one by one - how the options stand to the event is checked here,
-        # and raised as it is, as ``Paging`` raises its page beyond the last: a refusal of one field
-        # is a ``ValidationError`` caused by a ``MarkupError``, one across fields a ``MarkupError``
-        given: Sequence[str] = [
-            name
-            for field, name, _ in _TRIGGER_MODIFIERS
-            if name in _INTERSECT_OPTIONS and getattr(self, field) is not None
-        ]
-        check_intersect_options(self.event, given)
-
-    def updating(self, **values: Any) -> Self:
-        """A copy with ``values`` replaced - made again, so it is checked."""
-        return type(self)(**{**self.to_mapping(), **values})
-
-    def __replace__(self, **values: Any) -> Self:
-        return self.updating(**values)
 
     def text(self) -> str:
         """Render the trigger as the text of the attribute.
@@ -852,19 +896,19 @@ class Trigger(State):
         Returns
         -------
         str
-            The event followed by its modifiers, such as ``click once delay:500ms``.
+            The event followed by its modifiers, such as ``click once delay:500ms``, and the
+            options of an ``Intersection`` last, such as ``revealed once threshold:0.5``.
         """
-        parts: MutableSequence[str] = [self.event]
-        for field, name, argument in _TRIGGER_MODIFIERS:
-            value: object = getattr(self, field)
-            if argument == "bare":
-                if value:
-                    parts.append(name)
+        match self.event:
+            case Intersection() as intersection:
+                event: str = intersection.event
+                options: str = _modifiers_text(intersection, _INTERSECTION_MODIFIERS)
 
-            elif value is not None:
-                parts.append(f"{name}:{_quoted(str(value))}")
+            case str() as event:
+                options = ""
 
-        return " ".join(parts)
+        parts: Sequence[str] = (event, _modifiers_text(self, _TRIGGER_MODIFIERS), options)
+        return " ".join(part for part in parts if part)
 
 
 def _verified_interval(value: str) -> str:

@@ -1,4 +1,3 @@
-import json
 import re
 from base64 import b64encode
 from collections.abc import (
@@ -10,11 +9,10 @@ from collections.abc import (
     MutableSet,
     Sequence,
 )
-from collections.abc import Set as AbstractSet
 from functools import lru_cache
 from hashlib import sha256
 from html import escape
-from typing import Annotated, Any, Final, TypeIs
+from typing import Annotated, Any, Final, Self, TypeIs, cast, override
 
 from haiway import Default, Map, State, Verifier
 
@@ -26,10 +24,13 @@ from paive.markup._attributes import (
 from paive.markup._errors import MarkupError
 from paive.markup._spec import VOID
 from paive.markup._values import (
-    MAX_JSON_DEPTH,
+    NOT_SEQUENCES,
+    JsonValue,
     check_identifier,
+    check_json_depth,
     check_text,
-    json_depth,
+    compact_json,
+    parsed_json,
     verified_children,
 )
 
@@ -79,7 +80,27 @@ def seal() -> None:
     _sealed = True
 
 
-class Element(State):
+class _NodeState(State):
+    """Base of the nodes, which are made by code only, never validated out of a mapping."""
+
+    @override
+    @classmethod
+    def validate(cls, value: object, /) -> Self:
+        # a node of the class is taken as it is, as haiway takes it - told by the hierarchy its
+        # class really has, as an isinstance of a State is slow - and data is never read as one
+        kind: type = type(value)
+        if kind is cls or cls in _REAL_MRO(kind):
+            return cast("Self", value)  # an instance of the class, as found just above
+
+        # haiway reads a mapping given for a node as its fields - which would make data into
+        # markup, a ``Raw`` written unescaped among it
+        if isinstance(value, Mapping):
+            raise MarkupError("A mapping is never made into a node")
+
+        return super().validate(value)
+
+
+class Element(_NodeState):
     """Base of all HTML elements, each of which is a ``State`` of its own with the attributes
     and children of its element, checked when it is built.
 
@@ -117,7 +138,7 @@ class SvgPart(Element):
     """
 
 
-class Raw(State):
+class Raw(_NodeState):
     """Markup which is trusted as it is and written without escaping.
 
     The one way around escaping, made only by ``htmx.unsafe``.
@@ -144,7 +165,7 @@ def _verified_comment(value: str) -> str:
     return value
 
 
-class Comment(State):
+class Comment(_NodeState):
     """HTML comment, made by ``htmx.comment``.
 
     Parameters
@@ -158,7 +179,7 @@ class Comment(State):
     text: Annotated[str, Verifier(_verified_comment)]
 
 
-class Fragment(State):
+class Fragment(_NodeState):
     """Siblings without an element around them. Fragments within it are spliced in."""
 
     children: Annotated[
@@ -168,29 +189,18 @@ class Fragment(State):
 
 # text first: haiway tries the alternatives in order, and an isinstance of a State is slow
 type Node = str | int | Element | Raw | Fragment | Comment | None
-# what element functions take as a child: a node, or any iterable of them, flattened
-type Child = Node | Iterable[Child]
+# what element functions take as a child: a node, or a sequence of them, flattened
+type Child = Node | Sequence[Child]
 
 
 def escaped_json(data: object) -> str:
-    if json_depth(data) > MAX_JSON_DEPTH:
-        raise MarkupError("Data of a JSON script is nested too deeply")
-
-    try:
-        text: str = json.dumps(data, separators=(",", ":"), allow_nan=False)
-
-    except (TypeError, ValueError, RecursionError) as exc:
-        raise MarkupError("Data of a JSON script has to be JSON serializable") from exc
-
+    # the limit is held by the script, to what was written
+    text: str = compact_json(data, what="Data of a JSON script")
     # ensure_ascii keeps U+2028 and U+2029 escaped, these cover what could end the script
     for character, replacement in _JSON_ESCAPES.items():
         text = text.replace(character, replacement)
 
     return text
-
-
-def _verified_identifier(value: str) -> str:
-    return check_identifier(value)
 
 
 def _verified_json_text(value: str) -> str:
@@ -199,18 +209,19 @@ def _verified_json_text(value: str) -> str:
         raise MarkupError("Data of a JSON script must have <, > and & escaped")
 
     try:
-        json.loads(value)
+        parsed: JsonValue = parsed_json(value)
 
     except (ValueError, RecursionError) as exc:
         raise MarkupError("Data of a JSON script has to be JSON") from exc
 
+    check_json_depth(parsed, what="Data of a JSON script")
     return value
 
 
 class JsonScript(Element):
     """Script element carrying data for the scripts of the page. Never executed by browsers."""
 
-    identifier: Annotated[str, Verifier(_verified_identifier)]
+    identifier: Annotated[str, Verifier(check_identifier)]
     data: Annotated[str, Verifier(_verified_json_text)]
 
     def parts(self) -> tuple[str, Mapping[str, str | bool], Sequence[Node]]:
@@ -265,7 +276,7 @@ def _verified_style(value: str) -> str:
     return _verified_inline(value, what="Style", closing="</style")
 
 
-_DATA_ONLY: Final = TagSpec(tag="script", content="empty", attributes={}, names={})
+_DATA_ONLY: Final = TagSpec(tag="script", content="empty", attributes={})
 
 
 def _verified_data(value: Mapping[str, str]) -> Mapping[str, str]:
@@ -372,7 +383,8 @@ class Document(State):
         """Hashes of every inline script and style in the document, without repeats.
 
         The content security policy of the page is made of these, so what it allows is what the
-        document holds.
+        document holds. The whole document is rendered to find them, so a caller which also writes
+        the page renders it twice; ``document_response`` writes the page and its policy in one pass.
         """
         # found as the document is written - the one place which decides what the page holds
         return render_with_sources(self)[1]
@@ -401,7 +413,8 @@ def flatten(  # noqa: C901, PLR0912
     Parameters
     ----------
     children : Iterable[Child]
-        Nodes, and iterables of them, at any depth.
+        Nodes, and sequences of them, at any depth. Within it a child is a node or a sequence
+        (a list, a tuple) - never a mapping, a set or an iterator.
     splice : bool
         Replace fragments with their children.
 
@@ -413,7 +426,7 @@ def flatten(  # noqa: C901, PLR0912
     Raises
     ------
     MarkupError
-        When a child is not a node and not an iterable of nodes, nesting is deeper than
+        When a child is not a node and not a sequence of children, nesting is deeper than
         ``DEFAULT_MAX_DEPTH`` or there are more children than ``DEFAULT_MAX_CHILDREN`` (which
         keeps an endless iterable from filling memory).
     """
@@ -422,7 +435,7 @@ def flatten(  # noqa: C901, PLR0912
     stack: MutableSequence[Iterator[Child]] = [iter(children)]
     while stack:
         for child in stack[-1]:
-            # every child counts, empty iterables too - an endless one of them is endless
+            # every child counts, empty sequences too - an endless iterable of them is endless
             seen += 1
             if seen > DEFAULT_MAX_CHILDREN:
                 raise MarkupError("Too many children")
@@ -446,12 +459,7 @@ def flatten(  # noqa: C901, PLR0912
             elif isinstance(child, int):
                 flat.append(child)
 
-            elif isinstance(child, Mapping | AbstractSet):
-                raise MarkupError(
-                    f"{type(child).__name__} has no order to write its items in"  # pyright: ignore[reportUnknownArgumentType]
-                )
-
-            elif isinstance(child, Iterable) and not isinstance(child, bytes | bytearray):  # pyright: ignore[reportUnnecessaryIsInstance]
+            elif isinstance(child, Sequence) and not isinstance(child, NOT_SEQUENCES):  # pyright: ignore[reportUnnecessaryIsInstance]
                 if len(stack) >= DEFAULT_MAX_DEPTH:
                     raise MarkupError("Children are nested too deeply")
 

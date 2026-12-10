@@ -97,6 +97,13 @@
     the matching `ids=` and an `id=`.
 - The showcase has a form of notes with limits (`Length`, `Bounds`) which adds to a list, and the
     profile form of `/lab` a text area and limits.
+- `Intersection`, exported from `paive.markup`: the options of an intersection observer as one
+    value, `Intersection(event="intersect" | "revealed", root=..., root_margin=..., threshold=...)`,
+    given as the event of a trigger (see Changed).
+- `LightDark`, exported from `paive` and `paive.branding`: the value of a design token in each
+    colour scheme, `LightDark(light=..., dark=...)`, both required and checked as CSS values when it
+    is made (`ValidationError`). It may be given for any token, also those without a dark default
+    of their own (`--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius`, `--pv-gap`).
 
 ### Changed
 
@@ -113,9 +120,115 @@
     ranks (and the padding of the graph) are in a `data-graph-canvas` element inside the view, beside
     the layer: an application which styles or scripts the root of a graph (its padding, its scroll position, its
     focus) now meets the view and the canvas instead.
+- **Breaking:** `Branding.dark_variables` is removed: the value of a token in `Branding.variables`
+    is `str | LightDark`. A text applies to both schemes, as before; a `LightDark` gives each
+    scheme its own. `Branding(variables={"--pv-accent": "#007652"},
+    dark_variables={"--pv-accent": "#3dc9a0"})` is now
+    `Branding(variables={"--pv-accent": LightDark(light="#007652", dark="#3dc9a0")})`, and a dark
+    value alone, `dark_variables={"--pv-bg": "#000"}`, is
+    `variables={"--pv-bg": LightDark(light=TOKENS["--pv-bg"][0], dark="#000")}` with
+    `from paive.branding import TOKENS` (the light default). `dark_variables=` raises `TypeError`.
+- **Breaking:** a mapping given where a node or a `Child` is typed is refused: `validate` and
+    `from_mapping` of a node raise `MarkupError` ("A mapping is never made into a node"), a field
+    typed with one raises haiway's `ValidationError`, and `from_json` haiway's `ValueError`. This
+    covers the fields of `Element`, `Fragment`, `Comment`, `Raw`, `Document` and of every component
+    `State` with such a field, and their `validate`, `from_mapping` and `from_json`. A set and the
+    views `dict.keys()`, `dict.values()` and `dict.items()` are refused there as well, being no
+    sequence (see `Child` below). A mapping, a set or a view given as a child of an element function
+    is a `MarkupError` ("<type> is not a valid child"). haiway used to read a mapping as the fields of
+    the node, so data could become an element or unescaped markup (`Raw`), or, for a `Child`, the
+    tuple of its keys. Trees which hold nodes can no longer be rebuilt with `from_mapping` or
+    `from_json`.
+- **Breaking:** `Child` is a node or a sequence (a list, a tuple) of children, at any depth:
+    `type Child = Node | Sequence[Child]`, no longer any iterable. A generator or an iterator given
+    as a child is a type error and a `MarkupError` ("generator is not a valid child") of the element
+    function, and a `State` field typed `Child` (also one of an application's own) refuses it with
+    haiway's `ValidationError`, as it does a mapping, a set or a view of a mapping at any depth.
+    `PageSide(content=...)` no longer takes a generator unchecked. Unpack a comprehension,
+    `htmx.ul(*(htmx.li(n) for n in names))`, or give a list, `htmx.ul([htmx.li(n) for n in names])`.
+- **Breaking:** the options of an intersection observer are an `Intersection` given as the event:
+    `htmx.trigger(Intersection(event="revealed", threshold="0.5"), once=True)` instead of
+    `htmx.trigger("revealed", threshold="0.5", once=True)`, and
+    `Trigger(event=Intersection(event="intersect", root="#a"))`. `htmx.trigger` and `Trigger` no
+    longer take `root`, `root_margin` or `threshold`, and `Trigger.event` is
+    `str | Intersection`; the plain events `"intersect"` and `"revealed"` stay valid without
+    options. `Trigger` no longer takes arbitrary keywords: a misspelt one is a type error and a
+    `TypeError`. An invalid option is refused when the `Intersection` is made, as a
+    `ValidationError` caused by a `MarkupError`. The `hx-trigger` text written is unchanged.
+- **Breaking:** the `nonce` keyword is removed from every element (`GlobalAttributes.nonce`); inline
+    code is allowed by the hash of its body only.
+- **Breaking:** the text of `hx-vals`, `hx-headers` and `hx-config` where it is given as text (an
+    element read from its attributes) and the `content` of the `htmx-config` meta must start with
+    `{` (htmx reads any other text as `name:value` pairs, not as JSON), and JSON text holding
+    `NaN`, `Infinity` or `-Infinity` is refused there and in `htmx.json_script`. The keywords
+    `hx_vals`, `hx_headers` and `hx_config` take a mapping, as before.
+- **Breaking:** the accessibility rules of the attributes are stricter. `aria-hidden="true"` is
+    refused also on `summary`, `iframe`, an element with `contenteditable` (other than `"false"`)
+    and `audio` or `video` with `controls`, and allowed on a `button`, `input`, `select` or
+    `textarea` which is `disabled`. `aria-label` and `aria-labelledby` are refused on the roles
+    which prohibit a name (`none`, `presentation`, `generic`, `caption`, `code`, `deletion`,
+    `emphasis`, `insertion`, `paragraph`, `strong`, `subscript`, `superscript`), and on the
+    elements whose own role prohibits one when no `role` is given: `p`, `code`, `em`, `strong`,
+    `del`, `s`, `ins`, `sub`, `sup`, `caption` and the generic `b`, `bdi`, `bdo`, `body`, `data`,
+    `div`, `i`, `pre`, `q`, `samp`, `small`, `span`, `u`, where only `div` and `span` were refused
+    before.
+- **Breaking:** `htmx.style` raises `MarkupError` when a property is given twice - in the mapping and
+    as a keyword, compared by the name CSS writes (`{"font-size": ...}` with `font_size=`), or as
+    two keywords writing the same name (`font_size` and `font_size_`). One of the values used to be
+    dropped silently.
+- `Styles(styles=...)` declares equal styles once, at the place of the first, as `Styles.of`
+    already did. A repeated style used to be written again later in the stylesheet, which could
+    change which of two styles setting the same property wins.
+- The JSON of `hx_vals`, `hx_headers` and `hx_config` is written ASCII-escaped (`\uXXXX` for
+    text outside ASCII), so a lone surrogate or a control character in the data of `hx_vals` no
+    longer fails the page (a browser sends a lone surrogate as U+FFFD). A header (`hx_headers`)
+    still refuses one, as a header cannot carry it.
+- `hx_vals`, the details of `HX-Trigger`, `htmx.json_script`, `ui.json_block` and
+    `ui.json_editor` write any mapping and sequence `JsonValue` allows (a `MappingProxyType`, a
+    `range`), which they used to refuse.
+- `check_identifier` takes its value by keyword as well.
+- A refused `srcset` names the attribute and no longer quotes the address (which may carry a
+    signature or a token) in the message.
+- The custom properties `base.css` uses for itself are prefixed `--pvi-` (`--pvi-side-width`,
+    `--pvi-scroll-fade-start`, `--pvi-scroll-fade-end`, `--pvi-scroll-edge`, `--pvi-scroll-to`;
+    they were `--side-width` and `--scroll-fade-*`), so they cannot be taken for the `--pv-*`
+    tokens or meet a property of an application. They are not part of the API.
+- The light scheme's `--pv-muted` (`#5f6874`), `--pv-ok` (`#1b7a44`), `--pv-warn` (`#915f18`)
+    and `--pv-border-strong` (`#808996`) are a little darker: muted, ok and warn text reach 4.5:1
+    on `--pv-accent-soft` (4.83, 4.59, 4.66) and the border of the controls 3:1 on
+    `--pv-surface-2` (3.15). The outgoing bubble of `ui.chat_message` no longer gives `--pv-muted`
+    a colour of its own.
+- An image or a drawing narrower than its `width` keeps its proportions: `base.css` gives `img`
+    and `svg` `height: auto` (at no specificity, so every class wins). A `height` attribute of an
+    application's `img` or `svg` no longer sets its height on its own: give the height in a style,
+    or both `width` and `height` (or a `viewBox`) for the ratio.
+- `SPIN`, `PULSE` and `TOAST_FADE` are owned by one module; `paive.branding` still exports all
+    three.
+- The quick start (and the branding examples of the documentation and the skill) gives an accent
+    for each scheme, `LightDark(light="#007652", dark="#3dc9a0")`, which pass WCAG AA on every
+    surface; `#0a7` did not in the light scheme.
 
 ### Fixed
 
+- In forced colours every current item and row (`aria-current` other than `"false"` and empty,
+    not only `"true"`) and the selected tab are marked by a dashed inset outline in `CanvasText`,
+    which takes no layout space (a row on its first cell); a focused item or tab shows its focus
+    ring instead of the mark, so the focus stays visible on it.
+- A long word breaks where it would overflow its line (`overflow-wrap: break-word` on `body`),
+    and a `pre` scrolls sideways instead of overflowing.
+- The fade of a scrolling region follows a right-to-left page.
+- `ui.json_editor` refuses `NaN` and the infinities with a `MarkupError`, as `parse_json_field`
+    and the browser refuse them, instead of writing them.
+- JSON scripts and the details of `HX-Trigger` are held to the 64-level limit on the JSON actually
+    written, as attributes already were, so a mapping or sequence which reads differently when
+    read again cannot get a deeper value past it. A `JsonScript` built directly with `data`
+    nested more than 64 levels is refused (a `ValidationError` caused by a `MarkupError`).
+- `ui.json_view` refuses text which is not a `str` (a `UserString`, an `array` of characters) and
+    a `memoryview` with a `MarkupError`, as `ui.json_block` does, instead of showing them as
+    letters or numbers.
+- The focus ring of a scrolling region (a wide table, a diff) is no longer faded by its mask.
+- The check of an `hx-trigger` text splits the triggers in linear time; it was quadratic in the
+    length of the text. The cuts are unchanged: where htmx makes them.
 - `ui.datetime_field` no longer raises `OverflowError` for a `min` or `max` whose wall clock in the
     `time_zone` of the `Formats` is past an end of the calendar (years 1 to 9999): the two are
     compared as moments, and such an end is not written to the control.

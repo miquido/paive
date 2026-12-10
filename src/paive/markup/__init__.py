@@ -7,6 +7,7 @@ from paive.markup._htmx import (
     htmx,
 )
 from paive.markup._htmx_values import (
+    Intersection,
     Location,
     Poll,
     PushUrl,
@@ -49,6 +50,7 @@ __all__ = (
     "InlineScript",
     "InlineSources",
     "InlineStyle",
+    "Intersection",
     "JsonScript",
     "JsonValue",
     "Location",

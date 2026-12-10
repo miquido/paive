@@ -1,3 +1,4 @@
+import re
 from collections.abc import Mapping, MutableMapping, Sequence
 from functools import cache, lru_cache
 from gzip import compress
@@ -14,16 +15,16 @@ from starlette.routing import BaseRoute, Route
 
 from paive import components
 from paive._context import state_of
-from paive.branding import Branding, Token, asset_text
+from paive.branding import Branding, LightDark, Token, asset_text
 from paive.markup import MarkupError, Styles, check_url
 from paive.markup._htmx import NOSNIFF
-from paive.markup._values import check_unicode_range
 
 __all__ = (
     "CSS",
     "JS",
     "MAIN_CSS",
     "MAIN_JS",
+    "check_unicode_range",
     "main_css_src",
     "main_js_src",
     "no_store",
@@ -243,6 +244,19 @@ def static_route(
     return Route(path, serve, methods=["GET"])
 
 
+# one range of a ``unicode-range`` descriptor: code points, a span of them or a wildcard
+_UNICODE_RANGE_ITEM: Final = r"U\+(?:[0-9A-F]{1,6}(?:-[0-9A-F]{1,6})?|[0-9A-F]{0,5}\?{1,6})"
+_UNICODE_RANGE: Final = re.compile(rf"{_UNICODE_RANGE_ITEM}(?:, ?{_UNICODE_RANGE_ITEM})*")
+
+
+def check_unicode_range(value: str) -> str:
+    """Accept the value of a ``unicode-range`` descriptor - written into a stylesheet as it is."""
+    if _UNICODE_RANGE.fullmatch(value) is None:
+        raise ValueError(f"Not a unicode-range: {value!r}")
+
+    return value
+
+
 class _Font(State):
     """A bundled font file with what its ``@font-face`` declares, from ``fonts/fonts.json``."""
 
@@ -285,16 +299,15 @@ def _fonts() -> Sequence[_Font]:
 
 @lru_cache(maxsize=16)
 def _main_css(
-    variables: Sequence[tuple[Token, str]],
-    dark_variables: Sequence[tuple[Token, str]],
+    variables: Sequence[tuple[Token, str | LightDark]],
     styles: Styles,
     /,
 ) -> _Asset:
-    # keyed by what the text depends on - the overrides of the tokens and the application's styles,
-    # The font faces - the tokens name their families - then the tokens,
-    # the base styles, every style of the components and the application's own, once each - the
+    # keyed by what the text depends on: the overrides of the tokens and the application's styles.
+    # The font faces come first - the tokens name their families - then the tokens, the base
+    # styles, every style of the components and the application's own, once each - the
     # application may declare the styles of the components too
-    branding: Branding = Branding(variables=dict(variables), dark_variables=dict(dark_variables))
+    branding: Branding = Branding(variables=dict(variables))
     library: Styles = components.STYLES.merged(styles)
     return _asset_of(
         "\n".join(
@@ -312,7 +325,6 @@ def _current_css() -> _Asset:
     branding: Branding = state_of(Branding)
     return _main_css(
         tuple(sorted(branding.variables.items())),
-        tuple(sorted(branding.dark_variables.items())),
         state_of(Styles),
     )
 

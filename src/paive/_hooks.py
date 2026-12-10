@@ -190,12 +190,19 @@ LOAD_MORE: Final = "load-more"
 # browsers without CSS anchor positioning
 MENU: Final = "menu"
 
-# the attribute which marks the side column of a page, a popover of its own
+# the attributes which base.css styles on the page itself: the skip link, the button which opens the
+# side column under 900px, and the side column of a page, a popover of its own
+PAGE_SKIP_LINK: Final = "skip-link"
+PAGE_MENU: Final = "page-menu"
 PAGE_SIDE: Final = "page-side"
 
 # the attribute which marks the panel of a ``popover``; its value is where the panel is placed, for
 # the browsers without CSS anchor positioning, as for ``MENU``
 POPOVER: Final = "popover"
+
+# the attribute of a region which scrolls sideways and shows a fade at an edge with more content
+# beyond it; base.css holds the rules (the markup library has no ``@property`` or ``@keyframes``)
+SCROLL_CUE: Final = "scroll-cue"
 
 # the attribute of the form of a live search; the client script drops a request which repeats the
 # query of one before it
@@ -255,7 +262,13 @@ TOOLTIP_BOTTOM: Final = "bottom"
 ANCHOR_START: Final = "start"
 ANCHOR_END: Final = "end"
 
-# the name of the animation a status toast fades by - defined as keyframes in base.css (styles in
-# code cannot hold at-rules), referred to by the style of the toast; the client script reacts to
-# this one only, by the name of its keyframes. ``branding`` exports it
+# the names of the animations - keyframes of base.css (styles in code cannot hold at-rules), used
+# by the styles of the components. This module owns them: ``branding`` imports this one, not the
+# other way round, and the client script reads ``TOAST_FADE`` from the file generated from here;
+# ``branding`` exports all three. ``TOAST_FADE`` is the one a status toast fades by - the client
+# script reacts to it only, by the name of its keyframes. ``SPIN`` turns a spinner, ``PULSE`` pulses
+# the dots of a typing indicator and the blocks of a skeleton; their styles hold them still under
+# prefers-reduced-motion
 TOAST_FADE: Final = "pv-toast-fade"
+SPIN: Final = "pv-spin"
+PULSE: Final = "pv-pulse"

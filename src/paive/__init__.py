@@ -6,7 +6,7 @@ from paive._origin import SameOrigin, same_origin
 from paive._placement import Download, KeyedView, Remove, View, update, view
 from paive._routing import Address, Endpoint, Handler, address, routing
 from paive.binding import Bounds, Control, FieldError, FormErrors, Length, bind_form, form_values
-from paive.branding import Branding, Logo
+from paive.branding import Branding, LightDark, Logo
 from paive.components import TOASTS, Action, PageWidth, Paging, Target, ui
 from paive.formatting import Formats
 from paive.pages import Guard, HtmxLoading, HtmxSettings, PageMeta, PageSide, Theme, page
@@ -71,6 +71,7 @@ __all__ = (
     "KeyedView",
     "Language",
     "Length",
+    "LightDark",
     "Localization",
     "Logo",
     "MultipartForm",

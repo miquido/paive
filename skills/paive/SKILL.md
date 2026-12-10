@@ -36,9 +36,10 @@ knows every element, attribute and CSS property: let it correct you.
 **Markup**
 
 - `htmx.<element>(*children, **attributes)`: children are positional (nodes, text, numbers, `None`,
-    iterables - flattened), attributes keywords with underscores for hyphens and a trailing
-    underscore for Python keywords (`class_`, `for_`, `aria_label`, `hx_swap`). `None` and `False`
-    leave an attribute out; `True` writes it bare.
+    lists and tuples of them - flattened; never a generator, unpack it:
+    `htmx.ul(*(htmx.li(n) for n in names))`), attributes keywords with underscores for hyphens and
+    a trailing underscore for Python keywords (`class_`, `for_`, `aria_label`, `hx_swap`). `None`
+    and `False` leave an attribute out; `True` writes it bare.
 - Never build HTML from strings, f-strings or files, and do not use `htmx.unsafe(...)`: it is the
     one escape hatch around escaping and is not for application code. Refusals (`on*` handlers,
     `style=`, `hx-on`, `js:` values, `javascript:` URLs, unknown attributes) are by design: do not

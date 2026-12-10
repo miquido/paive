@@ -10,7 +10,7 @@ from starlette.responses import Response
 from paive._assets import main_css_src, main_js_src
 from paive._context import state_of
 from paive._events import ON_READY, READY, RELEASE, changed, on_changed
-from paive._hooks import PAGE_SIDE
+from paive._hooks import PAGE_MENU, PAGE_SIDE, PAGE_SKIP_LINK
 from paive._responses import mount_base, page_response
 from paive._verifiers import verified_url
 from paive.branding import Branding
@@ -254,8 +254,7 @@ class Guard(State):
 
 
 def _is_empty(content: Child, /) -> bool:
-    # nothing a reader would see: None, a blank text, a fragment or a sequence of such. Another
-    # iterable (a generator) is not walked, it could be consumed only once
+    # nothing a reader would see: None, a blank text, a fragment or a sequence of such
     match content:
         case None:
             return True
@@ -305,8 +304,7 @@ class PageSide(State):
     ----------
     content : Child
         What the column holds, usually a ``ui.nav_list`` (which is the ``nav`` landmark itself);
-        not empty - ``None``, a blank text or a fragment or a sequence of such is refused. A
-        generator is not checked.
+        not empty - ``None``, a blank text or a fragment or a sequence of such is refused.
     menu_label : str | None
         The text of the Menu button, in the language of the page; not empty. ``None`` is
         ``page_menu_label`` of ``Texts`` where the page is rendered.
@@ -397,7 +395,7 @@ def _document(
             htmx.a(
                 state_of(Texts).page_skip_label if skip_label is None else skip_label,
                 href=f"#{_MAIN_ID}",
-                data={"skip-link": ""},
+                data={PAGE_SKIP_LINK: ""},
             ),
             # the side column is before the main in the DOM order, as it is on the screen; under
             # 900px it is a popover, opened by the Menu button (base.css); a top-level header is the
@@ -408,7 +406,7 @@ def _document(
                 type="button",
                 popovertarget=_SIDE_ID,
                 aria_controls=_SIDE_ID,
-                data={"page-menu": ""},
+                data={PAGE_MENU: ""},
             )
             if side is not None
             else None,

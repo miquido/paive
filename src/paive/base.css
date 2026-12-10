@@ -17,6 +17,7 @@ body {
   color: var(--pv-text);
   background: var(--pv-bg);
   line-height: 1.5;
+  overflow-wrap: break-word;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -57,6 +58,10 @@ samp {
   font-family: var(--pv-mono);
 }
 
+pre {
+  overflow-x: auto;
+}
+
 a {
   color: var(--pv-accent);
 }
@@ -68,9 +73,12 @@ textarea {
   font: inherit;
 }
 
-img,
-svg {
+/* a width attribute shrinks to the room there is: the height follows, it does not stay. The layer of
+   a graph is the one svg whose script sets both attributes and which has no ratio yet. At no
+   specificity, so the size a component gives its picture wins */
+:where(img, svg:not([data-graph-layer])) {
   max-width: 100%;
+  height: auto;
 }
 
 /* the skip link of a page, the first focusable element of the body (paive.pages.page): out of sight
@@ -173,10 +181,10 @@ body > main {
 
   body:not([hidden]):has(> [data-page-side]) {
     /* the one width of the column: the track and the open popover (below) */
-    --side-width: 16rem;
+    --pvi-side-width: 16rem;
     display: grid;
 
-    grid-template-columns: var(--side-width) minmax(0, 1fr);
+    grid-template-columns: var(--pvi-side-width) minmax(0, 1fr);
     align-items: start;
   }
 
@@ -207,7 +215,7 @@ body > main {
     position: fixed;
     inset-block: 0;
     inset-inline: 0 auto;
-    width: var(--side-width);
+    width: var(--pvi-side-width);
     height: 100dvh;
   }
 
@@ -237,7 +245,7 @@ body > main {
   transition: opacity 200ms ease-in;
 }
 
-/* a status toast fades out (TOAST_FADE in branding.py names it) */
+/* a status toast fades out (TOAST_FADE in _hooks.py names it) */
 @keyframes pv-toast-fade {
   0%,
   85% {
@@ -252,7 +260,7 @@ body > main {
 }
 
 /* the spinner turns and the dots of a typing indicator and the blocks of a skeleton pulse (SPIN and
-   PULSE in branding.py name them); their styles hold them still under prefers-reduced-motion */
+   PULSE in _hooks.py name them); their styles hold them still under prefers-reduced-motion */
 @keyframes pv-spin {
   to {
     transform: rotate(360deg);
@@ -278,15 +286,16 @@ body > main {
     outline-offset: 2px;
   }
 
-  /* the current tab, navigation item or row: its colour and its box-shadow are dropped */
-  [aria-current="true"],
-  [role="tab"][aria-selected="true"] {
-    outline: 2px solid CanvasText;
+  /* the current tab, navigation item or row: its colour and its box-shadow are dropped, so it is
+     marked by a dashed inset outline, which takes no room in the layout and differs in shape from
+     the focus ring (solid, outside); focus on it drops the mark, leaving the focus ring - the one
+     above, or the one a component draws itself. A row is marked on its first cell */
+  [aria-current]:not([aria-current="false"], [aria-current=""], tr):not(:focus-visible),
+  tr[aria-current]:not([aria-current="false"], [aria-current=""])
+    > :first-child:not(:focus-visible),
+  [role="tab"][aria-selected="true"]:not(:focus-visible) {
+    outline: 2px dashed CanvasText;
     outline-offset: -2px;
-  }
-
-  tr[aria-current="true"] > :first-child {
-    border-inline-start: 4px solid Highlight;
   }
 }
 
@@ -298,14 +307,14 @@ body > main {
 @supports (animation-timeline: scroll()) {
   /* biome-ignore lint/suspicious/useBaseline: inside @supports, which every browser with scroll-driven
      animations passes, and each of them has @property */
-  @property --scroll-fade-start {
+  @property --pvi-scroll-fade-start {
     syntax: "<length>";
     inherits: false;
     initial-value: 0px;
   }
 
   /* biome-ignore lint/suspicious/useBaseline: as above */
-  @property --scroll-fade-end {
+  @property --pvi-scroll-fade-end {
     syntax: "<length>";
     inherits: false;
     initial-value: 0px;
@@ -313,50 +322,66 @@ body > main {
 
   @keyframes pv-scroll-cue {
     0% {
-      --scroll-fade-start: 0px;
-      --scroll-fade-end: 1.5rem;
+      --pvi-scroll-fade-start: 0px;
+      --pvi-scroll-fade-end: 1.5rem;
     }
 
     3% {
-      --scroll-fade-start: 1.5rem;
+      --pvi-scroll-fade-start: 1.5rem;
     }
 
     97% {
-      --scroll-fade-end: 1.5rem;
+      --pvi-scroll-fade-end: 1.5rem;
     }
 
     100% {
-      --scroll-fade-start: 1.5rem;
-      --scroll-fade-end: 0px;
+      --pvi-scroll-fade-start: 1.5rem;
+      --pvi-scroll-fade-end: 0px;
     }
   }
 
+  /* --pvi-scroll-edge is 0 and, while the region has the focus ring (below), the width of the ring:
+     four opaque strips of that width along the sides are added to the fading gradient, so the whole
+     ring - inside the region - is not faded with the content */
   [data-scroll-cue] {
+    --pvi-scroll-edge: 0px;
+    --pvi-scroll-to: right;
     animation: pv-scroll-cue linear both;
     animation-timeline: scroll(self inline);
-    mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      black var(--scroll-fade-start),
-      black calc(100% - var(--scroll-fade-end)),
-      transparent 100%
-    );
+    mask-image:
+      linear-gradient(
+        to var(--pvi-scroll-to),
+        transparent 0,
+        black var(--pvi-scroll-fade-start),
+        black calc(100% - var(--pvi-scroll-fade-end)),
+        transparent 100%
+      ),
+      linear-gradient(black 0 0), linear-gradient(black 0 0), linear-gradient(black 0 0),
+      linear-gradient(black 0 0);
+    mask-position:
+      0 0,
+      0 0,
+      0 100%,
+      0 0,
+      100% 0;
+    mask-repeat: no-repeat;
+    mask-size:
+      100% 100%,
+      100% var(--pvi-scroll-edge),
+      100% var(--pvi-scroll-edge),
+      var(--pvi-scroll-edge) 100%,
+      var(--pvi-scroll-edge) 100%;
   }
 
   /* the scroll starts on the right */
   [data-scroll-cue]:dir(rtl) {
-    mask-image: linear-gradient(
-      to left,
-      transparent 0,
-      black var(--scroll-fade-start),
-      black calc(100% - var(--scroll-fade-end)),
-      transparent 100%
-    );
+    --pvi-scroll-to: left;
   }
 
-  /* the mask would clip an outline around the region: it sits inside */
+  /* the mask would clip an outline around the region: it sits inside, as wide as the strips above */
   [data-scroll-cue]:focus-visible {
-    outline: 2px solid var(--pv-accent);
-    outline-offset: -2px;
+    --pvi-scroll-edge: 2px;
+    outline: var(--pvi-scroll-edge) solid var(--pv-accent);
+    outline-offset: calc(-1 * var(--pvi-scroll-edge));
   }
 }

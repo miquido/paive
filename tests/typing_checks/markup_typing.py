@@ -9,9 +9,9 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from paive.components import Action, Endpoint
-from paive.markup import HxAttributes, htmx, svg
+from paive.markup import HxAttributes, Intersection, Trigger, htmx, svg
 
-__all__ = ("accepted", "refused", "refused_actions")
+__all__ = ("accepted", "refused", "refused_actions", "refused_triggers")
 
 
 async def _handler(request: Request) -> Response:
@@ -35,8 +35,10 @@ def accepted() -> None:
     htmx.object(data_="/x.pdf")
     htmx.td("x", colspan=2)
     htmx.div(hx_trigger=[htmx.trigger("input", changed=True, delay="500ms"), htmx.every("2s")])
+    htmx.div(hx_trigger=htmx.trigger(Intersection(event="revealed", threshold="0.5"), once=True))
+    Trigger(event=Intersection(event="intersect", root="#a"), delay="1s")
     htmx.document(htmx.head(htmx.title("T")), htmx.body(), lang="en")
-    htmx.ul(htmx.li(str(item)) for item in range(3))
+    htmx.ul(*(htmx.li(str(item)) for item in range(3)))
     htmx.div(hx_status={404: "target:#x"}, hx_vals={"a": [1, "b", None]})
     htmx.partial(htmx.li("x"), hx_target="#list", hx_swap="beforeend")
     htmx.div(hx_swap="outerHTML transition:true", hx_swap_oob="outerHTML target:#a")
@@ -72,6 +74,22 @@ def refused_actions() -> None:
     # a text address names its method; a callable which is no handler is no address
     Action(endpoint="items")  # pyright: ignore[reportArgumentType]
     Action(endpoint=len)  # pyright: ignore[reportArgumentType]
+
+
+def refused_triggers() -> None:
+    # a misspelt field, and the options of intersection anywhere but in an ``Intersection``
+    Trigger(evnt="click")  # pyright: ignore[reportCallIssue]
+    Trigger(event="intersect", threshold="0.5")  # pyright: ignore[reportCallIssue]
+    htmx.trigger("intersect", threshold="0.5")  # pyright: ignore[reportCallIssue]
+    Intersection(event="click")  # pyright: ignore[reportArgumentType]
+
+
+def refused_children() -> None:
+    # children are nodes or sequences of them: an iterator, a mapping or a set is no child
+    htmx.ul(htmx.li(str(item)) for item in range(3))  # pyright: ignore[reportArgumentType]
+    htmx.ul(iter([htmx.li("x")]))  # pyright: ignore[reportArgumentType]
+    htmx.ul({"x": htmx.li("x")})  # pyright: ignore[reportArgumentType]
+    htmx.ul({htmx.li("x")})  # pyright: ignore[reportArgumentType]
 
 
 def refused() -> None:

@@ -22,10 +22,12 @@ page = htmx.document(
 ## Using It
 
 - `htmx.<element>(*children, **attributes)` for every current HTML element. Children are positional:
-    nodes, text, numbers, `None` (skipped), and iterables of them, which are flattened. Attributes
-    are keywords, written as the HTML name with underscores for hyphens and a trailing underscore
-    where Python needs one: `class_`, `for_`, `aria_label`, `hx_swap`, `data_` (the `data` attribute
-    of `object`)
+    nodes, text, numbers, `None` (skipped), and sequences of them (lists, tuples), which are
+    flattened - a generator, an iterator, a mapping or a set is refused, so a generator expression
+    is unpacked, `htmx.ul(*(htmx.li(n) for n in names))`, or given as a list,
+    `htmx.ul([htmx.li(n) for n in names])`. Attributes are keywords, written as the HTML name with
+    underscores for hyphens and a trailing underscore where Python needs one: `class_`, `for_`,
+    `aria_label`, `hx_swap`, `data_` (the `data` attribute of `object`)
 - `data={"role": "x"}` writes `data-role`, `hx_status={404: "target:#x"}` writes `hx-status:404`
 - `None` leaves an attribute out, and so does `False`, as in `class_=active and "on"` or
     `hidden=condition`. Where `False` is a value it stays one: `hx_boost=False` is
@@ -79,25 +81,28 @@ Keywords of the helpers, with underscores where Python needs them:
     `show` (`"top"`, `"bottom"` or a `ScrollTo(edge=..., target=...)` for another element than the
     target), `strip`, `focus_scroll`, `swap_empty`, `target`
 - `htmx.trigger(event, ...)`: flags `once`, `changed`, `prevent`, `stop`, `consume`, `halt`,
-    `capture`, `passive`; `delay`, `throttle`, `from_` (the `from:` modifier), `target`, `root`,
-    `root_margin`, `threshold`
+    `capture`, `passive`; `delay`, `throttle`, `from_` (the `from:` modifier), `target`. The event
+    is a name or an `Intersection(event=..., root=..., root_margin=..., threshold=...)`: the
+    `intersect` or `revealed` event with the options of its observer -
+    `htmx.trigger(Intersection(event="revealed", threshold="0.5"), once=True)`
 - `htmx.respond(node, ...)`: `navigate` (`Redirect(url=...)`, `Location(url=...)`, `"refresh"`,
     `PushUrl(url=...)`, `ReplaceUrl(url=...)` or `"keep"`), `retarget`, `reswap`, `reselect`,
-    `trigger`, `status_code`, `headers`. `Redirect`, `Location`, `Swap`, `Trigger` and `Poll` come
-    from `paive.markup`
+    `trigger`, `status_code`, `headers`. `Redirect`, `Location`, `Swap`, `Trigger`, `Intersection`
+    and `Poll` come from `paive.markup`
 
 These values check themselves when they are made: `htmx.swap`, `htmx.trigger` and `htmx.every` raise
 `MarkupError` for a modifier htmx would misread, `Swap(...)`, `Trigger(...)`, `Poll(...)`,
 `Redirect(url=...)` and `Location(url=...)` made directly raise haiway's `ValidationError` for a
-field which is not valid, as `ScrollTo` does, by every way of making one (`updating`,
-`copy.replace`, `from_mapping`). Each field is checked; the text of a whole value is checked once
-more when it is written into an element. The `root`, `root_margin` and `threshold` of a trigger
-belong to the `intersect` and `revealed` events and are refused for any other with a `MarkupError`.
-`Action.attributes()` of `paive.components` is an `HxAttributes`, the typed dictionary of the `hx_*`
-keywords which every element takes (exported from `paive.markup`), so that a set of htmx attributes
-can be spread into an element - `htmx.div(**attributes)` - and type checked. It is an
-`ActionAttributes`, which also holds `data` (`data-busy`) when the `Action` has `busy`: merge it
-with a `data` of your own instead of giving the element both.
+field which is not valid, as `ScrollTo` and `Intersection` do, by every way of making one
+(`updating`, `copy.replace`, `from_mapping`). Each field is checked; the text of a whole value is
+checked once more when it is written into an element. The `root`, `rootMargin` and `threshold` of a
+trigger belong to the `intersect` and `revealed` events: a `Trigger` holds them only in an
+`Intersection`, and the text of `hx_trigger` is refused with a `MarkupError` when it gives them to
+any other event. `Action.attributes()` of `paive.components` is an `HxAttributes`, the typed
+dictionary of the `hx_*` keywords which every element takes (exported from `paive.markup`), so that
+a set of htmx attributes can be spread into an element - `htmx.div(**attributes)` - and type
+checked. It is an `ActionAttributes`, which also holds `data` (`data-busy`) when the `Action` has
+`busy`: merge it with a `data` of your own instead of giving the element both.
 
 ### htmx Attributes
 
@@ -197,7 +202,7 @@ above.
 ### Exported Types
 
 `paive.markup` also exports the types its functions take and return: `Child` (what an element takes
-as a child: a node, or an iterable of them), `JsonValue` (the data of `htmx.json_script` and the
+as a child: a node, or a sequence of them), `JsonValue` (the data of `htmx.json_script` and the
 details of `trigger=` in `htmx.respond`), `Head` and `Body` (what `htmx.document` takes),
 `InlineScript`, `InlineStyle` and `JsonScript` (what `htmx.inline_script`, `htmx.inline_style` and
 `htmx.json_script` return), `SwapStyle` (the swap styles listed above), `ScrollTo` (the element a
@@ -287,13 +292,18 @@ refuses most of it before the code runs.
     selectors, `hx-confirm`, `hx-status` and as the whole value of `hx-vals` and `hx-headers` - text
     inside their JSON is data, which htmx never runs. Also `data-hx-*` attributes, which htmx reads
     as `hx-*`, so `data` keys starting with `hx` or `htmx` are refused
+- **JSON read otherwise than written**: the text of `hx-vals`, `hx-headers`, `hx-config` and an
+    `htmx-config` meta has to start with `{` - htmx reads anything else, leading whitespace too, as
+    `name:value` pairs - and no JSON (those, or a JSON script) may hold `NaN` or an infinity, which
+    `JSON.parse` refuses
 - **`hx-select-oob`** is read as htmx reads it: selections separated by commas, each a selector
     without a colon (so no pseudo-class) and optionally `:` and a swap style (`#a:outerHTML`).
     **`hx-sync`** is `[selector:]strategy`, the strategy one of `drop`, `abort`, `replace`, `queue`,
     `queue first`, `queue last` and `queue all`. The options of an intersection (`root`,
     `rootMargin`, `threshold`) are refused in `hx-trigger` text for any event but `intersect` and
-    `revealed`, as `Trigger` refuses them, and `scrollTarget` and `showTarget` in `hx-swap` need
-    `scroll` and `show` in the same swap, as `ScrollTo` does: each rule has one owner
+    `revealed`, as a `Trigger` holds them only in an `Intersection`, and `scrollTarget` and
+    `showTarget` in `hx-swap` need `scroll` and `show` in the same swap, as `ScrollTo` does: each
+    rule has one owner
 - **`hx-config`** takes only the options of `fetch` which are safe per element (`timeout`,
     `credentials`, `cache`, `redirect`, `keepalive`, `priority`, `referrerPolicy`), never the
     request itself. The htmx settings of `HtmxLoading` are a short list of safe ones
@@ -322,10 +332,17 @@ refuses most of it before the code runs.
     `allow-same-origin`, `img` needs `alt`, `script` needs `src` (a script written into the page is
     `inline_script`), `html` needs `lang`
 - ARIA used against its rules: `aria-hidden="true"` on what the keyboard can focus (`button`,
-    `input` other than `hidden`, `select`, `textarea`, `a` and `area` with `href`, any element with
-    `tabindex` of 0 or more), and `aria-label` or `aria-labelledby` on a `div` or `span` without a
-    `role`, which has no role to be named. Give the element a role (`role="group"`, `region`...) or
-    use an element which has one
+    `input` other than `hidden`, `select` and `textarea`, each unless `disabled` whatever its
+    `tabindex`; `summary`, `iframe`, `a` and `area` with `href`, `audio` and `video` with
+    `controls`, an element which is `contenteditable`, any element with `tabindex` of 0 or more),
+    and `aria-label` or `aria-labelledby` on an element whose role prohibits a name - its first
+    `role`, or without one its own (implicit) role: `generic` for `b`, `bdi`, `bdo`, `body`, `data`,
+    `div`, `i`, `pre`, `q`, `samp`, `small`, `span` and `u`, and `caption`, `code`, `deletion`
+    (`del`, `s`), `emphasis` (`em`), `insertion` (`ins`), `paragraph` (`p`), `strong`, `subscript`
+    (`sub`) and `superscript` (`sup`). The roles which prohibit a name are `none`, `presentation`,
+    `generic`, `caption`, `code`, `deletion`, `emphasis`, `insertion`, `paragraph`, `strong`,
+    `subscript` and `superscript` (WAI-ARIA 1.2). Give the element a role which is named
+    (`role="group"`, `region`...) or use an element which has one
 - Void elements with children, `title`, `textarea` and `option` with anything but text, an empty
     `title`, an `html` whose `lang` is not a language tag (`en`, `pt-BR`), comments and inline code
     holding `</noscript` (a `noscript` holds raw text which that ends), comments which could end
@@ -341,8 +358,11 @@ refuses most of it before the code runs.
     whitespace is refused, as it would be read back differently
 - Limits: documents deeper than 128 levels or longer than 8,388,608 characters (8 Mi - a page that
     large should be paginated, see [Serving](frontend.md#serving)), more than 100,000 children in
-    one element call (counted per call, not per document), JSON nested more than 64 levels, grammar
-    attributes longer than 2048 characters, URLs longer than 8192
+    one element call (counted per call, not per document), JSON nested more than 64 levels as
+    written (in a JSON script, an attribute or the details of `HX-Trigger`; `ui.json_block` and
+    `ui.json_editor` have no limit of their own), grammar attributes longer than 2048 characters,
+    URLs longer than 8192, lists of tokens or URLs longer than 8192 together, and a `srcset` or
+    `imagesrcset` longer than 65536 (eight URLs)
 - Headers given to `html_response`, `document_response` or `htmx.respond` which the response sets
     itself (`HX-*`, content type and length, `X-Content-Type-Options`), and any header holding line
     breaks or characters headers cannot carry. `HX-*` headers are written only by `htmx.respond`,
@@ -351,13 +371,20 @@ refuses most of it before the code runs.
 Content is not refused, it is shown: text which cannot be written - control characters other than
 tab and line breaks, lone surrogates - is replaced with U+FFFD, in children and in the attributes
 people read (`title`, `aria-label`, `alt`, `placeholder`, `label`, `value`, `data-*`), because it
-comes from data - telemetry, users, stores - and one such character must not fail a whole page.
-Names, tokens, addresses and every other attribute still refuse it.
+comes from data - telemetry, users, stores - and one such character must not fail a whole page. The
+data of `hx_vals` and `htmx.json_script` is written as JSON with every character beyond ASCII
+escaped, so such text in it does not fail a page either. Names, tokens, addresses, headers (also
+those of `hx_headers`) and every other attribute still refuse it.
 
 Raw markup exists only as `htmx.unsafe(...)`. A test fails when any module of paive outside the
-markup package uses it. The set of elements is closed: a class deriving from `Element` after the
-package is imported raises `TypeError`, as rendering trusts what an element says about itself. Text
-is read as the string it is, whatever a subclass of `str` or `int` would make of itself.
+markup package uses it. No node is ever made of data: haiway would read a mapping given for a
+`State` as its fields, so a mapping (alone or inside a sequence) given where a node or a `Child` is
+typed - a field of any `State`, `validate`, `from_mapping`, `from_json` - is refused instead of
+becoming an element, a fragment, a comment or raw markup: `validate` and `from_mapping` of a node
+raise `MarkupError`, a field typed with one haiway's `ValidationError`, and `from_json` haiway's
+`ValueError`. The set of elements is closed: a class deriving from `Element` after the package is
+imported raises `TypeError`, as rendering trusts what an element says about itself. Text is read as
+the string it is, whatever a subclass of `str` or `int` would make of itself.
 
 Calling a function in a way Python itself refuses - children to a void element, a missing required
 argument - raises `TypeError`, not `MarkupError`; so does defining a class which derives from
@@ -369,9 +396,7 @@ argument - raises `TypeError`, not `MarkupError`; so does defining a class which
     and knowing its `tag` as a class attribute, which is no field to give. Checks run in `Verifier`s
     on its fields, so building one directly is held to the same rules as going through
     `htmx.div(...)`. Functions report refusals as `MarkupError`, direct construction as haiway's
-    `ValidationError` caused by one. That is the refusal of one field; a rule across fields, checked
-    once all of them are verified (the options of a `Trigger` against its event), is raised as the
-    `MarkupError` itself, as `Paging` raises a `ValueError` for a page beyond the last
+    `ValidationError` caused by one
 - What each element accepts is a `TagSpec`: attribute names with a *kind* that says how a value is
     written and checked - boolean, text, integer, choice, tokens, URL, JSON, and the htmx ones - and
     the keyword of the element function for each, which is the one table of names: `class_` is

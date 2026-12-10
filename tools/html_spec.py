@@ -28,6 +28,7 @@ from paive.markup._kinds import (
     ImageSet,
     Integer,
     Json,
+    KeptTokens,
     Kind,
     Number,
     OobSwap,
@@ -48,7 +49,7 @@ from paive.markup._kinds import (
 EXCLUDED_ELEMENTS: Final = frozenset({"style"})
 
 # attributes which are never offered: inline styles, inline documents, non standard attributes
-EXCLUDED_ATTRIBUTES: Final = frozenset({"style", "srcdoc", "webkitdirectory"})
+EXCLUDED_ATTRIBUTES: Final = frozenset({"style", "srcdoc", "webkitdirectory", "nonce"})
 
 # the snapshot models some attributes as separate features, or misses them
 ADDED_ATTRIBUTES: Final[Mapping[str, Sequence[str]]] = {
@@ -110,7 +111,7 @@ _ENCODINGS = Choice(
     values=("application/x-www-form-urlencoded", "multipart/form-data", "text/plain")
 )
 _TRUE_FALSE = Choice(values=("true", "false"))
-_SANDBOX = Tokens(
+_SANDBOX = KeptTokens(
     values=(
         "allow-downloads",
         "allow-forms",
@@ -127,7 +128,6 @@ _SANDBOX = Tokens(
         "allow-top-navigation-by-user-activation",
         "allow-top-navigation-to-custom-protocols",
     ),
-    keep_empty=True,
 )
 _INPUT_TYPES = Choice(
     values=(
@@ -176,7 +176,6 @@ GLOBAL_ATTRIBUTES: Final[Mapping[str, Kind]] = {
     ),
     "is": Identifier(),
     "lang": Text(),
-    "nonce": Identifier(),
     "part": Tokens(),
     "popover": Flag(values=("auto", "manual", "hint")),
     "itemid": Url(policy="resource"),

@@ -304,10 +304,10 @@ def _scale(length: float, format: Callable[[float], str], /) -> Node:  # noqa: A
     return htmx.div(
         htmx.span(),
         htmx.div(
-            (
+            [
                 htmx.span(format(mark), css=_MARK_INNER if 0 < index < len(points) - 1 else None)
                 for index, mark in enumerate(points)
-            ),
+            ],
             css=_MARKS,
         ),
         htmx.span(),
@@ -539,10 +539,10 @@ def waterfall(
     return htmx.div(
         _scale(length, format) if walked.rows else None,
         htmx.ol(
-            (
+            [
                 _row(row, walked.low, length, format, row_text, list_id, current)
                 for row in walked.rows
-            ),
+            ],
             role="list",
             aria_label=list_label,
             css=_LIST,

@@ -17,6 +17,7 @@ The HTML and CSS library.
         - InlineScript
         - InlineSources
         - InlineStyle
+        - Intersection
         - JsonScript
         - JsonValue
         - Location

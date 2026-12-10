@@ -251,7 +251,7 @@ def _native_options(
 ) -> Sequence[Node]:
     return [
         htmx.optgroup(
-            (_native_option(option, selected) for option in resolved_options(entry.options)),
+            [_native_option(option, selected) for option in resolved_options(entry.options)],
             label=entry.label,
         )
         if isinstance(entry, OptionGroup)
@@ -536,7 +536,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
                     **asking,
                 ),
                 htmx.datalist(
-                    (htmx.option(option.label, value=option.value) for option in known),
+                    [htmx.option(option.label, value=option.value) for option in known],
                     id=f"{control_id}-options",
                 ),
                 _listbox(control_id, "input"),
@@ -560,7 +560,7 @@ def combobox(  # noqa: PLR0913 - the attributes of a control, each one optional
             htmx.select(
                 htmx.option(placeholder or "", value="", selected=chosen is None),
                 _native_options(options, selected),
-                (_native_option(option, selected) for option in outside),
+                [_native_option(option, selected) for option in outside],
                 id=control_id,
                 name=name,
                 disabled=disabled,
@@ -684,7 +684,7 @@ def multi_select(  # noqa: PLR0913 - the attributes of a control, each one optio
         children=(
             htmx.select(
                 _native_options(options, selected),
-                (_native_option(option, selected) for option in outside),
+                [_native_option(option, selected) for option in outside],
                 id=control_id,
                 name=name,
                 multiple=True,

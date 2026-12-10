@@ -30,6 +30,7 @@ from paive.markup._svg_kinds import (
     PathData,
     PointList,
     PreserveAspectRatio,
+    SvgLength,
     SvgNumber,
     Transform,
     ViewBox,
@@ -38,39 +39,39 @@ from paive.markup._values import verified_children
 
 __all__ = ("svg",)
 
-# what every element takes, the identity and accessibility attributes as HTML elements take them
-_HTML: Final[Mapping[str, Kind]] = SPECS["div"].attributes
+# what every element takes, the identity and accessibility attributes as HTML elements take them,
+# by the keywords the generated table gives them
+_HTML: Final[Mapping[str, tuple[str, Kind]]] = SPECS["div"].attributes
 _SHARED_HTML: Final = (
     "id",
-    "class",
+    "class_",
     "role",
-    "aria-label",
-    "aria-labelledby",
-    "aria-describedby",
-    "aria-hidden",
+    "aria_label",
+    "aria_labelledby",
+    "aria_describedby",
+    "aria_hidden",
     "tabindex",
 )
 _NUMBER: Final = SvgNumber()
-_SIZE: Final = SvgNumber(percent=True, minimum=0)
+_SIZE: Final = SvgLength(minimum=0)
 _UNIT: Final = SvgNumber(minimum=0, maximum=1)
-_COMMON: Final[Mapping[str, Kind]] = {
-    **{name: _HTML[name] for name in _SHARED_HTML},
-    "fill": Paint(),
-    "stroke": Paint(),
-    "stroke-width": SvgNumber(minimum=0),
-    "stroke-dasharray": Dashes(),
-    "stroke-linecap": Choice(values=("butt", "round", "square")),
-    "stroke-linejoin": Choice(values=("miter", "round", "bevel")),
-    "opacity": _UNIT,
-    "fill-opacity": _UNIT,
-    "stroke-opacity": _UNIT,
-    "transform": Transform(),
-    "vector-effect": Choice(values=("non-scaling-stroke", "none")),
-    "shape-rendering": Choice(values=("auto", "optimizeSpeed", "crispEdges", "geometricPrecision")),
-}
-# the keyword of the element functions for each: ``class_`` is ``class``
-_COMMON_NAMES: Final[Mapping[str, str]] = {
-    ("class_" if name == "class" else name.replace("-", "_")): name for name in _COMMON
+_COMMON: Final[Mapping[str, tuple[str, Kind]]] = {
+    **{keyword: _HTML[keyword] for keyword in _SHARED_HTML},
+    "fill": ("fill", Paint()),
+    "stroke": ("stroke", Paint()),
+    "stroke_width": ("stroke-width", SvgNumber(minimum=0)),
+    "stroke_dasharray": ("stroke-dasharray", Dashes()),
+    "stroke_linecap": ("stroke-linecap", Choice(values=("butt", "round", "square"))),
+    "stroke_linejoin": ("stroke-linejoin", Choice(values=("miter", "round", "bevel"))),
+    "opacity": ("opacity", _UNIT),
+    "fill_opacity": ("fill-opacity", _UNIT),
+    "stroke_opacity": ("stroke-opacity", _UNIT),
+    "transform": ("transform", Transform()),
+    "vector_effect": ("vector-effect", Choice(values=("non-scaling-stroke", "none"))),
+    "shape_rendering": (
+        "shape-rendering",
+        Choice(values=("auto", "optimizeSpeed", "crispEdges", "geometricPrecision")),
+    ),
 }
 
 
@@ -84,8 +85,7 @@ def _tag(
     return TagSpec(
         tag=tag,
         content=content,
-        attributes={**_COMMON, **dict(own.values())},
-        names={**_COMMON_NAMES, **{keyword: name for keyword, (name, _) in own.items()}},
+        attributes={**_COMMON, **own},
     )
 
 
@@ -140,8 +140,8 @@ _SPECS: Final[Mapping[str, TagSpec]] = {
         "rect",
         "empty",
         {
-            "x": ("x", SvgNumber(percent=True)),
-            "y": ("y", SvgNumber(percent=True)),
+            "x": ("x", SvgLength()),
+            "y": ("y", SvgLength()),
             "width": ("width", _SIZE),
             "height": ("height", _SIZE),
             "rx": ("rx", SvgNumber(minimum=0)),

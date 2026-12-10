@@ -482,7 +482,7 @@ async def orders(request: Request) -> Response:
     return page(
         request,
         "Orders",
-        ui.list_view((order_line(number, item) for number, item in ORDERS.items()), label="Orders"),
+        ui.list_view([order_line(number, item) for number, item in ORDERS.items()], label="Orders"),
     )
 
 
@@ -1669,7 +1669,7 @@ SIZE = 20
 def events_after(start: int) -> Node:
     end = start + SIZE
     return htmx.fragment(
-        (htmx.li(name) for name in EVENTS[start:end]),
+        [htmx.li(name) for name in EVENTS[start:end]],
         ui.load_more(endpoint=f"events?{urlencode({'after': end})}", container="li")
         if end < len(EVENTS)
         else None,
@@ -1757,7 +1757,7 @@ person_row = _person_row.keyed(lambda uid: uid)
 
 def people_list(names: Mapping[int, str]) -> Node:
     return ui.list_view(
-        (person_row(uid, name) for uid, name in names.items()), label="People", inset=True
+        [person_row(uid, name) for uid, name in names.items()], label="People", inset=True
     )
 
 

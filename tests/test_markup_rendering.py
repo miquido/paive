@@ -12,7 +12,7 @@ def test_text_is_escaped() -> None:
 def test_children_are_flattened_and_none_is_skipped() -> None:
     items = ["a", "b"]
     node = htmx.ul(
-        (htmx.li(item) for item in items),
+        *(htmx.li(item) for item in items),
         None,
         [htmx.li("c"), [htmx.li("d")]],
         3,

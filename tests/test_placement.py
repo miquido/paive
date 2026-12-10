@@ -8,6 +8,7 @@ import pytest
 from haiway import ValidationError
 
 from paive import Action, Remove, Target, View, ui, update, view
+from paive.components import Datum
 from paive.components._base import BUSY
 from paive.markup import Child, MarkupError, Node, Redirect, htmx, render
 from tests._roots import ROOTS
@@ -518,13 +519,18 @@ def test_a_root_which_is_no_component_has_the_id_set() -> None:
 
 
 def test_a_component_given_a_generator_cannot_be_made_again_and_has_the_id_set() -> None:
+    # a child is never a generator, but a typed sequence of another argument may be given one
     @view()
-    def stack() -> Node:
-        return ui.vstack(htmx.p(str(number)) for number in range(2))
+    def chart() -> Node:
+        return ui.bar_chart(
+            "T",
+            data=(Datum(label=label, value=1) for label in ("alpha", "beta")),  # pyright: ignore[reportArgumentType]
+        )
 
-    written = render(stack())
-    assert f'id="{stack.target().id}"' in written
-    assert written.count("<p>") == 2
+    written = render(chart())
+    assert f'id="{chart.target().id}"' in written
+    assert "alpha" in written
+    assert "beta" in written
 
 
 def test_a_root_with_another_id_is_refused_even_for_a_component() -> None:
@@ -618,16 +624,15 @@ def test_a_component_which_writes_no_single_element_is_refused() -> None:
         lambda: ui.vstack(htmx.p("a"), [[htmx.p("b"), iter([htmx.p("c")])]]),
     ],
 )
-def test_a_one_shot_iterator_at_any_depth_keeps_its_content(
+def test_a_one_shot_iterator_at_any_depth_of_the_children_is_refused(
     stack: Callable[[], Node],
 ) -> None:
     @view()
     def holder() -> Node:
         return stack()
 
-    written = render(holder())
-    assert f'id="{holder.target().id}"' in written
-    assert written.count("<p>") >= 3
+    with pytest.raises(MarkupError, match="is not a valid child"):
+        holder()
 
 
 def test_an_element_placed_out_of_band_inside_a_changed_element_is_refused() -> None:

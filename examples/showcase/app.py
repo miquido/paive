@@ -13,7 +13,7 @@ from examples.showcase import actions, lab, pages
 from examples.showcase.common import FAVICON, FILES_ORIGIN
 from examples.showcase.languages import LOCALIZATION
 from examples.showcase.views import LOGO, LOGO_DARK, STYLES
-from paive import Branding, DownloadSources, Localization, application, static_route
+from paive import Branding, DownloadSources, LightDark, Localization, application, static_route
 
 
 def create_app(localization: Localization = LOCALIZATION) -> Starlette:
@@ -24,8 +24,10 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
             Branding(
                 # the colours are given for both schemes: the dark ones are lighter, to keep
                 # their contrast with the dark background
-                variables={"--pv-accent": "#0b7a5c", "--pv-accent-soft": "#e3f4ee"},
-                dark_variables={"--pv-accent": "#34c79a", "--pv-accent-soft": "#16322a"},
+                variables={
+                    "--pv-accent": LightDark(light="#0b7a5c", dark="#34c79a"),
+                    "--pv-accent-soft": LightDark(light="#e3f4ee", dark="#16322a"),
+                },
             ),
             STYLES,
             # the origins besides its own the pages save files from: see `common.FILES_ORIGIN`

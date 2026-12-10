@@ -1,7 +1,25 @@
-from collections.abc import Iterable, Mapping, Sequence
-from typing import cast
+from collections import UserList
+from collections.abc import Iterable, Iterator, Mapping, MutableSequence, Sequence
+from typing import cast, override
 
 from paive.markup import Style, Styles
+
+
+def shallow_then_endless() -> Sequence[object]:
+    """A sequence read empty the first time and endlessly deep after, as a hostile one could be.
+
+    Each level is a new sequence, so ``json`` never finds it holding itself: whatever walks it
+    first sees nothing, whatever writes it after recurses until the stack runs out.
+    """
+    reads: MutableSequence[None] = []
+
+    class Hostile(UserList[object]):
+        @override
+        def __iter__(self) -> Iterator[object]:
+            reads.append(None)
+            return iter(() if len(reads) == 1 else (Hostile(),))
+
+    return Hostile()
 
 
 def compact(styles: Styles, /) -> str:

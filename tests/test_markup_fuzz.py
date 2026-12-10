@@ -198,15 +198,16 @@ def values_for(kind: Any) -> st.SearchStrategy[Any]:  # noqa: C901, PLR0911, PLR
 def calls(draw: st.DrawFn) -> tuple[str, Sequence[Any], Mapping[str, Any]]:
     tag = draw(st.sampled_from(TAGS))
     spec = SPECS[tag]
-    names = list(spec.attributes)
-    keywords = {html: python for python, html in spec.names.items()}
+    kinds = spec.kinds()
+    names = list(kinds)
+    keywords = {html: python for python, (html, _) in spec.attributes.items()}
     chosen = draw(st.lists(st.sampled_from(names), max_size=5, unique=True))
     attributes: MutableMapping[str, Any] = {
-        keywords[name]: draw(values_for(spec.attributes[name])) for name in chosen
+        keywords[name]: draw(values_for(kinds[name])) for name in chosen
     }
     for name in spec.required:  # most calls are complete
         if draw(st.integers(0, 9)) > 0:
-            attributes[keywords[name]] = draw(values_for(spec.attributes[name]))
+            attributes[keywords[name]] = draw(values_for(kinds[name]))
 
     for extra in draw(
         st.lists(
@@ -279,11 +280,11 @@ def test_any_call_is_refused_cleanly_or_is_safe(
             assert not attribute.startswith("on"), (name, attribute)
             assert attribute not in {"style", "srcdoc"}, (name, attribute)
             assert (
-                attribute in spec.attributes
+                attribute in spec.kinds()
                 or attribute.startswith("data-")
                 or attribute.startswith("hx-status:")
             ), (name, attribute)
-            kind = spec.attributes.get(attribute)
+            kind = spec.kinds().get(attribute)
             if kind is None:
                 continue
 

@@ -316,13 +316,21 @@ def define_style(
     Raises
     ------
     MarkupError
-        When there is nothing to declare, a property is not a CSS property, a number needs a
-        unit, or a value, selector or condition is not allowed.
+        When there is nothing to declare, a property is not a CSS property or is given twice -
+        in ``declarations`` and as a keyword, by the name CSS writes - a number needs a unit, or a
+        value, selector or condition is not allowed.
     """
-    base: Mapping[str, object] = {
-        **_mapping(declarations, what="declarations"),
-        **{name.removesuffix("_").replace("_", "-"): value for name, value in properties.items()},
-    }
+    given: Mapping[str, object] = _mapping(declarations, what="declarations")
+    keywords: MutableMapping[str, object] = {}
+    for keyword, value in properties.items():
+        # compared as written, so ``font_size=`` meets ``{"font-size": ...}`` - one would be lost
+        name: str = keyword.removesuffix("_").replace("_", "-")
+        if name in given or name in keywords:
+            raise MarkupError(f"Style property {name!r} is given twice")
+
+        keywords[name] = value
+
+    base: Mapping[str, object] = {**given, **keywords}
     states: Mapping[str, object] = _keyed_by_text(when, what="when")
     conditions: Mapping[str, object] = _keyed_by_text(media, what="media")
     if any(not condition.strip() for condition in conditions):
@@ -370,6 +378,17 @@ def _pairs(given: Mapping[str, object], /) -> Sequence[tuple[str, str]]:
     return tuple(check_declaration(name, value) for name, value in given.items())
 
 
+def _verified_styles(value: Sequence[Style]) -> Sequence[Style]:
+    # equal styles are declared once, the first where it stands - however the styles are given.
+    # A style is named by what it holds, which its closed grammar writes one way only: equal
+    # styles, and only they, share a name - so they are told apart as values, without their names,
+    # and styles with no equal among them are taken as they are
+    if len(set(value)) == len(value):
+        return value
+
+    return tuple(dict.fromkeys(value))
+
+
 class Styles(State):
     """The styles an application serves as its stylesheet, kept in its context.
 
@@ -382,20 +401,20 @@ class Styles(State):
     ----------
     styles : Sequence[Style]
         Declared styles, written out in this order - when styles which set the same property are
-        combined, the later one wins.
+        combined, the later one wins. Equal styles are declared once, where the first of them
+        stands.
     """
 
-    styles: Sequence[Style] = ()
+    styles: Annotated[Sequence[Style], Verifier(_verified_styles)] = ()
 
     @classmethod
     def of(cls, *styles: Style | Iterable[Style]) -> Self:
         """Declare styles, given one by one or in groups. Equal styles are declared once."""
-        unique: MutableMapping[str, Style] = {}
-        for item in styles:
-            for style in (item,) if isinstance(item, Style) else item:
-                unique.setdefault(style.name, style)
-
-        return cls(styles=tuple(unique.values()))
+        return cls(
+            styles=tuple(
+                style for item in styles for style in ((item,) if isinstance(item, Style) else item)
+            )
+        )
 
     def merged(self, *others: Styles) -> Self:
         """Declarations of this and of the others, as one.
