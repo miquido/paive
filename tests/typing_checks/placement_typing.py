@@ -4,7 +4,10 @@ Never executed; the lines carrying ``pyright: ignore`` are the ones which must n
 ``markup_typing``. The behaviour is tested in ``tests/test_placement.py``.
 """
 
-from paive import KeyedView, Remove, View, update, view
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Endpoint, KeyedView, Remove, View, update, view
 from paive.markup import Child, Node, htmx
 
 __all__ = ("accepted", "refused")
@@ -28,6 +31,10 @@ def _task_row(task: Task, selected: bool = False) -> Node:
 task_row = _task_row.keyed(lambda task: task.id)
 
 
+async def task_page(request: Request) -> Response:
+    return Response()
+
+
 @view(name="alone")
 def alone() -> Node:
     return htmx.p()
@@ -41,6 +48,8 @@ def accepted() -> None:
     greeting("a", htmx.b("b"))
     update(greeting(), task_row(Task()), Remove(target=keyed.target(1)))
     update(greeting(), status_code=422, changed="tasks", navigate="refresh")
+    update(navigate=task_page)
+    update(navigate=Endpoint(task_page, task_id=1))
     plain.target()
     task_row.target(1)
 
@@ -53,3 +62,4 @@ def refused() -> None:
     greeting.target(1)  # pyright: ignore[reportCallIssue]
     update(greeting(), status_code="422")  # pyright: ignore[reportArgumentType]
     update(htmx.p(), Task())  # pyright: ignore[reportArgumentType]
+    update(navigate="/tasks")  # pyright: ignore[reportArgumentType]

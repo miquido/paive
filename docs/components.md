@@ -571,8 +571,7 @@ To remove an element and tell so, answer with `Remove` and the toast. The elemen
 `view` gives it:
 
 ```python
-from paive import Action, Remove, ui, update, view
-from paive.markup import Node
+from paive import Action, Node, Remove, ui, update, view
 
 
 @view
@@ -1050,8 +1049,17 @@ from typing import Annotated, Literal
 
 from haiway import State, Verifier
 
-from paive import FieldError, FormErrors, Target, bind_form, fragment_response, read_form_values, ui
-from paive.markup import Node, htmx
+from paive import (
+    FieldError,
+    FormErrors,
+    Node,
+    Target,
+    bind_form,
+    fragment_response,
+    read_form_values,
+    ui,
+)
+from paive.markup import htmx
 
 
 def _adult(value: int) -> int:
@@ -1217,6 +1225,7 @@ from paive import (
     Control,
     FormErrors,
     Length,
+    Node,
     bind_form,
     fragment_response,
     read_form_values,
@@ -1225,7 +1234,6 @@ from paive import (
     view,
 )
 from paive.components import FieldText
-from paive.markup import Node
 
 
 class Settings(State):
@@ -1438,9 +1446,8 @@ always saw.
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import fragment_response, ui
+from paive import Node, fragment_response, ui
 from paive.components import QUERY_PARAM, Suggestions
-from paive.markup import Node
 
 PEOPLE = ("Ada Lovelace", "Grace Hopper", "Linus Torvalds", "Margaret Hamilton")
 

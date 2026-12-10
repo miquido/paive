@@ -642,6 +642,28 @@ def download_address(target: Address, /) -> CheckedDownload:
     return checked_download(address_for(target, "get"))
 
 
+def page_address(target: Handler | Endpoint, /) -> str:
+    """The address of the page of ``target``, which the browser goes to with a ``GET`` (internal).
+
+    The address of ``update(navigate=handler)``: as ``address``, and a route known to take no
+    ``GET`` is refused, naming the handler - the browser would be answered ``405``.
+
+    Raises
+    ------
+    MarkupError
+        As ``address`` does, or when the route takes no ``GET``.
+    """
+    resolved: Resolved = resolve(target)
+    try:
+        checked_method(resolved, "get")
+
+    except MarkupError as exc:
+        handler: Handler = target.handler if isinstance(target, Endpoint) else target
+        raise MarkupError(f"{_name_of(handler)} is no page to navigate to: {exc}") from exc
+
+    return resolved.address
+
+
 def address(target: Address, /) -> str:
     """The address a request is sent to - for a handler, the address of its route.
 

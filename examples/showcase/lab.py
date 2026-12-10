@@ -19,6 +19,7 @@ from paive import (
     FormErrors,
     Guard,
     Length,
+    Node,
     Remove,
     Target,
     bind_form,
@@ -39,7 +40,7 @@ from paive.components import (
     Selection,
     WaterfallSpan,
 )
-from paive.markup import Node, htmx
+from paive.markup import htmx
 from paive.pages import RELEASE
 
 REFUSED = Target(id="lab-refused")  # what the refused action targets, which a refusal leaves be

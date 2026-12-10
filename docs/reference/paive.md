@@ -16,6 +16,7 @@ The root package re-exports the names applications use most.
         - BindingText
         - Bounds
         - Branding
+        - Child
         - Control
         - Download
         - DownloadSources
@@ -36,6 +37,7 @@ The root package re-exports the names applications use most.
         - Localization
         - Logo
         - MultipartForm
+        - Node
         - PageMeta
         - PageSide
         - PageWidth

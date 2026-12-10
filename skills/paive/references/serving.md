@@ -55,8 +55,10 @@ application code writes no element id and no swap.
     one out, an element which places itself (`ui.toast`) is passed on. The sender is left alone
     (`HX-Reswap: none`), also with a `target` of its own. The changes are placed whatever the
     `status_code` is, so a refused form is `update(form_view(...), status_code=422)`. `navigate`
-    is as in `htmx.respond`; `changed="key"` announces `changed(key)`. Nothing to change, an id
-    twice, an element without an id, a text or a fragment are a `MarkupError`. The response is
+    is as in `htmx.respond`, or a handler or an `Endpoint`: the page of its route, which has to
+    take `GET` (`update(navigate=Endpoint(task_page, task_id=7))`, as
+    `Redirect(url=address(...))`); `changed="key"` announces `changed(key)`. Nothing to change, an
+    id twice, an element without an id, a text or a fragment are a `MarkupError`. The response is
     never cached.
 - `@view(name=None)` makes a function returning one element a `View` with an id of its own
     (`greeting-2fd13b`: the name of the function and a short hash of its module and qualified

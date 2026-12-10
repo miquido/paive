@@ -616,9 +616,10 @@ of the page and answers with them:
     form is answered with `status_code=422` and the form again. When the focus was in what the
     answer replaced, it goes to what asks for it (`autofocus`, as the error summary of a form does),
     or else to the first invalid field of the new form
-- `navigate` is the redirect, location or history change of `htmx.respond` - or a
-    [`Download`](#downloads), the file the browser saves while the page stays - and `changed` the
-    key of a `changed` event: the elements listening with `on_changed` refresh. The response is
+- `navigate` is the redirect, location or history change of `htmx.respond`, a handler or an
+    `Endpoint` - the page of its route, which has to take `GET`, as `Redirect(url=address(...))` -
+    or a [`Download`](#downloads), the file the browser saves while the page stays - and `changed`
+    the key of a `changed` event: the elements listening with `on_changed` refresh. The response is
     never cached and carries `X-Content-Type-Options: nosniff`, as with `fragment_response`
 
 An `update` which has nothing to change and no `navigate`, names an id twice, or holds an element
@@ -633,8 +634,7 @@ its own:
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Action, Remove, page, ui, update, view
-from paive.markup import Child, Node
+from paive import Action, Child, Node, Remove, page, ui, update, view
 
 
 @view
@@ -720,8 +720,7 @@ combined with a `target`.
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Action, page, ui, update, view
-from paive.markup import Child, Node
+from paive import Action, Child, Node, page, ui, update, view
 
 
 @view
@@ -1046,8 +1045,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Endpoint, address, fragment_response, ui
-from paive.markup import Location, htmx
+from paive import Action, Endpoint, address, fragment_response, ui, update
+from paive.markup import htmx
 
 
 async def tasks(request: Request) -> Response:
@@ -1073,7 +1072,7 @@ async def overview(request: Request) -> Response:
 
 
 async def done(request: Request) -> Response:
-    return htmx.respond(htmx.fragment(), navigate=Location(url=address(tasks)))
+    return update(navigate=tasks)  # the browser goes to /tasks
 ```
 
 - `Action(endpoint=handler)` takes the method of the route when it takes exactly one (`HEAD` is
@@ -1183,8 +1182,8 @@ is added and the client reconnects, which is right for a live feed.
 ```python
 from collections.abc import AsyncIterator
 
-from paive import STREAM_END, ServerEvent, event_stream_response, ui
-from paive.markup import Node, htmx
+from paive import STREAM_END, Node, ServerEvent, event_stream_response, ui
+from paive.markup import htmx
 from paive.pages import ON_READY
 
 

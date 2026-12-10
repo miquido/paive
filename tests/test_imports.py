@@ -111,3 +111,13 @@ def test_the_core_modules_import_paive_at_the_top_only() -> None:
                             )
 
     assert not set(found) - ALLOWED_LOCAL
+
+
+def test_the_package_exports_the_types_of_markup_a_view_is_written_with() -> None:
+    import paive
+    from paive import markup
+
+    assert {"Child", "Node"} <= set(paive.__all__)
+    assert paive.Node is markup.Node
+    assert paive.Child is markup.Child
+    assert {"Child", "Node"} <= set(markup.__all__)

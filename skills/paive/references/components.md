@@ -220,8 +220,7 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
     usually `ui.markdown(text)`. A `required` area cannot be reported while Preview is shown.
 
 ```python
-from paive import Action, ui, view
-from paive.markup import Node
+from paive import Action, Node, ui, view
 
 
 @view
@@ -430,8 +429,8 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     in place.
 
 ```python
-from paive import ui
-from paive.markup import Node, htmx
+from paive import Node, ui
+from paive.markup import htmx
 
 
 def saved() -> Node:
@@ -568,8 +567,7 @@ modal = ui.dialog(ui.loading(), id=DETAILS, title="Details")
     `editable`. Keep `id` one constant.
 
 ```python
-from paive import Target, ui
-from paive.markup import Node
+from paive import Node, Target, ui
 
 NAME = Target(id="name")
 

@@ -129,9 +129,8 @@ application replaces the default whole.
 ```python
 from haiway import State, ctx
 
-from paive import ui
+from paive import Node, ui
 from paive.components import FieldText
-from paive.markup import Node
 
 
 class Profile(State):

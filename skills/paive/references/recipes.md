@@ -15,8 +15,8 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, application, page, ui, update, view
-from paive.markup import Node, Styles, htmx
+from paive import Action, Branding, Node, application, page, ui, update, view
+from paive.markup import Styles, htmx
 
 NOTE = htmx.style(color="var(--pv-muted)", font_style="italic")
 
@@ -80,8 +80,8 @@ the new state and a toast.
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import read_form, refusal, ui, update, view
-from paive.markup import Child, Node, htmx
+from paive import Child, Node, read_form, refusal, ui, update, view
+from paive.markup import htmx
 
 
 @view
@@ -135,13 +135,14 @@ from starlette.responses import Response
 from paive import (
     FieldError,
     FormErrors,
+    Node,
     Target,
     bind_form,
     fragment_response,
     read_form_values,
     ui,
 )
-from paive.markup import Node, htmx
+from paive.markup import htmx
 
 
 def _adult(value: int) -> int:
@@ -247,9 +248,8 @@ from typing import Annotated, Literal
 
 from haiway import Sensitive, State
 
-from paive import FormErrors, bind_form, read_form_values, refusal, ui, update, view
+from paive import FormErrors, Node, bind_form, read_form_values, refusal, ui, update, view
 from paive.components import FieldText
-from paive.markup import Node
 
 
 class Account(State):
@@ -326,9 +326,9 @@ from haiway import ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Paging, Target, fragment_response, refusal, ui
+from paive import Node, Paging, Target, fragment_response, refusal, ui
 from paive.components import PAGE_PARAM, Column
-from paive.markup import Node, htmx
+from paive.markup import htmx
 
 PANEL = Target(id="users")
 USERS: Sequence[str] = [f"user-{index}" for index in range(95)]
@@ -383,8 +383,8 @@ Name the data once by a key; the response that changes it announces the event (`
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import ui, update
-from paive.markup import Node, htmx
+from paive import Node, ui, update
+from paive.markup import htmx
 from paive.pages import on_changed
 
 COUNT = "count"
@@ -411,8 +411,7 @@ while the request runs (the button which sent it has no target to mark).
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Action, page, ui, update, view
-from paive.markup import Child, Node
+from paive import Action, Child, Node, page, ui, update, view
 
 
 @view
@@ -459,9 +458,8 @@ from collections.abc import MutableMapping
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Action, Remove, Target, page, ui, update, view
+from paive import Action, Node, Remove, Target, page, ui, update, view
 from paive.components import Row
-from paive.markup import Node
 
 ORDERS: MutableMapping[int, str] = {1: "Tea", 2: "Coffee"}
 
@@ -557,9 +555,9 @@ without the server and takes `Tab(key=..., label=..., content=...)`.
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Target, fragment_response, ui
+from paive import Node, Target, fragment_response, ui
 from paive.components import NavTab
-from paive.markup import Node, htmx
+from paive.markup import htmx
 
 VIEW = Target(id="view")
 SECTIONS = [
@@ -596,8 +594,8 @@ from collections.abc import Mapping
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Target, fragment_response, read_form, refusal, ui
-from paive.markup import Node, htmx
+from paive import Node, Target, fragment_response, read_form, refusal, ui
+from paive.markup import htmx
 
 REGISTER = Target(id="register")
 TAKEN = {"ada@example.com"}
@@ -705,9 +703,9 @@ from urllib.parse import urlencode
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Target, fragment_response, read_form, ui
+from paive import Node, Target, fragment_response, read_form, ui
 from paive.components import ChatStatus
-from paive.markup import Node, htmx
+from paive.markup import htmx
 
 LOG = Target(id="support-log")
 
@@ -781,8 +779,8 @@ from collections.abc import AsyncIterator
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import STREAM_END, ServerEvent, event_stream_response, page, ui
-from paive.markup import Node, htmx
+from paive import STREAM_END, Node, ServerEvent, event_stream_response, page, ui
+from paive.markup import htmx
 from paive.pages import ON_READY
 
 
@@ -836,6 +834,7 @@ from starlette.responses import Response
 
 from paive import (
     Endpoint,
+    Node,
     ServerEvent,
     event_stream_response,
     fragment_response,
@@ -844,7 +843,6 @@ from paive import (
     ui,
 )
 from paive.components import TimelineEntry
-from paive.markup import Node
 
 START = datetime(2026, 3, 2, 9, 0, tzinfo=UTC)
 PAGE = 10
@@ -938,6 +936,7 @@ from starlette.responses import Response
 from paive import (
     Action,
     Endpoint,
+    Node,
     ServerEvent,
     event_stream_response,
     page,
@@ -947,7 +946,6 @@ from paive import (
     view,
 )
 from paive.components import GraphLink, GraphNode
-from paive.markup import Node
 
 STAGES: Sequence[tuple[str, str]] = (("build", "Build"), ("test", "Test"), ("ship", "Ship"))
 LINKS: Sequence[GraphLink] = (
@@ -1065,9 +1063,8 @@ from haiway import Default, State
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Action, Endpoint, refusal, ui, update, view
+from paive import Action, Endpoint, Node, refusal, ui, update, view
 from paive.components import WaterfallSpan
-from paive.markup import Node
 
 
 class Event(State):
@@ -1204,8 +1201,8 @@ content. Save is an ordinary form, validated by the server.
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import fragment_response, read_form, refusal, ui, update, view
-from paive.markup import Node, htmx
+from paive import Node, fragment_response, read_form, refusal, ui, update, view
+from paive.markup import htmx
 
 LIMIT = 20_000
 
@@ -1336,10 +1333,10 @@ Layout is `vstack`, `hstack`, `grid` and `flow`, never `style=`. Every chart tak
 and an `id` when the page shows several of one kind; `format` writes values as text.
 
 ```python
-from paive import ui
+from paive import Node, ui
 from paive.components import Datum, Series
 from paive.formatting import decimal
-from paive.markup import Node, htmx
+from paive.markup import htmx
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr"]
 
@@ -1419,9 +1416,8 @@ from haiway import State
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import FormErrors, bind_form, fragment_response, read_form_values, refusal, ui
+from paive import FormErrors, Node, bind_form, fragment_response, read_form_values, refusal, ui
 from paive.components import QUERY_PARAM, Option, Suggestions
-from paive.markup import Node
 
 PEOPLE = ("Ada Lovelace", "Grace Hopper", "Linus Torvalds", "Margaret Hamilton")
 
@@ -1510,6 +1506,7 @@ from starlette.responses import Response
 from paive import (
     Action,
     FormErrors,
+    Node,
     Target,
     bind_form,
     fragment_response,
@@ -1518,7 +1515,7 @@ from paive import (
     ui,
 )
 from paive.components import BulkAction, Row, Selection
-from paive.markup import Node, htmx
+from paive.markup import htmx
 
 ORDERS = Target(id="orders")  # what the actions replace
 BAR = Target(id="orders-bar")  # the form of the bar, which the checkboxes join
@@ -1594,9 +1591,9 @@ from collections.abc import Mapping, MutableMapping
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Action, Target, fragment_response, ui
+from paive import Action, Node, Target, fragment_response, ui
 from paive.components import VISUALLY_HIDDEN, MenuAction, MenuLink, Row
-from paive.markup import Node, htmx
+from paive.markup import htmx
 
 USERS = Target(id="users")
 NAMES: MutableMapping[int, str] = {1: "Ada", 2: "Grace"}
@@ -1659,8 +1656,8 @@ from urllib.parse import urlencode
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import fragment_response, refusal, ui
-from paive.markup import Node, htmx
+from paive import Node, fragment_response, refusal, ui
+from paive.markup import htmx
 
 EVENTS = [f"Event {index}" for index in range(95)]
 SIZE = 20
@@ -1714,9 +1711,9 @@ from collections.abc import Mapping, MutableMapping
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Action, PageSide, Remove, Target, page, ui, update, view
+from paive import Action, Node, PageSide, Remove, Target, page, ui, update, view
 from paive.components import VISUALLY_HIDDEN, NavItem, NavSection, Option
-from paive.markup import Node, htmx
+from paive.markup import htmx
 
 PEOPLE = Target(id="people")
 FILTERS = Target(id="people-filters")
@@ -1817,19 +1814,25 @@ async def delete_person(request: Request) -> Response:
 
 ## Redirect after an action
 
-A form submit that succeeds and moves on answers with `update(navigate=...)`: `Redirect(url=...)`
-for a full navigation, `Location(url=...)` for one without a full page load, `"refresh"` to reload.
-`htmx.respond(..., navigate=...)` is the lower level, which takes the same values.
+A form submit that succeeds and moves on answers with `update(navigate=...)`: a handler or an
+`Endpoint` for a full navigation to its page (its route has to take `GET`), `Redirect(url=...)` for
+one to a text address, `Location(url=...)` for one without a full page load, `"refresh"` to reload.
+`htmx.respond(..., navigate=...)` is the lower level, which takes no handler.
 
 ```python
+from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import update
-from paive.markup import Location
+from paive import Endpoint, page, ui, update
 
 
-def done() -> Response:
-    return update(navigate=Location(url="orders"))
+async def order(request: Request) -> Response:
+    return page("Order", ui.text(f"Order {request.path_params['order_id']}"))
+
+
+def done(order_id: int) -> Response:
+    # Route("/orders/{order_id:int}", order): the browser goes to /orders/7
+    return update(navigate=Endpoint(order, order_id=order_id))
 ```
 
 Not a `303`: htmx sends with `fetch`, which follows a redirect on its own and places the page it

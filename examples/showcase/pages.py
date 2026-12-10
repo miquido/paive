@@ -19,6 +19,7 @@ from paive import (
     STREAM_END,
     Action,
     Endpoint,
+    Node,
     Paging,
     ServerEvent,
     Target,
@@ -40,7 +41,7 @@ from paive.components import (
     TimelineEntry,
     parse_json_field,
 )
-from paive.markup import Node, htmx
+from paive.markup import htmx
 from paive.pages import ON_READY
 
 PAUSE = 1.0  # seconds between the entries of the live feed

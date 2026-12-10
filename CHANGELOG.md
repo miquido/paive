@@ -27,9 +27,18 @@ Breaking changes of the API are marked **Breaking** under Changed.
     body is read through it or through the handler's `request`, never both: the second gets only
     what the first left unread, and waits until the client disconnects once the first read all. A `MarkupError` outside a request, without the
     routing middleware or in a websocket.
+- `update(navigate=...)` also takes a handler or an `Endpoint`: the browser goes to the page of its
+    route, resolved when `update` is called into the `Redirect` written by hand as
+    `Redirect(url=address(...))`. A route known to take no `GET` is a `MarkupError` naming the
+    handler, and a handler which cannot be resolved is the `MarkupError` of `address`.
+- `Node` and `Child` are exported by `paive` too (still by `paive.markup`), so an application
+    writes its views without importing `paive.markup` for them.
 
 ### Changed
 
+- The showcase navigates by handler: `update(navigate=Endpoint(pages.task_page, task_id=...))` and
+    `update(navigate=pages.tasks)` in place of `Redirect(url=address(...))`; the examples and the
+    documentation import `Node` and `Child` from `paive`.
 - The showcase and the documentation use what the API already offers: answers are `update(...)`
     (`update(navigate=...)` to move on, in place of `htmx.respond(htmx.fragment(), navigate=...)`),
     text is `ui.text` in place of hand-written paragraphs, and an `Action` of a handler with one

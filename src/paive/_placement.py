@@ -11,7 +11,7 @@ from paive._download_sources import CheckedDownload, checked_download
 from paive._events import DOWNLOAD
 from paive._events import changed as changed_event
 from paive._hooks import DOWNLOAD_FOREIGN, DOWNLOAD_URL
-from paive._routing import Address, download_address
+from paive._routing import Address, Endpoint, Handler, download_address, page_address
 from paive.components._base import (
     KEY_TEXT,
     Target,
@@ -98,7 +98,15 @@ def update(
     *changes: Node | Remove,
     status_code: int = 200,
     navigate: (
-        Redirect | Location | PushUrl | ReplaceUrl | Download | Literal["refresh", "keep"] | None
+        Handler
+        | Endpoint
+        | Redirect
+        | Location
+        | PushUrl
+        | ReplaceUrl
+        | Download
+        | Literal["refresh", "keep"]
+        | None
     ) = None,
     changed: str | None = None,
 ) -> Response:
@@ -120,10 +128,14 @@ def update(
     status_code : int
         Status of the response. The answer is placed whatever the status is, so a refused form is
         answered with ``status_code=422`` and the form again.
-    navigate : Redirect | Location | PushUrl | ReplaceUrl | Download | "refresh" | "keep" | None
-        Where the browser goes, as in ``htmx.respond`` - or, as a ``Download``, the file it saves
-        while the page stays: the answer fires the ``pv:download`` event, which the script of the
-        page answers by saving the file of the address. An answer may be a navigation alone.
+    navigate : Handler | Endpoint | Redirect | Location | PushUrl | ReplaceUrl | Download | ...
+        Where the browser goes, as in ``htmx.respond`` (``Redirect``, ``Location``, ``PushUrl``,
+        ``ReplaceUrl``, ``"refresh"``, ``"keep"``, ``None``). A handler or an ``Endpoint`` is the
+        page of its route, which has to take ``GET``: resolved when ``update`` is called (see
+        ``address``), the browser goes there as with ``Redirect(url=address(...))``. As a
+        ``Download``, the file the browser saves while the page stays: the answer fires the
+        ``pv:download`` event, which the script of the page answers by saving the file of the
+        address. An answer may be a navigation alone.
     changed : str | None
         A key of ``changed``: the answer announces that the data of this key changed, so the
         elements listening with ``on_changed`` refresh.
@@ -141,11 +153,45 @@ def update(
         When nothing changes and there is no navigation, an id is given twice or is not one a
         selector can hold, or a change is not an element with an ``id`` - an element without one,
         a text or a fragment. Give the element an id, or make it with ``view``. Also when the
-        address of a ``Download`` is not of this site or is of a route which takes no ``GET``.
+        address of a ``Download`` is not of this site or is of a route which takes no ``GET``, and
+        when a handler or an ``Endpoint`` to navigate to cannot be resolved, as ``address`` says,
+        or its route takes no ``GET``.
     """
     if not changes and navigate is None:
         raise MarkupError("update needs at least one change, or a navigation")
 
+    parts: Sequence[Node] = _partials(changes)
+    trigger: str | Mapping[str, JsonValue] | None = (
+        None if changed is None else changed_event(changed)
+    )
+    if isinstance(navigate, Endpoint) or callable(navigate):
+        # the page of a handler, written as the application would write it by hand
+        navigate = Redirect(url=page_address(navigate))
+
+    elif isinstance(navigate, Download):
+        # one HX-Trigger header holds every event, so the download does not replace ``changed``;
+        # the page's script saves the file - the event reaches the document whichever element sent
+        # the request or was replaced
+        checked: CheckedDownload = download_address(navigate.endpoint)
+        trigger = {
+            **({} if changed is None else {changed_event(changed): {}}),
+            DOWNLOAD: {DOWNLOAD_URL: checked.address, DOWNLOAD_FOREIGN: checked.foreign},
+        }
+        navigate = None
+
+    return htmx.respond(
+        htmx.fragment(*parts),
+        status_code=status_code,
+        navigate=navigate,
+        # each change is a partial of its own: the main swap gets nothing, also when the sender
+        # has a target of its own
+        reswap="none",
+        trigger=trigger,
+    )
+
+
+def _partials(changes: Sequence[Node | Remove], /) -> Sequence[Node]:
+    # each change placed where it goes, an id given only once
     seen: MutableSet[str] = set()
     parts: MutableSequence[Node] = []
     for change in changes:
@@ -187,29 +233,7 @@ def update(
 
         seen.add(identifier)
 
-    trigger: str | Mapping[str, JsonValue] | None = (
-        None if changed is None else changed_event(changed)
-    )
-    if isinstance(navigate, Download):
-        # one HX-Trigger header holds every event, so the download does not replace ``changed``;
-        # the page's script saves the file - the event reaches the document whichever element sent
-        # the request or was replaced
-        checked: CheckedDownload = download_address(navigate.endpoint)
-        trigger = {
-            **({} if changed is None else {changed_event(changed): {}}),
-            DOWNLOAD: {DOWNLOAD_URL: checked.address, DOWNLOAD_FOREIGN: checked.foreign},
-        }
-        navigate = None
-
-    return htmx.respond(
-        htmx.fragment(*parts),
-        status_code=status_code,
-        navigate=navigate,
-        # each change is a partial of its own: the main swap gets nothing, also when the sender
-        # has a target of its own
-        reswap="none",
-        trigger=trigger,
-    )
+    return parts
 
 
 def _holds_oob(element: Element, /) -> bool:
