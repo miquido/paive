@@ -1,7 +1,7 @@
 import re
-from collections.abc import Mapping, MutableSequence, Sequence
+from collections.abc import Mapping, MutableSequence, Sequence, Set
 from html.parser import HTMLParser
-from typing import Any, get_type_hints
+from typing import Any, Literal, get_args, get_origin, get_type_hints
 
 import html5lib
 import pytest
@@ -12,6 +12,7 @@ from hypothesis import strategies as st
 import paive.markup
 from paive.markup import MarkupError, htmx, render, svg
 from paive.markup._elements import Div
+from paive.markup._kinds import Choice
 from paive.markup._nodes import Element
 from paive.markup._svg import (
     _SPECS,
@@ -740,6 +741,18 @@ def test_typed_dictionaries_match_the_specs() -> None:
         spec = _SPECS[tag]
         assert set(get_type_hints(typed)) == {*spec.attributes, "data", "css"}, tag
         assert spec.tag == tag
+        for name, annotation in get_type_hints(typed).items():
+            choice = spec.attributes[name][1] if name in spec.attributes else None
+            expected_values = choice.values if isinstance(choice, Choice) else ()
+            assert _texts_of_literals(annotation) == set(expected_values), (tag, name)
+
+
+def _texts_of_literals(annotation: Any) -> Set[str]:
+    """The texts of every ``Literal`` in an annotation (``Literal[False]`` is not a text)."""
+    if get_origin(annotation) is Literal:
+        return {value for value in get_args(annotation) if isinstance(value, str)}
+
+    return {text for argument in get_args(annotation) for text in _texts_of_literals(argument)}
 
 
 def test_the_namespace_is_exported() -> None:
