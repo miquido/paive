@@ -1,9 +1,10 @@
 from collections.abc import Mapping, MutableSequence, Sequence
-from typing import Final, Literal, get_args
+from typing import Final, Literal, cast, get_args
 
 from paive._context import state_of
 from paive._hooks import ERROR_SUMMARY, FORM_RESET
 from paive._routing import Address, address_for
+from paive.binding import FieldMessage
 from paive.components._base import (
     HEADINGS,
     SYNC_REPLACE,
@@ -285,8 +286,7 @@ def form_actions(*children: Child, align: ActionsAlign = "start") -> Node:
 
 @adopts_id
 def error_summary(
-    errors: Mapping[str, str],
-    *,
+    *errors: FieldMessage,
     title: str | None = None,
     heading_level: Heading = 2,
     ids: Mapping[str, str | Target] | None = None,
@@ -294,8 +294,9 @@ def error_summary(
 ) -> Node:
     """The list of the errors of a form, to put above it - a link to the control of each.
 
-    ``errors`` are the messages by the name of the field; a link goes to the control with the id
-    ``ids[name]``, or the one ``field_id`` gives the name (``pv-<name>``) as the fields name theirs
+    The ``errors`` are separate arguments, a ``FieldMessage`` each (a ``FormErrors`` in hand:
+    ``error_summary(*errors.messages)``); a link goes to the control with the id
+    ``ids[field]``, or the one ``field_id`` gives the name (``pv-<name>``) as the fields name theirs
     (the id of a group is the one of its ``fieldset``, and the link moves the focus to its first
     option). The summary is focused once it is swapped in, so a screen reader reads it first - the
     browser does that for a page, the client script for a swap, by the ``autofocus`` of the summary
@@ -305,12 +306,21 @@ def error_summary(
     rule of ids; its title is ``<id>-title``), as for two forms in one page. Without ``errors`` it
     renders nothing, so the answer of a form can always pass what it found - which makes it a poor
     root of a view, whose element is always there: put it inside the element the view writes.
+
+    Raises
+    ------
+    MarkupError
+        When an error is not a ``FieldMessage``, or for an ``id`` which is not one.
     """
     texts: Texts = state_of(Texts)
     title = accessible_name(
         texts.error_summary_title if title is None else title, what="An error summary title"
     )
     summary_id: str = ERROR_SUMMARY_ID if id is None else element_id(id, what="Error summary id")
+    # the type says so, the caller may not
+    if not all(isinstance(error, FieldMessage) for error in cast("Sequence[object]", errors)):
+        raise MarkupError("Every error is a FieldMessage, a field with its message")
+
     if not errors:
         return None
 
@@ -322,11 +332,11 @@ def error_summary(
             *(
                 htmx.li(
                     htmx.a(
-                        message,
-                        href=f"#{field_id(given.get(name), name)}",
+                        error.message,
+                        href=f"#{field_id(given.get(error.field), error.field)}",
                     )
                 )
-                for name, message in errors.items()
+                for error in errors
             )
         ),
         id=summary_id,

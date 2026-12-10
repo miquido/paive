@@ -8,6 +8,7 @@ Binding a submitted form to a `State`.
         - Bounds
         - Control
         - FieldError
+        - FieldMessage
         - FormErrors
         - Length
         - bind_form

@@ -9,7 +9,7 @@ from uuid import UUID
 import pytest
 from haiway import Sensitive, State, Verifier, ctx
 
-from paive import FieldError, Formats, FormErrors, bind_form, form_values, ui
+from paive import FieldError, FieldMessage, Formats, FormErrors, bind_form, form_values, ui
 from paive.components import FieldText
 from paive.markup import htmx, render
 from tests._browser import sent_by
@@ -453,6 +453,26 @@ def test_form_errors_are_never_empty_by_any_way() -> None:
     assert errors.updating(form="y") == FormErrors(fields={"a": "x"}, form="y")
     assert copy.replace(errors, form="y") == FormErrors(fields={"a": "x"}, form="y")
     assert FormErrors(fields={}, form="y").updating(fields={"b": "z"}).fields == {"b": "z"}
+
+
+def test_form_errors_messages_are_the_fields_in_their_order() -> None:
+    errors = FormErrors(fields={"b": "second", "a": "first"}, form="whole")
+    assert errors.messages == (
+        FieldMessage(field="b", message="second"),
+        FieldMessage(field="a", message="first"),
+    )
+    assert FormErrors(fields={}, form="whole").messages == ()
+    # derived, never stored: it follows every way of making a copy and is not a field
+    assert "messages" not in errors.to_mapping()
+    assert errors.updating(fields={"c": "third"}).messages == (
+        FieldMessage(field="c", message="third"),
+    )
+    assert copy.replace(errors, fields={"d": "x"}).messages == (
+        FieldMessage(field="d", message="x"),
+    )
+    assert errors == FormErrors(fields={"b": "second", "a": "first"}, form="whole")
+    with pytest.raises(AttributeError):
+        errors.messages = ()  # pyright: ignore[reportAttributeAccessIssue]
 
 
 class Optionals(State):

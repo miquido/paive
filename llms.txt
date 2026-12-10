@@ -273,7 +273,7 @@ Forms and fields:
     also inside `form(multipart=True)`, so `read_form` reads it (as for the markdown preview). The endpoint answers the
     **same field** (same `validate_endpoint`, `id`, type) with `value=` echoing what was sent, and an `error`
     when wrong.
-- `ui.error_summary(errors: {name: message}, *, title=, heading_level=2, ids=None, id=None)` (`ids` maps a name to the id or `Target` of its control): put it above
+- `ui.error_summary(*errors: FieldMessage, title=, heading_level=2, ids=None, id=None)` (a `FormErrors` in hand: `*errors.messages`; `ids` maps a field name to the id or `Target` of its control): put it above
     the form in the element the refused answer replaces (answer `422` with summary and form); it is
     rendered with `autofocus`, which the client script honours once swapped in; renders nothing without errors;
     one per page, or one with an `id` of its own for each (`pv-error-summary` when not given).
@@ -938,7 +938,7 @@ async def create(request: Request) -> Response:
 ```
 
 - `bind_form(State, values, *, messages=None, strip=False)` reads the values of `read_form`,
-    `read_form_values` or `MultipartForm.fields` into a `State`, or returns `FormErrors` (`fields`: name to message,
+    `read_form_values` or `MultipartForm.fields` into a `State`, or returns `FormErrors` (`fields`: name to message, `messages`: the same as `FieldMessage`s,
     `form`: a failure of the whole). Supported: `str`, `int`, `float`, `bool`, `date`, `datetime`,
     `time`, `UUID`, enumerations, `Literal` of `str`/`int`, optional (not `bool`) or as a
     `Sequence`/`Set` (not of `bool`), else `TypeError`. A `datetime` sent without an offset (what
@@ -975,7 +975,7 @@ async def create(request: Request) -> Response:
     from starlette.requests import Request
     from starlette.responses import Response
 
-    from paive import FormErrors, Node, bind_form, read_form, refusal, ui, update, view
+    from paive import FieldMessage, FormErrors, Node, bind_form, read_form, refusal, ui, update, view
 
 
     class Signup(State):
@@ -987,7 +987,7 @@ async def create(request: Request) -> Response:
         # the summary above the form, which a refusal replaces together with it
         fields = errors or {}
         return ui.vstack(
-            ui.error_summary(fields),
+            ui.error_summary(*(FieldMessage(field=name, message=text) for name, text in fields.items())),
             ui.form(
                 ui.field(
                     "Email", name="email", type="email", value=email, error=fields.get("email")

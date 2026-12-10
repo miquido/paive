@@ -12,7 +12,7 @@ and builds the ``State`` from it - or answers every failure at once, as the mess
             return fragment_response(
                 htmx.fragment(
                     ui.message(errors.form, tone="error") if errors.form else (),
-                    ui.error_summary(errors.fields),
+                    ui.error_summary(*errors.messages),
                 ),
                 status_code=422,
             )
@@ -20,7 +20,7 @@ and builds the ``State`` from it - or answers every failure at once, as the mess
         case signup:
             ...
 
-``errors.fields`` is what ``ui.error_summary`` takes, and it renders nothing when it is empty:
+``*errors.messages`` is what ``ui.error_summary`` takes, and it renders nothing when it is empty:
 a failure of the form as a whole is in ``errors.form``, shown by ``ui.message`` above.
 """
 
@@ -71,6 +71,7 @@ __all__ = (
     "Bounds",
     "Control",
     "FieldError",
+    "FieldMessage",
     "FormErrors",
     "Length",
     "bind_form",
@@ -112,6 +113,21 @@ class FieldError(ValueError):
         self.field: str | None = field
 
 
+class FieldMessage(State):
+    """The error of one form field, the item of ``ui.error_summary``.
+
+    Parameters
+    ----------
+    field : str
+        The name of the form field.
+    message : str
+        What the user is told.
+    """
+
+    field: str
+    message: str
+
+
 class FormErrors(State):
     """What ``bind_form`` answers when the form is not valid.
 
@@ -119,7 +135,7 @@ class FormErrors(State):
     ----------
     fields : Mapping[str, str]
         The message of each failed field by the name of its form field, in the order of the
-        fields of the ``State``. Pass it to ``ui.error_summary``.
+        fields of the ``State``. ``messages`` is the same as ``FieldMessage``s.
     form : str | None
         A failure of the form as a whole.
 
@@ -154,6 +170,13 @@ class FormErrors(State):
             raise ValueError("FormErrors needs a failed field or a failure of the form")
 
         super().__init__(fields=fields, form=form)
+
+    @property
+    def messages(self) -> Sequence[FieldMessage]:
+        """The failed ``fields`` as a ``FieldMessage`` each, in their order."""
+        return tuple(
+            FieldMessage(field=field, message=message) for field, message in self.fields.items()
+        )
 
     def updating(self, **values: Any) -> Self:
         """A copy with ``values`` replaced - made again, so it is never empty."""

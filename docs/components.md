@@ -871,7 +871,7 @@ htmx.ul(
 | `form(*children, endpoint, method="post", target=None, swap=None, disable=None, label=None, id=None, reset=False, multipart=False, native_validation=True, data=None)` | Sends its fields                                                    |
 | `form_actions(*children, align="start")`                                                                                                                               | The row of a form's buttons; `align` is `start`, `end` or `between` |
 | `fieldset(legend, *children, id=None, hint=None, error=None)`                                                                                                          | A group of fields named by its legend                               |
-| `error_summary(errors, *, title=, heading_level=2, ids=None, id=None)`                                                                                                 | The errors of a form as links to the control of each                |
+| `error_summary(*errors, title=, heading_level=2, ids=None, id=None)`                                                                                                   | The errors of a form as links to the control of each                |
 | `model_form(kind, *children, endpoint, labels, submit_label=None, value=None, errors=None, autofocus=None, method="post", label=None, actions=None, id=None)`          | A form built from a `State`, which `bind_form` reads                |
 | `fields_of(kind, *, labels, value=None, errors=None, autofocus=None, prefix=None)`                                                                                     | The controls of a `State` by field name, for a layout of your own   |
 | `filters(*children, endpoint, target, label, trigger=)`                                                                                                                | A `GET` form which sends its fields when one changes                |
@@ -1016,7 +1016,7 @@ Validation:
     is replaced would be new every time, which is not announced reliably, while an alert inserted is
 
 ```python
-from paive import fragment_response, read_form, ui
+from paive import FieldMessage, fragment_response, read_form, ui
 
 
 def email_field(value: str | None = None, error: str | None = None):
@@ -1044,9 +1044,10 @@ async def check_email(request):
 
 async def submit(request):
     form = await read_form(request, limit=4096) or {}
-    errors = {} if "@" in form.get("email", "") else {"email": "Enter an address"}
+    error = None if "@" in form.get("email", "") else "Enter an address"
+    errors = [] if error is None else [FieldMessage(field="email", message=error)]
     return fragment_response(
-        ui.vstack(ui.error_summary(errors), email_field(form.get("email"), errors.get("email"))),
+        ui.vstack(ui.error_summary(*errors), email_field(form.get("email"), error)),
         status_code=422 if errors else 200,
     )
 ```
@@ -1060,7 +1061,8 @@ Reading what a form sent:
 
 Binding a form to a `State`: `bind_form(Signup, values)` builds the `State` from what `read_form`,
 `read_form_values` or `MultipartForm.fields` returned, or answers a `FormErrors` with every failed
-field at once - the `fields` of it is the mapping `error_summary` takes.
+field at once - `*errors.messages` are the `FieldMessage`s `error_summary` takes (`fields` is the
+same as a mapping from the name of a field to its message).
 
 ```python
 from collections.abc import Mapping, Sequence
@@ -1070,6 +1072,7 @@ from haiway import State, Verifier
 
 from paive import (
     FieldError,
+    FieldMessage,
     FormErrors,
     Node,
     Target,
@@ -1113,7 +1116,7 @@ def signup_form(values: Mapping[str, Sequence[str]], errors: Mapping[str, str]) 
             return None
 
     return htmx.fragment(
-        ui.error_summary(errors),
+        ui.error_summary(*(FieldMessage(field=name, message=text) for name, text in errors.items())),
         ui.form(
             ui.field(
                 "Email", name="email", type="email", value=sent("email"), error=errors.get("email")
@@ -1298,7 +1301,7 @@ async def settings(request):
 ```
 
 - `model_form(kind, *children, endpoint, labels, ...)` (all the parameters are in the table above)
-    writes `ui.message(errors.form)` when there is one, an `error_summary` of `errors.fields`, the
+    writes `ui.message(errors.form)` when there is one, an `error_summary` of `errors.messages`, the
     controls one under another, the `children` (a `ui.hidden` input, a note) and the row with the
     submit button (`submit_label`, else `model_form_submit_label` of `Texts`) followed by `actions`.
     The form has no `target` and no `swap`: the handler places the answer by id with `update`. A

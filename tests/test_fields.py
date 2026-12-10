@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from haiway import ValidationError, ctx
 
-from paive import Formats, ui
+from paive import FieldMessage, Formats, ui
 from paive.components import SLIDER_OUTPUT, STYLES, Action, Option, OptionGroup, Target
 from paive.components import _fields as fields
 from paive.components._editors import json_editor, markdown_editor
@@ -238,9 +238,15 @@ def test_one_rule_gives_the_id_of_every_control() -> None:
     # the error summary links by the same function, for every kind of field
     assert 'id="pv-terms"' in render(checkbox("T", name="terms"))
     assert 'id="pv-terms"' in render(switch("T", name="terms"))
-    assert 'href="#pv-terms"' in render(error_summary({"terms": "Accept"}))
-    assert 'href="#pv-user-email"' in render(error_summary({"user.email": "Bad"}))
-    assert 'href="#mine"' in render(error_summary({"x": "Bad"}, ids={"x": "mine"}))
+    assert 'href="#pv-terms"' in render(
+        error_summary(FieldMessage(field="terms", message="Accept"))
+    )
+    assert 'href="#pv-user-email"' in render(
+        error_summary(FieldMessage(field="user.email", message="Bad"))
+    )
+    assert 'href="#mine"' in render(
+        error_summary(FieldMessage(field="x", message="Bad"), ids={"x": "mine"})
+    )
 
 
 def test_only_the_error_of_a_live_field_is_an_alert() -> None:

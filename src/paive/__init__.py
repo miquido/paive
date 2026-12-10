@@ -5,7 +5,16 @@ from paive._localization import Language, Localization, language_address, locali
 from paive._origin import SameOrigin, same_origin
 from paive._placement import Append, Download, KeyedView, Prepend, Remove, View, update, view
 from paive._routing import Address, Endpoint, Handler, address, current_request, routing
-from paive.binding import Bounds, Control, FieldError, FormErrors, Length, bind_form, form_values
+from paive.binding import (
+    Bounds,
+    Control,
+    FieldError,
+    FieldMessage,
+    FormErrors,
+    Length,
+    bind_form,
+    form_values,
+)
 from paive.branding import Branding, LightDark, Logo
 from paive.components import TOASTS, Action, PageWidth, Paging, Target, ui
 from paive.formatting import Formats
@@ -65,6 +74,7 @@ __all__ = (
     "ErrorText",
     "ErrorWording",
     "FieldError",
+    "FieldMessage",
     "FormErrors",
     "Formats",
     "Guard",

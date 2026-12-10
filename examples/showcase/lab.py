@@ -268,7 +268,7 @@ def profile_form(
     )
     return ui.form(
         ui.message("Saved.", tone="success") if isinstance(value, Profile) else None,
-        ui.error_summary({} if errors is None else errors.fields),
+        ui.error_summary(*(() if errors is None else errors.messages)),
         ui.columns(fields["name"], fields["age"]),
         fields["birthday"],
         fields["role"],

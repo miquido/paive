@@ -14,7 +14,7 @@ from starlette.applications import Starlette
 
 from examples.showcase import data, pages
 from examples.showcase.app import create_app
-from paive import Bounds, Formats, Length, bind_form, error_response, ui
+from paive import Bounds, FieldMessage, Formats, Length, bind_form, error_response, ui
 from paive.components import (
     Action,
     BulkAction,
@@ -216,7 +216,7 @@ def components() -> Mapping[str, str]:
         ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here"))
     )
     written["load_more"] = render(ui.load_more(endpoint="/m"))
-    written["error_summary"] = render(ui.error_summary({"a": "Wrong"}))
+    written["error_summary"] = render(ui.error_summary(FieldMessage(field="a", message="Wrong")))
     written["loading"] = render(ui.loading())
     written["spinner"] = render(ui.spinner())
     written["skeleton"] = render(ui.skeleton())

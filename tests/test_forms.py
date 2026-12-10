@@ -2,6 +2,7 @@ import re
 
 import pytest
 
+from paive import FieldMessage
 from paive.branding import asset_text
 from paive.components import ERROR_SUMMARY, STYLES, Target
 from paive.components import _forms as forms
@@ -94,7 +95,11 @@ def test_form_actions_align_the_buttons() -> None:
 
 def test_an_error_summary_links_each_error_to_its_control() -> None:
     html = render(
-        error_summary({"name": "Enter a name", "tags": HOSTILE}, ids={"tags": "pick-tags"})
+        error_summary(
+            FieldMessage(field="name", message="Enter a name"),
+            FieldMessage(field="tags", message=HOSTILE),
+            ids={"tags": "pick-tags"},
+        )
     )
     assert 'tabindex="-1"' in html
     assert "autofocus" in html
@@ -107,30 +112,53 @@ def test_an_error_summary_links_each_error_to_its_control() -> None:
 
 
 def test_an_error_summary_takes_a_target_as_the_id_of_a_control() -> None:
-    html = render(error_summary({"tags": "Bad"}, ids={"tags": Target(id="pick-tags")}))
+    html = render(
+        error_summary(
+            FieldMessage(field="tags", message="Bad"), ids={"tags": Target(id="pick-tags")}
+        )
+    )
     assert 'href="#pick-tags"' in html
 
 
 def test_an_error_summary_is_worded_and_levelled_by_its_caller() -> None:
     for level in HEADINGS:
-        html = render(error_summary({"a": "b"}, title="Oops", heading_level=level))
+        html = render(
+            error_summary(FieldMessage(field="a", message="b"), title="Oops", heading_level=level)
+        )
         assert f'<h{level} id="pv-error-summary-title">Oops</h{level}>' in html
 
     with pytest.raises(MarkupError):
-        error_summary({"a": "b"}, heading_level=1)  # pyright: ignore[reportArgumentType]
+        error_summary(FieldMessage(field="a", message="b"), heading_level=1)  # pyright: ignore[reportArgumentType]
 
 
 def test_an_error_summary_without_errors_renders_nothing() -> None:
-    assert error_summary({}) is None
-    assert render(error_summary({})) == ""
+    assert error_summary() is None
+    assert render(error_summary()) == ""
+
+
+def test_an_error_summary_refuses_an_item_which_is_not_a_field_message() -> None:
+    with pytest.raises(MarkupError, match="FieldMessage"):
+        error_summary({"a": "b"})  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(MarkupError, match="FieldMessage"):
+        error_summary(("a", "b"))  # pyright: ignore[reportArgumentType]
+
+
+def test_an_error_summary_links_in_the_order_given() -> None:
+    html = render(
+        error_summary(
+            FieldMessage(field="b", message="second"), FieldMessage(field="a", message="first")
+        )
+    )
+    assert html.index("second") < html.index("first")
 
 
 def test_an_error_summary_refuses_an_id_unsafe_in_a_link() -> None:
     with pytest.raises(MarkupError):
-        error_summary({"a": "b"}, ids={"a": 'x" onclick="y'})
+        error_summary(FieldMessage(field="a", message="b"), ids={"a": 'x" onclick="y'})
 
     # a name which is no id derives one, as the fields do
-    assert 'href="#pv-a-b"' in render(error_summary({"a b": "b"}))
+    assert 'href="#pv-a-b"' in render(error_summary(FieldMessage(field="a b", message="b")))
 
 
 def test_every_style_of_the_forms_is_declared() -> None:
@@ -140,7 +168,7 @@ def test_every_style_of_the_forms_is_declared() -> None:
 
 def test_an_error_summary_is_focused_not_an_alert() -> None:
     # the focus announces it, and an alert would say it a second time
-    html = render(error_summary({"a": "b"}))
+    html = render(error_summary(FieldMessage(field="a", message="b")))
     assert "autofocus" in html
     assert 'role="alert"' not in html
 

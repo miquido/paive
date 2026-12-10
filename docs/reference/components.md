@@ -66,6 +66,7 @@ they use. The components are described by area in [Components](../components.md)
         - DiffGutter
         - EditMethod
         - Endpoint
+        - FieldMessage
         - FieldText
         - FormErrors
         - FormMethod

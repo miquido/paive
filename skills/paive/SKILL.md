@@ -113,7 +113,7 @@ knows every element, attribute and CSS property: let it correct you.
     keeps the last value of a repeated key: use `read_form_values` for a `checkbox_group` and
     `read_multipart` (a `MultipartForm` of `fields` and `files`) for `form(multipart=True)`.
     `bind_form(State, values)` turns what they return into a `State`, or into `FormErrors` with
-    every error at once (`errors.fields` is what `ui.error_summary` takes). The form itself can be
+    every error at once (`*errors.messages` is what `ui.error_summary` takes). The form itself can be
     made from the `State`: `ui.model_form(State, ...)`, or its controls by field name with
     `ui.fields_of(State, ...)`; `form_values(state)` is what a form showing `state` sends.
 - A file to save is `download_response(content, filename=)` (bytes, str, an async iterable or a `Path`),

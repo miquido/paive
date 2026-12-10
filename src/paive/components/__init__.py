@@ -32,7 +32,7 @@ from paive._hooks import (
     TOOLTIP,
 )
 from paive._routing import Address, Endpoint, Handler
-from paive.binding import FormErrors
+from paive.binding import FieldMessage, FormErrors
 from paive.components import (
     _buttons,
     _charts,
@@ -211,6 +211,7 @@ __all__ = (
     "DiffGutter",
     "EditMethod",
     "Endpoint",
+    "FieldMessage",
     "FieldText",
     "FormErrors",
     "FormMethod",

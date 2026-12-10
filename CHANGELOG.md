@@ -21,6 +21,9 @@ Breaking changes of the API are marked **Breaking** under Changed.
     the one of the `max` is a `MarkupError`.
 - The showcase uses `ui.number_field` for the rows of the export of the activity, and its lab a
     `ui.month_field` and a `ui.week_field`.
+- `FieldMessage(field, message)` (exported by `paive` and `paive.components`): the error of one form
+    field, the item of `ui.error_summary`; and `FormErrors.messages`, the `fields` of the errors as a
+    `FieldMessage` each, in their order.
 - `Texts.sparkline_empty` (`"-"`): what `ui.sparkline` says without values.
 - `current_request()` (exported by `paive`): the Starlette `Request` of the request being served,
     the same one for every call within it, for code which is not given the handler's `request`. Its
@@ -98,6 +101,11 @@ Breaking changes of the API are marked **Breaking** under Changed.
 - **Breaking:** the items of `ui.key_values` are separate `Term`s, in place of a list, and the
     mapping form is removed: `ui.key_values({"Status": "open"})` becomes
     `ui.key_values(Term(name="Status", value="open"))`.
+- **Breaking:** the errors of `ui.error_summary` are separate `FieldMessage`s, in place of a mapping:
+    `ui.error_summary(errors.fields)` becomes `ui.error_summary(*errors.messages)` and
+    `ui.error_summary({"email": "..."})` becomes
+    `ui.error_summary(FieldMessage(field="email", message="..."))`. `ids=` is still a mapping from the
+    name of a field to an id.
 - **Breaking:** `ui.text_area(monospace=)` is `ui.text_area(mono=)`.
 - **Breaking:** `ui.tabs(selected=)` is `ui.tabs(current=)`, the key of the tab shown first.
 - **Breaking:** `page(request, title, *content, ...)` is `page(title, *content, ...)`: the mount base
