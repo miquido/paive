@@ -4,12 +4,43 @@
 
 Breaking changes of the API are marked **Breaking** under Changed.
 
+### Added
+
+- `ui.number_field(label, *, name, id=None, required=False, autocomplete=None, autofocus=False,
+    placeholder=None, value: int | float | None = None, hint=None, error=None, step: int | float |
+    Literal["any"] | None = None, min: int | float | None = None, max: int | float | None = None,
+    readonly=False, disabled=False, validate_endpoint=None)`: a number input with its values
+    written plain (`0.5`, `1000000`: no exponent, no trailing zeros). A `min` above the `max`, a
+    `value`, `min` or `max` which is not a finite number (an infinity, not-a-number, a `bool`) and a
+    `step` which is neither a number above zero nor `"any"` are a `MarkupError`.
+- `ui.month_field` and `ui.week_field`, with the parameters of `ui.date_field`: `value`, `min` and
+    `max` are a `date` (a `datetime` is read on the wall clock of the `time_zone` of the `Formats`,
+    as by `date_field`), written as its month (`2026-03`) or as the ISO week which holds it
+    (`2026-W10`, in the ISO year: the 31st of December 2026 and the 1st of January 2027 are both
+    `2026-W53`); `step` is a whole number of months or weeks. A `min` whose month or week is after
+    the one of the `max` is a `MarkupError`.
+- The showcase uses `ui.number_field` for the rows of the export of the activity, and its lab a
+    `ui.month_field` and a `ui.week_field`.
+
 ### Changed
 
 - The showcase and the documentation use what the API already offers: answers are `update(...)`
     (`update(navigate=...)` to move on, in place of `htmx.respond(htmx.fragment(), navigate=...)`),
     text is `ui.text` in place of hand-written paragraphs, and an `Action` of a handler with one
     method leaves out `method=` and, answered by `update` or `refusal`, `swap="none"`.
+- **Breaking:** `ui.field` takes only the text types (`TextType`: `text`, `password`, `email`,
+    `search`, `url`, `tel`) and no longer `step`, `min` or `max`, which are not parameters of it
+    at all (an input type outside `TextType` is refused by the type checker, not at run time).
+    Replace `ui.field(type="number", ...)` with `ui.number_field(...)` (numbers instead of texts
+    for `value`, `min` and `max`), `type="date"` with `ui.date_field`, `type="time"` with
+    `ui.time_field`, `type="datetime-local"` with `ui.datetime_field`, `type="month"` with
+    `ui.month_field` and `type="week"` with `ui.week_field` (each with `date`, `time` or `datetime`
+    values instead of texts).
+- **Breaking:** the fields of numbers, dates, times, months and weeks take no `suggestions` (a
+    list of values offered as the user types) and `ui.number_field` takes no `input_mode`, which
+    `ui.field` took with `type="number"` and the other ranged types.
+- **Breaking:** `RangedType` is removed from `paive.components`: no public field takes those types
+    as a `type` any more.
 
 ## 0.3.0
 

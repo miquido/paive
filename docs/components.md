@@ -868,7 +868,8 @@ Fields:
 
 | Component                                                                                               | Purpose                                                                                                                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `field(label, *, name, type="text", ...)`                                                               | A labelled input; see below for its type and options                                                                                                                                                                                        |
+| `field(label, *, name, type="text", ...)`                                                               | A labelled input of text; see below for its type and options                                                                                                                                                                                |
+| `number_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                          | A number input, with `int` or `float` values                                                                                                                                                                                                |
 | `text_area(label, *, name, rows=4, monospace=False, autogrow=False, ...)`                               | Multi-line text                                                                                                                                                                                                                             |
 | `select(label, *, name, options, value=None, placeholder=None, ...)`                                    | One of the `options`                                                                                                                                                                                                                        |
 | `checkbox(label, *, name, checked=False, value="true", required=False, disabled=False, ...)`            | Sends `value` only while checked                                                                                                                                                                                                            |
@@ -882,22 +883,26 @@ Fields:
 | `date_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                            | A date input, with `date` values                                                                                                                                                                                                            |
 | `time_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                            | A time of day input, with `time` values                                                                                                                                                                                                     |
 | `datetime_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                        | A date and time input, with `datetime` values in the time zone of the `Formats`                                                                                                                                                             |
+| `month_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                           | A month input, with `date` values written as their month                                                                                                                                                                                    |
+| `week_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                            | A week input, with `date` values written as their ISO week                                                                                                                                                                                  |
 | `file_field(label, *, name, accept=None, multiple=False, ...)`                                          | A file input                                                                                                                                                                                                                                |
 | `drop_zone(label, *, name, accept=None, max_size=None, max_files=1, ...)`                               | A file input to which files are dragged, with a list of the files chosen                                                                                                                                                                    |
 
 Every labelled field takes `id`, `hint` and `error`, and most `required`, `disabled`, `value`; the
 table above names what each adds. `text_area` and `select` take `autocomplete` and `autofocus` as
-`field` does. `field` takes `type` (`text`, `password`, `email`, `search`, `url`, `tel`, `number`,
-`date`, `time`, `datetime-local`, `month`, `week`), `autocomplete`, `autofocus`, `placeholder`,
-`readonly`, `input_mode`, `suggestions`, `validate_endpoint`, and the limits of the type: `min`,
-`max` and `step` for numbers and dates (`step` is a number above zero or `"any"`, which accepts
-fractions, as for a `slider`; the `min` and `max` of a date are text such as `"2026-01-31"`;
-`date_field`, `time_field` and `datetime_field` take values instead, see
-[Dates and times](#dates-and-times)), `pattern`, `min_length` and `max_length` for text. A limit
-which does not belong to the type is a `MarkupError`. Limits are what the browser accepts: they
-write no hint, so give the `hint` from the same constant (the controls of a form built from a
-`State` are different: they write a default hint from the limits it declares, see the markers of
-`bind_form` below). `layout` of a group is `stack` or `inline`.
+`field` does. `field` takes `type` (`text`, `password`, `email`, `search`, `url`, `tel`),
+`autocomplete`, `autofocus`, `placeholder`, `readonly`, `input_mode`, `suggestions` (not for a
+`password`: a `MarkupError`), `validate_endpoint`, and the limits of text: `pattern`, `min_length`
+and `max_length`. A number has `number_field`, which takes `value`, `min` and `max` as `int` or
+`float` (written plain: `0.5`, `1000000`) and `step` (a number above zero or `"any"`, which accepts
+fractions, as for a `slider`; without one the browser takes whole numbers), besides `placeholder`,
+`autocomplete`, `autofocus`, `readonly` and `validate_endpoint`; a `min` above its `max`, and a
+`value`, `min` or `max` which is not a finite number, are a `MarkupError`. Dates and times have
+fields of their own, see [Dates and times](#dates-and-times). Each field takes only the parameters
+its control has. Limits are what the browser accepts: they write no hint, so give the `hint` from
+the same constant (the controls of a form built from a `State` are different: they write a default
+hint from the limits it declares, see the markers of `bind_form` below). `layout` of a group is
+`stack` or `inline`.
 
 ```python
 from paive import ui
@@ -905,7 +910,7 @@ from paive.components import Option, OptionGroup
 
 ui.form(
     ui.field("Name", name="name", required=True, autocomplete="name", hint="As on the invoice"),
-    ui.field("Quantity", name="qty", type="number", min=1, max=99, step=1),
+    ui.number_field("Quantity", name="qty", min=1, max=99, step=1),
     ui.select(
         "Country",
         name="country",
@@ -1077,13 +1082,21 @@ def signup_form(values: Mapping[str, Sequence[str]], errors: Mapping[str, str]) 
     def sent(name: str) -> str:
         return next(iter(values.get(name, ())), "")
 
+    def sent_number(name: str) -> int | None:
+        # a number input empties a value which is no number, so a text which is no whole number
+        # is shown as none - the error under the field says what was wrong with it
+        try:
+            return int(sent(name))
+        except ValueError:
+            return None
+
     return htmx.fragment(
         ui.error_summary(errors),
         ui.form(
             ui.field(
                 "Email", name="email", type="email", value=sent("email"), error=errors.get("email")
             ),
-            ui.field("Age", name="age", type="number", value=sent("age"), error=errors.get("age")),
+            ui.number_field("Age", name="age", value=sent_number("age"), error=errors.get("age")),
             ui.button("Sign up", "submit"),
             endpoint="signup",
             target=SIGNUP,
@@ -1519,11 +1532,11 @@ async def people(request: Request) -> Response:
 
 ### Dates and times
 
-`date_field`, `time_field` and `datetime_field` are `field(type="date")`, `field(type="time")` and
-`field(type="datetime-local")` with the values given as Python values and written for you: `value`,
-`min` and `max` are a `date`, a `time` and a `datetime`. Everything else is the one of `field`:
-`id`, `required`, `autocomplete`, `autofocus`, `hint`, `error`, `readonly`, `disabled` and
-`validate_endpoint`.
+`date_field`, `time_field`, `datetime_field`, `month_field` and `week_field` are the inputs of type
+`date`, `time`, `datetime-local`, `month` and `week` with the values given as Python values and
+written for you: `value`, `min` and `max` are a `date`, a `time`, a `datetime`, and a `date` of the
+month or of the week. Everything else is the one of `field`: `id`, `required`, `autocomplete`,
+`autofocus`, `hint`, `error`, `readonly`, `disabled` and `validate_endpoint`.
 
 ```python
 from datetime import UTC, date, datetime, time
@@ -1538,23 +1551,28 @@ ui.datetime_field(
     value=datetime(2026, 3, 2, 14, 0, tzinfo=UTC),
     hint="In the time zone of the formats of the application",
 )
+ui.month_field("Billing month", name="billing", value=date(2026, 3, 1), min=date(2026, 1, 1))
+ui.week_field("Sprint", name="sprint", value=date(2026, 3, 9), step=2)
 ```
 
-- A date is written as `2026-01-31` (a `datetime` is written as its date), a time as `09:05`, and a
-    moment as `2026-01-31T09:05`. A time and a moment are written with `:SS` when the `step` is
-    below a minute or a value has seconds; a time zone and the fractions of a second are dropped
-    from a `time`
-- `step` is in days for a `date_field` (a whole number) and in seconds for the other two
+- A date is written as `2026-01-31` (a `datetime` is written as its date), a time as `09:05`, a
+    moment as `2026-01-31T09:05`, a month as `2026-03` (the day is dropped) and a week as the ISO
+    week which holds the date, `2026-W10`: its year is the ISO one, so the 31st of December 2026 and
+    the 1st of January 2027 are both `2026-W53`. A time and a moment are written with `:SS` when the
+    `step` is below a minute or a value has seconds; a time zone and the fractions of a second are
+    dropped from a `time`
+- `step` is a whole number of days, months and weeks for a `date_field`, a `month_field` and a
+    `week_field`, and in seconds for a `time_field` and a `datetime_field`
 - `datetime-local` has no time zone, so `datetime_field` writes the wall clock of the `time_zone` of
     the `Formats` of the context: a `datetime` without a time zone is UTC (as in
-    [Formatting](frontend.md#formatting)), one with a time zone is converted. `date_field` takes the
-    date of a `datetime` on that wall clock too. `bind_form` reads the text back in the same zone,
-    see [Forms and Validation](#forms-and-validation)
-- A `min` after the `max` of a `date_field` (as days) or a `datetime_field` (as moments) and a
-    `step` which is not above zero are a `MarkupError`. A `time_field` takes a `min` after its
-    `max`, a range over midnight (22:00 to 06:00, a night shift). A `value` outside `min` and `max`
-    is written as it is, and the browser shows it as invalid. As for any limit, the browser checks
-    it: the server checks what it gets
+    [Formatting](frontend.md#formatting)), one with a time zone is converted. `date_field`,
+    `month_field` and `week_field` take the date of a `datetime` on that wall clock too. `bind_form`
+    reads the text back in the same zone, see [Forms and Validation](#forms-and-validation)
+- A `min` after the `max` of a `date_field` (as days), a `month_field` (as months), a `week_field`
+    (as weeks) or a `datetime_field` (as moments) and a `step` which is not above zero are a
+    `MarkupError`. A `time_field` takes a `min` after its `max`, a range over midnight (22:00 to
+    06:00, a night shift). A `value` outside `min` and `max` is written as it is, and the browser
+    shows it as invalid. As for any limit, the browser checks it: the server checks what it gets
 
 ### Files
 
@@ -2341,12 +2359,11 @@ Literal types of arguments: `Method` (the five request methods), `FormMethod` (`
 `HeadingSize`, `TextSize`, `TextTone`, `TextWeight`, `AvatarSize`, `ImageRatio`, `ImageFit`,
 `IconName` (with `ICON_NAMES`), `IconSize`, `SheetSide`, `TooltipPlacement`, `Orientation`
 (`vertical`, `horizontal`), `Anchor` (`start`, `end`: the edge a menu or popover lines up with),
-`ActionsAlign` (`start`, `end`, `between`), `Layout` (`stack`, `inline`), `TextType` and
-`RangedType` (the `type` of a `field`: the text kinds and the ranged ones), `InputMode`, `Separator`
-(`"separator"`), `MenuVariant` (`default`, `danger`), `SortOrder` (`ascending`, `descending`,
-`none`), `StepState` (`done`, `current`, `upcoming`), `GraphDirection` (`down`, `right`),
-`GraphLine` (`solid`, `dashed`) and `GraphHeight` (`small`, `medium`, `large`), the height of a
-`GraphViewport`.
+`ActionsAlign` (`start`, `end`, `between`), `Layout` (`stack`, `inline`), `TextType` (the `type` of
+a `field`: the kinds of text), `InputMode`, `Separator` (`"separator"`), `MenuVariant` (`default`,
+`danger`), `SortOrder` (`ascending`, `descending`, `none`), `StepState` (`done`, `current`,
+`upcoming`), `GraphDirection` (`down`, `right`), `GraphLine` (`solid`, `dashed`) and `GraphHeight`
+(`small`, `medium`, `large`), the height of a `GraphViewport`.
 
 Shared styles, to apply with `css=`: `MONO` (identifiers in monospace), `LIST` (a plain list with
 gaps), `PANEL` (a column with gaps), `MUTED` (secondary text), `VISUALLY_HIDDEN` (text for assistive

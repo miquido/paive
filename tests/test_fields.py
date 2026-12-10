@@ -1,6 +1,5 @@
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from enum import IntEnum
-from typing import get_args
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -23,12 +22,15 @@ from paive.components._fields import (
     field_target,
     file_field,
     hidden,
+    month_field,
+    number_field,
     radio_group,
     select,
     slider,
     switch,
     text_area,
     time_field,
+    week_field,
 )
 from paive.components._forms import error_summary
 from paive.components._inputs import segmented
@@ -48,30 +50,16 @@ def test_the_types_of_a_field_and_what_they_take() -> None:
         assert 'maxlength="9"' in html
         assert 'pattern="[a-z]+"' in html
 
-    html = render(field("F", name="f", type="number", min=1, max=9.5, step="any"))
-    assert 'min="1"' in html
-    assert 'max="9.5"' in html
-    assert 'step="any"' in html
-    for type_ in ("date", "time", "datetime-local", "month", "week"):
-        assert 'min="2026-01-01"' in render(field("F", name="f", type=type_, min="2026-01-01"))
 
+def test_a_field_takes_no_range_and_no_step() -> None:
+    # numbers and dates have fields of their own: a type checker refuses these, at run time they
+    # are a TypeError of the call
+    for given in ({"min": "1"}, {"max": "1"}, {"step": 1}):
+        with pytest.raises(TypeError):
+            field("F", name="f", **given)  # pyright: ignore[reportCallIssue, reportArgumentType]
 
-def test_a_field_refuses_what_its_type_ignores() -> None:
-    for type_ in ("text", "password", "email", "search", "url", "tel"):
-        for given in ({"min": 1}, {"max": 1}, {"step": 1}):
-            with pytest.raises(MarkupError):
-                field("F", name="f", type=type_, **given)  # pyright: ignore[reportArgumentType]
-
-    for type_ in ("number", "date", "time", "datetime-local", "month", "week"):
-        for given in ({"pattern": "a"}, {"min_length": 1}, {"max_length": 1}):
-            with pytest.raises(MarkupError):
-                field("F", name="f", type=type_, **given)  # pyright: ignore[reportArgumentType]
-
-    with pytest.raises(MarkupError, match="dates"):
-        field("F", name="f", type="date", min=0)
-
-    with pytest.raises(MarkupError, match="Unknown field type"):
-        field("F", name="f", type="color")  # pyright: ignore[reportArgumentType]
+    with pytest.raises(TypeError):
+        number_field("N", name="n", pattern="[0-9]+")  # pyright: ignore[reportCallIssue]
 
 
 def test_a_field_takes_the_other_attributes() -> None:
@@ -212,13 +200,6 @@ def test_an_empty_option_or_group_is_refused_when_it_is_made() -> None:
         OptionGroup(label="G", options=())
 
     assert Option(value="a").value == "a"
-
-
-def test_the_allowed_values_are_read_from_the_literals() -> None:
-    assert set(fields._TEXT_TYPES) == set(get_args(fields.TextType.__value__))  # pyright: ignore[reportPrivateUsage]
-    assert set(fields._RANGED_TYPES) == set(get_args(fields.RangedType.__value__))  # pyright: ignore[reportPrivateUsage]
-    assert "password" not in fields._SUGGESTED_TYPES  # pyright: ignore[reportPrivateUsage]
-    assert "text" in fields._SUGGESTED_TYPES  # pyright: ignore[reportPrivateUsage]
 
 
 def test_a_required_select_without_a_value_shows_the_empty_option_first() -> None:
@@ -421,17 +402,17 @@ def test_a_switch_with_a_get_action_sends_itself_alone() -> None:
     )
 
 
-def test_the_step_of_a_field_is_a_number_above_zero_or_any_as_for_a_slider() -> None:
-    assert 'step="0.5"' in render(field("N", name="n", type="number", step=0.5))
-    assert 'step="any"' in render(field("N", name="n", type="number", step="any"))
+def test_the_step_of_a_number_field_is_a_number_above_zero_or_any_as_for_a_slider() -> None:
+    assert 'step="0.5"' in render(number_field("N", name="n", step=0.5))
+    assert 'step="any"' in render(number_field("N", name="n", step="any"))
     for step in (0, -1, float("inf"), float("nan")):
         with pytest.raises(MarkupError, match="step"):
-            field("N", name="n", type="number", step=step)
+            number_field("N", name="n", step=step)
 
     # a type checker refuses these; at run time they are a MarkupError too, not a TypeError
     for step in ("1", True):
         with pytest.raises(MarkupError, match="step"):
-            field("N", name="n", type="number", step=step)  # pyright: ignore[reportArgumentType]
+            number_field("N", name="n", step=step)  # pyright: ignore[reportArgumentType]
 
 
 def test_a_step_may_be_a_subclass_of_a_number() -> None:
@@ -441,7 +422,7 @@ def test_a_step_may_be_a_subclass_of_a_number() -> None:
     class Two(IntEnum):
         TWO = 2
 
-    assert 'step="0.25"' in render(field("N", name="n", type="number", step=Quarter(0.25)))
+    assert 'step="0.25"' in render(number_field("N", name="n", step=Quarter(0.25)))
     assert 'step="2"' in render(slider("V", name="v", min=0, max=10, step=Two.TWO))
 
 
@@ -604,7 +585,7 @@ def test_a_date_field_is_a_date_input_with_the_values_written() -> None:
     assert 'max="2026-12-31"' in html
     assert 'step="7"' in html
     assert html == render(
-        field(
+        fields.labelled_input(
             "Due",
             name="due",
             type="date",
@@ -810,6 +791,165 @@ def test_the_typed_fields_are_in_the_namespace() -> None:
     assert ui.date_field is date_field
     assert ui.time_field is time_field
     assert ui.datetime_field is datetime_field
+    assert ui.number_field is number_field
+    assert ui.month_field is month_field
+    assert ui.week_field is week_field
+
+
+def test_a_number_field_writes_its_numbers_plain() -> None:
+    html = render(
+        number_field("N", name="n", value=0.5, min=-2, max=1e6, step="any", placeholder="0")
+    )
+    assert 'type="number"' in html
+    assert 'value="0.5"' in html
+    assert 'min="-2"' in html
+    # no exponent, no trailing zeros
+    assert 'max="1000000"' in html
+    assert 'step="any"' in html
+    assert 'placeholder="0"' in html
+    assert 'value="3"' in render(number_field("N", name="n", value=3.0))
+    assert 'value="0.00001"' in render(number_field("N", name="n", value=1e-5))
+    bare = render(number_field("N", name="n"))
+    for absent in ("value=", "min=", "max=", "step="):
+        assert absent not in bare
+
+    # a value outside the range is written as it is, an equal min and max are a range of one
+    assert 'value="9"' in render(number_field("N", name="n", value=9, min=1, max=1))
+
+
+def test_a_number_field_refuses_a_range_turned_around_and_what_is_no_finite_number() -> None:
+    with pytest.raises(MarkupError, match="min"):
+        number_field("N", name="n", min=2, max=1.5)
+
+    for given in (
+        {"value": float("nan")},
+        {"min": float("-inf")},
+        {"max": float("inf")},
+        {"value": True},
+        {"min": "1"},
+    ):
+        with pytest.raises(MarkupError, match="finite"):
+            number_field("N", name="n", **given)  # pyright: ignore[reportArgumentType]
+
+
+def test_a_month_field_writes_the_month_of_its_dates() -> None:
+    html = render(
+        month_field(
+            "M",
+            name="m",
+            value=date(2026, 3, 31),
+            min=date(2026, 1, 15),
+            max=datetime(2026, 12, 31, 12, 0),
+            step=3,
+        )
+    )
+    assert 'type="month"' in html
+    assert 'value="2026-03"' in html
+    assert 'min="2026-01"' in html
+    assert 'max="2026-12"' in html
+    assert 'step="3"' in html
+    # the year has four digits at least, as the browser reads it
+    assert 'value="0001-01"' in render(month_field("M", name="m", value=date(1, 1, 1)))
+    assert 'value="9999-12"' in render(month_field("M", name="m", value=date(9999, 12, 31)))
+    bare = render(month_field("M", name="m"))
+    for absent in ("value=", "min=", "max=", "step="):
+        assert absent not in bare
+
+    # two days of one month are no range turned around, two months are
+    month_field("M", name="m", min=date(2026, 3, 31), max=date(2026, 3, 1))
+    with pytest.raises(MarkupError, match="min"):
+        month_field("M", name="m", min=date(2026, 4, 1), max=date(2026, 3, 31))
+
+    for step in (0, -1, 1.5, True, float("nan")):
+        with pytest.raises(MarkupError, match="whole number of months"):
+            month_field("M", name="m", step=step)  # pyright: ignore[reportArgumentType]
+
+
+def test_a_week_field_writes_the_iso_week_of_its_dates() -> None:
+    html = render(
+        week_field(
+            "W",
+            name="w",
+            value=date(2026, 3, 4),
+            min=date(2026, 1, 1),
+            max=date(2027, 1, 4),
+            step=2,
+        )
+    )
+    assert 'type="week"' in html
+    assert 'value="2026-W10"' in html
+    assert 'min="2026-W01"' in html
+    assert 'max="2027-W01"' in html
+    assert 'step="2"' in html
+    # the year is the ISO one: the last days of 2026 and the first of 2027 are its 53rd week, and
+    # the 29th of December 2025 is the first week of 2026
+    for day in (date(2026, 12, 28), date(2026, 12, 31), date(2027, 1, 1), date(2027, 1, 3)):
+        assert 'value="2026-W53"' in render(week_field("W", name="w", value=day))
+
+    assert 'value="2026-W01"' in render(week_field("W", name="w", value=date(2025, 12, 29)))
+    # the ends of the calendar
+    assert 'value="0001-W01"' in render(week_field("W", name="w", value=date(1, 1, 1)))
+    assert 'value="9999-W52"' in render(week_field("W", name="w", value=date(9999, 12, 31)))
+    bare = render(week_field("W", name="w"))
+    for absent in ("value=", "min=", "max=", "step="):
+        assert absent not in bare
+
+    # two days of one week are no range turned around, even across a year
+    week_field("W", name="w", min=date(2027, 1, 3), max=date(2026, 12, 28))
+    with pytest.raises(MarkupError, match="min"):
+        week_field("W", name="w", min=date(2027, 1, 4), max=date(2027, 1, 3))
+
+    for step in (0, -1, 1.5, True, float("nan")):
+        with pytest.raises(MarkupError, match="whole number of weeks"):
+            week_field("W", name="w", step=step)  # pyright: ignore[reportArgumentType]
+
+
+@pytest.mark.asyncio
+async def test_a_month_and_a_week_field_read_a_datetime_on_the_wall_clock_of_the_zone() -> None:
+    # 23:30 UTC on the last day of March 2026 (a Tuesday) is the 1st of April in Warsaw; 23:30 UTC
+    # on Sunday the 5th of April is Monday the 6th there, a week later
+    month_end = datetime(2026, 3, 31, 23, 30, tzinfo=UTC)
+    sunday = datetime(2026, 4, 5, 23, 30)
+    assert 'value="2026-03"' in render(month_field("M", name="m", value=month_end))
+    assert 'value="2026-W14"' in render(week_field("W", name="w", value=sunday))
+    async with ctx.scope("test", Formats(time_zone="Europe/Warsaw")):
+        assert 'value="2026-04"' in render(month_field("M", name="m", value=month_end))
+        assert 'value="2026-W15"' in render(week_field("W", name="w", value=sunday))
+        with pytest.raises(MarkupError, match="min"):
+            month_field("M", name="m", min=month_end, max=date(2026, 3, 31))
+
+
+def test_the_new_fields_take_the_attributes_and_the_ids_of_a_field() -> None:
+    for build, name in ((number_field, "n"), (month_field, "m"), (week_field, "w")):
+        html = render(
+            build(
+                "L",
+                name=name,
+                id="mine",
+                required=True,
+                autocomplete="off",
+                autofocus=True,
+                hint="h",
+                error="e",
+                readonly=True,
+                disabled=True,
+                validate_endpoint="check",
+            )
+        )
+        assert 'id="mine"' in html
+        assert 'id="mine-field"' in html
+        assert 'hx-post="check"' in html
+        assert 'aria-describedby="mine-hint mine-error"' in html
+        assert 'aria-invalid="true"' in html
+        for present in ("required", 'autocomplete="off"', "autofocus", "readonly", "disabled"):
+            assert present in html
+
+        assert f'id="pv-{name}"' in render(build("L", name=name))
+        with pytest.raises(MarkupError):
+            build("L", name=name, id="1a")
+
+        with pytest.raises(MarkupError):
+            build("", name=name)
 
 
 @pytest.mark.asyncio

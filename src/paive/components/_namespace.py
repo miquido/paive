@@ -56,12 +56,15 @@ from paive.components._fields import (
     field_target,
     file_field,
     hidden,
+    month_field,
+    number_field,
     radio_group,
     select,
     slider,
     switch,
     text_area,
     time_field,
+    week_field,
 )
 from paive.components._forms import (
     error_summary,
@@ -197,9 +200,11 @@ class ui:
     message = staticmethod(message)
     meter = staticmethod(meter)
     model_form = staticmethod(model_form)
+    month_field = staticmethod(month_field)
     multi_select = staticmethod(multi_select)
     nav_list = staticmethod(nav_list)
     nav_tabs = staticmethod(nav_tabs)
+    number_field = staticmethod(number_field)
     open_dialog = staticmethod(open_dialog)
     pagination = staticmethod(pagination)
     popover = staticmethod(popover)
@@ -240,3 +245,4 @@ class ui:
     typing = staticmethod(typing)
     vstack = staticmethod(vstack)
     waterfall = staticmethod(waterfall)
+    week_field = staticmethod(week_field)

@@ -702,11 +702,12 @@ async def cancel(request: Request) -> Response:
     any other root element has the id set. A root which already has another id is a `MarkupError`,
     and so is a function which returns anything but one element. The components inside the root are
     not touched. A component whose `id` names its control and not its element cannot be the root,
-    and a view with one at its root is a `MarkupError`: `ui.field`, `ui.text_area`, `ui.date_field`,
-    `ui.time_field`, `ui.datetime_field`, `ui.checkbox`, `ui.checkbox_group`, `ui.radio_group`,
-    `ui.select`, `ui.combobox`, `ui.multi_select`, `ui.switch`, `ui.slider`, `ui.file_field`,
-    `ui.drop_zone`, `ui.json_editor`, `ui.markdown_editor` and `ui.chat_composer`. Put it inside a
-    container such as `ui.vstack(...)`
+    and a view with one at its root is a `MarkupError`: `ui.field`, `ui.number_field`,
+    `ui.text_area`, `ui.date_field`, `ui.time_field`, `ui.datetime_field`, `ui.month_field`,
+    `ui.week_field`, `ui.checkbox`, `ui.checkbox_group`, `ui.radio_group`, `ui.select`,
+    `ui.combobox`, `ui.multi_select`, `ui.switch`, `ui.slider`, `ui.file_field`, `ui.drop_zone`,
+    `ui.json_editor`, `ui.markdown_editor` and `ui.chat_composer`. Put it inside a container such as
+    `ui.vstack(...)`
 - A view is a function of its arguments, so what an answer replaces is built from the same arguments
     as the page was: have one function write the page's part and the answer's part
 

@@ -2,7 +2,7 @@ import re
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, time, timedelta
 from math import floor, isfinite
-from typing import Annotated, Final, Literal, get_args
+from typing import Annotated, Final, Literal
 
 from haiway import State, Verifier
 
@@ -48,18 +48,12 @@ from paive.markup import (
 from paive.texts import Texts
 
 type TextType = Literal["text", "password", "email", "search", "url", "tel"]
-type RangedType = Literal["number", "date", "time", "datetime-local", "month", "week"]
+# every type ``labelled_input`` writes: the text ones of ``field``, and the ones of the typed fields
+# and of ``fields_of`` - not exported, each public field offers only its own
+type InputType = TextType | Literal["number", "date", "time", "datetime-local", "month", "week"]
 type InputMode = Literal["none", "text", "tel", "url", "email", "numeric", "decimal", "search"]
 type Layout = Literal["stack", "inline"]
 
-# the types which take a length and a pattern, and the ones which take a range and a step - what
-# HTML honours, the rest is ignored by the browser and so refused here; read from the literals
-_TEXT_TYPES: Final[Sequence[str]] = get_args(TextType.__value__)
-_RANGED_TYPES: Final[Sequence[str]] = get_args(RangedType.__value__)
-# a list of suggestions is not offered for a password
-_SUGGESTED_TYPES: Final[Sequence[str]] = tuple(
-    kind for kind in (*_TEXT_TYPES, *_RANGED_TYPES) if kind != "password"
-)
 _ACCEPTED: Final = re.compile(r"\.[A-Za-z0-9]+|[a-z]+/(?:[a-z0-9][a-z0-9.+_-]*|\*)")
 
 # what the label of a field is called in the refusal of a blank one - the one text for every field
@@ -422,51 +416,12 @@ def _plain(number: float, /) -> str:
     return f"{number:.10f}".rstrip("0").rstrip(".") or "0"
 
 
-def _refuse_unfit_attributes(
-    type: str,  # noqa: A002
-    *,
-    min: str | int | float | None,  # noqa: A002
-    max: str | int | float | None,  # noqa: A002
-    step: int | float | Literal["any"] | None,
-    pattern: str | None,
-    min_length: int | None,
-    max_length: int | None,
-    suggestions: Sequence[str] | None,
-) -> None:
-    if type in _TEXT_TYPES:
-        for name, given in (("min", min), ("max", max), ("step", step)):
-            if given is not None:
-                raise MarkupError(
-                    f"A {type!r} field has no {name} - it applies to numbers and dates"
-                )
-
-    elif type in _RANGED_TYPES:
-        for name, given in (("pattern", pattern), ("min_length", min_length)):
-            if given is not None:
-                raise MarkupError(f"A {type!r} field has no {name} - it applies to text")
-
-        if max_length is not None:
-            raise MarkupError(f"A {type!r} field has no max_length - it applies to text")
-
-        if type != "number" and not all(
-            isinstance(given, str) for given in (min, max) if given is not None
-        ):
-            raise MarkupError(f"The min and the max of a {type!r} field are dates, written as text")
-
-    else:
-        raise MarkupError(f"Unknown field type: {type!r}")
-
-    if suggestions and type not in _SUGGESTED_TYPES:
-        raise MarkupError(f"A {type!r} field takes no suggestions")
-
-
-@names_control
-def field(  # noqa: PLR0913 - the attributes of an input, each one optional
+def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one optional
     label: str,
     *,
     name: str,
     id: str | Target | None = None,  # noqa: A002
-    type: TextType | RangedType = "text",  # noqa: A002
+    type: InputType = "text",  # noqa: A002
     required: bool = False,
     autocomplete: str | None = None,
     autofocus: bool = False,
@@ -478,56 +433,17 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     max_length: int | None = None,
     min_length: int | None = None,
     pattern: str | None = None,
-    min: str | int | float | None = None,  # noqa: A002
-    max: str | int | float | None = None,  # noqa: A002
+    min: str | None = None,  # noqa: A002
+    max: str | None = None,  # noqa: A002
     input_mode: InputMode | None = None,
     readonly: bool = False,
     disabled: bool = False,
     suggestions: Sequence[str] | None = None,
     validate_endpoint: Address | None = None,
 ) -> Node:
-    """A labelled input - the label, the hint and the error are connected to it by ids.
-
-    The ``id`` of the input is ``id``, or ``pv-<name>`` when not given (see ``field_id``: other
-    characters of the name than letters, digits, ``-`` and ``_`` become ``-``) - give an ``id``
-    when the same ``name`` appears twice in a page. The ``hint`` and the ``error`` describe the
-    input, they are not part of its name. An ``error`` is shown under the input, which is marked
-    invalid.
-    Every text of it which a user reads (the label, the hint, the error, the placeholder) is
-    yours to give, in the language of the page.
-
-    The type decides what applies, as in HTML: ``min``, ``max`` and ``step`` belong to numbers
-    and dates (``"any"`` as a ``step`` accepts fractions; the ``min`` and ``max`` of a date are
-    text such as ``"2026-01-31"``), ``pattern``, ``min_length`` and ``max_length`` to text. The
-    other ones are refused with a ``MarkupError``, as the browser would ignore them. They limit
-    what the browser accepts - they write no hint, give the ``hint`` from the same constant.
-    ``input_mode`` picks the keyboard of a phone. ``suggestions`` are offered by the browser (a
-    ``datalist``, not for a password) while any text may still be typed.
-
-    ``validate_endpoint`` is the endpoint which checks the value live, once it is committed
-    (``change``, never while typing, so a screen reader is not interrupted): an address - a path, or
-    a handler or ``Endpoint`` resolved through the ``routing()`` middleware. The field then has the
-    id ``<control id>-field``, see ``field_target``, and the endpoint answers the same field, with
-    or without an ``error``. htmx sends the control with the form around it, as for any request of a
-    control. The answer replaces the whole wrapper (``outerHTML``, which is exact - a morph would
-    keep what the browser holds and not what the server says), so the endpoint must echo the
-    submitted value as ``value=``, or the field is empty again; the focus is put back by the id. The
-    error of such a field is a ``role="alert"`` - the only error which is, see ``field_notes``: the
-    answer replaces the whole wrapper, so a live region on the wrapper would be new every time,
-    which is not announced reliably, while an alert inserted is. One which stays is announced again
-    - the answer to a value the user just committed.
-    """
-    _verified_step(step, "a field")
-    _refuse_unfit_attributes(
-        type,
-        min=min,
-        max=max,
-        step=step,
-        pattern=pattern,
-        min_length=min_length,
-        max_length=max_length,
-        suggestions=suggestions,
-    )
+    # the one writer of a labelled input, with its values as text: the public fields write theirs
+    # and check what their control takes; ``fields_of`` gives the text which was submitted, which
+    # may be no number or date at all - a refused form shows what was sent
     control_id: str = field_id(id, name)
     suggestions_id: str = f"{control_id}-suggestions"
     return htmx.div(
@@ -573,24 +489,182 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     )
 
 
-def _verified_span(step: int | float | None, what: str, /, *, whole: bool = False) -> None:
-    # the step of a date or a time: a number above zero, whole days for a date
+@names_control
+def field(  # noqa: PLR0913 - the attributes of an input, each one optional
+    label: str,
+    *,
+    name: str,
+    id: str | Target | None = None,  # noqa: A002
+    type: TextType = "text",  # noqa: A002
+    required: bool = False,
+    autocomplete: str | None = None,
+    autofocus: bool = False,
+    placeholder: str | None = None,
+    value: str | None = None,
+    hint: str | None = None,
+    error: str | None = None,
+    max_length: int | None = None,
+    min_length: int | None = None,
+    pattern: str | None = None,
+    input_mode: InputMode | None = None,
+    readonly: bool = False,
+    disabled: bool = False,
+    suggestions: Sequence[str] | None = None,
+    validate_endpoint: Address | None = None,
+) -> Node:
+    """A labelled input of text - the label, the hint and the error are connected to it by ids.
+
+    The ``id`` of the input is ``id``, or ``pv-<name>`` when not given (see ``field_id``: other
+    characters of the name than letters, digits, ``-`` and ``_`` become ``-``) - give an ``id``
+    when the same ``name`` appears twice in a page. The ``hint`` and the ``error`` describe the
+    input, they are not part of its name. An ``error`` is shown under the input, which is marked
+    invalid.
+    Every text of it which a user reads (the label, the hint, the error, the placeholder) is
+    yours to give, in the language of the page.
+
+    ``type`` is one of the kinds of text; a number, a date or a time has a field of its own
+    (``number_field``, ``date_field``, ``time_field``, ``datetime_field``, ``month_field``,
+    ``week_field``). ``pattern``, ``min_length`` and ``max_length`` limit what the browser accepts -
+    they write no hint, give the ``hint`` from the same constant. ``input_mode`` picks the keyboard
+    of a phone. ``suggestions`` are offered by the browser (a ``datalist``) while any text may still
+    be typed.
+
+    ``validate_endpoint`` is the endpoint which checks the value live, once it is committed
+    (``change``, never while typing, so a screen reader is not interrupted): an address - a path, or
+    a handler or ``Endpoint`` resolved through the ``routing()`` middleware. The field then has the
+    id ``<control id>-field``, see ``field_target``, and the endpoint answers the same field, with
+    or without an ``error``. htmx sends the control with the form around it, as for any request of a
+    control. The answer replaces the whole wrapper (``outerHTML``, which is exact - a morph would
+    keep what the browser holds and not what the server says), so the endpoint must echo the
+    submitted value as ``value=``, or the field is empty again; the focus is put back by the id. The
+    error of such a field is a ``role="alert"`` - the only error which is, see ``field_notes``: the
+    answer replaces the whole wrapper, so a live region on the wrapper would be new every time,
+    which is not announced reliably, while an alert inserted is. One which stays is announced again
+    - the answer to a value the user just committed.
+
+    Raises
+    ------
+    MarkupError
+        When a password is given ``suggestions``.
+    """
+    # a list of suggestions is not offered for a password: the browser would show a secret
+    if suggestions and type == "password":
+        raise MarkupError("A 'password' field takes no suggestions")
+
+    return labelled_input(
+        label,
+        name=name,
+        id=id,
+        type=type,
+        required=required,
+        autocomplete=autocomplete,
+        autofocus=autofocus,
+        placeholder=placeholder,
+        value=value,
+        hint=hint,
+        error=error,
+        max_length=max_length,
+        min_length=min_length,
+        pattern=pattern,
+        input_mode=input_mode,
+        readonly=readonly,
+        disabled=disabled,
+        suggestions=suggestions,
+        validate_endpoint=validate_endpoint,
+    )
+
+
+@names_control
+def number_field(  # noqa: PLR0913 - the attributes of an input, each one optional
+    label: str,
+    *,
+    name: str,
+    id: str | Target | None = None,  # noqa: A002
+    required: bool = False,
+    autocomplete: str | None = None,
+    autofocus: bool = False,
+    placeholder: str | None = None,
+    value: int | float | None = None,
+    hint: str | None = None,
+    error: str | None = None,
+    step: int | float | Literal["any"] | None = None,
+    min: int | float | None = None,  # noqa: A002
+    max: int | float | None = None,  # noqa: A002
+    readonly: bool = False,
+    disabled: bool = False,
+    validate_endpoint: Address | None = None,
+) -> Node:
+    """A labelled input for a number, with the values written for you.
+
+    Everything but the values is the one of ``field``: the ids, the ``hint``, the ``error`` and
+    the live check by ``validate_endpoint``. ``value``, ``min`` and ``max`` are written plain, with
+    no exponent and no trailing zeros (``0.5``, ``1000000``). Without a ``step`` the browser takes
+    whole numbers only (its default step is 1); ``"any"`` accepts fractions. A ``value`` outside
+    ``min`` and ``max`` is written as it is - the browser shows it as invalid.
+
+    Raises
+    ------
+    MarkupError
+        When ``min`` is above ``max``, ``value``, ``min`` or ``max`` is not a finite number, or
+        ``step`` is neither a number above zero nor ``"any"``.
+    """
+    _verified_step(step, "a number field")
+    for given in (value, min, max):
+        # an infinity or not-a-number would be written as ``inf`` or ``nan``, which no browser reads
+        if given is not None and not (_is_number(given) and isfinite(given)):
+            raise MarkupError("The value, the min and the max of a number field are finite numbers")
+
+    _refuse_reversed(min, max, "a number field")
+    return labelled_input(
+        label,
+        name=name,
+        id=id,
+        type="number",
+        required=required,
+        autocomplete=autocomplete,
+        autofocus=autofocus,
+        placeholder=placeholder,
+        value=None if value is None else _plain(value),
+        hint=hint,
+        error=error,
+        step=step,
+        min=None if min is None else _plain(min),
+        max=None if max is None else _plain(max),
+        readonly=readonly,
+        disabled=disabled,
+        validate_endpoint=validate_endpoint,
+    )
+
+
+def _verified_span(
+    step: int | float | None,
+    what: str,
+    /,
+    *,
+    whole: Literal["days", "months", "weeks"] | None = None,
+) -> None:
+    # the step of a date or a time: a number above zero - of seconds, or a whole number of ``whole``
     if step is None:
         return
 
-    if not _is_number(step) or not isfinite(step) or step <= 0 or (whole and step != floor(step)):
-        unit: str = "a whole number of days" if whole else "a number of seconds"
+    if (
+        not _is_number(step)
+        or not isfinite(step)
+        or step <= 0
+        or (whole is not None and step != floor(step))
+    ):
+        unit: str = "a number of seconds" if whole is None else f"a whole number of {whole}"
         raise MarkupError(f"The step of {what} is {unit} above zero")
 
 
-def _refuse_reversed[Value: (date, timedelta)](
+def _refuse_reversed[Value: (date, timedelta, float)](
     first: Value | None,
     last: Value | None,
     what: str,
     /,
 ) -> None:
     if first is not None and last is not None and first > last:
-        raise MarkupError(f"The min of {what} is after its max")
+        raise MarkupError(f"The min of {what} exceeds its max")
 
 
 @names_control
@@ -612,7 +686,7 @@ def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     disabled: bool = False,
     validate_endpoint: Address | None = None,
 ) -> Node:
-    """A labelled input for a date - ``ui.field(type="date")`` with the values written for you.
+    """A labelled input for a date, with the values written for you.
 
     Everything but the values is the one of ``field``: the ids, the ``hint``, the ``error`` and
     the live check by ``validate_endpoint``. ``value``, ``min`` and ``max`` are written as
@@ -626,9 +700,9 @@ def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     MarkupError
         When ``min`` is after ``max``, or ``step`` is not a whole number above zero.
     """
-    _verified_span(step, "a date field", whole=True)
+    _verified_span(step, "a date field", whole="days")
     _refuse_reversed(whole_day(min), whole_day(max), "a date field")
-    return field(
+    return labelled_input(
         label,
         name=name,
         id=id,
@@ -667,7 +741,7 @@ def time_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     disabled: bool = False,
     validate_endpoint: Address | None = None,
 ) -> Node:
-    """A labelled input for a time of day - ``ui.field(type="time")`` with the values written.
+    """A labelled input for a time of day, with the values written for you.
 
     Everything but the values is the one of ``field``. ``value``, ``min`` and ``max`` are written as
     ``HH:MM``, or ``HH:MM:SS`` when ``step`` is below a minute or one of them has seconds; a time
@@ -684,7 +758,7 @@ def time_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     """
     _verified_span(step, "a time field")
     seconds: bool = wants_seconds(step, value, min, max)
-    return field(
+    return labelled_input(
         label,
         name=name,
         id=id,
@@ -723,7 +797,7 @@ def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one opti
     disabled: bool = False,
     validate_endpoint: Address | None = None,
 ) -> Node:
-    """A labelled input for a moment - ``ui.field(type="datetime-local")`` with the values written.
+    """A labelled input for a moment (``datetime-local``), with the values written for you.
 
     Everything but the values is the one of ``field``. The input has no time zone, so ``value``,
     ``min`` and ``max`` are written as the wall clock of the ``time_zone`` of the ``Formats`` of
@@ -752,7 +826,7 @@ def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one opti
     # a bound past an end of the calendar on the wall clock is not written: the input cannot hold it
     local_min, local_max = (None if at is None else shown_moment(at) for at in (min, max))
     seconds: bool = wants_seconds(step, local_value, local_min, local_max)
-    return field(
+    return labelled_input(
         label,
         name=name,
         id=id,
@@ -770,6 +844,145 @@ def datetime_field(  # noqa: PLR0913 - the attributes of an input, each one opti
         disabled=disabled,
         validate_endpoint=validate_endpoint,
     )
+
+
+@names_control
+def month_field(  # noqa: PLR0913 - the attributes of an input, each one optional
+    label: str,
+    *,
+    name: str,
+    id: str | Target | None = None,  # noqa: A002
+    required: bool = False,
+    autocomplete: str | None = None,
+    autofocus: bool = False,
+    value: date | None = None,
+    hint: str | None = None,
+    error: str | None = None,
+    step: int | None = None,
+    min: date | None = None,  # noqa: A002
+    max: date | None = None,  # noqa: A002
+    readonly: bool = False,
+    disabled: bool = False,
+    validate_endpoint: Address | None = None,
+) -> Node:
+    """A labelled input for a month, with the values written for you.
+
+    Everything but the values is the one of ``field``. ``value``, ``min`` and ``max`` are dates of
+    the month, written as ``2026-03`` - the day is dropped (a ``datetime`` is read on the wall clock
+    of the ``time_zone`` of the ``Formats`` of the context, as for ``date_field``). ``step`` is in
+    months. A ``value`` outside ``min`` and ``max`` is written as it is - the browser shows it as
+    invalid.
+
+    Raises
+    ------
+    MarkupError
+        When the month of ``min`` is after the one of ``max``, or ``step`` is not a whole number
+        above zero.
+    """
+    _verified_span(step, "a month field", whole="months")
+    low, high = _month_of(min), _month_of(max)
+    _refuse_reversed(low, high, "a month field")
+    return labelled_input(
+        label,
+        name=name,
+        id=id,
+        type="month",
+        required=required,
+        autocomplete=autocomplete,
+        autofocus=autofocus,
+        value=_month_text(_month_of(value)),
+        hint=hint,
+        error=error,
+        step=step,
+        min=_month_text(low),
+        max=_month_text(high),
+        readonly=readonly,
+        disabled=disabled,
+        validate_endpoint=validate_endpoint,
+    )
+
+
+def _month_of(at: date | None, /) -> date | None:
+    # the first day of the month a month field shows, on the wall clock of the formats' zone
+    day: date | None = whole_day(at)
+    return None if day is None else day.replace(day=1)
+
+
+def _month_text(month: date | None, /) -> str | None:
+    # the year of four digits at least, as ``date.isoformat`` writes it
+    return None if month is None else f"{month.year:04d}-{month.month:02d}"
+
+
+@names_control
+def week_field(  # noqa: PLR0913 - the attributes of an input, each one optional
+    label: str,
+    *,
+    name: str,
+    id: str | Target | None = None,  # noqa: A002
+    required: bool = False,
+    autocomplete: str | None = None,
+    autofocus: bool = False,
+    value: date | None = None,
+    hint: str | None = None,
+    error: str | None = None,
+    step: int | None = None,
+    min: date | None = None,  # noqa: A002
+    max: date | None = None,  # noqa: A002
+    readonly: bool = False,
+    disabled: bool = False,
+    validate_endpoint: Address | None = None,
+) -> Node:
+    """A labelled input for a week, with the values written for you.
+
+    Everything but the values is the one of ``field``. ``value``, ``min`` and ``max`` are dates of
+    the week, written as the ISO week which holds them, ``2026-W10`` - its year is the ISO one, so
+    the 31st of December 2026 and the 1st of January 2027 are both ``2026-W53`` (a ``datetime`` is
+    read on the wall clock of the ``time_zone`` of the ``Formats`` of the context, as for
+    ``date_field``). ``step`` is in weeks. A ``value`` outside ``min`` and ``max`` is written as it
+    is - the browser shows it as invalid.
+
+    Raises
+    ------
+    MarkupError
+        When the week of ``min`` is after the one of ``max``, or ``step`` is not a whole number
+        above zero.
+    """
+    _verified_span(step, "a week field", whole="weeks")
+    low, high = _week_of(min), _week_of(max)
+    _refuse_reversed(low, high, "a week field")
+    return labelled_input(
+        label,
+        name=name,
+        id=id,
+        type="week",
+        required=required,
+        autocomplete=autocomplete,
+        autofocus=autofocus,
+        value=_week_text(_week_of(value)),
+        hint=hint,
+        error=error,
+        step=step,
+        min=_week_text(low),
+        max=_week_text(high),
+        readonly=readonly,
+        disabled=disabled,
+        validate_endpoint=validate_endpoint,
+    )
+
+
+def _week_of(at: date | None, /) -> date | None:
+    # the Monday of the ISO week a week field shows, on the wall clock of the formats' zone - the
+    # first day of the calendar is a Monday, so no week starts before it
+    day: date | None = whole_day(at)
+    return None if day is None else day - timedelta(days=day.weekday())
+
+
+def _week_text(week: date | None, /) -> str | None:
+    if week is None:
+        return None
+
+    year, number, _ = week.isocalendar()
+    return f"{year:04d}-W{number:02d}"
 
 
 @names_control
