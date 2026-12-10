@@ -24,9 +24,8 @@ Breaking changes of the API are marked **Breaking** under Changed.
 - `Texts.sparkline_empty` (`"-"`): what `ui.sparkline` says without values.
 - `current_request()` (exported by `paive`): the Starlette `Request` of the request being served,
     the same one for every call within it, for code which is not given the handler's `request`. Its
-    body is read through one `Request` only: read through `current_request()` first, the handler's
-    `request` still gets all of it; read through the handler's `request` first, reading it through
-    `current_request()` raises `RuntimeError`. A `MarkupError` outside a request, without the
+    body is read through it or through the handler's `request`, never both: the second gets only
+    what the first left unread, and waits until the client disconnects once the first read all. A `MarkupError` outside a request, without the
     routing middleware or in a websocket.
 
 ### Changed

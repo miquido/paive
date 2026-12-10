@@ -500,9 +500,9 @@ async def cancel(request: Request) -> Response:
     fail. Register no `Exception` or `500` handler among the `exception_handlers`: it would run
     above the context of the request.
 - `current_request()`: the Starlette `Request` being served, the same one for every call within
-    it, for code not given the handler's `request`. Its body is read through one `Request` only:
-    first through `current_request()`, the handler's `request` still gets all of it; first through
-    the handler's `request`, `current_request()` raises `RuntimeError` on reading it. A route's
+    it, for code not given the handler's `request`. Read its body through it or through the
+    handler's `request`, never both: the second gets only what the first left unread, and waits
+    until the client disconnects once the first read all of it. A route's
     `max_body_size` limits it only when the application sets its own `max_body_size`: read with
     a `limit` (`read_body`, `read_form`, `read_multipart`). `MarkupError` outside a request,
     without `routing()` or in a websocket.

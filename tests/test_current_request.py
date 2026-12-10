@@ -109,59 +109,53 @@ async def test_the_current_request_is_one_request_which_keeps_its_body() -> None
 
 
 @pytest.mark.asyncio
-async def test_the_handler_gets_the_whole_body_read_through_the_current_request_first() -> None:
+async def test_the_handler_reads_the_body_through_its_own_request() -> None:
     async def save(request: Request) -> Response:
         async with asyncio.timeout(PATIENCE):
-            read = await current_request().body()
-            own = await request.body()
-
-        return PlainTextResponse(b"|".join((read, own)))
+            return PlainTextResponse(await request.body())
 
     status, body = await exchange(app_of(Route("/", save, methods=["POST"])), "/", CHUNKS)
-    whole = b"".join(CHUNKS)
-    assert (status, body) == (200, whole + b"|" + whole)
+    assert (status, body) == (200, b"".join(CHUNKS))
 
 
 @pytest.mark.asyncio
-async def test_the_handler_gets_the_rest_of_a_body_partly_read_by_the_current_request() -> None:
+async def test_a_body_read_by_the_handler_leaves_the_current_request_waiting() -> None:
+    async def save(request: Request) -> Response:
+        own = await request.body()
+        # the body is sent once: a second read waits for the client to leave, as documented
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.1):
+                await current_request().body()
+
+        return PlainTextResponse(own)
+
+    status, body = await exchange(app_of(Route("/", save, methods=["POST"])), "/", CHUNKS)
+    assert (status, body) == (200, b"".join(CHUNKS))
+
+
+@pytest.mark.asyncio
+async def test_a_body_partly_read_by_the_current_request_leaves_the_handler_the_rest() -> None:
     async def save(request: Request) -> Response:
         async with asyncio.timeout(PATIENCE):
             async with aclosing(current_request().stream()) as stream:
                 first = await anext(stream)
 
-            own = await request.body()
+            rest = await request.body()
 
-        return PlainTextResponse(b"|".join((first, own)))
+        return PlainTextResponse(b"|".join((first, rest)))
 
     status, body = await exchange(app_of(Route("/", save, methods=["POST"])), "/", CHUNKS)
-    assert (status, body) == (200, CHUNKS[0] + b"|" + b"".join(CHUNKS))
+    assert (status, body) == (200, CHUNKS[0] + b"|" + b"".join(CHUNKS[1:]))
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("read", ["whole", "partly"])
-async def test_a_body_read_by_the_handler_is_refused_to_the_current_request_at_once(
-    read: str,
-) -> None:
-    async def save(request: Request) -> Response:
-        async with asyncio.timeout(PATIENCE):
-            if read == "whole":
-                await request.body()
+async def test_the_current_request_reads_the_headers(serve: Serve) -> None:
+    async def probe(request: Request) -> Response:
+        return PlainTextResponse(current_request().headers["x-probe"])
 
-            else:
-                async with aclosing(request.stream()) as stream:
-                    await anext(stream)
-
-            try:
-                await current_request().body()
-
-            except RuntimeError as exc:
-                return PlainTextResponse(str(exc))
-
-        return PlainTextResponse("read twice")
-
-    status, body = await exchange(app_of(Route("/", save, methods=["POST"])), "/", CHUNKS)
-    assert status == 200
-    assert body.startswith(b"The body of the request was read below the routing middleware")
+    app = await serve([Route("/probe", probe)])
+    status, _, body = await call(app, "GET", "/probe", headers={"X-Probe": "seen"})
+    assert (status, body) == (200, b"seen")
 
 
 def test_the_current_request_is_refused_outside_a_request() -> None:

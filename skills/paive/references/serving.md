@@ -274,10 +274,9 @@ root-absolute `/tasks` is right only for an application which is never mounted.
 ## Reading requests
 
 - `current_request()` is the Starlette `Request` of the request being served, the same one for every
-    call within it, for code which is not given the handler's `request`. Its body is read through
-    one `Request` only: read through `current_request()` first, the handler's `request` still gets
-    all of it; read through the handler's `request` first, `current_request()` raises
-    `RuntimeError` on reading it. A route's `max_body_size` limits it only when the application sets its own `max_body_size`:
+    call within it, for code which is not given the handler's `request`. Read its body through it
+    or through the handler's `request`, never both: the second gets only what the first left
+    unread, and waits until the client disconnects once the first read all of it. A route's `max_body_size` limits it only when the application sets its own `max_body_size`:
     read with a `limit` (`read_body`, `read_form`, `read_multipart`).
     `MarkupError` outside a request, without `routing()` or in a websocket.
 - `read_form(request, limit=..., keep_blank_values=False)` reads an urlencoded form into a

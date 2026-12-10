@@ -1121,12 +1121,13 @@ elements the id `pv-q`; give one another name or an `id`. Rendering refuses a re
 
 `current_request()` is the Starlette `Request` of the request being served, for the rare reads of
 code which is not given the handler's `request` (a header, the body of a form). Every call within
-one request returns the same `Request`, so its body is read once and kept. The body is read through
-one `Request` only: read through `current_request()` first, the handler's own `request` still gets
-all of it; read through the handler's `request` first, reading it again through `current_request()`
-raises `RuntimeError`. The `max_body_size` of a `Route` or a `Mount` limits a body read through it
-only when the application sets a `max_body_size` of its own: read it with a `limit`, as below.
-Outside a request, without the routing middleware or in a websocket it raises `MarkupError`.
+one request returns the same `Request`, so its body is read once and kept. Read the body through
+`current_request()` or through the handler's own `request`, never both: the body is sent once, so
+the second gets only what the first left unread, and once the first read all of it, the second waits
+until the client disconnects (then Starlette raises `ClientDisconnect`). The `max_body_size` of a
+`Route` or a `Mount` limits a body read through it only when the application sets a `max_body_size`
+of its own: read it with a `limit`, as below. Outside a request, without the routing middleware or
+in a websocket it raises `MarkupError`.
 
 `read_body`, `read_form`, `read_form_values` and `read_multipart` read at most `limit` bytes, and
 answer `None` for a body above it, so choose `limit` for the largest body the route should take. A

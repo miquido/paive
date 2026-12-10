@@ -22,7 +22,7 @@ from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import BaseRoute, Host, Mount, Route
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
 from paive._context import state_of
@@ -281,43 +281,6 @@ def root_of(scope: Scope, /) -> str:
 
 
 @final
-class _SharedBody:
-    # the body of one request, read by two: the ``Request`` of ``current_request`` and the
-    # application below the middleware (the ``Request`` given to the handler). What the first one
-    # read is handed to the application below before anything more of the server, so the handler
-    # still gets the whole body; what the application below read is gone, so the first one fails
-    # at once instead of waiting for a body the server will not send again. One per request, made
-    # and owned by the middleware for as long as the request is served
-    def __init__(self, receive: Receive) -> None:
-        self._receive: Final[Receive] = receive
-        self._taken: Final[MutableSequence[Message]] = []  # read by the first one, not yet below
-        self._read_below: bool = False
-
-    async def receive(self) -> Message:
-        if self._read_below:
-            raise RuntimeError(
-                "The body of the request was read below the routing middleware (the request given "
-                "to the handler): read it from that one, current_request() cannot read it again"
-            )
-
-        message: Message = await self._receive()
-        if message["type"] == "http.request":
-            self._taken.append(message)
-
-        return message
-
-    async def receive_below(self) -> Message:
-        if self._taken:
-            return self._taken.pop(0)
-
-        message: Message = await self._receive()
-        if message["type"] == "http.request":
-            self._read_below = True
-
-        return message
-
-
-@final
 class RoutingMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self._app: Final[ASGIApp] = app
@@ -326,9 +289,7 @@ class RoutingMiddleware:
         connection: Request | WebSocket
         match scope["type"]:
             case "http":
-                body = _SharedBody(receive)
-                connection = Request(scope, body.receive, send)
-                receive = body.receive_below
+                connection = Request(scope, receive, send)
 
             case "websocket":
                 connection = WebSocket(scope, receive, send)
@@ -370,12 +331,13 @@ def current_request() -> Request:
     not given it. It is one ``Request`` for the whole request: every call returns the same, so its
     body is read once and kept, as Starlette keeps it.
 
-    The body can be read through one ``Request`` only. Read it through ``current_request()`` first
-    and the request given to the handler still gets the whole of it; once read through the request
-    given to the handler, reading it through ``current_request()`` raises ``RuntimeError`` - read
-    it from that one. The ``max_body_size`` of a ``Route`` or a ``Mount`` limits a body read
-    through ``current_request()`` only when the application sets a ``max_body_size`` of its own:
-    read a body with a limit of its own - ``read_body``, ``read_form``, ``read_multipart``.
+    Read the body through this request or through the one given to the handler, never both: the
+    body is sent once, so the second gets only what the first left unread - and once the first read
+    all of it, the second waits until the client disconnects (and then raises Starlette's
+    ``ClientDisconnect``). The ``max_body_size`` of a ``Route`` or a
+    ``Mount`` limits a body read through ``current_request()`` only when the application sets a
+    ``max_body_size`` of its own: read a body with a limit of its own - ``read_body``,
+    ``read_form``, ``read_multipart``.
 
     Returns
     -------
@@ -387,8 +349,6 @@ def current_request() -> Request:
     MarkupError
         Outside a request, without the routing middleware (``routing()``, which
         ``paive.application`` adds), or while a websocket is served.
-    RuntimeError
-        When the body was already read through the request given to the handler.
     """
     connection: Request | WebSocket = _routing_state(
         outside="No request is being served: page() and current_request() read the request being "
