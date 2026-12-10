@@ -322,7 +322,7 @@ def test_a_loading_dialog_button_is_marked_for_the_script_which_empties_the_body
         open_dialog(
             "Open",
             target=TARGET,
-            load=Action(endpoint="/x", method="get", target=dialog_body(TARGET)),
+            load_endpoint="/x",
         )
     )
     assert f"data-{DIALOG_LOAD}" not in plain

@@ -47,6 +47,7 @@ PAUSE = 1.0  # seconds between the entries of the live feed
 FLOW_PAUSE = 1.5  # seconds between the messages of the live build
 PAGE = 10  # entries of the activity timeline in a page
 CHAT_LOG = Target(id="chat-log")
+TASK_DETAILS = Target(id="task-details")  # the dialog which task_details fills
 
 
 def parsed_query(request: Request, /) -> Query:
@@ -275,7 +276,6 @@ async def task_page(request: Request) -> Response:
     if task is None:
         return await missing(request)
 
-    details = Target(id="task-details")
     attachments = Target(id="task-attachments")
     removal = Target(id="task-removal")
     address = Target(id="task-address")
@@ -367,12 +367,9 @@ async def task_page(request: Request) -> Response:
                     ui.button_group(
                         ui.open_dialog(
                             "Details",
-                            target=details,
+                            target=TASK_DETAILS,
                             variant="secondary",
-                            load=Action(
-                                endpoint=Endpoint(task_details, task_id=task.id),
-                                target=ui.dialog_body(details),
-                            ),
+                            load_endpoint=Endpoint(task_details, task_id=task.id),
                         ),
                         ui.open_dialog("Attachments", target=attachments, variant="secondary"),
                         label="More about the task",
@@ -397,7 +394,7 @@ async def task_page(request: Request) -> Response:
                 ),
             ),
         ),
-        ui.dialog(ui.loading(), id=details, title="Details"),
+        ui.dialog(ui.loading(), id=TASK_DETAILS, title="Details"),
         ui.sheet(
             ui.list_view(
                 *(ui.list_row(name, leading=ui.icon("file")) for name in task.attachments),
@@ -426,7 +423,17 @@ async def task_details(request: Request) -> Response:
         return refusal("No such task.", status_code=404)
 
     return fragment_response(
-        ui.key_values({"Number": str(task.id), "Priority": task.priority}, layout="columns")
+        ui.vstack(
+            ui.key_values({"Number": str(task.id), "Priority": task.priority}, layout="columns"),
+            ui.button(
+                "Reload",
+                Action(
+                    endpoint=Endpoint(task_details, task_id=task.id),
+                    target=ui.dialog_body(TASK_DETAILS),
+                ),
+                variant="secondary",
+            ),
+        )
     )
 
 

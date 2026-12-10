@@ -1129,8 +1129,8 @@ Navigation, overlays and updates:
     `swap="delete"` and answer with the toast alone (the default swap leaves the target when only
     an out-of-band toast comes back).
 - `ui.dialog(*content, id, title=, close_label=None, heading_level=2)` and
-    `ui.open_dialog(label, *, target, load=None, variant="primary", size="medium", id=None, data=None)`: with `load=Action(...)` the action must target
-    `ui.dialog_body(id)`.
+    `ui.open_dialog(label, *, target, load_endpoint=None, variant="primary", size="medium", id=None, data=None)`: with `load_endpoint=...` a `GET`
+    request fills the body of the dialog.
     `ui.sheet(*content, id, title=, side="end"|"start"|"bottom", close_label=, heading_level=)` is a
     dialog docked to an edge (a side panel fills a narrow screen), opened the same way.
     `ui.confirm_dialog(*, id, title=, message=, action=Action, confirm_label=None,

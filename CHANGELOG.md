@@ -48,6 +48,12 @@ Breaking changes of the API are marked **Breaking** under Changed.
 - **Breaking:** the `class_` parameter of `ui.button`, `ui.icon_button`, `ui.link_button`,
     `ui.download_button`, `ui.open_dialog`, `ui.card` and `ui.form` is removed: an application
     styles them through `Branding` and its own `Styles`.
+- **Breaking:** `ui.open_dialog(load=Action(...))` is replaced by `ui.open_dialog(load_endpoint=...)`:
+    the dialog sends the request to its own body, so the request can no longer name another
+    target (which was a `MarkupError`), and `confirm`, `include` and `trigger` of that request
+    are gone. Before: `ui.open_dialog("Details", target=DETAILS, load=Action(endpoint=details,
+    target=ui.dialog_body(DETAILS)))`; after: `ui.open_dialog("Details", target=DETAILS,
+    load_endpoint=details)`. The request is a `GET`; the behaviour in the browser is the same.
 
 ## 0.3.0
 

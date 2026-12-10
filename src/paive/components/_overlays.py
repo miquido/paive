@@ -3,6 +3,7 @@ from typing import Final, Literal, get_args
 
 from paive._context import state_of
 from paive._hooks import DIALOG_LOAD, POPOVER, TOOLTIP
+from paive._routing import Address
 from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
@@ -485,7 +486,7 @@ def open_dialog(
     label: Child,
     *,
     target: Target,
-    load: Action | None = None,
+    load_endpoint: Address | None = None,
     variant: Variant = "primary",
     size: ButtonSize = "medium",
     id: str | Target | None = None,  # noqa: A002
@@ -499,10 +500,10 @@ def open_dialog(
         What the button says.
     target : Target
         The ``Target`` of the ``dialog``, ``sheet`` or ``confirm_dialog`` to open.
-    load : Action | None
-        A request which fills the dialog; its ``target`` has to be ``dialog_body(target)``, else a
-        ``MarkupError``. The dialog opens at once, not when the answer arrives: from the start of
-        the request its body shows again the content the dialog was written with - a
+    load_endpoint : Address | None
+        The endpoint which fills the dialog: a ``GET`` request whose answer replaces the content of
+        ``dialog_body(target)``. The dialog opens at once, not when the answer arrives: from the
+        start of the request its body shows again the content the dialog was written with - a
         ``ui.loading()``, say, never an earlier answer - and it is ``aria-busy`` until the answer
         is swapped in, or the request fails. It never disables the button, which would stop the
         dialog from opening, and a second click while it loads is dropped.
@@ -520,17 +521,19 @@ def open_dialog(
     would never open.
     """
     element: str = target.id
-    body: Target = dialog_body(element)
-    marked: Mapping[str, str] = {**(data or {}), **({DIALOG_LOAD: ""} if load is not None else {})}
-    sent: ActionAttributes = action_attributes(None, data=marked)
-    if load is not None:
-        if load.target not in (body, body.selector):
-            raise MarkupError(f"The request of a dialog has to load {body.selector}")
-
-        # never disabled while it runs: a disabled invoker does not run its command, so the dialog
-        # would never open (found in a browser, the button is disabled before the click acts)
-        # a second click while the content loads is dropped, as it is for any button of a request
-        sent = action_attributes(load.updating(disable=None), data=marked)
+    marked: Mapping[str, str] = {
+        **(data or {}),
+        **({DIALOG_LOAD: ""} if load_endpoint is not None else {}),
+    }
+    # never disabled while it runs: a disabled invoker does not run its command, so the dialog
+    # would never open (found in a browser, the button is disabled before the click acts)
+    # a second click while the content loads is dropped, as it is for any button of a request
+    sent: ActionAttributes = action_attributes(
+        None
+        if load_endpoint is None
+        else Action(endpoint=load_endpoint, method="get", target=dialog_body(element)),
+        data=marked,
+    )
 
     rest, written = split_data(sent)
     return htmx.button(

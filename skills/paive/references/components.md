@@ -510,11 +510,10 @@ async def orders(request: Request) -> Response:
 - `ui.dialog(*content, id, title, close_label=None, heading_level=2)`: a modal native `dialog`
     with a title (a heading of level `heading_level`), a Close button and its content in
     `ui.dialog_body(id)`. The browser does focus, the backdrop and Escape.
-- `ui.open_dialog(label, *, target, load=None, variant="primary", size="medium", id=None, data=None)`: the button that opens it, with
+- `ui.open_dialog(label, *, target, load_endpoint=None, variant="primary", size="medium", id=None, data=None)`: the button that opens it, with
     the same `Target` as the dialog's `id`. With
-    `load=Action(endpoint=..., method="get", target=ui.dialog_body(target))` the content is loaded
-    first; the load must target `ui.dialog_body(target)` (the `Target` or its selector) or it raises
-    `MarkupError`. The opening button is never disabled while loading.
+    `load_endpoint=...` the content is loaded first, by a `GET` request whose answer fills the body
+    of the dialog. The opening button is never disabled while loading.
 - Answer the load request with the content only.
 - `ui.sheet(*content, id, title, side="end", close_label=None, heading_level=2)`: a dialog docked
     to an edge (`end`, `start`: a panel of the full height, at most 28rem, filling a narrow screen;
@@ -543,14 +542,14 @@ async def orders(request: Request) -> Response:
     shown. A description in plain text, never something to act on.
 
 ```python
-from paive import Action, Target, ui
+from paive import Target, ui
 
 DETAILS = Target(id="details")
 
 opener = ui.open_dialog(
     "Details",
     target=DETAILS,
-    load=Action(endpoint="details", method="get", target=ui.dialog_body(DETAILS)),
+    load_endpoint="details",
 )
 modal = ui.dialog(ui.loading(), id=DETAILS, title="Details")
 ```

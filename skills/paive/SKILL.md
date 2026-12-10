@@ -187,8 +187,8 @@ knows every element, attribute and CSS property: let it correct you.
 - The `State` types of the components are keyword-only: `Tab(key=..., label=..., content=...)`.
 - `Paging` raises for a page beyond the last one (`ValidationError` for a bad field, `ValueError`
     for a number beyond the count): catch it and answer `404`.
-- `ui.open_dialog(label, target=..., load=Action(...))` must target `ui.dialog_body(id)`, or it
-    raises `MarkupError`.
+- `ui.open_dialog(label, target=..., load_endpoint=...)` loads the answer of a `GET` request into
+    the body of the dialog itself.
 - Every id a component writes is a letter or `_` first, then letters, digits, `-` and `_`; a
     component's own id is `id` (a `str` or a `Target`). A text `target` is a CSS selector, a `Target` an element id.
 - A field with `validate_endpoint=` is answered with the same field and `value=` echoed; a control id (`name`

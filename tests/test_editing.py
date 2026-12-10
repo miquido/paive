@@ -10,7 +10,6 @@ from paive.components import (
     TOAST,
     TOAST_DISMISS,
     TOASTS,
-    Action,
     Paging,
     Target,
 )
@@ -244,7 +243,7 @@ def test_open_dialog_takes_an_id_and_data_as_a_button_does() -> None:
             "Open",
             target=BOX,
             data={"x": "1"},
-            load=Action(endpoint="item/1", method="get", target=dialog_body(BOX)),
+            load_endpoint="item/1",
         )
     )
     assert 'data-x="1"' in loading
@@ -252,20 +251,14 @@ def test_open_dialog_takes_an_id_and_data_as_a_button_does() -> None:
 
 
 def test_open_dialog_loads_into_the_body() -> None:
-    for body in (dialog_body(BOX), dialog_body(BOX).selector):
-        html = render(
-            open_dialog(
-                "Open", target=BOX, load=Action(endpoint="item/1", method="get", target=body)
-            )
-        )
-        assert 'hx-get="item/1"' in html
-        assert f'hx-target="{dialog_body(BOX).selector}"' in html
-        assert 'command="show-modal"' in html
+    html = render(open_dialog("Open", target=BOX, load_endpoint="item/1"))
+    assert 'hx-get="item/1"' in html
+    assert f'hx-target="{dialog_body(BOX).selector}"' in html
+    assert 'command="show-modal"' in html
     # the invoker is never disabled while the request runs, a disabled one does not open the dialog
-    asked = Action(endpoint="item/1", method="get", target=dialog_body(BOX), disable="this")
-    assert "hx-disable" not in render(open_dialog("Open", target=BOX, load=asked))
+    assert "hx-disable" not in html
     # a second click while the content loads is dropped; with nothing to load there is no request
-    assert 'hx-sync="this:drop"' in render(open_dialog("Open", target=BOX, load=asked))
+    assert 'hx-sync="this:drop"' in html
     assert "hx-sync" not in render(open_dialog("Open", target=BOX))
 
 
@@ -278,14 +271,6 @@ def test_open_dialog_has_the_size_of_a_button() -> None:
     )
     with pytest.raises(MarkupError, match="size"):
         open_dialog("Open", target=BOX, size="huge")  # pyright: ignore[reportArgumentType]
-
-
-def test_open_dialog_rejects_a_request_for_another_target() -> None:
-    for target in (None, BOX, "#elsewhere"):
-        with pytest.raises(MarkupError):
-            open_dialog(
-                "Open", target=BOX, load=Action(endpoint="item/1", method="get", target=target)
-            )
 
 
 def test_paging_counts_pages() -> None:
