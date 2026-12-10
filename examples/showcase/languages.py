@@ -9,7 +9,7 @@ from collections.abc import Mapping
 
 from haiway import State
 
-from paive import ErrorText, ErrorWording, Formats, Language, Localization, Texts
+from paive import BindingText, ErrorText, ErrorWording, Formats, Language, Localization, Texts
 
 
 class ShowcaseTexts(State):
@@ -207,6 +207,14 @@ POLISH = Language(
         graph_fit_label="Dopasuj do widoku",
         waterfall_span_text="zaczyna się po {start}, trwa {duration}",
         waterfall_more="Pokazano pierwsze {shown} z {total} przedziałów.",
+        binding=BindingText(
+            too_short="Liczba znaków: co najmniej {count}",
+            too_long="Liczba znaków: najwyżej {count}",
+            too_small="Wpisz wartość nie mniejszą niż {min}",
+            too_large="Wpisz wartość nie większą niż {max}",
+            too_early="Wpisz wartość nie wcześniejszą niż {min}",
+            too_late="Wpisz wartość nie późniejszą niż {max}",
+        ),
         errors=ErrorText(
             not_found=ErrorWording(title="Nie znaleziono strony", message="Nic tu nie ma."),
             server_error=ErrorWording(title="Błąd serwera", message="Coś poszło nie tak."),

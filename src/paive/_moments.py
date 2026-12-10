@@ -1,17 +1,19 @@
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Final, Literal
 
-from paive._zones import local_in, utc_of, zone_of
+from paive._zones import local_in, zone_of
 from paive.formatting import Formats, formats_of
 
 __all__ = (
     "WallClock",
     "clock_text",
     "day_text",
+    "instant",
     "local_moment",
     "moment_text",
-    "utc_moment",
+    "shown_moment",
     "wall_clock",
+    "wants_seconds",
     "whole_day",
     "zoned_moment",
 )
@@ -22,19 +24,22 @@ type WallClock = Literal["ambiguous", "nonexistent"]
 
 _AMBIGUOUS: Final[WallClock] = "ambiguous"
 _NONEXISTENT: Final[WallClock] = "nonexistent"
+_SECONDS_IN_MINUTE: Final = 60
 
 
 def _time_zone(formats: Formats | None, /) -> str:
     return formats_of(formats).time_zone
 
 
-def utc_moment(at: datetime, /) -> datetime:
-    """A moment in UTC, to compare with another: a datetime without a time zone is UTC.
+def instant(at: datetime, /) -> timedelta:
+    """The key two moments are compared by: a datetime without a time zone is UTC.
 
-    Converted, not only labelled: two datetimes of one ``ZoneInfo`` are compared by their wall
-    clock, which ignores the ``fold`` of the hour the clocks repeat.
+    The distance of the moment from the first one of the calendar in UTC. Never out of range,
+    where a datetime converted to UTC is past the ends of the calendar near them; and the ``fold``
+    of an hour the clocks repeat counts, which a comparison of two datetimes of one ``ZoneInfo``
+    ignores (it compares their wall clocks).
     """
-    return utc_of(at)
+    return at.replace(tzinfo=None) - datetime.min - (at.utcoffset() or timedelta())
 
 
 def local_moment(at: datetime, /, *, formats: Formats | None = None) -> datetime:
@@ -43,6 +48,19 @@ def local_moment(at: datetime, /, *, formats: Formats | None = None) -> datetime
     A datetime without a time zone is taken as UTC, as ``moment`` does.
     """
     return local_in(at, _time_zone(formats))
+
+
+def shown_moment(at: datetime, /, *, formats: Formats | None = None) -> datetime | None:
+    """The wall clock of a moment in the time zone of the formats, without a time zone.
+
+    ``None`` when that wall clock is past an end of the calendar, which no datetime holds: the last
+    hours of the year 9999 (UTC) in Tokyo, say.
+    """
+    try:
+        return local_moment(at, formats=formats).replace(tzinfo=None)
+
+    except OverflowError:
+        return None
 
 
 def zoned_moment(at: datetime, /, *, formats: Formats | None = None) -> datetime:
@@ -96,6 +114,13 @@ def day_text(at: date | None, /) -> str | None:
 def clock_text(at: time, /, *, seconds: bool) -> str:
     """The wall clock as ``HH:MM`` or ``HH:MM:SS``, a zone and the fractions of a second dropped."""
     return at.replace(tzinfo=None).isoformat(timespec="seconds" if seconds else "minutes")
+
+
+def wants_seconds(step: float | None, *given: time | datetime | None) -> bool:
+    """Whether a time field writes its seconds: for a step below a minute, or a value with some."""
+    return (step is not None and step < _SECONDS_IN_MINUTE) or any(
+        at is not None and at.second != 0 for at in given
+    )
 
 
 def moment_text(at: datetime, /, *, seconds: bool) -> str:

@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence, Set
 from datetime import UTC, date, datetime, time
-from typing import Literal
+from typing import Annotated, Literal
 
 from haiway import Default, State
 from starlette.requests import Request
@@ -10,12 +10,15 @@ from starlette.responses import Response
 
 from examples.showcase import views
 from examples.showcase.common import FAVICON_PATH, MUTED_NOTE
-from examples.showcase.data import ASSIGNEES
+from examples.showcase.data import ASSIGNEES, NOTE_RATING, NOTE_TITLE, NOTES, Note
 from paive import (
     Action,
+    Bounds,
+    Control,
     Endpoint,
     FormErrors,
     Guard,
+    Length,
     Remove,
     Target,
     bind_form,
@@ -183,22 +186,37 @@ TRACE: Sequence[TraceRecord] = (
 )
 
 
+# the limit of a profile: the marker of ``Profile`` and the words of its form are written from it
+PROFILE_NAME = Length(min=2, max=40)
+PROFILE_AGE = Bounds(min=0, max=150)
+PROFILE_BIO = Length(max=200)
+
+
 class Profile(State):
     """A profile: the form of it is made from this ``State`` by ``ui.fields_of``."""
 
-    name: str
-    age: int = 30
+    name: Annotated[str, PROFILE_NAME, Control(autocomplete="name")]
+    age: Annotated[int, PROFILE_AGE] = 30
     birthday: date | None = None
     role: Literal["admin", "editor", "viewer"] = "viewer"
+    bio: Annotated[str, PROFILE_BIO, Control(lines=3)] = ""
     newsletter: bool = False
 
 
 PROFILE_LABELS: Mapping[str, str | FieldText] = {
-    "name": FieldText(label="Name", hint="How people know you"),
-    "age": "Age",
+    "name": FieldText(
+        label="Name",
+        hint=f"How people know you, {PROFILE_NAME.min} to {PROFILE_NAME.max} characters",
+    ),
+    "age": FieldText(label="Age", hint=f"From {PROFILE_AGE.min} to {PROFILE_AGE.max}"),
     "birthday": "Birthday",
     "role": FieldText(label="Role", placeholder="No role"),
+    "bio": FieldText(label="About you", hint=f"At most {PROFILE_BIO.max} characters"),
     "newsletter": "Send me the newsletter",
+}
+NOTE_LABELS: Mapping[str, str | FieldText] = {
+    "title": FieldText(label="Note", hint=f"{NOTE_TITLE.min} to {NOTE_TITLE.max} characters"),
+    "rating": FieldText(label="Rating", hint=f"From {NOTE_RATING.min} to {NOTE_RATING.max}"),
 }
 
 
@@ -251,11 +269,43 @@ def profile_form(
         ui.columns(fields["name"], fields["age"]),
         fields["birthday"],
         fields["role"],
+        fields["bio"],
         fields["newsletter"],
         ui.form_actions(ui.button("Save profile", "submit")),
         endpoint=save_profile,
         label="Profile",
         native_validation=False,
+    )
+
+
+@view_of(name="lab-note-form")
+def note_form(
+    sent: Mapping[str, str | Sequence[str]] | None = None,
+    errors: FormErrors | None = None,
+    /,
+) -> Node:
+    """The form of a note. A refused one is this form again with the errors and what was typed; a
+    saved one is answered with a fresh form, and the list of notes."""
+    return ui.model_form(
+        Note,
+        endpoint=add_note,
+        labels=NOTE_LABELS,
+        submit_label="Add note",
+        value=sent,
+        errors=errors,
+        label="Note",
+    )
+
+
+@view_of(name="lab-notes")
+def notes_view() -> Node:
+    """The notes saved so far."""
+    return ui.list_view(
+        *(
+            ui.list_row(note.title, trailing=f"{note.rating} of {NOTE_RATING.max}")
+            for note in NOTES
+        ),
+        label="Notes",
     )
 
 
@@ -541,6 +591,12 @@ def sections(base: str) -> Node:
             description="The controls come from the fields of one State",
         ),
         ui.section(
+            note_form(),
+            notes_view(),
+            title="A form which adds to a list",
+            description="A saved note answers with the list and a fresh form",
+        ),
+        ui.section(
             ui.toolbar(
                 ui.button(
                     "Only two",
@@ -674,6 +730,21 @@ async def save_profile(request: Request) -> Response:
 
         case saved:
             return update(profile_form(saved))
+
+
+async def add_note(request: Request) -> Response:
+    """Save a note: the list of notes, or the form again with the errors, as ``422``."""
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(Note, values, strip=True):
+        case FormErrors() as refused:
+            return update(note_form(values, refused), status_code=422)
+
+        case saved:
+            NOTES.append(saved)
+            return update(notes_view(), note_form())
 
 
 async def check_reviewer(request: Request) -> Response:

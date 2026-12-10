@@ -920,3 +920,31 @@ async def test_a_span_of_the_trace_answers_with_its_details_and_is_marked_select
     assert 'id="lab-trace-a1"' in answer
 
     assert (await request(showcase, "GET", "/lab/spans/nothing"))[0] == 404
+
+
+@pytest.mark.asyncio
+async def test_a_refused_note_is_the_form_with_a_422_and_a_saved_one_the_list_and_a_fresh_form(
+    showcase: Starlette,
+) -> None:
+    from examples.showcase import data
+
+    status, _, refused = await request(
+        showcase, "POST", "/lab/notes", headers=FORM, body=form_of(title="a", rating="9")
+    )
+    assert status == 422
+    assert 'id="lab-note-form"' in refused
+    assert "Characters: at least 3" in refused
+    assert "Enter a value of at most 5" in refused
+    assert data.NOTES == []
+
+    status, _, saved = await request(
+        showcase, "POST", "/lab/notes", headers=FORM, body=form_of(title="  Kept  ", rating="4")
+    )
+    assert status == 200
+    assert 'id="lab-notes"' in saved
+    assert "Kept" in saved
+    # the list and a fresh form: nothing typed, no error
+    assert 'id="lab-note-form"' in saved
+    assert "Kept" not in saved.split('id="lab-note-form"')[1]
+    assert "There is a problem" not in saved
+    assert [note.title for note in data.NOTES] == ["Kept"]

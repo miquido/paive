@@ -252,8 +252,9 @@ class BindingText(State):
     """The messages ``bind_form`` shows for a field when nothing says better - by what went wrong.
 
     A message a verifier of the field raises as a ``FieldError``, and one given as ``messages`` of
-    ``bind_form`` for the field, come first; these are the rest. None of them has a placeholder, and
-    none is blank.
+    ``bind_form`` for the field, come first; these are the rest. None of them is blank. Only the
+    six of the limits (``too_short``, ``too_long``, ``too_small``, ``too_large``, ``too_early``,
+    ``too_late``) have a placeholder, which each has to use; no other has one.
 
     Parameters
     ----------
@@ -270,6 +271,18 @@ class BindingText(State):
     ambiguous_datetime, nonexistent_datetime : str
         A date and time without an offset which the clocks of the ``time_zone`` of the ``Formats``
         show twice (they go back), or never (they go forward).
+    too_short, too_long : str
+        A text with fewer or more characters than its ``Length`` allows - ``{count}`` is the limit;
+        a text which reads right for any count.
+    too_small, too_large : str
+        An ``int`` or a ``float`` below the ``min`` or above the ``max`` of its ``Bounds`` -
+        ``{min}`` for ``too_small``, ``{max}`` for ``too_large`` - is the bound, written in the
+        ``Formats`` of the context.
+    too_early, too_late : str
+        A date, time or datetime before the ``min`` or after the ``max`` of its ``Bounds`` -
+        ``{min}`` for ``too_early``, ``{max}`` for ``too_late`` - is the bound, written in the
+        ``Formats`` of the context: a date in its order and marks, a time on its clock (with the
+        seconds when it has some), a datetime as a moment of its time zone and clock.
     """
 
     missing: Annotated[str, Verifier(_filled_template())] = "Enter a value"
@@ -286,6 +299,24 @@ class BindingText(State):
     )
     nonexistent_datetime: Annotated[str, Verifier(_filled_template())] = (
         "This time does not exist on that day because the clocks go forward."
+    )
+    too_short: Annotated[str, Verifier(_filled_template("count", required={"count"}))] = (
+        "Characters: at least {count}"
+    )
+    too_long: Annotated[str, Verifier(_filled_template("count", required={"count"}))] = (
+        "Characters: at most {count}"
+    )
+    too_small: Annotated[str, Verifier(_filled_template("min", required={"min"}))] = (
+        "Enter a value of at least {min}"
+    )
+    too_large: Annotated[str, Verifier(_filled_template("max", required={"max"}))] = (
+        "Enter a value of at most {max}"
+    )
+    too_early: Annotated[str, Verifier(_filled_template("min", required={"min"}))] = (
+        "Enter {min} or later"
+    )
+    too_late: Annotated[str, Verifier(_filled_template("max", required={"max"}))] = (
+        "Enter {max} or earlier"
     )
 
 

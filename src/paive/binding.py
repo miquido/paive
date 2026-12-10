@@ -29,30 +29,50 @@ from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, 
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import date, datetime, time
+from decimal import Decimal
 from enum import Enum
 from functools import cache
 from math import isfinite
 from types import NoneType, UnionType
-from typing import Annotated, Any, Final, Literal, Self, Union, get_args, get_origin, get_type_hints
+from typing import (
+    Annotated,
+    Any,
+    Final,
+    Literal,
+    Self,
+    TypeAliasType,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 from uuid import UUID
 
-from haiway import State, ValidationError
+from haiway import State, ValidationError, Verifier
 
 from paive._context import state_of
 from paive._moments import (
     WallClock,
     clock_text,
     day_text,
+    instant,
     local_moment,
     moment_text,
+    shown_moment,
     wall_clock,
+    wants_seconds,
     zoned_moment,
 )
+from paive._zones import UTC_ZONE
+from paive.formatting import Formats, day, decimal, formats_of, moment, number, time_of_day
 from paive.texts import BindingText, Texts
 
 __all__ = (
+    "Bounds",
+    "Control",
     "FieldError",
     "FormErrors",
+    "Length",
     "bind_form",
     "form_values",
 )
@@ -143,10 +163,270 @@ class FormErrors(State):
         return self.updating(**values)
 
 
+def _fewest(value: int | None) -> int | None:
+    # what the type cannot say: a count is not negative
+    if value is not None and value < 0:
+        raise ValueError("The min of a Length is not negative")
+
+    return value
+
+
+def _most(value: int | None) -> int | None:
+    # an empty text is refused as absent before its length is counted: a max of 0 allows nothing
+    if value is not None and value < 1:
+        raise ValueError("The max of a Length is at least 1")
+
+    return value
+
+
+class Length(State):
+    """The number of characters a single text may have: metadata of a field of a ``State``.
+
+    Declared with ``Annotated``, which haiway requires to be the outermost annotation of a field:
+    ``name: Annotated[str, Length(max=80)]``, and for an optional field ``Annotated[str | None,
+    Length(max=80)] = None`` (``Annotated[str, Length(max=80)] | None`` is refused by haiway with a
+    ``TypeError``). It belongs to a single ``str`` - a ``Sensitive`` one, a password, included - and
+    nothing else. ``bind_form`` refuses a text outside it, counting as the browser does for
+    ``minlength`` and ``maxlength``: the UTF-16 code units of the text (a character outside the
+    Basic Multilingual Plane, an emoji say, is two) with every ``"\\r\\n"`` counted as one. And
+    ``ui.fields_of`` gives the control ``minlength`` - and no ``maxlength``: the browser would cut
+    a longer text as it is typed or pasted, where ``bind_form`` says it is too long.
+
+    A ``State``: every way of making one checks it, ``updating`` and ``copy.replace`` included.
+
+    Parameters
+    ----------
+    min : int | None
+        The fewest UTF-16 code units, not negative.
+    max : int | None
+        The most UTF-16 code units, at least 1 and not below ``min``.
+    """
+
+    min: Annotated[int | None, Verifier(_fewest)] = None
+    max: Annotated[int | None, Verifier(_most)] = None
+
+    def __init__(
+        self,
+        *,
+        min: int | None = None,  # noqa: A002
+        max: int | None = None,  # noqa: A002
+    ) -> None:
+        """Make the length.
+
+        Parameters
+        ----------
+        min : int | None
+            The fewest UTF-16 code units.
+        max : int | None
+            The most UTF-16 code units.
+
+        Raises
+        ------
+        ValidationError
+            When a field breaks its rule, as for any ``State``: one which is not a whole number (a
+            ``bool`` is none), ``min`` negative or ``max`` below 1.
+        ValueError
+            When both are ``None``, or ``min`` is above ``max``.
+        """
+        super().__init__(min=min, max=max)
+        # the fields are verified one by one - how they stand to each other is checked here
+        if self.min is None and self.max is None:
+            raise ValueError("A Length needs a min or a max")
+
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError("The min of a Length is above its max")
+
+    def updating(self, **values: Any) -> Self:
+        """A copy with ``values`` replaced - made again, so it is checked."""
+        return type(self)(**{**self.to_mapping(), **values})
+
+    def __replace__(self, **values: Any) -> Self:
+        return self.updating(**values)
+
+
+def _verified_bound[Bound: int | float | date | time | datetime | None](value: Bound) -> Bound:
+    # what the type of a bound cannot say: a number is finite, a time or a datetime has no fraction
+    # of a second (no form sends one), and a time has no time zone (it is compared on its wall
+    # clock). An ``int`` is always finite, and too large for a float to hold it may be
+    if isinstance(value, float) and not isfinite(value):
+        raise ValueError("A bound is finite")
+
+    if isinstance(value, time | datetime) and value.microsecond:
+        raise ValueError("A time or datetime bound has no fraction of a second")
+
+    if isinstance(value, time) and value.tzinfo is not None:
+        raise ValueError("A time bound has no time zone")
+
+    return value
+
+
+class Bounds(State):
+    """The smallest and the largest value of a number, date, time or datetime: metadata of a field.
+
+    Declared with ``Annotated``, outermost, as ``Length``:
+    ``age: Annotated[int, Bounds(min=0, max=150)]``. The
+    bounds are of the kind of the field - an ``int`` field takes ``int`` bounds, a ``float`` one
+    ``int`` or ``float``, a ``date`` field ``date`` (no ``datetime``), a ``time`` field ``time``, a
+    ``datetime`` field ``datetime`` (one without a time zone is UTC). A ``time`` or ``datetime``
+    bound has no fraction of a second, as no form can send one. ``bind_form`` refuses a value
+    outside them, and ``ui.fields_of`` gives the control ``min`` and ``max`` (a ``datetime`` as the
+    wall clock of the ``time_zone`` of the ``Formats``; not that end where its wall clock is past
+    an end of the calendar, which the input cannot hold - the message of a refusal then writes the
+    bound in UTC, or as it is given where it is past the calendar in UTC too).
+
+    A ``State``: every way of making one checks it, ``updating`` and ``copy.replace`` included.
+
+    Parameters
+    ----------
+    min : int | float | date | time | datetime | None
+        The smallest value.
+    max : int | float | date | time | datetime | None
+        The largest value, not below ``min``.
+    """
+
+    min: Annotated[int | float | date | time | datetime | None, Verifier(_verified_bound)] = None
+    max: Annotated[int | float | date | time | datetime | None, Verifier(_verified_bound)] = None
+
+    def __init__(
+        self,
+        *,
+        min: int | float | date | time | datetime | None = None,  # noqa: A002
+        max: int | float | date | time | datetime | None = None,  # noqa: A002
+    ) -> None:
+        """Make the bounds.
+
+        Parameters
+        ----------
+        min : int | float | date | time | datetime | None
+            The smallest value.
+        max : int | float | date | time | datetime | None
+            The largest value.
+
+        Raises
+        ------
+        ValidationError
+            When a field breaks its rule, as for any ``State``: a bound of none of those types (a
+            ``bool`` is none), a ``float`` which is not finite, a ``time`` with a time zone, or a
+            ``time`` or ``datetime`` with a ``microsecond``.
+        ValueError
+            When both are ``None``, the two are of different kinds, or ``min`` is above ``max``.
+        """
+        super().__init__(min=min, max=max)
+        # the fields are verified one by one - how they stand to each other is checked here
+        if self.min is None and self.max is None:
+            raise ValueError("Bounds need a min or a max")
+
+        kinds: AbstractSet[FieldKind] = {
+            _bound_kind(bound) for bound in (self.min, self.max) if bound is not None
+        }
+        if not any(kinds <= set(takes) for takes in _BOUND_KINDS.values()):
+            raise ValueError("The min and the max of Bounds are of different kinds")
+
+        if self.min is not None and self.max is not None and _above(self.min, self.max):
+            raise ValueError("The min of Bounds is above its max")
+
+    def updating(self, **values: Any) -> Self:
+        """A copy with ``values`` replaced - made again, so it is checked."""
+        return type(self)(**{**self.to_mapping(), **values})
+
+    def __replace__(self, **values: Any) -> Self:
+        return self.updating(**values)
+
+
+def _above(value: Any, limit: Any, /) -> bool:
+    # whether ``value`` is past ``limit`` from below, compared as the field does: a datetime as a
+    # moment (without a time zone it is UTC), a time on its wall clock
+    if isinstance(value, datetime):
+        return instant(value) > instant(limit)
+
+    if isinstance(value, time):
+        return value.replace(tzinfo=None) > limit.replace(tzinfo=None)
+
+    return value > limit
+
+
+def _rows(value: int | None) -> int | None:
+    if value is not None and value < 1:
+        raise ValueError("The lines of a Control are at least 1")
+
+    return value
+
+
+def _autocomplete(value: str | None) -> str | None:
+    if value is not None and not value.strip():
+        raise ValueError("The autocomplete of a Control is not blank")
+
+    return value
+
+
+class Control(State):
+    """How the control of a field is written, where it is not a word: metadata of a field.
+
+    Declared with ``Annotated``, outermost, as ``Length``:
+    ``bio: Annotated[str, Control(lines=4)]``,
+    ``email: Annotated[str, Control(autocomplete="email")]``. ``ui.fields_of`` and ``ui.model_form``
+    read it; ``bind_form`` and ``form_values`` do not: they read and write a value the same with
+    or without one. The words of a control (label, hint, placeholder, options) stay in
+    ``FieldText``.
+
+    ``lines`` makes the control of a single ``str`` which is not ``Sensitive`` a ``ui.text_area``
+    of that many rows. ``autocomplete`` belongs to a field whose control is an input, a text area
+    or a select - a single ``str`` (a password too), number, ``UUID``, date, time or datetime, a
+    single choice, or a single ``str``, ``int`` or ``UUID`` given ``options`` by its ``FieldText``
+    - and not to a checkbox or a group of them. What the control of its field cannot take is a
+    ``TypeError`` of ``ui.fields_of`` and ``ui.model_form``, which know the control: ``lines`` on
+    anything but a text area (a field which ``options`` make a select included), ``autocomplete``
+    on a checkbox or a group. A ``Control`` with nothing set changes nothing. Which control takes
+    the focus is no part of the type: it is the ``autofocus`` of the call of ``ui.fields_of`` or
+    ``ui.model_form``.
+
+    A ``State``: every way of making one checks it, ``updating`` and ``copy.replace`` included.
+
+    Parameters
+    ----------
+    lines : int | None
+        The rows of a multi-line text. At least 1.
+    autocomplete : str | None
+        The ``autocomplete`` of the control (``"email"``, ``"current-password"``), not blank.
+    """
+
+    lines: Annotated[int | None, Verifier(_rows)] = None
+    autocomplete: Annotated[str | None, Verifier(_autocomplete)] = None
+
+
 # what a field holds, which decides the way its message is worded
 type FieldKind = Literal[
     "text", "int", "float", "bool", "date", "datetime", "time", "uuid", "choice"
 ]
+
+# the kinds of bound a field of each kind takes: the one table of it, for ``Bounds`` and the fields
+_BOUND_KINDS: Mapping[FieldKind, Sequence[FieldKind]] = {
+    "int": ("int",),
+    "float": ("int", "float"),
+    "date": ("date",),
+    "time": ("time",),
+    "datetime": ("datetime",),
+}
+
+
+def _bound_kind(value: int | float | date | time | datetime, /) -> FieldKind:
+    # what a bound is, as the kind of the field which holds such a value; haiway refuses a ``bool``
+    match value:
+        case int():
+            return "int"
+
+        case float():
+            return "float"
+
+        case datetime():
+            return "datetime"
+
+        case date():
+            return "date"
+
+        case time():
+            return "time"
+
 
 _SCALARS: Mapping[type, FieldKind] = {
     str: "text",
@@ -194,6 +474,11 @@ class FieldShape:
     # the values of a ``Literal`` and of an enumeration by the text a form sends: haiway takes no
     # text for an integer ``Literal`` or a plain ``Enum``. Empty for any other field
     choices: Mapping[str, Any]
+    # the limits declared on the type with ``Annotated``, raw: nothing of the context is in here
+    length: Length | None
+    bounds: Bounds | None
+    # how the control is written, declared on the type with ``Control``
+    control: Control | None
 
     @property
     def required(self) -> bool:
@@ -202,10 +487,16 @@ class FieldShape:
 
 
 def _unwrapped(annotation: Any) -> Any:
-    while get_origin(annotation) is Annotated:
-        annotation = get_args(annotation)[0]
+    # the type itself: no ``Annotated`` around it, no ``type`` alias which stands for it
+    while True:
+        if get_origin(annotation) is Annotated:
+            annotation = get_args(annotation)[0]
 
-    return annotation
+        elif isinstance(annotation, TypeAliasType):
+            annotation = annotation.__value__
+
+        else:
+            return annotation
 
 
 def _without_none(annotation: Any) -> Any:
@@ -283,6 +574,66 @@ def _choices(kind: type[State], name: str, annotation: Any, /) -> Mapping[str, A
     return dict(zip(texts, values, strict=True))
 
 
+def _extras(annotation: Any, /) -> Sequence[Any]:
+    # the metadata of an ``Annotated``, through the ``type`` aliases which stand for one and the
+    # ``Annotated`` (or alias of one) it wraps, as haiway reads them
+    while isinstance(annotation, TypeAliasType):
+        annotation = annotation.__value__
+
+    if get_origin(annotation) is not Annotated:
+        return ()
+
+    inner, *extras = get_args(annotation)
+    return (*_extras(inner), *extras)
+
+
+def _marked[Marker](
+    kind: type[State], name: str, extras: Sequence[Any], marker: type[Marker], /
+) -> Marker | None:
+    # the one place the markers are read from: the extras of the field which haiway keeps, which
+    # are instances only - a bare class (``Annotated[str, Length]``) would declare nothing
+    found: Sequence[Marker] = kind.attribute_annotations(name, marker)
+    if marker in extras:
+        raise TypeError(
+            f"{kind.__qualname__}.{name} is marked with the class {marker.__name__}, not a "
+            f"{marker.__name__}(...)"
+        )
+
+    if len(found) > 1:
+        raise TypeError(
+            f"{kind.__qualname__}.{name} is marked with {marker.__name__} more than once"
+        )
+
+    return found[0] if found else None
+
+
+def _declared_markers(
+    kind: type[State], name: str, annotation: Any, field: FieldKind, /, *, many: bool
+) -> tuple[Length | None, Bounds | None, Control | None]:
+    # what the markers of a field declare, if the limits fit it - raises ``TypeError`` if not. A
+    # ``Control`` is checked where its control is chosen, which the words of the field decide too
+    where: str = f"{kind.__qualname__}.{name}"
+    extras: Sequence[Any] = _extras(annotation)
+    length: Length | None = _marked(kind, name, extras, Length)
+    bounds: Bounds | None = _marked(kind, name, extras, Bounds)
+    control: Control | None = _marked(kind, name, extras, Control)
+    if length is not None and (field != "text" or many):
+        raise TypeError(f"{where} has a Length and is not a single text")
+
+    if bounds is not None:
+        takes: Sequence[FieldKind] | None = _BOUND_KINDS.get(field)
+        if takes is None or many:
+            raise TypeError(
+                f"{where} has Bounds and is not a single number, date, time or datetime"
+            )
+
+        for bound in (bounds.min, bounds.max):
+            if bound is not None and _bound_kind(bound) not in takes:
+                raise TypeError(f"{where} has Bounds which are not of the kind of the field")
+
+    return length, bounds, control
+
+
 @cache
 def field_shapes(kind: type[State]) -> Sequence[FieldShape]:
     """The fields ``bind_form`` reads from a form, in the order of ``kind`` (internal).
@@ -290,7 +641,9 @@ def field_shapes(kind: type[State]) -> Sequence[FieldShape]:
     Raises
     ------
     TypeError
-        For a field of a type ``bind_form`` cannot read from a form.
+        For a field of a type ``bind_form`` cannot read from a form, a ``Length`` or ``Bounds``
+        marker which does not fit it, one marker given twice, or a marker given as its class
+        (``Annotated[str, Length]``) instead of a value of it.
     """
     hints: Mapping[str, Any] = get_type_hints(kind, include_extras=True)
     shapes: MutableSequence[FieldShape] = []
@@ -307,15 +660,23 @@ def field_shapes(kind: type[State]) -> Sequence[FieldShape]:
                 "a checkbox has two states, make it a bool"
             )
 
+        field, many = resolved
+        sensitive: bool = attribute.redaction is not None
+        length, bounds, control = _declared_markers(
+            kind, attribute.name, hints[attribute.name], field, many=many
+        )
         shapes.append(
             FieldShape(
                 name=attribute.name,
                 key=attribute.key,
-                kind=resolved[0],
-                many=resolved[1],
-                sensitive=attribute.redaction is not None,
+                kind=field,
+                many=many,
+                sensitive=sensitive,
                 default=attribute.default if attribute.default.available else None,
                 choices=_choices(kind, attribute.name, hints[attribute.name]),
+                length=length,
+                bounds=bounds,
+                control=control,
             )
         )
 
@@ -373,8 +734,12 @@ def submitted_texts(value: str | Sequence[str] | None, /) -> Sequence[str]:
             return tuple(item for item in values if item.strip())
 
 
-def _text_of(shape: FieldShape, item: Any, /) -> str:
-    # what a form sends for one value of the field, as ``bind_form`` reads it back
+def shown_text(shape: FieldShape, item: Any, /) -> str:
+    """What a form sends for one value of the field, as ``bind_form`` reads it back (internal).
+
+    A ``datetime`` is the wall clock it is shown at already, without a time zone: ``shown_moment``
+    of it.
+    """
     match shape.kind:
         case "float":
             return repr(float(item))
@@ -383,18 +748,25 @@ def _text_of(shape: FieldShape, item: Any, /) -> str:
             return day_text(item) or ""
 
         case "time":
-            return clock_text(item, seconds=item.second != 0)
+            return clock_text(item, seconds=wants_seconds(None, item))
 
         case "datetime":
-            # the wall clock of the ``time_zone`` of the ``Formats``, as ``ui.datetime_field``
-            at: datetime = local_moment(item).replace(tzinfo=None)
-            return moment_text(at, seconds=at.second != 0)
+            return moment_text(item, seconds=wants_seconds(None, item))
 
         case "choice":
             return next((text for text, value in shape.choices.items() if value == item), str(item))
 
         case _:
             return str(item)
+
+
+def _text_of(shape: FieldShape, item: Any, /) -> str:
+    # a ``datetime`` is shown at the wall clock of the ``time_zone`` of the ``Formats``, as
+    # ``ui.datetime_field`` shows it
+    if shape.kind == "datetime":
+        return shown_text(shape, local_moment(item).replace(tzinfo=None))
+
+    return shown_text(shape, item)
 
 
 def field_texts(shape: FieldShape, value: Any, /) -> Sequence[str]:
@@ -466,7 +838,9 @@ def form_values(state: State, /) -> Mapping[str, Sequence[str]]:
     Raises
     ------
     TypeError
-        When a field of ``state`` has a type ``bind_form`` cannot read from a form.
+        When a field of ``state`` has a type ``bind_form`` cannot read from a form, or a ``Length``
+        or ``Bounds`` marker which does not fit its field, or one marker given twice (see
+        ``bind_form``).
     """
     values: MutableMapping[str, Sequence[str]] = {}
     for shape in field_shapes(type(state)):
@@ -519,6 +893,9 @@ def _message(
     words: BindingText = state_of(Texts).binding
     if cause is None:
         return words.missing_choice if shape.kind == "choice" else words.missing
+
+    if isinstance(cause, _LimitError):
+        return _limit_message(shape, cause, words)
 
     if isinstance(cause, _WallClockError):
         return (
@@ -580,6 +957,136 @@ def _input_failure(error: Exception, /) -> BaseException | None:
     return leaves[0]
 
 
+# a text too short or too long for its ``Length``, a value below or above its ``Bounds``
+type _Limit = Literal["too_short", "too_long", "below", "above"]
+
+
+class _LimitError(ValueError):
+    # a text or a value outside what ``Length`` or ``Bounds`` declare; said by ``_message``, so the
+    # ``messages`` of the call come first and the bound is written when the message is
+    def __init__(self, limit: _Limit, bound: Any, /) -> None:
+        super().__init__(f"The value is outside its limit ({limit})")
+        self.limit: _Limit = limit
+        self.bound: Any = bound
+
+
+def _bound_moment(bound: datetime, /) -> str:
+    # on the wall clock of the zone of the ``Formats`` of the context, or else - where that is past
+    # an end of the calendar - in UTC, with the zone shown, in the other conventions of the
+    # ``Formats``; the seconds are written when the wall clock written has some. A bound with a
+    # time zone of its own, less than a day from an end of the calendar, can be past it in UTC too:
+    # it is written as it is
+    marks: Formats = formats_of(None)
+    for zone in (marks, marks.updating(time_zone=UTC_ZONE, zone_shown=True)):
+        if (shown := shown_moment(bound, formats=zone)) is not None:
+            return moment(bound, seconds=wants_seconds(None, shown), formats=zone)
+
+    return bound.isoformat(sep=" ", timespec="seconds" if wants_seconds(None, bound) else "minutes")
+
+
+def _bound_text(shape: FieldShape, bound: Any, /) -> str:
+    # a bound as the person reads it, in the conventions of the ``Formats`` of the context
+    match shape.kind:
+        case "int":
+            return number(bound)
+
+        case "float":
+            # an ``int`` bound exactly, a ``float`` one to the decimals of its shortest text, so
+            # neither reads as another number
+            if isinstance(bound, int):
+                return number(bound)
+
+            exponent: int | str = Decimal(repr(bound)).as_tuple().exponent
+            return decimal(bound, places=max(0, -int(exponent)))
+
+        case "date":
+            return day(bound)
+
+        case "datetime":
+            return _bound_moment(bound)
+
+        case "time":
+            # on the clock of the ``Formats``, as the time of day of a moment
+            return time_of_day(bound, seconds=wants_seconds(None, bound))
+
+        case _:
+            raise AssertionError(f"{shape.kind} has no bounds")
+
+
+def _bounds_words(shape: FieldShape, words: BindingText, /) -> tuple[str, str]:
+    # the texts of a value below and above its ``Bounds``: a number is small or large, a date, a
+    # time or a datetime early or late
+    match shape.kind:
+        case "int" | "float":
+            return words.too_small, words.too_large
+
+        case "date" | "time" | "datetime":
+            return words.too_early, words.too_late
+
+        case _:
+            raise AssertionError(f"{shape.kind} has no bounds")
+
+
+def _limit_message(shape: FieldShape, cause: _LimitError, words: BindingText, /) -> str:
+    match cause.limit:
+        case "too_short":
+            return words.too_short.format(count=number(cause.bound))
+
+        case "too_long":
+            return words.too_long.format(count=number(cause.bound))
+
+        case "below":
+            return _bounds_words(shape, words)[0].format(min=_bound_text(shape, cause.bound))
+
+        case "above":
+            return _bounds_words(shape, words)[1].format(max=_bound_text(shape, cause.bound))
+
+
+_UTF16_UNIT: Final = 2  # bytes of a UTF-16 code unit
+
+
+def _checked_length(length: Length, text: str, /) -> None:
+    # the browser counts UTF-16 code units, and a line break of a text area (sent as "\r\n") as one
+    count: int = len(text.replace("\r\n", "\n").encode("utf-16-le")) // _UTF16_UNIT
+    if length.min is not None and count < length.min:
+        raise _LimitError("too_short", length.min)
+
+    if length.max is not None and count > length.max:
+        raise _LimitError("too_long", length.max)
+
+
+def _checked_bounds(bounds: Bounds, value: Any, /) -> None:
+    if bounds.min is not None and _above(bounds.min, value):
+        raise _LimitError("below", bounds.min)
+
+    if bounds.max is not None and _above(value, bounds.max):
+        raise _LimitError("above", bounds.max)
+
+
+def limits_refuse(shape: FieldShape, text: str, /) -> bool:
+    """Whether ``bind_form`` refuses ``text`` for the ``Length`` or ``Bounds`` of a field.
+
+    For the one text of an option of a select, which a form sends as it is: a text for the
+    ``Length`` of a ``str``, a whole number for the ``Bounds`` of an ``int``. A text which is no
+    number is not judged here.
+    """
+    try:
+        if shape.length is not None:
+            _checked_length(shape.length, text)
+
+        if shape.bounds is not None and shape.kind == "int":
+            _checked_bounds(shape.bounds, _checked(shape, text))
+
+    except _LimitError:
+        return True
+
+    except ValueError:
+        # a text which is no whole number, which ``bind_form`` refuses as such
+        return False
+
+    return False
+
+
 class _WallClockError(ValueError):
     # a date and time which the clocks of the zone show twice or never; said by ``_message``, so
     # the ``messages`` of the call come first, as for any other invalid value
@@ -622,10 +1129,15 @@ def _read_field(
     attribute: Any,
     value: str | Sequence[str] | None,
     /,
+    *,
+    strip: bool,
 ) -> Mapping[str, Any]:
     # what the field adds to the state, nothing when it is absent and optional - raises what
     # bind_form collects as the failure of the field
     present: Sequence[str] = submitted_texts(value)
+    if strip and shape.kind == "text" and not shape.sensitive:
+        present = tuple(text.strip() for text in present)
+
     if shape.kind == "bool":
         # absent is False, whatever the default - a checkbox sends nothing when unchecked
         return {shape.name: attribute.validate(bool(present))}
@@ -641,7 +1153,14 @@ def _read_field(
     if shape.kind == "datetime":
         texts = [_zoned(text) for text in texts]
 
-    return {shape.name: attribute.validate(texts if shape.many else texts[-1])}
+    if shape.length is not None:
+        _checked_length(shape.length, texts[-1])
+
+    validated: Any = attribute.validate(texts if shape.many else texts[-1])
+    if shape.bounds is not None and validated is not None:
+        _checked_bounds(shape.bounds, validated)
+
+    return {shape.name: validated}
 
 
 def bind_form[S: State](
@@ -650,6 +1169,7 @@ def bind_form[S: State](
     /,
     *,
     messages: Mapping[str, str] | None = None,
+    strip: bool = False,
 ) -> S | FormErrors:
     """Build ``kind`` from the values of a submitted form, or answer every error of it.
 
@@ -669,11 +1189,26 @@ def bind_form[S: State](
     ``UUID``, enumerations and ``Literal`` of ``str`` or ``int``, each of them optional too (but
     ``bool``: a checkbox has two states), and ``Sequence`` or ``Set`` of them (but ``bool``). Any
     other field, and an optional ``bool``, makes the call raise ``TypeError``, as does a key of
-    ``messages`` which is no field.
+    ``messages`` which is no field, a ``Length`` on anything but a single ``str``, ``Bounds`` on
+    anything but a single ``int``, ``float``, ``date``, ``time`` or ``datetime`` or of another kind
+    than the field, and a marker given twice to a field. ``bind_form`` does not read a ``Control``:
+    it reads a value the same with or without one, and whether the control of the field takes it
+    is checked by ``ui.fields_of``, which writes the control.
+
+    A field with a ``Length`` or ``Bounds`` (``Annotated[str, Length(max=80)]``) is refused when
+    its value is outside them. A text is checked first, counted in UTF-16 code units with a
+    ``"\\r\\n"`` as one, as the browser counts ``minlength`` and ``maxlength``; a value is checked
+    against its ``Bounds`` once the verifiers accepted it - so a text outside its ``Length`` is
+    refused before the verifiers run. With ``strip`` every text of a ``str`` field (a
+    ``Sequence[str]`` too) which is not ``Sensitive`` is stripped of surrounding whitespace first,
+    before the ``Length`` and the verifiers; a secret never is. The server then counts the stripped
+    text, while the ``minlength`` of the browser counts what was typed.
 
     Every failing field is collected. The message of one is, first that applies: the message of
     a ``FieldError`` raised by a verifier of the field, ``messages`` of its name (the form key or
-    the name of the field), or the ``BindingText`` of ``Texts`` by the kind of the field. A
+    the name of the field), or the ``BindingText`` of ``Texts`` by the kind of the field or the
+    limit (``too_short``, ``too_long``; ``too_small``, ``too_large`` for a number and
+    ``too_early``, ``too_late`` for a date, a time or a datetime). A
     ``FieldError`` raised by the ``__init__`` of ``kind`` is answered the same way - for its
     ``field``, else for the form as a whole. A verifier of a field is caught for ``ValueError``,
     ``TypeError`` and haiway's ``ValidationError`` only - ``bool`` fields included, and the group
@@ -690,6 +1225,9 @@ def bind_form[S: State](
         is one value.
     messages : Mapping[str, str] | None
         Messages to show instead of the defaults, by field.
+    strip : bool
+        Whether the texts of the ``str`` fields which are not ``Sensitive`` lose their surrounding
+        whitespace.
 
     Returns
     -------
@@ -705,7 +1243,7 @@ def bind_form[S: State](
     for shape in shapes:
         try:
             outcome: Mapping[str, Any] = _read_field(
-                shape, attributes[shape.name], values.get(shape.key)
+                shape, attributes[shape.name], values.get(shape.key), strip=strip
             )
 
         except _Missing:

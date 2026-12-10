@@ -2,6 +2,8 @@ import { expect } from "@playwright/test";
 import { HTTP, TASK_PAGE, TITLE, test, uniqueTitle } from "./fixtures.mjs";
 
 const NEEDS_TITLE = /Enter a title/u;
+const TOO_SHORT = /Characters: at least 3/u;
+const TOO_LONG = /Characters: at most 40/u;
 const URLENCODED = /^application\/x-www-form-urlencoded/u;
 const VALIDATE = /\/tasks\/validate-title$/u;
 
@@ -65,4 +67,58 @@ test("a valid submit with a file lands on the task page with the attachment", as
   await expect(
     page.getByRole("dialog", { name: "Attachments" }).getByText("upload-fixture.txt"),
   ).toBeVisible();
+});
+
+test("a model form refused with 422 comes back with its errors, and a saved one answers with a fresh form", async ({
+  page,
+}) => {
+  page.tolerate(HTTP.unprocessable);
+  await page.goto("/lab");
+  const form = page.locator("#lab-note-form");
+  const title = form.locator("#lab-note-form-title");
+  const rating = form.locator("#lab-note-form-rating");
+  const notes = page.locator("#lab-notes");
+  const add = form.getByRole("button", { name: "Add note" });
+  const summary = form.getByRole("group", { name: "There is a problem" });
+
+  // the controls carry the limits of the State, but for the most a text may have: the browser
+  // would cut a longer one, which the server refuses with its message instead
+  await expect(title).toHaveAttribute("minlength", "3");
+  await expect(title).not.toHaveAttribute("maxlength");
+  await expect(rating).toHaveAttribute("min", "1");
+  await expect(rating).toHaveAttribute("max", "5");
+
+  // a refused one is the form placed again by its id, with the errors and what was typed
+  await title.fill("ab");
+  await rating.fill("9");
+  await add.click();
+  await expect(summary.getByRole("link", { name: "Characters: at least 3" })).toBeVisible();
+  await expect(summary.getByRole("link", { name: "Enter a value of at most 5" })).toBeVisible();
+  await expect(title).toHaveAccessibleDescription(TOO_SHORT);
+  await expect(title).toHaveValue("ab");
+  await expect(rating).toHaveValue("9");
+  await expect(notes.getByText("ab", { exact: true })).toHaveCount(0);
+
+  // a title past the most is typed whole, and refused with the message of the limit
+  const long = "x".repeat(41);
+  await title.fill(long);
+  await rating.fill("4");
+  await add.click();
+  await expect(summary.getByRole("link", { name: "Characters: at most 40" })).toBeVisible();
+  await expect(title).toHaveAccessibleDescription(TOO_LONG);
+  await expect(title).toHaveValue(long);
+  await expect(notes.getByText(long, { exact: true })).toHaveCount(0);
+
+  // corrected and saved: the answer is the list and a fresh form, empty and without errors
+  const typed = uniqueTitle("Note");
+  await title.fill(typed);
+  await rating.fill("4");
+  await add.click();
+  const saved = notes.getByRole("listitem").filter({ hasText: typed });
+  await expect(saved).toHaveCount(1);
+  await expect(saved).toContainText("4 of 5");
+  await expect(title).toHaveValue("");
+  await expect(rating).toHaveValue("3");
+  await expect(summary).toHaveCount(0);
+  await expect(title).not.toHaveAttribute("aria-invalid", "true");
 });

@@ -859,8 +859,8 @@ htmx.ul(
 | `form_actions(*children, align="start")`                                                                                                                                            | The row of a form's buttons; `align` is `start`, `end` or `between` |
 | `fieldset(legend, *children, id=None, hint=None, error=None)`                                                                                                                       | A group of fields named by its legend                               |
 | `error_summary(errors, *, title=, heading_level=2, ids=None, id=None)`                                                                                                              | The errors of a form as links to the control of each                |
-| `model_form(kind, *, endpoint, labels, submit_label=None, value=None, errors=None, method="post", label=None, actions=None, id=None)`                                               | A form built from a `State`, which `bind_form` reads                |
-| `fields_of(kind, *, labels, value=None, errors=None)`                                                                                                                               | The controls of a `State` by field name, for a layout of your own   |
+| `model_form(kind, *children, endpoint, labels, submit_label=None, value=None, errors=None, autofocus=None, method="post", label=None, actions=None, id=None)`                       | A form built from a `State`, which `bind_form` reads                |
+| `fields_of(kind, *, labels, value=None, errors=None, autofocus=None, prefix=None)`                                                                                                  | The controls of a `State` by field name, for a layout of your own   |
 | `filters(*children, endpoint, target, label, trigger=)`                                                                                                                             | A `GET` form which sends its fields when one changes                |
 | `hidden(*, name, value)`                                                                                                                                                            | A hidden input                                                      |
 
@@ -886,12 +886,13 @@ Fields:
 | `drop_zone(label, *, name, accept=None, max_size=None, max_files=1, ...)`                               | A file input to which files are dragged, with a list of the files chosen                                                                                                                                                                    |
 
 Every labelled field takes `id`, `hint` and `error`, and most `required`, `disabled`, `value`; the
-table above names what each adds. `field` takes `type` (`text`, `password`, `email`, `search`,
-`url`, `tel`, `number`, `date`, `time`, `datetime-local`, `month`, `week`), `autocomplete`,
-`autofocus`, `placeholder`, `readonly`, `input_mode`, `suggestions`, `validate_endpoint`, and the
-limits of the type: `min`, `max` and `step` for numbers and dates (`step` is a number above zero or
-`"any"`, which accepts fractions, as for a `slider`; the `min` and `max` of a date are text such as
-`"2026-01-31"`; `date_field`, `time_field` and `datetime_field` take values instead, see
+table above names what each adds. `text_area` and `select` take `autocomplete` and `autofocus` as
+`field` does. `field` takes `type` (`text`, `password`, `email`, `search`, `url`, `tel`, `number`,
+`date`, `time`, `datetime-local`, `month`, `week`), `autocomplete`, `autofocus`, `placeholder`,
+`readonly`, `input_mode`, `suggestions`, `validate_endpoint`, and the limits of the type: `min`,
+`max` and `step` for numbers and dates (`step` is a number above zero or `"any"`, which accepts
+fractions, as for a `slider`; the `min` and `max` of a date are text such as `"2026-01-31"`;
+`date_field`, `time_field` and `datetime_field` take values instead, see
 [Dates and times](#dates-and-times)), `pattern`, `min_length` and `max_length` for text. A limit
 which does not belong to the type is a `MarkupError`. Limits are what the browser accepts: they
 write no hint, so give the `hint` from the same constant. `layout` of a group is `stack` or
@@ -1129,7 +1130,49 @@ async def signup(request):
     (the form key or the field name), or a default by the type - "Enter a value" (a missing one),
     "Choose an option" (a missing choice), "Enter a whole number", "Enter a number", "Enter a date",
     "Enter a date and time", "Enter a time", "Choose one of the options" and else "Enter a valid
-    value"
+    value", or, for a limit declared on the `State` (see below), "Characters: at least {count}",
+    "Characters: at most {count}", "Enter a value of at least {min}" and "Enter a value of at most
+    {max}" for an `int` or a `float`, "Enter {min} or later" and "Enter {max} or earlier" for a
+    date, a time or a datetime (`too_short`, `too_long`, `too_small`, `too_large`, `too_early`,
+    `too_late` of `BindingText`)
+- Limits are declared on the type with `Annotated`, which haiway requires to be the outermost
+    annotation of the field (`Annotated[str, Length(max=80)] | None` is a `TypeError`; write
+    `Annotated[str | None, Length(max=80)] = None`; a `type` alias of an `Annotated` counts as one,
+    and is outermost too - `Name | None` of an alias `Name` is a `TypeError` as well):
+    `name: Annotated[str, Length(min=2, max=80)]` for the number of characters of a single `str` (a
+    `Sensitive` one too) and `age: Annotated[int, Bounds(min=0, max=150)]` for the smallest and
+    largest value of an `int`, `float`, `date`, `time` or `datetime` (the bounds are of the kind of
+    the field, see `Bounds`; a `datetime` bound without a time zone is UTC, and no `time` or
+    `datetime` bound has a fraction of a second). A text is checked first and counted as the browser
+    counts `minlength` and `maxlength`, in UTF-16 code units (an emoji is two) with a `"\r\n"` as
+    one, so a text outside its `Length` is refused before the verifiers run; a value is checked
+    against its `Bounds` after them (a `datetime` as a moment). In a message `{count}` is a whole
+    number and `{min}` and `{max}` a number, a date, a time or a datetime written in the `Formats`
+    of the context (a time on its clock: `8:00 AM` under `clock="12h"`, `08:00` on the 24-hour
+    clock, with the seconds when it has some: `5:30:15 PM`, `17:30:15`). A marker on any other
+    field, a bound of another kind than the field, a marker given twice, or one given as its class
+    (`Annotated[str, Length]`) instead of a value of it, is a `TypeError`.
+    `bind_form(..., strip=True)` strips every text of a `str` field which is not `Sensitive` before
+    the `Length` and the verifiers, so the server counts the stripped text where the `minlength` of
+    the browser counts what was typed; a secret is never stripped
+- `Length`, `Bounds` and `Control` are haiway `State`s with keyword-only fields (`Length(max=80)`;
+    `Length(80)` is a `TypeError`). Every way of making one checks it - the constructor, `updating`,
+    `copy.replace`, `validate`, `from_mapping` - and a field which is wrongly typed or out of range
+    raises haiway's `ValidationError`, which is not a `ValueError` (a `Length` with a negative
+    `min`, a `max` below 1, a value which is not a whole number, or a `bool`; `Bounds` with a
+    `bool`, a `float` which is not finite, a `time` or `datetime` with a fraction of a second, a
+    `time` with a time zone; a `Control` with `lines` below 1 or not whole, a blank `autocomplete`).
+    What spans fields is a `ValueError`: a `Length` or `Bounds` with neither end, a `min` above the
+    `max`, `Bounds` of different kinds
+- `Control(lines=None, autocomplete=None)` is the third marker, for how the control of
+    `ui.fields_of` is written where that is no word: `lines` makes a single `str` which is not
+    `Sensitive` a text area of that many rows, `autocomplete` goes to an input (a text, a password,
+    a `UUID`, a number, a date, a time or a datetime), a text area and a select. `Control()` with
+    nothing set changes nothing. A `Control` on a field which cannot take it - `lines` on anything
+    but a text area (a select made by `options` too), `autocomplete` on a checkbox or a group of
+    checkboxes - is a `TypeError` of `ui.fields_of` and `ui.model_form`, which choose the control;
+    `bind_form` and `form_values` do not read a `Control` at all. Which control takes the focus is
+    not a marker: it is the `autofocus` of the call
 - `FieldError(message, field=None)` may also be raised by the `__init__` of the `State`, for a check
     across fields: with `field` it is the error of that field, without it, or naming no field, the
     error of the form as a whole, which comes back as `FormErrors.form` and not in `fields`. Any
@@ -1147,17 +1190,29 @@ from typing import Annotated, Literal
 
 from haiway import Sensitive, State
 
-from paive import FormErrors, bind_form, fragment_response, read_form_values, ui, update, view
+from paive import (
+    Bounds,
+    Control,
+    FormErrors,
+    Length,
+    bind_form,
+    fragment_response,
+    read_form_values,
+    ui,
+    update,
+    view,
+)
 from paive.components import FieldText
 from paive.markup import Node
 
 
 class Settings(State):
-    name: str
-    port: int = 8080
+    name: Annotated[str, Length(min=2, max=80)]
+    port: Annotated[int, Bounds(min=1, max=65535)] = 8080
     mode: Literal["fast", "safe"] = "safe"
     admin: bool = False
     token: Annotated[str | None, Sensitive] = None
+    notes: Annotated[str, Length(max=500), Control(lines=4)] = ""
 
 
 LABELS: Mapping[str, str | FieldText] = {
@@ -1166,6 +1221,7 @@ LABELS: Mapping[str, str | FieldText] = {
     "mode": FieldText(label="Mode", placeholder="Choose a mode"),
     "admin": "Administrator",
     "token": "Token",
+    "notes": "Notes",
 }
 
 
@@ -1192,20 +1248,27 @@ async def settings(request):
             return update(settings_form(saved))
 ```
 
-- `model_form(kind, *, endpoint, labels, ...)` (all the parameters are in the table above) writes
-    `ui.message(errors.form)` when there is one, an `error_summary` of `errors.fields`, the controls
-    one under another, and the row with the submit button (`submit_label`, else
-    `model_form_submit_label` of `Texts`) followed by `actions`. Native validation is off: the
-    server is the check, and says what is wrong in your words. The form is the root of a view, which
-    gives it its id
-- `fields_of(kind, *, labels, value=None, errors=None)` is the `Mapping` of the controls by the name
-    of the field, in the order of the `State`. Each sends its value under the form key and has the
-    id `pv-<key>`, which `error_summary` links to. With an `id`, `model_form` gives them
-    `<id>-<key>` and the summary `<id>-error-summary`, so two forms in one page never share an id (a
-    key which is itself `error-summary` would collide: alias such a field)
+- `model_form(kind, *children, endpoint, labels, ...)` (all the parameters are in the table above)
+    writes `ui.message(errors.form)` when there is one, an `error_summary` of `errors.fields`, the
+    controls one under another, the `children` (a `ui.hidden` input, a note) and the row with the
+    submit button (`submit_label`, else `model_form_submit_label` of `Texts`) followed by `actions`.
+    The form has no `target` and no `swap`: the handler places the answer by id with `update`. A
+    list with a form which adds to it answers `update(notes_view(...), note_form())` - the list and
+    a fresh form, which is empty and has no errors - when the form is valid, and
+    `update(note_form(sent, errors), status_code=422)` when it is refused (`notes_view` and
+    `note_form` are views of your own). Native validation is off: the server is the check, and says
+    what is wrong in your words. The form is the root of a view, which gives it its id
+- `fields_of(kind, *, labels, value=None, errors=None, autofocus=None, prefix=None)` is the
+    `Mapping` of the controls by the name of the field, in the order of the `State`. Each sends its
+    value under the form key and has the id `pv-<key>`, which `error_summary` links to. With an
+    `id`, `model_form` gives them `<id>-<key>` and the summary `<id>-error-summary`, so two forms in
+    one page never share an id (a key which is itself `error-summary` would collide: alias such a
+    field). `fields_of(prefix=...)` gives `<prefix>-<key>` the same way: give each `fields_of` form
+    of one page its own prefix, and its `error_summary` the matching `ids=` and an `id=` of its own
 - `labels` is keyed by field name or form key, as `messages` of `bind_form`, and has to cover every
     field; a missing or an unknown key is a `TypeError`. A text is the label, a `FieldText` adds the
-    `hint`, the `placeholder` and the `options`. The label is an accessible name, never empty
+    `hint`, the `placeholder` and the `options` - words only; what else a control needs is a
+    `Control` on the `State`. The label is an accessible name, never empty
 - The control is chosen by the type: `str` and `UUID` a text input (`required` unless the field has
     a default), `str` marked `Sensitive` a password input which never holds a value, `int` a number
     input of step 1, `float` one of any step, `bool` a checkbox (never required), `date`, `time` and
@@ -1215,21 +1278,41 @@ async def settings(request):
     group of checkboxes. The value of an option is the text of the value (`str(member.value)` for an
     enumeration). A `str`, `int` or `UUID` given `options` is a `select`, a `Sequence[str]` given
     `options` a group of checkboxes. An optional field (`X | None`) is its base. A `str` is a single
-    line: the browser drops the line breaks of what is typed in a text input, so put a
-    `ui.text_area` of your own beside the generated controls for a longer text
+    line - the browser drops the line breaks of what is typed in a text input - unless it is marked
+    `Control(lines=...)`, which makes it a `ui.text_area` of that many rows (`lines` is a
+    `TypeError` on anything but a single `str` which is not `Sensitive` and has no `options`;
+    `autocomplete` reaches an input, a text area and a select - one made by `options` or of a single
+    `Literal` or enumeration too - and is a `TypeError` on a checkbox or a group of checkboxes).
+    `autofocus` names the one field, by its field name or form key as `labels`, whose control takes
+    the focus: an input, a password, a text area or a select, never a checkbox or a group of
+    checkboxes; a name which matches no field, or such a field, is a `TypeError`; a
+    `ui.error_summary` with errors of fields, placed before the controls (`ui.model_form` places it
+    there), takes the focus instead, and a refusal of the form alone has no summary. A `Length`
+    gives a text input, a text area or a password `minlength` and no `maxlength` - the browser would
+    cut a longer text as it is typed or pasted, where `bind_form` refuses it with `too_long` and the
+    user sees why. A `Bounds` gives a number, date, time or datetime input `min` and `max` (a
+    `datetime` as the wall clock of the `time_zone` of the `Formats`; seconds in a bound set `step=1`;
+    a `datetime` bound which cannot be shown in that zone, as its wall clock there falls outside
+    the years 1 to 9999, is not written to the control at that end, and the refusal writes the bound
+    in UTC, or as it is given where it is past the calendar in UTC too); a select takes no limit,
+    `bind_form` still enforces it, so an option which the limits always refuse is a `MarkupError`
 - `value` is `None` (the defaults), an instance (shown through `form_values`) or the raw submission
     (what `read_form_values` returned, shown as typed: a text which is no choice of a select or a
     group is dropped, a scalar sent twice shows the last one). A secret is shown from none of them
 - `bind_form`, `form_values` and `fields_of` raise `TypeError` for whatever `bind_form` cannot read
     (a nested `State`, a mapping, a union, a choice a form sends as a blank or as the text of
-    another); `fields_of` for a sequence of anything but texts and choices, a sequence of texts
-    without `options`, `Sensitive` on anything but a single text, `options` which are not exactly
-    the choices of a `Literal` or an enumeration (they only word them), and a `labels` or `errors`
-    which names no field, or one twice (by its name and by its key). It raises `MarkupError` for
-    words which ask a control for what it has no place for (a placeholder on a checkbox, a date or a
-    group of checkboxes, `options` on a float or a password), for a value outside the `options` of
-    its select, and for two controls which would write the same id - checked whatever `errors` holds
-    (`name` with `name-hint`, a group `tags` with a field `tags-0`, a key `error-summary`)
+    another) and for a marker which does not fit (a `Length` on anything but a single `str`,
+    `Bounds` on anything but a single `int`, `float`, `date`, `time` or `datetime` or of another
+    kind than the field, a marker given twice or as its class); `fields_of` also for a `Control`
+    which the control of its field cannot take, for a sequence of anything but texts and choices, a
+    sequence of texts without `options`, `Sensitive` on anything but a single text, `options` which
+    are not exactly the choices of a `Literal` or an enumeration (they only word them), and a
+    `labels` or `errors` which names no field, or one twice (by its name and by its key). It raises
+    `MarkupError` for words which ask a control for what it has no place for (a placeholder on a
+    checkbox, a date or a group of checkboxes, `options` on a float or a password), for a value
+    outside the `options` of its select, and for two controls which would write the same id -
+    checked whatever `errors` holds (`name` with `name-hint`, a group `tags` with a field `tags-0`,
+    a key `error-summary`)
 - `form_values` is what `bind_form` reads back, but for what a form cannot hold: the fractions of a
     second, the time zone of a `time` (read back without one), a `datetime` without a time zone
     (read back aware, as UTC in the zone of the `Formats`) or in an hour the clocks of the zone

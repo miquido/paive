@@ -14,7 +14,9 @@ The root package re-exports the names applications use most.
         - Action
         - Address
         - BindingText
+        - Bounds
         - Branding
+        - Control
         - Download
         - DownloadSources
         - Endpoint
@@ -29,6 +31,7 @@ The root package re-exports the names applications use most.
         - HtmxSettings
         - KeyedView
         - Language
+        - Length
         - Localization
         - Logo
         - MultipartForm

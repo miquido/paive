@@ -74,6 +74,13 @@ def test_moment_is_in_utc_to_the_minute() -> None:
     assert moment(local) == "2026-01-31 06:05 UTC"
 
 
+def test_moment_writes_the_seconds_when_asked() -> None:
+    at = datetime(2026, 1, 31, 20, 5, 7, tzinfo=UTC)
+    assert moment(at, seconds=True) == "2026-01-31 20:05:07 UTC"
+    assert moment(at, seconds=True, formats=Formats(clock="12h")) == "2026-01-31 8:05:07 PM UTC"
+    assert moment(at) == "2026-01-31 20:05 UTC"
+
+
 def test_time_of_is_a_machine_readable_time_element() -> None:
     at = datetime(2026, 1, 31, 8, 5, tzinfo=UTC)
     assert render(time_of(at)) == f'<time datetime="{at.isoformat()}">2026-01-31 08:05 UTC</time>'

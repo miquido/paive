@@ -5,7 +5,7 @@ from paive._localization import Language, Localization, language_address, locali
 from paive._origin import SameOrigin, same_origin
 from paive._placement import Download, KeyedView, Remove, View, update, view
 from paive._routing import Address, Endpoint, Handler, address, routing
-from paive.binding import FieldError, FormErrors, bind_form, form_values
+from paive.binding import Bounds, Control, FieldError, FormErrors, Length, bind_form, form_values
 from paive.branding import Branding, Logo
 from paive.components import TOASTS, Action, PageWidth, Paging, Target, ui
 from paive.formatting import Formats
@@ -53,7 +53,9 @@ __all__ = (
     "Action",
     "Address",
     "BindingText",
+    "Bounds",
     "Branding",
+    "Control",
     "Download",
     "DownloadSources",
     "Endpoint",
@@ -68,6 +70,7 @@ __all__ = (
     "HtmxSettings",
     "KeyedView",
     "Language",
+    "Length",
     "Localization",
     "Logo",
     "MultipartForm",

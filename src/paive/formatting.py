@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Context, Decimal
 from math import isfinite
 from typing import Annotated, Any, Literal, Self
@@ -340,37 +340,46 @@ def day(value: date, *, formats: Formats | None = None) -> str:
     return marks.date_mark.join(parts[part] for part in marks.date_order)
 
 
-def _clock(at: datetime, marks: Formats, /) -> str:
+def _clock(at: datetime | time, marks: Formats, /, *, seconds: bool = False) -> str:
+    rest: str = f":{at.second:02d}" if seconds else ""
     if marks.clock == "24h":
-        return f"{at.hour:02d}:{at.minute:02d}"
+        return f"{at.hour:02d}:{at.minute:02d}{rest}"
 
     afternoon, hour = divmod(at.hour, _HALF_DAY)
-    return f"{hour or _HALF_DAY}:{at.minute:02d} {'PM' if afternoon else 'AM'}"
+    return f"{hour or _HALF_DAY}:{at.minute:02d}{rest} {'PM' if afternoon else 'AM'}"
 
 
-def moment(at: datetime, *, formats: Formats | None = None) -> str:
+def time_of_day(at: time, /, *, seconds: bool = False, formats: Formats | None = None) -> str:
+    # a time of day on the ``clock`` of the formats, as ``moment`` writes the one of a moment, its
+    # time zone not written (internal: the bounds ``bind_form`` names in its messages)
+    return _clock(at, formats_of(formats), seconds=seconds)
+
+
+def moment(at: datetime, *, seconds: bool = False, formats: Formats | None = None) -> str:
     """A moment in the time zone of ``Formats`` to the minute - ``2026-01-31 08:05 UTC`` by default.
 
     A datetime without a time zone is taken as UTC; one with a time zone is converted to the
     ``time_zone`` of the formats, with the offset of that moment (so either side of a change of
     summer time is right). With ``zone_shown`` the zone follows: ``UTC``, or the offset as
-    ``UTC+01:00``.
+    ``UTC+01:00``. With ``seconds`` the time of day has its seconds too: ``08:05:30``.
 
     Parameters
     ----------
     at : datetime
         The moment to write.
+    seconds : bool
+        Whether the time of day is written to the second.
     formats : Formats | None
         The conventions to write it in; the ``Formats`` of the context when ``None``.
 
     Returns
     -------
     str
-        The date (``day``), the time of day to the minute, seconds dropped, and the zone.
+        The date (``day``), the time of day to the minute (or the second), and the zone.
     """
     marks: Formats = formats_of(formats)
     local: datetime = _local(at, marks)
-    text: str = f"{day(local, formats=marks)} {_clock(local, marks)}"
+    text: str = f"{day(local, formats=marks)} {_clock(local, marks, seconds=seconds)}"
     if not marks.zone_shown:
         return text
 

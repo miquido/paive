@@ -35,7 +35,7 @@ classifiers = [
   "Topic :: Text Processing :: Markup :: HTML",
 ]
 dependencies = [
-    "haiway~=0.68.1",
+    "haiway~=0.70.2",
     "starlette~=1.10",
 ]
 

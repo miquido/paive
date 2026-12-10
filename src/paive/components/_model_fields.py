@@ -1,10 +1,12 @@
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from datetime import date, datetime, time
 from typing import Annotated
 
 from haiway import State, Verifier
 
 from paive._context import state_of
 from paive._hooks import ERROR_SUFFIX
+from paive._moments import shown_moment, wants_seconds
 from paive._routing import Address
 from paive.binding import (
     CHECKED,
@@ -14,6 +16,9 @@ from paive.binding import (
     field_texts,
     form_values,
     given_by_field,
+    limits_refuse,
+    shape_named,
+    shown_text,
     submitted_texts,
 )
 from paive.components._base import (
@@ -37,6 +42,7 @@ from paive.components._fields import (
     field_id,
     resolved_options,
     select,
+    text_area,
 )
 from paive.components._forms import (
     ERROR_SUMMARY_ID,
@@ -65,8 +71,8 @@ class FieldText(State):
     hint : str | None
         The muted line under the control, which describes it.
     placeholder : str | None
-        The text of an empty input, or of the empty option of a select. Only a field which is an
-        input or a select takes one.
+        The text of an empty input or text area, or of the empty option of a select. Only a
+        field which is an input, a text area or a select takes one.
     options : Sequence[str | Option | OptionGroup] | None
         The choices of the field, which makes a ``str``, ``int`` or ``UUID`` a ``select`` and a
         ``Sequence[str]`` a group of checkboxes (no ``OptionGroup`` there). For a ``Literal`` or an
@@ -82,7 +88,7 @@ class FieldText(State):
 
 
 def _refused(kind: type[State], shape: FieldShape, why: str, /) -> TypeError:
-    # the type of the field has no control
+    # the type of the field has no control, or declares what its control cannot take
     return TypeError(f"{kind.__qualname__}.{shape.name} {why}")
 
 
@@ -177,12 +183,76 @@ def _choices(
     return words.options
 
 
-_SECONDS_COLONS = 2
 _INPUT_TYPES: Mapping[str, RangedType] = {
     "date": "date",
     "time": "time",
     "datetime": "datetime-local",
 }
+
+
+type _Shown = int | float | date | time | None
+
+
+def _shown_bounds(shape: FieldShape, /) -> tuple[_Shown, _Shown]:
+    # the ``min`` and ``max`` of the control, as it shows them: a ``datetime`` as the wall clock of
+    # the zone of the ``Formats`` of the context - computed here, at render time, as ``FieldShape``
+    # keeps the bounds as declared - and none where that wall clock is past an end of the calendar:
+    # the input cannot hold it, and ``bind_form`` still refuses a value past the bound
+    if shape.bounds is None:
+        return None, None
+
+    low, high = (
+        shown_moment(bound) if isinstance(bound, datetime) else bound
+        for bound in (shape.bounds.min, shape.bounds.max)
+    )
+    return low, high
+
+
+def _single_line(kind: type[State], shape: FieldShape, control: str, /) -> str | None:
+    # the ``autocomplete`` the ``Control`` of a field gives a ``control`` which has no rows - an
+    # input, a password, a select. Whether a ``Control`` fits is decided only here and in
+    # ``_unmarked`` (which also refuses the ``autofocus`` of the call), where the control is chosen:
+    # the words of the field choose it too. Every control but those of ``_unmarked`` takes the focus
+    if shape.control is None:
+        return None
+
+    if shape.control.lines is not None:
+        raise _refused(kind, shape, f"has a Control with lines, which {control} does not take")
+
+    return shape.control.autocomplete
+
+
+def _unmarked(kind: type[State], shape: FieldShape, control: str, /, *, focus: bool) -> None:
+    # a ``control`` which takes nothing a ``Control`` sets, nor the focus - a checkbox, a group of
+    # them, which ``ui.checkbox`` and ``ui.checkbox_group`` write without either
+    if _single_line(kind, shape, control) is not None:
+        raise _refused(
+            kind, shape, f"has a Control with autocomplete, which {control} does not take"
+        )
+
+    if focus:
+        raise _refused(kind, shape, f"is given autofocus, which {control} does not take")
+
+
+def _min_length(shape: FieldShape, /) -> int | None:
+    # the ``minlength`` the ``Length`` of a field gives its control. No ``maxlength``: the browser
+    # would cut a longer text as it is typed or pasted, where ``bind_form`` says it is too long
+    return None if shape.length is None else shape.length.min
+
+
+def _clock_of(shape: FieldShape, written: str | None, /) -> time | datetime | None:
+    # the text a time or datetime control holds read back, for whether it has seconds: ``None``
+    # for none, and for a submitted text which is no time
+    if written is None:
+        return None
+
+    try:
+        return (
+            time.fromisoformat(written) if shape.kind == "time" else datetime.fromisoformat(written)
+        )
+
+    except ValueError:
+        return None
 
 
 def _password(
@@ -192,6 +262,7 @@ def _password(
     *,
     cid: str,
     error: str | None,
+    focus: bool,
 ) -> Node:
     if shape.kind != "text" or shape.many:
         raise _refused(kind, shape, "is Sensitive and not a single text: nothing can show it")
@@ -205,7 +276,10 @@ def _password(
         id=cid,
         type="password",
         required=shape.required,
+        autocomplete=_single_line(kind, shape, "a password"),
+        autofocus=focus,
         placeholder=words.placeholder,
+        min_length=_min_length(shape),
         hint=words.hint,
         error=error,
     )
@@ -220,6 +294,7 @@ def _choice(
     cid: str,
     error: str | None,
     dropping: bool,
+    focus: bool,
 ) -> Node:
     # a select, or a group of checkboxes for a sequence. ``dropping``: the texts come from a
     # submission, so what is no choice is dropped, not refused
@@ -228,7 +303,16 @@ def _choice(
 
     choices: Sequence[str | Option | OptionGroup] = _choices(kind, shape, words)
     resolved: Sequence[Option] = resolved_options(choices)
+    for option in resolved:
+        if not option.disabled and limits_refuse(shape, option.value):
+            raise _misused(
+                kind,
+                shape,
+                f"offers the option {option.value!r}, which its Length or Bounds always refuse",
+            )
+
     if shape.many:
+        _unmarked(kind, shape, "a group of checkboxes", focus=focus)
         if words.placeholder is not None:
             raise _misused(kind, shape, "is a group of choices, which has no placeholder")
 
@@ -250,6 +334,7 @@ def _choice(
             error=error,
         )
 
+    autocomplete: str | None = _single_line(kind, shape, "a select")
     enabled: Sequence[str] = [option.value for option in resolved if not option.disabled]
     text: str | None = texts[-1] if texts else None
     return select(
@@ -259,6 +344,8 @@ def _choice(
         options=choices,
         value=None if dropping and text not in enabled else text,
         required=shape.required,
+        autocomplete=autocomplete,
+        autofocus=focus,
         placeholder=words.placeholder,
         hint=words.hint,
         error=error,
@@ -273,9 +360,11 @@ def _input(
     *,
     cid: str,
     error: str | None,
+    focus: bool,
 ) -> Node:
     text: str | None = texts[-1] if texts else None
     if shape.kind == "bool":
+        _unmarked(kind, shape, "a checkbox", focus=focus)
         if words.placeholder is not None:
             raise _misused(kind, shape, "is a checkbox, which has no placeholder")
 
@@ -289,13 +378,34 @@ def _input(
             error=error,
         )
 
+    min_length: int | None = _min_length(shape)
+    if shape.kind == "text" and shape.control is not None and shape.control.lines is not None:
+        return text_area(
+            words.label,
+            name=shape.key,
+            id=cid,
+            value=text,
+            rows=shape.control.lines,
+            required=shape.required,
+            autocomplete=shape.control.autocomplete,
+            autofocus=focus,
+            hint=words.hint,
+            error=error,
+            min_length=min_length,
+            placeholder=words.placeholder,
+        )
+
+    autocomplete: str | None = _single_line(kind, shape, "an input")
     if shape.kind in _INPUT_TYPES:
         if words.placeholder is not None:
             raise _misused(kind, shape, "is a date or a time, which has no placeholder")
 
+        low, high = _shown_bounds(shape)
         # a time with seconds needs the step of a second, or the browser calls it invalid
-        seconds: bool = (
-            shape.kind != "date" and text is not None and text.count(":") == _SECONDS_COLONS
+        seconds: bool = shape.kind != "date" and wants_seconds(
+            None,
+            _clock_of(shape, text),
+            *(at for at in (low, high) if isinstance(at, time | datetime)),
         )
         return field(
             words.label,
@@ -303,22 +413,32 @@ def _input(
             id=cid,
             type=_INPUT_TYPES[shape.kind],
             required=shape.required,
+            autocomplete=autocomplete,
+            autofocus=focus,
             value=text,
             step=1 if seconds else None,
+            min=None if low is None else shown_text(shape, low),
+            max=None if high is None else shown_text(shape, high),
             hint=words.hint,
             error=error,
         )
 
     number: bool = shape.kind in ("int", "float")
+    low, high = _shown_bounds(shape)
     return field(
         words.label,
         name=shape.key,
         id=cid,
         type="number" if number else "text",
         required=shape.required,
+        autocomplete=autocomplete,
+        autofocus=focus,
         placeholder=words.placeholder,
         value=text,
         step=("any" if shape.kind == "float" else 1) if number else None,
+        min=None if low is None else shown_text(shape, low),
+        max=None if high is None else shown_text(shape, high),
+        min_length=min_length,
         hint=words.hint,
         error=error,
     )
@@ -333,9 +453,10 @@ def _widget(
     cid: str,
     error: str | None,
     dropping: bool,
+    focus: bool,
 ) -> Node:
     if shape.sensitive:
-        return _password(kind, shape, words, cid=cid, error=error)
+        return _password(kind, shape, words, cid=cid, error=error, focus=focus)
 
     if shape.many and shape.kind not in ("choice", "text"):
         raise _refused(kind, shape, f"is a sequence of {shape.kind} values, which no control fits")
@@ -344,9 +465,11 @@ def _widget(
         raise _refused(kind, shape, "is a sequence of texts, which has a control only with options")
 
     if shape.kind == "choice" or words.options is not None:
-        return _choice(kind, shape, words, texts, cid=cid, error=error, dropping=dropping)
+        return _choice(
+            kind, shape, words, texts, cid=cid, error=error, dropping=dropping, focus=focus
+        )
 
-    return _input(kind, shape, words, texts, cid=cid, error=error)
+    return _input(kind, shape, words, texts, cid=cid, error=error, focus=focus)
 
 
 def _derived_ids(
@@ -373,11 +496,18 @@ def _fields_of(
     labels: Mapping[str, str | FieldText],
     value: FieldValue,
     errors: Mapping[str, str] | None,
+    autofocus: str | None,
     prefix: str | None,
     reserved: Sequence[str] = (),
 ) -> Mapping[str, Node]:
     shapes: Sequence[FieldShape] = field_shapes(kind)
     words: Mapping[str, FieldText] = _words_by_field(kind, shapes, labels)
+    # the field which takes the focus, by its name or its form key as ``labels``; whether its
+    # control can take it is decided where the control is chosen
+    focused: FieldShape | None = None if autofocus is None else shape_named(shapes, autofocus)
+    if autofocus is not None and focused is None:
+        raise TypeError(f"autofocus of {kind.__qualname__} names no field: {autofocus}")
+
     ids: Sequence[str] = [
         *reserved,
         *(
@@ -406,6 +536,7 @@ def _fields_of(
             cid=control_id(prefix, shape.key),
             error=messages.get(shape.key),
             dropping=dropping,
+            focus=shape is focused,
         )
         for shape in shapes
     }
@@ -417,13 +548,18 @@ def fields_of[S: State](
     labels: Mapping[str, str | FieldText],
     value: S | Mapping[str, str | Sequence[str]] | None = None,
     errors: Mapping[str, str] | None = None,
+    autofocus: str | None = None,
+    prefix: str | None = None,
 ) -> Mapping[str, Node]:
     """The controls of a form which ``bind_form`` reads into ``kind``, one for each field.
 
     The ``Mapping`` is by the name of the field, in the order of ``kind``: a layout takes the
     controls it wants where it wants them, ``ui.model_form`` puts them one under another. The
     control sends its value under the form key of the field (its alias, else its name) and has the
-    id ``pv-<key>``, which is what ``ui.error_summary`` links to.
+    id ``pv-<key>``, which is what ``ui.error_summary`` links to. With a ``prefix`` it is
+    ``<prefix>-<key>``, as the controls of ``ui.model_form(id=...)``: give each ``fields_of`` form
+    of one page its own prefix, and its ``ui.error_summary`` the matching ``ids=`` and an ``id=`` of
+    its own.
 
     What a field is decides its control: a ``str`` or a ``UUID`` a text input (``required`` unless
     it has a default), a ``str`` marked ``Sensitive`` a password input which never holds a value,
@@ -434,9 +570,31 @@ def fields_of[S: State](
     or a ``Set`` of them), a ``str``, ``int`` or ``UUID`` given ``options`` by its ``FieldText`` a
     ``select`` and a ``Sequence[str]`` given some a group of checkboxes. A field which is optional
     (``X | None``) is its base. The option value of a choice is the text of its value, as
-    ``form_values`` writes it. A ``str`` is a single line: the browser drops the line breaks of
-    what is typed in a text input, so put a ``ui.text_area`` of your own beside the generated
-    controls for a text of several lines.
+    ``form_values`` writes it. A ``str`` is a single line - the browser drops the line breaks of
+    what is typed in a text input - unless it is marked ``Control(lines=...)``, which makes it a
+    ``ui.text_area`` of that many rows.
+
+    What is not a word is declared on ``kind``, with ``Annotated`` as the outermost annotation of
+    the field (haiway's rule): ``Length`` and ``Bounds`` limit it and ``Control`` gives the control
+    its ``lines`` and ``autocomplete``. The limits reach the controls: a ``str`` marked ``Length``
+    (a password too) has its ``minlength`` - and no ``maxlength``, which would let the browser cut a
+    longer text as it is typed or pasted: ``bind_form`` refuses it with ``too_long`` instead -, a
+    number, date, time or datetime marked ``Bounds`` has ``min`` and ``max`` (a ``datetime`` as the
+    wall clock of the
+    ``time_zone`` of the ``Formats`` - none where that wall clock is past an end of the calendar,
+    which the input cannot hold - a time with seconds in a step of one second). A field with
+    ``options`` is a select, which takes none - ``bind_form`` still refuses a value outside the
+    limits, so an option which they would always refuse is an error. ``autocomplete`` reaches an
+    input, a password, a text area and a select; ``lines`` is taken only by a single ``str`` which
+    is not ``Sensitive`` and has no ``options``. A ``Control`` which the control of its field cannot
+    take is refused here, where the control is chosen - ``bind_form`` does not read it.
+
+    ``autofocus`` names the one field, by its name or its form key as ``labels``, whose control
+    takes the focus when it is shown, on a page or swapped in - an input, a password, a text area or
+    a select, not a checkbox or a group of them. Which field that is depends on the page, so it is
+    given here and not declared on ``kind``. A ``ui.error_summary`` with errors of fields, placed
+    before the controls (``ui.model_form`` places it there), takes the focus instead; a refusal of
+    the form alone has no summary and leaves the focus on the field.
 
     ``value`` fills the controls: ``None`` shows the defaults of ``kind``; an instance, what
     ``form_values`` gives for it; a mapping - what ``read_form_values`` returned for a refused
@@ -469,6 +627,10 @@ def fields_of[S: State](
         What the controls show.
     errors : Mapping[str, str] | None
         The messages of the failed fields.
+    autofocus : str | None
+        The field whose control takes the focus, by its name or its form key; none when ``None``.
+    prefix : str | None
+        The start of the ids of the controls, ``<prefix>-<key>``; ``pv-<key>`` when ``None``.
 
     Returns
     -------
@@ -483,26 +645,42 @@ def fields_of[S: State](
         and choices; a sequence of texts given no options; a ``Sensitive`` which is not a single
         text); when the options are not the choices of a ``Literal`` or an enumeration; or when
         ``labels`` or ``errors`` name no field, name one twice (by its name and its key), or
-        ``labels`` lack one.
+        ``labels`` lack one; when ``autofocus`` names no field, or one whose control cannot take
+        the focus (a checkbox or a group of them); or when a ``Length`` is on anything but a
+        single ``str``, a ``Bounds`` on anything but a single ``int``, ``float``, ``date``,
+        ``time`` or ``datetime`` or of another kind than the field, or a ``Control`` which the
+        control of its field cannot take (``lines`` on anything but a text area - a password, a
+        select, a field given ``options``, any field but a single ``str`` -, ``autocomplete`` on a
+        checkbox or a group of them), or one marker is given twice to a field.
     MarkupError
         When the words ask a control for what it has no place for (a placeholder on a checkbox, a
         date or a group of checkboxes, options on a field which takes none or on a password, an
         ``OptionGroup`` in a group of checkboxes), when a value is not one of the options of its
-        select or group, when two controls would write the same id (a key such as ``name`` and
-        another such as ``name-hint``), or for a label which is not a name.
+        select or group, when an option of a select or group is one which the ``Length`` or
+        ``Bounds`` of its field always refuse, when two controls would write the same id (a key
+        such as ``name`` and another such as ``name-hint``), for a label which is not a name, or
+        for a ``prefix`` which is not an id.
     """
-    return _fields_of(kind, labels=labels, value=value, errors=errors, prefix=None)
+    return _fields_of(
+        kind,
+        labels=labels,
+        value=value,
+        errors=errors,
+        autofocus=autofocus,
+        prefix=own_id(prefix, what="Field prefix"),
+    )
 
 
 @adopts_id
 def model_form[S: State](
     kind: type[S],
-    *,
+    *children: Child,
     endpoint: Address,
     labels: Mapping[str, str | FieldText],
     submit_label: str | None = None,
     value: S | Mapping[str, str | Sequence[str]] | None = None,
     errors: FormErrors | None = None,
+    autofocus: str | None = None,
     method: FormMethod = "post",
     label: str | None = None,
     actions: Child = None,
@@ -513,8 +691,16 @@ def model_form[S: State](
     The server reads it with ``bind_form(kind, values)`` and answers a refused one with the same
     form again, ``value`` the submission and ``errors`` the ``FormErrors`` of it: ``errors.form`` is
     a ``message`` above, ``errors.fields`` an ``error_summary`` linking to each control, and each
-    control shows its message. ``labels``, ``value`` and the types a field may have are those of
-    ``fields_of``.
+    control shows its message. ``labels``, ``value``, ``autofocus`` and the types a field may have
+    are those of ``fields_of``.
+
+    ``children`` are placed after the generated controls and before the buttons - a ``ui.hidden``
+    input, a note.
+
+    The form has no ``target`` and no ``swap``: the handler decides where the answer goes, by id,
+    with ``update``. A list with a form which adds to it answers ``update(notes_view(...),
+    note_form())`` - the list and a fresh form - when the form is valid, and
+    ``update(note_form(sent, errors), status_code=422)`` when it is refused.
 
     The submit button says ``submit_label`` - ``model_form_submit_label`` of ``Texts`` when not
     given - and ``actions`` follow it in the same row. Native validation is off, so the server is
@@ -531,6 +717,8 @@ def model_form[S: State](
     ----------
     kind : type[S]
         The ``State`` the form is bound to.
+    *children : Child
+        What follows the controls, before the buttons.
     endpoint : Address
         Where the form is sent: a path, or a handler or ``Endpoint`` resolved through ``routing()``.
     labels : Mapping[str, str | FieldText]
@@ -541,6 +729,8 @@ def model_form[S: State](
         What the controls show.
     errors : FormErrors | None
         What ``bind_form`` answered for a refused form.
+    autofocus : str | None
+        The field whose control takes the focus, by its name or its form key; none when ``None``.
     method : FormMethod
         How it is sent.
     label : str | None
@@ -567,13 +757,14 @@ def model_form[S: State](
         labels=labels,
         value=value,
         errors=messages,
+        autofocus=autofocus,
         prefix=own,
         reserved=summary_ids(own),
     )
-    children: MutableSequence[Child] = []
+    content: MutableSequence[Child] = []
     if errors is not None:
-        children.append(message(errors.form, tone="error") if errors.form else None)
-        children.append(
+        content.append(message(errors.form, tone="error") if errors.form else None)
+        content.append(
             error_summary(
                 messages,
                 ids={key: control_id(own, key) for key in messages},
@@ -581,8 +772,9 @@ def model_form[S: State](
             )
         )
 
-    children.extend(controls.values())
-    children.append(
+    content.extend(controls.values())
+    content.extend(children)
+    content.append(
         form_actions(
             button(
                 state_of(Texts).model_form_submit_label if submit_label is None else submit_label,
@@ -592,7 +784,7 @@ def model_form[S: State](
         )
     )
     return form(
-        *children,
+        *content,
         endpoint=endpoint,
         method=method,
         label=label,
