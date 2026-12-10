@@ -99,7 +99,6 @@ from paive.components._fields import (
     Layout,
     Option,
     OptionGroup,
-    RangedType,
     TextType,
 )
 from paive.components._forms import ActionsAlign, FormMethod
@@ -251,7 +250,6 @@ __all__ = (
     "Orientation",
     "PageWidth",
     "Paging",
-    "RangedType",
     "Row",
     "Selection",
     "SelectionScope",

@@ -75,8 +75,10 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "markdown_editor": lambda: ui.markdown_editor("L", name="n", preview_endpoint="/p"),
     "message": lambda: ui.message("x"),
     "model_form": lambda: ui.model_form(_Form, endpoint="/f", labels={"name": "Name"}),
+    "month_field": lambda: ui.month_field("L", name="n"),
     "multi_select": lambda: ui.multi_select("L", name="n", options=OPTIONS),
     "nav_list": lambda: ui.nav_list(NavItem(label="a", href="/a"), label="L"),
+    "number_field": lambda: ui.number_field("L", name="n"),
     "open_dialog": lambda: ui.open_dialog("L", target=Target(id="dlg")),
     "pagination": lambda: ui.pagination(
         Paging(total=30, per_page=10, number=2), endpoint="/p", target=Target(id="t")
@@ -97,4 +99,5 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "toolbar": lambda: ui.toolbar("x", label="L"),
     "vstack": lambda: ui.vstack("x"),
     "waterfall": lambda: ui.waterfall(WaterfallSpan(label="s", start=0, duration=1), label="L"),
+    "week_field": lambda: ui.week_field("L", name="n"),
 }

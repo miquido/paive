@@ -29,7 +29,7 @@ from paive.components._buttons import (
 )
 from paive.components._data import _NUMERIC, code_block, table
 from paive.components._feedback import _BADGE_TONES, badge, loading, message
-from paive.components._fields import checkbox, field, select, text_area
+from paive.components._fields import checkbox, field, number_field, select, text_area
 from paive.components._forms import _FORM, filters, form
 from paive.components._layout import card, columns, stat, stats
 from paive.components._navigation import nav_tabs
@@ -181,7 +181,7 @@ def test_a_derived_id_is_prefixed_and_a_checkbox_group_gets_distinct_ids() -> No
 
 
 def test_field_error_marks_the_input() -> None:
-    html = render(field("Port", name="port", type="number", step=1, error=HOSTILE))
+    html = render(number_field("Port", name="port", step=1, error=HOSTILE))
     assert 'aria-invalid="true"' in html
     assert 'step="1"' in html
     assert "<script>" not in html
@@ -660,9 +660,11 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "message",
         "meter",
         "model_form",
+        "month_field",
         "multi_select",
         "nav_list",
         "nav_tabs",
+        "number_field",
         "open_dialog",
         "pagination",
         "popover",
@@ -703,6 +705,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "typing",
         "vstack",
         "waterfall",
+        "week_field",
     }
     exposed = {name for name in vars(ui) if not name.startswith("_")}
     assert exposed == expected

@@ -101,7 +101,6 @@ they use. The components are described by area in [Components](../components.md)
         - Orientation
         - PageWidth
         - Paging
-        - RangedType
         - Row
         - Selection
         - SelectionScope
@@ -453,6 +452,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
       heading: ui.meter
       show_root_full_path: false
 
+::: paive.components._fields.month_field
+    options:
+      heading: ui.month_field
+      show_root_full_path: false
+
 ::: paive.components._combobox.multi_select
     options:
       heading: ui.multi_select
@@ -466,6 +470,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._navigation.nav_tabs
     options:
       heading: ui.nav_tabs
+      show_root_full_path: false
+
+::: paive.components._fields.number_field
+    options:
+      heading: ui.number_field
       show_root_full_path: false
 
 ::: paive.components._overlays.open_dialog
@@ -661,4 +670,9 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._waterfall.waterfall
     options:
       heading: ui.waterfall
+      show_root_full_path: false
+
+::: paive.components._fields.week_field
+    options:
+      heading: ui.week_field
       show_root_full_path: false

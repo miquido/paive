@@ -478,11 +478,10 @@ async def activity(request: Request) -> Response:
         "Activity",
         # an export which has to be validated is a form: its answer is a `Download`
         ui.form(
-            ui.field(
+            ui.number_field(
                 "Rows to export",
                 name="rows",
-                type="number",
-                value=str(len(ACTIVITY)),
+                value=len(ACTIVITY),
                 required=True,
             ),
             ui.button("Export a part", "submit"),

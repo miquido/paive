@@ -34,13 +34,14 @@ from paive.components._base import (
 from paive.components._buttons import button
 from paive.components._feedback import message
 from paive.components._fields import (
+    InputType,
     Option,
     OptionGroup,
-    RangedType,
     checkbox,
     checkbox_group,
     field,
     field_id,
+    labelled_input,
     resolved_options,
     select,
     text_area,
@@ -187,7 +188,7 @@ def _choices(
     return words.options
 
 
-_INPUT_TYPES: Mapping[str, RangedType] = {
+_INPUT_TYPES: Mapping[str, InputType] = {
     "date": "date",
     "time": "time",
     "datetime": "datetime-local",
@@ -411,7 +412,7 @@ def _input(
             _clock_of(shape, text),
             *(at for at in (low, high) if isinstance(at, time | datetime)),
         )
-        return field(
+        return labelled_input(
             words.label,
             name=shape.key,
             id=cid,
@@ -429,7 +430,7 @@ def _input(
 
     number: bool = shape.kind in ("int", "float")
     low, high = _shown_bounds(shape)
-    return field(
+    return labelled_input(
         words.label,
         name=shape.key,
         id=cid,

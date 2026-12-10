@@ -747,10 +747,15 @@ Forms and fields:
     (`start|end|between`).
 - `ui.field(label, *, name, id=None, type="text", required=False, hint=None, error=None,
       value=None, validate_endpoint=None, ...)`:
-    `type` is a text type or `number`, `date`, `time`, `datetime-local`, `month`, `week`; `min`,
-    `max`, `step` only for numbers and dates, `pattern`, `min_length`, `max_length` for text (others
-    are refused), `placeholder`, `autocomplete`, `input_mode`, `readonly`, `disabled`,
-    `suggestions`.
+    `type` is a text type (`text`, `password`, `email`, `search`, `url`, `tel`); `pattern`,
+    `min_length`, `max_length`, `placeholder`, `autocomplete`, `input_mode`, `readonly`, `disabled`,
+    `suggestions` (not for a password). It has no `min`, `max` or `step`: numbers, dates and times
+    have fields of their own.
+    `ui.number_field(label, *, name, id=None, value=None, min=None, max=None, step=None,
+    placeholder=None, ...)`: `value`, `min`, `max` are `int | float`, written plain (`0.5`, no
+    exponent); `step` a number above zero or `"any"` (without one the browser takes whole numbers);
+    a `min` above the `max`, or a value or bound which is not a finite number, is a `MarkupError`;
+    no `pattern`, lengths, `input_mode` or `suggestions`.
     `ui.select(label, *, name, options, value=, required=, placeholder=None, autocomplete=None,
     autofocus=False, validate_endpoint=, ...)`
     (`str`, `Option(value=, label=, disabled=)`, `OptionGroup(label=, options=)`),
@@ -775,14 +780,16 @@ Forms and fields:
     `aria-required` only, the server checks it,
     `ui.radio_group(legend, *, name, options, value=)`, `ui.slider(label, *, name, min, max, ...)`,
     `ui.date_field(label, *, name, value=None, min=None, max=None, step=None, ...)`,
-    `ui.time_field(...)`, `ui.datetime_field(...)`: `ui.field(type="date"|"time"|"datetime-local")`
-    with `date`, `time` and `datetime` values written for you (`2026-01-31`, `09:05`,
-    `2026-01-31T09:05`, with seconds when the `step` is below a minute or a value has some; `step` in
-    days for a date, whole, else seconds); a `datetime_field` writes the wall clock of the
+    `ui.time_field(...)`, `ui.datetime_field(...)`, `ui.month_field(...)`, `ui.week_field(...)`:
+    inputs of type `date`, `time`, `datetime-local`, `month` and `week` with `date`, `time`,
+    `datetime`, `date` and `date` values written for you (`2026-01-31`, `09:05`,
+    `2026-01-31T09:05`, with seconds when the `step` is below a minute or a value has some; `2026-03`
+    for the month of a date; `2026-W10` for its ISO week, the ISO year: 2026-12-31 and 2027-01-01
+    are both `2026-W53`; `step` in whole days, months or weeks, else seconds); a `datetime_field` writes the wall clock of the
     `time_zone` of the `Formats` of the context (no time zone is UTC), and `bind_form` reads such a
-    text back in the same zone as an aware `datetime` (`date_field` takes the date of a `datetime`
-    on that wall clock too); a `min` after the `max` (of a date, or compared as moments for a
-    `datetime_field`) or a `step` not above zero is a `MarkupError`, but a `time_field` takes a
+    text back in the same zone as an aware `datetime` (`date_field`, `month_field` and `week_field`
+    take the date of a `datetime` on that wall clock too); a `min` after the `max` (of a date, a
+    month, a week, or compared as moments for a `datetime_field`) or a `step` not above zero is a `MarkupError`, but a `time_field` takes a
     `min` after its `max` (a range over midnight); the other arguments are those of `field`;
     `ui.file_field(label, *, name, accept=, multiple=)`,
     `ui.drop_zone(label, *, name, accept=None, max_size=None, max_files=1, id=, required=,
@@ -1006,7 +1013,7 @@ Layout and content:
 - Types and hook constants (`paive.components`): the literal types of arguments are `Method`,
     `ButtonSize`, `Tone`, `Variant`, `Heading`, `Align`, `Gap`, `Justify`, `Layout`, `LayoutElement`,
     `Anchor`, `Side`, `PageWidth`, `SplitWidth`, `SplitPosition`, `TitleHeading`, `HeadingSize`,
-    `TextSize`, `TextTone`, `TextWeight`, `TextType`, `RangedType`, `InputMode`, `FormMethod`,
+    `TextSize`, `TextTone`, `TextWeight`, `TextType`, `InputMode`, `FormMethod`,
     `EditMethod`, `ActionsAlign`, `AvatarSize`, `ImageRatio`, `ImageFit`, `IconName` (`ICON_NAMES`),
     `IconSize`, `SheetSide`, `SortOrder`, `Separator`, `MenuVariant`, `TooltipPlacement` and `Orientation`. The
     `data-` markers the client script reads (`TABS`, `MENU`, `TOAST`, `TOOLTIP`, `POPOVER`,

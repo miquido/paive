@@ -168,13 +168,21 @@ def signup_form(values: Mapping[str, Sequence[str]], errors: Mapping[str, str]) 
     def sent(name: str) -> str:
         return next(iter(values.get(name, ())), "")
 
+    def sent_number(name: str) -> int | None:
+        # a number input empties a value which is no number, so a text which is no whole number
+        # is shown as none - the error under the field says what was wrong with it
+        try:
+            return int(sent(name))
+        except ValueError:
+            return None
+
     return htmx.fragment(
         ui.error_summary(errors),
         ui.form(
             ui.field(
                 "Email", name="email", type="email", value=sent("email"), error=errors.get("email")
             ),
-            ui.field("Age", name="age", type="number", value=sent("age"), error=errors.get("age")),
+            ui.number_field("Age", name="age", value=sent_number("age"), error=errors.get("age")),
             ui.button("Sign up", "submit"),
             endpoint="signup",
             target=SIGNUP,
@@ -1313,7 +1321,7 @@ async def sales(request: Request) -> Response:
         "Sales",
         ui.download_button("Download the report", endpoint=report),
         ui.form(
-            ui.field("Rows", name="rows", type="number", value=str(len(ROWS))),
+            ui.number_field("Rows", name="rows", value=len(ROWS)),
             ui.button("Export", "submit"),
             endpoint=export,
             swap="none",

@@ -503,6 +503,21 @@ def sections(base: str) -> Node:
                 min=datetime(2026, 1, 1, tzinfo=UTC),
                 hint="In the time zone of the formats of the application",
             ),
+            ui.month_field(
+                "Billing month",
+                name="billing",
+                value=date(2026, 3, 1),
+                min=date(2026, 1, 1),
+                max=date(2026, 12, 1),
+            ),
+            ui.week_field(
+                "Sprint",
+                name="sprint",
+                # a week the step reaches: the browser counts steps from the first week of 1970
+                value=date(2026, 3, 9),
+                step=2,
+                hint="Every other week",
+            ),
             title="Times",
         ),
         ui.section(
