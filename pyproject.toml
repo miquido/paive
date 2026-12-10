@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "paive"
 description = "Opinionated server-rendered htmx frontends for haiway/Starlette applications."
-version = "0.2.0"
+version = "0.3.0"
 readme = "README.md"
 license = "MIT AND 0BSD AND OFL-1.1"
 license-files = [
@@ -35,7 +35,7 @@ classifiers = [
   "Topic :: Text Processing :: Markup :: HTML",
 ]
 dependencies = [
-    "haiway~=0.70.2",
+    "haiway~=0.71.0",
     "starlette~=1.10",
 ]
 
