@@ -10,7 +10,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import actions, lab, pages
-from examples.showcase.common import FAVICON_PATH, MUTED_NOTE
+from examples.showcase.common import FAVICON_PATH
 from examples.showcase.data import (
     ASSIGNEES,
     DEPENDENCIES,
@@ -81,7 +81,7 @@ from paive.pages import on_changed
 
 # The application's own styles: declared once in `Styles`, applied with `css=`.
 ROW_ACTIONS = htmx.style(display="flex", gap="0.5rem", justify_content="flex-end")
-STYLES = Styles.of(MUTED_NOTE, ROW_ACTIONS)
+STYLES = Styles.of(ROW_ACTIONS)
 
 # What the attachments of a task may be: text, PDF or images, four of them at most, each below a
 # fifth of what the server reads of a form (``actions.UPLOAD_LIMIT``, the other fields included)
@@ -431,9 +431,6 @@ def title_field(title: str, error: str | None) -> Node:
     )
 
 
-TITLE_FIELD = ui.field_target("pv-title")  # the wrapper which every answer about the title replaces
-
-
 def chosen(value: str, known: Sequence[str], /) -> str | None:
     """What a refused form echoes into a field of choices: the value if it is one of ``known``."""
     return value if value in known else None
@@ -479,8 +476,6 @@ def task_form(
                     "Suggest a title",
                     Action(
                         endpoint=actions.suggest_title,
-                        target=TITLE_FIELD,
-                        swap="outerHTML",
                     ),
                     variant="ghost",
                     size="small",
@@ -617,7 +612,7 @@ def form_values(task: Task, /) -> Mapping[str, Sequence[str]]:
 def title_view(task: Task, /) -> Node:
     """The title, which turns into a form of its own in place."""
     return ui.editable(
-        htmx.strong(task.title),
+        ui.text(task.title, weight="bold", inline=True),
         id=title_target(task),
         endpoint=Endpoint(pages.task_title_edit, task_id=task.id),
     )
@@ -684,7 +679,7 @@ def stage_node(
             ui.badge(words.stage_states[status], tone=STAGE_TONES[status]),
             ui.button(
                 words.advance,
-                Action(endpoint=Endpoint(actions.advance_stage, key=key), method="post"),
+                Action(endpoint=Endpoint(actions.advance_stage, key=key)),
                 id=f"advance-{key}",
                 variant="secondary",
                 size="small",
@@ -849,7 +844,7 @@ def service_node(key: str, label: str, /) -> GraphNode:
             ui.text(label, weight="medium"),
             ui.button(
                 ctx.state(ShowcaseTexts).remove,
-                Action(endpoint=Endpoint(actions.remove_service, key=key), method="post"),
+                Action(endpoint=Endpoint(actions.remove_service, key=key)),
                 id=f"remove-{key}",
                 variant="danger",
                 size="small",

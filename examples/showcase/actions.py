@@ -90,12 +90,12 @@ async def save_task(request: Request) -> Response:
             ]
             saved = data.update(task, valid, names) if task else data.add(valid, names)
             leave = Redirect(url=address(Endpoint(pages.task_page, task_id=saved.id)))
-            return htmx.respond(htmx.fragment(), navigate=leave)
+            return update(navigate=leave)
 
 
 async def suggest_title(request: Request) -> Response:
     """The field again with a title of the server's: it replaces the wrapper of the field."""
-    return fragment_response(views.title_field("Untitled task", None))
+    return update(views.title_field("Untitled task", None))
 
 
 async def suggest_assignee(request: Request) -> Response:
@@ -112,7 +112,7 @@ async def validate_title(request: Request) -> Response:
         return refusal("The title is too long.", status_code=413)
 
     title = values.get("title", "")
-    return fragment_response(views.title_field(title, data.title_error(title)))
+    return update(views.title_field(title, data.title_error(title)))
 
 
 async def validate_team(request: Request) -> Response:
@@ -122,7 +122,7 @@ async def validate_team(request: Request) -> Response:
         return refusal("The team is too long.", status_code=413)
 
     team = values.get("team", "")
-    return fragment_response(views.team_field(team, data.team_error(team)))
+    return update(views.team_field(team, data.team_error(team)))
 
 
 async def preview(request: Request) -> Response:
@@ -231,7 +231,7 @@ async def delete_and_leave(request: Request) -> Response:
         return refusal("No such task.", status_code=404)
 
     del data.TASKS[task.id]
-    return htmx.respond(htmx.fragment(), navigate=Redirect(url=address(pages.tasks)))
+    return update(navigate=Redirect(url=address(pages.tasks)))
 
 
 async def rename(request: Request) -> Response:
@@ -246,9 +246,9 @@ async def rename(request: Request) -> Response:
 
     title = values.get("title", "")
     if (error := data.title_error(title)) is not None:
-        return fragment_response(views.title_edit(task, title, error), status_code=422)
+        return update(views.title_edit(task, title, error), status_code=422)
 
-    return fragment_response(views.title_view(data.save(task.updating(title=title))))
+    return update(views.title_view(data.save(task.updating(title=title))))
 
 
 async def chat_send(request: Request) -> Response:

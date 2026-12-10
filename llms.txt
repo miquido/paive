@@ -271,7 +271,7 @@ Branding(
 ## Pages and Fragments
 
 ```python
-from paive import address, fragment_response, page
+from paive import address, fragment_response, page, update
 from paive.markup import Location, htmx
 from paive.pages import changed, on_changed
 from starlette.requests import Request
@@ -300,7 +300,7 @@ async def create_steered(request: Request) -> Response:
 
 
 async def done(request: Request) -> Response:
-    return htmx.respond(htmx.fragment(), navigate=Location(url=address(items)))
+    return update(navigate=Location(url=address(items)))
 ```
 
 - `htmx.respond(node, *, status_code=200, headers=None, navigate=None, retarget=None,

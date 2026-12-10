@@ -1820,18 +1820,19 @@ async def delete_person(request: Request) -> Response:
 
 ## Redirect after an action
 
-A form submit that succeeds and moves on answers with `htmx.respond(..., navigate=...)`:
-`Redirect(url=...)` for a full navigation, `Location(url=...)` for one without a full page load,
-`"refresh"` to reload.
+A form submit that succeeds and moves on answers with `update(navigate=...)`: `Redirect(url=...)`
+for a full navigation, `Location(url=...)` for one without a full page load, `"refresh"` to reload.
+`htmx.respond(..., navigate=...)` is the lower level, which takes the same values.
 
 ```python
 from starlette.responses import Response
 
-from paive.markup import Location, htmx
+from paive import update
+from paive.markup import Location
 
 
 def done() -> Response:
-    return htmx.respond(htmx.fragment(), navigate=Location(url="orders"))
+    return update(navigate=Location(url="orders"))
 ```
 
 Not a `303`: htmx sends with `fetch`, which follows a redirect on its own and places the page it

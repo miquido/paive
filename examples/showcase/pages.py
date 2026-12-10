@@ -12,7 +12,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import actions, data, views
-from examples.showcase.common import FILES_ORIGIN, MUTED_NOTE
+from examples.showcase.common import FILES_ORIGIN
 from examples.showcase.data import ACTIVITY, ASSIGNEES, LATEST, STATUSES, Query, Task
 from examples.showcase.languages import ShowcaseTexts
 from paive import (
@@ -223,11 +223,11 @@ async def tasks_list(request: Request) -> Response:
 async def search(request: Request) -> Response:
     text = request.query_params.get("find", "").strip().lower()
     if not text:
-        return fragment_response(htmx.p("Type to find a task.", css=MUTED_NOTE))
+        return fragment_response(ui.text("Type to find a task.", tone="muted"))
 
     matches = [task for task in data.TASKS.values() if text in task.title.lower()][:5]
     if not matches:
-        return fragment_response(htmx.p("Nothing found.", css=MUTED_NOTE))
+        return fragment_response(ui.text("Nothing found.", tone="muted"))
 
     return fragment_response(
         ui.list_view(
@@ -487,7 +487,6 @@ async def activity(request: Request) -> Response:
             ),
             ui.button("Export a part", "submit"),
             endpoint=actions.export_activity,
-            swap="none",
             label="Export",
         ),
         ui.timeline(
@@ -512,8 +511,6 @@ async def activity(request: Request) -> Response:
                 "Export from the file server, answered",
                 Action(
                     endpoint=Endpoint(actions.export_elsewhere, query={"origin": FILES_ORIGIN}),
-                    method="post",
-                    swap="none",
                 ),
             ),
             ui.button(
@@ -522,8 +519,6 @@ async def activity(request: Request) -> Response:
                     endpoint=Endpoint(
                         actions.export_elsewhere, query={"origin": "https://unlisted.example"}
                     ),
-                    method="post",
-                    swap="none",
                 ),
             ),
         ),
@@ -604,7 +599,7 @@ async def flow(request: Request) -> Response:
             ui.vstack(
                 ui.button(
                     words.large_rebuild,
-                    Action(endpoint=actions.rebuild_jobs, method="post"),
+                    Action(endpoint=actions.rebuild_jobs),
                     id="rebuild-jobs",
                     variant="secondary",
                     size="small",
