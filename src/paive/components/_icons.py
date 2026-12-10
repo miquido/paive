@@ -2,7 +2,7 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Final, Literal, get_args
 
-from paive.components._base import accessible_name, picked
+from paive.components._base import Size, accessible_name, picked
 from paive.markup import MarkupError, Node, Style, Styles, htmx, svg
 
 type IconName = Literal[
@@ -53,7 +53,6 @@ type IconName = Literal[
     "logout",
     "fit",
 ]
-type IconSize = Literal["small", "medium", "large"]
 
 # the icons follow the text they stand in: their size is in ``em``, and they sit on its baseline
 _ICON: Final = htmx.style(
@@ -63,7 +62,7 @@ _ICON: Final = htmx.style(
     vertical_align="-0.25em",
     overflow="visible",
 )
-_ICON_SIZES: Final[Mapping[IconSize, Style | None]] = {
+_ICON_SIZES: Final[Mapping[Size, Style | None]] = {
     "small": htmx.style(width="1em", height="1em", vertical_align="-0.125em"),
     "medium": None,
     "large": htmx.style(width="1.5em", height="1.5em", vertical_align="-0.375em"),
@@ -268,7 +267,7 @@ _SHAPES: Final[Mapping[IconName, Sequence[Node]]] = {
 ICON_NAMES: Final[Sequence[IconName]] = get_args(IconName.__value__)
 
 
-def _drawing(name: IconName, /, *, size: IconSize, label: str | None) -> Node:
+def _drawing(name: IconName, /, *, size: Size, label: str | None) -> Node:
     # decoration is hidden from assistive technology, an icon with a label is an image named so
     return svg.svg(
         *_SHAPES[name],
@@ -289,12 +288,12 @@ def _drawing(name: IconName, /, *, size: IconSize, label: str | None) -> Node:
 
 
 # the decorative icons, the common case, are built once
-_DECORATIVE: Final[Mapping[tuple[IconName, IconSize], Node]] = {
+_DECORATIVE: Final[Mapping[tuple[IconName, Size], Node]] = {
     (name, size): _drawing(name, size=size, label=None) for name in _SHAPES for size in _ICON_SIZES
 }
 
 
-def icon(name: IconName, *, label: str | None = None, size: IconSize = "medium") -> Node:
+def icon(name: IconName, *, label: str | None = None, size: Size = "medium") -> Node:
     """A small drawn icon, in the colour of the text around it.
 
     Parameters
@@ -304,7 +303,7 @@ def icon(name: IconName, *, label: str | None = None, size: IconSize = "medium")
     label : str | None
         What the icon says. Left out, the icon is decoration (hidden from assistive technology),
         for one next to a text which says the same; given, it is an image with this name.
-    size : Literal["small", "medium", "large"]
+    size : Size
         ``1em``, ``1.25em`` or ``1.5em`` - the icon follows the font size of its place.
     """
     if name not in _SHAPES:

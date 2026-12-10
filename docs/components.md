@@ -84,7 +84,7 @@ layout component takes an `id` (`str | Target | None`) of its own.
 | `grid(*children, min=, gap=, element=, label=, id=None)`                                 | As many equal columns as fit, each at least `min` wide (`small`, `medium`, `large`: 10, 16, 24rem)     |
 | `spacer()`                                                                               | An empty item of an `hstack` which takes the free space: what follows it is at the end                 |
 | `columns(*children, layout="sidebar", id=None)`                                          | Columns side by side (a narrow sidebar first, or `even`), one above another on narrow screens          |
-| `card(*children, title=None, heading_level=3, class_=None, id=None)`                     | An `article` surface; the `title` is a heading of the level `heading_level` (2 to 6)                   |
+| `card(*children, title=None, heading_level=3, id=None)`                                  | An `article` surface; the `title` is a heading of the level `heading_level` (2 to 6)                   |
 | `stats(*tiles, id=None)`, `stat(label, *, value)`                                        | A row of figures                                                                                       |
 | `scroll_area(*children, label, height="medium", id=None)`                                | Content which scrolls in a height of its own                                                           |
 | `region(*children, id, label=None, live="polite")`                                       | The element a request swaps into (the `target` of a `search`, a list a filter replaces): a live region |
@@ -218,11 +218,12 @@ Accessibility:
 | `image(src, alt, *, width=None, height=None, ratio="auto", fit="cover", rounded=False, lazy=True)`         | A picture, never wider than its container                                            |
 | `logo(*, href=None, size="medium", id=None)`                                                               | The logo of the `Branding`, a link when given an `href`; nothing without a logo      |
 
-`HeadingSize` is `small`, `medium`, `large` or `xlarge`; `TextSize` `small`, `medium` or `large`;
-`TextTone` `default`, `muted`, `accent` or a `Tone` (`info`, `success`, `warning`, `error`);
-`TextWeight` `normal`, `medium` or `bold`; `AvatarSize` `small`, `medium` or `large`; `ImageRatio`
-`auto`, `square`, `video` or `wide`; `ImageFit` `cover` or `contain`; `LogoSize` `small`, `medium`
-or `large`. All are exported by `paive.components`.
+`HeadingSize` is `small`, `medium`, `large` or `xlarge`; `Size` (the size of a text, an avatar, a
+logo, an icon, a split view and a graph, and the `height` of a `scroll_area` and the `min` of a
+`grid`) `small`, `medium` or `large`; `TextTone` `default`, `muted`, `accent` or a `Tone` (`info`,
+`success`, `warning`, `error`); `TextWeight` `normal`, `medium` or `bold`; `ImageRatio` `auto`,
+`square`, `video` or `wide`; `ImageFit` `cover` or `contain`. All are exported by
+`paive.components`.
 
 ```python
 from paive import Action, ui
@@ -282,8 +283,8 @@ Accessibility:
 | `icon(name, *, label=None, size="medium")` | A small drawn icon in the colour of its text |
 
 There are 45 stroke icons of the library's own, named in `ICON_NAMES` (the literal type is
-`IconName`; `IconSize` is `small`, `medium` or `large`, `1em`, `1.25em` or `1.5em`, so an icon
-follows the font size of its place). An unknown name is a `MarkupError`.
+`IconName`; a `Size`: `small`, `medium` or `large`, `1em`, `1.25em` or `1.5em`, so an icon follows
+the font size of its place). An unknown name is a `MarkupError`.
 
 ```python
 from paive import ui
@@ -299,14 +300,14 @@ ui.icon("warning", label="Late")
 
 ## Actions
 
-| Component                                                                                                                                  | Purpose                                                                                                              |
-| ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `button(label, action=None, *, variant="primary", size="medium", block=False, class_=None, id=None, data=None, disabled=False, icon=None)` | A button which sends an `Action`, submits its form (`"submit"`) or does nothing itself                               |
-| `icon_button(icon, label, action=None, *, variant="ghost", size="medium", class_=None, id=None, data=None, disabled=False)`                | A square button which shows an icon alone, named by `label`                                                          |
-| `copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`                                        | A button which copies a text, or the text of an element, to the clipboard                                            |
-| `link_button(label, *, href, variant="secondary", size="medium", block=False, class_=None, id=None, data=None, icon=None)`                 | A link which looks like a button, for leaving the page                                                               |
-| `download_button(label, *, endpoint, variant="secondary", size="medium", block=False, class_=None, id=None, data=None, icon="download")`   | A link which looks like a button and saves the file a route sends with `download_response`, without leaving the page |
-| `button_group(*buttons, label)`                                                                                                            | Buttons which belong together, in a row, as a named group                                                            |
+| Component                                                                                                                     | Purpose                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `button(label, action=None, *, variant="primary", size="medium", block=False, id=None, data=None, disabled=False, icon=None)` | A button which sends an `Action`, submits its form (`"submit"`) or does nothing itself                               |
+| `icon_button(icon, label, action=None, *, variant="ghost", size="medium", id=None, data=None, disabled=False)`                | A square button which shows an icon alone, named by `label`                                                          |
+| `copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`                           | A button which copies a text, or the text of an element, to the clipboard                                            |
+| `link_button(label, *, href, variant="secondary", size="medium", block=False, id=None, data=None, icon=None)`                 | A link which looks like a button, for leaving the page                                                               |
+| `download_button(label, *, endpoint, variant="secondary", size="medium", block=False, id=None, data=None, icon="download")`   | A link which looks like a button and saves the file a route sends with `download_response`, without leaving the page |
+| `button_group(*buttons, label)`                                                                                               | Buttons which belong together, in a row, as a named group                                                            |
 
 Variants are `primary`, `secondary`, `ghost` and `danger`; sizes `small` and `medium`.
 
@@ -354,7 +355,7 @@ Accessibility and behaviour:
     browser's copy command (nothing is announced if that fails too) and an element is selected for
     the user to copy. Without the script it does nothing, as the copy button of `code_block`
 - Options of the request (`include`, `disable`, `push_url`, `confirm`, `trigger`) are fields of
-    `Action`, options of the look (`block`, `class_`, `data`) arguments of `button`
+    `Action`, options of the look (`block`, `data`) arguments of `button`
 - Where the answer goes is the handler's to say: `update` replaces the elements of the ids it is
     given, so the `Action` needs no `target` and no `swap`, and the button which sent the request is
     left as it is. `busy=` names the element to mark `aria-busy` while the request runs, the region
@@ -416,7 +417,7 @@ Accessibility:
 | `confirm_dialog(*, id, title, message, action, confirm_label=None, cancel_label=None, variant="danger", heading_level=2)` | A modal alert dialog which asks to confirm an `Action`                                    |
 | `popover(label, *content, id, variant="secondary", size="medium", align="start", title=None)`                             | A button which opens a panel of any content next to it, the page staying usable           |
 | `tooltip(label, text, *, id, placement="top", action=None, variant="ghost", size="small")`                                | A button with a short description shown on hover and focus                                |
-| `open_dialog(label, *, target, load=None, variant="primary", size="medium", class_=None, id=None, data=None)`             | The button which opens the dialog of `target`, loading its content when given an `Action` |
+| `open_dialog(label, *, target, load=None, variant="primary", size="medium", id=None, data=None)`                          | The button which opens the dialog of `target`, loading its content when given an `Action` |
 | `menu(label, *, id, items, variant="secondary", size="medium", align="start")`                                            | A button which opens a list of actions                                                    |
 | `toast_region(*, id=TOASTS)`, `toast(text, *, tone="info", target=TOASTS, dismiss_label=None, duration=None)`             | Notices in a corner of the page                                                           |
 
@@ -853,16 +854,16 @@ htmx.ul(
 
 ## Forms and Validation
 
-| Component                                                                                                                                                                           | Purpose                                                             |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `form(*children, endpoint, method="post", target=None, swap=None, disable=None, label=None, class_=None, id=None, reset=False, multipart=False, native_validation=True, data=None)` | Sends its fields                                                    |
-| `form_actions(*children, align="start")`                                                                                                                                            | The row of a form's buttons; `align` is `start`, `end` or `between` |
-| `fieldset(legend, *children, id=None, hint=None, error=None)`                                                                                                                       | A group of fields named by its legend                               |
-| `error_summary(errors, *, title=, heading_level=2, ids=None, id=None)`                                                                                                              | The errors of a form as links to the control of each                |
-| `model_form(kind, *children, endpoint, labels, submit_label=None, value=None, errors=None, autofocus=None, method="post", label=None, actions=None, id=None)`                       | A form built from a `State`, which `bind_form` reads                |
-| `fields_of(kind, *, labels, value=None, errors=None, autofocus=None, prefix=None)`                                                                                                  | The controls of a `State` by field name, for a layout of your own   |
-| `filters(*children, endpoint, target, label, trigger=)`                                                                                                                             | A `GET` form which sends its fields when one changes                |
-| `hidden(*, name, value)`                                                                                                                                                            | A hidden input                                                      |
+| Component                                                                                                                                                              | Purpose                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `form(*children, endpoint, method="post", target=None, swap=None, disable=None, label=None, id=None, reset=False, multipart=False, native_validation=True, data=None)` | Sends its fields                                                    |
+| `form_actions(*children, align="start")`                                                                                                                               | The row of a form's buttons; `align` is `start`, `end` or `between` |
+| `fieldset(legend, *children, id=None, hint=None, error=None)`                                                                                                          | A group of fields named by its legend                               |
+| `error_summary(errors, *, title=, heading_level=2, ids=None, id=None)`                                                                                                 | The errors of a form as links to the control of each                |
+| `model_form(kind, *children, endpoint, labels, submit_label=None, value=None, errors=None, autofocus=None, method="post", label=None, actions=None, id=None)`          | A form built from a `State`, which `bind_form` reads                |
+| `fields_of(kind, *, labels, value=None, errors=None, autofocus=None, prefix=None)`                                                                                     | The controls of a `State` by field name, for a layout of your own   |
+| `filters(*children, endpoint, target, label, trigger=)`                                                                                                                | A `GET` form which sends its fields when one changes                |
+| `hidden(*, name, value)`                                                                                                                                               | A hidden input                                                      |
 
 Fields:
 
@@ -2137,12 +2138,12 @@ ui.graph(
     steps back: the node, its neighbours and the links which touch it stay. A graph inside a node of
     another has its own marks (`data-graph-near` and `data-graph-far` on its own parts). A graph is
     meant for tens of nodes: the drawing is made again on every change of size
-- Viewport: `viewport` is a `GraphViewport`, one type for what goes together: `height` is a
-    `GraphHeight`, `"small"` (20rem), `"medium"` (32rem, the default) or `"large"` (the greater of
-    32rem and 80% of the height of the window), and `zoom_in_label`, `zoom_out_label` and
-    `fit_label` name the buttons (below). The frame has a fixed height and the border, background
-    and radius of a `scroll_area`; the graph scrolls in it both ways. Without a `viewport`, the
-    default `None`, the graph is as high as its content and has no frame, no toolbar and no zoom
+- Viewport: `viewport` is a `GraphViewport`, one type for what goes together: `height` is a `Size`,
+    `"small"` (20rem), `"medium"` (32rem, the default) or `"large"` (the greater of 32rem and 80% of
+    the height of the window), and `zoom_in_label`, `zoom_out_label` and `fit_label` name the
+    buttons (below). The frame has a fixed height and the border, background and radius of a
+    `scroll_area`; the graph scrolls in it both ways. Without a `viewport`, the default `None`, the
+    graph is as high as its content and has no frame, no toolbar and no zoom
 - Zoom: with a `viewport` a toolbar in the corner of the frame (the end of the top edge) has the
     buttons Zoom out and Zoom in (icons `minus` and `plus`), the level as a percentage between them,
     and Fit to view (the icon `fit`). The level goes in steps: 10, 15, 20, 25, 30, 40, 50, 60, 70,
@@ -2355,15 +2356,14 @@ Literal types of arguments: `Method` (the five request methods), `FormMethod` (`
 `patch`, `delete`), `EditMethod` (`put`, `patch`, `post`), `ButtonSize` (`small`, `medium`), `Tone`
 (`info`, `success`, `warning`, `error`), `Variant` (`primary`, `secondary`, `ghost`, `danger`),
 `Heading` (2 to 6), `Align`, `Gap`, `Justify`, `LayoutElement` (see [Layout](#layout)), `Side`
-(`incoming`, `outgoing`), `PageWidth`, `SplitWidth`, `SplitPosition`, `TitleHeading` (1 to 6),
-`HeadingSize`, `TextSize`, `TextTone`, `TextWeight`, `AvatarSize`, `ImageRatio`, `ImageFit`,
-`IconName` (with `ICON_NAMES`), `IconSize`, `SheetSide`, `TooltipPlacement`, `Orientation`
-(`vertical`, `horizontal`), `Anchor` (`start`, `end`: the edge a menu or popover lines up with),
-`ActionsAlign` (`start`, `end`, `between`), `Layout` (`stack`, `inline`), `TextType` (the `type` of
-a `field`: the kinds of text), `InputMode`, `Separator` (`"separator"`), `MenuVariant` (`default`,
-`danger`), `SortOrder` (`ascending`, `descending`, `none`), `StepState` (`done`, `current`,
-`upcoming`), `GraphDirection` (`down`, `right`), `GraphLine` (`solid`, `dashed`) and `GraphHeight`
-(`small`, `medium`, `large`), the height of a `GraphViewport`.
+(`incoming`, `outgoing`), `PageWidth`, `SplitPosition`, `TitleHeading` (1 to 6), `Size` (`small`,
+`medium`, `large`), `HeadingSize`, `TextTone`, `TextWeight`, `ImageRatio`, `ImageFit`, `IconName`
+(with `ICON_NAMES`), `SheetSide`, `TooltipPlacement`, `Orientation` (`vertical`, `horizontal`),
+`Anchor` (`start`, `end`: the edge a menu or popover lines up with), `ActionsAlign` (`start`, `end`,
+`between`), `Layout` (`stack`, `inline`), `TextType` (the `type` of a `field`: the kinds of text),
+`InputMode`, `Separator` (`"separator"`), `MenuVariant` (`default`, `danger`), `SortOrder`
+(`ascending`, `descending`, `none`), `StepState` (`done`, `current`, `upcoming`), `GraphDirection`
+(`down`, `right`), and `GraphLine` (`solid`, `dashed`).
 
 Shared styles, to apply with `css=`: `MONO` (identifiers in monospace), `LIST` (a plain list with
 gaps), `PANEL` (a column with gaps), `MUTED` (secondary text), `VISUALLY_HIDDEN` (text for assistive

@@ -68,6 +68,7 @@ from paive.components._base import (
     ButtonSize,
     Heading,
     Method,
+    Size,
     Target,
     Tone,
     Variant,
@@ -79,7 +80,6 @@ from paive.components._containers import (
     AccordionItem,
     PageWidth,
     SplitPosition,
-    SplitWidth,
     TitleHeading,
 )
 from paive.components._data import (
@@ -104,13 +104,12 @@ from paive.components._fields import (
 from paive.components._forms import ActionsAlign, FormMethod
 from paive.components._graph import (
     GraphDirection,
-    GraphHeight,
     GraphLine,
     GraphLink,
     GraphNode,
     GraphViewport,
 )
-from paive.components._icons import ICON_NAMES, IconName, IconSize
+from paive.components._icons import ICON_NAMES, IconName
 from paive.components._layout import (
     LIST,
     MONO,
@@ -139,12 +138,9 @@ from paive.components._navigation import (
 )
 from paive.components._overlays import SheetSide, TooltipPlacement
 from paive.components._text import (
-    AvatarSize,
     HeadingSize,
     ImageFit,
     ImageRatio,
-    LogoSize,
-    TextSize,
     TextTone,
     TextWeight,
 )
@@ -202,7 +198,6 @@ __all__ = (
     "Address",
     "Align",
     "Anchor",
-    "AvatarSize",
     "BulkAction",
     "ButtonSize",
     "ChartText",
@@ -220,7 +215,6 @@ __all__ = (
     "FormMethod",
     "Gap",
     "GraphDirection",
-    "GraphHeight",
     "GraphLine",
     "GraphLink",
     "GraphNode",
@@ -229,7 +223,6 @@ __all__ = (
     "Heading",
     "HeadingSize",
     "IconName",
-    "IconSize",
     "ImageFit",
     "ImageRatio",
     "InputMode",
@@ -237,7 +230,6 @@ __all__ = (
     "Layout",
     "LayoutElement",
     "LazyTab",
-    "LogoSize",
     "MenuAction",
     "MenuLink",
     "MenuVariant",
@@ -257,15 +249,14 @@ __all__ = (
     "Series",
     "SheetSide",
     "Side",
+    "Size",
     "SortOrder",
     "SplitPosition",
-    "SplitWidth",
     "StepState",
     "Suggestions",
     "Tab",
     "Target",
     "Term",
-    "TextSize",
     "TextTone",
     "TextType",
     "TextWeight",

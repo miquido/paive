@@ -39,6 +39,7 @@ from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
     TONES,
+    Size,
     Target,
     Tone,
     accessible_name,
@@ -65,7 +66,6 @@ from paive.texts import Texts, checked_text
 
 type GraphDirection = Literal["down", "right"]  # the values of ``GRAPH_DOWN`` and ``GRAPH_RIGHT``
 type GraphLine = Literal["solid", "dashed"]
-type GraphHeight = Literal["small", "medium", "large"]
 
 _WAYPOINT_SIZE: Final = "0.75rem"
 _NODE_GAP: Final = "2.5rem"
@@ -148,7 +148,7 @@ _GRAPH_CANVAS: Final = htmx.style(
     padding="1.5rem",
 )
 # the heights of a viewport are fixed, not a limit: fitting the graph needs to know the view
-_VIEWPORTS: Final[Mapping[GraphHeight, Style]] = {
+_VIEWPORTS: Final[Mapping[Size, Style]] = {
     "small": htmx.style(height="20rem"),
     "medium": htmx.style(height="32rem"),
     "large": htmx.style(height="max(32rem, 80dvh)"),
@@ -375,7 +375,7 @@ class GraphViewport(State):
 
     Parameters
     ----------
-    height : GraphHeight
+    height : Size
         ``"small"`` (20rem), ``"medium"`` (32rem, the default) or ``"large"`` (the greater of 32rem
         and 80% of the height of the window).
     zoom_in_label, zoom_out_label, fit_label : str | None
@@ -383,7 +383,7 @@ class GraphViewport(State):
         ``graph_zoom_out_label`` and ``graph_fit_label`` when ``None``. Not blank when given.
     """
 
-    height: GraphHeight = "medium"
+    height: Size = "medium"
     zoom_in_label: Annotated[
         str | None, Verifier(named_or_none("The zoom in label of a graph"))
     ] = None

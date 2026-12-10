@@ -227,11 +227,9 @@ def test_button_request_options_and_look() -> None:
             "Go",
             Action(endpoint="x", method="post", include="#f", disable=None, push_url=True),
             block=True,
-            class_="extra",
         )
     )
     assert _BUTTON_BLOCK.name in html
-    assert "extra" in html
     assert 'hx-include="#f"' in html
     assert "hx-push-url" in html
     assert "hx-disable" not in html

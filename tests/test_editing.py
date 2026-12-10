@@ -227,14 +227,15 @@ def test_open_dialog_pairs_with_its_dialog() -> None:
     assert "hx-get" not in html
 
 
-def test_open_dialog_takes_a_class_an_id_and_data_as_a_button_does() -> None:
-    html = render(open_dialog("Open", target=BOX, class_="mine", id="opener", data={"x": "1"}))
+def test_open_dialog_takes_an_id_and_data_as_a_button_does() -> None:
+    html = render(open_dialog("Open", target=BOX, id="opener", data={"x": "1"}))
     assert 'id="opener"' in html
-    assert "mine" in html
     assert 'data-x="1"' in html
     assert "disabled" not in html
     with pytest.raises(MarkupError, match="Button id"):
         open_dialog("Open", target=BOX, id="a b")
+    with pytest.raises(TypeError):
+        open_dialog("Open", target=BOX, class_="mine")  # pyright: ignore[reportCallIssue]
     with pytest.raises(TypeError):
         open_dialog("Open", target=BOX, disabled=True)  # pyright: ignore[reportCallIssue]
     # the marker of a dialog which loads stays beside the data given

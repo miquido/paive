@@ -4,6 +4,7 @@ from typing import Final, Literal
 from paive.components._base import (
     HEADINGS,
     Heading,
+    Size,
     Target,
     accessible_name,
     adopts_id,
@@ -115,7 +116,7 @@ _SCROLL_AREA: Final = htmx.style(
         ":focus-visible": focus_ring(2),
     },
 )
-_SCROLL_HEIGHTS: Final[Mapping[Literal["small", "medium", "large"], Style]] = {
+_SCROLL_HEIGHTS: Final[Mapping[Size, Style]] = {
     "small": htmx.style(max_height="12rem"),
     "medium": htmx.style(max_height="24rem"),
     "large": htmx.style(max_height="40rem"),
@@ -170,7 +171,7 @@ _COLLAPSES: Final[Mapping[Collapse, Style | None]] = {
         media={NARROW: {"flex-direction": "column", "align-items": "stretch"}},
     ),
 }
-_GRID_MINIMA: Final[Mapping[Literal["small", "medium", "large"], Style]] = {
+_GRID_MINIMA: Final[Mapping[Size, Style]] = {
     "small": htmx.style(grid_template_columns="repeat(auto-fit, minmax(min(10rem, 100%), 1fr))"),
     "medium": htmx.style(grid_template_columns="repeat(auto-fit, minmax(min(16rem, 100%), 1fr))"),
     "large": htmx.style(grid_template_columns="repeat(auto-fit, minmax(min(24rem, 100%), 1fr))"),
@@ -252,7 +253,6 @@ def card(
     *children: Child,
     title: str | None = None,
     heading_level: Heading = 3,
-    class_: str | None = None,
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """A surface which groups related content.
@@ -269,7 +269,6 @@ def card(
         else HEADINGS[heading_level](accessible_name(title, what="A card title")),
         *children,
         id=own_id(id, what="Card id"),
-        class_=class_,
         css=_CARD,
     )
 
@@ -340,7 +339,7 @@ def button_group(
 def scroll_area(
     *children: Child,
     label: str,
-    height: Literal["small", "medium", "large"] = "medium",
+    height: Size = "medium",
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """Content which scrolls within a height of its own, named and reachable by the keyboard.
@@ -457,7 +456,7 @@ def flow(
 @adopts_id
 def grid(
     *children: Child,
-    min: Literal["small", "medium", "large"] = "medium",  # noqa: A002
+    min: Size = "medium",  # noqa: A002
     gap: Gap = "medium",
     element: LayoutElement = "div",
     label: str | None = None,

@@ -4,7 +4,7 @@ from typing import cast, get_args
 import pytest
 
 from paive.components import _buttons, _icons
-from paive.components._base import Action
+from paive.components._base import Action, Size
 from paive.components._buttons import button, download_button, icon_button, link_button
 from paive.components._icons import ICON_NAMES, IconName, icon
 from paive.markup import MarkupError, Styles, render
@@ -59,10 +59,10 @@ def test_an_unknown_icon_or_size_and_an_empty_label_are_refused() -> None:
         icon(cast(IconName, "nope"))
 
     with pytest.raises(MarkupError, match="size"):
-        icon("check", size=cast(_icons.IconSize, "huge"))
+        icon("check", size=cast(Size, "huge"))
 
     with pytest.raises(MarkupError, match="size"):
-        icon("check", label="x", size=cast(_icons.IconSize, "huge"))
+        icon("check", label="x", size=cast(Size, "huge"))
 
     with pytest.raises(MarkupError, match="label"):
         icon("check", label="  ")
@@ -124,27 +124,20 @@ def test_an_icon_button_sends_requests_as_a_button_does() -> None:
     assert 'type="submit"' in render(icon_button("send", "Send", "submit"))
 
 
-def test_an_icon_button_takes_a_class() -> None:
-    html = render(icon_button("x", "Close", class_="mine"))
-    assert "mine" in html
-    assert "mine" not in render(icon_button("x", "Close"))
-
-
 def test_an_icon_button_takes_data_and_disabled() -> None:
     html = render(icon_button("x", "Close", data={"action": "close"}, disabled=True))
     assert 'data-action="close"' in html
     assert " disabled" in html
 
 
-def test_the_three_buttons_take_the_same_class_id_and_data() -> None:
-    kept = {"class_": "extra", "id": "b", "data": {"k": "v"}}
+def test_the_three_buttons_take_the_same_id_and_data() -> None:
+    kept = {"id": "b", "data": {"k": "v"}}
     for html in (
         render(button("x", **kept)),
         render(icon_button("x", "x", **kept)),
         render(link_button("x", href="/", **kept)),
         render(download_button("x", endpoint="/", **kept)),
     ):
-        assert 'class="extra' in html or " extra" in html
         assert 'id="b"' in html
         assert 'data-k="v"' in html
 

@@ -705,15 +705,15 @@ The rules the policy and the components give you:
 
 Buttons and menus:
 
-- `ui.button(label, action=None, *, variant="primary", size="medium", block=False, class_=None,
+- `ui.button(label, action=None, *, variant="primary", size="medium", block=False,
       id=None, data=None, disabled=False, icon=None)`:
     `action` is an `Action`, `"submit"` or nothing. Variants `primary`, `secondary`, `ghost`,
-    `danger`; sizes `small`, `medium`. `ui.link_button(label, *, href, ..., class_=None, id=None, data=None, icon=None)` leaves the
+    `danger`; sizes `small`, `medium`. `ui.link_button(label, *, href, ..., id=None, data=None, icon=None)` leaves the
     page. `ui.download_button(label, *, endpoint, ..., icon="download")` saves a file the server names and leaves it.
     `ui.copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`:
     copies `value` (a text, or a `Target`: the element by id whose text content is copied) to the
     clipboard and announces `copied_label`; without the script it does nothing.
-    `ui.icon_button(icon, label, action=None, *, variant="ghost", size="medium", class_=None,
+    `ui.icon_button(icon, label, action=None, *, variant="ghost", size="medium",
   id=None, data=None, disabled=False)`:
     an icon alone, `label` (required) is its name. `icon=` is a decorative icon before the label.
     `ui.button_group(*buttons, label=)`.
@@ -735,7 +735,7 @@ Buttons and menus:
 Forms and fields:
 
 - `ui.form(*children, endpoint, method="post", target=None, swap=None, disable=None,
-      label=None, class_=None, id=None, reset=False, multipart=False,   native_validation=True,
+      label=None, id=None, reset=False, multipart=False,   native_validation=True,
     data=None)`:
     a second submit is dropped while running; `id=Target` is the form's own id, for a form which is
     its own target; `reset=True` clears it once its own submit succeeded (not for a request of a
@@ -1012,10 +1012,10 @@ Layout and content:
     the colour is a hint.
 - Types and hook constants (`paive.components`): the literal types of arguments are `Method`,
     `ButtonSize`, `Tone`, `Variant`, `Heading`, `Align`, `Gap`, `Justify`, `Layout`, `LayoutElement`,
-    `Anchor`, `Side`, `PageWidth`, `SplitWidth`, `SplitPosition`, `TitleHeading`, `HeadingSize`,
-    `TextSize`, `TextTone`, `TextWeight`, `TextType`, `InputMode`, `FormMethod`,
-    `EditMethod`, `ActionsAlign`, `AvatarSize`, `ImageRatio`, `ImageFit`, `IconName` (`ICON_NAMES`),
-    `IconSize`, `SheetSide`, `SortOrder`, `Separator`, `MenuVariant`, `TooltipPlacement` and `Orientation`. The
+    `Anchor`, `Side`, `PageWidth`, `SplitPosition`, `TitleHeading`, `Size`, `HeadingSize`,
+    `TextTone`, `TextWeight`, `TextType`, `InputMode`, `FormMethod`,
+    `EditMethod`, `ActionsAlign`, `ImageRatio`, `ImageFit`, `IconName` (`ICON_NAMES`),
+    `SheetSide`, `SortOrder`, `Separator`, `MenuVariant`, `TooltipPlacement` and `Orientation`. The
     `data-` markers the client script reads (`TABS`, `MENU`, `TOAST`, `TOOLTIP`, `POPOVER`,
     `SEARCH`, `COMBOBOX`...) are listed in the hooks table of docs/frontend.md; `QUERY_PARAM` is
     `"query"`; `PAGE_PARAM` is `"page"`,
@@ -1077,7 +1077,7 @@ Navigation, overlays and updates:
     links_label=None, link_text=None, link_labelled_text=None, viewport=None)` with `GraphNode(key=, label=,
     content=None)` and `GraphLink(start=, end=, label=None, tone="info", line="solid")`
     (`paive.components`; `GraphDirection` is `"down"` or `"right"`, `GraphLine` `"solid"` or
-    `"dashed"`, `GraphHeight` `"small"`, `"medium"` or `"large"`, `GraphViewport(height="medium",
+    `"dashed"`, `Size` `"small"`, `"medium"` or `"large"`, `GraphViewport(height="medium",
     zoom_in_label=None, zoom_out_label=None, fit_label=None)`): a directed graph whose nodes hold any components. A `key` is 1 to 32 letters,
     digits, underscores or hyphens; `start` and `end` name keys; a duplicate key, a link to no node
     or of a node to itself, and a `live_endpoint` without an `id` (unless the graph is the root of a
@@ -1129,7 +1129,7 @@ Navigation, overlays and updates:
     `swap="delete"` and answer with the toast alone (the default swap leaves the target when only
     an out-of-band toast comes back).
 - `ui.dialog(*content, id, title=, close_label=None, heading_level=2)` and
-    `ui.open_dialog(label, *, target, load=None, variant="primary", size="medium", class_=None, id=None, data=None)`: with `load=Action(...)` the action must target
+    `ui.open_dialog(label, *, target, load=None, variant="primary", size="medium", id=None, data=None)`: with `load=Action(...)` the action must target
     `ui.dialog_body(id)`.
     `ui.sheet(*content, id, title=, side="end"|"start"|"bottom", close_label=, heading_level=)` is a
     dialog docked to an edge (a side panel fills a narrow screen), opened the same way.

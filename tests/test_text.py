@@ -17,7 +17,7 @@ from paive.branding import (
     TOKENS,
 )
 from paive.components import _text
-from paive.components._base import Action, Tone
+from paive.components._base import Action, Size, Tone
 from paive.components._layout import MONO, VISUALLY_HIDDEN
 from paive.components._text import (
     avatar,
@@ -339,7 +339,7 @@ def test_an_avatar_image_follows_the_url_policy_and_the_size_is_checked() -> Non
         avatar("Ada", image="javascript:alert(1)")
 
     with pytest.raises(MarkupError, match="size"):
-        avatar("Ada", size=cast(_text.AvatarSize, "huge"))
+        avatar("Ada", size=cast(Size, "huge"))
 
 
 def test_the_name_of_an_avatar_is_escaped() -> None:
