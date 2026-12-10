@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+A viewport for `ui.graph` (zoom, fit to view and scrolling), limits and controls of forms built
+from a `State` (`Length`, `Bounds`, `Control` and their default hints), `Intersection` and
+`LightDark`, stricter markup and haiway 0.71.0. Breaking changes of the API are marked
+**Breaking** under Changed.
 
 ### Added
 
@@ -127,7 +132,7 @@
 
 ### Changed
 
-- paive requires haiway `~=0.70.2` (was `~=0.68.1`). Haiway 0.70 requires `Annotated` to be
+- paive requires haiway `~=0.71.0` (was `~=0.68.1`). Haiway 0.70 requires `Annotated` to be
     the outermost annotation of a `State` field: `Annotated[str, Length(max=80)] | None` is a
     `TypeError`, write `Annotated[str | None, Length(max=80)]` - it matters for the `State` of
     every `bind_form` and `ui.fields_of` form which marks a field (`Sensitive`, `Alias`,

@@ -67,7 +67,7 @@ class Kinds:
         given: MutableSequence[str] = []
         for field in type(kind).__FIELDS__:
             value: object = getattr(kind, field.name)
-            if field.required or value != field.default():
+            if field.default is None or value != field.default():
                 given.append(f"{field.name}={value!r}")
 
         return f"{type(kind).__name__}({', '.join(given)})"

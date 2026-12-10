@@ -678,7 +678,7 @@ def field_shapes(kind: type[State]) -> Sequence[FieldShape]:
                 kind=field,
                 many=many,
                 sensitive=sensitive,
-                default=attribute.default if attribute.default.available else None,
+                default=attribute.default,
                 choices=_choices(kind, attribute.name, hints[attribute.name]),
                 length=length,
                 bounds=bounds,
