@@ -175,7 +175,7 @@ def _page(
         request,
         words.page_title.format(title=title),
         ui.header_bar(title, leading=ui.logo(href=pages.dashboard, size="small"), actions=actions),
-        ui.breadcrumbs(crumbs) if crumbs else None,
+        ui.breadcrumbs(*crumbs) if crumbs else None,
         *content,
         side=PageSide(
             content=ui.vstack(
@@ -275,27 +275,25 @@ def task_row(task: Task, /) -> Row:
                         words.actions,
                         htmx.span(words.actions_for.format(title=task.title), css=VISUALLY_HIDDEN),
                     ),
+                    MenuLink(label=words.open, href=Endpoint(pages.task_page, task_id=task.id)),
+                    MenuLink(label=words.edit, href=Endpoint(pages.edit_task, task_id=task.id)),
+                    MenuAction(
+                        label=words.mark_done,
+                        action=Action(endpoint=Endpoint(actions.mark_done, task_id=task.id)),
+                        disabled=task.status == "done",
+                    ),
+                    "separator",
+                    MenuAction(
+                        label=words.delete,
+                        action=Action(
+                            endpoint=Endpoint(actions.delete_task, task_id=task.id),
+                            confirm=words.delete_task.format(title=task.title),
+                        ),
+                        variant="danger",
+                    ),
                     id=f"task-{task.id}-menu",
                     size="small",
                     align="end",
-                    items=[
-                        MenuLink(label=words.open, href=Endpoint(pages.task_page, task_id=task.id)),
-                        MenuLink(label=words.edit, href=Endpoint(pages.edit_task, task_id=task.id)),
-                        MenuAction(
-                            label=words.mark_done,
-                            action=Action(endpoint=Endpoint(actions.mark_done, task_id=task.id)),
-                            disabled=task.status == "done",
-                        ),
-                        "separator",
-                        MenuAction(
-                            label=words.delete,
-                            action=Action(
-                                endpoint=Endpoint(actions.delete_task, task_id=task.id),
-                                confirm=words.delete_task.format(title=task.title),
-                            ),
-                            variant="danger",
-                        ),
-                    ],
                 ),
                 css=ROW_ACTIONS,
             ),
@@ -325,7 +323,7 @@ def tasks_panel(
         ui.vstack(
             ui.message(notice, tone="success") if notice else None,
             ui.nav_tabs(
-                [
+                *[
                     NavTab(
                         label=words.statuses[status],
                         endpoint=Endpoint(pages.tasks_list, query=query.params(status=status)),
@@ -362,28 +360,22 @@ def tasks_panel(
                 label=words.filter_tasks,
             ),
             ui.bulk_actions(
-                [
-                    BulkAction(
-                        label=words.bulk_done,
-                        action=Action(
-                            endpoint=Endpoint(
-                                actions.bulk_done, query=query.params(page=query.page)
-                            ),
-                            busy=tasks_panel.target(),
-                        ),
+                BulkAction(
+                    label=words.bulk_done,
+                    action=Action(
+                        endpoint=Endpoint(actions.bulk_done, query=query.params(page=query.page)),
+                        busy=tasks_panel.target(),
                     ),
-                    BulkAction(
-                        label=words.delete,
-                        action=Action(
-                            endpoint=Endpoint(
-                                actions.bulk_delete, query=query.params(page=query.page)
-                            ),
-                            busy=tasks_panel.target(),
-                            confirm=words.delete_selected,
-                        ),
-                        variant="danger",
+                ),
+                BulkAction(
+                    label=words.delete,
+                    action=Action(
+                        endpoint=Endpoint(actions.bulk_delete, query=query.params(page=query.page)),
+                        busy=tasks_panel.target(),
+                        confirm=words.delete_selected,
                     ),
-                ],
+                    variant="danger",
+                ),
                 selection=selection,
             ),
             ui.table(

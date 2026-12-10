@@ -124,7 +124,7 @@ def selections() -> Mapping[str, str]:
     return {
         "table selection": render(ui.table(["a"], rows, label="T", selection=selection)),
         "table_rows selection": render(ui.table_rows(["a"], rows, selection=selection)),
-        "bulk_actions": render(ui.bulk_actions([action], selection=selection)),
+        "bulk_actions": render(ui.bulk_actions(action, selection=selection)),
     }
 
 
@@ -133,7 +133,7 @@ def choices() -> Mapping[str, str]:
     return {
         "combobox": render(ui.combobox("C", name="c", options=["a"])),
         "multi_select": render(ui.multi_select("M", name="m", options=["a"])),
-        "suggested empty": render(ui.suggested([])),
+        "suggested empty": render(ui.suggested()),
         "drop_zone": render(ui.drop_zone("D", name="d")),
         "checkbox_group required": render(
             ui.checkbox_group("G", name="g", options=["a"], required=True)
@@ -206,13 +206,14 @@ def components() -> Mapping[str, str]:
     )
     written["tabs lazy"] = render(
         ui.tabs(
-            [Tab(key="a", label="A", content="x"), LazyTab(key="b", label="B", endpoint="/b")],
+            Tab(key="a", label="A", content="x"),
+            LazyTab(key="b", label="B", endpoint="/b"),
             label="L",
             id="tabs",
         )
     )
     written["breadcrumbs"] = render(
-        ui.breadcrumbs([Crumb(label="Home", href="/"), Crumb(label="Here")])
+        ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here"))
     )
     written["load_more"] = render(ui.load_more(endpoint="/m"))
     written["error_summary"] = render(ui.error_summary({"a": "Wrong"}))

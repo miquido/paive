@@ -728,7 +728,7 @@ Buttons and menus:
     runs, an element of your own with `**action.attributes()` adds `hx_sync` itself.
 - `Target(id="notes")`: `.id` for the element, `.selector` for the request, used on both sides;
     `target=` takes a `Target` or a selector text. The id follows the rule of ids above.
-- `ui.menu(label, *, id, items, variant="secondary", size="medium", align="start")`: `items` are
+- `ui.menu(label, *items, id, variant="secondary", size="medium", align="start")`: `items` are
     `MenuAction(label=, action=, variant="default", disabled=False)`, `MenuLink(label=, href=)` and
     `"separator"`; `id` is required and unique (one per row).
 
@@ -759,7 +759,7 @@ Forms and fields:
     `ui.select(label, *, name, options, value=, required=, placeholder=None, autocomplete=None,
     autofocus=False, validate_endpoint=, ...)`
     (`str`, `Option(value=, label=, disabled=)`, `OptionGroup(label=, options=)`),
-    `ui.text_area(label, *, name, rows=4, monospace=, autogrow=, autocomplete=None, autofocus=False,
+    `ui.text_area(label, *, name, rows=4, mono=, autogrow=, autocomplete=None, autofocus=False,
     validate_endpoint=, ...)`, `ui.checkbox` (`required=`, `disabled=`),
     `ui.switch` (`value="true"`, sent only while checked; `required=`, `disabled=`, `action=Action(...)` sends it as it changes: `GET`/`DELETE` the switch alone, `POST`/`PUT`/`PATCH` the form around it),
     `ui.checkbox_group(legend, *, name, options, values=())` (repeated `name`),
@@ -776,7 +776,7 @@ Forms and fields:
     the option's value, or the text typed, through a hidden input the script adds (without script
     the input shows and sends the value).
     `Suggestions(endpoint=, delay=0.3)` asks the endpoint with `GET`, the text in `QUERY_PARAM`
-    (`"query"`), which answers `ui.suggested(options, empty=None)`; `required` is the mark and
+    (`"query"`), which answers `ui.suggested(*options, empty=None)`; `required` is the mark and
     `aria-required` only, the server checks it,
     `ui.radio_group(legend, *, name, options, value=)`, `ui.slider(label, *, name, min, max, ...)`,
     `ui.date_field(label, *, name, value=None, min=None, max=None, step=None, ...)`,
@@ -970,7 +970,7 @@ Layout and content:
     checkboxes (select-all in the head, `Row(key=)` required, unique; else `MarkupError`), each one
     sending `name=<key>` to the form `selection.form.id` by its `form` attribute; keys of
     `selected` with no row shown become hidden inputs of that form.
-    `ui.bulk_actions([BulkAction(label=, action=Action(...), variant="secondary")], *, selection,
+    `ui.bulk_actions(*BulkAction(label=, action=Action(...), variant="secondary"), selection,
   label=None, status=None, clear_label=None)` is that form: a polite count (`status` takes
     `{count}`), the buttons (`aria-disabled`, never `disabled`, with nothing selected; their
     requests are dropped) and a clear button. A `POST`, `PUT` or `PATCH` sends the form - the keys
@@ -1024,15 +1024,15 @@ Layout and content:
 
 Navigation, overlays and updates:
 
-- `ui.nav_tabs([NavTab(label="Text", endpoint="endpoint")], *, current, target: Target, label)`:
+- `ui.nav_tabs(*NavTab(label="Text", endpoint="endpoint"), current, target: Target, label)`:
     server-loaded navigation, `aria-current` on the tab whose `endpoint` (or `push_url`) is `current`;
     answer each endpoint with tabs and panel. `NavTab(push_url=address)` pushes the address of the
     tab's page into the history: that route must render the whole page with the tab `current`.
-    `ui.tabs([Tab(key=, label=, content=), LazyTab(key=, label=, endpoint=endpoint)], *, label, id,
-  selected=None)`:
+    `ui.tabs(*Tab(key=, label=, content=) | LazyTab(key=, label=, endpoint=endpoint), label, id,
+  current=None)`:
     an in-page ARIA tab widget; a `LazyTab` fetches its panel when first shown; the panel gets the
     event `pv:show` (`SHOW`).
-- `ui.breadcrumbs([Crumb(label="Home", href="/"), Crumb(label="Here")], label=)`.
+- `ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here"), label=)`.
 - `Paging(total=, per_page=, number=1)`: `count`, `slice(items)`, `previous`, `next`; a page beyond
     the last raises (answer `404`).
     `ui.pagination(paging, *, endpoint, target, id=None, param="page", previous_label=, next_label=,
@@ -1176,7 +1176,7 @@ Chat and charts:
     `ui.grouped_bar_chart(title, *, labels=, series=[Series(name=, values=)], stacked=False, ...)`,
     `ui.line_chart(title, *, labels=, series=, area=False, ...)`,
     `ui.donut_chart(title, *, data=, center=None, ...)` (at most 6 parts),
-    `ui.sparkline(values, *, label, format=, empty=, text=)`. The four figure charts share
+    `ui.sparkline(values, *, label, format=, empty=None, text=)`. The four figure charts share
     `summary=`, `data_label=`, `empty=None`, `format=` (a function),
     `text=None` (a `ChartText`; `Texts.chart` when not given) and `id=`. A figure is an accessible SVG with a legend (the bar charts only
     with several series) and the data as a table; a chart shown twice in a page needs an `id` each

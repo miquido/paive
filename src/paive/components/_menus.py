@@ -155,9 +155,8 @@ def _item(item: MenuAction | MenuLink) -> Node:
 
 def menu(
     label: Child,
-    *,
+    *items: MenuAction | MenuLink | Separator,
     id: str | Target,  # noqa: A002
-    items: Sequence[MenuAction | MenuLink | Separator],
     variant: Variant = "secondary",
     size: ButtonSize = "medium",
     align: Anchor = "start",
@@ -175,13 +174,13 @@ def menu(
     ----------
     label : Child
         What the button says.
+    *items : MenuAction | MenuLink | Literal["separator"]
+        The entries and the lines between groups of them. At least one entry is needed and a
+        separator has an entry on both sides.
     id : str | Target
         The identifier of the menu, the prefix of the ids of its button (``<id>-button``) and list.
         Checked by the one rule of ids (``selectable_id``): a letter or ``_`` first, then letters,
         digits, ``-`` and ``_``.
-    items : Sequence[MenuAction | MenuLink | Literal["separator"]]
-        The entries and the lines between groups of them. At least one entry is needed and a
-        separator has an entry on both sides.
     variant : Variant
         Look of the button.
     size : ButtonSize

@@ -75,13 +75,13 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "json_view": lambda name: ui.json_view({}, label=name),
     "json_block": lambda name: ui.json_block({}, label=name),
     "bulk_actions": lambda name: ui.bulk_actions(
-        [BulkAction(label="x", action=_ACTION)], selection=_SELECTION, label=name
+        BulkAction(label="x", action=_ACTION), selection=_SELECTION, label=name
     ),
     "bulk_actions clear": lambda name: ui.bulk_actions(
-        [BulkAction(label="x", action=_ACTION)], selection=_SELECTION, clear_label=name
+        BulkAction(label="x", action=_ACTION), selection=_SELECTION, clear_label=name
     ),
     "bulk_actions action": lambda name: ui.bulk_actions(
-        [BulkAction(label=name, action=_ACTION)], selection=_SELECTION
+        BulkAction(label=name, action=_ACTION), selection=_SELECTION
     ),
     "table select": lambda name: ui.table(
         ["a"],
@@ -156,17 +156,17 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
         endpoint="/x", target="#out", send_label=name
     ),
     "nav_tabs": lambda name: ui.nav_tabs(
-        [NavTab(label="x", endpoint="/x")], current="/x", target=_TARGET, label=name
+        NavTab(label="x", endpoint="/x"), current="/x", target=_TARGET, label=name
     ),
     "nav_tabs tab": lambda name: ui.nav_tabs(
-        [NavTab(label=name, endpoint="/x")], current="/x", target=_TARGET, label="n"
+        NavTab(label=name, endpoint="/x"), current="/x", target=_TARGET, label="n"
     ),
-    "tabs": lambda name: ui.tabs([Tab(key="a", label="x", content="c")], label=name, id="t"),
+    "tabs": lambda name: ui.tabs(Tab(key="a", label="x", content="c"), label=name, id="t"),
     "tabs tab": lambda name: ui.tabs(
-        [LazyTab(key="a", label=name, endpoint="/x")], label="n", id="t"
+        LazyTab(key="a", label=name, endpoint="/x"), label="n", id="t"
     ),
-    "breadcrumbs": lambda name: ui.breadcrumbs([Crumb(label="x")], label=name),
-    "breadcrumbs item": lambda name: ui.breadcrumbs([Crumb(label=name)]),
+    "breadcrumbs": lambda name: ui.breadcrumbs(Crumb(label="x"), label=name),
+    "breadcrumbs item": lambda name: ui.breadcrumbs(Crumb(label=name)),
     "pagination": lambda name: ui.pagination(
         Paging(total=30, per_page=10), endpoint="/x", target="#out", label=name
     ),
@@ -206,11 +206,9 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "button": ui.button,
     "link_button": lambda name: ui.link_button(name, href="/x"),
     "download_button": lambda name: ui.download_button(name, endpoint="/x"),
-    "menu": lambda name: ui.menu(name, id="m", items=[MenuLink(label="x", href="/x")]),
-    "menu action": lambda name: ui.menu(
-        "m", id="m", items=[MenuAction(label=name, action=_ACTION)]
-    ),
-    "menu link": lambda name: ui.menu("m", id="m", items=[MenuLink(label=name, href="/x")]),
+    "menu": lambda name: ui.menu(name, MenuLink(label="x", href="/x"), id="m"),
+    "menu action": lambda name: ui.menu("m", MenuAction(label=name, action=_ACTION), id="m"),
+    "menu link": lambda name: ui.menu("m", MenuLink(label=name, href="/x"), id="m"),
     "popover button": lambda name: ui.popover(name, id="p"),
     "open_dialog": lambda name: ui.open_dialog(name, target=_TARGET),
     "tooltip label": lambda name: ui.tooltip(name, "tip", id="t"),

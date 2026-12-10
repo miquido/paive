@@ -131,8 +131,7 @@ class NavTab(State):
 
 
 def nav_tabs(
-    items: Sequence[NavTab],
-    *,
+    *items: NavTab,
     current: Address,
     target: Target,
     label: str,
@@ -150,7 +149,7 @@ def nav_tabs(
 
     Parameters
     ----------
-    items : Sequence[NavTab]
+    *items : NavTab
         The tabs, in order.
     current : Address
         The ``endpoint`` or ``push_url`` of the tab which is current, one of the ``items`` - else a
@@ -496,11 +495,10 @@ def _panel_content(item: Tab | LazyTab, loading: str) -> Child:
 
 
 def tabs(
-    items: Sequence[Tab | LazyTab],
-    *,
+    *items: Tab | LazyTab,
     label: str,
     id: str | Target,  # noqa: A002
-    selected: str | None = None,
+    current: str | None = None,
     loading: str | None = None,
 ) -> Node:
     """A tab widget which switches between panels of the page without asking the server.
@@ -515,7 +513,7 @@ def tabs(
 
     A ``LazyTab`` fetches its panel when it is first shown (at once when it is the selected
     one) and keeps what it got. ``label`` names the tab list, ``id`` is the prefix of every id of
-    the widget and ``selected`` the key of the tab shown first, the first tab when not given.
+    the widget and ``current`` the key of the tab shown first, the first tab when not given.
     ``loading`` is the text of the placeholder of a ``LazyTab`` which gave no ``placeholder``.
     """
     texts: Texts = state_of(Texts)
@@ -528,11 +526,11 @@ def tabs(
     if len(set(keys)) != len(keys):
         raise MarkupError(f"Tab keys are not unique: {keys!r}")
 
-    if selected is None:
-        selected = keys[0]
+    if current is None:
+        current = keys[0]
 
-    elif selected not in keys:
-        raise MarkupError(f"No tab has the key {selected!r}")
+    elif current not in keys:
+        raise MarkupError(f"No tab has the key {current!r}")
 
     def tab_id(key: str) -> str:
         return f"{tabs_id}-tab-{key}"
@@ -549,9 +547,9 @@ def tabs(
                     role="tab",
                     id=tab_id(item.key),
                     aria_controls=panel_id(item.key),
-                    aria_selected=item.key == selected,
+                    aria_selected=item.key == current,
                     # only the selected tab is in the tab order, the arrow keys move between them
-                    tabindex=0 if item.key == selected else -1,
+                    tabindex=0 if item.key == current else -1,
                     css=_TAB,
                 )
                 for item in items
@@ -568,14 +566,14 @@ def tabs(
                 id=panel_id(item.key),
                 aria_labelledby=tab_id(item.key),
                 tabindex=0,
-                hidden=None if item.key == selected else True,
+                hidden=None if item.key == current else True,
                 # the shown panel loads at once, the others when they are first shown
                 hx_get=address_for(item.endpoint, "get") if isinstance(item, LazyTab) else None,
                 hx_trigger=(
                     None
                     if not isinstance(item, LazyTab)
                     else "load"
-                    if item.key == selected
+                    if item.key == current
                     else f"{SHOW} once"
                 ),
                 css=_TAB_PANEL,
@@ -603,8 +601,7 @@ class Crumb(State):
 
 
 def breadcrumbs(
-    items: Sequence[Crumb],
-    *,
+    *items: Crumb,
     label: str | None = None,
 ) -> Node:
     """The path to the current page: links and the page itself last.
@@ -614,7 +611,7 @@ def breadcrumbs(
 
     Parameters
     ----------
-    items : Sequence[Crumb]
+    *items : Crumb
         The steps, from the top of the site to the current page; at least one.
     label : str | None
         Names the navigation for assistive technology.

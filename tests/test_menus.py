@@ -19,7 +19,7 @@ def _delete() -> MenuAction:
 
 
 def test_the_button_invokes_the_popover_and_names_the_menu() -> None:
-    html = render(menu("Actions", id="more", items=[_edit()]))
+    html = render(menu("Actions", _edit(), id="more"))
     assert 'id="more-button" aria-haspopup="menu" aria-expanded="false"' in html
     assert 'command="toggle-popover" commandfor="more"' in html
     assert 'id="more" role="menu" aria-labelledby="more-button" popover="auto"' in html
@@ -28,7 +28,7 @@ def test_the_button_invokes_the_popover_and_names_the_menu() -> None:
 
 
 def test_entries_are_menu_items_outside_the_tab_order() -> None:
-    html = render(menu("Actions", id="more", items=[_edit(), "separator", _delete()]))
+    html = render(menu("Actions", _edit(), "separator", _delete(), id="more"))
     assert html.count('role="menuitem" tabindex="-1"') == 2
     assert html.count('role="separator"') == 1
     assert '<a href="/edit" role="menuitem"' in html
@@ -37,8 +37,8 @@ def test_entries_are_menu_items_outside_the_tab_order() -> None:
 
 
 def test_the_align_is_given_to_the_script_and_the_styles() -> None:
-    start = render(menu("a", id="m", items=[_edit()]))
-    end = render(menu("a", id="m", items=[_edit()], align="end"))
+    start = render(menu("a", _edit(), id="m"))
+    end = render(menu("a", _edit(), id="m", align="end"))
     assert f'data-{MENU}="end"' in end
     assert start != end
     sheet = compact(STYLES)
@@ -51,11 +51,9 @@ def test_a_disabled_entry_is_focusable_but_carries_nothing_to_do() -> None:
     html = render(
         menu(
             "a",
+            MenuLink(label="Link", href="/x", disabled=True),
+            MenuAction(label="Act", action=Action(endpoint="/y", method="post"), disabled=True),
             id="m",
-            items=[
-                MenuLink(label="Link", href="/x", disabled=True),
-                MenuAction(label="Act", action=Action(endpoint="/y", method="post"), disabled=True),
-            ],
         )
     )
     assert html.count('aria-disabled="true"') == 2
@@ -64,9 +62,9 @@ def test_a_disabled_entry_is_focusable_but_carries_nothing_to_do() -> None:
 
 
 def test_a_dangerous_entry_has_a_style_of_its_own() -> None:
-    plain = render(menu("a", id="m", items=[_delete()]))
+    plain = render(menu("a", _delete(), id="m"))
     danger = render(
-        menu("a", id="m", items=[_delete().updating(variant="danger")]),
+        menu("a", _delete().updating(variant="danger"), id="m"),
     )
     assert plain != danger
 
@@ -75,7 +73,7 @@ def test_an_entry_is_an_action_or_a_link_and_a_disabled_one_needs_no_more() -> N
     # a disabled action keeps its request, which is not emitted
     action = MenuAction(label="x", action=Action(endpoint="/y", method="post"), disabled=True)
     assert action.action.endpoint == "/y"
-    assert "hx-post" not in render(menu("a", id="m", items=[action]))
+    assert "hx-post" not in render(menu("a", action, id="m"))
     with pytest.raises((MarkupError, ValidationError, TypeError)):
         MenuAction(label="x")  # pyright: ignore[reportCallIssue]
     with pytest.raises((MarkupError, ValidationError, TypeError)):
@@ -84,32 +82,30 @@ def test_an_entry_is_an_action_or_a_link_and_a_disabled_one_needs_no_more() -> N
 
 def test_menus_refuse_what_cannot_be_wired() -> None:
     with pytest.raises(MarkupError):
-        menu("a", id="m", items=[])
+        menu("a", id="m")
     with pytest.raises(MarkupError):
-        menu("a", id="m", items=["separator"])
+        menu("a", "separator", id="m")
     with pytest.raises(MarkupError):
-        menu("a", id="m", items=["separator", _edit()])
+        menu("a", "separator", _edit(), id="m")
     with pytest.raises(MarkupError):
-        menu("a", id="m", items=[_edit(), "separator"])
+        menu("a", _edit(), "separator", id="m")
     with pytest.raises(MarkupError):
-        menu("a", id="m", items=[_edit(), "separator", "separator", _delete()])
+        menu("a", _edit(), "separator", "separator", _delete(), id="m")
     with pytest.raises(MarkupError):
-        menu("a", id="has space", items=[_edit()])
+        menu("a", _edit(), id="has space")
     with pytest.raises(MarkupError):
-        menu("a", id="m", items=[_edit()], align="middle")  # pyright: ignore[reportArgumentType]
+        menu("a", _edit(), id="m", align="middle")  # pyright: ignore[reportArgumentType]
     with pytest.raises((MarkupError, ValidationError)):
-        menu("a", id="m", items=[_edit()], variant="nope")  # pyright: ignore[reportArgumentType]
+        menu("a", _edit(), id="m", variant="nope")  # pyright: ignore[reportArgumentType]
 
 
 def test_menus_escape_hostile_text() -> None:
     html = render(
         menu(
             HOSTILE,
+            MenuLink(label=HOSTILE, href='/"><x'),
+            MenuAction(label=HOSTILE, action=Action(endpoint=HOSTILE, method="post")),
             id="m",
-            items=[
-                MenuLink(label=HOSTILE, href='/"><x'),
-                MenuAction(label=HOSTILE, action=Action(endpoint=HOSTILE, method="post")),
-            ],
         )
     )
     assert "<script>" not in html
@@ -141,12 +137,10 @@ def test_the_client_opens_a_menu_with_arrow_up_on_its_last_enabled_entry() -> No
 def test_a_menu_id_is_a_text_or_a_target_and_one_rule_checks_it() -> None:
     from paive.components import Target
 
-    assert render(menu("a", id=Target(id="m"), items=[_edit()])) == render(
-        menu("a", id="m", items=[_edit()])
-    )
+    assert render(menu("a", _edit(), id=Target(id="m"))) == render(menu("a", _edit(), id="m"))
     for bad in ("1m", "a.b"):
         with pytest.raises(MarkupError):
-            menu("a", id=bad, items=[_edit()])
+            menu("a", _edit(), id=bad)
 
     with pytest.raises(TypeError):
-        menu("a", [_edit()], id="m")  # pyright: ignore[reportCallIssue]
+        menu("a", id="m", items=[_edit()])  # pyright: ignore[reportCallIssue]

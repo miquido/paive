@@ -746,8 +746,7 @@ def _bulk_action_attributes(action: BulkAction, form: str, /) -> ActionAttribute
 
 
 def bulk_actions(
-    actions: Sequence[BulkAction],
-    *,
+    *actions: BulkAction,
     selection: Selection,
     label: str | None = None,
     status: str | None = None,

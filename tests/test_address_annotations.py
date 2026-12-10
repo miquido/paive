@@ -20,6 +20,7 @@ OTHERWISE: Mapping[tuple[str, str], str] = {
     ("ui.list_row", "current"): "whether the row is the current one, which has the href",
     ("ui.steps", "current"): "the index of the step in progress",
     ("ui.json_view", "more"): "the text said of the members which are not listed",
+    ("ui.tabs", "current"): "the key of the tab shown first",
     ("ui.waterfall", "current"): "the key of the span being examined",
     ("ui.waterfall", "more"): "the text said of the spans which are not listed",
     ("Row", "current"): "whether the row is the current one",
