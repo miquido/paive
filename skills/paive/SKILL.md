@@ -219,11 +219,13 @@ body parser or a URL check.
 
 1. Look at how the project already builds pages and names styles; match it. A route returns a
     `Response`; a view is a function from data to a `Node`.
-2. Build the view with the `htmx` namespace and the components; define `Style` constants at module
-    level, next to the markup that uses them.
+2. Build the view from the `ui` components first, with the `htmx` namespace as the fallback for
+    markup no component covers; define `Style` constants at module level, next to the markup that
+    uses them.
 3. Declare the application's own styles in the one `Styles`; provide `Branding` next to it.
-4. Answer with `page`, `update`, `fragment_response` or `htmx.respond`; serve them with `paive.application`
-    (by hand, add the routes of `shared_routes()`).
+4. Answer with `page` and `update` (`update(navigate=...)` to move on), with `fragment_response` and
+    `htmx.respond` as the lower level; serve them with `paive.application` (by hand, add the routes
+    of `shared_routes()`).
 5. Test by rendering: `render(node)` and assert on the string, the `Content-Security-Policy` header
     of a page response (or `page_policy(document)`) for the policy, no browser needed for the
     server side. Open the page in a real browser for the interactive parts.

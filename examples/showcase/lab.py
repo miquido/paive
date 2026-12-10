@@ -9,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import views
-from examples.showcase.common import FAVICON_PATH, MUTED_NOTE
+from examples.showcase.common import FAVICON_PATH
 from examples.showcase.data import ASSIGNEES, NOTE_RATING, NOTES, Note
 from paive import (
     Action,
@@ -433,10 +433,10 @@ def sections(base: str) -> Node:
                     "Reload the people",
                     Action(endpoint=view, target=VIEW),
                 ),
-                ui.button("Notify", Action(endpoint=notice, method="post", swap="none")),
+                ui.button("Notify", Action(endpoint=notice, swap="none")),
                 ui.button(
                     "Refuse",
-                    Action(endpoint=refuse, method="post", target=REFUSED, swap="innerHTML"),
+                    Action(endpoint=refuse, target=REFUSED, swap="innerHTML"),
                 ),
                 ui.spacer(),
                 label="Actions",
@@ -460,18 +460,16 @@ def sections(base: str) -> Node:
             title="Feedback",
         ),
         ui.section(
-            ui.disclosure(
-                "More about this page", htmx.p("Nothing here is stored.", css=MUTED_NOTE)
-            ),
+            ui.disclosure("More about this page", ui.text("Nothing here is stored.", tone="muted")),
             ui.accordion(
-                AccordionItem(title="Shipping", content=htmx.p("By post."), open=True),
-                AccordionItem(title="Returns", content=htmx.p("Within 30 days.")),
+                AccordionItem(title="Shipping", content=ui.text("By post."), open=True),
+                AccordionItem(title="Returns", content=ui.text("Within 30 days.")),
                 name="help",
             ),
             ui.scroll_area(htmx.pre("a long\nlog\n" * 20), label="Log", height="small"),
             ui.split_view(
-                htmx.p("Filters beside the content.", css=MUTED_NOTE),
-                htmx.p("The content takes the rest."),
+                ui.text("Filters beside the content.", tone="muted"),
+                ui.text("The content takes the rest."),
                 label="Filters",
                 width="small",
             ),
@@ -526,7 +524,7 @@ def sections(base: str) -> Node:
                             description="orders",
                             start=0.2,
                             duration=0.9,
-                            detail=htmx.p("SELECT * FROM orders WHERE owner = ?"),
+                            detail=ui.text("SELECT * FROM orders WHERE owner = ?", mono=True),
                             children=[
                                 WaterfallSpan(
                                     label="Query",
@@ -813,7 +811,7 @@ def trace_spans() -> Sequence[WaterfallSpan]:
             tone="error" if record.failed else "info",
             # an event may lie outside its span (skew again): it is drawn at the nearer end
             marks=[event.at for event in record.events],
-            detail=Action(endpoint=Endpoint(examine, key=record.span_id), method="get"),
+            detail=Action(endpoint=Endpoint(examine, key=record.span_id)),
             children=[build(child) for child in children.get(record.span_id, ())],
         )
 

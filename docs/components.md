@@ -99,7 +99,7 @@ from paive import ui
 from paive.markup import htmx
 
 ui.vstack(
-    ui.hstack(htmx.h2("Orders"), ui.spacer(), ui.link_button("Export", href="orders.csv")),
+    ui.hstack(ui.heading("Orders"), ui.spacer(), ui.link_button("Export", href="orders.csv")),
     ui.grid(
         ui.card(ui.stat("open", value="12"), title="Tickets"),
         ui.card(ui.stat("late", value="3"), title="Deliveries"),

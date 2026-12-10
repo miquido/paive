@@ -3,10 +3,6 @@
 from os import environ
 
 from paive import static_version
-from paive.markup import htmx
-
-# The application's own style: declared in `Styles` by `views`, applied with `css=`.
-MUTED_NOTE = htmx.style(color="var(--pv-muted)", font_style="italic")
 
 # A fixed asset, served by `static_route` and linked with a version so it is cached for good.
 FAVICON = (

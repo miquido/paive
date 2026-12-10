@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+Breaking changes of the API are marked **Breaking** under Changed.
+
+### Changed
+
+- The showcase and the documentation use what the API already offers: answers are `update(...)`
+    (`update(navigate=...)` to move on, in place of `htmx.respond(htmx.fragment(), navigate=...)`),
+    text is `ui.text` in place of hand-written paragraphs, and an `Action` of a handler with one
+    method leaves out `method=` and, answered by `update` or `refusal`, `swap="none"`.
+
 ## 0.3.0
 
 A viewport for `ui.graph` (zoom, fit to view and scrolling), limits and controls of forms built
