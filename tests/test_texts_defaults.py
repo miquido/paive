@@ -234,8 +234,8 @@ def components() -> Mapping[str, str]:
     written["donut zeros"] = render(ui.donut_chart("D", data=[Datum(label="a", value=0)]))
     written.update(
         {
-            "sparkline": render(ui.sparkline([1, 3], label="S")),
-            "sparkline empty": render(ui.sparkline([], label="S")),
+            "sparkline": render(ui.sparkline(1, 3, label="S")),
+            "sparkline empty": render(ui.sparkline(label="S")),
         }
     )
     written["json_editor"] = render(ui.json_editor("J", name="j"))

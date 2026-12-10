@@ -91,8 +91,13 @@ Breaking changes of the API are marked **Breaking** under Changed.
     components are, in place of a list: `ui.breadcrumbs([Crumb(...), Crumb(...)])` becomes
     `ui.breadcrumbs(Crumb(...), Crumb(...))` and `ui.menu("Actions", id=..., items=[...])` becomes
     `ui.menu("Actions", *items, id=...)`. A list in hand is passed with `*`
-    (`ui.nav_tabs(*tabs, ...)`). `key_values(items)`, `sparkline(values)` and the rows of a table
-    stay sequences.
+    (`ui.nav_tabs(*tabs, ...)`). The rows of a table stay sequences.
+- **Breaking:** the values of `ui.sparkline` are separate positional arguments, in place of a list:
+    `ui.sparkline([3, 5, 4], label=...)` becomes `ui.sparkline(3, 5, 4, label=...)`. A list in hand
+    is passed with `*` (`ui.sparkline(*values, label=...)`).
+- **Breaking:** the items of `ui.key_values` are separate `Term`s, in place of a list, and the
+    mapping form is removed: `ui.key_values({"Status": "open"})` becomes
+    `ui.key_values(Term(name="Status", value="open"))`.
 - **Breaking:** `ui.text_area(monospace=)` is `ui.text_area(mono=)`.
 - **Breaking:** `ui.tabs(selected=)` is `ui.tabs(current=)`, the key of the tab shown first.
 - **Breaking:** `page(request, title, *content, ...)` is `page(title, *content, ...)`: the mount base

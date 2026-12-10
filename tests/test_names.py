@@ -202,7 +202,7 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     ),
     "line_chart": lambda name: ui.line_chart(title=name, labels=["a", "b"], series=_SERIES),
     "donut_chart": lambda name: ui.donut_chart(title=name, data=[Datum(label="a", value=1)]),
-    "sparkline": lambda name: ui.sparkline([1.0, 2.0], label=name),
+    "sparkline": lambda name: ui.sparkline(1.0, 2.0, label=name),
     "button": ui.button,
     "link_button": lambda name: ui.link_button(name, href="/x"),
     "download_button": lambda name: ui.download_button(name, endpoint="/x"),

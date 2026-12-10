@@ -745,10 +745,10 @@ ui.timeline(
 
 ```python
 from paive import Target, ui
-from paive.components import Crumb, LazyTab, NavTab, Tab
+from paive.components import Crumb, LazyTab, NavTab, Tab, Term
 
 ui.tabs(
-    Tab(key="info", label="Info", content=ui.key_values({"Status": "open"})),
+    Tab(key="info", label="Info", content=ui.key_values(Term(name="Status", value="open"))),
     LazyTab(key="history", label="History", endpoint="orders/7/history"),
     label="Order",
     id="order-tabs",
@@ -1647,7 +1647,7 @@ ui.form(
 | `table(head, rows, *, label, empty=None, row_headers=False, selection=None, ...)`                                             | A table, scrolling sideways when too wide       |
 | `table_rows(head, rows, *, row_headers=False, selection=None, select_label=None)`                                             | The rows of a table alone, to add to it         |
 | `bulk_actions(*actions, selection, label=None, status=None, clear_label=None)`                                                | The bar of actions on the rows selected         |
-| `key_values(items, *, layout="rows")`                                                                                         | Names and their values as a description list    |
+| `key_values(*terms, layout="rows")`                                                                                           | Names and their values as a description list    |
 | `code_block(text, *, label=None, language=None, copy=False, copy_label=None, copied_label=None)`                              | Preformatted text, with an optional copy button |
 | `json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, ...)`                                               | A read-only tree of a JSON value                |
 | `json_block(value, *, label=None)`                                                                                            | A JSON value, indented, in a `code_block`       |
@@ -1657,7 +1657,7 @@ ui.form(
 
 ```python
 from paive import Action, ui
-from paive.components import Column, ColumnSort, Row
+from paive.components import Column, ColumnSort, Row, Term
 
 ui.table(
     [
@@ -1674,7 +1674,7 @@ ui.table(
     label="Orders",
     row_headers=True,
 )
-ui.key_values({"Status": "open", "Owner": "Ada"}, layout="columns")
+ui.key_values(Term(name="Status", value="open"), Term(name="Owner", value="Ada"), layout="columns")
 ui.json_block({"id": 7, "tags": ["a", "b"]}, label="Order as JSON")
 ui.code_block('{"id": 7}', label="Payload", language="json", copy=True)
 ui.json_view({"id": 7, "tags": ["a", "b"]}, label="Response")
@@ -1699,7 +1699,8 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     around it). `order` is how the rows are sorted by that column now: `ascending` or `descending`
     put `aria-sort` on the head and a chevron beside it, `none` (the default) writes neither.
     `SortOrder` is the type of `order`
-- `key_values`: a mapping, or a sequence of `Term(name=, value=)` for a name which repeats
+- `key_values`: the `Term(name=, value=)` items, separate arguments (a name may repeat); a list in
+    hand is passed with `*`
 - `code_block`: a long block scrolls; a `label` makes it a keyboard-reachable region. `language` is
     the `data-language` of the code, nothing is highlighted. With `copy=True`, a button
     (`copy_label`, `Texts.code_block_copy_label`) is added, and the client script copies the text on
@@ -2007,7 +2008,7 @@ async def send(request: Request) -> Response:
 | `grouped_bar_chart(title, *, labels, series, stacked=False, orientation="vertical", ...)` | Several `Series` of bars over the labels |
 | `line_chart(title, *, labels, series, area=False, markers=None, ...)`                     | Lines, one for each `Series`             |
 | `donut_chart(title, *, data, center=None, ...)`                                           | A ring of at most 6 parts                |
-| `sparkline(values, *, label, format=, empty=None, text=)`                                 | A small line for the flow of a text      |
+| `sparkline(*values, label, format=, empty=None, text=)`                                   | A small line for the flow of a text      |
 
 The four charts share `summary`, `format`, `data_label=None`, `empty` and `text`, and `id`; a
 `Datum(label=, value=)` is one bar or part, a `Series(name=, values=)` a named run of values.
@@ -2033,7 +2034,7 @@ ui.donut_chart(
     data=[Datum(label="EU", value=60), Datum(label="US", value=30), Datum(label="Other", value=10)],
     id="regions",
 )
-ui.sparkline([3, 5, 4, 6], label="Visits")
+ui.sparkline(3, 5, 4, 6, label="Visits")
 ui.grouped_bar_chart(
     "Orders by channel",
     labels=["Mon", "Tue"],

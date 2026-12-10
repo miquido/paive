@@ -1577,14 +1577,13 @@ def donut_chart(
 
 
 def sparkline(
-    values: Sequence[float],
-    *,
+    *values: float,
     label: str,
     format: Callable[[float], str] = _plain,  # noqa: A002
     empty: str | None = None,
     text: ChartText | None = None,
 ) -> Node:
-    """A small line of ``values`` for the flow of a text - no axes, no table.
+    """A small line of the ``values`` for the flow of a text - no axes, no table.
 
     It is an image for assistive technology, named by ``label`` and the first, last, lowest and
     highest value (the ``sparkline`` template of ``text``): a trend at a glance, not the place to
@@ -1595,9 +1594,6 @@ def sparkline(
     """
     name: str = _checked_title(label, what="A sparkline label")
     words: ChartText = _checked_text(state_of(Texts).chart if text is None else text)
-    if isinstance(values, str):
-        raise MarkupError("Values are a sequence of numbers")
-
     numbers: Sequence[float] = [_finite(value, "A value") for value in values]
     if not numbers:
         return htmx.span(state_of(Texts).sparkline_empty if empty is None else empty, css=MUTED)

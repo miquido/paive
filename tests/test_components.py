@@ -922,9 +922,7 @@ _COLLECTIONS = (Sequence, Iterable, Mapping)
 _POSITIONAL_COLLECTIONS = {
     "table": {"head", "rows"},
     "table_rows": {"head", "rows"},
-    "key_values": {"items"},
     "error_summary": {"errors"},
-    "sparkline": {"values"},
 }
 
 

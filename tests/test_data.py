@@ -205,34 +205,43 @@ def test_json_view_refuses_limits_out_of_range() -> None:
 
 
 def test_key_values_are_a_description_list() -> None:
-    written = _plain(render(key_values({"Name": "Ada", "Tags": htmx.b("x")})))
+    written = _plain(
+        render(key_values(Term(name="Name", value="Ada"), Term(name="Tags", value=htmx.b("x"))))
+    )
     assert written == "<dl><dt>Name</dt><dd>Ada</dd><dt>Tags</dt><dd><b>x</b></dd></dl>"
-    pairs = _plain(render(key_values([Term(name="a", value="1"), Term(name="a", value="2")])))
+    pairs = _plain(render(key_values(Term(name="a", value="1"), Term(name="a", value="2"))))
     assert pairs == "<dl><dt>a</dt><dd>1</dd><dt>a</dt><dd>2</dd></dl>"
-    assert _plain(render(key_values({}))) == "<dl></dl>"
-    assert "<script>" not in render(key_values({HOSTILE: HOSTILE}))
+    assert _plain(render(key_values())) == "<dl></dl>"
+    assert "<script>" not in render(key_values(Term(name=HOSTILE, value=HOSTILE)))
 
 
 def test_key_values_in_columns_group_each_pair_and_look_different() -> None:
-    columns = _plain(render(key_values({"a": "1"}, layout="columns")))
+    term = Term(name="a", value="1")
+    columns = _plain(render(key_values(term, layout="columns")))
     assert columns == "<dl><div><dt>a</dt><dd>1</dd></div></dl>"
-    assert render(key_values({"a": "1"}, layout="columns")) != render(key_values({"a": "1"}))
+    assert render(key_values(term, layout="columns")) != render(key_values(term))
 
 
 def test_key_values_refuse_what_is_not_a_term_or_a_layout() -> None:
     with pytest.raises(MarkupError):
-        key_values({"a": "1"}, layout="grid")  # pyright: ignore[reportArgumentType]
-    for items in ([("a", "1")], ["ab"], [("a",)], [Term(name="a", value="1"), None]):
+        key_values(Term(name="a", value="1"), layout="grid")  # pyright: ignore[reportArgumentType]
+    for items in (
+        [{"a": "1"}],
+        [[Term(name="a", value="1")]],
+        [("a", "1")],
+        ["ab"],
+        [Term(name="a", value="1"), None],
+    ):
         with pytest.raises(MarkupError):
-            key_values(items)  # pyright: ignore[reportArgumentType]
+            key_values(*items)  # pyright: ignore[reportArgumentType]
 
 
 def test_ui_has_the_data_components_and_their_styles_are_declared() -> None:
     declared = STYLES.stylesheet()
     for node in (
         ui.json_view({"a": [1, "b", None, True]}),
-        ui.key_values({"a": "b"}),
-        ui.key_values({"a": "b"}, layout="columns"),
+        ui.key_values(Term(name="a", value="b")),
+        ui.key_values(Term(name="a", value="b"), layout="columns"),
         ui.json_block({"a": 1}),
     ):
         names = re.findall(r"pv-[0-9a-f]{16}", render(node))

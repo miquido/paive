@@ -42,6 +42,7 @@ from paive.components import (
     Option,
     Row,
     Selection,
+    Term,
     WaterfallSpan,
 )
 from paive.markup import htmx
@@ -928,8 +929,9 @@ def span_panel(selected: str | None = None) -> Node:
 
     return ui.card(
         ui.key_values(
-            {"Service": record.service, "Status": "error" if record.failed else "ok"}
-            | dict(record.attributes)
+            Term(name="Service", value=record.service),
+            Term(name="Status", value="error" if record.failed else "ok"),
+            *(Term(name=name, value=value) for name, value in record.attributes.items()),
         ),
         ui.table(
             ["Event", "At", "Attributes"],

@@ -1064,7 +1064,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from paive import Action, Endpoint, Node, refusal, ui, update, view
-from paive.components import WaterfallSpan
+from paive.components import Term, WaterfallSpan
 
 
 class Event(State):
@@ -1147,7 +1147,10 @@ def span_panel(selected: str | None = None) -> Node:
         return ui.card(ui.text("Choose a span.", tone="muted"), title="Span")
 
     return ui.card(
-        ui.key_values({"Service": record.service} | dict(record.attributes)),
+        ui.key_values(
+            Term(name="Service", value=record.service),
+            *(Term(name=name, value=value) for name, value in record.attributes.items()),
+        ),
         ui.table(
             ["Event", "At"],
             [[event.name, f"+{event.at:.2f} s"] for event in record.events],
@@ -1352,7 +1355,7 @@ def dashboard() -> Node:
         ui.stats(
             ui.stat("orders", value="1 204"),
             ui.stat("revenue", value=decimal(48210.5)),
-            ui.stat("trend", value=ui.sparkline([3, 5, 4, 8, 9], label="Orders per day")),
+            ui.stat("trend", value=ui.sparkline(3, 5, 4, 8, 9, label="Orders per day")),
         ),
         ui.grid(
             ui.card(
