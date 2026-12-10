@@ -1,6 +1,15 @@
 import inspect
 import re
-from collections.abc import Callable, Hashable, Mapping, MutableSequence, MutableSet, Sequence
+from collections.abc import (
+    Callable,
+    Hashable,
+    Iterable,
+    Mapping,
+    MutableMapping,
+    MutableSequence,
+    MutableSet,
+    Sequence,
+)
 from hashlib import sha256
 from typing import Annotated, Any, Concatenate, Final, Literal, cast, overload
 
@@ -15,6 +24,7 @@ from paive._routing import Address, Endpoint, Handler, download_address, page_ad
 from paive.components._base import (
     KEY_TEXT,
     Target,
+    is_empty,
     provenance_of,
     recording_provenance,
     selectable_id,
@@ -33,8 +43,10 @@ from paive.markup import (
 from paive.markup._values import JsonValue
 
 __all__ = (
+    "Append",
     "Download",
     "KeyedView",
+    "Prepend",
     "Remove",
     "View",
     "update",
@@ -62,6 +74,56 @@ class Remove(State):
     """
 
     target: Target
+
+
+def _verified_content(value: Sequence[Node]) -> Sequence[Node]:
+    if is_empty(value):
+        raise ValueError("What is added renders nothing: give it at least one node with content")
+
+    return value
+
+
+class Append(State):
+    """Nodes which an answer adds at the end of an element of the page - see ``update``.
+
+    What a list or a log grows by, without writing the whole of it again: the nodes go after the
+    last child of the element (``beforeend``), in the order given.
+
+    Parameters
+    ----------
+    target : Target
+        The element to add to, as ``View.target`` gives it for a view.
+    content : Sequence[Node]
+        What is added - at least one node which renders something, else a ``ValidationError`` when
+        it is made.
+    """
+
+    target: Target
+    content: Annotated[Sequence[Node], Verifier(_verified_content)]
+
+
+class Prepend(State):
+    """Nodes which an answer adds at the start of an element of the page - see ``update``.
+
+    As ``Append``, before the first child of the element (``afterbegin``), in the order given -
+    the newest entry of a feed on top.
+
+    Parameters
+    ----------
+    target : Target
+        The element to add to, as ``View.target`` gives it for a view.
+    content : Sequence[Node]
+        What is added - at least one node which renders something, else a ``ValidationError`` when
+        it is made.
+    """
+
+    target: Target
+    content: Annotated[Sequence[Node], Verifier(_verified_content)]
+
+
+# what a change does to the element of its id: a replace and a ``Remove`` change all of it, an
+# ``Append`` and a ``Prepend`` each one end of it
+type _Change = Literal["whole", "end", "start"]
 
 
 def _verified_endpoint(value: Address) -> Address:
@@ -95,7 +157,7 @@ def _shown(change: object, /) -> str:
 
 
 def update(
-    *changes: Node | Remove,
+    *changes: Node | Remove | Append | Prepend,
     status_code: int = 200,
     navigate: (
         Handler
@@ -118,13 +180,18 @@ def update(
     unless it is one of the elements replaced. A toast (``ui.toast``), which places itself, is
     passed on as it is.
 
+    The changes are placed in the order given. An id is replaced or removed only once, and then
+    has no other change in the answer: what is added to an element which is also replaced would
+    land in the old one or the new one by the order alone - give the new element with what it
+    holds instead. An ``Append`` and a ``Prepend`` may add to the same element, one each.
+
     Parameters
     ----------
-    *changes : Node | Remove
+    *changes : Node | Remove | Append | Prepend
         What changes: an element with an ``id`` replaces the element of that id, a ``Remove``
-        takes one out, an element which places itself (``hx-swap-oob``, as a toast does) is
-        passed on. At least one is needed unless ``navigate`` is given, and one id is given only
-        once.
+        takes one out, an ``Append`` or a ``Prepend`` adds nodes at the end or at the start of
+        one, an element which places itself (``hx-swap-oob``, as a toast does) is passed on. At
+        least one is needed unless ``navigate`` is given.
     status_code : int
         Status of the response. The answer is placed whatever the status is, so a refused form is
         answered with ``status_code=422`` and the form again.
@@ -150,12 +217,14 @@ def update(
     Raises
     ------
     MarkupError
-        When nothing changes and there is no navigation, an id is given twice or is not one a
-        selector can hold, or a change is not an element with an ``id`` - an element without one,
-        a text or a fragment. Give the element an id, or make it with ``view``. Also when the
-        address of a ``Download`` is not of this site or is of a route which takes no ``GET``, and
-        when a handler or an ``Endpoint`` to navigate to cannot be resolved, as ``address`` says,
-        or its route takes no ``GET``.
+        When nothing changes and there is no navigation, an id is changed twice the same way, or
+        replaced or removed and changed otherwise too, or is not one a selector can hold, or a
+        change is not an element with an ``id`` - an element without one, a text or a fragment.
+        Give the element an id, or make it with ``view``. When an ``Append`` or a ``Prepend`` holds
+        an element placed out of band (a toast), as a replaced element may not either. Also when
+        the address of a ``Download`` is not of this site or is of a route which takes no
+        ``GET``, and when a handler or an ``Endpoint`` to navigate to cannot be
+        resolved, as ``address`` says, or its route takes no ``GET``.
     """
     if not changes and navigate is None:
         raise MarkupError("update needs at least one change, or a navigation")
@@ -190,54 +259,88 @@ def update(
     )
 
 
-def _partials(changes: Sequence[Node | Remove], /) -> Sequence[Node]:
-    # each change placed where it goes, an id given only once
-    seen: MutableSet[str] = set()
+def _partials(changes: Sequence[Node | Remove | Append | Prepend], /) -> Sequence[Node]:
+    # each change placed where it goes, an id changed once in each way
+    seen: MutableMapping[str, MutableSet[_Change]] = {}
     parts: MutableSequence[Node] = []
     for change in changes:
-        if isinstance(change, Remove):
-            identifier: str = change.target.id
-            parts.append(htmx.place(change.target.selector, swap="delete"))
+        if isinstance(change, Element) and _OOB in change.parts()[1]:
+            # a toast places itself - out of band, so it has to stay at the top level
+            parts.append(change)
+            continue
 
-        elif isinstance(change, Element):
-            attributes = change.parts()[1]
-            if _OOB in attributes:
-                # a toast places itself - out of band, so it has to stay at the top level
-                parts.append(change)
-                continue
-
-            if "id" not in attributes:
-                raise MarkupError(
-                    "update replaces the element of an id, but this element has none: make it "
-                    "with a view, or give it an id"
-                )
-
-            if _holds_oob(change):
-                # htmx swaps an element placed out of band inside a partial where it stands
-                raise MarkupError(
-                    "An element placed out of band (a toast) is inside the element with the id "
-                    f"{attributes['id']!r}: pass it to update as a change of its own"
-                )
-
-            identifier = selectable_id(str(attributes["id"]), what="The id of an updated element")
-            parts.append(htmx.place(f"#{identifier}", change, swap="outerHTML"))
-
-        else:
+        identifier, kind, part = _placed(change)
+        held: MutableSet[_Change] = seen.setdefault(identifier, set())
+        if kind in held:
             raise MarkupError(
-                f"update takes elements with an id and Remove, not {_shown(change)}: give the "
-                "element an id, or make it with a view"
+                f"update changes {identifier!r} twice"
+                + ("" if kind == "whole" else f": give all the nodes to one {_shown(change)}")
             )
 
-        if identifier in seen:
-            raise MarkupError(f"update changes {identifier!r} twice")
+        if held and "whole" in {*held, kind}:
+            raise MarkupError(
+                f"update replaces or removes {identifier!r} and adds to it in one answer: where "
+                "the nodes land would depend on the order - give the new element with what it "
+                "holds instead"
+            )
 
-        seen.add(identifier)
+        held.add(kind)
+        parts.append(part)
 
     return parts
 
 
-def _holds_oob(element: Element, /) -> bool:
-    pending: MutableSequence[Node] = [*element.parts()[2]]
+def _placed(change: Node | Remove | Append | Prepend, /) -> tuple[str, _Change, Node]:
+    # the id a change names, what it does to that element, and the partial which does it
+    if isinstance(change, Remove):
+        return change.target.id, "whole", htmx.place(change.target.selector, swap="delete")
+
+    if isinstance(change, Append | Prepend):
+        identifier: str = change.target.id
+        where = f"the content of the {_shown(change)} to {identifier!r}"
+        if isinstance(change, Append):
+            return identifier, "end", _partial(identifier, change.content, "beforeend", where)
+
+        return identifier, "start", _partial(identifier, change.content, "afterbegin", where)
+
+    if not isinstance(change, Element):
+        raise MarkupError(
+            f"update takes elements with an id, Remove, Append and Prepend, not "
+            f"{_shown(change)}: give the element an id, or make it with a view"
+        )
+
+    attributes = change.parts()[1]
+    if "id" not in attributes:
+        raise MarkupError(
+            "update replaces the element of an id, but this element has none: make it "
+            "with a view, or give it an id"
+        )
+
+    identifier = selectable_id(str(attributes["id"]), what="The id of an updated element")
+    where = f"the element with the id {identifier!r}"
+    return identifier, "whole", _partial(identifier, [change], "outerHTML", where)
+
+
+def _partial(
+    identifier: str,
+    nodes: Sequence[Node],
+    swap: Literal["outerHTML", "beforeend", "afterbegin"],
+    where: str,
+    /,
+) -> Node:
+    # the partial which places ``nodes``: htmx swaps an element placed out of band inside it where
+    # it stands, so a toast in it would never reach the toast region
+    if _holds_oob(nodes):
+        raise MarkupError(
+            f"An element placed out of band (a toast) is in {where}: "
+            "pass it to update as a change of its own"
+        )
+
+    return htmx.place(f"#{identifier}", *nodes, swap=swap)
+
+
+def _holds_oob(nodes: Iterable[Node], /) -> bool:
+    pending: MutableSequence[Node] = [*nodes]
     while pending:
         node = pending.pop()
         if isinstance(node, Element):

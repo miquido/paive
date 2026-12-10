@@ -14,7 +14,7 @@ from paive._responses import mount_base, page_response
 from paive._routing import current_request
 from paive._verifiers import verified_url
 from paive.branding import Branding
-from paive.components._base import picked
+from paive.components._base import is_empty, picked
 from paive.components._containers import PAGE_WIDTHS, PageWidth
 from paive.components._feedback import message
 from paive.components._icons import icon
@@ -22,7 +22,6 @@ from paive.components._toasts import toast_region
 from paive.markup import (
     Child,
     Document,
-    Fragment,
     Head,
     InlineScript,
     MarkupError,
@@ -253,27 +252,8 @@ class Guard(State):
     no_script: Annotated[str | None, Verifier(_verified_notice)] = None
 
 
-def _is_empty(content: Child, /) -> bool:
-    # nothing a reader would see: None, a blank text, a fragment or a sequence of such
-    match content:
-        case None:
-            return True
-
-        case str():
-            return not content.strip()
-
-        case Fragment():
-            return all(_is_empty(child) for child in content.children)
-
-        case Sequence():
-            return all(_is_empty(child) for child in content)
-
-        case _:
-            return False
-
-
 def _verified_side_content(value: Child) -> Child:
-    if _is_empty(value):
+    if is_empty(value):
         raise ValueError("The side of a page cannot be empty")
 
     return value

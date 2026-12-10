@@ -68,6 +68,7 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "hstack": lambda: ui.hstack("x"),
     "icon_button": lambda: ui.icon_button("refresh", "L", GO),
     "json_editor": lambda: ui.json_editor("L", name="n"),
+    "lazy": lambda: ui.lazy(endpoint="/x"),
     "line_chart": lambda: ui.line_chart("T", labels=["p", "q"], series=SERIES),
     "link_button": lambda: ui.link_button("L", href="/x"),
     "list_view": lambda: ui.list_view(ui.list_row("a")),

@@ -3,7 +3,7 @@ from collections.abc import Iterable, Mapping, MutableSet, Sequence, Set
 from typing import TypeAliasType, get_args, get_origin, get_type_hints
 
 import pytest
-from haiway import State, ValidationError
+from haiway import State, ValidationError, ctx
 
 from paive.components import (
     LIST,
@@ -28,13 +28,14 @@ from paive.components._buttons import (
     link_button,
 )
 from paive.components._data import _NUMERIC, code_block, table
-from paive.components._feedback import _BADGE_TONES, badge, loading, message
+from paive.components._feedback import _BADGE_TONES, badge, lazy, loading, message, skeleton
 from paive.components._fields import checkbox, field, number_field, select, text_area
 from paive.components._forms import _FORM, filters, form
 from paive.components._layout import card, columns, stat, stats
 from paive.components._navigation import nav_tabs
-from paive.markup import MarkupError, Style, htmx, render
+from paive.markup import Child, MarkupError, Style, htmx, render
 from paive.pages import page_head
+from paive.texts import Texts
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -389,6 +390,34 @@ def test_every_style_of_the_components_is_declared() -> None:
     assert used and used <= declared
 
 
+def test_lazy_asks_once_as_it_appears_and_is_replaced_by_the_answer() -> None:
+    html = render(lazy(skeleton(2), endpoint="/figures", id="figures"))
+
+    assert html == (
+        '<div id="figures" hx-get="/figures" hx-trigger="load" hx-swap="outerHTML">'
+        f"{render(skeleton(2))}</div>"
+    )
+
+
+@pytest.mark.asyncio
+async def test_lazy_without_a_placeholder_shows_the_loading_notice_of_the_texts() -> None:
+    html = render(lazy(endpoint="/figures"))
+
+    assert html == (
+        f'<div hx-get="/figures" hx-trigger="load" hx-swap="outerHTML">{render(loading())}</div>'
+    )
+    async with ctx.scope("t", Texts(loading_label="Wird geladen…")):
+        assert "Wird geladen…</p>" in render(lazy(endpoint="/figures"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("placeholder", [None, "", "  ", htmx.fragment()])
+async def test_lazy_whose_placeholder_renders_nothing_shows_the_loading_notice(
+    placeholder: Child,
+) -> None:
+    assert render(lazy(placeholder, endpoint="/figures")) == render(lazy(endpoint="/figures"))
+
+
 def test_muted_is_declared_and_loading_uses_it() -> None:
     assert MUTED.name in {style.name for style in STYLES.styles}
     placeholder = render(loading())
@@ -645,6 +674,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "json_editor",
         "json_view",
         "key_values",
+        "lazy",
         "line_chart",
         "link",
         "link_button",
@@ -964,6 +994,7 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
         "markdown_editor": lambda i: ui.markdown_editor("M", name="m", preview_endpoint="/p", id=i),
         "section": lambda i: ui.section(title="T", id=i),
         "region": lambda i: ui.region(id=i),
+        "lazy": lambda i: ui.lazy(endpoint="/x", id=i),
         "disclosure": lambda i: ui.disclosure("S", id=i),
         "card": lambda i: ui.card(id=i),
         "columns": lambda i: ui.columns(id=i),

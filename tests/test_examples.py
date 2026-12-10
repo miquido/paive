@@ -166,6 +166,7 @@ async def test_hello_serves_its_page_the_fragment_and_the_assets() -> None:
         "/lab/view?view=grid",
         "/lab/view",
         "/lab/names",
+        "/lab/figures",
         "/favicon.svg",
         "/assets/paive.css",
         "/assets/paive.js",
@@ -683,6 +684,17 @@ async def test_the_refusals_of_the_services_are_polish(showcase: Starlette) -> N
 async def test_a_notice_goes_to_its_own_region(showcase: Starlette) -> None:
     status, _, answer = await request(showcase, "POST", "/lab/notice")
     assert (status, "lab-notices" in answer) == (200, True)
+
+
+@pytest.mark.asyncio
+async def test_a_reviewer_is_added_at_the_end_or_at_the_start_of_the_list(
+    showcase: Starlette,
+) -> None:
+    for at, swap in (("end", "beforeend"), ("start", "afterbegin")):
+        status, headers, answer = await request(showcase, "POST", f"/lab/reviewers?at={at}")
+        assert (status, headers["hx-reswap"]) == (200, "none")
+        assert answer.startswith(f'<hx-partial hx-target="#lab-added" hx-swap="{swap}">')
+        assert f"Reviewer added at the {at}" in answer
 
 
 @pytest.mark.asyncio

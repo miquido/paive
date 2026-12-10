@@ -100,6 +100,8 @@ def test_the_address_parameters_of_the_components_are_found() -> None:
         "Crumb.href",
         "MenuLink.href",
         "LazyTab.endpoint",
+        "ui.lazy.endpoint",
+        "Refresh.endpoint",
         "Suggestions.endpoint",
         "Action.endpoint",
     } <= names

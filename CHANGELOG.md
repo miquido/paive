@@ -33,6 +33,23 @@ Breaking changes of the API are marked **Breaking** under Changed.
     handler, and a handler which cannot be resolved is the `MarkupError` of `address`.
 - `Node` and `Child` are exported by `paive` too (still by `paive.markup`), so an application
     writes its views without importing `paive.markup` for them.
+- `Append(target=, content=)` and `Prepend(target=, content=)` (exported by `paive`), changes of
+    `update` next to `Remove`: the nodes of `content` are added at the end (`beforeend`) or at the
+    start (`afterbegin`) of the element of `target`, in order, the rest of it left as it is, and
+    set up by the client script as a replaced element is. The changes of an `update` are placed in
+    the order given; an id is replaced or removed once and then not added to in the same answer,
+    and takes one `Append` and one `Prepend` at most. A `content` which renders nothing is a `ValidationError` when the
+    `Append` or `Prepend` is made; a toast in it, a second `Append` (or `Prepend`) of an id and an
+    id both replaced or removed and added to are a `MarkupError` of `update`.
+- `ui.region(refresh=Refresh(endpoint=, on=))`, with `Refresh` exported by `paive.components`: the
+    region sends a `GET` to `endpoint` whenever an answer announces `changed(on)`, a newer one
+    replacing a request which still runs, and the handler answers with `update` and the region
+    again. A key of `Refresh.on` with whitespace or a comma, or an empty one, is a
+    `ValidationError`.
+- `ui.lazy(*placeholder, endpoint, id=None)`: content asked for once (`GET`), as soon as it is in
+    the page; the answer replaces it. The `placeholder` shows until then, a `ui.loading` notice
+    (`Texts.loading_label`) when none is given or it renders nothing. It fetches on `load`, so on a
+    guarded page it asks before the page is released, as `LazyTab` does.
 
 ### Changed
 
@@ -90,6 +107,10 @@ Breaking changes of the API are marked **Breaking** under Changed.
     of `ui.nav_list`; the values are the same.
 - `ui.sparkline(empty=)` is `None` by default, which writes `Texts.sparkline_empty` (`"-"`, as
     before); a text given is written as it is.
+- The showcase refreshes its list of tasks with `ui.region(refresh=Refresh(...))` in place of a
+    hand-written element listening with `on_changed`; its lab adds fields with `Append` and
+    `Prepend`, loads a part with `ui.lazy`, and answers its regions with `update` and views in
+    place of `Target` constants and `fragment_response`.
 
 ## 0.3.0
 

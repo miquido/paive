@@ -17,6 +17,7 @@ from paive.components import (
     NavItem,
     NavSection,
     NavTab,
+    Refresh,
     Tab,
     Target,
     ui,
@@ -139,6 +140,16 @@ def _build_lazy_tab() -> Node:
         LazyTab(key="b", label="B", endpoint=Endpoint(item, task_id=6)),
         label="Tabs",
         id="tabs",
+    )
+
+
+def _build_lazy() -> Node:
+    return ui.lazy(endpoint=Endpoint(item, task_id=14))
+
+
+def _build_region_refresh() -> Node:
+    return ui.region(
+        id="found", refresh=Refresh(endpoint=Endpoint(searched, query={"q": "z"}), on="items")
     )
 
 
@@ -275,6 +286,8 @@ POSTED: Mapping[str, Callable[[], Node]] = {
     "lazy_tab": lambda: ui.tabs(
         LazyTab(key="b", label="B", endpoint=create), label="Tabs", id="tabs"
     ),
+    "lazy": lambda: ui.lazy(endpoint=create),
+    "region_refresh": lambda: ui.region(id="r", refresh=Refresh(endpoint=create, on="items")),
     "link": lambda: ui.link("Go", href=create),
     "link_button": lambda: ui.link_button("Go", href=create),
     "download_button": lambda: ui.download_button("Go", endpoint=create),
@@ -312,6 +325,8 @@ def _page(case: str) -> Node:
         "graph_live": _build_graph_live,
         "pagination": _build_pagination,
         "lazy_tab": _build_lazy_tab,
+        "lazy": _build_lazy,
+        "region_refresh": _build_region_refresh,
         "editable": _build_editable,
         "chat_composer": _build_chat_composer,
         "search": _build_search,
@@ -417,6 +432,8 @@ EXPECTED: Mapping[str, str] = {
     "graph_live": 'hx-sse:connect="/items/12"',
     "pagination": 'hx-get="/search?q=x&amp;page=1"',
     "lazy_tab": 'hx-get="/items/6"',
+    "lazy": 'hx-get="/items/14"',
+    "region_refresh": 'hx-get="/search?q=z"',
     "editable": 'hx-get="/items/7"',
     "chat_composer": 'hx-post="/create"',
     "search": 'hx-get="/search"',

@@ -62,9 +62,18 @@ knows every element, attribute and CSS property: let it correct you.
     `@view` (`.keyed(...)` for a repeated one, `name=` to pin the id) gives a function returning
     one element an id of its own; `update(*changes, status_code=200, navigate=None, changed=None)`
     replaces the element of each id it is given, wherever it is in the page, takes out each
-    `Remove(target=view.target(key))`, passes a toast on and leaves the element which asked alone.
-    An element without an id, an id twice and nothing to change are a `MarkupError`; a refused form
-    is `update(form_view(...), status_code=422)`.
+    `Remove(target=view.target(key))`, adds the nodes of `Append(target=, content=[...])` at the end
+    and of `Prepend(...)` at the start of an element (a list which grows sends only what is new),
+    passes a toast on and leaves the element which asked alone. An element without an id, an id
+    changed twice the same way, an id replaced or removed and also added to and
+    nothing to change are a `MarkupError` (an `Append` of nothing, a `ValidationError` when made);
+    a refused form is
+    `update(form_view(...), status_code=422)`.
+- A region which other answers change refreshes itself:
+    `ui.region(..., refresh=Refresh(endpoint=..., on="key"))` (`paive.components`) asks `endpoint`
+    on each `changed("key")`, the newest replacing a running request, and its handler answers
+    `update(region_view(...))`. `ui.lazy(*placeholder, endpoint=)` asks once as soon as it is in the
+    page; the answer (the content alone, `fragment_response`) replaces it.
 - Pin the id of a view with `name=` where it must outlive a rename or a move of the function: a
     derived id (`greeting-2fd13b`) changes with them, and a page loaded before a deploy then holds
     the old id, so the answers stop updating it.
@@ -170,7 +179,7 @@ knows every element, attribute and CSS property: let it correct you.
     a handler as `endpoint` infers from its route), given as `action` (`ui.button(label, action)`,
     `MenuAction(action=)`, `confirm_dialog(action=)`). A
     Starlette `Request` is a different type: import it from `starlette.requests`.
-- Root `paive` exports only its `__all__`: `page`, `ui`, `update`, `view`, `View`, `KeyedView`, `Remove`,
+- Root `paive` exports only its `__all__`: `page`, `ui`, `update`, `view`, `View`, `KeyedView`, `Remove`, `Append`, `Prepend`,
     `Action`, `Target`, `Paging`, `TOASTS`,
     `Address`, `Endpoint`, `Handler`, `address`, `current_request`, `routing`, `application`, `same_origin`, `SameOrigin`,
     `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `ErrorWording`, `Theme`, `Guard`, `Branding`, `Logo`,

@@ -89,6 +89,8 @@ def routes() -> Sequence[BaseRoute]:
         Route("/lab/people", lab.people),
         Route("/lab/people/more", lab.more_people),
         Route("/lab/names", lab.more_names),
+        Route("/lab/reviewers", lab.add_reviewer, methods=["POST"]),
+        Route("/lab/figures", lab.figures),
         Route("/lab/pages", lab.pages),
         Route("/lab/pages/dismiss", lab.dismiss, methods=["POST"]),
         Route("/lab/people/chosen", lab.chosen, methods=["GET", "DELETE"]),

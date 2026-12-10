@@ -13,7 +13,7 @@ from paive.formatting import decimal, duration, number, percent, moment, time_of
 
 The package `paive.components` is made of private modules by area; never import
 `paive.components._x`. The top-level `paive` exports `ui`, `Action`, `Target`, `Paging`, `TOASTS`, `update`, `Remove`,
-`view`, `View` and `KeyedView`.
+`Append`, `Prepend`, `view`, `View` and `KeyedView`.
 
 Every component is a function returning a `Node`. Texts a reader sees (labels, hints, errors, the
 words of buttons, `empty` and `loading` texts) are parameters, to be given in the language of the
@@ -253,7 +253,7 @@ delete = ui.button(
 | `ui.spacer()`                                                  | Takes the free space of an `hstack`: what follows is at the end                                                                              |
 | `ui.scroll_area(*children, label, height="medium")`            | A bordered, scrolling, focusable region of its own height (`small`, `medium`, `large`); the `label` is required                              |
 | `ui.card(*children, title=None, heading_level=3)` | An `article` surface; the title is a heading of level `heading_level` (2 to 6, default 3): pass the one matching the page outline                                                               |
-| `ui.region(*children, id, label=None, live="polite")`          | The element a request swaps into (the `target` of a `search`, a list a filter replaces); `live` is `"polite"`, `"assertive"` or `"off"` (no `aria-live`); a `label` makes it a named `role="region"` |
+| `ui.region(*children, id, label=None, live="polite", refresh=None)` | The element a request swaps into (the `target` of a `search`, a list a filter replaces); `live` is `"polite"`, `"assertive"` or `"off"` (no `aria-live`); a `label` makes it a named `role="region"`; `refresh=Refresh(endpoint=, on="key")` sends a `GET` on each `changed("key")` (a newer one replaces a running one), answered with `update` and the region again |
 | `ui.columns(*children, layout="sidebar")`                      | Columns side by side (`sidebar` or `even`), stacked when narrow                                                                              |
 | `ui.stats(*tiles)`, `ui.stat(label, *, value)`                 | A row of figures                                                                                                                             |
 
@@ -401,6 +401,7 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `ui.message(text, *, tone="info", id=None)`                                                      | A notice; tones `info`, `success`, `warning`, `error`; errors and warnings are `role="alert"`, the rest `role="status"` |
 | `ui.loading(label=None)`                                                          | Placeholder (`role="status"`) of a fragment that loads when it appears                                                  |
+| `ui.lazy(*placeholder, endpoint, id=None)`                                        | Asks `endpoint` (`GET`) once, as soon as it is in the page (also on a guarded page before its release); the answer, the content alone (`fragment_response`), replaces it; `placeholder` until then, a `loading` notice when none; never answer with the same `lazy` |
 | `ui.spinner(label=None)`, `ui.skeleton(lines=3, label=None)`                | A turning ring or grey blocks standing for text on its way; the label is what is read                                   |
 | `ui.progress(label, *, value=None, max=1.0, show_value=True)`                           | A bar of how far something has got; no `value` is indeterminate                                                         |
 | `ui.meter(label, *, value, min=0, max=1, low=None, high=None, optimum=None, format=None)`            | A gauge in a known range (not progress); the thresholds are as in HTML; the written value is `format(value)`, by default a percentage for 0 to 1, else the number                                                  |

@@ -14,6 +14,7 @@ from paive._routing import Address, Endpoint, Handler, Resolved, checked_method,
 from paive.markup import (
     Child,
     Element,
+    Fragment,
     HxAttributes,
     MarkupError,
     Node,
@@ -281,6 +282,26 @@ def plain_name(value: Child, /, *, what: str) -> Child:
     A ``Node`` is not looked into - only a text which is blank is refused.
     """
     return accessible_name(value, what=what) if isinstance(value, str) else value
+
+
+def is_empty(content: Child, /) -> bool:
+    """Whether ``content`` renders nothing a reader would see: ``None``, a blank text, a fragment
+    or a sequence of such."""
+    match content:
+        case None:
+            return True
+
+        case str():
+            return is_blank(content)
+
+        case Fragment():
+            return all(is_empty(child) for child in content.children)
+
+        case Sequence():
+            return all(is_empty(child) for child in content)
+
+        case _:
+            return False
 
 
 def refuse_unused(name: str, given: object, used: bool, /, *, needs: str) -> None:

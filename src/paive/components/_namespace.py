@@ -40,6 +40,7 @@ from paive.components._editors import json_editor, markdown_editor
 from paive.components._feedback import (
     badge,
     empty_state,
+    lazy,
     loading,
     message,
     meter,
@@ -186,6 +187,7 @@ class ui:
     json_editor = staticmethod(json_editor)
     json_view = staticmethod(json_view)
     key_values = staticmethod(key_values)
+    lazy = staticmethod(lazy)
     line_chart = staticmethod(line_chart)
     link = staticmethod(link)
     link_button = staticmethod(link_button)

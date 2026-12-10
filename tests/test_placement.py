@@ -12,7 +12,19 @@ from starlette.responses import Response
 from starlette.routing import Mount, Route
 from starlette.types import ASGIApp
 
-from paive import Action, Endpoint, Remove, Target, View, address, ui, update, view
+from paive import (
+    Action,
+    Append,
+    Endpoint,
+    Prepend,
+    Remove,
+    Target,
+    View,
+    address,
+    ui,
+    update,
+    view,
+)
 from paive.components import Datum
 from paive.components._base import BUSY
 from paive.markup import Child, MarkupError, Node, Redirect, htmx, render
@@ -312,6 +324,116 @@ def test_an_id_given_twice_is_refused() -> None:
 
     with pytest.raises(MarkupError, match="twice"):
         update(Remove(target=row.target(1)), Remove(target=row.target(1)))
+
+
+def test_append_and_prepend_add_their_nodes_at_an_end_of_the_element_in_order() -> None:
+    listed = Target(id="listed")
+    body = _body(
+        update(
+            Append(target=listed, content=[htmx.li("3"), htmx.li("4")]),
+            Prepend(target=listed, content=[htmx.li("1"), htmx.fragment(htmx.li("2"))]),
+        )
+    )
+
+    assert body == (
+        '<hx-partial hx-target="#listed" hx-swap="beforeend"><li>3</li><li>4</li></hx-partial>'
+        '<hx-partial hx-target="#listed" hx-swap="afterbegin"><li>1</li><li>2</li></hx-partial>'
+    )
+
+
+def test_append_and_prepend_take_the_target_of_a_view_and_go_with_other_changes() -> None:
+    response = update(
+        pinned(),
+        Append(target=greeting.target(), content=["text", row(5)]),
+        ui.toast("Added."),
+        changed="rows",
+    )
+
+    body = _body(response)
+    targets = re.findall(r'hx-target="#([^"]+)" hx-swap="(\w+)"', body)
+    # a view replaced and another one added to, in the order given
+    assert targets == [("pinned", "outerHTML"), (greeting.target().id, "beforeend")]
+    assert f"text{render(row(5))}</hx-partial>" in body
+    assert response.headers["HX-Reswap"] == "none"
+    assert response.headers["HX-Trigger"] == "rows:changed"
+    assert "hx-swap-oob" in body
+
+
+def test_append_to_a_view_adds_to_the_view_which_holds_the_rows() -> None:
+    body = _body(update(Append(target=pinned.target(), content=[row(1), row(2)])))
+
+    assert body == (
+        '<hx-partial hx-target="#pinned" hx-swap="beforeend">'
+        f"{render(row(1))}{render(row(2))}</hx-partial>"
+    )
+
+
+@pytest.mark.parametrize("change", [Append, Prepend])
+@pytest.mark.parametrize(
+    "content",
+    [[], [""], ["  "], [htmx.fragment()], [htmx.fragment(""), None]],
+    ids=["none", "empty-text", "blank-text", "empty-fragment", "nothing-nested"],
+)
+def test_content_which_renders_nothing_is_refused_when_made(
+    change: type[Append] | type[Prepend], content: Sequence[Node]
+) -> None:
+    with pytest.raises(ValidationError, match="renders nothing"):
+        change(target=Target(id="listed"), content=content)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        [ui.toast("Added.")],
+        [htmx.li(ui.toast("Added."))],
+        [htmx.fragment(htmx.li("x"), ui.toast("Added."))],
+    ],
+    ids=["top", "nested", "fragment"],
+)
+@pytest.mark.parametrize("change", [Append, Prepend])
+def test_a_toast_in_the_content_of_an_addition_is_refused(
+    change: type[Append] | type[Prepend], content: Sequence[Node]
+) -> None:
+    with pytest.raises(MarkupError, match="out of band"):
+        update(change(target=Target(id="listed"), content=content))
+
+
+def test_an_id_is_added_to_once_at_each_end() -> None:
+    listed = Target(id="listed")
+    with pytest.raises(
+        MarkupError, match=r"changes 'listed' twice: give all the nodes to one Append"
+    ):
+        update(Append(target=listed, content=["a"]), Append(target=listed, content=["b"]))
+
+    with pytest.raises(
+        MarkupError, match=r"changes 'listed' twice: give all the nodes to one Prepend"
+    ):
+        update(Prepend(target=listed, content=["a"]), Prepend(target=listed, content=["b"]))
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        lambda: (htmx.ul(id="listed"), Append(target=Target(id="listed"), content=["a"])),
+        lambda: (Append(target=Target(id="listed"), content=["a"]), htmx.ul(id="listed")),
+        lambda: (Prepend(target=Target(id="listed"), content=["a"]), htmx.ul(id="listed")),
+        lambda: (
+            Remove(target=Target(id="listed")),
+            Prepend(target=Target(id="listed"), content=["a"]),
+        ),
+        lambda: (
+            Append(target=Target(id="listed"), content=["a"]),
+            Prepend(target=Target(id="listed"), content=["b"]),
+            Remove(target=Target(id="listed")),
+        ),
+    ],
+    ids=["replace-append", "append-replace", "prepend-replace", "remove-prepend", "both-remove"],
+)
+def test_an_id_replaced_or_removed_is_not_added_to_in_the_same_answer(
+    changes: Callable[[], Sequence[Node | Remove | Append | Prepend]],
+) -> None:
+    with pytest.raises(MarkupError, match=r"replaces or removes 'listed' and adds to it"):
+        update(*changes())
 
 
 # -- view ids

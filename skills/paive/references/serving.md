@@ -11,7 +11,7 @@ Starlette routes; the context (`Branding`, `Styles`, `Texts`, all optional) come
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `page(title, *content, ...)`      | A whole page (head, `main`, toast region) under the content security policy derived from it, `Referrer-Policy: no-referrer`, `no-store` - see `pages.md` |
 | `page_response(document, status_code=200)` | A `Document` of another shape, answered the same way                                                                                                     |
-| `update(*changes, status_code=200, navigate=None, changed=None)` | The answer to a request of htmx: each element with an `id` replaces the element of that id in the page, `Remove(target=)` deletes one, a toast is passed on; `HX-Reswap: none`, so the sender is left alone, see "Placing answers" |
+| `update(*changes, status_code=200, navigate=None, changed=None)` | The answer to a request of htmx: each element with an `id` replaces the element of that id in the page, `Remove(target=)` deletes one, `Append(target=, content=)` / `Prepend(...)` add nodes at its end / start, a toast is passed on; `HX-Reswap: none`, so the sender is left alone, see "Placing answers" |
 | `fragment_response(node, status_code=200)` | A fragment for htmx to place where the request asked (`Action(target=, swap=)`), never cached                                                                                                               |
 | `htmx.respond(node, ...)`                  | A fragment that steers htmx (retarget, trigger, redirect), see `markup.md`                                                                               |
 | `download_response(content, *, filename)`  | A file the browser saves (`bytes`, `str`, an async iterable of `bytes` or a `Path`), named by the server; see Downloads below                              |
@@ -52,14 +52,18 @@ application code writes no element id and no swap.
 
 - `update(*changes, status_code=200, navigate=None, changed=None)`: an element with an `id` replaces
     the element of that id in the page (htmx 4 `hx-partial`, `outerHTML`), `Remove(target=)` takes
-    one out, an element which places itself (`ui.toast`) is passed on. The sender is left alone
+    one out, `Append(target=, content=[...])` and `Prepend(...)` add nodes at the end (`beforeend`)
+    or the start (`afterbegin`) of one, an element which places itself (`ui.toast`) is passed on. The sender is left alone
     (`HX-Reswap: none`), also with a `target` of its own. The changes are placed whatever the
     `status_code` is, so a refused form is `update(form_view(...), status_code=422)`. `navigate`
     is as in `htmx.respond`, or a handler or an `Endpoint`: the page of its route, which has to
     take `GET` (`update(navigate=Endpoint(task_page, task_id=7))`, as
-    `Redirect(url=address(...))`); `changed="key"` announces `changed(key)`. Nothing to change, an
-    id twice, an element without an id, a text or a fragment are a `MarkupError`. The response is
-    never cached.
+    `Redirect(url=address(...))`); `changed="key"` announces `changed(key)`. The changes are placed
+    in order. Nothing to change, an id changed twice the same way, an id replaced or removed and
+    also added to (one `Append` and one `Prepend` of an id are fine), a toast in an
+    `Append`/`Prepend`, an element without an id, a text or a fragment are a `MarkupError` (an
+    `Append`/`Prepend` which renders nothing is a `ValidationError` when made). The
+    response is never cached.
 - `@view(name=None)` makes a function returning one element a `View` with an id of its own
     (`greeting-2fd13b`: the name of the function and a short hash of its module and qualified
     name); a repeated view is keyed in a second step, `_row.keyed(lambda item: item.id)` over a

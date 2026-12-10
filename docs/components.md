@@ -87,7 +87,7 @@ layout component takes an `id` (`str | Target | None`) of its own.
 | `card(*children, title=None, heading_level=3, id=None)`                                  | An `article` surface; the `title` is a heading of the level `heading_level` (2 to 6)                   |
 | `stats(*tiles, id=None)`, `stat(label, *, value)`                                        | A row of figures                                                                                       |
 | `scroll_area(*children, label, height="medium", id=None)`                                | Content which scrolls in a height of its own                                                           |
-| `region(*children, id, label=None, live="polite")`                                       | The element a request swaps into (the `target` of a `search`, a list a filter replaces): a live region |
+| `region(*children, id, label=None, live="polite", refresh=None)`                         | The element a request swaps into (the `target` of a `search`, a list a filter replaces): a live region |
 
 `gap` is `none`, `xsmall`, `small`, `medium`, `large` or `xlarge`, a multiple of `--pv-gap`. `align`
 is `start`, `center`, `end`, `stretch` or `baseline`, `justify` is `start`, `center`, `end`,
@@ -127,6 +127,13 @@ Accessibility:
     supplies the `li`
 - A `card` title is a real heading: pass `heading_level` matching the outline of the page (the
     default is 3), so it has no gap
+
+A `region` with a `refresh` keeps itself up to date: `Refresh(endpoint=..., on="key")` sends a `GET`
+to `endpoint` whenever an answer announces `changed("key")` (`update(..., changed="key")`), and the
+handler answers with `update` and the region again - write the region in a view, which gives it its
+`id`. A newer change replaces a refresh which still runs, and the region is `aria-busy` meanwhile.
+[Adding to an element and refreshing a region](frontend.md#adding-to-an-element-and-refreshing-a-region)
+has an example.
 
 ## Containers
 
@@ -373,6 +380,7 @@ Accessibility and behaviour:
 | `spinner(label=None)`                                                                  | A turning ring with its label beside it                                               |
 | `skeleton(lines=3, label=None)`                                                        | Grey blocks standing for text which is on its way                                     |
 | `loading(label=None)`                                                                  | The placeholder of a fragment which loads when it appears                             |
+| `lazy(*placeholder, endpoint, id=None)`                                                | Content asked for once, as soon as it is in the page, the `placeholder` until then    |
 | `empty_state(*children, title, heading_level=3, actions=None, id=None)`                | What a list or panel shows when it has nothing, and what to do about it               |
 
 ```python
@@ -383,12 +391,21 @@ ui.progress("Import", value=0.4)
 ui.spinner("Importing…")
 ui.skeleton(2, label="Loading orders…")
 ui.meter("Disk used", value=0.82, high=0.9)
+ui.lazy(ui.skeleton(2), endpoint="orders/summary")
 ui.empty_state(
     "Orders you create appear here.",
     title="No orders yet",
     actions=ui.link_button("New order", href="orders/new"),
 )
 ```
+
+Endpoint contract of `lazy(*placeholder, endpoint, id=None)`: it sends a `GET` to its `endpoint`
+once, as soon as it is in the page (with the page, or with the answer which brought it - also on a
+guarded page before it is released), and the answer replaces the whole element, placeholder and all:
+answer with the content alone (`fragment_response`). An answer of `update` places its changes by
+their own ids instead, and replaces the `lazy` element only when one of them has its `id`; a plain
+answer takes the place of the element, its `id` and all. Never answer with the same `lazy` again: it
+would ask again, without end.
 
 Accessibility:
 
@@ -402,6 +419,8 @@ Accessibility:
     `label` is read. One which is on the page before its text is known to the reader is announced; a
     fragment swapped in with one may not be
 - `spinner` stands still and `skeleton` stops pulsing under `prefers-reduced-motion`
+- `lazy` is marked `aria-busy` while it asks, and shows a `loading` notice (the text of `Texts`)
+    when it is given no placeholder
 - `message` announces itself, errors and warnings as alerts. Write the outcome in words: tone is
     colour, which is no more than a hint
 - `empty_state` takes a `title` heading of the level `heading_level`; the `actions` are buttons or
