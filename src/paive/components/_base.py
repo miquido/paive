@@ -29,6 +29,7 @@ from paive.texts import is_blank
 
 type Method = Literal["get", "post", "put", "patch", "delete"]
 type Variant = Literal["primary", "secondary", "ghost", "danger"]
+type Size = Literal["small", "medium", "large"]
 type ButtonSize = Literal["small", "medium"]
 type Tone = Literal["info", "success", "warning", "error"]
 type Heading = Literal[2, 3, 4, 5, 6]

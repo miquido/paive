@@ -55,7 +55,6 @@ they use. The components are described by area in [Components](../components.md)
         - Address
         - Align
         - Anchor
-        - AvatarSize
         - BulkAction
         - ButtonSize
         - ChartText
@@ -80,7 +79,6 @@ they use. The components are described by area in [Components](../components.md)
         - Heading
         - HeadingSize
         - IconName
-        - IconSize
         - ImageFit
         - ImageRatio
         - InputMode
@@ -88,7 +86,6 @@ they use. The components are described by area in [Components](../components.md)
         - Layout
         - LayoutElement
         - LazyTab
-        - LogoSize
         - MenuAction
         - MenuLink
         - MenuVariant
@@ -108,15 +105,14 @@ they use. The components are described by area in [Components](../components.md)
         - Series
         - SheetSide
         - Side
+        - Size
         - SortOrder
         - SplitPosition
-        - SplitWidth
         - StepState
         - Suggestions
         - Tab
         - Target
         - Term
-        - TextSize
         - TextTone
         - TextType
         - TextWeight

@@ -488,7 +488,6 @@ def open_dialog(
     load: Action | None = None,
     variant: Variant = "primary",
     size: ButtonSize = "medium",
-    class_: str | None = None,
     id: str | Target | None = None,  # noqa: A002
     data: Mapping[str, str] | None = None,
 ) -> Node:
@@ -511,8 +510,6 @@ def open_dialog(
         Look of the button.
     size : ButtonSize
         ``medium`` or ``small``.
-    class_ : str | None
-        Additional class.
     id : str | Target | None
         Identifier of the button, as for ``button``.
     data : Mapping[str, str] | None
@@ -542,7 +539,6 @@ def open_dialog(
         type="button",
         command="show-modal",
         commandfor=element,
-        class_=class_,
         data=written,
         css=button_styles(variant, size, False),
         **rest,

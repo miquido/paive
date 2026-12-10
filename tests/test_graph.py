@@ -11,11 +11,11 @@ from paive.components import (
     GRAPH,
     STYLES,
     GraphDirection,
-    GraphHeight,
     GraphLink,
     GraphNode,
     GraphViewport,
     IconName,
+    Size,
 )
 from paive.components import (
     _graph as graph_module,
@@ -770,7 +770,7 @@ def _root_classes(html: str) -> str:
 
 
 def test_the_heights_are_the_exported_literal_and_fixed_each() -> None:
-    assert set(get_args(GraphHeight.__value__)) == {"small", "medium", "large"}
+    assert set(get_args(Size.__value__)) == {"small", "medium", "large"}
     sheet = STYLES.stylesheet()
     for height in ("20rem", "32rem", "max(32rem, 80dvh)"):
         assert f"{{height:{height}}}" in sheet

@@ -6,6 +6,7 @@ from haiway import State, Verifier
 from paive.components._base import (
     HEADINGS,
     Heading,
+    Size,
     Target,
     accessible_name,
     adopts_id,
@@ -20,7 +21,6 @@ from paive.markup import Child, MarkupError, Node, Style, Styles, check_identifi
 
 # the width of the content of a page: ``normal`` is the 72rem the base styles give it
 type PageWidth = Literal["normal", "wide", "full"]
-type SplitWidth = Literal["small", "medium", "large"]
 type SplitPosition = Literal["start", "end"]
 # the title of a screen is its ``h1``, the headings of the parts below it start at ``h2``
 type TitleHeading = Literal[1, 2, 3, 4, 5, 6]
@@ -123,7 +123,7 @@ _HEADER_BAR_TITLES: Final = htmx.style(
 _HEADER_BAR_ACTIONS: Final = htmx.style(
     display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem"
 )
-_SIDE_WIDTHS: Final[Mapping[SplitWidth, str]] = {
+_SIDE_WIDTHS: Final[Mapping[Size, str]] = {
     "small": "14rem",
     "medium": "18rem",
     "large": "24rem",
@@ -131,7 +131,7 @@ _SIDE_WIDTHS: Final[Mapping[SplitWidth, str]] = {
 _SPLIT_NARROW: Final = "(max-width: 900px)"
 _SPLIT: Final = htmx.style(display="grid", gap="var(--pv-gap)", align_items="start")
 # the width of the side pane and the side it sits on
-_SPLITS: Final[Mapping[SplitWidth, Mapping[SplitPosition, Style]]] = {
+_SPLITS: Final[Mapping[Size, Mapping[SplitPosition, Style]]] = {
     width: {
         "start": htmx.style(grid_template_columns=f"{size} minmax(0, 1fr)"),
         "end": htmx.style(grid_template_columns=f"minmax(0, 1fr) {size}"),
@@ -386,7 +386,7 @@ def split_view(
     side_content: Child,
     *content: Child,
     label: str,
-    width: SplitWidth = "medium",
+    width: Size = "medium",
     position: SplitPosition = "start",
     collapse: Collapse = "narrow",
     id: str | Target | None = None,  # noqa: A002

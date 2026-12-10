@@ -173,7 +173,6 @@ def button(
     variant: Variant = "primary",
     size: ButtonSize = "medium",
     block: bool = False,
-    class_: str | None = None,
     id: str | Target | None = None,  # noqa: A002
     data: Mapping[str, str] | None = None,
     disabled: bool = False,
@@ -194,8 +193,6 @@ def button(
         ``medium`` or ``small``.
     block : bool
         Fill the width of the container.
-    class_ : str | None
-        Additional class.
     id : str | Target | None
         Identifier of the button - htmx returns the focus to the element with the same id after a
         swap which replaced it.
@@ -215,7 +212,6 @@ def button(
         plain_name(label, what="A button label"),
         id=own_id(id, what="Button id"),
         type="submit" if action == "submit" else "button",
-        class_=class_,
         css=button_styles(variant, size, block),
         data=written,
         disabled=disabled,
@@ -231,7 +227,6 @@ def icon_button(
     *,
     variant: Variant = "ghost",
     size: ButtonSize = "medium",
-    class_: str | None = None,
     id: str | Target | None = None,  # noqa: A002
     data: Mapping[str, str] | None = None,
     disabled: bool = False,
@@ -253,8 +248,6 @@ def icon_button(
         ``medium`` (2.25rem) or ``small`` (2rem) - both beyond the 24px of a target.
     id : str | Target | None
         Identifier of the button.
-    class_ : str | None
-        Additional class.
     data : Mapping[str, str] | None
         ``data-*`` attributes.
     disabled : bool
@@ -271,7 +264,6 @@ def icon_button(
         type="submit" if action == "submit" else "button",
         aria_label=label,
         title=label,
-        class_=class_,
         css=[
             *button_styles(variant, size, False),
             _ICON_BUTTON,
@@ -291,7 +283,6 @@ def link_button(
     variant: Variant = "secondary",
     size: ButtonSize = "medium",
     block: bool = False,
-    class_: str | None = None,
     id: str | Target | None = None,  # noqa: A002
     data: Mapping[str, str] | None = None,
     icon: IconName | None = None,
@@ -301,14 +292,13 @@ def link_button(
     The ``href`` is an address - a path, or a handler or ``Endpoint`` resolved through the
     ``routing()`` middleware.
 
-    ``icon``, ``class_``, ``id`` and ``data`` are as for ``button``. A link has no ``disabled``.
+    ``icon``, ``id`` and ``data`` are as for ``button``. A link has no ``disabled``.
     """
     return htmx.a(
         None if icon is None else _icons.icon(icon),
         plain_name(label, what="A button label"),
         href=address_for(href, "get"),
         id=own_id(id, what="Button id"),
-        class_=class_,
         data=data,
         css=button_styles(variant, size, block),
     )
@@ -408,7 +398,6 @@ def download_button(
     variant: Variant = "secondary",
     size: ButtonSize = "medium",
     block: bool = False,
-    class_: str | None = None,
     id: str | Target | None = None,  # noqa: A002
     data: Mapping[str, str] | None = None,
     icon: IconName | None = "download",
@@ -425,7 +414,7 @@ def download_button(
     only for what the page has just listed. A download which has to be validated or authorized first
     is the ``Download`` answer of ``update`` to an ``Action``, which answers a toast instead.
 
-    ``icon`` (the download icon by default), ``class_``, ``id`` and ``data`` are as for
+    ``icon`` (the download icon by default), ``id`` and ``data`` are as for
     ``link_button``.
     """
     checked: CheckedDownload = download_address(endpoint)
@@ -435,7 +424,6 @@ def download_button(
         href=checked.address,
         download=True,
         id=own_id(id, what="Button id"),
-        class_=class_,
         # a file of another origin is saved by the script through a frame, which it does for this
         # mark only: the server checked the address, the script does not decide it again
         data={**(data or {}), DOWNLOAD_FRAME: ""} if checked.foreign else data,

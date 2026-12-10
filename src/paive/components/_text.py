@@ -13,6 +13,7 @@ from paive.components._base import (
     TONES,
     Action,
     Heading,
+    Size,
     Target,
     Tone,
     accessible_name,
@@ -29,11 +30,8 @@ from paive.markup import Child, MarkupError, Node, Rule, Style, Styles, htmx
 from paive.texts import Texts, checked_text
 
 type HeadingSize = Literal["small", "medium", "large", "xlarge"]
-type TextSize = Literal["small", "medium", "large"]
 type TextTone = Literal["default", "muted", "accent"] | Tone
 type TextWeight = Literal["normal", "medium", "bold"]
-type AvatarSize = Literal["small", "medium", "large"]
-type LogoSize = Literal["small", "medium", "large"]
 type ImageRatio = Literal["auto", "square", "video", "wide"]
 type ImageFit = Literal["cover", "contain"]
 
@@ -44,7 +42,7 @@ _HEADING_SIZES: Final[Mapping[HeadingSize, Style]] = {
     "xlarge": htmx.style(font_size="1.6rem"),
 }
 
-_TEXT_SIZES: Final[Mapping[TextSize, Style | None]] = {
+_TEXT_SIZES: Final[Mapping[Size, Style | None]] = {
     "small": htmx.style(font_size="0.8rem"),
     "medium": None,
     "large": htmx.style(font_size="1.15rem"),
@@ -163,13 +161,13 @@ _AVATAR_TINTS: Final[Sequence[Style]] = tuple(
     )
     for number in range(1, 7)
 )
-_AVATAR_SIZES: Final[Mapping[AvatarSize, Style]] = {
+_AVATAR_SIZES: Final[Mapping[Size, Style]] = {
     "small": htmx.style(width="1.75rem", height="1.75rem", font_size="0.7rem"),
     "medium": htmx.style(width="2.25rem", height="2.25rem", font_size="0.85rem"),
     "large": htmx.style(width="3.25rem", height="3.25rem", font_size="1.2rem"),
 }
 # the size in pixels the image is declared with, so it takes its space before it loads
-_AVATAR_PIXELS: Final[Mapping[AvatarSize, int]] = {"small": 28, "medium": 36, "large": 52}
+_AVATAR_PIXELS: Final[Mapping[Size, int]] = {"small": 28, "medium": 36, "large": 52}
 _AVATAR_IMAGE: Final = htmx.style(
     display="inline-block",
     flex="none",
@@ -236,7 +234,7 @@ _LOGO_LINK: Final = htmx.style(
     max_width="100%",
     border_radius="var(--pv-radius)",
 )
-_LOGO_HEIGHTS: Final[Mapping[LogoSize, Style]] = {
+_LOGO_HEIGHTS: Final[Mapping[Size, Style]] = {
     "small": htmx.style(height="1.5rem"),
     "medium": htmx.style(height="2rem"),
     "large": htmx.style(height="3rem"),
@@ -303,7 +301,7 @@ def heading(
 
 def text(
     *content: Child,
-    size: TextSize = "medium",
+    size: Size = "medium",
     tone: TextTone = "default",
     weight: TextWeight = "normal",
     mono: bool = False,
@@ -316,7 +314,7 @@ def text(
     ----------
     *content : Child
         The text and inline elements.
-    size : TextSize
+    size : Size
         ``0.8rem``, the size of the page or ``1.15rem``.
     tone : TextTone
         The colour, a text colour of the design - 4.5:1 or more on the page and the surfaces, in
@@ -490,7 +488,7 @@ def avatar(
     name: str,
     *,
     image: str | None = None,
-    size: AvatarSize = "medium",
+    size: Size = "medium",
     decorative: bool = False,
 ) -> Node:
     """A round picture of a person or an entity: their image, or their initials on a tint.
@@ -502,7 +500,7 @@ def avatar(
         always (a stable hash, not one of the process). Must not be empty.
     image : str | None
         Address of a picture, checked by the URL policy. Left out, the initials are drawn.
-    size : Literal["small", "medium", "large"]
+    size : Size
         ``1.75rem``, ``2.25rem`` or ``3.25rem``.
     decorative : bool
         The avatar is hidden from assistive technology, for one beside the name in text. Otherwise
@@ -597,7 +595,7 @@ def image(
 def logo(
     *,
     href: Address | None = None,
-    size: LogoSize = "medium",
+    size: Size = "medium",
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """The logo of the ``Branding`` in the context; nothing where the branding has none.
@@ -614,7 +612,7 @@ def logo(
         Make the logo a link there, e.g. to the home page: an address - a path, or a handler or
         ``Endpoint`` resolved through the ``routing()`` middleware. The link is named by the
         ``alt`` of the logo, there is no other text; checked as any link.
-    size : Literal["small", "medium", "large"]
+    size : Size
         Height of ``1.5rem``, ``2rem`` or ``3rem``, the width follows the image.
     id : str | Target | None
         Id of the outermost element - the link, or the image where there is no link and no second

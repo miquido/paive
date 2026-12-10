@@ -121,7 +121,6 @@ def form(
     swap: SwapStyle | Swap | None = None,
     disable: str | None = None,
     label: str | None = None,
-    class_: str | None = None,
     id: str | Target | None = None,  # noqa: A002
     reset: bool = False,
     multipart: bool = False,
@@ -163,7 +162,6 @@ def form(
         swap=swap,
         disable=disable,
         label=label,
-        class_=class_,
         id=id,
         reset=reset,
         multipart=multipart,
@@ -172,7 +170,7 @@ def form(
     )
 
 
-def form_answering(  # noqa: PLR0913 - the attributes of a form, each one optional
+def form_answering(
     *children: Child,
     endpoint: Address,
     method: FormMethod = "post",
@@ -180,7 +178,6 @@ def form_answering(  # noqa: PLR0913 - the attributes of a form, each one option
     swap: SwapStyle | Swap | None = None,
     disable: str | None = None,
     label: str | None = None,
-    class_: str | None = None,
     id: str | Target | None = None,  # noqa: A002
     reset: bool = False,
     multipart: bool = False,
@@ -214,7 +211,6 @@ def form_answering(  # noqa: PLR0913 - the attributes of a form, each one option
     return htmx.form(
         *children,
         id=own_id(id, what="Form id"),
-        class_=class_,
         css=_FORM,
         aria_label=optional_name(label, what="A form label"),
         data=written,

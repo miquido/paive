@@ -41,6 +41,13 @@ Breaking changes of the API are marked **Breaking** under Changed.
     `ui.field` took with `type="number"` and the other ranged types.
 - **Breaking:** `RangedType` is removed from `paive.components`: no public field takes those types
     as a `type` any more.
+- **Breaking:** `IconSize`, `TextSize`, `AvatarSize`, `LogoSize`, `SplitWidth` and `GraphHeight` are
+    replaced by one `Size` (`"small"`, `"medium"` or `"large"`, as before), exported by
+    `paive.components`; the `height` of `ui.scroll_area` and the `min` of `ui.grid` are typed
+    `Size` too. Import `Size` where the removed names were used.
+- **Breaking:** the `class_` parameter of `ui.button`, `ui.icon_button`, `ui.link_button`,
+    `ui.download_button`, `ui.open_dialog`, `ui.card` and `ui.form` is removed: an application
+    styles them through `Branding` and its own `Styles`.
 
 ## 0.3.0
 
