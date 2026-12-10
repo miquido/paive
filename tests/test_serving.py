@@ -31,9 +31,9 @@ from paive._assets import (
     _current_css,  # pyright: ignore[reportPrivateUsage]
     _Font,  # pyright: ignore[reportPrivateUsage]
     _fonts,  # pyright: ignore[reportPrivateUsage]
+    check_unicode_range,
 )
 from paive.markup import Styles, htmx
-from paive.markup._values import check_unicode_range
 from paive.pages import page_head
 from tests._asgi import call, request_of
 

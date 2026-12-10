@@ -10,5 +10,6 @@ Design tokens and `Branding`.
         - TOAST_FADE
         - TOKENS
         - Branding
+        - LightDark
         - Logo
         - Token

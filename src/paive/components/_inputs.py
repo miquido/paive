@@ -239,7 +239,7 @@ def segmented(
     return field_group(
         label,
         htmx.div(
-            (
+            [
                 htmx.label(
                     htmx.input(
                         id=f"{group_id}-{index}",
@@ -254,7 +254,7 @@ def segmented(
                     css=_SEGMENT,
                 )
                 for index, option in enumerate(known)
-            ),
+            ],
             css=_SEGMENTED,
             **sent,
         ),

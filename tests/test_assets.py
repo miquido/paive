@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from haiway import ctx
 
-from paive import Branding, components
+from paive import Branding, LightDark, components
 from paive._assets import (
     _current_css,  # pyright: ignore[reportPrivateUsage]
     _main_css,  # pyright: ignore[reportPrivateUsage]
@@ -81,7 +81,6 @@ def test_the_main_script_is_built_from_its_sources() -> None:
 def _sheet(branding: Branding, styles: Styles) -> str:
     return _main_css(
         tuple(sorted(branding.variables.items())),
-        tuple(sorted(branding.dark_variables.items())),
         styles,
     ).text
 
@@ -154,7 +153,8 @@ def test_the_stylesheet_depends_on_the_tokens_and_the_styles() -> None:
     plain = _sheet(Branding(), Styles())
     assert _sheet(Branding(variables={}), Styles()) == plain
     assert _sheet(Branding(variables={"--pv-accent": "red"}), Styles()) != plain
-    assert _sheet(Branding(dark_variables={"--pv-accent": "red"}), Styles()) != plain
+    dark_only = LightDark(light=TOKENS["--pv-accent"][0], dark="red")
+    assert _sheet(Branding(variables={"--pv-accent": dark_only}), Styles()) != plain
     assert _sheet(Branding(), Styles.of(htmx.style(color="red"))) != plain
     assert _main_css.cache_info().maxsize is not None
 

@@ -136,7 +136,7 @@ test.describe("a drawer opened on a phone, then the window widened", () => {
     await expect(menuButton(page)).toBeHidden();
     const track = await page.evaluate(() => {
       const probe = document.createElement("div");
-      probe.style.width = getComputedStyle(document.body).getPropertyValue("--side-width");
+      probe.style.width = getComputedStyle(document.body).getPropertyValue("--pvi-side-width");
       document.body.append(probe);
       const { width } = probe.getBoundingClientRect();
       probe.remove();

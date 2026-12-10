@@ -1,4 +1,3 @@
-import json
 import math
 import re
 from collections.abc import Mapping, MutableSequence, Sequence
@@ -28,12 +27,13 @@ from paive.markup._htmx_values import (
 )
 from paive.markup._urls import UrlPolicy, check_url
 from paive.markup._values import (
-    MAX_JSON_DEPTH,
+    MAX_LIST_LENGTH,
     MAX_URL_LENGTH,
     check_length,
     check_text,
     check_token,
-    json_depth,
+    compact_json,
+    htmx_object,
     scrubbed,
 )
 
@@ -52,6 +52,7 @@ __all__ = (
     "ImageSet",
     "Integer",
     "Json",
+    "KeptTokens",
     "Kind",
     "Number",
     "OobSwap",
@@ -95,11 +96,7 @@ _REMEMBERED_TOKENS_LENGTH: Final = 256
 
 @lru_cache(maxsize=4096)
 def _open_tokens(text: str, what: str, /) -> str:
-    check_length(text, MAX_URL_LENGTH, what=what)
-    for token in text.split(" "):
-        check_token(token, what=what)
-
-    return text
+    return _checked_tokens(text, None, what=what)
 
 
 class Kind(State):
@@ -355,8 +352,6 @@ class Tokens(Kind):
     ----------
     values : Sequence[str] | None
         The tokens which are allowed. ``None`` is an open set: any token.
-    keep_empty : bool
-        Whether no tokens is written as an empty attribute instead of leaving it out.
     """
 
     @override
@@ -368,7 +363,6 @@ class Tokens(Kind):
         return f"{literal} | Sequence[{literal}]"
 
     values: Sequence[str] | None = None
-    keep_empty: bool = False
 
     @override
     def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
@@ -390,26 +384,55 @@ class Tokens(Kind):
         else:
             raise MarkupError(f"{what} takes text or a sequence of text")
 
-        if not tokens:
-            return "" if self.keep_empty else None
-
-        return " ".join(tokens)
+        return " ".join(tokens) or None
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        if not text and self.keep_empty:
-            return text
-
         if self.values is None and len(text) <= _REMEMBERED_TOKENS_LENGTH:
             return _open_tokens(text, what)
 
-        check_length(text, MAX_URL_LENGTH, what=what)
-        for token in text.split(" "):
-            check_token(token, what=what)
-            if self.values is not None and token not in self.values:
-                raise MarkupError(f"{what} does not take {token!r}")
+        return _checked_tokens(text, self.values, what=what)
 
-        return text
+
+def _checked_tokens(text: str, values: Sequence[str] | None, /, *, what: str) -> str:
+    # the tokens of ``Tokens`` and ``KeptTokens``, each held to the set when it is closed
+    check_length(text, MAX_LIST_LENGTH, what=what)
+    for token in text.split(" "):
+        check_token(token, what=what)
+        if values is not None and token not in values:
+            raise MarkupError(f"{what} does not take {token!r}")
+
+    return text
+
+
+class KeptTokens(Kind):
+    """Tokens of a closed set, for an attribute which means something with none of them: no
+    tokens are written as the attribute empty, never left out - as ``sandbox``, which empty
+    allows nothing and left out everything.
+
+    Written and checked as ``Tokens`` of the same values, besides being empty.
+
+    Parameters
+    ----------
+    values : Sequence[str]
+        The tokens which are allowed.
+    """
+
+    values: Sequence[str]
+
+    @override
+    def annotation(self) -> str:
+        return Tokens(values=self.values).annotation()
+
+    @override
+    def format(self, value: object, /, *, what: str) -> str | Literal[True] | None:
+        # tokens are written alike whatever set they are of - only checking reads the set
+        written: str | Literal[True] | None = _OPEN_TOKENS.format(value, what=what)
+        return "" if written is None else written
+
+    @override
+    def check(self, text: str, /, *, what: str) -> str:
+        return _checked_tokens(text, self.values, what=what) if text else text
 
 
 # an open set of tokens, which the kinds made of it hand their work to
@@ -482,7 +505,7 @@ class UrlList(Kind):
 
     @override
     def check(self, text: str, /, *, what: str) -> str:
-        check_length(text, MAX_URL_LENGTH, what=what)
+        check_length(text, MAX_LIST_LENGTH, what=what)
         for url in text.split(" "):
             check_url(url, self.policy, what=what)
 
@@ -519,7 +542,10 @@ class ImageSet(Kind):
             elif isinstance(candidate, tuple) and len(candidate) == _PAIR:  # pyright: ignore[reportUnknownArgumentType]
                 # an address read back as written: not ending in a comma, without whitespace
                 if _SRCSET_URL.fullmatch(str(candidate[0])) is None:  # pyright: ignore[reportUnknownArgumentType]
-                    raise MarkupError(f"{what} URL {candidate[0]!r} cannot be written in a set")
+                    # the attribute named, not the address - which may carry what is not to be shown
+                    raise MarkupError(
+                        f"{what} has an address which ends in a comma or holds whitespace"
+                    )
 
                 candidates.append(f"{candidate[0]} {candidate[1]}")
 
@@ -542,7 +568,9 @@ class ImageSet(Kind):
 
             url, descriptor = candidate.groups()
             if descriptor and _DESCRIPTOR.fullmatch(descriptor) is None:
-                raise MarkupError(f"{what} descriptor {descriptor!r} is not a width or density")
+                # the attribute named, not the descriptor - the text after a space in an address
+                # is read as one, and may carry what is not to be shown
+                raise MarkupError(f"{what} has a descriptor which is not a width or density")
 
             check_url(url, "image", what=what)
             position = candidate.end()
@@ -562,15 +590,13 @@ class Json(Kind):
         if not isinstance(value, Mapping):
             raise MarkupError(f"{what} takes a mapping")
 
-        try:
-            text: str = json.dumps(
-                value, separators=(",", ":"), ensure_ascii=False, allow_nan=False
-            )
-
-        except (TypeError, ValueError, RecursionError) as exc:
-            raise MarkupError(f"{what} takes JSON values") from exc
-
-        return text
+        # not walked for its depth: ``build_attributes``, the one caller of ``format``, gives the
+        # text to an element whose attributes are verified by ``check`` - which parses what was
+        # written and holds that to the limit, however the value read when it was written.
+        # Every character beyond ASCII escaped, as in a JSON script: a lone surrogate in data is
+        # written as its escape, never refused as text which cannot be encoded
+        given = cast("Mapping[object, object]", value)  # the isinstance only narrowed its type
+        return compact_json(given, what=what)
 
     def check_parsed(self, parsed: Mapping[str, object], /, *, what: str) -> None:
         """Extra checks of the parsed object, for kinds which hold known settings."""
@@ -578,21 +604,7 @@ class Json(Kind):
     @override
     def check(self, text: str, /, *, what: str) -> str:
         check_text(text, what=what)
-        try:
-            parsed: object = json.loads(text)
-
-        except (ValueError, RecursionError) as exc:
-            raise MarkupError(f"{what} is not valid JSON") from exc
-
-        if not isinstance(parsed, dict):
-            raise MarkupError(f"{what} takes a JSON object")
-
-        # htmx runs the value as code only when it starts as code, which an object never does -
-        # the text inside it is data, never run
-        if json_depth(parsed) > MAX_JSON_DEPTH:  # pyright: ignore[reportUnknownArgumentType]
-            raise MarkupError(f"{what} is nested too deeply")
-
-        self.check_parsed(cast("Mapping[str, object]", parsed), what=what)
+        self.check_parsed(htmx_object(text, what=what), what=what)
         return text
 
 

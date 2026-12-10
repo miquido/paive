@@ -8,6 +8,7 @@ from haiway import State, Verifier
 from paive._context import state_of
 from paive._hooks import (
     COPY_CODE,
+    SCROLL_CUE,
     SELECTION,
     SELECTION_ALL,
     SELECTION_CLEAR,
@@ -34,15 +35,11 @@ from paive.components._buttons import action_attributes, button_styles, copy_row
 from paive.components._icons import icon
 from paive.components._layout import MUTED
 from paive.markup import Child, JsonValue, MarkupError, Node, Style, Styles, htmx
+from paive.markup._values import is_json_sequence, readable_json
 from paive.texts import Texts, checked_text, is_blank
 
 type SortOrder = Literal["ascending", "descending", "none"]
 type SelectionScope = Literal["shown", "all"]
-
-# the ``data-`` attribute (without its prefix) of a region which scrolls sideways and shows a fade
-# at an edge with more content beyond it; base.css holds the rules (the markup library has no
-# ``@property`` or ``@keyframes``)
-SCROLL_CUE: Final = "scroll-cue"
 
 # a region which scrolls is also the containing block of what is positioned inside it (the visually
 # hidden texts of the cells): an absolutely positioned child of a scrolled-out cell would otherwise
@@ -557,7 +554,7 @@ def _kept_inputs(selection: Selection, shown: Sequence[Row], /) -> Node:
         return None
 
     return htmx.div(
-        (
+        [
             htmx.input(
                 type="hidden",
                 name=selection.name,
@@ -566,7 +563,7 @@ def _kept_inputs(selection: Selection, shown: Sequence[Row], /) -> Node:
                 data={SELECTION: SELECTION_KEPT},
             )
             for key in kept
-        ),
+        ],
         hidden=True,
     )
 
@@ -654,7 +651,7 @@ def table(
                         scope="col",
                         css=_SELECT_CELL,
                     ),
-                    (
+                    [
                         htmx.th(
                             column.name
                             if column.sort is None
@@ -667,7 +664,7 @@ def table(
                             data={"numeric": ""} if numeric[index] is not None else None,
                         )
                         for index, column in enumerate(columns_)
-                    ),
+                    ],
                 )
             )
             if columns_
@@ -897,12 +894,8 @@ def json_block(value: JsonValue, *, label: str | None = None) -> Node:
         When the value is not JSON - an object of another type, one which holds itself, or a
         number which JSON has no form for (``NaN``, an infinity).
     """
-    try:
-        text: str = json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False)
-
-    except (TypeError, ValueError, RecursionError) as exc:
-        raise MarkupError(f"The value is not JSON: {exc}") from None
-
+    # no limit of depth: a value which ``parse_json_field`` read is shown again
+    text: str = readable_json(value, what="The value")
     return code_block(text, label=label, language="json")
 
 
@@ -942,10 +935,6 @@ def _json_children(
     raise MarkupError(f"{type(value).__name__} is not a JSON value")
 
 
-def _is_container(value: object) -> bool:
-    return isinstance(value, Mapping | Sequence) and not isinstance(value, bytes | bytearray)
-
-
 def _json_node(
     value: JsonValue,
     key: Node,
@@ -962,7 +951,8 @@ def _json_node(
     if value is None or isinstance(value, str | int | float):
         return htmx.div(*lead, _json_text(value), css=_JSON_ROW)
 
-    if not _is_container(value):
+    # what json writes as an object or an array: never text or bytes as a list of their parts
+    if not (isinstance(value, Mapping) or is_json_sequence(value)):
         raise MarkupError(f"{type(value).__name__} is not a JSON value")
 
     size = len(value)
@@ -1116,11 +1106,11 @@ def key_values(
 
     if layout == "columns":
         return htmx.dl(
-            (htmx.div(htmx.dt(term.name), htmx.dd(term.value)) for term in terms),
+            [htmx.div(htmx.dt(term.name), htmx.dd(term.value)) for term in terms],
             css=_KEY_VALUES_COLUMNS,
         )
 
     return htmx.dl(
-        ((htmx.dt(term.name), htmx.dd(term.value)) for term in terms),
+        [(htmx.dt(term.name), htmx.dd(term.value)) for term in terms],
         css=_KEY_VALUES,
     )

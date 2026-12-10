@@ -46,12 +46,14 @@ lazy = htmx.div(hx_get="more", hx_trigger="load")
 
 - `htmx.trigger(event, **modifiers)`: flags `once`, `changed`, `prevent`, `stop`, `consume`, `halt`,
     `capture`, `passive`; values `delay`, `throttle` (`"500ms"`), `from_` (the `from:` modifier,
-    such as `"document"` or `"body"`), `target`, `root`, `root_margin`, `threshold`.
-- `root`, `root_margin` and `threshold` are options of the `intersect` and `revealed` events; any
-    other event refuses them. Values check themselves when made: `htmx.swap`, `htmx.trigger` and
-    `htmx.every` raise `MarkupError`; `Swap(...)`, `Trigger(...)`, `Poll(...)`, `Redirect(url=)` and
-    `Location(url=)` made directly raise `ValidationError` for an invalid field (the intersect rule
-    of a trigger raises `MarkupError`). The text of the whole value is checked again on an element.
+    such as `"document"` or `"body"`), `target`.
+- `root`, `root_margin` and `threshold` are options of the `intersect` and `revealed` events, so
+    they are given in the event itself, an `Intersection` of `paive.markup`:
+    `htmx.trigger(Intersection(event="revealed", threshold="0.5"), once=True)`. Values check
+    themselves when made: `htmx.swap`, `htmx.trigger` and `htmx.every` raise `MarkupError`;
+    `Swap(...)`, `Trigger(...)`, `Intersection(...)`, `Poll(...)`, `Redirect(url=)` and
+    `Location(url=)` made directly raise `ValidationError` for an invalid field. The text of the
+    whole value is checked again on an element.
 - `htmx.every("2s")` polls, at a whole interval from 100ms to 60m (`"1.5s"` is refused: htmx would
     read it as 1ms). A plain string also works: `"load"`, `"revealed"`,
     `"input changed delay:300ms"`, `"change, submit"`.

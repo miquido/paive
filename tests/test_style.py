@@ -1,4 +1,5 @@
 import time
+from collections.abc import Mapping
 
 import pytest
 
@@ -35,6 +36,54 @@ def test_declarations_are_merged_in_order() -> None:
     first, second, third = (htmx.style(color=color) for color in ("red", "green", "blue"))
     merged = Styles.of(first, second).merged(Styles.of(second, third))
     assert [style.name for style in merged.styles] == [first.name, second.name, third.name]
+
+
+def test_styles_declared_directly_are_declared_once_as_by_of() -> None:
+    first, second = (htmx.style(color=color) for color in ("red", "green"))
+    declared = Styles(styles=(first, second, first))
+    assert declared.styles == (first, second)
+    assert declared == Styles.of(first, second, first)
+    assert declared.stylesheet().count(first.name) == 1
+    assert Styles.from_mapping({"styles": [first, first]}).styles == (first,)
+    assert Styles().updating(styles=(second, second)).styles == (second,)
+    # built another way, an equal style is the same value, which is declared once
+    assert Styles(styles=(first, htmx.style({"color": " red "}))).styles == (first,)
+
+
+def test_styles_share_a_name_only_when_they_are_equal() -> None:
+    # styles are declared once by what they hold, which their name is derived from
+    styles = [
+        htmx.style(color="red"),
+        htmx.style(color="red", padding=0),
+        htmx.style(padding=0, color="red"),
+        htmx.style(color="red", when={":hover": {"color": "red"}}),
+        htmx.style(color="red", when={" > p": {"color": "red"}}),
+        htmx.style(color="red", media={"(max-width: 900px)": {"color": "red"}}),
+        htmx.style(media={"(max-width: 900px)": {"color": "red"}}),
+        htmx.style({"--a": "red"}),
+    ]
+    for first in styles:
+        for second in styles:
+            assert (first == second) == (first.name == second.name)
+
+
+@pytest.mark.parametrize(
+    ("declarations", "properties"),
+    [
+        ({"color": "red"}, {"color": "blue"}),
+        ({"color": "red"}, {"color": "red"}),
+        ({"font-size": "1rem"}, {"font_size": "2rem"}),
+        ({"continue": "auto"}, {"continue_": "auto"}),
+        ({}, {"font_size": "1rem", "font_size_": "2rem"}),
+    ],
+)
+def test_a_property_given_twice_is_refused_not_dropped(
+    declarations: Mapping[str, str], properties: Mapping[str, str]
+) -> None:
+    with pytest.raises(MarkupError, match="given twice"):
+        htmx.style(declarations, **properties)  # pyright: ignore[reportArgumentType]
+
+    assert htmx.style({"--size": "1rem"}, font_size="var(--size)").css.count("font-size") == 1
 
 
 @pytest.mark.parametrize(

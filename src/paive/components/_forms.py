@@ -323,13 +323,15 @@ def error_summary(
     return htmx.div(
         HEADINGS[heading_level](title, id=title_id),
         htmx.ul(
-            htmx.li(
-                htmx.a(
-                    message,
-                    href=f"#{field_id(given.get(name), name)}",
+            *(
+                htmx.li(
+                    htmx.a(
+                        message,
+                        href=f"#{field_id(given.get(name), name)}",
+                    )
                 )
+                for name, message in errors.items()
             )
-            for name, message in errors.items()
         ),
         id=summary_id,
         # no ``role="alert"``: the summary takes the focus, which announces it with its title - an

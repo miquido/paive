@@ -9,9 +9,9 @@ const fades = (locator) =>
   locator.evaluate((element) => {
     const style = getComputedStyle(element);
     return {
-      end: Number.parseFloat(style.getPropertyValue("--scroll-fade-end")),
+      end: Number.parseFloat(style.getPropertyValue("--pvi-scroll-fade-end")),
       mask: style.maskImage,
-      start: Number.parseFloat(style.getPropertyValue("--scroll-fade-start")),
+      start: Number.parseFloat(style.getPropertyValue("--pvi-scroll-fade-start")),
     };
   });
 

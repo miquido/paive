@@ -168,31 +168,26 @@ def _refuse_helper_names(elements: Mapping[str, Mapping[str, Kind]]) -> None:
 def _spec_module(elements: Mapping[str, Mapping[str, Kind]]) -> str:
     kinds = Kinds()
     shared_lines: Sequence[str] = [
-        f"    {name!r}: {kinds.name(kind)}," for name, kind in sorted(SHARED.items())
-    ]
-    shared_names: Sequence[str] = [
-        f"    {_python_name(name)!r}: {name!r}," for name in sorted(SHARED)
+        f"    {_python_name(name)!r}: ({name!r}, {kinds.name(kind)}),"
+        for name, kind in sorted(SHARED.items())
     ]
     specs: MutableSequence[str] = []
     for tag, attributes in elements.items():
         own: str = "".join(
-            f"        {name!r}: {kinds.name(kind)},\n" for name, kind in sorted(attributes.items())
+            f"        {_python_name(name, tag)!r}: ({name!r}, {kinds.name(kind)}),\n"
+            for name, kind in sorted(attributes.items())
         )
         if clash := {_python_name(name, tag) for name in attributes} & {
             _python_name(name) for name in SHARED
         }:
             raise SystemExit(f"Keywords of <{tag}> which are those of a global attribute: {clash}")
 
-        own_names: str = "".join(
-            f"        {_python_name(name, tag)!r}: {name!r},\n" for name in sorted(attributes)
-        )
         required: Sequence[str] = html_spec.REQUIRED_ATTRIBUTES.get(tag, ())
         specs.append(
             f"    {tag!r}: TagSpec(\n"
             f"        tag={tag!r},\n"
             f"        content={_content(tag)!r},\n"
             f"        attributes={'{**_SHARED, **{' + chr(10) + own + '}}' if own else '_SHARED'},\n"
-            f"        names={'{**_SHARED_NAMES, **{' + chr(10) + own_names + '}}' if own_names else '_SHARED_NAMES'},\n"
             f"        required={required!r},\n"
             "    ),"
         )
@@ -209,10 +204,8 @@ def _spec_module(elements: Mapping[str, Mapping[str, Kind]]) -> str:
         + '__all__ = ("SPECS", "VOID")\n\n'
         + f"VOID: Final[Set[str]] = frozenset({{{void}}})\n\n"
         + "\n".join(kinds.lines)
-        + "\n\n_SHARED: Final[Mapping[str, Kind]] = {\n"
+        + "\n\n_SHARED: Final[Mapping[str, tuple[str, Kind]]] = {\n"
         + "\n".join(shared_lines)
-        + "\n}\n\n_SHARED_NAMES: Final[Mapping[str, str]] = {\n"
-        + "\n".join(shared_names)
         + "\n}\n\nSPECS: Final[Mapping[str, TagSpec]] = {\n"
         + "\n".join(specs)
         + "\n}\n"
@@ -252,7 +245,7 @@ def _function_docstring(
     content: str = (
         "Takes text as its only content, given positionally."
         if text_only
-        else "Children are positional: nodes, text, numbers, ``None`` and iterables."
+        else "Children are positional: nodes, text, numbers, ``None`` and sequences of them."
         if takes_children
         else "Takes no children."
     )

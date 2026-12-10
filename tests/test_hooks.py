@@ -1,9 +1,10 @@
+import re
 from collections.abc import Mapping
 
 import pytest
 
 from paive import _events, _hooks, components
-from paive.branding import TOAST_FADE
+from paive.branding import PULSE, SPIN, TOAST_FADE, asset_text
 from tools.client_hooks import EVENTS, TARGET, generated
 
 # the names the components and the branding export - a change of one breaks the applications
@@ -63,8 +64,17 @@ def test_the_public_hooks_keep_their_names(name: str, value: str) -> None:
     assert getattr(components, name) == value
 
 
-def test_the_toast_animation_is_the_one_of_the_hooks() -> None:
+def test_the_animations_are_the_ones_of_the_hooks() -> None:
     assert TOAST_FADE == _hooks.TOAST_FADE == "pv-toast-fade"
+    assert SPIN == _hooks.SPIN == "pv-spin"
+    assert PULSE == _hooks.PULSE == "pv-pulse"
+
+
+def test_every_data_attribute_base_css_selects_is_a_hook() -> None:
+    selected = set(re.findall(r"\[data-([a-z0-9-]+)", asset_text("paive", "base.css")))
+    hooks = {value for name, value in vars(_hooks).items() if name.isupper()}
+    assert len(selected) >= 5  # not vacuous: the skip link, menu, side, scroll cue, graph layer
+    assert selected <= hooks, sorted(selected - hooks)
 
 
 def test_the_events_the_client_script_reads_keep_their_names() -> None:

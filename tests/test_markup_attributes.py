@@ -136,6 +136,18 @@ def test_images_sets_and_pings() -> None:
         with pytest.raises(MarkupError):
             htmx.img(src="/a.png", alt="x", srcset=[(url, "1x")])
 
+    # the attribute is named, the refused address - which may carry a token - is not repeated
+    with pytest.raises(MarkupError, match=r"^srcset ") as refused:
+        htmx.img(src="/a.png", alt="x", srcset=[("/a?token=secret,", "1x")])
+
+    assert "secret" not in str(refused.value)
+
+    # nor the text after a space in it, which is read as its descriptor
+    with pytest.raises(MarkupError, match=r"^srcset has a descriptor ") as refused:
+        htmx.img(src="/a.png", alt="x", srcset="/a?x=1 token=secret")
+
+    assert "secret" not in str(refused.value)
+
     assert 'ping="/p https://x.test/q"' in render(
         htmx.a("x", href="/", ping=["/p", "https://x.test/q"])
     )
@@ -195,6 +207,12 @@ def test_values_are_given_as_given_types_only() -> None:
         lambda: htmx.div(tabindex=0, aria_hidden=True),
         lambda: htmx.span(tabindex=3, aria_hidden="true"),
         lambda: htmx.p("x", tabindex=0, aria_hidden=True),
+        lambda: htmx.summary("x", aria_hidden=True),
+        lambda: htmx.iframe(src="/a", title="x", sandbox=[], aria_hidden=True),
+        lambda: htmx.video(controls=True, aria_hidden=True),
+        lambda: htmx.audio(controls=True, aria_hidden=True),
+        lambda: htmx.div("x", contenteditable=True, aria_hidden=True),
+        lambda: htmx.p("x", contenteditable="plaintext-only", aria_hidden=True),
     ],
 )
 def test_something_which_can_be_focused_is_not_hidden_from_assistive_technology(
@@ -214,23 +232,96 @@ def test_something_which_can_be_focused_is_not_hidden_from_assistive_technology(
         lambda: htmx.div(tabindex=-1, aria_hidden=True),
         lambda: htmx.button("x", aria_hidden=False),
         lambda: htmx.div(tabindex=0),
+        # disabled controls are not focused, whatever their tabindex
+        lambda: htmx.button("x", disabled=True, aria_hidden=True),
+        lambda: htmx.button("x", disabled=True, tabindex=0, aria_hidden=True),
+        lambda: htmx.input(type="text", disabled=True, aria_hidden=True),
+        lambda: htmx.select(disabled=True, aria_hidden=True),
+        lambda: htmx.textarea(disabled=True, aria_hidden=True),
+        lambda: htmx.video(aria_hidden=True),
+        lambda: htmx.div("x", contenteditable=False, aria_hidden=True),
     ],
 )
 def test_aria_hidden_is_fine_where_nothing_is_focused(build: Callable[[], Node]) -> None:
     assert render(build())
 
 
-@pytest.mark.parametrize("tag", [htmx.div, htmx.span])
+@pytest.mark.parametrize(
+    ("tag", "role"),
+    [
+        (htmx.b, "generic"),
+        (htmx.bdi, "generic"),
+        (htmx.bdo, "generic"),
+        (htmx.body, "generic"),
+        (htmx.data, "generic"),
+        (htmx.div, "generic"),
+        (htmx.i, "generic"),
+        (htmx.pre, "generic"),
+        (htmx.q, "generic"),
+        (htmx.samp, "generic"),
+        (htmx.small, "generic"),
+        (htmx.span, "generic"),
+        (htmx.u, "generic"),
+        (htmx.caption, "caption"),
+        (htmx.code, "code"),
+        (htmx.del_, "deletion"),
+        (htmx.s, "deletion"),
+        (htmx.em, "emphasis"),
+        (htmx.ins, "insertion"),
+        (htmx.p, "paragraph"),
+        (htmx.strong, "strong"),
+        (htmx.sub, "subscript"),
+        (htmx.sup, "superscript"),
+    ],
+)
 @pytest.mark.parametrize("name", ["aria_label", "aria_labelledby"])
-def test_a_generic_element_is_not_named_without_a_role(tag: Callable[..., Node], name: str) -> None:
-    with pytest.raises(MarkupError, match="role"):
+def test_an_element_whose_own_role_prohibits_a_name_is_not_named(
+    tag: Callable[..., Node], role: str, name: str
+) -> None:
+    with pytest.raises(MarkupError, match=f'role "{role}"'):
         tag("x", **{name: "x"})
 
-    assert render(tag("x", role="group", **{name: "x"}))
+    assert render(tag("x"))
+    # a role given takes the place of the element's own
     assert render(tag("x", role="group", **{name: "x"})).count(f'{name.replace("_", "-")}="x"') == 1
+    with pytest.raises(MarkupError, match='role "none"'):
+        tag("x", role="none", **{name: "x"})
+
+
+@pytest.mark.parametrize(
+    "role",
+    [
+        "none",
+        "presentation",
+        "generic",
+        "caption",
+        "code",
+        "deletion",
+        "emphasis",
+        "insertion",
+        "paragraph",
+        "strong",
+        "subscript",
+        "superscript",
+    ],
+)
+@pytest.mark.parametrize("name", ["aria_label", "aria_labelledby"])
+def test_a_role_which_prohibits_a_name_is_not_named(role: str, name: str) -> None:
+    for tag in (htmx.div, htmx.p, htmx.nav):
+        with pytest.raises(MarkupError, match=f'role "{role}"'):
+            tag("x", role=role, **{name: "x"})
+
+    # the first role is the one browsers take
+    with pytest.raises(MarkupError, match=f'role "{role}"'):
+        htmx.div("x", role=[role, "group"], **{name: "x"})
+
+    assert render(htmx.div("x", role=["group", role], **{name: "x"}))
 
 
 def test_elements_with_a_role_of_their_own_are_named_without_one() -> None:
+    assert render(htmx.p("x", role="note", aria_label="Note")) == (
+        '<p role="note" aria-label="Note">x</p>'
+    )
     assert render(htmx.nav(aria_label="Main"))
     assert render(htmx.section(aria_label="Part"))
     assert render(htmx.button("x", aria_label="Close"))

@@ -6,8 +6,9 @@ from collections.abc import Callable, MutableMapping, MutableSequence, Sequence
 from typing import Final, NamedTuple
 
 from paive._context import state_of
+from paive._hooks import SCROLL_CUE
 from paive.components._base import accessible_name
-from paive.components._data import SCROLL_CUE, TABLE, TABLE_WRAP, code_block
+from paive.components._data import TABLE, TABLE_WRAP, code_block
 from paive.markup import Child, MarkupError, Node, Styles, check_url, htmx
 from paive.texts import Texts
 
@@ -970,12 +971,14 @@ class _Document:
         table = htmx.table(
             htmx.thead(
                 htmx.tr(
-                    cell(htmx.th, text, column, scope="col") for column, text in enumerate(head)
+                    *(cell(htmx.th, text, column, scope="col") for column, text in enumerate(head))
                 )
             ),
             htmx.tbody(
-                htmx.tr(cell(htmx.td, text, column) for column, text in enumerate(row))
-                for row in rows
+                *(
+                    htmx.tr(*(cell(htmx.td, text, column) for column, text in enumerate(row)))
+                    for row in rows
+                )
             )
             if rows
             else None,

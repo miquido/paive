@@ -62,7 +62,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, application, page, ui, update, view
+from paive import Action, Branding, LightDark, application, page, ui, update, view
 from paive.markup import Child, Node
 
 
@@ -88,7 +88,7 @@ async def greet(request: Request) -> Response:
 
 
 app = application(
-    ServerContext(Branding(variables={"--pv-accent": "#0a7"})),
+    ServerContext(Branding(variables={"--pv-accent": LightDark(light="#007652", dark="#3dc9a0")})),
     routes=(Route("/", home), Route("/greet", greet)),
 )
 ```

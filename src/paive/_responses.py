@@ -40,6 +40,9 @@ def page_policy(page: Document, /) -> str:
     ``frame-src`` of exactly those origins, which the page needs to save a file of another origin
     through a hidden frame, and without any it has no ``frame-src`` and frames are blocked. Call it
     in the context the page is answered in.
+
+    The whole page is rendered to find its inline code (``Document.inline_sources``), so writing
+    the page as well renders it twice; ``page_response`` renders it once.
     """
     return _policy(page.inline_sources())
 

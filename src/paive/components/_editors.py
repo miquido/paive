@@ -1,6 +1,6 @@
 import json
 from collections.abc import Sequence
-from typing import Final, NoReturn
+from typing import Final
 
 from paive._context import state_of
 from paive._hooks import ERROR_SUFFIX, JSON_EDITOR, JSON_FORMAT, JSON_INVALID
@@ -23,6 +23,7 @@ from paive.components._fields import (
 )
 from paive.components._navigation import SHOW, Tab, tab_panel_id, tabs
 from paive.markup import JsonValue, MarkupError, Node, Styles, htmx
+from paive.markup._values import parsed_json, readable_json
 from paive.texts import Texts, client_template
 
 _JSON_ACTIONS: Final = htmx.style(
@@ -48,11 +49,8 @@ def parse_json_field(text: str) -> JsonValue:
         field. It is English: translate it if the application is not.
     """
 
-    def refuse(constant: str, /) -> NoReturn:
-        raise ValueError(f"{constant} is not valid JSON")
-
     try:
-        return json.loads(text, parse_constant=refuse)
+        return parsed_json(text)
 
     except json.JSONDecodeError as exc:
         raise ValueError(f"{exc.msg} at line {exc.lineno}, column {exc.colno}") from None
@@ -66,11 +64,8 @@ def _editor_text(value: str | JsonValue, /) -> str | None:
     if value is None or isinstance(value, str):
         return value
 
-    try:
-        return json.dumps(value, indent=2, ensure_ascii=False)
-
-    except (TypeError, ValueError, RecursionError) as exc:
-        raise MarkupError(f"The value is not JSON: {exc}") from None
+    # no limit of depth: what ``parse_json_field`` read is given back
+    return readable_json(value, what="The value")
 
 
 def _invalid_template(invalid: str, /) -> str:

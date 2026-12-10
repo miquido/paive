@@ -16,7 +16,7 @@ def row(name: str, active: bool) -> Node:
 def page(names: Iterable[str]) -> Document:
     return htmx.document(
         htmx.head(htmx.meta(charset="utf-8"), htmx.title("Names")),
-        htmx.body(htmx.main(htmx.h1("Names"), htmx.ul(row(name, False) for name in names))),
+        htmx.body(htmx.main(htmx.h1("Names"), htmx.ul(*(row(name, False) for name in names)))),
         lang="en",
     )
 ```
@@ -26,8 +26,10 @@ def page(names: Iterable[str]) -> Document:
 - `htmx.<element>(*children, **attributes)` exists for every current HTML element, with the HTML
     name (`htmx.div`, `htmx.a`, `htmx.input`, `htmx.dialog`). Unknown elements and attributes, and
     attributes an element does not take, raise `MarkupError` (and are type errors).
-- **Children** are positional: nodes, text, ints, `None` (skipped) and iterables of them (flattened,
-    so generators and list comprehensions work). Booleans, floats and arbitrary objects are refused.
+- **Children** are positional: nodes, text, ints, `None` (skipped) and lists and tuples of them
+    (flattened, so a list comprehension works). A generator or iterator is refused (a type error, and
+    a `MarkupError` at run time): unpack it, `htmx.ul(*(htmx.li(n) for n in names))`. Mappings,
+    sets, booleans, floats and arbitrary objects are refused.
 - **Attribute names** are the HTML name with `_` for `-`, and a trailing `_` where Python needs one:
     `class_`, `for_`, `aria_label`, `hx_get`. `data={"role": "x"}` writes `data-role`;
     `hx_status={404: "target:#x"}` writes `hx-status:404`. `data_` is the `data` attribute of
@@ -167,17 +169,20 @@ element takes; `Action(...).attributes()` returns one, to spread into an element
 (`htmx.div(**attributes)`) with type checking. It is an `ActionAttributes`, which also holds `data`
 when the `Action` has `busy`: merge it with a `data` of your own.
 
-The other exported types: `Child` (a node or an iterable of them, what an element takes as a child),
+The other exported types: `Child` (a node or a sequence of them, what an element takes as a child),
 `JsonValue` (the data of `htmx.json_script` and the details of `trigger=` in `htmx.respond`), `Head`
 and `Body` (what `htmx.document` takes), `InlineScript`, `InlineStyle` and `JsonScript` (what
 `htmx.inline_script`, `htmx.inline_style` and `htmx.json_script` return), `SwapStyle` (the swap
-styles of `htmx.swap` and `reswap=`) and `ScrollTo` (the element a `Swap` scrolls instead of its
-target). `paive.components` exports `Method`, `ButtonSize`, `Tone`, `Variant` and `Heading`, the literal
-types of the component arguments (`components.md`).
+styles of `htmx.swap` and `reswap=`), `ScrollTo` (the element a `Swap` scrolls instead of its
+target) and `Intersection` (the `intersect` or `revealed` event of `htmx.trigger` with the `root`,
+`root_margin` and `threshold` of its observer). `paive.components` exports `Method`,
+`ButtonSize`, `Tone`, `Variant` and `Heading`, the literal types of the component arguments
+(`components.md`).
 
 ## What is refused
 
-Everything below raises `MarkupError`, and the type checker refuses most of it first.
+Everything below raises `MarkupError` (except where a bullet says otherwise), and the type
+checker refuses most of it first.
 
 - **Inline code** other than `inline_script`/`inline_style`: `on*` handlers, `style`, `srcdoc`,
     `hx-on`, filter expressions in `hx-trigger`, a `script` with a body.
@@ -196,8 +201,20 @@ Everything below raises `MarkupError`, and the type checker refuses most of it f
     icon. `base` takes a relative address only.
 - **Styles** that could leave their declaration, see `styles.md`.
 - **ARIA against its rules**: `aria-hidden="true"` on a focusable element (`button`, `input` other
-    than `hidden`, `select`, `textarea`, `a`/`area` with `href`, `tabindex` of 0 or more), and
-    `aria-label`/`aria-labelledby` on a `div` or `span` without a `role`.
+    than `hidden`, `select`, `textarea`, each unless `disabled` whatever its `tabindex`; `summary`,
+    `iframe`, `a`/`area` with `href`, `audio`/`video` with `controls`, `contenteditable`, `tabindex`
+    of 0 or more), and `aria-label`/`aria-labelledby` on an element whose role prohibits a name: its
+    first `role` (`none`, `presentation`, `generic`, `caption`, `code`, `deletion`, `emphasis`,
+    `insertion`, `paragraph`, `strong`, `subscript`, `superscript`) or, without one, its own (`p`,
+    `code`, `em`, `strong`, `del`, `s`, `ins`, `sub`, `sup`, `caption`, and the generic `div`,
+    `span`, `b`, `i`, `small`, `pre`, `q`, `samp`, `u`, `bdi`, `bdo`, `data`, `body`).
+- **Nodes made of data**: a mapping (or a set) given where a node or a `Child` is typed - never
+    read as an element, a fragment or raw markup. `validate` and `from_mapping` of a node raise
+    `MarkupError`, a `State` field typed with one haiway's `ValidationError`, and `from_json`
+    haiway's `ValueError`.
+- **JSON htmx would read otherwise**: the text of `hx-vals`, `hx-headers`, `hx-config` and of
+    the `htmx-config` meta starts with `{` (the keywords take a mapping); no JSON holds `NaN` or an
+    infinity.
 - Void elements with children, `title` and `textarea` with more than text, an empty `title`, an
     `html` whose `lang` is not a language tag (`en`, `pt-BR`), comments or inline code holding
     `</noscript`, comments that could end early, control characters and invisible characters in
@@ -208,7 +225,9 @@ Everything below raises `MarkupError`, and the type checker refuses most of it f
     written (htmx config decides), `False` is written as `:false`. `:inherited` exists only for
     attributes htmx looks up through parents.
 - Documents deeper than 128 levels or longer than 8 Mi characters, more than 100,000 children in one
-    call, JSON nested more than 64 levels, URLs longer than 8192 characters.
+    call, JSON nested more than 64 levels as written (in a JSON script, an attribute or trigger details;
+    `ui.json_block` and `ui.json_editor` have no limit of their own), URLs longer than 8192
+    characters.
 
 Text that cannot be written (control characters other than tab and line breaks, lone surrogates) is
 not refused but replaced with U+FFFD in children and in the attributes people read (`title`,

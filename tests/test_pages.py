@@ -469,7 +469,9 @@ def test_a_side_refuses_empty_content_and_an_empty_menu_label() -> None:
 
     assert PageSide(content=htmx.p("s")).menu_label is None
     assert PageSide(content=[None, "x"]).content == (None, "x")
-    assert PageSide(content=(item for item in ("x",))).menu_label is None
+    # content is a node or a sequence of children: a generator is refused, never walked
+    with pytest.raises(ValidationError):
+        PageSide(content=(item for item in ("x",)))  # pyright: ignore[reportArgumentType]
 
 
 def test_the_ids_of_the_side_and_the_main_are_taken_by_the_page() -> None:

@@ -1647,8 +1647,8 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     the `data-language` of the code, nothing is highlighted. With `copy=True`, a button
     (`copy_label`, `Texts.code_block_copy_label`) is added, and the client script copies the text on
     click and announces `copied_label` (`Texts.code_block_copied_label`) politely; where the
-    clipboard is not available, the text is selected for the user to copy. `json_block` and
-    `json_view` refuse `NaN` and the infinities, which JSON has no form for (`MarkupError`)
+    clipboard is not available, the text is selected for the user to copy. `json_block`, `json_view`
+    and `json_editor` refuse `NaN` and the infinities, which JSON has no form for (`MarkupError`)
 - `markdown(copy=True)` gives each fenced code block the copy row of `code_block(copy=True)`, with
     the same words (`Texts.code_block_copy_label`, `Texts.code_block_copied_label`); code spans have
     none

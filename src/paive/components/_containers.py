@@ -306,7 +306,7 @@ def accordion(
         raise MarkupError("Only one item of an exclusive accordion can be open")
 
     return htmx.div(
-        (
+        [
             _disclosure(
                 item.title,
                 [item.content],
@@ -316,7 +316,7 @@ def accordion(
                 id=None,
             )
             for item in items
-        ),
+        ],
         id=own_id(id, what="Accordion id"),
         css=_ACCORDION,
     )

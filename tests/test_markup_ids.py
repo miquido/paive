@@ -38,7 +38,11 @@ def test_a_repeated_id_is_refused_with_both_elements_and_their_places() -> None:
 
 def test_the_hint_is_only_for_derived_ids() -> None:
     with pytest.raises(MarkupError) as caught:
-        render(htmx.div(htmx.p(id="a"), htmx.p("x" * 100, htmx.b(id="a"), aria_label="y" * 100)))
+        render(
+            htmx.div(
+                htmx.p(id="a"), htmx.p("x" * 100, htmx.b(id="a"), role="note", aria_label="y" * 100)
+            )
+        )
 
     message = str(caught.value)
     assert message == 'Duplicate id "a": first on <p>, again on <b>.'

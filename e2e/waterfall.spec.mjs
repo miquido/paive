@@ -62,3 +62,24 @@ test("the examined trace passes the accessibility scan, wide and narrow", async 
     expect(await scan(page)).toEqual([]);
   }
 });
+
+const SPARKLINE_REMS = 1.5;
+const TRACK_REMS = 1;
+const SPARKLINE = /^Finished: 5 values/u;
+
+const rem = (page) =>
+  page.evaluate(() => Number.parseFloat(getComputedStyle(document.documentElement).fontSize));
+
+// the base rule of a picture which shrinks sits below every component style: a class sets the size
+test("the track of a span and a sparkline keep the height their classes give", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/lab");
+  const track = page.locator("#lab-trace svg:has(> rect)").first();
+  await expect(track).toBeVisible();
+  expect((await track.boundingBox()).height).toBeCloseTo((await rem(page)) * TRACK_REMS, 1);
+
+  await page.goto("/");
+  const spark = page.getByRole("img", { name: SPARKLINE });
+  await expect(spark).toBeVisible();
+  expect((await spark.boundingBox()).height).toBeCloseTo((await rem(page)) * SPARKLINE_REMS, 1);
+});

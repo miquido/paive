@@ -51,7 +51,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, application, page, ui, update, view
+from paive import Action, Branding, LightDark, application, page, ui, update, view
 from paive.markup import Child, Node
 
 
@@ -77,7 +77,7 @@ async def greet(request: Request) -> Response:
 
 
 app = application(
-    ServerContext(Branding(variables={"--pv-accent": "#0a7"})),
+    ServerContext(Branding(variables={"--pv-accent": LightDark(light="#007652", dark="#3dc9a0")})),
     routes=(Route("/", home), Route("/greet", greet)),
 )
 ```
@@ -154,7 +154,7 @@ visible = True
 
 htmx.div(
     htmx.h2("Items", id="items-title"),
-    htmx.ul(htmx.li(name) for name in names),         # iterables are flattened, None is skipped
+    htmx.ul(*(htmx.li(name) for name in names)),      # a generator is unpacked, a list is flattened
     htmx.a("Home", href="/", class_="link"),           # trailing underscore for Python keywords
     htmx.input(type="number", min=0, max=10, name="n"),
     htmx.button("Load", type="button", hx_get="items", hx_target="#items", data={"role": "load"}),
@@ -163,7 +163,9 @@ htmx.div(
 ```
 
 - `htmx.<element>(*children, **attributes)` for every current HTML element. Children: nodes, text,
-    numbers, `None`, iterables of them. Floats, booleans and arbitrary objects are refused.
+    numbers, `None`, lists and tuples of them. Generators, iterators, mappings, sets, floats,
+    booleans and arbitrary objects are refused: unpack a generator,
+    `htmx.ul(*(htmx.li(n) for n in names))`.
 - Attributes are keywords: the HTML name with underscores for hyphens (`aria_label`, `hx_swap`,
     `data_` is the `data` attribute of `object`). `data={"x": "1"}` writes `data-x`. `True` writes a
     bare attribute. `hx_boost=False` is `hx-boost="false"`: where `False` is a value it stays one.
@@ -215,7 +217,8 @@ htmx.div("...", css=[CARD, DANGER])                # one style or a list, merged
 - `htmx.style(declarations=None, /, *, when=None, media=None, **properties)`. Properties are
     keywords with underscores (`box_shadow`, `continue_`). `declarations` (a mapping) takes names
     that are not valid keywords, such as `--custom`; mappings of `declarations`, `when` and `media`
-    use CSS names (`"box-shadow"`).
+    use CSS names (`"box-shadow"`). A property given both in `declarations` and as a keyword, or by
+    two keywords which CSS writes the same (`font_size`, `font_size_`), raises `MarkupError`.
 - `when` keys are what follows the class: `:hover`, `[disabled]`, `" > li"` (descendants start with
     a space), `:not()`, `:is()`, `:where()`, `:has()` one level deep, a final `::before`. `media`
     keys are conditions such as `(max-width: 600px)`.
@@ -233,11 +236,13 @@ htmx.div("...", css=[CARD, DANGER])                # one style or a list, merged
 ## Branding and Tokens
 
 ```python
-from paive import Branding
+from paive import Branding, LightDark
 
 Branding(
-    variables={"--pv-accent": "#0a7"},             # every scheme
-    dark_variables={"--pv-accent": "#3fc"},        # dark scheme only, any token
+    variables={
+        "--pv-radius": "4px",                                        # every scheme
+        "--pv-accent": LightDark(light="#007652", dark="#3dc9a0"),   # one value per scheme
+    }
 )
 ```
 
@@ -246,14 +251,15 @@ Branding(
     `--pv-muted`, `--pv-accent`, `--pv-accent-text`, `--pv-accent-soft`, `--pv-ok`, `--pv-warn`,
     `--pv-bad`, `--pv-shadow`, and the chart palette `--pv-chart-1` to `--pv-chart-6`. `TOKENS` in
     `paive/branding.py` is their only definition.
-- `dark_variables` may override any token. The colours and `--pv-shadow` have a dark value of their
-    own, written in the dark scheme either way (the override, or else the `variables` value or the
-    default); `--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius` and `--pv-gap` are written there
-    only when `dark_variables` gives them a value. The dark scheme follows the system and
-    `data-theme="dark"`.
-- When you override `--pv-accent` or any other colour, give a dark value in `dark_variables` too and
-    keep a contrast of at least 4.5:1 between text and its background in both schemes.
-- An unknown token name or an invalid value raises `ValidationError` when the `Branding` is made.
+- A value is a text, for every scheme, or `LightDark(light=, dark=)` (both required, both checked
+    as CSS), for any token. The colours and `--pv-shadow` have a dark value of their own, written in
+    the dark scheme either way (the override's, or else the default); `--pv-font`, `--pv-mono`,
+    `--pv-size`, `--pv-radius` and `--pv-gap` are written there only when a `LightDark` gives them a
+    dark value. The dark scheme follows the system and `data-theme="dark"`.
+- When you override `--pv-accent` or any other colour, give it as a `LightDark` and keep a contrast
+    of at least 4.5:1 between text and its background in both schemes.
+- An invalid value of a `LightDark` raises `ValidationError` when the `LightDark` is made, an
+    unknown token name or an invalid text when the `Branding` is made.
 - `Branding(icon="/favicon.svg?v=...")` is the favicon of every page which gives no `PageMeta.icon`
     (that wins; with neither the empty icon stays). `Branding(logo=Logo(src=, alt=, dark_src=None,
     size=None))` is what `ui.logo` shows: `alt` (the application's name) required and
@@ -1277,11 +1283,17 @@ outside such an application). Without `paive.application`, put `localization_mid
     (`hx-sse:connect`, `hx-sse:close`).
 - Typed values: `htmx.swap("outerHTML", transition=True, scroll="top")`,
     `htmx.trigger("input", changed=True, delay="300ms")`, `htmx.every("5s")` (a whole interval,
-    100ms to 60m). They are checked when made (`root`, `root_margin` and `threshold` of a trigger
-    only for `intersect` and `revealed`). `HxAttributes` of `paive.markup` types a set of `hx_*`
+    100ms to 60m). They are checked when made. The options of the `intersect` and `revealed`
+    events (`root`, `root_margin`, `threshold`) are given in the event, an `Intersection` of
+    `paive.markup`: `htmx.trigger(Intersection(event="revealed", threshold="0.5"), once=True)`.
+    `HxAttributes` of `paive.markup` types a set of `hx_*`
     keywords to spread into an element, as `Action(...).attributes()` returns.
-- `aria-hidden="true"` on a focusable element, and `aria-label` or `aria-labelledby` on a `div` or
-    `span` without a `role`, are refused.
+- `aria-hidden="true"` on a focusable element (a `disabled` control is not), and `aria-label` or
+    `aria-labelledby` on an element whose role prohibits a name - its first `role` (`none`,
+    `presentation`, `generic`, `paragraph`...) or, without one, its own (`p`, `code`, `em`,
+    `strong`, `div`, `span`, `b`, `i`, `small`...) - are refused.
+- A node is never made of data: a mapping given where a node or a `Child` is typed (a `State`
+    field, `from_mapping`, `from_json`) is refused, never read as an element or raw markup.
 - htmx 4 inheritance is asked for with a suffix: `hx_target_inherited="#out"` is
     `hx-target:inherited`. `hx_status={404: "target:#x"}` writes `hx-status:404`.
     `htmx.partial(...)` is the `hx-partial` element, `htmx.place(...)` one with a checked target and

@@ -10,7 +10,7 @@ from haiway import ValidationError
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from paive import Branding
+from paive import Branding, LightDark
 from paive.markup import MarkupError, Rule, Style, Styles, htmx
 from paive.markup._css_spec import PROPERTIES, UNITLESS, StyleProperties
 
@@ -94,6 +94,16 @@ def test_branding_keeps_what_was_checked() -> None:
     assert not _escaped(branding.stylesheet())
     # one value in every scheme - the dark blocks follow the table, they do not layer over it
     assert branding.stylesheet().count("--pv-accent: red;") == 3
+
+
+def test_a_light_dark_keeps_what_was_checked() -> None:
+    accent = LightDark(light=LyingText("red"), dark=LyingText("blue"))
+    assert type(accent.light) is str
+    assert type(accent.dark) is str
+    sheet = Branding(variables={"--pv-accent": accent}).stylesheet()
+    assert not _escaped(sheet)
+    assert sheet.count("--pv-accent: red;") == 1
+    assert sheet.count("--pv-accent: blue;") == 2
 
 
 # - numbers ---------------------------------------------------------------------------------------

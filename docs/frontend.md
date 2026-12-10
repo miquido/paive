@@ -24,21 +24,27 @@ stylesheet of its own.
 context:
 
 ```python
-from paive import Branding
+from paive import Branding, LightDark
 
-Branding(variables={"--pv-accent": "#0a7"}, dark_variables={"--pv-accent": "#6cf"})
+Branding(
+    variables={
+        "--pv-radius": "4px",  # every scheme
+        "--pv-accent": LightDark(light="#007652", dark="#3dc9a0"),  # one value per scheme
+    }
+)
 ```
 
-| Field            | Meaning                                      | Default |
-| ---------------- | -------------------------------------------- | ------- |
-| `variables`      | Overrides of design tokens, every scheme     | none    |
-| `dark_variables` | Overrides of design tokens, dark scheme only | none    |
-| `icon`           | Address of the favicon                       | none    |
-| `logo`           | The `Logo` which `ui.logo` shows             | none    |
+| Field       | Meaning                                                           | Default |
+| ----------- | ----------------------------------------------------------------- | ------- |
+| `variables` | Overrides of design tokens: a text, or a `LightDark` of two texts | none    |
+| `icon`      | Address of the favicon                                            | none    |
+| `logo`      | The `Logo` which `ui.logo` shows                                  | none    |
 
-An application which overrides `--pv-accent` or any other colour gives a dark value in
-`dark_variables` too, and keeps a contrast of at least 4.5:1 between text and its background in both
-schemes: a colour chosen for the light scheme is not readable on the dark one by itself.
+A text is the value of the token in every scheme. `LightDark(light=..., dark=...)` gives each scheme
+its own value; both are required and checked as CSS values when it is made. An application which
+overrides `--pv-accent` or any other colour gives it as a `LightDark`, and keeps a contrast of at
+least 4.5:1 between text and its background in both schemes: a colour chosen for the light scheme is
+not readable on the dark one by itself.
 
 Invalid variable names or values are rejected when the value is created. `Branding.stylesheet()`
 renders the stylesheet of the tokens, which follows the font faces in `assets/paive.css`. The base
@@ -123,15 +129,15 @@ value and, where the dark scheme differs, its dark one. `Token` is the type of t
 `Branding` accepts nothing else. The stylesheet is derived from the table, never kept as a file, and
 built for each distinct combination of token overrides and `Styles`, not on every request: the 16
 most recently used combinations are kept. It holds the light scheme, the dark one for the system
-setting and for `data-theme="dark"`. `Branding.variables` overrides tokens in every scheme,
-`Branding.dark_variables` in the dark one only, and any token may be given there. The tokens which
-have a dark value of their own (the colours `--pv-bg`, `--pv-surface`, `--pv-surface-2`,
-`--pv-border`, `--pv-border-strong`, `--pv-text`, `--pv-muted`, `--pv-accent`, `--pv-accent-text`,
-`--pv-accent-soft`, `--pv-ok`, `--pv-warn`, `--pv-bad`, the chart colours `--pv-chart-1` to
-`--pv-chart-6`, and `--pv-shadow`) are always written in the dark scheme, as their dark value or the
-`variables` override. A token without one (`--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius`,
-`--pv-gap`) is written there only when `dark_variables` gives it a value, and the light value holds
-otherwise.
+setting and for `data-theme="dark"`. `Branding.variables` overrides tokens: a text in every scheme,
+a `LightDark` with its `light` value in the light scheme and its `dark` value in the dark one, for
+any token. The tokens which have a dark value of their own (the colours `--pv-bg`, `--pv-surface`,
+`--pv-surface-2`, `--pv-border`, `--pv-border-strong`, `--pv-text`, `--pv-muted`, `--pv-accent`,
+`--pv-accent-text`, `--pv-accent-soft`, `--pv-ok`, `--pv-warn`, `--pv-bad`, the chart colours
+`--pv-chart-1` to `--pv-chart-6`, and `--pv-shadow`) are always written in the dark scheme, as their
+dark value or the override. A token without one (`--pv-font`, `--pv-mono`, `--pv-size`,
+`--pv-radius`, `--pv-gap`) is written there only when a `LightDark` gives it a dark value, and the
+light value holds otherwise.
 
 | Token                | Light                                                                   | Dark      |
 | -------------------- | ----------------------------------------------------------------------- | --------- |
@@ -144,14 +150,14 @@ otherwise.
 | `--pv-surface`       | `#ffffff`                                                               | `#1b1f24` |
 | `--pv-surface-2`     | `#f0f2f5`                                                               | `#23282f` |
 | `--pv-border`        | `#d9dde3`                                                               | `#343b44` |
-| `--pv-border-strong` | `#858e9a`                                                               | `#6b7480` |
+| `--pv-border-strong` | `#808996`                                                               | `#6b7480` |
 | `--pv-text`          | `#1d232b`                                                               | `#e3e7ec` |
-| `--pv-muted`         | `#656e7a`                                                               | `#929ba6` |
+| `--pv-muted`         | `#5f6874`                                                               | `#929ba6` |
 | `--pv-accent`        | `#2264d7`                                                               | `#6b9cf0` |
 | `--pv-accent-text`   | `#ffffff`                                                               | `#0d1117` |
 | `--pv-accent-soft`   | `#e5eefc`                                                               | `#1e2b40` |
-| `--pv-ok`            | `#1c7d45`                                                               | `#4cc27f` |
-| `--pv-warn`          | `#946219`                                                               | `#e0a84a` |
+| `--pv-ok`            | `#1b7a44`                                                               | `#4cc27f` |
+| `--pv-warn`          | `#915f18`                                                               | `#e0a84a` |
 | `--pv-bad`           | `#c53030`                                                               | `#f06b6b` |
 | `--pv-chart-1`       | `#00588a`                                                               | `#3d7fd6` |
 | `--pv-chart-2`       | `#c47a00`                                                               | `#f2b233` |
@@ -193,7 +199,9 @@ htmx.div("...", css=card)
 - Properties are keywords with underscores for hyphens (a trailing underscore for a Python keyword,
     `continue_`); the type checker knows them all. `declarations` (the positional argument) takes
     the ones which are not valid keywords, such as `--custom`. The mappings of `declarations`,
-    `when` and `media` take names as CSS writes them, `"box-shadow"`
+    `when` and `media` take names as CSS writes them, `"box-shadow"`. A property given both in
+    `declarations` and as a keyword, or by two keywords which CSS writes the same (`font_size` and
+    `font_size_`), raises `MarkupError`
 - `htmx.style(declarations=None, /, *, when=None, media=None, **properties)` returns the `Style`.
     `when` maps what follows the class in the selector to declarations, `media` maps a media
     condition to declarations

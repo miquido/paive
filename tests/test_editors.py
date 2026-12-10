@@ -1,4 +1,8 @@
-from collections.abc import MutableSequence
+import math
+import time
+from collections import UserString
+from collections.abc import MutableMapping, MutableSequence
+from types import MappingProxyType
 
 import pytest
 
@@ -18,6 +22,7 @@ from paive.components._editors import json_editor, markdown_editor, parse_json_f
 from paive.components._navigation import tab_panel_id, tabs
 from paive.markup import MarkupError, render
 from tests._client import client_source
+from tests._helpers import shallow_then_endless
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -40,6 +45,9 @@ def test_json_editor_is_a_monospace_text_area_with_a_live_message() -> None:
 def test_json_editor_writes_a_value_as_json_with_an_indent_of_two() -> None:
     html = render(json_editor("P", name="p", value={"a": [1, "ż"]}))
     assert "{\n  &quot;a&quot;: [\n    1,\n    &quot;ż&quot;\n  ]\n}" in html
+    # any mapping and sequence a JsonValue takes, not only those json writes
+    html = render(json_editor("P", name="p", value=MappingProxyType({"a": range(2)})))
+    assert "{\n  &quot;a&quot;: [\n    0,\n    1\n  ]\n}" in html
 
 
 def test_json_editor_keeps_a_text_as_typed_and_none_empty() -> None:
@@ -61,6 +69,42 @@ def test_json_editor_refuses_a_value_which_is_not_json() -> None:
     loop.append(loop)
     with pytest.raises(MarkupError):
         json_editor("P", name="p", value=loop)  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(MarkupError):
+        json_editor("P", name="p", value={"a": memoryview(b"x")})  # pyright: ignore[reportArgumentType]
+
+    # numbers JSON has no form for, which parse_json_field and the browser refuse
+    for number in (math.nan, math.inf, -math.inf):
+        with pytest.raises(MarkupError):
+            json_editor("P", name="p", value={"n": number})
+
+    # what holds itself, what is too deep for json and text which is not a str
+    holder: MutableMapping[str, object] = {}
+    holder["a"] = MappingProxyType(holder)
+    twice: MutableMapping[str, object] = {}
+    twice["a"] = twice
+    twice["b"] = twice
+    endless = shallow_then_endless()
+    assert not list(endless)  # read once: endlessly deep from now on
+    for refused in (holder, twice, {"a": UserString("ab")}):
+        started: float = time.perf_counter()
+        with pytest.raises(MarkupError):
+            json_editor("P", name="p", value=refused)  # pyright: ignore[reportArgumentType]
+
+        assert time.perf_counter() - started < 1
+
+    # recursing until the stack runs out takes a while under the load of the whole suite (the
+    # collector walks every object the levels made) - it is refused, its time is not the point
+    refused = endless
+    with pytest.raises(MarkupError):
+        json_editor("P", name="p", value=refused)  # pyright: ignore[reportArgumentType]
+
+
+def test_json_editor_writes_a_value_as_deep_as_parse_json_field_reads_it() -> None:
+    # no limit of its own: what the server read back from the field is given to it again
+    text: str = '{"a": ' * 200 + "1" + "}" * 200
+    html = render(json_editor("P", name="p", value=parse_json_field(text)))
+    assert html.count("&quot;a&quot;: {") == 199
 
 
 def test_json_editor_shows_the_error_of_the_server_as_a_field_does() -> None:

@@ -82,13 +82,7 @@ _BUBBLE: Final = htmx.style(
 _BUBBLE_TEXT: Final = htmx.style(white_space="pre-wrap")
 _BUBBLE_SIDES: Final[Mapping[Side, Style]] = {
     "incoming": htmx.style(background="var(--pv-surface-2)"),
-    # --pv-muted on --pv-accent-soft is 4.42:1 in the light theme, short of 4.5:1, so the muted text
-    # of an outgoing bubble (the quotes, captions and code notes of ``markdown``) takes a colour of
-    # its own, 70% of --pv-text over the bubble: 5.43:1 in light (#59606a on #e5eefc)
-    # and 6.43:1 in dark (the mix of #e3e7ec and #1e2b40 on #1e2b40). It refers to --pv-text, not
-    # to itself - a custom property cannot be defined by its own value
     "outgoing": htmx.style(
-        {"--pv-muted": "color-mix(in srgb, var(--pv-text) 70%, var(--pv-accent-soft))"},
         background="var(--pv-accent-soft)",
         border_color="var(--pv-accent)",
     ),

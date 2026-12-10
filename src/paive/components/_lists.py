@@ -421,10 +421,10 @@ def nav_list(
                 css=_NAV_GROUP_TITLE,
             ),
             htmx.ul(
-                (
+                [
                     _nav_item(item, link, current_address)
                     for item, link in zip(entry.items, links[index], strict=True)
-                ),
+                ],
                 role="list",
                 aria_labelledby=title_id,
             ),
@@ -432,7 +432,7 @@ def nav_list(
 
     return htmx.nav(
         htmx.ul(
-            (render(index, entry) for index, entry in enumerate(entries)),
+            [render(index, entry) for index, entry in enumerate(entries)],
             role="list",
         ),
         id=nav_id,
@@ -483,7 +483,7 @@ def steps(
         return "current" if index == position else "upcoming"
 
     return htmx.ol(
-        (
+        [
             htmx.li(
                 text,
                 htmx.span(f" ({done_text})", css=VISUALLY_HIDDEN) if state == "done" else None,
@@ -492,7 +492,7 @@ def steps(
             )
             for index, text in enumerate(labels)
             for state in (state_at(index),)
-        ),
+        ],
         role="list",
         aria_label=label,
         css=_STEPS,
