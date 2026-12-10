@@ -16,6 +16,7 @@ from paive.binding import (
     field_texts,
     form_values,
     given_by_field,
+    limits_hint,
     limits_refuse,
     shape_named,
     shown_text,
@@ -69,7 +70,10 @@ class FieldText(State):
         The accessible name of the control: the label of an input, the legend of a group of
         choices. Not empty.
     hint : str | None
-        The muted line under the control, which describes it.
+        The muted line under the control, which describes it. Without one, a field with a
+        ``Length`` or ``Bounds`` which is not a select is given a hint of its limits from
+        ``Texts.binding``; a hint given
+        here replaces that one, whole.
     placeholder : str | None
         The text of an empty input or text area, or of the empty option of a select. Only a
         field which is an input, a text area or a select takes one.
@@ -472,6 +476,18 @@ def _widget(
     return _input(kind, shape, words, texts, cid=cid, error=error, focus=focus)
 
 
+def _hinted(shape: FieldShape, words: FieldText, /) -> FieldText:
+    # the hint of the application wins, whole; without one a field with limits is hinted at them,
+    # in the ``Texts`` and ``Formats`` of the context - so here, at render time, and not on the
+    # cached ``FieldShape``. A select (a field given ``options``) has none: it offers only values
+    # its limits take
+    if words.hint is not None or words.options is not None:
+        return words
+
+    hint: str | None = limits_hint(shape, state_of(Texts).binding)
+    return words if hint is None else words.updating(hint=hint)
+
+
 def _derived_ids(
     kind: type[State], shape: FieldShape, words: FieldText, cid: str, /
 ) -> Sequence[str]:
@@ -531,7 +547,7 @@ def _fields_of(
         shape.name: _widget(
             kind,
             shape,
-            words[shape.name],
+            _hinted(shape, words[shape.name]),
             shown.get(shape.key, ()),
             cid=control_id(prefix, shape.key),
             error=messages.get(shape.key),
@@ -584,10 +600,15 @@ def fields_of[S: State](
     ``time_zone`` of the ``Formats`` - none where that wall clock is past an end of the calendar,
     which the input cannot hold - a time with seconds in a step of one second). A field with
     ``options`` is a select, which takes none - ``bind_form`` still refuses a value outside the
-    limits, so an option which they would always refuse is an error. ``autocomplete`` reaches an
-    input, a password, a text area and a select; ``lines`` is taken only by a single ``str`` which
-    is not ``Sensitive`` and has no ``options``. A ``Control`` which the control of its field cannot
-    take is refused here, where the control is chosen - ``bind_form`` does not read it.
+    limits, so an option which they would always refuse is an error. A field with limits whose
+    ``FieldText`` gives no ``hint`` - a password included, a select made by ``options`` not, as it
+    offers only what the limits take - has a hint which says them, written from the ``hint_*``
+    words of ``Texts.binding`` with each limit as a refusal of ``bind_form`` writes it, in the
+    ``Formats`` of the context; a hint of the application replaces it, whole. ``autocomplete``
+    reaches an input, a password, a text area and a select; ``lines`` is taken only by a single
+    ``str`` which is not ``Sensitive`` and has no ``options``. A ``Control`` which the control of
+    its field cannot take is refused here, where the control is chosen - ``bind_form`` does not
+    read it.
 
     ``autofocus`` names the one field, by its name or its form key as ``labels``, whose control
     takes the focus when it is shown, on a page or swapped in - an input, a password, a text area or
@@ -692,7 +713,8 @@ def model_form[S: State](
     form again, ``value`` the submission and ``errors`` the ``FormErrors`` of it: ``errors.form`` is
     a ``message`` above, ``errors.fields`` an ``error_summary`` linking to each control, and each
     control shows its message. ``labels``, ``value``, ``autofocus`` and the types a field may have
-    are those of ``fields_of``.
+    are those of ``fields_of``, and so is the hint a field with a ``Length`` or ``Bounds`` and
+    no ``hint`` of its own is given from ``Texts.binding``.
 
     ``children`` are placed after the generated controls and before the buttons - a ``ui.hidden``
     input, a note.

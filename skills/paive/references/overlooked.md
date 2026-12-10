@@ -110,7 +110,9 @@ constants are in `paive.components`); verify signatures with `help(...)`.
     not in `errors.fields`. Limits are `Annotated[str, Length(...)]` / `Annotated[int, Bounds(...)]` on the
     type (`Annotated` outermost, as haiway requires; `Control(...)` is the marker for a text area
     and `autocomplete`; the focus is the `autofocus=` of the call), not verifiers: a `Length` is checked before the verifiers, and
-    `bind_form(..., strip=True)` is the way to drop surrounding whitespace.
+    `bind_form(..., strip=True)` is the way to drop surrounding whitespace. A field with a limit and
+    no `hint` of its own gets a default hint ("Characters: at most 80"; `BindingText.hint_*`; a
+    given `hint` replaces it whole).
 - **`read_form` keeps the last value of a repeated key.** A `checkbox_group` (or any repeated
     `name`) is read with `read_form_values`; a form with a `file_field` is `ui.form(multipart=True)`
     read with `read_multipart` (`fields` and `files`), never `read_form`.

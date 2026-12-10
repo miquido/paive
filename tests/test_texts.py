@@ -26,7 +26,14 @@ from paive import (
 from paive.components import Action, ChartText, Datum, DiffGutter, LazyTab, Paging, Tab
 from paive.markup import MarkupError, render
 from paive.pages import no_script_notice
-from tests.test_texts_defaults import bound, bound_in_a_zone, components, errors, pages_of
+from tests.test_texts_defaults import (
+    bound,
+    bound_in_a_zone,
+    components,
+    errors,
+    hinted,
+    pages_of,
+)
 
 SHOWCASE = Path(__file__).resolve().parents[1] / "examples" / "showcase"
 
@@ -77,6 +84,14 @@ NOT_ON_A_PAGE = {
     # no form of the showcase has a date, time or datetime with bounds
     "binding.too_early",
     "binding.too_late",
+    # nor a limit of every kind, whose default hints the samples show
+    "binding.hint_length_min",
+    "binding.hint_length_exact",
+    "binding.hint_number_min",
+    "binding.hint_number_max",
+    "binding.hint_earliest",
+    "binding.hint_latest",
+    "binding.hint_period",
     # the showcase answers its failures with the pages of ``error_response`` only by the library
     # and does not use ``paive.application``
     "errors.not_found.title",
@@ -297,7 +312,7 @@ def leftovers(rendered: Mapping[str, str], skip: str = "", /) -> Sequence[str]:
 async def test_a_context_with_texts_translates_every_component_and_binding_message() -> None:
     texts = markers()
     async with ctx.scope("test", texts):
-        written = {**components(), **bound(), **await bound_in_a_zone(), **errors()}
+        written = {**components(), **bound(), **hinted(), **await bound_in_a_zone(), **errors()}
 
     assert not leftovers(written)
 
@@ -319,6 +334,7 @@ async def test_a_context_with_texts_translates_the_whole_showcase() -> None:
             written = {
                 **components(),
                 **bound(),
+                **hinted(),
                 **await bound_in_a_zone(),
                 **errors(),
                 **await pages_of(app),

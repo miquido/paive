@@ -103,6 +103,19 @@ class Limited(State):
     day: Annotated[date, Bounds(min=date(2026, 1, 1), max=date(2026, 12, 31))]
 
 
+class Hinted(State):
+    fewest: Annotated[str, Length(min=2)]
+    most: Annotated[str, Length(max=9)]
+    between: Annotated[str, Length(min=2, max=9)]
+    exact: Annotated[str, Length(min=4, max=4)]
+    low: Annotated[int, Bounds(min=1)]
+    high: Annotated[int, Bounds(max=9)]
+    span: Annotated[int, Bounds(min=1, max=9)]
+    start: Annotated[date, Bounds(min=date(2026, 1, 1))]
+    end: Annotated[date, Bounds(max=date(2026, 12, 31))]
+    hours: Annotated[time, Bounds(min=time(8), max=time(18))]
+
+
 def selections() -> Mapping[str, str]:
     """What the components of the selection of a table write with every default text of theirs."""
     selection = Selection(form=Target(id="bar"))
@@ -268,6 +281,12 @@ def bound() -> Mapping[str, str]:
     return written
 
 
+def hinted() -> Mapping[str, str]:
+    """The controls of a form from a ``State``, with the default hint of every kind of limit."""
+    fields = ui.fields_of(Hinted, labels={name: name for name in Hinted.__annotations__})
+    return {f"hint {name}": render(node) for name, node in fields.items()}
+
+
 async def bound_in_a_zone() -> Mapping[str, str]:
     """The messages of a moment which the clocks of a time zone show twice, and never."""
     written: MutableMapping[str, str] = {}
@@ -321,6 +340,7 @@ async def samples(app: Starlette) -> Mapping[str, str]:
         written: MutableMapping[str, str] = {
             **{f"ui {name}": text for name, text in components().items()},
             **{f"bound {name}": text for name, text in bound().items()},
+            **hinted(),
             **await pages_of(app),
         }
     finally:

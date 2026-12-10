@@ -697,7 +697,8 @@ The rules the policy and the components give you:
     says whose row it is) and distinct ids (a field `name` used twice, two chat composers, a chart
     shown twice, every `menu`); say outcomes in words, not by colour; put `error_summary` above a
     form and answer a refused one with `422`; keep a `hint` where an attribute limits input
-    (`max_length`, `pattern`, `min`): the attribute writes none.
+    (`max_length`, `pattern`, `min`): the attribute writes none (`ui.model_form` and `ui.fields_of`
+    write a default hint from the `Length` or `Bounds` of a field, unless its `FieldText` has a `hint`).
 - **Ids.** One rule for every id a component writes: a letter or `_` first, then letters, digits,
     `-` and `_`. A component's own id is its `id` argument, a `str` or a `Target`. A text `target` is always a CSS selector
     (`"#notes"`, `"closest li"`), a `Target` always the id of an element.
@@ -834,7 +835,14 @@ Forms and fields:
     `value` is `None` (defaults), an instance (`form_values(instance)` is what it shows) or the raw
     submission, shown as typed; a secret is shown from none of them. `Length` gives the control
     `minlength` (no `maxlength`: the browser would cut a longer text, where `bind_form` refuses it
-    with `too_long`), `Bounds` `min`/`max`. Controls have the ids `pv-<key>`, with an `id` of
+    with `too_long`), `Bounds` `min`/`max`. A field with a `Length` or `Bounds` and no `hint` in its
+    `FieldText` gets a default hint written from the limits ("Characters: at least {min}", "Characters:
+    at most {max}", "Characters: {min} to {max}", "Characters: exactly {count}"; "At least {min}", "At
+    most {max}", "From {min} to {max}" for `int`/`float`; "Earliest: {min}", "Latest: {max}", "From
+    {min} to {max}" for `date`/`time`/`datetime`: `BindingText.hint_*`), in the `Formats` of the
+    context as the refusals are, also for a password, never for a select made by `options` (it offers only what the limits
+    take); a field without limits (or with
+    only a `Length` of `min=0`) gets none, and a given `hint` wins whole, never merged. Controls have the ids `pv-<key>`, with an `id` of
     the form `<id>-<key>`. What bind_form cannot read, a sequence of non-choices without options,
     `Sensitive` on anything but a single text, options which are not the choices of a `Literal` or
     an enumeration, and a marker (`Length`, `Bounds`, `Control`) which does not fit its field are a
@@ -1243,7 +1251,11 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `invalid_date`, `invalid_datetime`, `invalid_time`, `invalid_choice`, `ambiguous_datetime`,
 `nonexistent_datetime`, and `too_short` and `too_long` with the required `{count}`, `too_small` and
 `too_early` with the required `{min}`, `too_large` and `too_late` with the required `{max}`: the messages of `bind_form`, after
-the `FieldError` of a verifier and `messages=`). `lang` of `Texts` (`"en"`) is the language of the
+the `FieldError` of a verifier and `messages=`; and the default hints of the limits of `fields_of`
+and `model_form`: `hint_length_min` with the required `{min}`, `hint_length_max` with `{max}`,
+`hint_length_range` with `{min}` and `{max}`, `hint_length_exact` with `{count}`,
+`hint_number_min`/`hint_earliest` with `{min}`, `hint_number_max`/`hint_latest` with `{max}`,
+`hint_number_range`/`hint_period` with `{min}` and `{max}`). `lang` of `Texts` (`"en"`) is the language of the
 texts: the default `lang` of `page` and of an error page.
 A text parameter of a component is `str | None`; `None` is the field, a given text always wins, and
 without a `Texts` in the context the English defaults apply. Set the language per request:

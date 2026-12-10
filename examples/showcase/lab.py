@@ -10,7 +10,7 @@ from starlette.responses import Response
 
 from examples.showcase import views
 from examples.showcase.common import FAVICON_PATH, MUTED_NOTE
-from examples.showcase.data import ASSIGNEES, NOTE_RATING, NOTE_TITLE, NOTES, Note
+from examples.showcase.data import ASSIGNEES, NOTE_RATING, NOTES, Note
 from paive import (
     Action,
     Bounds,
@@ -186,20 +186,19 @@ TRACE: Sequence[TraceRecord] = (
 )
 
 
-# the limit of a profile: the marker of ``Profile`` and the words of its form are written from it
+# the length of a name: the marker of ``Profile`` and the hint of its field (which says more than
+# the default hint of a limit) are written from it
 PROFILE_NAME = Length(min=2, max=40)
-PROFILE_AGE = Bounds(min=0, max=150)
-PROFILE_BIO = Length(max=200)
 
 
 class Profile(State):
     """A profile: the form of it is made from this ``State`` by ``ui.fields_of``."""
 
     name: Annotated[str, PROFILE_NAME, Control(autocomplete="name")]
-    age: Annotated[int, PROFILE_AGE] = 30
+    age: Annotated[int, Bounds(min=0, max=150)] = 30
     birthday: date | None = None
     role: Literal["admin", "editor", "viewer"] = "viewer"
-    bio: Annotated[str, PROFILE_BIO, Control(lines=3)] = ""
+    bio: Annotated[str, Length(max=200), Control(lines=3)] = ""
     newsletter: bool = False
 
 
@@ -208,15 +207,15 @@ PROFILE_LABELS: Mapping[str, str | FieldText] = {
         label="Name",
         hint=f"How people know you, {PROFILE_NAME.min} to {PROFILE_NAME.max} characters",
     ),
-    "age": FieldText(label="Age", hint=f"From {PROFILE_AGE.min} to {PROFILE_AGE.max}"),
+    "age": "Age",
     "birthday": "Birthday",
     "role": FieldText(label="Role", placeholder="No role"),
-    "bio": FieldText(label="About you", hint=f"At most {PROFILE_BIO.max} characters"),
+    "bio": "About you",
     "newsletter": "Send me the newsletter",
 }
 NOTE_LABELS: Mapping[str, str | FieldText] = {
-    "title": FieldText(label="Note", hint=f"{NOTE_TITLE.min} to {NOTE_TITLE.max} characters"),
-    "rating": FieldText(label="Rating", hint=f"From {NOTE_RATING.min} to {NOTE_RATING.max}"),
+    "title": "Note",
+    "rating": "Rating",
 }
 
 

@@ -190,7 +190,10 @@ class Length(State):
     ``minlength`` and ``maxlength``: the UTF-16 code units of the text (a character outside the
     Basic Multilingual Plane, an emoji say, is two) with every ``"\\r\\n"`` counted as one. And
     ``ui.fields_of`` gives the control ``minlength`` - and no ``maxlength``: the browser would cut
-    a longer text as it is typed or pasted, where ``bind_form`` says it is too long.
+    a longer text as it is typed or pasted, where ``bind_form`` says it is too long. Where the
+    ``FieldText`` of the field gives no ``hint``, ``ui.fields_of`` writes one from the limits, in
+    the ``hint_length_*`` words of ``Texts.binding`` (a ``min`` of 0, which refuses nothing, is not
+    stated).
 
     A ``State``: every way of making one checks it, ``updating`` and ``copy.replace`` included.
 
@@ -272,7 +275,10 @@ class Bounds(State):
     outside them, and ``ui.fields_of`` gives the control ``min`` and ``max`` (a ``datetime`` as the
     wall clock of the ``time_zone`` of the ``Formats``; not that end where its wall clock is past
     an end of the calendar, which the input cannot hold - the message of a refusal then writes the
-    bound in UTC, or as it is given where it is past the calendar in UTC too).
+    bound in UTC, or as it is given where it is past the calendar in UTC too). Where the
+    ``FieldText`` of the field gives no ``hint``, ``ui.fields_of`` writes one from the bounds, in
+    the ``hint_number_*`` words of ``Texts.binding`` for a number and ``hint_earliest``,
+    ``hint_latest`` and ``hint_period`` for the rest, each bound written as a refusal writes it.
 
     A ``State``: every way of making one checks it, ``updating`` and ``copy.replace`` included.
 
@@ -1013,17 +1019,40 @@ def _bound_text(shape: FieldShape, bound: Any, /) -> str:
             raise AssertionError(f"{shape.kind} has no bounds")
 
 
-def _bounds_words(shape: FieldShape, words: BindingText, /) -> tuple[str, str]:
-    # the texts of a value below and above its ``Bounds``: a number is small or large, a date, a
-    # time or a datetime early or late
+@dataclass(frozen=True, slots=True)
+class _BoundWords:
+    # the words of the ``Bounds`` of one kind of field: the refusals of a value below and above
+    # them (``{min}``, ``{max}``), and the hints of bounds with a min, a max and both
+    below: str
+    above: str
+    at_least: str
+    at_most: str
+    between: str
+
+
+def _bound_words(shape: FieldShape, words: BindingText, /) -> _BoundWords:
+    # the one choice of the words of a field's ``Bounds``, for its refusals and its hint alike: a
+    # number is small or large, a date, a time or a datetime early or late
     match shape.kind:
         case "int" | "float":
-            return words.too_small, words.too_large
+            return _BoundWords(
+                below=words.too_small,
+                above=words.too_large,
+                at_least=words.hint_number_min,
+                at_most=words.hint_number_max,
+                between=words.hint_number_range,
+            )
 
         case "date" | "time" | "datetime":
-            return words.too_early, words.too_late
+            return _BoundWords(
+                below=words.too_early,
+                above=words.too_late,
+                at_least=words.hint_earliest,
+                at_most=words.hint_latest,
+                between=words.hint_period,
+            )
 
-        case _:
+        case "text" | "bool" | "uuid" | "choice":
             raise AssertionError(f"{shape.kind} has no bounds")
 
 
@@ -1036,10 +1065,66 @@ def _limit_message(shape: FieldShape, cause: _LimitError, words: BindingText, /)
             return words.too_long.format(count=number(cause.bound))
 
         case "below":
-            return _bounds_words(shape, words)[0].format(min=_bound_text(shape, cause.bound))
+            return _bound_words(shape, words).below.format(min=_bound_text(shape, cause.bound))
 
         case "above":
-            return _bounds_words(shape, words)[1].format(max=_bound_text(shape, cause.bound))
+            return _bound_words(shape, words).above.format(max=_bound_text(shape, cause.bound))
+
+
+def _span(
+    low: str | None, high: str | None, /, *, at_least: str, at_most: str, between: str
+) -> str | None:
+    # the hint of the ends a limit has, in the template of the ends it has; none without either
+    match low, high:
+        case None, None:
+            return None
+
+        case str(), None:
+            return at_least.format(min=low)
+
+        case None, str():
+            return at_most.format(max=high)
+
+        case str(), str():
+            return between.format(min=low, max=high)
+
+
+def limits_hint(shape: FieldShape, words: BindingText, /) -> str | None:
+    """The hint of the ``Length`` or ``Bounds`` of a field, ``None`` for one without (internal).
+
+    Written as a refusal writes the limit: a count by ``number``, a bound by ``_bound_text``, in
+    the ``Formats`` of the context. A ``Length`` with a ``min`` of 0 has no lower end to state - it
+    refuses nothing - so ``Length(min=0)`` has no hint.
+    """
+    match shape.length, shape.bounds:
+        case None, None:
+            return None
+
+        case Length() as length, None:
+            if length.min is not None and length.min == length.max:
+                return words.hint_length_exact.format(count=number(length.min))
+
+            return _span(
+                # a min of 0 refuses nothing: no lower end to state
+                None if length.min in (None, 0) else number(length.min),
+                None if length.max is None else number(length.max),
+                at_least=words.hint_length_min,
+                at_most=words.hint_length_max,
+                between=words.hint_length_range,
+            )
+
+        case None, Bounds() as bounds:
+            family: _BoundWords = _bound_words(shape, words)
+            return _span(
+                None if bounds.min is None else _bound_text(shape, bounds.min),
+                None if bounds.max is None else _bound_text(shape, bounds.max),
+                at_least=family.at_least,
+                at_most=family.at_most,
+                between=family.between,
+            )
+
+        case Length(), Bounds():
+            raise AssertionError(f"{shape.name} has a Length and Bounds")
 
 
 _UTF16_UNIT: Final = 2  # bytes of a UTF-16 code unit

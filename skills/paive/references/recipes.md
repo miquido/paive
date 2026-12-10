@@ -224,7 +224,9 @@ form is the same form again with the raw submission as `value` and the `FormErro
 never written into a page. With an `id` the controls are `<id>-<key>`, so two forms never share one.
 Declare limits on the type - `Annotated[str, Length(max=80)]`,
 `Annotated[int, Bounds(min=0, max=150)]` - and `bind_form` refuses a value outside them while the
-control gets `minlength`, `min` and `max` (no `maxlength`: `bind_form` says a text is too long); `Annotated[str, Control(lines=3)]` makes a `str` a text
+control gets `minlength`, `min` and `max` (no `maxlength`: `bind_form` says a text is too long) and,
+without a `hint` in its `FieldText`, a default hint of the limits ("Characters: at most 80", "From 0
+to 150"; `BindingText.hint_*`; a `hint` of your own replaces it whole); `Annotated[str, Control(lines=3)]` makes a `str` a text
 area (`Control` also takes `autocomplete`, for an input, a text area or a select). The
 `autofocus="<field>"` of `model_form` and `fields_of` gives the control of one field the focus (a
 `ui.error_summary` with errors of fields, placed before the controls, takes it instead). `Annotated` is always the outermost

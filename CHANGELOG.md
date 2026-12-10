@@ -62,6 +62,26 @@
     a time or a datetime in the `Formats` of the context (a time on its clock - `8:00 AM` under
     `clock="12h"`, `08:00` on the 24-hour clock - with the seconds when it has some). They come
     after a `FieldError` of a verifier and `messages=`.
+- A default hint for a field of `ui.fields_of` and `ui.model_form` which declares a limit, where its
+    `FieldText` gives no `hint`: a `Length` on a single `str` (a password too) is written as
+    "Characters: at least 2", "Characters: at most 80", "Characters: 2 to 80" or, when `min` equals
+    `max`, "Characters: exactly 8", and a `Bounds` on an `int` or a `float` as "At least 0", "At most
+    150" or "From 0 to 150", on a `date`, a `time` or a `datetime` as "Earliest: ...", "Latest: ..."
+    or "From ... to ...". Counts are written by the number format, the bounds in the `Formats` of
+    the context exactly as `too_small`, `too_large`, `too_early` and `too_late` write them. A field
+    without a limit gets no default hint, and a `hint` of the application always wins and is never
+    merged with the default. The default is the same muted line under the control as a given
+    `hint`, connected by `aria-describedby`; a select (a field given `options`) gets none, as it
+    offers only what the limits take, and still shows a `hint` of the application. A
+    `Length` with a `min` of 0 has no lower end to state. The text fields have no `maxlength`, so
+    the hint is how a user learns the maximum before a refusal.
+- The `BindingText` fields of those hints, with the placeholders each requires: `hint_length_min`
+    ("Characters: at least {min}"), `hint_length_max` ("Characters: at most {max}"),
+    `hint_length_range` ("Characters: {min} to {max}"), `hint_length_exact` ("Characters: exactly
+    {count}"), `hint_number_min` ("At least {min}"), `hint_number_max` ("At most {max}"),
+    `hint_number_range` ("From {min} to {max}"), `hint_earliest` ("Earliest: {min}"), `hint_latest`
+    ("Latest: {max}") and `hint_period` ("From {min} to {max}"); none is blank. `Bounds` with the
+    same `min` and `max` use the range text.
 - `bind_form(..., strip=False)`: with `strip=True` every text of a `str` field which is not
     `Sensitive` is stripped of its surrounding whitespace before the `Length` and the verifiers.
 - `Control(lines=None, autocomplete=None)`, also `paive.Control`: the third marker, for how
