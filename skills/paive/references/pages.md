@@ -14,7 +14,6 @@ from paive.markup import htmx
 
 async def orders(request: Request) -> Response:
     return page(
-        request,
         "Orders",
         htmx.h1("Orders"),
         script=htmx.inline_script(
@@ -23,14 +22,15 @@ async def orders(request: Request) -> Response:
     )
 ```
 
-`page(request, title, *content, script=None, guard=None, lang=None, htmx_config=HtmxLoading(),
+`page(title, *content, script=None, guard=None, lang=None, htmx_config=HtmxLoading(),
 meta=PageMeta(), status_code=200, width="normal", theme="system", skip_label=None, side=None)`
 answers with a whole page: the head of `page_head`, a skip link, a `main` holding `content` (the
 base styles lay it out; `width` is the widest it grows: `"normal"` 72rem, `"wide"` 96rem, `"full"`
 the window, for a `ui.split_view`; with a `side` any `width` works: the `main` fills the column
 beside it, up to that width), then a toast region, sent under the content security policy
-derived from it. The Starlette `request` comes first: the addresses of the assets are made from its
-mount base. It is the way to write a page.
+derived from it. The addresses of the assets are made from the mount base of the request being
+served, so a page is written only within a handler, under the routing middleware
+(`paive.application` adds it; `routing()` otherwise). It is the way to write a page.
 
 - Every page starts with a skip link, the first focusable element of the body, which leads to
     `main#main` and is shown only while it has the focus; `skip_label` is its text, in the language
@@ -132,7 +132,6 @@ from paive.markup import htmx
 
 async def orders(request: Request) -> Response:
     return page(
-        request,
         "Orders",
         htmx.h1("Orders"),
         meta=PageMeta(
@@ -215,7 +214,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
 async def dashboard(request: Request) -> Response:
     return page(
-        request,
         "Dashboard",
         htmx.div(hx_get="summary", hx_trigger=ON_READY, hx_target="this"),
         guard=Guard(),

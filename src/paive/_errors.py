@@ -13,7 +13,7 @@ from paive._responses import mount_base
 from paive._routing import carry
 from paive.components import ui
 from paive.markup import htmx
-from paive.pages import page
+from paive.pages import error_page
 from paive.texts import ErrorText, ErrorWording, Texts
 
 __all__ = (
@@ -141,8 +141,9 @@ def error_response(request: Request, status_code: int, /, *, text: str | None = 
     if not _whole_page(request):
         return refusal(text or wording.message, status_code=status_code)
 
-    return page(
-        request,
+    # the base from the request which failed: a 500 is answered above the routing middleware
+    return error_page(
+        mount_base(request),
         wording.title,
         ui.vstack(
             ui.header_bar(wording.title, description=text or wording.message),

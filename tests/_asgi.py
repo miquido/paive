@@ -1,12 +1,16 @@
 import asyncio
-from collections.abc import Mapping, MutableSequence, Sequence
+from collections.abc import Iterator, Mapping, MutableSequence, Sequence
+from contextlib import contextmanager
 from typing import Any, Protocol
 from urllib.parse import unquote
 
+from haiway import ctx
 from starlette.applications import Starlette
 from starlette.requests import Request, empty_receive
 from starlette.routing import BaseRoute
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from paive._routing import _Routing, root_of  # pyright: ignore[reportPrivateUsage]
 
 
 async def call(
@@ -128,6 +132,17 @@ def request_of(
         },
         empty_receive if receive is None else receive,
     )
+
+
+@contextmanager
+def served(*, root_path: str = "") -> Iterator[None]:
+    """Within it a request is served through the routing middleware, as within a handler.
+
+    For what reads the request being served (``page``), called outside an application.
+    """
+    request = request_of(scope={"root_path": root_path})
+    with ctx.updating(_Routing(provider=None, root=root_of(request.scope), connection=request)):
+        yield
 
 
 class Serve(Protocol):

@@ -52,6 +52,7 @@ The root package re-exports the names applications use most.
         - application
         - bind_form
         - changed
+        - current_request
         - download_response
         - error_handlers
         - error_response

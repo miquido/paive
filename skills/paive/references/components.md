@@ -280,7 +280,7 @@ delete = ui.button(
 | `ui.header_bar(title, *, ...)`                        | `heading_level=1`, `leading=None` (a back link), `actions=None`, `description=None`, `sticky=False` (sticks only within its parent: a direct child of `main`, not of a short section; give the content `scroll-margin-top` of the bar's height) |
 | `ui.split_view(side_content, *content, label, ...)`   | `width="medium"` (`small`, `medium`, `large`: 14, 18, 24rem), `position="start"` or `"end"`, `collapse="narrow"` (one above another under 900px) or `"never"`. The side pane is an `aside` named `label`, first in the DOM only at `start`   |
 
-`page(request, title, *content, width="normal")` takes `"normal"` (72rem), `"wide"` (96rem) or
+`page(title, *content, width="normal")` takes `"normal"` (72rem), `"wide"` (96rem) or
 `"full"` (the whole window): use `"full"` with a `split_view`. A `split_view` is a side pane within
 the content; the main navigation of an application goes to `page(side=)`, which keeps it outside the
 `main` and behind a Menu button on narrow screens.

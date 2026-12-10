@@ -74,7 +74,7 @@ def config(**values: object) -> Localization:
 
 
 async def home(request: Request) -> Response:
-    return page(request, "Home")
+    return page("Home")
 
 
 async def fragment(request: Request) -> Response:
@@ -215,7 +215,7 @@ async def test_an_address_of_a_handler_carries_the_language_unless_it_is_the_def
 @pytest.mark.asyncio
 async def test_a_handler_in_a_component_keeps_the_language() -> None:
     async def with_link(request: Request) -> Response:
-        return page(request, "Home", ui.link("go", href=action))
+        return page("Home", ui.link("go", href=action))
 
     def app() -> Starlette:
         return application(
@@ -233,7 +233,6 @@ async def test_a_handler_in_a_component_keeps_the_language() -> None:
 async def test_the_current_item_of_a_navigation_is_still_marked() -> None:
     async def nav(request: Request) -> Response:
         return page(
-            request,
             "Home",
             ui.nav_list(
                 NavItem(label="Home", href=nav),
@@ -627,11 +626,10 @@ async def test_a_switch_to_the_default_language_names_it() -> None:
 @pytest.mark.asyncio
 async def test_navigation_components_compare_addresses_without_the_language() -> None:
     async def home(request: Request) -> Response:
-        return page(request, "Home")
+        return page("Home")
 
     async def tasks(request: Request) -> Response:
         return page(
-            request,
             "Tasks",
             ui.nav_list(
                 NavItem(label="Tasks", href="/tasks"),
@@ -643,7 +641,6 @@ async def test_navigation_components_compare_addresses_without_the_language() ->
 
     async def by_text(request: Request) -> Response:
         return page(
-            request,
             "Tasks",
             ui.nav_list(
                 NavItem(label="Tasks", href=by_text), label="Main", current=request.url.path
@@ -652,7 +649,6 @@ async def test_navigation_components_compare_addresses_without_the_language() ->
 
     async def tabs(request: Request) -> Response:
         return page(
-            request,
             "Tabs",
             ui.nav_tabs(
                 NavTab(label="Home", endpoint=home),

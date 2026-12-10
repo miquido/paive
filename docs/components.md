@@ -141,8 +141,8 @@ Parts of a screen: a titled section, content which folds, the bar on top, two pa
 | `header_bar(title, *, heading_level=1, leading=None, actions=None, description=None, sticky=False, id=None)` | The top bar of a screen: a back link, the title, its description and the actions          |
 | `split_view(side_content, *content, label, width="medium", position="start", collapse="narrow", id=None)`    | A side pane of a fixed width next to the main pane                                        |
 
-`page(request, title, *content, width="normal")` takes `width`: the widest the `main` grows,
-`"normal"` (72rem), `"wide"` (96rem) or `"full"` (the whole window), see [Pages](frontend.md#pages).
+`page(title, *content, width="normal")` takes `width`: the widest the `main` grows, `"normal"`
+(72rem), `"wide"` (96rem) or `"full"` (the whole window), see [Pages](frontend.md#pages).
 
 ```python
 from paive import ui

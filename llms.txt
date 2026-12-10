@@ -26,7 +26,7 @@ fallback without them.
 3. **Styles are Python values** (`htmx.style(...)`), declared by the application as `Styles` state.
     A style of the application which is not declared is missing from the page. The styles of the
     library are always there: declare only your own.
-4. **A page is written with `page(request, title, *content)`**, and the answer to a request of htmx
+4. **A page is written with `page(title, *content)`**, and the answer to a request of htmx
     leaves through `update(...)`: application code writes no element id and no swap, see Placing
     answers. `fragment_response` (or `htmx.respond` to steer htmx) is the lower-level way, for an
     answer placed by the request (`Action(target=, swap=)`). A `Document` of another shape leaves
@@ -62,7 +62,6 @@ def greeting(*content: Child) -> Node:
 
 async def home(request: Request) -> Response:
     return page(
-        request,
         "Hello",
         ui.header_bar("Hello", description="A page and its updates, written in Python"),
         ui.card(
@@ -118,14 +117,16 @@ app = application(
     host's routes instead means adding everything `application` adds, `ContextMiddleware`
     outermost (without it `Branding`, `Texts` and `Styles` silently take their defaults); prefer
     mounting.
-- `page(request, title, *content, script=None, guard=None, lang=None,
+- `page(title, *content, script=None, guard=None, lang=None,
       htmx_config=HtmxLoading(), meta=PageMeta(), status_code=200, width="normal",
       theme="system", skip_label=None, side=None)`
     answers with a whole page: the head, a skip link (the first focusable element) to the `main`
     (`main#main`) holding the content (`lang` is the `Texts.lang` of the context when not given; at most `width`
     wide: `"normal"` 72rem, `"wide"` 96rem,
-    `"full"` the window), then a toast region, under the CSP. The Starlette `request` comes first:
-    asset addresses are made from `mount_base(request)`. `script` is an `htmx.inline_script` (a
+    `"full"` the window), then a toast region, under the CSP. Asset addresses are made from the
+    mount base of the request being served: a page is written within a handler, under the routing
+    middleware (`paive.application` adds it; `routing()` otherwise), and raises `MarkupError`
+    elsewhere. `script` is an `htmx.inline_script` (a
     script inside a fragment is refused: the policy is hashes only). `theme` is `"system"` (follows
     the user's system), `"light"` or `"dark"` (written as `data-theme` on `<html>`). `guard` is
     `Guard(no_script=...)` (`paive`, `paive.pages`) for a guarded page, `no_script` being the text
@@ -280,7 +281,6 @@ from starlette.responses import Response
 
 async def items(request: Request) -> Response:
     return page(                                   # CSP derived from the page, no-store
-        request,
         "Items",
         htmx.div(id="items", hx_get="items/list", hx_trigger=on_changed("items")),
     )
@@ -413,7 +413,7 @@ order_row = _order_row.keyed(lambda number: number)
 
 
 async def orders(request: Request) -> Response:
-    return page(request, "Orders", summary(ui.text("2 orders")), order_row(1), order_row(2))
+    return page("Orders", summary(ui.text("2 orders")), order_row(1), order_row(2))
 
 
 async def cancel(request: Request) -> Response:
@@ -428,7 +428,7 @@ async def cancel(request: Request) -> Response:
 
 ## Serving and CSP
 
-- `page(request, ...)`: a whole page under the CSP, no-referrer, no-store (see Setup).
+- `page(...)`: a whole page under the CSP, no-referrer, no-store (see Setup).
 - `page_response(document, status_code=200)`: a `Document` of another shape
     (`page_head(title, base=mount_base(request))` with `htmx.document`) under the same CSP.
 - `fragment_response(node, status_code=200)`: a fragment for htmx to place where the request asked
@@ -499,6 +499,13 @@ async def cancel(request: Request) -> Response:
     `exception_handler`) answers an unhandled failure with a 500, or a plain text 500 should that
     fail. Register no `Exception` or `500` handler among the `exception_handlers`: it would run
     above the context of the request.
+- `current_request()`: the Starlette `Request` being served, the same one for every call within
+    it, for code not given the handler's `request`. Its body is read through one `Request` only:
+    first through `current_request()`, the handler's `request` still gets all of it; first through
+    the handler's `request`, `current_request()` raises `RuntimeError` on reading it. A route's
+    `max_body_size` limits it only when the application sets its own `max_body_size`: read with
+    a `limit` (`read_body`, `read_form`, `read_multipart`). `MarkupError` outside a request,
+    without `routing()` or in a websocket.
 - `read_body(request, *, limit)`: body bytes, `None` above the limit (never held whole).
 - `read_form(request, *, limit, keep_blank_values=...)`: urlencoded form as a mapping, `None` above
     the limit.

@@ -110,7 +110,7 @@ def branding_of(request: Request) -> Branding:
 
 # in the view which builds a page, `home` being the handler of the route of the first page:
 #     with ctx.updating(branding_of(request)):
-#         return page(request, "Title", ui.header_bar("Title", leading=ui.logo(href=home)))
+#         return page("Title", ui.header_bar("Title", leading=ui.logo(href=home)))
 ```
 
 An application served at the root gives the `Branding` once, in its context, with its token
@@ -423,13 +423,14 @@ each request into its context: see [Localization](localization.md).
 
 `paive.pages` has what every page needs:
 
-- `page(request, title, *content, script=None, guard=None, lang=None, ...)` answers with a whole
-    page, and is the way to write one (every parameter is in the
-    [API reference](reference/pages.md)). The Starlette `Request` comes first: the addresses of the
-    assets are made from its mount base. The page has the head of `page_head`, a `main` holding
-    `content`, which the base styles lay out, and after it a toast region (so `ui.toast` can be sent
-    to any page; it comes last for a keyboard user to reach the content first, and stays fixed in a
-    corner). It is sent under the content security policy derived from it. `script` is an
+- `page(title, *content, script=None, guard=None, lang=None, ...)` answers with a whole page, and is
+    the way to write one (every parameter is in the [API reference](reference/pages.md)). The
+    addresses of the assets are made from the mount base of the request being served, so a page is
+    written only within a handler, under the routing middleware (`paive.application` adds it;
+    `routing()` otherwise). The page has the head of `page_head`, a `main` holding `content`, which
+    the base styles lay out, and after it a toast region (so `ui.toast` can be sent to any page; it
+    comes last for a keyboard user to reach the content first, and stays fixed in a corner). It is
+    sent under the content security policy derived from it. `script` is an
     `htmx.inline_script(text, data=...)` whose `data` becomes its `data-*` attributes. A guarded
     page - one given `guard=Guard()` - is rendered `hidden` for its script to show it and holds
     `no_script_notice(guard.no_script)`; `Guard(no_script=...)` (exported by `paive` and
@@ -493,7 +494,7 @@ from starlette.responses import Response
 
 
 async def orders(request: Request) -> Response:
-    return page(request, "Orders", htmx.h1("Orders"), htmx.p("Nothing yet."))
+    return page("Orders", htmx.h1("Orders"), htmx.p("Nothing yet."))
 ```
 
 A page loads two assets, both served by `shared_routes()`: `assets/paive.css` and `assets/paive.js`.
@@ -535,7 +536,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
 async def dashboard(request: Request) -> Response:
     return page(
-        request,
         "Dashboard",
         htmx.div(hx_get="summary", hx_trigger=ON_READY, hx_target="this"),
         guard=Guard(),
@@ -655,7 +655,6 @@ order_row = _order_row.keyed(lambda number: number)
 
 async def orders(request: Request) -> Response:
     return page(
-        request,
         "Orders",
         summary(ui.text("2 orders")),
         order_row(1),
@@ -732,7 +731,6 @@ def totals(*content: Child) -> Node:
 
 async def dashboard(request: Request) -> Response:
     return page(
-        request,
         "Dashboard",
         totals(ui.text("Not counted yet.")),
         ui.button("Recount", Action(endpoint=recount, busy=totals.target())),
@@ -770,7 +768,7 @@ from paive import Branding, Texts, application, page, same_origin, ui
 
 
 async def start(request: Request) -> Response:
-    return page(request, "Start", ui.header_bar("Start"))
+    return page("Start", ui.header_bar("Start"))
 
 
 app = application(
@@ -833,7 +831,7 @@ from paive import (
 
 
 async def start(request: Request) -> Response:
-    return page(request, "Start", ui.header_bar("Start"))
+    return page("Start", ui.header_bar("Start"))
 
 
 custom = haiway_application(
@@ -870,7 +868,7 @@ from paive import Branding, Texts, application, page, ui
 
 
 async def start(request: Request) -> Response:
-    return page(request, "Start", ui.header_bar("Start"))
+    return page("Start", ui.header_bar("Start"))
 
 
 paive_app = application(
@@ -1120,6 +1118,15 @@ elements the id `pv-q`; give one another name or an `id`. Rendering refuses a re
 `MarkupError` naming both elements.
 
 ### Reading Bodies
+
+`current_request()` is the Starlette `Request` of the request being served, for the rare reads of
+code which is not given the handler's `request` (a header, the body of a form). Every call within
+one request returns the same `Request`, so its body is read once and kept. The body is read through
+one `Request` only: read through `current_request()` first, the handler's own `request` still gets
+all of it; read through the handler's `request` first, reading it again through `current_request()`
+raises `RuntimeError`. The `max_body_size` of a `Route` or a `Mount` limits a body read through it
+only when the application sets a `max_body_size` of its own: read it with a `limit`, as below.
+Outside a request, without the routing middleware or in a websocket it raises `MarkupError`.
 
 `read_body`, `read_form`, `read_form_values` and `read_multipart` read at most `limit` bytes, and
 answer `None` for a body above it, so choose `limit` for the largest body the route should take. A

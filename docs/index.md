@@ -62,7 +62,6 @@ def greeting(*content: Child) -> Node:
 
 async def home(request: Request) -> Response:
     return page(
-        request,
         "Hello",
         ui.header_bar("Hello", description="A page and its updates, written in Python"),
         ui.card(
@@ -110,10 +109,10 @@ uvicorn app:app
     the [cross-origin protection](frontend.md#cross-origin-protection) of requests which change
     something and the [error pages and toasts](frontend.md#error-pages-and-toasts); it is Haiway's
     application with these added, see [Application](frontend.md#application)
-- `page(request, title, *content)` answers with a whole page: the head, a `main` holding the
-    content, then a toast region, under the content security policy derived from it. `update`
-    answers a request of htmx; `fragment_response` is the lower-level way, for a handler which
-    places the answer itself (`Action(target=..., swap=...)`)
+- `page(title, *content)` answers with a whole page: the head, a `main` holding the content, then a
+    toast region, under the content security policy derived from it. `update` answers a request of
+    htmx; `fragment_response` is the lower-level way, for a handler which places the answer itself
+    (`Action(target=..., swap=...)`)
 
 ## Stability
 

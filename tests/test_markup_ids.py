@@ -1,12 +1,11 @@
 import pytest
 from haiway import ctx
-from starlette.requests import Request
 
 from paive import event_stream_response, fragment_response, page, ui
 from paive.markup import MarkupError, Node, html_response, htmx, render, svg
 from paive.pages import page_head
 from paive.serving import page_policy, page_response
-from tests._asgi import request_of
+from tests._asgi import served
 
 SEP = "\N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK}"
 ELLIPSIS = "\N{HORIZONTAL ELLIPSIS}"
@@ -18,10 +17,6 @@ def _two_fields() -> Node:
         htmx.aside(ui.field("Search", name="q", type="search")),
         htmx.section(ui.field("Again", name="q", type="search"), id="tasks"),
     )
-
-
-def _request() -> Request:
-    return request_of(scope={"root_path": ""})
 
 
 def test_a_repeated_id_is_refused_with_both_elements_and_their_places() -> None:
@@ -70,7 +65,8 @@ def test_the_message_works_for_a_fragment_a_root_and_a_document() -> None:
 
 def test_a_page_with_a_repeated_id_is_refused() -> None:
     with pytest.raises(MarkupError, match='Duplicate id "pv-q"'):
-        page(_request(), "T", _two_fields())
+        with served():
+            page("T", _two_fields())
 
     document = htmx.document(
         page_head("T", base="/"),

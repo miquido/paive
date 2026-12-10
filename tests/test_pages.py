@@ -1,8 +1,7 @@
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 
 import pytest
 from haiway import ValidationError, ctx
-from starlette.requests import Request
 
 from paive import Branding, Texts
 from paive.branding import asset_text
@@ -33,13 +32,16 @@ from paive.pages import (
     page_head,
 )
 from paive.serving import main_css_src, main_js_src
-from tests._asgi import request_of as shared_request_of
+from tests._asgi import served
 from tests._client import client_source
 from tests._helpers import compact
 
 
-def request_of(root_path: str = "") -> Request:
-    return shared_request_of(scope={"root_path": root_path})
+@pytest.fixture(autouse=True)
+def _served() -> Iterator[None]:
+    # a page is made while a request is served
+    with served():
+        yield
 
 
 def test_the_ready_trigger_waits_for_the_event_on_the_body() -> None:
@@ -137,7 +139,7 @@ async def test_the_stylesheet_address_follows_the_context() -> None:
 @pytest.mark.asyncio
 async def test_page_answers_a_page_with_toasts_and_a_main() -> None:
     script = htmx.inline_script("window.seen = 1;")
-    response = page(request_of(), "Title", htmx.p("hello"), script=script)
+    response = page("Title", htmx.p("hello"), script=script)
     body = bytes(response.body).decode()
     assert body.startswith('<!doctype html><html lang="en">')
     assert "<title>Title</title>" in body
@@ -156,25 +158,25 @@ async def test_page_answers_a_page_with_toasts_and_a_main() -> None:
 @pytest.mark.asyncio
 async def test_a_page_is_in_the_language_of_the_texts_unless_given_its_own() -> None:
     async with ctx.scope("test", Texts(lang="pl")):
-        assert '<html lang="pl">' in bytes(page(request_of(), "T").body).decode()
-        assert '<html lang="de">' in bytes(page(request_of(), "T", lang="de").body).decode()
+        assert '<html lang="pl">' in bytes(page("T").body).decode()
+        assert '<html lang="de">' in bytes(page("T", lang="de").body).decode()
 
-    assert '<html lang="en">' in bytes(page(request_of(), "T").body).decode()
+    assert '<html lang="en">' in bytes(page("T").body).decode()
 
 
 def test_page_takes_a_language_a_status_and_a_guard() -> None:
-    response = page(request_of(), "T", lang="pl", status_code=404, guard=Guard())
+    response = page("T", lang="pl", status_code=404, guard=Guard())
     body = bytes(response.body).decode()
     assert response.status_code == 404
     assert '<html lang="pl">' in body
     assert "<body hidden>" in body
     assert render(no_script_notice()) in body
-    assert "<body hidden>" not in bytes(page(request_of(), "T").body).decode()
+    assert "<body hidden>" not in bytes(page("T").body).decode()
 
 
 def test_page_has_no_parameter_for_a_stylesheet_of_its_own() -> None:
     with pytest.raises(TypeError):
-        page(request_of(), "T", css="p {}")  # pyright: ignore[reportCallIssue]
+        page("T", css="p {}")  # pyright: ignore[reportCallIssue]
 
     with pytest.raises(TypeError):
         page_head("T", base="/", css="p {}")  # pyright: ignore[reportCallIssue]
@@ -188,13 +190,13 @@ def test_changed_and_on_changed_name_one_event() -> None:
 
 def test_the_notice_without_script_takes_its_text() -> None:
     assert "Wymagany JavaScript" in render(no_script_notice("Wymagany JavaScript"))
-    body = bytes(page(request_of(), "T", guard=Guard(no_script="Wymagany JavaScript")).body)
+    body = bytes(page("T", guard=Guard(no_script="Wymagany JavaScript")).body)
     assert "Wymagany JavaScript" in body.decode()
 
 
 def test_main_has_no_tabindex_of_its_own() -> None:
     # the toast dismissal gives it one when it needs the focus, a click in the page must not
-    assert '<main id="main">' in bytes(page(request_of(), "T").body).decode()
+    assert '<main id="main">' in bytes(page("T").body).decode()
 
 
 def test_the_notice_without_script_is_a_warning_in_a_noscript() -> None:
@@ -214,11 +216,12 @@ def test_only_a_mapping_of_known_settings_is_taken_as_htmx_config() -> None:
         HtmxLoading(config={1: "x"})  # pyright: ignore[reportArgumentType]
 
 
-def test_page_links_the_assets_below_the_mount_base_of_the_request() -> None:
-    body = bytes(page(request_of("/app/mod"), "T").body).decode()
+def test_page_links_the_assets_below_the_mount_base_of_the_request_being_served() -> None:
+    with served(root_path="/app/mod"):
+        body = bytes(page("T").body).decode()
     assert 'href="/app/mod/assets/paive.css?v=' in body
     assert 'src="/app/mod/assets/paive.js?v=' in body
-    assert 'href="/assets/paive.css?v=' in bytes(page(request_of(), "T").body).decode()
+    assert 'href="/assets/paive.css?v=' in bytes(page("T").body).decode()
 
 
 def test_history_may_be_set_and_the_settings_are_a_typed_dict() -> None:
@@ -239,9 +242,9 @@ def test_the_client_script_announces_ready_again_for_a_body_swapped_in() -> None
 
 
 def test_the_width_of_a_page_is_a_style_of_its_main() -> None:
-    normal = bytes(page(request_of(), "T").body).decode()
-    wide = bytes(page(request_of(), "T", width="wide").body).decode()
-    full = bytes(page(request_of(), "T", width="full").body).decode()
+    normal = bytes(page("T").body).decode()
+    wide = bytes(page("T", width="wide").body).decode()
+    full = bytes(page("T", width="full").body).decode()
     assert '<main id="main">' in normal
     sheet = compact(CONTAINER_STYLES)
     pages: Mapping[PageWidth, tuple[str, str]] = {
@@ -257,7 +260,7 @@ def test_the_width_of_a_page_is_a_style_of_its_main() -> None:
 
 def test_an_unknown_width_of_a_page_is_refused() -> None:
     with pytest.raises(MarkupError, match="page width"):
-        page(request_of(), "T", width="huge")  # pyright: ignore[reportArgumentType]
+        page("T", width="huge")  # pyright: ignore[reportArgumentType]
 
 
 _FULL_META = PageMeta(
@@ -360,21 +363,21 @@ def test_what_crawlers_read_is_an_absolute_address(field: str, value: str) -> No
 
 
 def test_the_meta_does_not_change_the_policy_of_the_page() -> None:
-    plain = page(request_of(), "T")
-    described = page(request_of(), "T", meta=_FULL_META)
+    plain = page("T")
+    described = page("T", meta=_FULL_META)
     assert described.headers["content-security-policy"] == plain.headers["content-security-policy"]
     assert 'property="og:title"' in bytes(described.body).decode()
 
 
 def test_page_takes_the_theme_and_writes_it_on_the_html_element() -> None:
-    assert '<html lang="en">' in bytes(page(request_of(), "T").body).decode()
-    assert '<html lang="en">' in bytes(page(request_of(), "T", theme="system").body).decode()
+    assert '<html lang="en">' in bytes(page("T").body).decode()
+    assert '<html lang="en">' in bytes(page("T", theme="system").body).decode()
     for theme in ("light", "dark"):
-        body = bytes(page(request_of(), "T", theme=theme).body).decode()  # pyright: ignore[reportArgumentType]
+        body = bytes(page("T", theme=theme).body).decode()  # pyright: ignore[reportArgumentType]
         assert f'data-theme="{theme}"' in body.split(">", 2)[1] + ">"
 
     with pytest.raises(MarkupError):
-        page(request_of(), "T", theme="sepia")  # pyright: ignore[reportArgumentType]
+        page("T", theme="sepia")  # pyright: ignore[reportArgumentType]
 
 
 def test_the_stylesheet_answers_to_a_forced_light_theme() -> None:
@@ -382,16 +385,13 @@ def test_the_stylesheet_answers_to_a_forced_light_theme() -> None:
 
 
 def test_a_page_starts_with_a_skip_link_to_its_main() -> None:
-    body = bytes(page(request_of(), "T", htmx.p("x")).body).decode()
+    body = bytes(page("T", htmx.p("x")).body).decode()
     link = '<a href="#main" data-skip-link="">Skip to content</a>'
     assert link in body
     assert body.index("<body>") + len("<body>") == body.index(link)
     assert body.index(link) < body.index("<main")
     assert 'id="main"' in body
-    assert (
-        "Przejdź do treści"
-        in bytes(page(request_of(), "T", skip_label="Przejdź do treści").body).decode()
-    )
+    assert "Przejdź do treści" in bytes(page("T", skip_label="Przejdź do treści").body).decode()
     assert "a[data-skip-link]:not(:focus)" in asset_text("paive", "base.css")
 
 
@@ -402,7 +402,6 @@ def _body_of(
     guard: Guard | None = None,
 ) -> str:
     response = page(
-        request_of(),
         "T",
         *content,
         side=None if side is None else PageSide(content=side, menu_label=menu_label),
@@ -495,19 +494,19 @@ def test_the_stylesheet_lays_the_side_out_as_a_drawer_and_a_column() -> None:
 
 def test_a_no_script_text_belongs_to_the_guard_and_a_page_without_one_has_none() -> None:
     with pytest.raises(TypeError):
-        page(request_of(), "T", no_script="x")  # pyright: ignore[reportCallIssue]
+        page("T", no_script="x")  # pyright: ignore[reportCallIssue]
 
     with pytest.raises(TypeError):
-        page(request_of(), "T", guarded=True)  # pyright: ignore[reportCallIssue]
+        page("T", guarded=True)  # pyright: ignore[reportCallIssue]
 
-    assert "x" in bytes(page(request_of(), "T", guard=Guard(no_script="x")).body).decode()
-    assert "JavaScript is required" in bytes(page(request_of(), "T", guard=Guard()).body).decode()
-    assert "<noscript>" not in bytes(page(request_of(), "T").body).decode()
+    assert "x" in bytes(page("T", guard=Guard(no_script="x")).body).decode()
+    assert "JavaScript is required" in bytes(page("T", guard=Guard()).body).decode()
+    assert "<noscript>" not in bytes(page("T").body).decode()
 
 
 def test_the_page_names_the_htmx_configuration_htmx_config() -> None:
     with pytest.raises(TypeError):
-        page(request_of(), "T", htmx=HtmxLoading())  # pyright: ignore[reportCallIssue]
+        page("T", htmx=HtmxLoading())  # pyright: ignore[reportCallIssue]
 
     with pytest.raises(TypeError):
         page_head("T", base="/", htmx=HtmxLoading())  # pyright: ignore[reportCallIssue]

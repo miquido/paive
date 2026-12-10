@@ -30,7 +30,6 @@ def greeting(text: str) -> Node:
 
 async def home(request: Request) -> Response:
     return page(
-        request,
         "Hello",
         htmx.h1("Hello"),
         ui.card(
@@ -428,7 +427,6 @@ def history(*content: Child) -> Node:
 
 async def board(request: Request) -> Response:
     return page(
-        request,
         "Board",
         summary(ui.text("0 orders")),
         history(ui.text("Nothing yet.", tone="muted")),
@@ -490,7 +488,6 @@ order_line = _order_line.keyed(lambda number: number)
 
 async def orders(request: Request) -> Response:
     return page(
-        request,
         "Orders",
         ui.list_view([order_line(number, item) for number, item in ORDERS.items()], label="Orders"),
     )
@@ -540,7 +537,7 @@ def dashboard(request: Request, user_label: str) -> Response:
         script_text("myapp", "dashboard.js"),  # read from the package `myapp`, once
         data={"label": user_label},  # read as document.currentScript.dataset.label
     )
-    return page(request, "Dashboard", htmx.h1("Dashboard"), script=script)
+    return page("Dashboard", htmx.h1("Dashboard"), script=script)
 ```
 
 A script runs where it is written, so it runs once per full page; htmx has already loaded. A script
@@ -791,7 +788,6 @@ from paive.pages import ON_READY
 
 async def activity(request: Request) -> Response:
     return page(
-        request,
         "Activity",
         htmx.h1("Activity"),
         htmx.div(
@@ -871,7 +867,6 @@ def older_than(shown: int) -> Endpoint | None:
 
 async def activity(request: Request) -> Response:
     return page(
-        request,
         "Activity",
         ui.timeline(
             *ACTIVITY[:PAGE],
@@ -1014,7 +1009,7 @@ def live_build(finished: int, /) -> Node:
 
 
 async def overview(request: Request) -> Response:
-    return page(request, "Pipeline", pipeline(), live_build(0))
+    return page("Pipeline", pipeline(), live_build(0))
 
 
 async def finish(request: Request) -> Response:
@@ -1317,7 +1312,6 @@ async def export(request: Request) -> Response:
 
 async def sales(request: Request) -> Response:
     return page(
-        request,
         "Sales",
         ui.download_button("Download the report", endpoint=report),
         ui.form(
@@ -1769,7 +1763,6 @@ def people_list(names: Mapping[int, str]) -> Node:
 
 async def people(request: Request) -> Response:
     return page(
-        request,
         "People",
         ui.header_bar(
             "People",
@@ -1938,7 +1931,6 @@ def texts_of(language: str) -> Texts:
 async def tasks(request: Request) -> Response:
     async with ctx.scope("request", texts_of(request.query_params.get("lang", "en"))):
         return page(
-            request,
             "Zadania",
             ui.table(["Zadanie"], [], label="Zadania"),  # Brak danych.
         )  # lang="pl" of the Texts
@@ -1996,7 +1988,6 @@ LOCALIZATION = Localization(
 async def tasks(request: Request) -> Response:
     title = ctx.state(AppTexts).title
     return page(
-        request,
         title,
         ui.table([title], [], label=title),
         ui.flow(
@@ -2017,14 +2008,14 @@ documentation.
 
 Render and assert; no browser or network for the server side. Provide the context the way the
 application does when a function reads `Branding` or `Styles`. A page is a `Response`: read its
-`Content-Security-Policy` header. `page` takes a Starlette `Request`; a bare one is enough.
+`Content-Security-Policy` header. `page` reads the request being served, so a test serves it
+through the application.
 
 ```python
 import pytest
 from haiway import ctx
-from starlette.requests import Request
 
-from paive import Branding, main_css_src, page, ui
+from paive import Branding, main_css_src, ui
 from paive.markup import Styles, htmx, render
 
 
@@ -2036,14 +2027,6 @@ def test_text_stays_text() -> None:
     assert "<script>" not in render(htmx.p("<script>alert(1)</script>"))
 
 
-def test_a_page_has_no_unsafe_inline_policy() -> None:
-    request = Request({"type": "http", "headers": []})
-    response = page(request, "T", ui.button("Go"))
-    policy = response.headers["content-security-policy"]
-    assert "'unsafe-inline'" not in policy
-    assert "default-src 'none'" in policy
-
-
 @pytest.mark.asyncio
 async def test_the_stylesheet_address_follows_the_context() -> None:
     async with ctx.scope("test", Branding()):
@@ -2051,4 +2034,28 @@ async def test_the_stylesheet_address_follows_the_context() -> None:
 
     async with ctx.scope("test", Branding(), Styles.of(htmx.style(color="red"))):
         assert main_css_src("/") != before
+```
+
+Starlette's `TestClient` (it needs `httpx`) serves a page for its test:
+
+<!-- not-run -->
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
+from starlette.testclient import TestClient
+
+from paive import application, page, ui
+
+
+async def home(request: Request) -> Response:
+    return page("T", ui.button("Go"))
+
+
+def test_a_page_has_no_unsafe_inline_policy() -> None:
+    with TestClient(application(routes=[Route("/", home)])) as client:
+        policy = client.get("/").headers["content-security-policy"]
+
+    assert "'unsafe-inline'" not in policy
+    assert "default-src 'none'" in policy
 ```

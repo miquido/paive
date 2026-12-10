@@ -4,7 +4,6 @@ from typing import Annotated, Final, Literal, get_args
 from urllib.parse import SplitResult, urlsplit
 
 from haiway import Default, State, Verifier, Verifying
-from starlette.requests import Request
 from starlette.responses import Response
 
 from paive._assets import main_css_src, main_js_src
@@ -12,6 +11,7 @@ from paive._context import state_of
 from paive._events import ON_READY, READY, RELEASE, changed, on_changed
 from paive._hooks import PAGE_MENU, PAGE_SIDE, PAGE_SKIP_LINK
 from paive._responses import mount_base, page_response
+from paive._routing import current_request
 from paive._verifiers import verified_url
 from paive.branding import Branding
 from paive.components._base import picked
@@ -427,7 +427,6 @@ def _document(
 
 
 def page(
-    request: Request,
     title: str,
     *content: Child,
     script: InlineScript | None = None,
@@ -443,7 +442,10 @@ def page(
 ) -> Response:
     """Answer with a whole page: the head of ``page_head``, ``content`` and a toast region after it.
 
-    The assets are linked below the mount base of ``request``, so the page works at any depth.
+    The assets are linked below the mount base of the request being served, so the page works at
+    any depth. A page is answered only while a request is served through the routing middleware,
+    which ``paive.application`` adds (``routing()`` for an application made otherwise): elsewhere
+    it raises ``MarkupError``, as ``current_request`` does.
     ``script`` is the page's own inline script - the one place for it, see ``page_head``.
 
     ``content`` is the ``main`` of the page (it has the id ``main``), which the base styles lay
@@ -477,7 +479,7 @@ def page(
 
     head: Head = page_head(
         title,
-        base=mount_base(request),
+        base=mount_base(current_request()),
         script=script,
         guard=guard,
         htmx_config=htmx_config,
@@ -493,6 +495,27 @@ def page(
             theme,
             skip_label,
             side,
+        ),
+        status_code=status_code,
+    )
+
+
+def error_page(base: str, title: str, *content: Child, status_code: int) -> Response:
+    """A plain page with its assets below ``base``, a mount base (internal).
+
+    For the error page, which is also answered where no request is served through the routing
+    middleware (a ``500`` is answered above it) and takes the base from the request which failed.
+    """
+    return page_response(
+        _document(
+            page_head(title, base=base),
+            content,
+            None,
+            state_of(Texts).lang,
+            "normal",
+            "system",
+            None,
+            None,
         ),
         status_code=status_code,
     )

@@ -324,6 +324,32 @@ async def test_the_start_of_the_application_is_its_mount_base() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("prefix", "target", "failure", "code"),
+    [
+        ("", "/boom", RuntimeError, 500),
+        ("/app", "/app/boom", RuntimeError, 500),
+        ("/app", "/app/missing", None, 404),
+    ],
+)
+async def test_an_error_page_links_the_assets_below_the_mount_which_failed(
+    prefix: str, target: str, failure: type[Exception] | None, code: int
+) -> None:
+    # a 500 is answered above the routing middleware: the base is the one of the failed request
+    routes = [Route("/", home), Route("/boom", boom)]
+    mounted = application(
+        ServerContext(),
+        routes=[Mount(prefix, routes=routes)] if prefix else routes,
+        debug=False,
+    )
+    status, headers, body = await ask(mounted, "GET", target, failure=failure)
+    content = body.decode()
+    assert is_page(status, headers, content, code=code)
+    assert f'href="{prefix}/assets/paive.css?v=' in content
+    assert f'src="{prefix}/assets/paive.js?v=' in content
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("code", [403, 404, 405, 413, 418, 500, 503])
 async def test_every_answer_is_never_cached(code: int) -> None:
     for headers in (PLAIN, PARTIAL):

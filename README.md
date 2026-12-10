@@ -73,7 +73,6 @@ def greeting(*content: Child) -> Node:
 
 async def home(request: Request) -> Response:
     return page(
-        request,
         "Hello",
         ui.header_bar("Hello", description="A page and its updates, written in Python"),
         ui.card(
@@ -114,10 +113,10 @@ Save it as `app.py` and run it with `uvicorn app:app`.
 - `paive.application` also wires `routing()`, which lets a route handler stand for its address:
     `Action(endpoint=greet)` resolves the address of `Route("/greet", greet)` from the request,
     under any mount point, and infers the method when the route takes exactly one
-- `page(request, title, *content)` answers with a whole page: the head, a `main` holding the
-    content, then a toast region, under the content security policy derived from it. `update`
-    answers a request of htmx; `fragment_response` is the lower-level way, for a handler which
-    places the answer itself (`Action(target=..., swap=...)`)
+- `page(title, *content)` answers with a whole page: the head, a `main` holding the content, then a
+    toast region, under the content security policy derived from it. `update` answers a request of
+    htmx; `fragment_response` is the lower-level way, for a handler which places the answer itself
+    (`Action(target=..., swap=...)`)
 
 ## 🧭 Stability
 
