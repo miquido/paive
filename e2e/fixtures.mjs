@@ -2,7 +2,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect } from "@playwright/test";
 
 // The failed response of a request is logged by the browser as a console error. A spec which
-// expects such a response (a refused form is a 422) names its status in `tolerate`.
+// expects such a response (a refused form is a 422) names its status in `tolerate`; one which expects
+// a violation of the content security policy names its effective directive in
+// `tolerateCspViolation`.
 const FAILED_RESOURCE =
   /^Failed to load resource: the server responded with a status of (?<status>\d{3})/u;
 
@@ -18,18 +20,24 @@ const HTTP = {
 // a request which got no response at all (aborted by a spec) is logged by the browser, and by htmx
 const NETWORK_FAILURE =
   /^(?:Failed to load resource: net::ERR_|htmx: htmx:error: (?:Load failed|Failed to fetch))/u;
+// the refusal of the policy as the browsers log it: it names the directive (Chromium: `directive:
+// "media-src 'self'"`, WebKit: `appear in the media-src directive`)
+const CSP_REFUSAL =
+  /(?:Content Security Policy directive: "|does not appear in the )(?<directive>[a-z-]+)/u;
 const BASE36 = 36;
 
 const REPORT_CSP = "__pvReportCspViolation";
 
-const watchCspViolations = async (page, problems) => {
+const watchCspViolations = async (page, problems, tolerated) => {
   await page.exposeFunction(REPORT_CSP, (directive, blocked) => {
-    problems.push(`securitypolicyviolation: ${directive} blocked ${blocked}`);
+    if (!tolerated.has(directive)) {
+      problems.push(`securitypolicyviolation: ${directive} blocked ${blocked}`);
+    }
   });
   // runs in every document before its own scripts, and is not subject to the page policy
   await page.addInitScript((name) => {
     document.addEventListener("securitypolicyviolation", (event) => {
-      globalThis[name](event.violatedDirective, event.blockedURI);
+      globalThis[name](event.effectiveDirective, event.blockedURI);
     });
   }, REPORT_CSP);
 };
@@ -43,8 +51,9 @@ const watchCspViolations = async (page, problems) => {
 const guard = async (page) => {
   const problems = [];
   const tolerated = new Set();
+  const toleratedDirectives = new Set();
   let toleratesNetworkFailure = false;
-  await watchCspViolations(page, problems);
+  await watchCspViolations(page, problems, toleratedDirectives);
   page.on("pageerror", (error) => {
     problems.push(`pageerror: ${error.message}`);
   });
@@ -53,6 +62,10 @@ const guard = async (page) => {
       return;
     }
     if (toleratesNetworkFailure && NETWORK_FAILURE.test(message.text())) {
+      return;
+    }
+    const refused = CSP_REFUSAL.exec(message.text());
+    if (refused && toleratedDirectives.has(refused.groups.directive)) {
       return;
     }
     const failed = FAILED_RESOURCE.exec(message.text());
@@ -65,6 +78,10 @@ const guard = async (page) => {
     for (const status of statuses) {
       tolerated.add(status);
     }
+  };
+  // ignores the violations of exactly this effective directive (`media-src`): any other still fails
+  page.tolerateCspViolation = (directive) => {
+    toleratedDirectives.add(directive);
   };
   page.tolerateNetworkFailure = () => {
     toleratesNetworkFailure = true;

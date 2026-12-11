@@ -167,11 +167,18 @@ that is not in the page is allowed:
     page's inline scripts; `style-src` is `'self'` (the linked `assets/paive.css`) plus the hashes
     of its inline styles.
 - The rest is fixed: `default-src 'none'`, `img-src 'self' https: data:`, `font-src 'self'`,
-    `connect-src 'self'`, `form-action 'self'`, `base-uri 'none'`, `frame-ancestors 'none'`; and
-    `frame-src` of the origins of the `DownloadSources` of the context, when it lists any.
+    `media-src 'self'` (plus the origins of the `MediaSources` of the context), `connect-src 'self'`,
+    `form-action 'self'`, `base-uri 'none'`, `frame-ancestors 'none'`; and `frame-src` of the origins
+    of the `DownloadSources` of the context, when it lists any.
+- Audio and video: paive has no component; write `htmx.audio(..., src=...)`, `htmx.video` or
+    `htmx.source` (their `src` is checked by the URL policy for resources, `http` or `https`). List
+    the other origins the media come from in the context,
+    `MediaSources(origins=("https://media.example.com",))` (a `State`, as `DownloadSources`, one rule
+    for the origins; a wrong one is a `ValidationError`). No `blob:` or `data:` media.
 - `'unsafe-inline'` is never used. A `script` of another origin does not run, since `script-src`
-    allows only `'self'` and hashes; frames and media, and fonts of other origins, are blocked by
-    `default-src 'none'` and `font-src 'self'`. Images may be `https:` or `data:`.
+    allows only `'self'` and hashes; frames, and fonts of other origins, are blocked by
+    `default-src 'none'` and `font-src 'self'`; media of other origins, by `media-src`. Images may
+    be `https:` or `data:`.
 - `page_response` is `document_response` of the markup library with this policy, the only way to
     send a `Document`, so a full page cannot leave without one; `page` goes through it. In tests
     read the `Content-Security-Policy` header of the response, or `page_policy(document)`.

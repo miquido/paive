@@ -6,6 +6,9 @@ Breaking changes of the API are marked **Breaking** under Changed.
 
 ### Added
 
+- `MediaSources(origins=)` (`paive`, `paive.serving`): a `State` of the context, read as `DownloadSources`
+    is, which lists the other origins the audio and video of a page are played from, each exactly
+    `scheme://host[:port]` by the same rule; `page_policy` adds them to `media-src`.
 - `ui.number_field(label, *, name, id=None, required=False, autocomplete=None, autofocus=False,
     placeholder=None, value: int | float | None = None, hint=None, error=None, step: int | float |
     Literal["any"] | None = None, min: int | float | None = None, max: int | float | None = None,
@@ -56,6 +59,8 @@ Breaking changes of the API are marked **Breaking** under Changed.
 
 ### Changed
 
+- The policy of every page has `media-src 'self'`, so audio and video of the own site play (before,
+    `default-src 'none'` blocked them), and the origins of the `MediaSources` of the context after it.
 - The showcase navigates by handler: `update(navigate=Endpoint(pages.task_page, task_id=...))` and
     `update(navigate=pages.tasks)` in place of `Redirect(url=address(...))`; the examples and the
     documentation import `Node` and `Child` from `paive`.

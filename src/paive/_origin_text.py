@@ -1,16 +1,19 @@
 # the text form of an origin, which imports nothing of paive: ``same_origin`` checks the origins it
-# trusts with it, ``DownloadSources`` the ones a page may save files from, and a download address
-# is reduced to it to be compared with them
+# trusts with it, ``DownloadSources`` and ``MediaSources`` the ones a page may save files or play
+# media from, and a download address is reduced to it to be compared with them
 
 import ipaddress
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from typing import Final
 from urllib.parse import urlsplit
+
+from haiway import Verifying
 
 __all__ = (
     "checked_origin",
     "origin_of",
+    "verified_origins",
 )
 
 # a domain host as browsers keep it: labels of letters, digits, hyphens and underscores, none empty
@@ -21,6 +24,16 @@ _NUMBER: Final = re.compile(r"[0-9]+|0x[0-9a-f]*")
 # the port a browser leaves out of an origin, by the scheme
 _DEFAULT_PORTS: Final[Mapping[str, int]] = {"http": 80, "https": 443}
 _MAX_PORT: Final = 65535
+
+# the hosts which are the machine itself: a page of a developer is served from one and the files
+# from another, over http, as they never leave the machine
+_LOOPBACK: Final = frozenset({"localhost", "127.0.0.1"})
+
+# a host a policy can name: the host-char of the grammar of CSP is a letter, a digit or a hyphen, so
+# an underscore cannot be in a source; a trailing dot and a label which begins or ends with a hyphen
+# are allowed by the grammar but refused here by choice - no host of a file server is written so
+_POLICY_LABEL: Final = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+_POLICY_HOST: Final = re.compile(rf"{_POLICY_LABEL}(?:\.{_POLICY_LABEL})*")
 
 
 def _ipv6_text(address: ipaddress.IPv6Address, /) -> str:
@@ -191,3 +204,39 @@ def origin_of(address: str, /) -> str | None:
         if port in (None, _DEFAULT_PORTS[scheme])
         else f"{scheme}://{host}:{port}"
     )
+
+
+def verified_origins(what: str, /) -> Verifying[Sequence[str]]:
+    # the one rule of the origins a policy lists (``DownloadSources``, ``MediaSources``): each is
+    # exactly an origin, a host a policy can name, secure; ``what`` names it in the messages
+    def verify(value: Sequence[str]) -> Sequence[str]:
+        checked: MutableMapping[str, None] = {}
+        for origin in value:
+            written: str = checked_origin(origin, what=what)
+            host: str | None = urlsplit(written).hostname
+            # a policy cannot name an IPv6 address: a browser drops it from the host sources
+            if host is not None and ":" in host:
+                raise ValueError(
+                    f"The {what} {origin!r} is an IPv6 address, which a policy cannot name: "
+                    "use a host name"
+                )
+
+            if host is not None and _POLICY_HOST.fullmatch(host) is None:
+                raise ValueError(
+                    f"The {what} {origin!r} has a host a policy cannot name: its labels are "
+                    "letters, digits and hyphens, none beginning or ending with a hyphen, no "
+                    "underscore or trailing dot"
+                )
+
+            if urlsplit(written).scheme != "https" and host not in _LOOPBACK:
+                raise ValueError(
+                    f"The {what} {origin!r} is not secure: a source is 'https', or 'http' "
+                    "for 'localhost' and '127.0.0.1' only"
+                )
+
+            # a repeated origin is one origin, in the order it was first written
+            checked[written] = None
+
+        return tuple(checked)
+
+    return verify

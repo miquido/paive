@@ -12,8 +12,11 @@ FAVICON = (
 )
 FAVICON_PATH = f"favicon.svg?v={static_version(FAVICON)}"  # below the base, like a static file
 
-# The origin the showcase saves files from besides its own site, as `DownloadSources` lists it: the
-# same server under another name (`localhost` where the pages are at `127.0.0.1`), which stands for
-# a file server of its own. `make examples` serves on port 8000; the browser tests set the variable
-# for the port they use.
+# The origin the showcase saves files from and plays media from besides its own site, as
+# `DownloadSources` and `MediaSources` list it: the same server under another name (`localhost`
+# where the pages are at `127.0.0.1`), which stands for a file server of its own. `make examples`
+# serves on port 8000; the browser tests set the variable for the port they use.
 FILES_ORIGIN = environ.get("SHOWCASE_FILES_ORIGIN", "http://localhost:8000")
+
+# Where the lab serves its sound (`lab.chime`) and the address the page plays it from.
+CHIME_PATH = "lab/chime.wav"
