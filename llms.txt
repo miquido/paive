@@ -407,7 +407,7 @@ Layout and content:
     `ui.logo(*, href=None, size="small"|"medium"|"large", id=None)` (the `Logo` of the `Branding`;
     not lazy; with a `dark_src` one image per scheme, by the rules of the tokens, the other
     `display: none`; with `href` a link named by the `alt`; nothing without a logo).
-- `ui.icon(name, *, label=None, size="medium")`: one of 45 original stroke icons (`ICON_NAMES`, type
+- `ui.icon(name, *, label=None, size="medium")`: one of 47 original stroke icons (`ICON_NAMES`, type
     `IconName`); decoration (hidden from assistive technology) unless given a `label`.
 - Lists: `ui.list_view(*rows, label=None, divided=True, inset=False, id=None)` of
     `ui.list_row(title, *, description=None, leading=None, trailing=None, href=None, current=False)`
@@ -637,14 +637,26 @@ Chat and charts:
 
 - `ui.chat_log(*messages, label=, id=, live_endpoint=None)` (a `role="log"`, `id` a string or
     `Target`; `live_endpoint` connects it to a stream of server-sent events, each message put at its
-    end), `ui.chat_message(content, *, author, side="incoming"|"outgoing", at=None, status=None)`
+    end), `ui.chat_message(content, *, author, side="incoming"|"outgoing", at=None, status=None,
+    id=None, attachments=())`
     (`status` is `ChatStatus(text=, tone="info")` or `ChatPending(text=None)`: still being
-    produced, `aria-busy`),
+    produced, `aria-busy`; `attachments` are `ChatAttachment(name=, size=None, endpoint=None)`
+    chips under the bubble - `size` in bytes, `endpoint` saved by the one rule of a download as
+    `ui.download_button(endpoint=)`, never a plain link, which stops event streams in WebKit; a
+    message of attachments and no content has no bubble, no thumbnails),
     `ui.chat_step(title, *details, description=None, status=None, at=None, id=None)` (a compact row
     for an action on the way to a reply, never a bubble; `details` open as a native `details`),
     `ui.chat_notice(text, *, tone="info", at=None, id=None)` (one muted line),
     `ui.chat_composer(*, endpoint, target, name="message", label=, send_label=, stop_label=,
-    hint=, error=, id=None)` (`target` is a CSS selector such as `"#chat"`, or the `Target` of the log; Enter
+    hint=, error=, id=None, attachments=None)` (`attachments=ChatAttachments(name="attachments",
+    accept=None, max_size=None, max_files=None, attach_label=None)` makes the form multipart and
+    adds an attach button, with the limits of `ui.drop_zone` (`max_files=None` no limit, `1` one
+    file a new choice replaces); files dropped on the composer or pasted into the text area are
+    added, Enter sends files with a blank text, the files are taken at send and put back when it
+    fails; the file input is `<area id>-attachments`, its client error `<area id>-attachments-error`;
+    read the body with `read_multipart(request, limit=...)` with a low limit (memory is 3-4 times
+    the body) and check count, size and type on the server: names and types are untrusted)
+    (`target` is a CSS selector such as `"#chat"`, or the `Target` of the log; Enter
     sends, Shift+Enter a new line; the answer is the new messages, put at the end of the log; the
     text area is cleared as soon as the request is built and put back, caret at its end, when the
     request fails (4xx, 5xx, no answer) while the area is still empty; a refusal is answered with a
@@ -717,7 +729,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `multi_select_removed_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
-`drop_zone_too_many`: `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
+`drop_zone_too_many`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_attachment_download_label` with the required `{name}`, `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text`, `chat_attachment_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a
 `ChartText` (what `text=` of a chart takes; import it from `paive.components`) and `binding` a

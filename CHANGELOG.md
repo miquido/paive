@@ -115,6 +115,32 @@ Breaking changes of the API are marked **Breaking** under Changed.
     meanwhile, and what is typed stays. A stream which placed no item (it failed, was stopped
     first or had nothing to say) puts the sent text back, as a refusal does. The new hooks are `CHAT_STOP`, `CHAT_STREAM` and
     `CHAT_STREAMING` (`_hooks.py`, not exported by `paive.components`).
+- `ChatAttachments(name="attachments", accept=None, max_size=None, max_files=None,
+    attach_label=None)` and `ui.chat_composer(attachments=None)` (`ChatAttachments` exported by
+    `paive.components`): a composer which sends files with the message. The form is
+    `multipart/form-data` and an attach button (`Texts.chat_composer_attach_label`,
+    `"Attach files"`) chooses them, with the limits of `ui.drop_zone` (`max_files=None` is no limit,
+    `1` a single file which a new choice replaces); the files held are listed above the actions,
+    and files dropped anywhere on the composer or pasted into the text area are added. The file
+    input is `<area id>-attachments` and its client error `<area id>-attachments-error`. Enter
+    sends files with a blank text. The files are taken when the message is sent and put back when
+    the send fails (an answer which is not `2xx`, or a stream which placed no item), as the text
+    is. The server reads the body with `read_multipart(request, limit=...)`, a low limit, and
+    checks the count, size and type of the files itself: their names and types are those the
+    browser sent.
+- `ChatAttachment(name, size=None, endpoint=None)` (exported by `paive.components`) and
+    `ui.chat_message(attachments=())`: a row of chips under the bubble, each with the name, the size
+    and, with an `endpoint`, a button which saves the file by the one rule of a download (as
+    `ui.download_button(endpoint=)`, never a plain navigation: a plain link to a file stops the
+    event streams of the page in WebKit). A message with attachments and no content has no bubble.
+    There are no thumbnails. A blank `name` and a negative `size` are a `ValidationError`.
+- New `Texts` fields `chat_composer_attach_label`, `chat_attachment_download_label`
+    (`"Download {name}"`) and `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text` and
+    `chat_attachment_megabytes_text` (`"{size} byte"`, `"{size} kB"`, `"{size} MB"`), and a
+    `"paperclip"` icon in `IconName` and `ICON_NAMES`.
+- The showcase chat takes files (`.txt`, `.md`, `.csv`, `.pdf` and images, 100 kB each, three at
+    most): `/chat/send` reads the multipart body, a sent message shows its files as chips, and the
+    initial log has a message with a chip of a downloadable `activity.csv`.
 - The client script ends the items a `ui.chat_stream` left pending when the stream ends: the
     pending line and `aria-busy` go, and the item says `Texts.chat_stopped_text` (`"Stopped"`,
     warning tone) after Stop, else `Texts.chat_interrupted_text` (`"Interrupted"`, error tone). Both
@@ -130,6 +156,8 @@ Breaking changes of the API are marked **Breaking** under Changed.
 
 ### Changed
 
+- `ui.drop_zone`: the client script gives each listed file name a `title` with the whole name, as a
+    long one is cut short; the markup the server writes is unchanged.
 - The policy of every page has `media-src 'self'`, so audio and video of the own site play (before,
     `default-src 'none'` blocked them), and the origins of the `MediaSources` of the context after it.
 - **Breaking:** `ui.waterfall(current=)` naming a span which `max_spans` leaves out of the rows is a

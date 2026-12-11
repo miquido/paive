@@ -755,6 +755,11 @@ def _verified_max_files(value: int | None) -> int | None:
 class ChatAttachments(State):
     """The files a ``chat_composer`` sends with the message - as the files of ``ui.drop_zone``.
 
+    The limits follow the one rule of ``ui.drop_zone``: an ``accept`` which is not a list of
+    extensions and types, or a ``max_size`` or ``max_files`` which is not a whole number of one or
+    more, is a ``ValidationError`` when this is made. They are a help for the user and never a
+    check: the server checks what it gets.
+
     Parameters
     ----------
     name : str
@@ -770,11 +775,6 @@ class ChatAttachments(State):
     attach_label : str | None
         The name of the button which chooses files; not empty when given. ``None``, the default, is
         ``Texts.chat_composer_attach_label``.
-
-    The limits are checked as those of ``ui.drop_zone`` - a ``MarkupError`` (a ``ValidationError``
-    when this is made) for an ``accept`` which is not a list of extensions and types, or a
-    ``max_size`` or ``max_files`` which is not a whole number of one or more. They are a help for
-    the user and never a check: the server checks what it gets.
     """
 
     name: str = "attachments"
