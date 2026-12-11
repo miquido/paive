@@ -205,18 +205,18 @@ def size_text(size: int, /) -> str:
     """The size of a file in bytes as it is shown, by the one rule of a size (internal).
 
     Bytes, else kilobytes or megabytes of 1000 with one decimal at most, rounded half up, in the
-    words of ``Texts.chat_attachment_bytes_text`` (and ``_kilobytes_text``, ``_megabytes_text``)
+    words of ``Texts.file_size_bytes_text`` (and ``_kilobytes_text``, ``_megabytes_text``)
     and the marks of the ``Formats`` of the context. The client script writes the size of a file
     held by the same rule (``sized`` in ``client/drop_zone.js``), from what ``held_files`` puts on
     the root: these steps, words and marks.
     """
     texts: Texts = state_of(Texts)
     template, divisor = (
-        (texts.chat_attachment_megabytes_text, _MEGABYTE)
+        (texts.file_size_megabytes_text, _MEGABYTE)
         if size >= _MEGABYTE
-        else (texts.chat_attachment_kilobytes_text, _KILOBYTE)
+        else (texts.file_size_kilobytes_text, _KILOBYTE)
         if size >= _KILOBYTE
-        else (texts.chat_attachment_bytes_text, 1)
+        else (texts.file_size_bytes_text, 1)
     )
     # the tenths rounded half up, in whole numbers: the size is never negative
     whole, rest = divmod((size * _TENTHS * 2 + divisor) // (divisor * 2), _TENTHS)
@@ -274,7 +274,7 @@ def drop_zone(
     ``drop_zone_wrong_type``, ``drop_zone_too_large`` and ``drop_zone_too_many``. The size of a
     file listed, and the limit of a file too large, are written as the size of a
     ``ChatAttachment``: bytes, else kilobytes or megabytes of 1000 with one decimal at most, in
-    the words of ``chat_attachment_bytes_text`` (and ``_kilobytes_text``, ``_megabytes_text``) of
+    the words of ``file_size_bytes_text`` (and ``_kilobytes_text``, ``_megabytes_text``) of
     ``Texts`` and the marks of the ``Formats`` of the context.
     """
     verified_accept(accept)
@@ -359,13 +359,9 @@ def held_files(
         # what the script writes the size of a file held by, as ``size_text`` writes it
         DROP_ZONE_KILOBYTE: str(_KILOBYTE),
         DROP_ZONE_MEGABYTE: str(_MEGABYTE),
-        DROP_ZONE_BYTES_TEXT: _template(texts.chat_attachment_bytes_text, frozenset({_SIZE})),
-        DROP_ZONE_KILOBYTES_TEXT: _template(
-            texts.chat_attachment_kilobytes_text, frozenset({_SIZE})
-        ),
-        DROP_ZONE_MEGABYTES_TEXT: _template(
-            texts.chat_attachment_megabytes_text, frozenset({_SIZE})
-        ),
+        DROP_ZONE_BYTES_TEXT: _template(texts.file_size_bytes_text, frozenset({_SIZE})),
+        DROP_ZONE_KILOBYTES_TEXT: _template(texts.file_size_kilobytes_text, frozenset({_SIZE})),
+        DROP_ZONE_MEGABYTES_TEXT: _template(texts.file_size_megabytes_text, frozenset({_SIZE})),
         DROP_ZONE_DECIMAL_MARK: formats.decimal_mark,
         DROP_ZONE_GROUP_MARK: formats.group_mark,
     }

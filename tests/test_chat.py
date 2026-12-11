@@ -912,9 +912,9 @@ def test_the_size_of_an_attachment_is_written_by_the_one_rule_of_a_size(
 @pytest.mark.asyncio
 async def test_the_size_takes_the_formats_and_the_words_of_the_context() -> None:
     texts = Texts(
-        chat_attachment_bytes_text="{size} B",
-        chat_attachment_kilobytes_text="kB: {size}",
-        chat_attachment_megabytes_text="{size} megabajtów",
+        file_size_bytes_text="{size} B",
+        file_size_kilobytes_text="kB: {size}",
+        file_size_megabytes_text="{size} megabajtów",
     )
     chips = [ChatAttachment(name="f", size=size) for size in (5, 1_550, 1_234_567_890)]
     async with ctx.scope("test", texts, Formats(decimal_mark=",", group_mark=".")):
@@ -929,9 +929,9 @@ def test_the_words_of_attachments_take_their_placeholders_only() -> None:
     for field, template in (
         ("chat_attachment_download_label", "Download"),
         ("chat_attachment_download_label", "{size}"),
-        ("chat_attachment_bytes_text", "bytes"),
-        ("chat_attachment_kilobytes_text", "{name} kB"),
-        ("chat_attachment_megabytes_text", "{size!r} MB"),
+        ("file_size_bytes_text", "bytes"),
+        ("file_size_kilobytes_text", "{name} kB"),
+        ("file_size_megabytes_text", "{size!r} MB"),
         ("chat_composer_attach_label", " "),
         ("chat_composer_attached_text", " "),
         ("chat_composer_attached_text", "{name} attached"),

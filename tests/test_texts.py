@@ -68,8 +68,8 @@ NOT_ON_A_PAGE = {
     "chat_stopped_text",
     "chat_interrupted_text",
     # the showcase attaches files of 1 MB at most, and its one sample is of a few bytes
-    "chat_attachment_kilobytes_text",
-    "chat_attachment_megabytes_text",
+    "file_size_kilobytes_text",
+    "file_size_megabytes_text",
     "checkbox_group_required_text",
     "model_form_submit_label",
     "confirm_dialog_confirm_label",
@@ -149,9 +149,9 @@ OUTSIDE_UI = {
     "chat_composer_attached_text",
     # the words of the chips of a ``ChatAttachment``, which no parameter replaces
     "chat_attachment_download_label",
-    "chat_attachment_bytes_text",
-    "chat_attachment_kilobytes_text",
-    "chat_attachment_megabytes_text",
+    "file_size_bytes_text",
+    "file_size_kilobytes_text",
+    "file_size_megabytes_text",
     "chart",
     "binding",
     "errors",

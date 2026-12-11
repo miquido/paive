@@ -843,8 +843,8 @@ files are taken from a paste whose text is empty or only their names (a file man
 a drop or a paste adds, and those put back, are told in a polite status. A size is written by one
 rule, the `Texts` words and the `Formats` marks, on a sent chip and on a file held alike. Texts:
 `chat_composer_attach_label`, `chat_composer_attached_text` (`{names}`),
-`chat_attachment_download_label` (`{name}`), `chat_attachment_bytes_text`,
-`chat_attachment_kilobytes_text` and `chat_attachment_megabytes_text` (`{size}`).
+`chat_attachment_download_label` (`{name}`), `file_size_bytes_text`,
+`file_size_kilobytes_text` and `file_size_megabytes_text` (`{size}`).
 
 ## A reply which streams into the chat
 

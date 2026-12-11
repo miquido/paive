@@ -139,9 +139,9 @@ Breaking changes of the API are marked **Breaking** under Changed.
     event streams of the page in WebKit). A message with attachments and no content has no bubble.
     There are no thumbnails. A blank `name` and a negative `size` are a `ValidationError`.
 - New `Texts` fields `chat_composer_attach_label`, `chat_composer_attached_text`,
-    `chat_attachment_download_label` (`"Download {name}"`) and `chat_attachment_bytes_text`,
-    `chat_attachment_kilobytes_text` and
-    `chat_attachment_megabytes_text` (`"{size} byte"`, `"{size} kB"`, `"{size} MB"`, the number
+    `chat_attachment_download_label` (`"Download {name}"`) and `file_size_bytes_text`,
+    `file_size_kilobytes_text` and
+    `file_size_megabytes_text` (`"{size} byte"`, `"{size} kB"`, `"{size} MB"`, the number
     written by the `Formats`; the one rule of a size, by which the chips of the files a composer
     holds and the files of a `ui.drop_zone` are written too), and a
     `"paperclip"` icon in `IconName` and `ICON_NAMES`.
@@ -168,8 +168,8 @@ Breaking changes of the API are marked **Breaking** under Changed.
     long one is cut short.
 - `ui.drop_zone`: the size of a file listed, and the `{limit}` of `drop_zone_too_large`, are written
     by the one rule of a size, the one of a `ChatAttachment` - the words of
-    `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text` and
-    `chat_attachment_megabytes_text` of `Texts` and the marks of the `Formats` of the context,
+    `file_size_bytes_text`, `file_size_kilobytes_text` and
+    `file_size_megabytes_text` of `Texts` and the marks of the `Formats` of the context,
     rounded half up (`7 byte`, `1 000 kB`, `1.2 MB`) - in place of the browser's formatting in the
     language of the page (`7 B` in Polish, `1,000 kB` in English). The zone carries them for the
     script as new data attributes (`data-drop-zone-kilobyte`, `-megabyte`, `-bytes-text`,

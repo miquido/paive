@@ -226,9 +226,9 @@ async def test_a_zone_carries_the_rule_of_a_size_in_the_words_and_marks_of_the_c
         " ",
     ]
     texts = Texts(
-        chat_attachment_bytes_text=f"{HOSTILE} {{size}}",
-        chat_attachment_kilobytes_text="{size} kB & more",
-        chat_attachment_megabytes_text="{{x}} {size} MB",
+        file_size_bytes_text=f"{HOSTILE} {{size}}",
+        file_size_kilobytes_text="{size} kB & more",
+        file_size_megabytes_text="{{x}} {size} MB",
     )
     for group in ("\u00a0", "\u202f", "'", ""):
         async with ctx.scope("test", texts, Formats(decimal_mark=",", group_mark=group)):

@@ -439,7 +439,7 @@ class ChatAttachment(State):
     size : int | None
         The size in bytes, ``0`` or more; ``None``, the default, shows none. It is written in
         bytes, kilobytes or megabytes of 1000 with one decimal at most, rounded half up, in the
-        words of ``Texts.chat_attachment_bytes_text`` (and ``_kilobytes_text``,
+        words of ``Texts.file_size_bytes_text`` (and ``_kilobytes_text``,
         ``_megabytes_text``) and the marks of the ``Formats`` - the one rule of a size, by which
         the chip of a file the composer holds is written too, so a file shows the same size held
         and sent.

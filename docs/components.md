@@ -1643,9 +1643,9 @@ ui.form(
     field of `Texts`, a given text wins. The wrapper has the hook `DROP_ZONE` (`data-drop-zone`)
 - The size of a file listed, and the `{limit}` of a file too large, are written as the size of a
     `ChatAttachment`: bytes, else kilobytes or megabytes of 1000 with one decimal at most, rounded
-    half up, in the words of `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text` and
-    `chat_attachment_megabytes_text` of `Texts` and the marks of the `Formats` of the context
-    (`7 byte`, `1 000 kB`, `1.2 MB`), which the server puts on the wrapper for the script
+    half up, in the words of `file_size_bytes_text`, `file_size_kilobytes_text` and
+    `file_size_megabytes_text` of `Texts` and the marks of the `Formats` of the context (`7 byte`,
+    `1 000 kB`, `1.2 MB`), which the server puts on the wrapper for the script
 - A long file name is cut short in the list; the script gives each name a `title` with the whole
     name
 
@@ -2172,12 +2172,12 @@ async def send(request: Request) -> Response:
     WebKit. Without an `endpoint` the chip has no button
 - A chip shows the name (cut short when long, the whole name is its `title`), the size and the
     button, named by `chat_attachment_download_label` of `Texts` (`Download {name}`). The size is
-    written as `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text` or
-    `chat_attachment_megabytes_text` (`{size}` is the number, written by the `Formats`, kilobytes
-    and megabytes of 1000 with one decimal at most, rounded half up). It is the one rule of a size:
-    the server puts the steps, the words and the marks on the composer, and the script writes the
-    chips of the files it holds by them, so a file shows the same size held and sent (`1 000 kB`,
-    `1.2 MB`). A message with attachments and no content has no bubble. There are no thumbnails
+    written as `file_size_bytes_text`, `file_size_kilobytes_text` or `file_size_megabytes_text`
+    (`{size}` is the number, written by the `Formats`, kilobytes and megabytes of 1000 with one
+    decimal at most, rounded half up). It is the one rule of a size: the server puts the steps, the
+    words and the marks on the composer, and the script writes the chips of the files it holds by
+    them, so a file shows the same size held and sent (`1 000 kB`, `1.2 MB`). A message with
+    attachments and no content has no bubble. There are no thumbnails
 
 ### A reply which grows
 
