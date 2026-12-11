@@ -1,7 +1,8 @@
 """The components page: what the other pages have no use for, each in a small realistic piece."""
 
+import asyncio
 import wave
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence, Set
+from collections.abc import AsyncIterator, Mapping, MutableMapping, MutableSequence, Sequence, Set
 from datetime import UTC, date, datetime, time
 from io import BytesIO
 from typing import Annotated, Literal
@@ -27,8 +28,10 @@ from paive import (
     Node,
     Prepend,
     Remove,
+    ServerEvent,
     Target,
     bind_form,
+    event_stream_response,
     fragment_response,
     mount_base,
     read_form_values,
@@ -45,6 +48,7 @@ from paive.components import (
     Row,
     Selection,
     Term,
+    WaterfallRunning,
     WaterfallSpan,
 )
 from paive.markup import htmx
@@ -188,6 +192,82 @@ TRACE: Sequence[TraceRecord] = (
         duration=0.1,
     ),
 )
+
+
+# -- a trace which is still being recorded: the stream shows the spans as they start, grow and end
+
+LIVE_TRACE_ID = "lab-live-trace"
+LIVE_TRACE_STEP = 0.3  # seconds of the trace between two messages
+LIVE_TRACE_STEPS = 8  # the messages of the stream: the trace has ended at the last one
+TRACE_PAUSE = 0.5  # seconds between the messages of the live trace
+
+
+class LiveSpan(State):
+    key: str
+    name: str
+    start: float
+    end: float
+    detail: str | None = None
+    children: Sequence[LiveSpan] = ()
+
+
+LIVE_TRACE = LiveSpan(
+    key="answer",
+    name="POST /answer",
+    start=0,
+    end=2.4,
+    detail="Answers a question from the documents it finds.",
+    children=(
+        LiveSpan(key="auth", name="auth.verify", start=0.05, end=0.25),
+        LiveSpan(
+            key="retrieve",
+            name="retrieve",
+            start=0.3,
+            end=1.1,
+            detail="Searches the documents for the question.",
+            children=(LiveSpan(key="search", name="vector.search", start=0.35, end=0.95),),
+        ),
+        LiveSpan(key="generate", name="llm.generate", start=1.1, end=2.2),
+        LiveSpan(key="flush", name="stream.flush", start=2.2, end=2.35),
+    ),
+)
+
+
+def live_span(span: LiveSpan, at: float, /) -> WaterfallSpan:
+    """A span as the trace has it ``at`` seconds from its start: running until its end."""
+    return WaterfallSpan(
+        key=span.key,
+        label=span.name,
+        start=span.start,
+        duration=span.end - span.start
+        if span.end <= at
+        else WaterfallRunning(elapsed=at - span.start),
+        detail=None if span.detail is None else ui.text(span.detail),
+        # only the spans which have started by then
+        children=[live_span(child, at) for child in span.children if child.start <= at],
+    )
+
+
+def live_trace(step: int, /) -> Node:
+    """The trace after ``step`` messages; the page and each message are the very same call."""
+    return ui.waterfall(
+        live_span(LIVE_TRACE, step * LIVE_TRACE_STEP),
+        label="A live trace",
+        id=LIVE_TRACE_ID,
+        live_endpoint=trace_events,
+    )
+
+
+async def trace_steps() -> AsyncIterator[Node | ServerEvent]:
+    for step in range(1, LIVE_TRACE_STEPS + 1):
+        await asyncio.sleep(TRACE_PAUSE)
+        yield live_trace(step)  # morphed over the waterfall of the page
+
+    # the stream ends here: `pv:end` is written and the waterfall closes it
+
+
+async def trace_events(request: Request) -> Response:
+    return event_stream_response(trace_steps())
 
 
 # the length of a name: the marker of ``Profile`` and the hint of its field (which says more than
@@ -599,6 +679,11 @@ def sections(base: str) -> Node:
             ui.vstack(trace(), span_panel()),
             title="Examining spans",
             description="A trace of flat records, nested; a click answers with the span's details",
+        ),
+        ui.section(
+            live_trace(0),
+            title="A live trace",
+            description="Spans appear, grow while they run and end, morphed in by a stream",
         ),
         ui.section(
             ui.list_view(

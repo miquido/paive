@@ -126,7 +126,8 @@ OUTSIDE_UI = {
     "graph_zoom_in_label",
     "graph_zoom_out_label",
     "graph_fit_label",
-    # the tone of a span of a waterfall, a field of a ``WaterfallSpan`` and no parameter
+    # what a span of a tone says, of a waterfall: said from ``Texts`` alone, a per-call
+    # ``span_text`` does not apply to it
     "waterfall_success_text",
     "waterfall_warning_text",
     "waterfall_error_text",
@@ -496,6 +497,8 @@ def test_a_template_given_to_a_call_is_checked_as_the_field_of_texts_is() -> Non
         (lambda text: ui.waterfall(label="W", span_text=text), "{count}"),
         (lambda text: ui.waterfall(label="W", span_text=text), " "),
         (lambda text: ui.waterfall(label="W", more=text), "{start}"),
+        (lambda text: ui.waterfall(label="W", running_text=text), "{duration}"),
+        (lambda text: ui.waterfall(label="W", running_text=text), " "),
         (lambda text: ui.text_diff("a", "b", folded=text), "{count[0]}"),
         (lambda text: ui.json_editor("J", name="j", invalid=text), "{{reason}}"),
         (lambda text: ui.multi_select("M", name="m", added_text=text), "{count}"),

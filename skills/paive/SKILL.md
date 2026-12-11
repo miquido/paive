@@ -223,7 +223,7 @@ with errors and live validation, `ui.error_summary`, `ui.table`, `ui.nav_tabs`/`
 `Paging` and `ui.pagination`/`ui.load_more`, `ui.editable`/`ui.edit_form`, `ui.markdown`,
 `ui.json_view`, `ui.bar_chart`/`ui.line_chart`, `ui.chat_log`, `ui.timeline` (a dated activity list,
 paged and live), `ui.graph` (a directed graph of nodes with any content, laid out by the server,
-drawn by the script, live; `viewport=` frames it to scroll and zoom), `ui.waterfall` (nested spans of time on one axis - traces; a row opens or sends an action), `ui.number_field`, `ui.date_field`/`ui.time_field`/`ui.datetime_field`/`ui.month_field`/`ui.week_field`, `ui.model_form`/`ui.fields_of`, `ui.drop_zone`,
+drawn by the script, live; `viewport=` frames it to scroll and zoom), `ui.waterfall` (nested spans of time on one axis - traces; a row opens or sends an action; spans still running, live), `ui.number_field`, `ui.date_field`/`ui.time_field`/`ui.datetime_field`/`ui.month_field`/`ui.week_field`, `ui.model_form`/`ui.fields_of`, `ui.drop_zone`,
 `paive.application`, `refusal`, `changed`/`on_changed`,
 `read_form`/`read_form_values`/`read_multipart`, `bind_form`, `event_stream_response`,
 `PageMeta`, `PageSide` (`page(side=...)`: the main navigation, outside `main`),

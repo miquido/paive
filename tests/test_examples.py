@@ -19,7 +19,7 @@ from starlette.applications import Starlette
 from starlette.routing import Match, Route
 
 from examples.hello import app as hello
-from examples.showcase import data, pages, views
+from examples.showcase import data, lab, pages, views
 from examples.showcase.app import create_app
 from examples.showcase.languages import ENGLISH
 from paive import Localization, ui
@@ -36,6 +36,7 @@ def fresh_data(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     data.reset()
     monkeypatch.setattr(pages, "PAUSE", 0)
     monkeypatch.setattr(pages, "FLOW_PAUSE", 0)
+    monkeypatch.setattr(lab, "TRACE_PAUSE", 0)
     yield
     data.reset()
 
@@ -486,6 +487,21 @@ async def test_the_live_build_streams_its_graph_again_and_ends(showcase: Starlet
     # a message is the very same graph, connection included: the morph changes no attribute
     assert body.count("hx-sse:connect") == body.count("data: <div") >= len(views.LIVE_STAGES)
     assert "held" in body
+    assert body.endswith(SSE_END)
+
+
+@pytest.mark.asyncio
+async def test_the_live_trace_streams_its_waterfall_again_and_ends(showcase: Starlette) -> None:
+    status, headers, body = await request(showcase, "GET", "/lab/trace/events")
+    assert status == 200
+    assert headers["content-type"].startswith("text/event-stream")
+    # a message is the very same waterfall, connection included: the morph changes no attribute
+    assert body.count("hx-sse:connect") == body.count("data: <div") == lab.LIVE_TRACE_STEPS
+    messages = body.split("data: <div")[1:]
+    # the spans run, then the last message has every one of them ended
+    assert "still running" in messages[0]
+    assert "still running" not in messages[-1]
+    assert messages[-1].count("<li ") == 6
     assert body.endswith(SSE_END)
 
 

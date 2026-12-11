@@ -62,6 +62,24 @@ Breaking changes of the API are marked **Breaking** under Changed.
     1.2 s, failed`); `info` says nothing.
 - The label and the description of a `ui.waterfall` row, which are cut with an ellipsis when they
     do not fit, carry their full text as a `title`.
+- `WaterfallRunning(elapsed=)` (exported by `paive.components`) and `WaterfallSpan.duration: float |
+    WaterfallRunning`: a span which has not ended, drawn from `start` to `start + elapsed` with an
+    open end (square, closed by a dashed tick) and its duration followed by an ellipsis;
+    the axis and the marks take it as ending there. `elapsed` is finite and not negative.
+- `Texts.waterfall_running_text` (`"starts at +{start}, still running"`, `{start}` required and the
+    only placeholder) and `ui.waterfall(running_text=None)`, its per-call replacement: what the row
+    of a running span says to assistive technology in place of `span_text`. It says no elapsed
+    time, so the text of a focused row stays the same from one message of a live waterfall to the
+    next; a `running_text` with another placeholder, without `{start}` or blank is a `MarkupError`.
+- `ui.waterfall(live_endpoint=None)`: the waterfall connects to a server-sent event stream once the
+    page is ready, and each message (the whole waterfall again, the same call) is morphed onto it,
+    as `ui.graph(live_endpoint=)` does; an `id` is required with it, unless the waterfall is the root
+    of a view. The row of a span with a `key` has the id `<id>_row-<key>`, by which a message
+    matches it: its control keeps the focus, and a `details` the reader opened stays open across
+    the messages, which have it closed (rows of spans without a `key` are matched by position and
+    close).
+- The showcase lab has a live trace: spans appear, run and end, streamed with
+    `event_stream_response`.
 
 ### Changed
 

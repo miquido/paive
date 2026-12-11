@@ -6,10 +6,12 @@ from copy import replace
 import pytest
 from haiway import ValidationError, ctx
 
-from paive import Action
-from paive.components import STYLES, Target, WaterfallSpan, ui
+from paive import STREAM_END, Action, Node, update, view
+from paive._hooks import KEEP_OPEN
+from paive.components import STYLES, Target, WaterfallRunning, WaterfallSpan, ui
 from paive.formatting import Formats
 from paive.markup import MarkupError, htmx, render
+from paive.pages import ON_READY
 from paive.texts import Texts
 
 HOSTILE = '"><script>alert(1)</script>'
@@ -386,7 +388,7 @@ def test_a_row_control_has_the_id_of_the_waterfall_and_the_key() -> None:
     )
     assert re.search(r'<button id="w-one" type="button"', html)
     assert re.search(r'<summary id="w-two"', html)
-    assert "w-three" not in html
+    assert ' id="w-three"' not in html
     assert html.count(' id="w-') == 2
     # no id on the waterfall, none on a row
     assert " id=" not in render(ui.waterfall(_span("a", key="one", detail=action), label="T"))
@@ -511,3 +513,231 @@ def test_the_span_text_needs_both_the_start_and_the_duration() -> None:
 
     with pytest.raises(ValidationError, match="waterfall_span_text"):
         Texts(waterfall_span_text="{start}")
+
+
+# -- running spans
+
+
+def _running(elapsed: float, /) -> WaterfallRunning:
+    return WaterfallRunning(elapsed=elapsed)
+
+
+def _dashes(html: str) -> Sequence[str]:
+    # the open end of a running span: the place of each of its dashes
+    return re.findall(r'<rect x="([^"]+)" y="[^"]+" width="2" height="25%"', html)
+
+
+def test_a_running_span_reaches_its_elapsed_time_and_the_range_follows_it() -> None:
+    html = render(ui.waterfall(_span("a", 0, 1), _span("b", 2, _running(2)), label="T"))
+    # the range is 0 to 4 seconds: the running span ends where it has reached
+    assert '<rect x="50%" y="0" width="50%" height="100%" fill="currentColor"' in html
+    assert _dashes(html) == ["100%", "100%", "100%"]
+    assert "<span>4.00 s</span></div>" in html
+
+
+def test_a_running_bar_is_square_and_plain_with_an_open_end_and_no_start_tick() -> None:
+    html = render(ui.waterfall(_span("a", 0, _running(1)), _span("b", 0, 4), label="T"))
+    running, finished = html.split("<li ")[1:]
+    assert 'width="25%" height="100%" fill="currentColor"></rect>' in running
+    assert "fill-opacity" not in running
+    assert "rx=" not in running
+    assert ' width="2" height="100%"' not in running
+    assert _dashes(running) == ["25%", "25%", "25%"]
+    assert 'rx="2"' in finished
+    assert ' width="2" height="100%"' in finished
+    assert _dashes(finished) == []
+
+
+def test_the_open_end_ends_at_the_end_of_the_bar_and_never_lies_past_the_track() -> None:
+    html = render(ui.waterfall(_span("a", 0, _running(4)), _span("b", 0, _running(0)), label="T"))
+    reaching, begun = html.split("<li ")[1:]
+    # at the end of the bar, shifted back by the width of a dash
+    assert reaching.count('fill="currentColor" transform="translate(-2 0)"') == 3
+    assert _dashes(reaching) == ["100%", "100%", "100%"]
+    # a span of no length yet has no bar to end at: its dashes start at its place
+    assert "transform" not in begun
+    assert _dashes(begun) == ["0%", "0%", "0%"]
+
+
+def test_a_running_span_of_no_time_yet_is_its_open_end_only() -> None:
+    html = render(ui.waterfall(_span("a", 0, 2), _span("b", 1, _running(0)), label="T"))
+    running = html.split("<li ")[2]
+    assert "<rect" in running
+    assert "fill-opacity" not in running
+    assert _dashes(running) == ["50%", "50%", "50%"]
+
+
+def test_a_mark_is_kept_within_the_running_end() -> None:
+    html = render(
+        ui.waterfall(_span("a", 0, 4), _span("b", 0, _running(2), marks=[1, 3]), label="T")
+    )
+    marks = [rect for rect in _rects(html) if rect[1] == "1"]
+    assert marks == [("25%", "1"), ("50%", "1")]
+
+
+def test_a_running_span_says_it_is_still_running() -> None:
+    html = render(
+        ui.waterfall(_span("a", 10, 1), _span("b", 11.5, _running(0.25), tone="error"), label="T")
+    )
+    assert '<span aria-hidden="true">250 ms…</span>' in html
+    assert "starts at +1.50 s, still running, failed" in html
+    # the finished span says its duration as before
+    assert '<span aria-hidden="true">1.00 s</span>' in html
+    assert "starts at +0, lasts 1.00 s" in html
+
+
+@pytest.mark.asyncio
+async def test_the_running_text_comes_from_the_texts_of_the_context() -> None:
+    async with ctx.scope("t", Texts(waterfall_running_text="od {start}, wciąż trwa")):
+        html = render(
+            ui.waterfall(_span("a", 0, _running(1)), label="T", span_text="{start} {duration}")
+        )
+
+    assert "od 0, wciąż trwa" in html
+
+
+def test_the_running_text_of_a_call_replaces_the_one_of_the_texts() -> None:
+    html = render(
+        ui.waterfall(
+            _span("a", 0, 2),
+            _span("b", 1, _running(1)),
+            label="T",
+            span_text="from {start} for {duration}",
+            running_text="from {start}, on",
+        )
+    )
+    assert "from 1.00 s, on</span>" in html
+    assert "from 0 for 2.00 s" in html
+
+
+def test_a_running_row_says_the_same_from_one_message_to_the_next() -> None:
+    def rendered(elapsed: float) -> str:
+        return render(ui.waterfall(_span("a", 0, 5), _span("b", 1, _running(elapsed)), label="T"))
+
+    # the visible duration grows, what assistive technology is told of the row does not
+    for elapsed, shown in ((0.5, "500 ms"), (2.5, "2.50 s")):
+        html = rendered(elapsed)
+        assert f'<span aria-hidden="true">{shown}…</span>' in html
+        assert '">starts at +1.00 s, still running</span>' in html
+
+
+def test_the_running_text_needs_the_start_and_no_other_placeholder() -> None:
+    for text in ("{duration}", "{start} {duration}", "{start} {total}", " "):
+        with pytest.raises(ValidationError, match="waterfall_running_text"):
+            Texts(waterfall_running_text=text)
+
+
+@pytest.mark.parametrize("elapsed", [-0.1, float("nan"), float("inf"), float("-inf")])
+def test_a_negative_or_not_finite_elapsed_time_is_refused(elapsed: float) -> None:
+    with pytest.raises(ValidationError, match="elapsed"):
+        WaterfallRunning(elapsed=elapsed)
+
+    with pytest.raises(ValidationError, match="duration"):
+        _span(duration={"elapsed": elapsed})
+
+
+def test_a_duration_is_a_number_or_running() -> None:
+    assert _span(duration=2).duration == 2.0
+    assert _span(duration=_running(1)).duration == _running(1)
+    assert replace(_span(duration=_running(1)), duration=3).duration == 3.0
+    with pytest.raises(ValidationError, match="duration"):
+        _span(duration="1")
+
+
+# -- rows matched by their ids, and live updates
+
+
+def test_a_row_with_a_key_has_an_id_apart_from_the_one_of_its_control() -> None:
+    action = Action(endpoint="/x", method="get")
+    html = render(
+        ui.waterfall(
+            _span("a", key="x", detail=action),
+            # its control has the id the row of the first one would have with a ``-row-`` infix
+            _span("b", key="row-x", detail=htmx.p("x")),
+            _span("c", key="x-row"),
+            _span("d"),
+            label="T",
+            id="w",
+        )
+    )
+    assert re.findall(r'<li id="([^"]+)"', html) == ["w_row-x", "w_row-row-x", "w_row-x-row"]
+    ids = re.findall(r' id="([^"]+)"', html)
+    assert len(ids) == len(set(ids))
+    assert '<button id="w-x"' in html
+    assert '<summary id="w-row-x"' in html
+    # no id on the waterfall, none on a row
+    assert " id=" not in render(ui.waterfall(_span("a", key="x"), label="T"))
+
+
+def test_a_live_waterfall_carries_the_stream_on_its_root_and_morphs_onto_it() -> None:
+    html = render(ui.waterfall(_span("a", key="a"), label="T", id="trace", live_endpoint="/events"))
+    root = html[: html.index(">")]
+    assert root.startswith('<div id="trace"')
+    assert f'data-{KEEP_OPEN}=""' in root
+    assert 'hx-sse:connect="/events"' in root
+    assert f'hx-trigger="{ON_READY}"' in root
+    assert 'hx-swap="outerMorph"' in root
+    assert f'hx-sse:close="{STREAM_END}"' in root
+    assert html.count("hx-sse:connect") == 1
+
+
+def test_a_waterfall_which_is_not_live_has_no_stream_and_keeps_nothing_open() -> None:
+    root = render(ui.waterfall(_span("a"), label="T", id="trace"))
+    assert root.startswith('<div id="trace"><div')
+    assert KEEP_OPEN not in root
+    assert "hx-" not in root.replace("hx-sync", "")
+
+
+def test_a_live_waterfall_needs_an_id_to_be_morphed_by() -> None:
+    with pytest.raises(MarkupError, match="needs an id"):
+        ui.waterfall(_span(), label="T", live_endpoint="/events")
+
+
+def test_the_message_of_a_stream_is_the_same_call_and_changes_no_attribute_of_the_root() -> None:
+    def trace(elapsed: float | None) -> Node:
+        return ui.waterfall(
+            _span("a", 0, _running(elapsed) if elapsed is not None else 2, key="a"),
+            label="T",
+            id="trace",
+            live_endpoint="/events",
+        )
+
+    page, message = render(trace(1)), render(trace(None))
+    assert page != message
+    assert page[: page.index(">")] == message[: message.index(">")]
+    assert '<li id="trace_row-a"' in message
+
+
+@view()
+def _live() -> Node:
+    return ui.waterfall(_span(key="a"), label="T", live_endpoint="/events")
+
+
+@view()
+def _nested_live() -> Node:
+    return ui.vstack(ui.waterfall(_span(), label="T", live_endpoint="/events"))
+
+
+@view()
+def _nested_live_with_id() -> Node:
+    return ui.vstack(ui.waterfall(_span(), label="T", live_endpoint="/events", id="w"))
+
+
+def test_a_live_waterfall_is_the_root_of_a_view_without_an_id_given() -> None:
+    identifier = _live.target().id
+    html = render(_live())
+    assert html.startswith(f'<div id="{identifier}"')
+    assert 'hx-sse:connect="/events"' in html
+    assert f'<li id="{identifier}_row-a"' in html
+    body = bytes(update(_live()).body).decode()  # pyright: ignore[reportAttributeAccessIssue,reportUnknownMemberType,reportUnknownArgumentType]
+    assert body.startswith(f'<hx-partial hx-target="#{identifier}" hx-swap="outerHTML">')
+    assert 'hx-swap="outerMorph"' in body
+
+
+def test_a_live_waterfall_without_an_id_inside_a_view_but_not_its_root_is_refused() -> None:
+    with pytest.raises(MarkupError, match="needs an id"):
+        _nested_live()
+
+
+def test_a_live_waterfall_with_an_id_inside_a_view_is_kept() -> None:
+    assert '<div id="w" data-keep-open=""' in render(_nested_live_with_id())

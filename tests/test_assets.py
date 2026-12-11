@@ -174,8 +174,19 @@ def test_base_styles_hold_the_indicators_of_htmx() -> None:
     assert "transition: opacity 200ms ease-in" in base
 
 
+# what every harness starts with: the htmx the client script registers its extensions at, kept by
+# name for the harness which runs one
+_HTMX_STUB = """
+globalThis.extensions = {};
+globalThis.htmx = {
+  registerExtension: (name, extension) => { extensions[name] = extension; return true; },
+};
+"""
+
 # the client script run against a minimal document, in whichever order its events come
-_HARNESS = """
+_HARNESS = (
+    _HTMX_STUB
+    + """
 const run = (steps) => {
   const listeners = {};
   const readied = [];
@@ -202,6 +213,7 @@ const run = (steps) => {
 };
 console.log(JSON.stringify(JSON.parse(process.argv[2]).map(run)));
 """
+)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
@@ -233,7 +245,9 @@ def test_the_client_script_announces_ready_exactly_once_in_any_order() -> None:
 
 
 # the client script run against a document which dispatches htmx events to it
-_BUSY_HARNESS = """
+_BUSY_HARNESS = (
+    _HTMX_STUB
+    + """
 const listeners = {};
 const document = {
   body: { dispatchEvent: () => true },
@@ -262,6 +276,7 @@ fire("htmx:before:request", orphan); fire("htmx:finally:request", orphan);
 fire("htmx:finally:request", first); mark();
 console.log(JSON.stringify(seen));
 """
+)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
@@ -366,7 +381,9 @@ def test_every_module_of_the_client_script_which_installs_is_installed_by_the_in
 
 # the client script run against stubs of the parts of the DOM its modules touch: the elements know
 # the selectors they were given and answer the ones the modules ask with
-_BEHAVIOUR_HARNESS = """
+_BEHAVIOUR_HARNESS = (
+    _HTMX_STUB
+    + """
 // a style declaration which cssText clears, as the one of an element and of a rule do
 class Style {
   setProperty(name, value) { this[name] = value; }
@@ -833,8 +850,36 @@ direction = "ltr";
   document.activeElement = null;
 }
 
+// an opened details stays open through a morph when it is matched by an id inside the marked
+// element - its own, or an ancestor's below it - and not otherwise; no other attribute is kept
+{
+  const answered = (element, attrName, newValue) =>
+    extensions["pv-keep-open"].htmx_before_morph_attr(element, { attrName, newValue });
+  const node = (localName, { id = "", sel = [], parent = null } = {}) => {
+    const element = new Element({ sel, attrs: { id }, parent });
+    element.localName = localName;
+    element.parentElement = parent;
+    return element;
+  };
+  const marked = node("div", { id: "trace", sel: ["[data-keep-open]"] });
+  const row = node("li", { id: "trace_row-a", parent: marked });
+  const bare = node("li", { parent: marked });
+  const kept = (details) => answered(details, "open", null) === false;
+  result.keepOpen = {
+    byRowId: kept(node("details", { parent: row })),
+    byOwnId: kept(node("details", { id: "mine", parent: bare })),
+    withoutId: kept(node("details", { parent: bare })),
+    onlyTheRootHasId: kept(node("details", { parent: marked })),
+    outsideScope: kept(node("details", { parent: node("li", { id: "other" }) })),
+    notDetails: kept(node("div", { parent: row })),
+    otherAttribute: answered(node("details", { parent: row }), "class", null) === false,
+    openedByTheMessage: answered(node("details", { parent: row }), "open", "") === false,
+  };
+}
+
 console.log(JSON.stringify(result));
 """
+)
 
 
 @lru_cache(maxsize=1)
@@ -1000,3 +1045,17 @@ def test_a_toast_without_a_role_is_dismissed_by_its_button_and_the_focus_moves_o
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
 def test_the_panels_of_a_swap_find_their_buttons_by_one_search_of_the_page() -> None:
     assert _client_behaviour()["popoverSync"] == {"searches": 1, "expanded": ["true", "false"]}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
+def test_an_opened_details_is_kept_open_only_where_a_morph_matches_it_by_id() -> None:
+    assert _client_behaviour()["keepOpen"] == {
+        "byRowId": True,
+        "byOwnId": True,
+        "withoutId": False,
+        "onlyTheRootHasId": False,
+        "outsideScope": False,
+        "notDetails": False,
+        "otherAttribute": False,
+        "openedByTheMessage": False,
+    }

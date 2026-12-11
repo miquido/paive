@@ -5,7 +5,6 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive._events import ON_READY, STREAM_END
 from paive._hooks import (
     GRAPH,
     GRAPH_CANVAS,
@@ -44,12 +43,13 @@ from paive.components._base import (
     Tone,
     accessible_name,
     adopts_id,
-    awaiting_id,
     focus_ring,
+    morphed_stream,
     named,
     named_or_none,
     own_id,
     picked,
+    refuse_live_without_id,
 )
 from paive.components._buttons import icon_button
 from paive.components._graph_layout import (
@@ -458,12 +458,6 @@ def _slot(
     return htmx.span(aria_hidden=True, data={GRAPH_WAYPOINT: waypoint_id(slot)}, css=_WAYPOINT)
 
 
-_NEEDS_ID: Final = (
-    "A graph with a live_endpoint needs an id: each message of the stream is the graph again, put "
-    "in place by that id - give it one, or make it the root of a view"
-)
-
-
 def _laid_out(
     nodes: Sequence[GraphNode],
     links: Sequence[GraphLink],
@@ -682,14 +676,11 @@ def graph(
         data={GRAPH: direction}
         | ({GRAPH_STEPS: " ".join(str(step) for step in _ZOOM_STEPS)} if framed else {}),
         css=[_GRAPH, _GRAPH_TONES, *([_VIEWPORT, *heights, _ZOOM] if framed else [])],
-        hx_sse_connect=live_address,
-        hx_trigger=ON_READY if live_address is not None else None,
-        hx_swap="outerMorph" if live_address is not None else None,
-        hx_sse_close=STREAM_END if live_address is not None else None,
+        **morphed_stream(live_address),
     )
     # inside a view the id comes with the second call, which the view makes with its own when the
     # graph is its root; the view refuses a graph which is not
-    if live_address is not None and graph_id is None and not awaiting_id(root, refusal=_NEEDS_ID):
-        raise MarkupError(_NEEDS_ID)
+    if live_address is not None and graph_id is None:
+        refuse_live_without_id(root, what="graph")
 
     return root

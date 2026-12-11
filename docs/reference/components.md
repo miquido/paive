@@ -123,6 +123,7 @@ they use. The components are described by area in [Components](../components.md)
         - Tone
         - TooltipPlacement
         - Variant
+        - WaterfallRunning
         - WaterfallSpan
         - parse_json_field
 
