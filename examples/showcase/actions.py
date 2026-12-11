@@ -281,10 +281,14 @@ async def _reply(text: str) -> AsyncIterator[Node]:
 
     A message with "slow" in it is answered slowly, long enough to press Stop; one with "fail"
     breaks after the reply has begun, which leaves the reply interrupted; one with "broken" breaks
-    before anything is answered, which the log says and the composer gets the text back for.
+    before anything is answered, which the log says and the composer gets the text back for; one
+    with "late" waits before it answers, long enough to press Stop before anything is placed.
     """
     if "broken" in text.lower():
         raise RuntimeError("The answer broke before it began")
+
+    if "late" in text.lower():
+        await asyncio.sleep(CHAT_SLOW_PACE * CHAT_ARTICLES)
 
     pace = CHAT_SLOW_PACE if "slow" in text.lower() else CHAT_PACE
     # the ids of this answer's items, unique in the page however many messages are sent

@@ -2122,8 +2122,8 @@ async def send(request: Request) -> Response:
     page and new for each reply (a later item is morphed over the element of its id wherever it is).
     Cleanup of `items` must not await unshielded, as an `await` in its `finally` is cancelled again.
     Enter sends nothing while the reply streams, and what is typed stays in the area. A stream which
-    placed no item (it failed or was stopped first) puts the sent text back, as a refusal does:
-    yield the message sent first
+    placed no item (it failed, was stopped first or had nothing to say) puts the sent text back, as
+    a refusal does: yield the message sent first
 - An item still pending when the stream ends is finished by the client script: the pending line and
     `aria-busy` go and the item says `chat_stopped_text` of `Texts` (`Stopped`, in the warning tone)
     after Stop, else `chat_interrupted_text` (`Interrupted`, in the error tone) - the stream broke,

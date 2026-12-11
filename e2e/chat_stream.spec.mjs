@@ -4,7 +4,7 @@ import { test, uniqueTitle } from "./fixtures.mjs";
 // The composer of the showcase is answered by an event stream (ui.chat_stream): the message sent,
 // a step of the work, then the reply growing in place. A message with "slow" in it is answered
 // slowly, long enough to press Stop; one with "fail" breaks after the reply has begun, one with
-// "broken" before anything is answered.
+// "broken" before anything is answered, one with "late" waits before it answers.
 const YOU = /^You/u;
 const ENDED = "Press Stop to end it early";
 const NEAR_END = 2;
@@ -175,6 +175,21 @@ test("an answer which breaks before its first item says so and gives the text ba
   await expect(area).toBeFocused();
   await expect(stop).toBeHidden();
   await expect(send).toBeVisible();
+});
+
+test("Stop before the first item gives the text back", async ({ page }) => {
+  const { area, log, send, stop } = await open(page);
+  const text = uniqueTitle("late");
+  await area.fill(text);
+  await send.click();
+
+  await expect(stop).toBeVisible();
+  await stop.click();
+
+  await expect(area).toHaveValue(text);
+  await expect(stop).toBeHidden();
+  await expect(send).toBeVisible();
+  await expect(sent(log, text)).toHaveCount(0);
 });
 
 test("a step the reader opened stays open while it is morphed", async ({ page }) => {

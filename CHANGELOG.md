@@ -112,8 +112,8 @@ Breaking changes of the API are marked **Breaking** under Changed.
     (`Texts.chat_composer_stop_label`, `"Stop"`) takes the place of Send. It aborts the request,
     which cancels the generator on the server (on a server of ASGI spec below 2.4, as uvicorn is;
     elsewhere it runs on until it next sends): there is no stop endpoint. Enter sends nothing
-    meanwhile, and what is typed stays. A stream which placed no item (it failed or was stopped
-    first) puts the sent text back, as a refusal does. The new hooks are `CHAT_STOP`, `CHAT_STREAM` and
+    meanwhile, and what is typed stays. A stream which placed no item (it failed, was stopped
+    first or had nothing to say) puts the sent text back, as a refusal does. The new hooks are `CHAT_STOP`, `CHAT_STREAM` and
     `CHAT_STREAMING` (`_hooks.py`, not exported by `paive.components`).
 - The client script ends the items a `ui.chat_stream` left pending when the stream ends: the
     pending line and `aria-busy` go, and the item says `Texts.chat_stopped_text` (`"Stopped"`,

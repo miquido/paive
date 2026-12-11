@@ -647,11 +647,12 @@ def chat_composer(
     An answer may be an event stream - ``event_stream_response(ui.chat_stream(...))``, in the one
     request of the form. While it streams, the client script shows a Stop button
     (``stop_label``, ``Texts.chat_composer_stop_label`` by default) in place of Send, and Enter
-    sends nothing - what is typed meanwhile stays in the area. Stop aborts the request (the server sees the connection close) and the items of the
-    stream still pending show they were stopped (see ``ChatPending``). At the end of the stream
-    Send is back, and the focus goes back to the area from Stop. A stream which placed no item -
-    it failed or was stopped first - puts the sent text back, as a refusal does. An answer which
-    does not stream never shows Stop.
+    sends nothing - what is typed meanwhile stays in the area. Stop aborts the request (the server
+    sees the connection close) and the items of the stream still pending show they were stopped
+    (see ``ChatPending``). At the end of the stream Send is back, and the focus goes back to the
+    area from Stop. A stream which placed no item - it failed or was stopped first, or had nothing
+    to say - puts the sent text back, as a refusal does, since nothing of the message was shown.
+    An answer which does not stream never shows Stop.
 
     ``id`` is the id of the text area, left to the field when not given; two composers in one
     page need one each, or their labels and hints point at the same control.
