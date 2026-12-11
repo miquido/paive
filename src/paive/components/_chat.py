@@ -1,13 +1,32 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterable,
+    AsyncIterator,
+    Mapping,
+    MutableSet,
+    Sequence,
+)
 from datetime import datetime
 from typing import Annotated, Final, Literal
 
-from haiway import State, Verifier
+from haiway import State, Verifier, ctx
 
 from paive._context import state_of
 from paive._events import ON_READY, STREAM_END
-from paive._hooks import CHAT_COMPOSER, CHAT_LOG, CHAT_PENDING, ERROR_SUFFIX
+from paive._hooks import (
+    CHAT_COMPOSER,
+    CHAT_END,
+    CHAT_INTERRUPTED,
+    CHAT_LOG,
+    CHAT_PENDING,
+    CHAT_PENDING_LINE,
+    CHAT_STOP,
+    CHAT_STOPPED,
+    CHAT_STREAM,
+    ERROR_SUFFIX,
+)
 from paive._routing import Address, address_for
+from paive._streams import close_source
 from paive.branding import PULSE
 from paive.components._base import (
     TONES,
@@ -20,7 +39,10 @@ from paive.components._base import (
     named_or_none,
     names_control,
     own_id,
+    partial,
     picked,
+    places_itself,
+    selectable_id,
     styled,
     target_selector,
 )
@@ -28,7 +50,7 @@ from paive.components._buttons import button
 from paive.components._fields import field_id, unlabelled_text_area
 from paive.components._forms import form_actions, form_answering
 from paive.formatting import time_of
-from paive.markup import Child, Node, Style, Styles, htmx
+from paive.markup import Child, Element, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts, is_blank
 
 type Side = Literal["incoming", "outgoing"]
@@ -180,6 +202,15 @@ _NOTICE_TONES: Final[Mapping[Tone, Style]] = {
     tone: htmx.style(color=color, font_weight=600) if color else htmx.style(color="var(--pv-muted)")
     for tone, (_, color) in TONES.items()
 }
+# Send and Stop of a composer, in the row of its actions: Stop is shown, and Send hidden, while the
+# client script marks them streaming (``CHAT_STREAM``)
+_COMPOSER_BUTTONS: Final = htmx.style(
+    display="contents",
+    when={
+        f":not([data-{CHAT_STREAM}]) > [data-{CHAT_STOP}]": {"display": "none"},
+        f"[data-{CHAT_STREAM}] > [type=submit]": {"display": "none"},
+    },
+)
 
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
@@ -204,6 +235,7 @@ STYLES: Final = Styles.of(
     _STEP_BODY,
     _NOTICE,
     _NOTICE_TONES.values(),
+    _COMPOSER_BUTTONS,
 )
 
 
@@ -277,7 +309,14 @@ class ChatPending(State):
 
     It is marked ``aria-busy`` and shows the three pulsing dots of ``typing`` with a text in place
     of a status. Once it is done, the item is replaced by its id with a ``ChatStatus`` or none -
-    through ``update``, or by an out-of-band element (``htmx.place``) of a stream.
+    through ``update``, by ``chat_stream``, or by an out-of-band element (``htmx.place``) of a
+    stream.
+
+    An item which ``chat_stream`` placed in answer to a ``chat_composer`` and which is still pending
+    when that stream ends is ended by the client script: the pending line and ``aria-busy`` go, and
+    a status says why - ``Texts.chat_stopped_text`` (warning tone) when the reader pressed Stop,
+    ``Texts.chat_interrupted_text`` (error tone) when the stream ended otherwise: lost, failed, or
+    finished without the item. Both texts are written, hidden, with the pending line.
 
     Parameters
     ----------
@@ -313,11 +352,29 @@ def _progress(status: ChatStatus | ChatPending | None, pending_text: str, /) -> 
             )
 
         case ChatPending():
-            # no role: the log is the live region
-            return htmx.span(
-                _dots(),
-                htmx.span(pending_text if status.text is None else status.text),
-                css=_TYPING,
+            # no role: the log is the live region. The two texts after the line are hidden: the
+            # client script shows one of them in its place when the stream which placed the item
+            # ends with the item still pending - stopped by the reader, or ended otherwise
+            texts: Texts = state_of(Texts)
+            return htmx.fragment(
+                htmx.span(
+                    _dots(),
+                    htmx.span(pending_text if status.text is None else status.text),
+                    data={CHAT_PENDING_LINE: ""},
+                    css=_TYPING,
+                ),
+                htmx.span(
+                    texts.chat_stopped_text,
+                    hidden=True,
+                    data={CHAT_END: CHAT_STOPPED},
+                    css=styled(_STATUS, _STATUS_TONES, "warning", "chat status tone"),
+                ),
+                htmx.span(
+                    texts.chat_interrupted_text,
+                    hidden=True,
+                    data={CHAT_END: CHAT_INTERRUPTED},
+                    css=styled(_STATUS, _STATUS_TONES, "error", "chat status tone"),
+                ),
             )
 
 
@@ -452,6 +509,94 @@ def chat_notice(
     )
 
 
+_STREAM_FAILED: Final = "paive.chat_stream.failed"
+
+
+async def chat_stream(items: AsyncIterable[Node], /) -> AsyncGenerator[Node]:
+    """The messages of an event stream which grows a reply in a ``chat_log``, from the current
+    state of each of its items.
+
+    Answer the request of a ``chat_composer`` with
+    ``event_stream_response(ui.chat_stream(reply()))``, where ``reply`` yields a ``chat_message``,
+    a ``chat_step`` or a ``chat_notice`` with an ``id`` each time one changes - all of it, as it
+    is now. The first time an id is seen the item is sent as it is, and the request puts it where
+    it puts its answer: the composer at the end of its ``target``. Each later item of that id is
+    morphed over the one in the page (``outerMorph``): it changes in place, and what the reader
+    holds in it - the focus, a selection, an opened step - stays. An element which places itself
+    (a ``toast``, ``hx-swap-oob``) is passed on as ``update`` passes it. The ids seen are those of
+    this call, and a later item is morphed over the element of its id wherever it is in the page:
+    make the ids on the server, unique in the page and new for each reply (as with ``uuid4``),
+    never from what a user typed.
+
+    It is the answer of one finite request, the composer's: on a stream which reconnects
+    (``chat_log(live_endpoint=...)``) a new connection would add the items it knows again, so a
+    live feed yields new items only. Send a few changes a second at most - each change sends the
+    whole item, so a reply of 20 kB sent in 200 changes is 3.5 MB; a change per paragraph or a
+    pause between them is plenty. A reply is one open connection while it streams. When the reader
+    presses Stop the request is aborted and ``items`` is cancelled where it waits - on a server
+    which reports a closed connection by cancelling the response (ASGI spec below 2.4, as uvicorn
+    does today); elsewhere it runs on until it next sends. Its cleanup must not await unshielded,
+    as an ``await`` in its ``finally`` is cancelled again.
+
+    An item which is no element with an id - a text, a fragment, an element without ``id`` - is a
+    ``MarkupError``, as is a toast inside an item. That, or an exception of ``items``, ends the
+    stream: it is recorded by its class only (``paive.chat_stream.failed``, never its message, which
+    may quote the content), a ``chat_notice`` of ``Texts.chat_interrupted_text`` in the error tone
+    is added to the log, so the failure shows also when no item was pending, and the stream ends
+    as a finished one, with ``STREAM_END``, so the client sees no broken stream; the items left
+    pending show they were interrupted (see ``ChatPending``). A cancellation is never caught.
+    ``items`` is closed however the stream ends.
+    """
+    seen: MutableSet[str] = set()
+    source: AsyncIterator[Node] = aiter(items)
+    try:
+        while True:
+            try:
+                message: Node = _streamed(await anext(source), seen)
+
+            except StopAsyncIteration:
+                return
+
+            except Exception as exc:
+                # the response is under way: only the stream can end. The cause is recorded by its
+                # class - never its message, which may quote the content
+                ctx.record_error(
+                    event=_STREAM_FAILED,
+                    attributes={"paive.error.type": type(exc).__name__},
+                )
+                break
+
+            yield message
+
+        # reached only when the stream failed: the log says so, whether an item was pending or not
+        yield chat_notice(state_of(Texts).chat_interrupted_text, tone="error")
+
+    finally:
+        await close_source(source)
+
+
+def _streamed(item: Node, seen: MutableSet[str], /) -> Node:
+    # an item as it is the first time its id is seen, after that the partial morphing it in place
+    if places_itself(item):
+        return item
+
+    if not isinstance(item, Element) or "id" not in item.parts()[1]:
+        raise MarkupError(
+            "chat_stream takes chat items with an id - a chat_message, chat_step or chat_notice "
+            "given one"
+        )
+
+    identifier: str = selectable_id(str(item.parts()[1]["id"]), what="The id of a chat item")
+    # made for the first one too: the partial refuses a toast inside an item, as the item would be
+    # refused once it is placed again
+    placed: Node = partial(identifier, [item], "outerMorph", f"the chat item {identifier!r}")
+    if identifier in seen:
+        return placed
+
+    seen.add(identifier)
+    return item
+
+
 @names_control
 def chat_composer(
     *,
@@ -461,6 +606,7 @@ def chat_composer(
     label: str | None = None,
     placeholder: str | None = None,
     send_label: str | None = None,
+    stop_label: str | None = None,
     hint: str | None = None,
     error: str | None = None,
     id: str | Target | None = None,  # noqa: A002
@@ -498,6 +644,16 @@ def chat_composer(
     body, the error is what is left. So is the answer of ``server_error`` to a failure of the
     server: it is a toast alone, which is shown, and the error is left empty.
 
+    An answer may be an event stream - ``event_stream_response(ui.chat_stream(...))``, in the one
+    request of the form. While it streams, the client script shows a Stop button
+    (``stop_label``, ``Texts.chat_composer_stop_label`` by default) in place of Send, and Enter
+    sends nothing - what is typed meanwhile stays in the area. Stop aborts the request (the server
+    sees the connection close) and the items of the stream still pending show they were stopped
+    (see ``ChatPending``). At the end of the stream Send is back, and the focus goes back to the
+    area from Stop. A stream which placed no item - it failed or was stopped first, or had nothing
+    to say - puts the sent text back, as a refusal does, since nothing of the message was shown.
+    An answer which does not stream never shows Stop.
+
     ``id`` is the id of the text area, left to the field when not given; two composers in one
     page need one each, or their labels and hints point at the same control.
     """
@@ -506,6 +662,10 @@ def chat_composer(
     send_label = accessible_name(
         texts.chat_composer_send_label if send_label is None else send_label,
         what="The send button of a chat composer",
+    )
+    stop_label = accessible_name(
+        texts.chat_composer_stop_label if stop_label is None else stop_label,
+        what="The stop button of a chat composer",
     )
     area_id: str = field_id(id, name)
     # an answer of an error status is the composer's error, never a message of the log
@@ -522,7 +682,14 @@ def chat_composer(
             error=error,
             error_slot=True,
         ),
-        form_actions(button(send_label, "submit"), align="end"),
+        form_actions(
+            htmx.div(
+                button(send_label, "submit"),
+                button(stop_label, variant="secondary", data={CHAT_STOP: ""}),
+                css=_COMPOSER_BUTTONS,
+            ),
+            align="end",
+        ),
         endpoint=endpoint,
         target=target_selector(target),
         swap="beforeend",

@@ -3,7 +3,6 @@ import re
 from collections.abc import (
     Callable,
     Hashable,
-    Iterable,
     Mapping,
     MutableMapping,
     MutableSequence,
@@ -25,13 +24,14 @@ from paive.components._base import (
     KEY_TEXT,
     Target,
     is_empty,
+    partial,
+    places_itself,
     provenance_of,
     recording_provenance,
     selectable_id,
 )
 from paive.markup import (
     Element,
-    Fragment,
     Location,
     MarkupError,
     Node,
@@ -53,7 +53,6 @@ __all__ = (
     "view",
 )
 
-_OOB: Final = "hx-swap-oob"
 _SLUG_UNSAFE: Final = re.compile(r"[^a-z0-9]+")
 _DIGEST_LENGTH: Final = 6
 _KEY_DIGEST_LENGTH: Final = 10
@@ -264,7 +263,7 @@ def _partials(changes: Sequence[Node | Remove | Append | Prepend], /) -> Sequenc
     seen: MutableMapping[str, MutableSet[_Change]] = {}
     parts: MutableSequence[Node] = []
     for change in changes:
-        if isinstance(change, Element) and _OOB in change.parts()[1]:
+        if places_itself(change):
             # a toast places itself - out of band, so it has to stay at the top level
             parts.append(change)
             continue
@@ -299,9 +298,9 @@ def _placed(change: Node | Remove | Append | Prepend, /) -> tuple[str, _Change, 
         identifier: str = change.target.id
         where = f"the content of the {_shown(change)} to {identifier!r}"
         if isinstance(change, Append):
-            return identifier, "end", _partial(identifier, change.content, "beforeend", where)
+            return identifier, "end", partial(identifier, change.content, "beforeend", where)
 
-        return identifier, "start", _partial(identifier, change.content, "afterbegin", where)
+        return identifier, "start", partial(identifier, change.content, "afterbegin", where)
 
     if not isinstance(change, Element):
         raise MarkupError(
@@ -318,41 +317,7 @@ def _placed(change: Node | Remove | Append | Prepend, /) -> tuple[str, _Change, 
 
     identifier = selectable_id(str(attributes["id"]), what="The id of an updated element")
     where = f"the element with the id {identifier!r}"
-    return identifier, "whole", _partial(identifier, [change], "outerHTML", where)
-
-
-def _partial(
-    identifier: str,
-    nodes: Sequence[Node],
-    swap: Literal["outerHTML", "beforeend", "afterbegin"],
-    where: str,
-    /,
-) -> Node:
-    # the partial which places ``nodes``: htmx swaps an element placed out of band inside it where
-    # it stands, so a toast in it would never reach the toast region
-    if _holds_oob(nodes):
-        raise MarkupError(
-            f"An element placed out of band (a toast) is in {where}: "
-            "pass it to update as a change of its own"
-        )
-
-    return htmx.place(f"#{identifier}", *nodes, swap=swap)
-
-
-def _holds_oob(nodes: Iterable[Node], /) -> bool:
-    pending: MutableSequence[Node] = [*nodes]
-    while pending:
-        node = pending.pop()
-        if isinstance(node, Element):
-            if _OOB in node.parts()[1]:
-                return True
-
-            pending.extend(node.parts()[2])
-
-        elif isinstance(node, Fragment):
-            pending.extend(node.children)
-
-    return False
+    return identifier, "whole", partial(identifier, [change], "outerHTML", where)
 
 
 def _slug(name: str, /) -> str:

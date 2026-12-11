@@ -1,10 +1,30 @@
 import inspect
 import re
-from collections.abc import Callable, Generator, Iterator, Mapping, MutableMapping, Sequence
+from collections.abc import (
+    Callable,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+    MutableSequence,
+    Sequence,
+)
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import wraps
-from typing import Annotated, Any, Final, Literal, NamedTuple, Self, assert_never, cast, overload
+from typing import (
+    Annotated,
+    Any,
+    Final,
+    Literal,
+    NamedTuple,
+    Self,
+    TypeGuard,
+    assert_never,
+    cast,
+    overload,
+)
 from urllib.parse import urlsplit
 
 from haiway import State, Verifier, Verifying
@@ -283,6 +303,53 @@ def plain_name(value: Child, /, *, what: str) -> Child:
     A ``Node`` is not looked into - only a text which is blank is refused.
     """
     return accessible_name(value, what=what) if isinstance(value, str) else value
+
+
+_OOB: Final = "hx-swap-oob"
+
+
+def places_itself(node: object, /) -> TypeGuard[Element]:
+    """Whether ``node`` is an element placed out of band (``hx-swap-oob``, as a toast is), which an
+    answer passes on as it is: it has to stay at the top level (internal)."""
+    return isinstance(node, Element) and _OOB in node.parts()[1]
+
+
+def partial(
+    identifier: str,
+    nodes: Sequence[Node],
+    swap: Literal["outerHTML", "outerMorph", "beforeend", "afterbegin"],
+    where: str,
+    /,
+) -> Node:
+    """The partial which places ``nodes`` at the element of ``identifier``; ``where`` names them in
+    the error (internal, for ``update`` and ``chat_stream``).
+
+    htmx swaps an element placed out of band inside a partial where it stands, so a toast in it
+    would never reach the toast region: that is a ``MarkupError``.
+    """
+    if _holds_oob(nodes):
+        raise MarkupError(
+            f"An element placed out of band (a toast) is in {where}: "
+            "pass it to update as a change of its own, or to chat_stream as an item of its own"
+        )
+
+    return htmx.place(f"#{identifier}", *nodes, swap=swap)
+
+
+def _holds_oob(nodes: Iterable[Node], /) -> bool:
+    pending: MutableSequence[Node] = [*nodes]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, Element):
+            if _OOB in node.parts()[1]:
+                return True
+
+            pending.extend(node.parts()[2])
+
+        elif isinstance(node, Fragment):
+            pending.extend(node.children)
+
+    return False
 
 
 def is_empty(content: Child, /) -> bool:

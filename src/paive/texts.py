@@ -538,12 +538,16 @@ class Texts(State):
     text_diff_gutter : DiffGutter
         ``ui.text_diff``: the names of the columns of the line number before, the kind of change
         and the line number after.
-    chat_composer_label, chat_composer_send_label : str
-        ``ui.chat_composer``: the name of the text area and the send button.
+    chat_composer_label, chat_composer_send_label, chat_composer_stop_label : str
+        ``ui.chat_composer``: the name of the text area, the send button and the button which stops
+        an answer while it streams.
     typing_text : str
         ``ui.typing``, and ``ui.chat_message`` while it is pending.
     chat_step_pending_text : str
         ``ui.chat_step`` while it is pending.
+    chat_stopped_text, chat_interrupted_text : str
+        The status of a pending ``ui.chat_message`` or ``ui.chat_step`` whose stream ended before
+        it was done: stopped by the reader (Stop of ``ui.chat_composer``), or ended otherwise.
     dialog_close_label, sheet_close_label : str
         ``ui.dialog``, ``ui.sheet``: the close button.
     confirm_dialog_confirm_label, confirm_dialog_cancel_label : str
@@ -668,8 +672,11 @@ class Texts(State):
     text_diff_gutter: DiffGutter = DiffGutter()
     chat_composer_label: Annotated[str, Verifier(_filled)] = "Message"
     chat_composer_send_label: Annotated[str, Verifier(_filled)] = "Send"
+    chat_composer_stop_label: Annotated[str, Verifier(_filled)] = "Stop"
     typing_text: str = "Typing…"
     chat_step_pending_text: Annotated[str, Verifier(_filled)] = "In progress…"
+    chat_stopped_text: Annotated[str, Verifier(_filled)] = "Stopped"
+    chat_interrupted_text: Annotated[str, Verifier(_filled)] = "Interrupted"
     dialog_close_label: Annotated[str, Verifier(_filled)] = "Close"
     sheet_close_label: Annotated[str, Verifier(_filled)] = "Close"
     confirm_dialog_confirm_label: Annotated[str, Verifier(_filled)] = "Confirm"

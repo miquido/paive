@@ -66,7 +66,6 @@ TARGETS: Sequence[str] = (
     "/activity/more?after=10",
     "/flow",
     "/chat",
-    "/chat/reply?to=hello",
     "/lab",
     "/guarded",
     "/tasks/suggest-title",

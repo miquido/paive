@@ -64,6 +64,9 @@ NOT_ON_A_PAGE = {
     "chat_composer_label",
     "typing_text",
     "chat_step_pending_text",
+    # the end of a pending chat item, written by a stream answering the composer and no page
+    "chat_stopped_text",
+    "chat_interrupted_text",
     "checkbox_group_required_text",
     "model_form_submit_label",
     "confirm_dialog_confirm_label",
@@ -134,6 +137,9 @@ OUTSIDE_UI = {
     "waterfall_error_text",
     # the pending line of a ``ChatPending`` step, a field of a ``State`` and no parameter
     "chat_step_pending_text",
+    # the end of a pending item which a stream left pending, written with the pending line
+    "chat_stopped_text",
+    "chat_interrupted_text",
     "chart",
     "binding",
     "errors",

@@ -198,6 +198,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
       heading: ui.chat_step
       show_root_full_path: false
 
+::: paive.components._chat.chat_stream
+    options:
+      heading: ui.chat_stream
+      show_root_full_path: false
+
 ::: paive.components._fields.checkbox
     options:
       heading: ui.checkbox

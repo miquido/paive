@@ -92,7 +92,6 @@ def routes() -> Sequence[BaseRoute]:
         Route("/flow/services/{key}/remove", actions.remove_service, methods=["POST"]),
         Route("/chat", pages.chat),
         Route("/chat/send", actions.chat_send, methods=["POST"]),
-        Route("/chat/reply", actions.chat_reply),
         Route("/chat/events", pages.chat_events),
         Route("/lab", lab.lab),
         Route("/lab/view", lab.view),

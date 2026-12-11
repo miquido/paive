@@ -1,7 +1,9 @@
 """What changes the data: forms, deletions, the title, the Markdown preview and the chat."""
 
-from collections.abc import Sequence
+import asyncio
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from haiway import State, ValidationError, ctx
 from starlette.exceptions import HTTPException
@@ -17,8 +19,8 @@ from paive import (
     FormErrors,
     Paging,
     Remove,
-    address,
     bind_form,
+    event_stream_response,
     fragment_response,
     read_form,
     read_form_values,
@@ -27,12 +29,16 @@ from paive import (
     ui,
     update,
 )
-from paive.components import QUERY_PARAM, ChatStatus
-from paive.markup import htmx
+from paive.components import QUERY_PARAM, ChatPending, ChatStatus, Term
+from paive.markup import Node, htmx
 
 UPLOAD_LIMIT = 5_000_000  # bytes of a whole form, files included
 TEXT_LIMIT = 65_536
 BULK_LIMIT = 65_536  # bytes of the keys of a bulk action
+CHAT_PACE = 0.1  # seconds between the changes of a reply: a few a second, never one per word
+CHAT_SLOW_PACE = 0.75  # the same for a slow reply, which there is time to stop
+CHAT_ARTICLES = 3  # the changes of the step of a reply while it is pending
+CHAT_WORDS = 4  # the words a change of a reply adds
 
 
 async def export_activity(request: Request) -> Response:
@@ -266,34 +272,74 @@ async def chat_send(request: Request) -> Response:
     if not text:
         return fragment_response(htmx.fragment("Write a message first."), status_code=422)
 
-    return fragment_response(
-        htmx.fragment(
-            ui.chat_message(
-                text,
-                author="You",
-                side="outgoing",
-                at=datetime.now(UTC),
-                status=ChatStatus(text="Sent"),
-            ),
-            # the reply is asked for when the placeholder appears, and replaces it
-            htmx.div(
-                ui.typing(),
-                hx_get=address(Endpoint(chat_reply, query={"to": text})),
-                hx_trigger="load",
-                hx_swap="outerHTML",
-            ),
+    # the answer is a stream: the message sent, then the reply as it grows
+    return event_stream_response(ui.chat_stream(_reply(text)))
+
+
+async def _reply(text: str) -> AsyncIterator[Node]:
+    """The items of the answer to ``text``, each one whole again whenever it changes.
+
+    A message with "slow" in it is answered slowly, long enough to press Stop; one with "fail"
+    breaks after the reply has begun, which leaves the reply interrupted; one with "broken" breaks
+    before anything is answered, which the log says and the composer gets the text back for; one
+    with "late" waits before it answers, long enough to press Stop before anything is placed.
+    """
+    if "broken" in text.lower():
+        raise RuntimeError("The answer broke before it began")
+
+    if "late" in text.lower():
+        await asyncio.sleep(CHAT_SLOW_PACE * CHAT_ARTICLES)
+
+    pace = CHAT_SLOW_PACE if "slow" in text.lower() else CHAT_PACE
+    # the ids of this answer's items, unique in the page however many messages are sent
+    key = uuid4().hex[:12]
+    step, reply = f"chat-step-{key}", f"chat-reply-{key}"
+    yield ui.chat_message(
+        text,
+        author="You",
+        side="outgoing",
+        at=datetime.now(UTC),
+        status=ChatStatus(text="Sent"),
+        id=f"chat-sent-{key}",
+    )
+    for read in range(1, CHAT_ARTICLES + 1):
+        yield _search(text, read, ChatPending(), step)
+        await asyncio.sleep(pace)
+
+    yield _search(text, CHAT_ARTICLES, ChatStatus(text="Done", tone="success"), step)
+    words = (
+        f"You said: **{text}**. We read {CHAT_ARTICLES} help articles about it, and this reply "
+        "grows a few words at a time, as a reply which is still being written does. Press Stop "
+        "to end it early: what was written stays, marked as stopped."
+    ).split(" ")
+    # a few words a change - each change sends the whole reply again
+    for shown in range(CHAT_WORDS, len(words), CHAT_WORDS):
+        yield ui.chat_message(
+            ui.markdown(" ".join(words[:shown])),
+            author="Support",
+            status=ChatPending(),
+            id=reply,
         )
+        if "fail" in text.lower():
+            raise RuntimeError("The reply broke off")
+
+        await asyncio.sleep(pace)
+
+    yield ui.chat_message(
+        ui.markdown(" ".join(words)), author="Support", at=datetime.now(UTC), id=reply
     )
 
 
-async def chat_reply(request: Request) -> Response:
-    asked = request.query_params.get("to", "")
-    return fragment_response(
-        ui.chat_message(
-            ui.markdown(f"You said: **{asked}**", breaks=True),
-            author="Support",
-            at=datetime.now(UTC),
-        )
+def _search(text: str, read: int, status: ChatStatus | ChatPending, step: str, /) -> Node:
+    return ui.chat_step(
+        "Searched the help articles",
+        ui.key_values(
+            Term(name="Query", value=text),
+            Term(name="Articles read", value=str(read)),
+        ),
+        description=text,
+        status=status,
+        id=step,
     )
 
 

@@ -1,10 +1,23 @@
+import asyncio
 import inspect
+from collections.abc import AsyncIterable, AsyncIterator, MutableSequence
 from datetime import UTC, datetime
 
 import pytest
-from haiway import ValidationError
+from haiway import ObservabilityLevel, ValidationError, ctx
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Route
 
-from paive import STREAM_END
+from paive import STREAM_END, event_stream_response
+from paive._hooks import (
+    CHAT_END,
+    CHAT_INTERRUPTED,
+    CHAT_PENDING_LINE,
+    CHAT_STOP,
+    CHAT_STOPPED,
+    CHAT_STREAM,
+)
 from paive.components import (
     CHAT_COMPOSER,
     CHAT_LOG,
@@ -22,13 +35,16 @@ from paive.components._chat import (
     chat_message,
     chat_notice,
     chat_step,
+    chat_stream,
     typing,
 )
 from paive.formatting import time_of
-from paive.markup import MarkupError, htmx, render
+from paive.markup import MarkupError, Node, htmx, render
 from paive.pages import ON_READY
 from paive.texts import Texts
-from tests._client import client_source
+from tests._asgi import Serve, call
+from tests._client import CLIENT, client_source
+from tests.test_telemetry import Recorder
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -294,7 +310,7 @@ def test_a_pending_message_is_busy_and_shows_the_pending_line_in_place_of_a_stat
     assert 'aria-busy="true"' in html
     assert f"data-{CHAT_PENDING}" in html
     assert html.count('aria-hidden="true"') == 1
-    assert html.endswith(f"<span>{Texts().typing_text}</span></span></article>")
+    assert f"<span>{Texts().typing_text}</span></span>" in html
     assert 'role="' not in html
     own = render(chat_message("Draft", author="Ann", status=ChatPending(text="Writing")))
     assert "<span>Writing</span>" in own
@@ -441,3 +457,276 @@ def test_the_colour_of_a_notice_tone_is_not_overridden_by_its_base() -> None:
         classes = render(chat_notice("x", tone=tone)).split('class="')[1].split('"')[0].split()
         rules = [sheet[sheet.index(f".{name}{{") :].split("}")[0] for name in classes]
         assert sum("color:" in rule for rule in rules) == 1
+
+
+def _stream_text(chunk: str | bytes | memoryview, /) -> str:
+    return chunk if isinstance(chunk, str) else bytes(chunk).decode()
+
+
+async def _items(*items: Node) -> AsyncIterator[Node]:
+    for item in items:
+        yield item
+
+
+async def _streamed(source: AsyncIterable[Node], recorder: Recorder | None = None, /) -> str:
+    # the whole body of the event stream of ``chat_stream`` over ``source``
+    observability = None if recorder is None else recorder.observability()
+    async with ctx.scope("test", observability=observability):
+        response = event_stream_response(chat_stream(source))
+        return "".join([_stream_text(chunk) async for chunk in response.body_iterator])
+
+
+_END = f"event: {STREAM_END}\ndata: \n\n"
+
+
+def _frame(node: Node, /) -> str:
+    return f"data: {render(node)}\n\n"
+
+
+# what a failed stream adds to the log before its end, whether an item was pending or not
+_FAILED = _frame(chat_notice("Interrupted", tone="error")) + _END
+
+
+@pytest.mark.asyncio
+async def test_a_chat_stream_sends_an_item_first_as_it_is_and_then_morphs_it_by_its_id(
+    serve: Serve,
+) -> None:
+    first = chat_message("Hel", author="A", status=ChatPending(), id="reply")
+    step = chat_step("Looked up", status=ChatPending(), id="step")
+    done = chat_message("Hello", author="A", id="reply")
+
+    async def reply(request: Request) -> Response:
+        return event_stream_response(chat_stream(_items(first, step, done)))
+
+    app = await serve([Route("/reply", reply, methods=["POST"])])
+    status, headers, body = await call(app, "POST", "/reply")
+
+    assert (status, headers["content-type"]) == (200, "text/event-stream; charset=utf-8")
+    morphed = htmx.place("#reply", done, swap="outerMorph")
+    assert body.decode() == _frame(first) + _frame(step) + _frame(morphed) + _END
+    assert body.decode().count('<article id="reply"') == 2
+
+
+@pytest.mark.asyncio
+async def test_the_ids_a_chat_stream_has_seen_are_those_of_its_own_call() -> None:
+    item = chat_notice("Joined", id="n")
+    assert await _streamed(_items(item)) == _frame(item) + _END
+    # a second stream sends the item as it is again: nothing is kept between calls
+    assert await _streamed(_items(item, item)) == (
+        _frame(item) + _frame(htmx.place("#n", item, swap="outerMorph")) + _END
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_toast_passes_through_a_chat_stream_as_it_is() -> None:
+    toast = ui.toast("Saved")
+    item = chat_notice("Joined", id="n")
+    assert await _streamed(_items(toast, item, toast)) == (
+        _frame(toast) + _frame(item) + _frame(toast) + _END
+    )
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        htmx.p("no id"),
+        htmx.fragment(chat_notice("x", id="n")),
+        htmx.fragment("plain"),
+        chat_message(ui.toast("inside"), author="A", id="m"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_an_item_without_an_id_or_holding_a_toast_ends_the_stream_and_is_recorded(
+    item: Node,
+) -> None:
+    recorder = Recorder()
+    closed: MutableSequence[str] = []
+    before = chat_notice("ok", id="ok")
+
+    async def source() -> AsyncIterator[Node]:
+        try:
+            yield before
+            yield item
+            yield chat_notice("never sent", id="later")
+
+        finally:
+            closed.append("closed")
+
+    body = await _streamed(source(), recorder)
+
+    assert body == _frame(before) + _FAILED
+    assert closed == ["closed"]
+    assert [(level, event, attributes) for level, event, attributes in recorder.events] == [
+        (ObservabilityLevel.ERROR, "paive.chat_stream.failed", {"paive.error.type": "MarkupError"})
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_failing_source_ends_the_stream_as_a_finished_one_and_is_recorded_by_class() -> (
+    None
+):
+    recorder = Recorder()
+    closed: MutableSequence[str] = []
+    before = chat_message("Hel", author="A", status=ChatPending(), id="reply")
+
+    async def source() -> AsyncIterator[Node]:
+        try:
+            yield before
+            raise LookupError("secret content of the reply")
+
+        finally:
+            closed.append("closed")
+
+    body = await _streamed(source(), recorder)
+
+    assert body == _frame(before) + _FAILED
+    assert closed == ["closed"]
+    assert [(event, attributes) for _, event, attributes in recorder.events] == [
+        ("paive.chat_stream.failed", {"paive.error.type": "LookupError"})
+    ]
+    # never the message of the failure, which may quote the content
+    assert "secret" not in repr((recorder.events, recorder.logs, recorder.attributes))
+    assert "secret" not in body
+
+
+@pytest.mark.asyncio
+async def test_a_source_failing_before_its_first_item_still_says_so_in_the_log() -> None:
+    async def source() -> AsyncIterator[Node]:
+        raise LookupError("before anything")
+        yield chat_notice("never", id="n")  # pyright: ignore[reportUnreachable]
+
+    assert await _streamed(source()) == _FAILED
+    async with ctx.scope("test", Texts(chat_interrupted_text="Przerwano")):
+        notice = render(chat_notice("Przerwano", tone="error"))
+        assert await _streamed(source()) == f"data: {notice}\n\n" + _END
+
+
+@pytest.mark.asyncio
+async def test_a_chat_stream_closes_its_source_when_it_is_closed() -> None:
+    closed: MutableSequence[str] = []
+
+    async def source() -> AsyncIterator[Node]:
+        try:
+            yield chat_notice("one", id="one")
+            yield chat_notice("two", id="two")
+
+        finally:
+            closed.append("closed")
+
+    async with ctx.scope("test"):
+        stream = chat_stream(source())
+        assert render(await anext(stream)).startswith('<p id="one"')
+        await stream.aclose()
+
+    assert closed == ["closed"]
+
+
+@pytest.mark.asyncio
+async def test_a_cancellation_of_a_chat_stream_reaches_its_source_and_is_never_caught() -> None:
+    recorder = Recorder()
+    waiting = asyncio.Event()
+    seen: MutableSequence[str] = []
+
+    async def parked() -> AsyncIterator[Node]:
+        try:
+            yield chat_notice("one", id="one")
+            waiting.set()
+            await asyncio.sleep(3_600)
+            yield chat_notice("never", id="never")
+
+        except asyncio.CancelledError:
+            seen.append("cancelled")
+            raise
+
+        finally:
+            seen.append("closed")
+
+    async def consume() -> None:
+        async with ctx.scope("test", observability=recorder.observability()):
+            async for _ in chat_stream(parked()):
+                pass
+
+    task = asyncio.create_task(consume())
+    await asyncio.wait_for(waiting.wait(), 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(task, 5)
+
+    assert seen == ["cancelled", "closed"]
+    assert recorder.events == []
+
+
+def test_the_composer_writes_a_stop_button_which_sends_nothing() -> None:
+    html = render(chat_composer(endpoint="/s", target="#log"))
+    stop = html[html.index(f"data-{CHAT_STOP}") :]
+    assert html[: html.index(f"data-{CHAT_STOP}")].endswith('<button type="button" ')
+    assert stop.split("</button>")[0].endswith(f">{Texts().chat_composer_stop_label}")
+    assert html.index('type="submit"') < html.index(f"data-{CHAT_STOP}")
+    # only the streaming state the client script writes shows it, and hides Send
+    sheet = STYLES.stylesheet()
+    assert f":not([data-{CHAT_STREAM}])>[data-{CHAT_STOP}]{{display:none" in sheet.replace(" ", "")
+    assert f"[data-{CHAT_STREAM}]>[type=submit]{{display:none" in sheet.replace(" ", "")
+    own = render(chat_composer(endpoint="/s", target="#log", stop_label="Zatrzymaj"))
+    assert ">Zatrzymaj</button>" in own
+    with pytest.raises(MarkupError):
+        chat_composer(endpoint="/s", target="#log", stop_label=" ")
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        chat_message("x", author="A", status=ChatPending()),
+        chat_step("x", status=ChatPending()),
+        chat_step("x", ui.text("details"), status=ChatPending()),
+    ],
+)
+def test_a_pending_item_writes_its_end_texts_hidden_after_its_pending_line(item: Node) -> None:
+    html = render(item)
+    line = html.index(f"data-{CHAT_PENDING_LINE}")
+    stopped = html.index(f'<span hidden data-{CHAT_END}="{CHAT_STOPPED}"')
+    interrupted = html.index(f'<span hidden data-{CHAT_END}="{CHAT_INTERRUPTED}"')
+    assert line < stopped < interrupted
+    assert f">{Texts().chat_stopped_text}</span>" in html[stopped:]
+    assert f">{Texts().chat_interrupted_text}</span>" in html[interrupted:]
+    # the tones of a status: stopped is a warning, interrupted an error
+    warning, error = _STATUS_TONES["warning"], _STATUS_TONES["error"]
+    assert warning is not None
+    assert error is not None
+    assert warning.name in html[stopped:interrupted]
+    assert error.name in html[interrupted:]
+
+
+@pytest.mark.asyncio
+async def test_the_end_texts_are_the_texts_of_the_context_and_never_blank() -> None:
+    async with ctx.scope(
+        "test", Texts(chat_stopped_text="Przerwano", chat_interrupted_text="Utracono")
+    ):
+        html = render(chat_message("x", author="A", status=ChatPending()))
+
+    assert ">Przerwano</span>" in html
+    assert ">Utracono</span>" in html
+    with pytest.raises(ValidationError):
+        Texts(chat_stopped_text=" ")
+
+    with pytest.raises(ValidationError):
+        Texts(chat_interrupted_text="")
+
+    with pytest.raises(ValidationError):
+        Texts(chat_composer_stop_label=" ")
+
+    settled = render(chat_message("x", author="A", status=ChatStatus(text="Sent")))
+    assert CHAT_END not in settled
+    assert CHAT_PENDING_LINE not in settled
+
+
+def test_the_client_script_ends_the_pending_items_of_its_stream_and_stops_it() -> None:
+    script = client_source()
+    assert "htmx:sse:after:connection" in script
+    assert '"htmx:abort"' in script
+    assert "htmx:finally:request" in script
+    for hook in ("CHAT_STREAM", "CHAT_STOP", "CHAT_END", "CHAT_PENDING_LINE", "CHAT_STOPPED"):
+        assert hook in script
+    # the words are the page's: the script writes none of its own
+    chat = (CLIENT / "chat.js").read_text(encoding="utf-8")
+    for word in (Texts().chat_stopped_text, Texts().chat_interrupted_text, "Stop"):
+        assert f'"{word}"' not in chat

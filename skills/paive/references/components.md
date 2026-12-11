@@ -609,7 +609,7 @@ def editing(value: str, error: str | None = None) -> Node:
 - `ui.chat_notice(text, *, tone="info", at=None, id=None)`: one muted line for what is no message;
     a blank `text` or an unknown `tone` is a `MarkupError`.
 - `ui.chat_composer(*, endpoint, target, name="message", label=None, placeholder=None,
-      send_label=None, hint=None, error=None, id=None)`:
+      send_label=None, stop_label=None, hint=None, error=None, id=None)`:
     a form with a growing text area and a Send button. It posts the text as `name`, puts the answer
     (`chat_message`s) at the end of `target` (a CSS selector such as `"#chat"`, or the `Target` of
     the log; `swap="beforeend"`). The text area is cleared as soon as the request is built and put back, caret at its end, when the request
@@ -621,6 +621,26 @@ def editing(value: str, error: str | None = None) -> Node:
     start. The answer of `server_error` to a failure of the server is a toast alone: it is shown, the
     error element stays empty and the area is not marked invalid. Two composers in one page need an
     `id` each.
+- `ui.chat_stream(items, /)`: the answer of a composer as an event stream,
+    `return event_stream_response(ui.chat_stream(reply()))`, for a reply which grows (recipe: "A
+    reply which streams"). `items` is an async iterable yielding a `chat_message`, `chat_step` or
+    `chat_notice` with an `id` each time one changes, whole as it is now. The first sight of an id
+    puts the item at the end of the composer's `target`, later ones morph it in place (`outerMorph`),
+    keeping focus, selection and an opened step. An item without an id, or a toast inside one, is a
+    `MarkupError`; that or an error of `items` is recorded by its class
+    (`paive.chat_stream.failed`), adds a `chat_notice` of `Texts.chat_interrupted_text` (error tone)
+    and ends the stream with `STREAM_END`; a cancellation passes
+    through and `items` is always closed. Send a few changes a second at most (a 20 kB Markdown
+    reply in 200 whole-item changes is about 3.5 MB), cleanup of `items` must not await unshielded
+    (an `await` in its `finally` is cancelled again), a reply is one open connection (HTTP/1.1
+    browsers allow six per origin), and on a reconnecting `chat_log(live_endpoint=)` feed yield new
+    items only. While it streams the composer shows Stop (`stop_label`,
+    `Texts.chat_composer_stop_label`) in place of Send; Stop aborts the request, which cancels
+    `items` on the server (no stop endpoint; on uvicorn and other servers of ASGI spec below 2.4 -
+    elsewhere `items` runs on until it next sends); item ids are made on the server, unique in the
+    page and new for each reply; Enter sends nothing and typed text stays. An item
+    still pending when the stream ends is finished by the client script: `Texts.chat_stopped_text`
+    (`"Stopped"`, warning) after Stop, else `Texts.chat_interrupted_text` (`"Interrupted"`, error).
 - `ui.typing(text=None)`: a status that the other side is writing; wrap it in an element of
     yours with an id to take it out when the reply arrives.
 
