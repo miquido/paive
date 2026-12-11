@@ -13,6 +13,14 @@ content security policy of every page is derived from the page itself.
 
 ## ✨ Why paive
 
+- **Ready-made pieces**: the `ui` namespace of components - layout and containers, text and icons,
+    lists and navigation, forms with live validation, tables, tabs, menus, dialogs and sheets,
+    toasts, paging, Markdown, JSON, chat, charts, graphs and waterfalls - with no handlers in the
+    markup.
+- **Views and updates**: `@view` gives a function an element id of its own, and `update(...)`
+    answers by replacing, removing or adding to the elements of those ids wherever they are in the
+    page, moving on to another page, or announcing a change which a `ui.region(refresh=...)`
+    refreshes itself on. Application code writes no element id and no swap.
 - **No templates**: HTML is written only through the typed `paive.markup` library. Text is escaped,
     URLs and attributes are validated, and inline handlers do not exist (inline scripts and styles
     are allowed only by the hash of their body).
@@ -23,10 +31,6 @@ content security policy of every page is derived from the page itself.
     `'unsafe-inline'`.
 - **htmx 4, vendored and typed**: htmx ships inside the package and its attributes, triggers and
     swaps are typed.
-- **Ready-made pieces**: the `ui` namespace of components - layout and containers, text and icons,
-    lists and navigation, forms with live validation, tables, tabs, menus, dialogs and sheets,
-    toasts, paging, Markdown, JSON, chat, charts, graphs and waterfalls - with no handlers in the
-    markup.
 - **Built on Haiway and Starlette**: nothing else to install, no new runtime to learn.
 
 ## 🖥️ Install
@@ -114,7 +118,9 @@ Save it as `app.py` and run it with `uvicorn app:app`.
     under any mount point, and infers the method when the route takes exactly one
 - `page(title, *content)` answers with a whole page: the head, a `main` holding the content, then a
     toast region, under the content security policy derived from it. `update` answers a request of
-    htmx; `fragment_response` is the lower-level way, for a handler which places the answer itself
+    htmx
+- Lower level, for what no component or `update` covers: `htmx.*` markup from `paive.markup`, and
+    `fragment_response` for a handler which places the answer itself
     (`Action(target=..., swap=...)`)
 
 ## 🧭 Stability
@@ -130,9 +136,9 @@ Read the [paive documentation](https://miquido.github.io/paive/) for the full pi
 - [Overview](https://miquido.github.io/paive/): what paive is, how to run it and a complete page.
 - [Components](https://miquido.github.io/paive/components/): the `ui` namespace by area, with
     accessibility notes and endpoint contracts.
-- [Pages, Serving and Styling](https://miquido.github.io/paive/frontend/): `Branding` and design
-    tokens, styles in code, the hooks of the client script, page helpers, serving, telemetry and the
-    content security policy.
+- [Pages, Serving and Styling](https://miquido.github.io/paive/frontend/): answering with `update`,
+    addresses, page helpers, `Branding` and design tokens, styles in code, serving, telemetry and
+    the content security policy, and last the lower level with the hooks of the client script.
 - [HTML Markup Library](https://miquido.github.io/paive/markup/): the `paive.markup` API, everything
     it refuses and why, and how it is generated and tested.
 - [Recipes](https://miquido.github.io/paive/recipes/): common problems and the preferred paive
