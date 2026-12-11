@@ -67,7 +67,7 @@ NOT_ON_A_PAGE = {
     # the end of a pending chat item, written by a stream answering the composer and no page
     "chat_stopped_text",
     "chat_interrupted_text",
-    # the showcase attaches files of 100 kB at most, and its one sample is of a few bytes
+    # the showcase attaches files of 1 MB at most, and its one sample is of a few bytes
     "chat_attachment_kilobytes_text",
     "chat_attachment_megabytes_text",
     "checkbox_group_required_text",

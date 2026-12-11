@@ -5,11 +5,18 @@ from paive._context import state_of
 from paive._hooks import (
     DROP_ZONE,
     DROP_ZONE_ACCEPT,
+    DROP_ZONE_BYTES_TEXT,
+    DROP_ZONE_DECIMAL_MARK,
     DROP_ZONE_DRAGGING,
+    DROP_ZONE_GROUP_MARK,
     DROP_ZONE_ITEM,
+    DROP_ZONE_KILOBYTE,
+    DROP_ZONE_KILOBYTES_TEXT,
     DROP_ZONE_LIST,
     DROP_ZONE_MAX_FILES,
     DROP_ZONE_MAX_SIZE,
+    DROP_ZONE_MEGABYTE,
+    DROP_ZONE_MEGABYTES_TEXT,
     DROP_ZONE_NAME,
     DROP_ZONE_PART,
     DROP_ZONE_REMOVE,
@@ -28,11 +35,16 @@ from paive.components._fields import (
 )
 from paive.components._icons import icon
 from paive.components._layout import MUTED
+from paive.formatting import Formats, number
 from paive.markup import MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts, client_template
 
 _NAME: Final = "name"
 _LIMIT: Final = "limit"
+_SIZE: Final = "size"
+_KILOBYTE: Final = 1000
+_MEGABYTE: Final = _KILOBYTE * _KILOBYTE
+_TENTHS: Final = 10
 
 
 def dragged_over(edge: Mapping[str, str]) -> Mapping[str, Mapping[str, str]]:
@@ -189,6 +201,29 @@ def _template(template: str, names: Set[str], /) -> str:
         raise MarkupError(str(exc)) from exc
 
 
+def size_text(size: int, /) -> str:
+    """The size of a file in bytes as it is shown, by the one rule of a size (internal).
+
+    Bytes, else kilobytes or megabytes of 1000 with one decimal at most, rounded half up, in the
+    words of ``Texts.chat_attachment_bytes_text`` (and ``_kilobytes_text``, ``_megabytes_text``)
+    and the marks of the ``Formats`` of the context. The client script writes the size of a file
+    held by the same rule (``sized`` in ``client/drop_zone.js``), from what ``held_files`` puts on
+    the root: these steps, words and marks.
+    """
+    texts: Texts = state_of(Texts)
+    template, divisor = (
+        (texts.chat_attachment_megabytes_text, _MEGABYTE)
+        if size >= _MEGABYTE
+        else (texts.chat_attachment_kilobytes_text, _KILOBYTE)
+        if size >= _KILOBYTE
+        else (texts.chat_attachment_bytes_text, 1)
+    )
+    # the tenths rounded half up, in whole numbers: the size is never negative
+    whole, rest = divmod((size * _TENTHS * 2 + divisor) // (divisor * 2), _TENTHS)
+    shown: str = number(whole) + (f"{state_of(Formats).decimal_mark}{rest}" if rest else "")
+    return template.format(size=shown)
+
+
 def verified_limit(value: int | None, what: str, minimum: int, /) -> None:
     """Refuse a limit of files which is not a whole number of ``minimum`` or more (internal)."""
     if value is None:
@@ -236,7 +271,11 @@ def drop_zone(
     button which removes a file - ``{name}`` stands for the name of the file (``Remove notes.txt``),
     and a text without it is followed by the name. ``None`` is ``drop_zone_prompt`` and
     ``drop_zone_remove_label`` of ``Texts``, which also holds the messages of the refused files:
-    ``drop_zone_wrong_type``, ``drop_zone_too_large`` and ``drop_zone_too_many``.
+    ``drop_zone_wrong_type``, ``drop_zone_too_large`` and ``drop_zone_too_many``. The size of a
+    file listed, and the limit of a file too large, are written as the size of a
+    ``ChatAttachment``: bytes, else kilobytes or megabytes of 1000 with one decimal at most, in
+    the words of ``chat_attachment_bytes_text`` (and ``_kilobytes_text``, ``_megabytes_text``) of
+    ``Texts`` and the marks of the ``Formats`` of the context.
     """
     verified_accept(accept)
     verified_limit(max_size, "The max_size of a drop zone", 1)
@@ -294,9 +333,11 @@ def held_files(
     Internal: the one writer of the parts of ``ui.drop_zone`` and of the attachments of
     ``ui.chat_composer``. The limits are checked by the caller (``verified_accept``,
     ``verified_limit``); ``remove_label`` and the messages of refused files are the texts of the
-    call or of ``Texts``. The error of the input, ``<control_id>-error``, is written by the caller.
+    call or of ``Texts``, and the sizes of the files are written by the rule of ``size_text``. The
+    error of the input, ``<control_id>-error``, is written by the caller.
     """
     texts: Texts = state_of(Texts)
+    formats: Formats = state_of(Formats)
     remove: str = _template(
         accessible_name(
             texts.drop_zone_remove_label if remove_label is None else remove_label,
@@ -315,6 +356,18 @@ def held_files(
         DROP_ZONE_WRONG_TYPE: _template(texts.drop_zone_wrong_type, frozenset({_NAME})),
         DROP_ZONE_TOO_LARGE: _template(texts.drop_zone_too_large, frozenset({_NAME, _LIMIT})),
         DROP_ZONE_TOO_MANY: _template(texts.drop_zone_too_many, frozenset({_LIMIT})),
+        # what the script writes the size of a file held by, as ``size_text`` writes it
+        DROP_ZONE_KILOBYTE: str(_KILOBYTE),
+        DROP_ZONE_MEGABYTE: str(_MEGABYTE),
+        DROP_ZONE_BYTES_TEXT: _template(texts.chat_attachment_bytes_text, frozenset({_SIZE})),
+        DROP_ZONE_KILOBYTES_TEXT: _template(
+            texts.chat_attachment_kilobytes_text, frozenset({_SIZE})
+        ),
+        DROP_ZONE_MEGABYTES_TEXT: _template(
+            texts.chat_attachment_megabytes_text, frozenset({_SIZE})
+        ),
+        DROP_ZONE_DECIMAL_MARK: formats.decimal_mark,
+        DROP_ZONE_GROUP_MARK: formats.group_mark,
     }
     return HeldFiles(
         data={key: value for key, value in carried.items() if value is not None},

@@ -32,6 +32,7 @@ const STOP = `[data-${CHAT_STOP}]`;
 const STREAM = `data-${CHAT_STREAM}`;
 const FILES = `[data-${DROP_ZONE}]`;
 const NEAR_END = 48;
+const LINES = /\r\n|\r|\n/u;
 const known = new WeakSet();
 // a smooth scroll still on its way leaves the log short of its end: until it should be done,
 // the log counts as at the end, so a message arriving meanwhile is followed too
@@ -202,16 +203,28 @@ const onKeyDown = (event) => {
   }
 };
 
+// the text of a clipboard which holds no words of its own beside its files: none, or only their
+// names, one a line - what a file manager writes there (Finder puts the name of a file copied)
+const onlyNames = (text, files) => {
+  const names = new Set(files.map((file) => file.name.trim()));
+  return text
+    .split(LINES)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .every((line) => names.has(line));
+};
+
 // files pasted into the text area of a composer which takes them are held as dropped ones. A paste
-// with a text is the text's, though it holds files too - cells copied from a spreadsheet come with
-// a picture of them - so files are taken only from a paste without text
+// with a text of its own is the text's, though it holds files too - cells copied from a spreadsheet
+// come with a picture of them - so files are taken only from a paste whose text is none or their
+// names
 const onPaste = (event) => {
   const area = event.target;
   const clipboard = event.clipboardData;
   const files = [...(clipboard?.files ?? [])];
   const zone =
     area instanceof HTMLTextAreaElement && area.closest(COMPOSER) ? filesOf(area.form) : null;
-  if (zone && files.length > 0 && clipboard.getData("text/plain") === "") {
+  if (zone && files.length > 0 && onlyNames(clipboard.getData("text/plain"), files)) {
     event.preventDefault();
     addFiles(zone, files);
   }

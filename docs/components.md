@@ -1639,9 +1639,13 @@ ui.form(
     (`drop_zone_remove_label`) names the button which removes a file - `{name}` is the name of the
     file, and a text without it is followed by the name. The messages of a refused file are
     `drop_zone_wrong_type` (`{name}`), `drop_zone_too_large` (`{name}`, `{limit}`) and
-    `drop_zone_too_many` (`{limit}`); `{limit}` is the size as a number and a unit in the language
-    of the page, or the number of files. `None` is the field of `Texts`, a given text wins. The
-    wrapper has the hook `DROP_ZONE` (`data-drop-zone`)
+    `drop_zone_too_many` (`{limit}`); `{limit}` is the size, or the number of files. `None` is the
+    field of `Texts`, a given text wins. The wrapper has the hook `DROP_ZONE` (`data-drop-zone`)
+- The size of a file listed, and the `{limit}` of a file too large, are written as the size of a
+    `ChatAttachment`: bytes, else kilobytes or megabytes of 1000 with one decimal at most, rounded
+    half up, in the words of `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text` and
+    `chat_attachment_megabytes_text` of `Texts` and the marks of the `Formats` of the context
+    (`7 byte`, `1 000 kB`, `1.2 MB`), which the server puts on the wrapper for the script
 - A long file name is cut short in the list; the script gives each name a `title` with the whole
     name
 
@@ -2097,6 +2101,7 @@ ui.chat_composer(
 The server reads the body with `read_multipart` and checks the files itself:
 
 ```python
+from haiway import ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -2122,7 +2127,13 @@ async def send(request: Request) -> Response:
         return fragment_response(htmx.fragment("Write a message first."), status_code=422)
 
     # the names are what the browser sent: shown as text, never trusted
-    chips = [ChatAttachment(name=file.filename, size=len(file.data)) for file in files]
+    try:
+        chips = [ChatAttachment(name=file.filename, size=len(file.data)) for file in files]
+
+    except ValidationError:
+        # a chip needs a name, which the browser may have sent blank
+        return fragment_response(htmx.fragment("A file has no name."), status_code=422)
+
     return fragment_response(
         ui.chat_message(text or None, author="You", side="outgoing", attachments=chips)
     )
@@ -2140,8 +2151,9 @@ async def send(request: Request) -> Response:
     the composer is that input beside the text area
 - The script adds the files dropped anywhere on the composer and those pasted into the text area to
     the ones the attach button chose; they are listed above the actions, each with a button which
-    removes it. A paste which holds a text is the text's, though it holds files too (cells copied
-    from a spreadsheet come with a picture of them): files are taken only from a paste without text.
+    removes it. A paste which holds a text of its own is the text's, though it holds files too
+    (cells copied from a spreadsheet come with a picture of them): files are taken only from a paste
+    whose text is empty or only the names of its files, one a line, as a file manager writes it.
     Enter sends files with a blank text
 - The files a drop or a paste adds, and those put back after a failed send, are told in a polite
     status by their names, joined in the language of the page: `chat_composer_attached_text` of
@@ -2162,10 +2174,10 @@ async def send(request: Request) -> Response:
     button, named by `chat_attachment_download_label` of `Texts` (`Download {name}`). The size is
     written as `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text` or
     `chat_attachment_megabytes_text` (`{size}` is the number, written by the `Formats`, kilobytes
-    and megabytes of 1000 with one decimal at most). The chips of the files the composer holds take
-    the same steps but are written by the browser, in the language of the page: in English the two
-    agree up to the grouping of a large number (`1 000 kB` on a message, `1,000 kB` in the
-    composer). A message with attachments and no content has no bubble. There are no thumbnails
+    and megabytes of 1000 with one decimal at most, rounded half up). It is the one rule of a size:
+    the server puts the steps, the words and the marks on the composer, and the script writes the
+    chips of the files it holds by them, so a file shows the same size held and sent (`1 000 kB`,
+    `1.2 MB`). A message with attachments and no content has no bubble. There are no thumbnails
 
 ### A reply which grows
 

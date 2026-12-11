@@ -107,7 +107,9 @@ DIALOG_LOAD: Final = "dialog-load"
 # (``-accept``, ``-max-size``, ``-max-files`` and the texts of the messages) and the parts the
 # client script works with (``-part``); the wrapper carries ``-dragging`` while files are dragged
 # over it. A wrapper with ``-added`` (the text which tells of files added, the composer of a chat)
-# says it in its part ``status`` when files are added other than by the dialog of the input
+# says it in its part ``status`` when files are added other than by the dialog of the input. The
+# size of a file is written by what the wrapper carries too: the steps of a kilobyte and a megabyte,
+# the words of each unit and the marks of a number, the one rule of a size the server writes
 DROP_ZONE: Final = "drop-zone"
 DROP_ZONE_PART: Final = f"{DROP_ZONE}-part"
 DROP_ZONE_ACCEPT: Final = f"{DROP_ZONE}-accept"
@@ -117,6 +119,13 @@ DROP_ZONE_WRONG_TYPE: Final = f"{DROP_ZONE}-wrong-type"
 DROP_ZONE_TOO_LARGE: Final = f"{DROP_ZONE}-too-large"
 DROP_ZONE_TOO_MANY: Final = f"{DROP_ZONE}-too-many"
 DROP_ZONE_ADDED: Final = f"{DROP_ZONE}-added"
+DROP_ZONE_KILOBYTE: Final = f"{DROP_ZONE}-kilobyte"
+DROP_ZONE_MEGABYTE: Final = f"{DROP_ZONE}-megabyte"
+DROP_ZONE_BYTES_TEXT: Final = f"{DROP_ZONE}-bytes-text"
+DROP_ZONE_KILOBYTES_TEXT: Final = f"{DROP_ZONE}-kilobytes-text"
+DROP_ZONE_MEGABYTES_TEXT: Final = f"{DROP_ZONE}-megabytes-text"
+DROP_ZONE_DECIMAL_MARK: Final = f"{DROP_ZONE}-decimal-mark"
+DROP_ZONE_GROUP_MARK: Final = f"{DROP_ZONE}-group-mark"
 DROP_ZONE_DRAGGING: Final = "dragging"
 # the values of ``DROP_ZONE_PART``
 DROP_ZONE_LIST: Final = "list"

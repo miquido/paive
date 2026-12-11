@@ -48,7 +48,7 @@ CHAT_SLOW_PACE = 0.75  # the same for a slow reply, which there is time to stop
 CHAT_ARTICLES = 3  # the changes of the step of a reply while it is pending
 CHAT_WORDS = 4  # the words a change of a reply adds
 CHAT_TEXT_LIMIT = 8_192  # bytes of the text of a message
-CHAT_FILE_SIZE = 100_000  # bytes of a file of a message
+CHAT_FILE_SIZE = 1_000_000  # bytes of a file of a message
 CHAT_FILE_COUNT = 3  # files of a message
 CHAT_FILE_TYPES = (".txt", ".md", ".csv", ".pdf", "image/*")
 # the files a message takes: what the composer tells the user of, and the server checks again
@@ -306,7 +306,7 @@ def _chips(files: Sequence[UploadedFile]) -> Sequence[ChatAttachment] | str:
         return f"Attach {CHAT_FILE_COUNT} files at most."
 
     if any(len(file.data) > CHAT_FILE_SIZE for file in files):
-        return f"A file is larger than {CHAT_FILE_SIZE // 1000} kB."
+        return f"A file is larger than {CHAT_FILE_SIZE // 1_000_000} MB."
 
     # the showcase keeps no file: the message shows them, with nothing to save
     try:

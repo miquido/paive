@@ -8,7 +8,6 @@ from collections.abc import (
     Sequence,
 )
 from datetime import datetime
-from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Final, Literal
 
 from haiway import State, Verifier, ctx
@@ -62,6 +61,7 @@ from paive.components._drop_zone import (
     HeldFiles,
     dragged_over,
     held_files,
+    size_text,
     verified_limit,
 )
 from paive.components._fields import (
@@ -74,7 +74,7 @@ from paive.components._fields import (
 from paive.components._forms import form_actions, form_answering
 from paive.components._icons import icon
 from paive.components._layout import VISUALLY_HIDDEN
-from paive.formatting import Formats, number, time_of
+from paive.formatting import time_of
 from paive.markup import Child, Element, MarkupError, Node, Style, Styles, check_identifier, htmx
 from paive.texts import Texts, client_template, is_blank
 
@@ -438,11 +438,11 @@ class ChatAttachment(State):
         short in the chip - the whole name is its tooltip and the name of its button.
     size : int | None
         The size in bytes, ``0`` or more; ``None``, the default, shows none. It is written in
-        bytes, kilobytes or megabytes of 1000 with one decimal at most, in the words of
-        ``Texts.chat_attachment_bytes_text`` (and ``_kilobytes_text``, ``_megabytes_text``) and the
-        marks of the ``Formats`` - the steps of the chip of a file the composer holds, which the
-        browser writes in the language of the page: in English the two agree up to the grouping of
-        a large number (``1 000 kB`` here, ``1,000 kB`` there).
+        bytes, kilobytes or megabytes of 1000 with one decimal at most, rounded half up, in the
+        words of ``Texts.chat_attachment_bytes_text`` (and ``_kilobytes_text``,
+        ``_megabytes_text``) and the marks of the ``Formats`` - the one rule of a size, by which
+        the chip of a file the composer holds is written too, so a file shows the same size held
+        and sent.
     endpoint : Address | None
         Where the file is saved from, when it can be: a path, or a handler or ``Endpoint``, of a
         route which answers ``GET`` with ``download_response``, by the one rule of a download (see
@@ -455,31 +455,6 @@ class ChatAttachment(State):
     name: Annotated[str, Verifier(named("The name of a chat attachment"))]
     size: Annotated[int | None, Verifier(_verified_size)] = None
     endpoint: Address | None = None
-
-
-_KILOBYTE: Final = 1000
-_MEGABYTE: Final = _KILOBYTE * _KILOBYTE
-_TENTHS: Final = 10
-
-
-def _size_text(size: int, texts: Texts, /) -> str:
-    # the steps of the client script, which writes the size of a file a composer holds: bytes, else
-    # kilobytes or megabytes of 1000 with one decimal at most, rounded half up. The words are those
-    # of ``Texts`` and the number is written by the ``Formats``, where the script writes both by the
-    # browser in the language of the page: in English the two agree up to the grouping of a large
-    # number (``1 000 kB`` here, ``1,000 kB`` there), in another language they may not
-    # (``7 byte`` here, ``7 B`` in Polish there)
-    template, divisor = (
-        (texts.chat_attachment_megabytes_text, _MEGABYTE)
-        if size >= _MEGABYTE
-        else (texts.chat_attachment_kilobytes_text, _KILOBYTE)
-        if size >= _KILOBYTE
-        else (texts.chat_attachment_bytes_text, 1)
-    )
-    tenths: int = int((Decimal(size * _TENTHS) / divisor).quantize(Decimal(1), ROUND_HALF_UP))
-    whole, rest = divmod(tenths, _TENTHS)
-    shown: str = number(whole) + (f"{state_of(Formats).decimal_mark}{rest}" if rest else "")
-    return template.format(size=shown)
 
 
 def _attachments(attachments: Sequence[ChatAttachment], /) -> Node:
@@ -509,7 +484,7 @@ def _attachments(attachments: Sequence[ChatAttachment], /) -> Node:
                 (
                     None
                     if attachment.size is None
-                    else htmx.span(_size_text(attachment.size, texts), css=FILE_SIZE)
+                    else htmx.span(size_text(attachment.size), css=FILE_SIZE)
                 ),
                 saved,
                 css=CHIP_LOOK.item,
@@ -871,16 +846,18 @@ def chat_composer(
     (``<area id>-attachments``) sends as ``attachments.name``. Without the script it is that file
     input. With it, the composer works as a ``ui.drop_zone``: the files held are chips above the
     actions, each with a button which removes it; files are also dropped anywhere on the composer
-    or pasted into the text area - a paste which holds a text is the text's, though it holds files
-    too (cells of a spreadsheet come with a picture of them); a file which breaks a limit is not
-    taken and the reason is said in the error of the input (``<area id>-attachments-error``). The
-    files a drop or a paste adds, and those put back, are told in a polite status by their names
-    (``Texts.chat_composer_attached_text``). The size of a file held is written by the browser,
-    in the language of the page. The files are taken out of the composer with the text when the
-    request is built, and put back as the text is when the send fails - only into a composer
-    which holds none meanwhile. Enter sends a message with files and a blank text. The server
-    decides what it accepts: the names and types of the files are those the browser sent, never
-    to be trusted, and their sizes are known only once they are read.
+    or pasted into the text area - a paste which holds a text of its own is the text's, though it
+    holds files too (cells of a spreadsheet come with a picture of them), while a text which is
+    only the names of its files, one a line (what a file manager writes), is not; a file which
+    breaks a limit is not taken and the reason is said in the error of the input
+    (``<area id>-attachments-error``). The files a drop or a paste adds, and those put back, are
+    told in a polite status by their names (``Texts.chat_composer_attached_text``). The size of a
+    file held is written as the size of a ``ChatAttachment``, by the same steps, words and marks.
+    The files are taken out of the composer with the text when the request is built, and put back
+    as the text is when the send fails - only into a composer which holds none meanwhile. Enter
+    sends a message with files and a blank text. The server decides what it accepts: the names
+    and types of the files are those the browser sent, never to be trusted, and their sizes are
+    known only once they are read.
     """
     texts: Texts = state_of(Texts)
     label = texts.chat_composer_label if label is None else label

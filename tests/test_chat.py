@@ -890,20 +890,21 @@ def test_a_message_of_attachments_alone_has_no_bubble() -> None:
         (1000, "1 kB"),
         (1049, "1 kB"),
         (1050, "1.1 kB"),
+        (1150, "1.2 kB"),
         (1450, "1.5 kB"),
         (999_949, "999.9 kB"),
         (999_950, "1 000 kB"),
         (1_000_000, "1 MB"),
+        (1_234_567, "1.2 MB"),
         (2_250_000, "2.3 MB"),
         (12_345_678_901, "12 345.7 MB"),
     ],
 )
-def test_the_size_of_an_attachment_takes_the_steps_of_the_client_in_the_words_of_the_texts(
+def test_the_size_of_an_attachment_is_written_by_the_one_rule_of_a_size(
     size: int, text: str
 ) -> None:
-    # the steps and the rounding of the chips the client writes of the files held; the words and the
-    # marks are those of ``Texts`` and ``Formats``, where the client's are the browser's. In English
-    # the two agree up to the grouping: the browser writes "1,000 kB" and "12,345.7 MB"
+    # the steps, the rounding (half up) and the words and marks of ``Texts`` and ``Formats``, which
+    # the client takes from the zone for the chips of the files held (e2e/chat_attachments.spec.mjs)
     html = render(chat_message("x", author="A", attachments=[ChatAttachment(name="f", size=size)]))
     assert f">{text}</span>" in html
 

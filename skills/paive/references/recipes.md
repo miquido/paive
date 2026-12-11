@@ -776,6 +776,7 @@ form; the message shows them as `ChatAttachment` chips. The server reads the bod
 and the names and types of the files are what the browser sent.
 
 ```python
+from haiway import ValidationError
 from starlette.requests import Request
 from starlette.responses import Response
 
@@ -820,7 +821,13 @@ async def send(request: Request) -> Response:
     if not text and not files:
         return fragment_response(htmx.fragment("Write a message first."), status_code=422)
 
-    chips = [ChatAttachment(name=file.filename, size=len(file.data)) for file in files]
+    try:
+        chips = [ChatAttachment(name=file.filename, size=len(file.data)) for file in files]
+
+    except ValidationError:
+        # a chip needs a name, which the browser may have sent blank
+        return fragment_response(htmx.fragment("A file has no name."), status_code=422)
+
     return fragment_response(
         ui.chat_message(text or None, author="You", side="outgoing", attachments=chips)
     )
@@ -831,10 +838,10 @@ The files are taken out of the composer when the message is sent and put back wh
 with a blank text. A chip has a button only with an `endpoint`, a `GET` route answering with
 `download_response` (saved by the one rule of a download, as `ui.download_button(endpoint=)`, never
 a plain link: it stops event streams in WebKit). A message of files alone has no bubble, and there
-are no thumbnails. A paste which holds a text is the text's, though it holds files too; the files a
-drop or a paste adds, and those put back, are told in a polite status. The size on a sent chip is
-written by the `Texts` words and the `Formats`, the one of a file held by the browser in the
-language of the page (in English they differ only in the grouping of a large number). Texts:
+are no thumbnails. A paste which holds a text of its own is the text's, though it holds files too;
+files are taken from a paste whose text is empty or only their names (a file manager's). The files
+a drop or a paste adds, and those put back, are told in a polite status. A size is written by one
+rule, the `Texts` words and the `Formats` marks, on a sent chip and on a file held alike. Texts:
 `chat_composer_attach_label`, `chat_composer_attached_text` (`{names}`),
 `chat_attachment_download_label` (`{name}`), `chat_attachment_bytes_text`,
 `chat_attachment_kilobytes_text` and `chat_attachment_megabytes_text` (`{size}`).

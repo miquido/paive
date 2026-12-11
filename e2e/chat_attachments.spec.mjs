@@ -7,19 +7,23 @@ import { HTTP, scan, test, uniqueTitle } from "./fixtures.mjs";
 const FIXTURE = "e2e/upload-fixture.txt";
 const FIXTURE_NAME = "upload-fixture.txt";
 const NOT_TAKEN = /not a type of file/u;
-const TOO_LARGE = /larger than 100 kB/u;
+const TOO_LARGE = /larger than 1 MB/u;
 const TOO_MANY = /the limit is 3/u;
 const NO_MESSAGE = /^\s*$/u;
 const BYTES = /\d+ byte/u;
 const YOU = /^You/u;
 const ENDED = "Press Stop to end it early";
-const OVER_THE_LIMIT = 100_001;
+const OVER_THE_LIMIT = 1_000_001; // bytes: one above the limit of a file in the showcase
 const ALONE = /^alone\.txt\s*11 byte$/u;
 const REPLY = 'article[id^="chat-reply-"]';
 const AT_THE_CHAT = /\/chat$/u;
 const SLOW_REPLY = 60_000; // ms: a slow reply takes about fifteen seconds
 const TEXT = "text/plain";
 const PUT_BACK = "one.txt and two.txt attached";
+const HALF_UP = 1150; // bytes: 1.15 kB, which is 1.2 rounded half up
+const SIZES = ["7 byte", "1,2 kB"];
+// bytes: 999.95 kB, which is 1 000.0 rounded half up - grouped by the marks of the page
+const GROUPED = 999_950;
 
 const file = (name, text = name) => ({ buffer: Buffer.from(text), mimeType: TEXT, name });
 
@@ -158,6 +162,43 @@ test("Enter sends a message of files alone, which has chips and no text", async 
   await expect(log.getByRole("article").filter({ hasText: YOU })).toHaveCount(1);
 });
 
+test("a file shows the same size held and sent, in the words and marks of the server", async ({
+  page,
+}) => {
+  // the Polish page has the default words of a size and its own marks: what the browser would
+  // write there differs ("7 B"), and so would its rounding of a half ("1,1 kB")
+  await page.goto("/chat?lang=pl");
+  const chips = page.locator("#pv-message-attachments-files");
+  const log = page.getByRole("log");
+  const sizes = (list) => list.locator("li > span:nth-of-type(2)");
+  await page
+    .locator("#pv-message-attachments")
+    .setInputFiles([file("small.txt", "7 bytes"), file("half.txt", "x".repeat(HALF_UP))]);
+  await expect(sizes(chips)).toHaveText(SIZES);
+
+  await page.locator("#pv-message").press("Enter");
+  const sent = sentWith(log, "half.txt");
+  await expect(sent).toHaveCount(1);
+  await expect(sizes(sent)).toHaveText(SIZES);
+});
+
+test("a size with a grouping is the same held and sent", async ({ page }) => {
+  await page.goto("/chat");
+  const chips = page.locator("#pv-message-attachments-files");
+  const log = page.getByRole("log");
+  const sizes = (list) => list.locator("li > span:nth-of-type(2)");
+  await page
+    .locator("#pv-message-attachments")
+    .setInputFiles([file("grouped.txt", "x".repeat(GROUPED))]);
+  const held = await sizes(chips).first().textContent();
+  expect(held).toMatch(/^1\D000 kB$/u);
+
+  await page.locator("#pv-message").press("Enter");
+  const sent = sentWith(log, "grouped.txt");
+  await expect(sent).toHaveCount(1);
+  await expect(sizes(sent)).toHaveText([held ?? ""]);
+});
+
 test("a send which placed nothing, or was refused, puts the text and the files back", async ({
   page,
 }) => {
@@ -231,8 +272,25 @@ test("a paste with a text is the text's, though it holds a file too", async ({ p
   // cells of a spreadsheet: their text, and a picture of them
   const cells = [{ name: "cells.png", text: "png", type: "image/png" }];
   expect(await paste(area, cells, "1\t2\n3\t4")).toBe(false);
+  // a text which says more than the names of the files is a text too
+  expect(await paste(area, cells, "cells.png\nas shown")).toBe(false);
   await expect(chips).toBeHidden();
   expect(await names(input)).toEqual([]);
+});
+
+test("a paste of files whose text is only their names takes the files", async ({ page }) => {
+  const { area, chips, input } = await open(page);
+  // a file copied in a file manager: the text is its name (Finder), one a line for several
+  const one = [{ name: "copied.txt", text: "copied", type: TEXT }];
+  expect(await paste(area, one, "copied.txt")).toBe(true);
+  const two = [
+    { name: "first.txt", text: "first", type: TEXT },
+    { name: "second.txt", text: "second", type: TEXT },
+  ];
+  expect(await paste(area, two, "first.txt\r\nsecond.txt\n")).toBe(true);
+  await expect(chips.getByRole("listitem")).toHaveCount(3);
+  expect(await names(input)).toEqual(["copied.txt", "first.txt", "second.txt"]);
+  await expect(area).toHaveValue("");
 });
 
 test("the file of a chip is saved while a reply streams, which goes on to its end", async ({

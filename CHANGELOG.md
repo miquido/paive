@@ -122,8 +122,9 @@ Breaking changes of the API are marked **Breaking** under Changed.
     `"Attach files"`) chooses them, with the limits of `ui.drop_zone` (`max_files=None` is no limit,
     `1` a single file which a new choice replaces); the files held are listed above the actions,
     and files dropped anywhere on the composer or pasted into the text area are added - a paste
-    which holds a text is the text's, though it holds files too. The files a drop or a paste adds,
-    and those put back, are told in a polite status (`Texts.chat_composer_attached_text`,
+    which holds a text of its own is the text's, though it holds files too, while one whose text is
+    only the names of its files (as a file manager writes it) is not. The files a drop or a paste
+    adds, and those put back, are told in a polite status (`Texts.chat_composer_attached_text`,
     `"{names} attached"`). A `name` which is no name of a control is a `ValidationError`. The file
     input is `<area id>-attachments` and its client error `<area id>-attachments-error`. Enter
     sends files with a blank text. The files are taken when the message is sent and put back when
@@ -141,10 +142,10 @@ Breaking changes of the API are marked **Breaking** under Changed.
     `chat_attachment_download_label` (`"Download {name}"`) and `chat_attachment_bytes_text`,
     `chat_attachment_kilobytes_text` and
     `chat_attachment_megabytes_text` (`"{size} byte"`, `"{size} kB"`, `"{size} MB"`, the number
-    written by the `Formats`; the chips of the files a composer holds are written by the browser in
-    the language of the page, which in English differs only in the grouping), and a
+    written by the `Formats`; the one rule of a size, by which the chips of the files a composer
+    holds and the files of a `ui.drop_zone` are written too), and a
     `"paperclip"` icon in `IconName` and `ICON_NAMES`.
-- The showcase chat takes files (`.txt`, `.md`, `.csv`, `.pdf` and images, 100 kB each, three at
+- The showcase chat takes files (`.txt`, `.md`, `.csv`, `.pdf` and images, 1 MB each, three at
     most): `/chat/send` reads the multipart body and checks the count, size, type and name of each
     file again (a refusal is a `422`), a sent message shows its files as chips, and the
     initial log has a message with a chip of a downloadable `activity.csv`.
@@ -164,7 +165,16 @@ Breaking changes of the API are marked **Breaking** under Changed.
 ### Changed
 
 - `ui.drop_zone`: the client script gives each listed file name a `title` with the whole name, as a
-    long one is cut short; the markup the server writes is unchanged.
+    long one is cut short.
+- `ui.drop_zone`: the size of a file listed, and the `{limit}` of `drop_zone_too_large`, are written
+    by the one rule of a size, the one of a `ChatAttachment` - the words of
+    `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text` and
+    `chat_attachment_megabytes_text` of `Texts` and the marks of the `Formats` of the context,
+    rounded half up (`7 byte`, `1 000 kB`, `1.2 MB`) - in place of the browser's formatting in the
+    language of the page (`7 B` in Polish, `1,000 kB` in English). The zone carries them for the
+    script as new data attributes (`data-drop-zone-kilobyte`, `-megabyte`, `-bytes-text`,
+    `-kilobytes-text`, `-megabytes-text`, `-decimal-mark` and `-group-mark`), so the markup the
+    server writes changes by these.
 - The policy of every page has `media-src 'self'`, so audio and video of the own site play (before,
     `default-src 'none'` blocked them), and the origins of the `MediaSources` of the context after it.
 - **Breaking:** `ui.waterfall(current=)` naming a span which `max_spans` leaves out of the rows is a

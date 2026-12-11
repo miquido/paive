@@ -533,7 +533,7 @@ async def test_the_chat_refuses_a_file_too_large_and_a_body_beyond_its_limit(
     status, _, answer = await send_chat(
         showcase, {"message": ""}, {"attachments": ("a.txt", large)}
     )
-    too_large = f"A file is larger than {actions.CHAT_FILE_SIZE // 1000} kB."
+    too_large = f"A file is larger than {actions.CHAT_FILE_SIZE // 1_000_000} MB."
     assert (status, answer.startswith(too_large)) == (422, True)
 
     status, _, answer = await send_chat(

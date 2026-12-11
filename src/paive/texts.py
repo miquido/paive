@@ -560,8 +560,8 @@ class Texts(State):
     chat_attachment_bytes_text, chat_attachment_kilobytes_text, chat_attachment_megabytes_text : str
         ``ui.chat_message``: the size of a ``ChatAttachment`` - ``{size}`` is the number, written by
         the ``Formats`` of the context (bytes; kilobytes and megabytes of 1000 with one decimal at
-        most), and has to be in it. The chips of the files a composer holds are written by the
-        browser, in the language of the page, and take none of these.
+        most), and has to be in it. The one rule of a size: the files a ``ui.chat_composer`` holds
+        and those a ``ui.drop_zone`` lists are written by it too.
     dialog_close_label, sheet_close_label : str
         ``ui.dialog``, ``ui.sheet``: the close button.
     confirm_dialog_confirm_label, confirm_dialog_cancel_label : str
