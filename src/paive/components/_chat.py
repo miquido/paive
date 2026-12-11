@@ -3,15 +3,18 @@ from collections.abc import (
     AsyncIterable,
     AsyncIterator,
     Mapping,
+    MutableSequence,
     MutableSet,
     Sequence,
 )
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Final, Literal
 
 from haiway import State, Verifier, ctx
 
 from paive._context import state_of
+from paive._download_sources import CheckedDownload
 from paive._events import ON_READY, STREAM_END
 from paive._hooks import (
     CHAT_COMPOSER,
@@ -23,9 +26,10 @@ from paive._hooks import (
     CHAT_STOP,
     CHAT_STOPPED,
     CHAT_STREAM,
+    DROP_ZONE_DRAGGING,
     ERROR_SUFFIX,
 )
-from paive._routing import Address, address_for
+from paive._routing import Address, address_for, download_address
 from paive._streams import close_source
 from paive.branding import PULSE
 from paive.components._base import (
@@ -36,6 +40,8 @@ from paive.components._base import (
     adopts_id,
     element_id,
     focus_ring,
+    is_empty,
+    named,
     named_or_none,
     names_control,
     own_id,
@@ -46,10 +52,24 @@ from paive.components._base import (
     styled,
     target_selector,
 )
-from paive.components._buttons import button
-from paive.components._fields import field_id, unlabelled_text_area
+from paive.components._buttons import button, download_data, icon_button_styles
+from paive.components._drop_zone import (
+    CHIP_LOOK,
+    FILE_BUTTON,
+    HeldFiles,
+    held_files,
+    verified_limit,
+)
+from paive.components._fields import (
+    field_id,
+    field_notes,
+    unlabelled_text_area,
+    verified_accept,
+)
 from paive.components._forms import form_actions, form_answering
-from paive.formatting import time_of
+from paive.components._icons import icon
+from paive.components._layout import VISUALLY_HIDDEN
+from paive.formatting import Formats, number, time_of
 from paive.markup import Child, Element, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts, is_blank
 
@@ -212,6 +232,24 @@ _COMPOSER_BUTTONS: Final = htmx.style(
     },
 )
 
+# a composer which takes files: the text area, the files held, their error and the actions, in one
+# box the files are dropped on - which shows them being dragged over it
+_ATTACHING: Final = htmx.style(
+    display="grid",
+    gap="0.5rem",
+    border_radius="var(--pv-radius)",
+    when={
+        f"[data-{DROP_ZONE_DRAGGING}]": {
+            "outline": "2px dashed var(--pv-accent)",
+            "outline-offset": "4px",
+            "background": "var(--pv-accent-soft, var(--pv-surface))",
+        },
+    },
+)
+# the attach button is the label of the file input in it, which is hidden: it shows the focus of
+# the input
+_ATTACH: Final = htmx.style(when={":has(input:focus-visible)": focus_ring(2)})
+
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     _LOG,
@@ -236,6 +274,8 @@ STYLES: Final = Styles.of(
     _NOTICE,
     _NOTICE_TONES.values(),
     _COMPOSER_BUTTONS,
+    _ATTACHING,
+    _ATTACH,
 )
 
 
@@ -378,6 +418,95 @@ def _progress(status: ChatStatus | ChatPending | None, pending_text: str, /) -> 
             )
 
 
+def _verified_size(value: int | None) -> int | None:
+    if value is not None and (type(value) is not int or value < 0):
+        raise ValueError(f"The size of a file is a whole number of bytes, not {value!r}")
+
+    return value
+
+
+class ChatAttachment(State):
+    """A file a ``chat_message`` carries, shown as a chip under its bubble.
+
+    Parameters
+    ----------
+    name : str
+        The name of the file, as it is shown; not empty. It is text, escaped, and a long one is cut
+        short in the chip - the whole name is its tooltip and the name of its button.
+    size : int | None
+        The size in bytes, ``0`` or more; ``None``, the default, shows none.
+    endpoint : Address | None
+        Where the file is saved from, when it can be: a path, or a handler or ``Endpoint``, of a
+        route which answers ``GET`` with ``download_response``, by the one rule of a download (see
+        ``ui.download_button``) - of this site, or of an origin of the ``DownloadSources`` of the
+        context, else a ``MarkupError`` when the message is written. The chip then has a button
+        which saves it without leaving the page, so its event streams stay open. ``None``, the
+        default, has no button.
+    """
+
+    name: Annotated[str, Verifier(named("The name of a chat attachment"))]
+    size: Annotated[int | None, Verifier(_verified_size)] = None
+    endpoint: Address | None = None
+
+
+_KILOBYTE: Final = 1000
+_MEGABYTE: Final = _KILOBYTE * _KILOBYTE
+_TENTHS: Final = 10
+
+
+def _size_text(size: int, texts: Texts, /) -> str:
+    # as the client script writes the size of a file it holds: bytes, else kilobytes or megabytes
+    # of 1000 with one decimal at most, rounded half up; the number by the ``Formats``
+    template, divisor = (
+        (texts.chat_attachment_megabytes_text, _MEGABYTE)
+        if size >= _MEGABYTE
+        else (texts.chat_attachment_kilobytes_text, _KILOBYTE)
+        if size >= _KILOBYTE
+        else (texts.chat_attachment_bytes_text, 1)
+    )
+    tenths: int = int((Decimal(size * _TENTHS) / divisor).quantize(Decimal(1), ROUND_HALF_UP))
+    whole, rest = divmod(tenths, _TENTHS)
+    shown: str = number(whole) + (f"{state_of(Formats).decimal_mark}{rest}" if rest else "")
+    return template.format(size=shown)
+
+
+def _attachments(attachments: Sequence[ChatAttachment], /) -> Node:
+    if not attachments:
+        return None
+
+    texts: Texts = state_of(Texts)
+    chips: MutableSequence[Node] = []
+    for attachment in attachments:
+        saved: Node = None
+        if attachment.endpoint is not None:
+            label: str = texts.chat_attachment_download_label.format(name=attachment.name)
+            checked: CheckedDownload = download_address(attachment.endpoint)
+            saved = htmx.a(
+                icon("download", size="small"),
+                href=checked.address,
+                download=True,
+                aria_label=label,
+                title=label,
+                data=download_data(checked),
+                css=FILE_BUTTON,
+            )
+
+        chips.append(
+            htmx.li(
+                htmx.span(attachment.name, title=attachment.name, css=CHIP_LOOK.name),
+                (
+                    None
+                    if attachment.size is None
+                    else htmx.span(_size_text(attachment.size, texts), css=CHIP_LOOK.size)
+                ),
+                saved,
+                css=CHIP_LOOK.item,
+            )
+        )
+
+    return htmx.ul(*chips, css=CHIP_LOOK.files)
+
+
 @adopts_id
 def chat_message(
     content: Child,
@@ -387,6 +516,7 @@ def chat_message(
     at: datetime | None = None,
     status: ChatStatus | ChatPending | None = None,
     id: str | Target | None = None,  # noqa: A002
+    attachments: Sequence[ChatAttachment] = (),
 ) -> Node:
     """One message of a ``chat_log``: who wrote it, when, what, and how it went.
 
@@ -401,6 +531,11 @@ def chat_message(
     the outcome in words as well - the colour is no more than a hint. With a ``ChatPending`` the
     message is ``aria-busy`` and a pending line stands where the status text would - the message
     which is still being written; send it again when it is done.
+
+    ``attachments`` are the files the message carries (``ChatAttachment``), a row of chips under
+    the bubble: the name, the size and, when the file can be saved, a button which saves it. A
+    message with attachments may have no content (``None``, or anything which renders nothing):
+    it shows the chips alone, without a bubble.
     """
     texts: Texts = state_of(Texts)
     pending: bool = isinstance(status, ChatPending)
@@ -410,14 +545,19 @@ def chat_message(
             time_of(at) if at is not None else None,
             css=_MESSAGE_META,
         ),
-        htmx.div(
-            content,
-            css=[
-                _BUBBLE,
-                *picked(_BUBBLE_SIDES, side, "chat message side"),
-                *([_BUBBLE_TEXT] if isinstance(content, str) else []),
-            ],
+        (
+            None
+            if attachments and is_empty(content)
+            else htmx.div(
+                content,
+                css=[
+                    _BUBBLE,
+                    *picked(_BUBBLE_SIDES, side, "chat message side"),
+                    *([_BUBBLE_TEXT] if isinstance(content, str) else []),
+                ],
+            )
         ),
+        _attachments(attachments),
         _progress(status, texts.typing_text),
         id=own_id(id, what="Chat message id"),
         aria_busy=True if pending else None,
@@ -597,6 +737,55 @@ def _streamed(item: Node, seen: MutableSet[str], /) -> Node:
     return item
 
 
+def _verified_accept(value: Sequence[str] | None) -> Sequence[str] | None:
+    verified_accept(value)
+    return value
+
+
+def _verified_max_size(value: int | None) -> int | None:
+    verified_limit(value, "The max_size of chat attachments", 1)
+    return value
+
+
+def _verified_max_files(value: int | None) -> int | None:
+    verified_limit(value, "The max_files of chat attachments", 1)
+    return value
+
+
+class ChatAttachments(State):
+    """The files a ``chat_composer`` sends with the message - as the files of ``ui.drop_zone``.
+
+    Parameters
+    ----------
+    name : str
+        The name of the form field of the files, ``attachments`` by default.
+    accept : Sequence[str] | None
+        The extensions and types of the files taken, as for ``ui.drop_zone``; ``None``, the
+        default, takes any.
+    max_size : int | None
+        The size of one file in bytes, above zero; ``None``, the default, is no limit.
+    max_files : int | None
+        The number of files, one or more; ``None``, the default, is no limit. ``1`` holds one file,
+        which a new choice replaces.
+    attach_label : str | None
+        The name of the button which chooses files; not empty when given. ``None``, the default, is
+        ``Texts.chat_composer_attach_label``.
+
+    The limits are checked as those of ``ui.drop_zone`` - a ``MarkupError`` (a ``ValidationError``
+    when this is made) for an ``accept`` which is not a list of extensions and types, or a
+    ``max_size`` or ``max_files`` which is not a whole number of one or more. They are a help for
+    the user and never a check: the server checks what it gets.
+    """
+
+    name: str = "attachments"
+    accept: Annotated[Sequence[str] | None, Verifier(_verified_accept)] = None
+    max_size: Annotated[int | None, Verifier(_verified_max_size)] = None
+    max_files: Annotated[int | None, Verifier(_verified_max_files)] = None
+    attach_label: Annotated[
+        str | None, Verifier(named_or_none("The attach button of a chat composer"))
+    ] = None
+
+
 @names_control
 def chat_composer(
     *,
@@ -610,6 +799,7 @@ def chat_composer(
     hint: str | None = None,
     error: str | None = None,
     id: str | Target | None = None,  # noqa: A002
+    attachments: ChatAttachments | None = None,
 ) -> Node:
     """The form which sends a message: a growing text area and a ``Send`` button.
 
@@ -656,6 +846,20 @@ def chat_composer(
 
     ``id`` is the id of the text area, left to the field when not given; two composers in one
     page need one each, or their labels and hints point at the same control.
+
+    With ``attachments`` (``ChatAttachments``) the message takes files: the form is sent as
+    ``multipart/form-data`` - read it with ``read_multipart`` and a low ``limit``, as its whole
+    body is held - and an attach button chooses the files, which the file input
+    (``<area id>-attachments``) sends as ``attachments.name``. Without the script it is that file
+    input. With it, the composer works as a ``ui.drop_zone``: the files held are chips above the
+    actions, each with a button which removes it; files are also dropped anywhere on the composer
+    or pasted into the text area; a file which breaks a limit is not taken and the reason is said
+    in the error of the input (``<area id>-attachments-error``). The files are taken out of the
+    composer with the text when the request is built, and put back as the text is when the send
+    fails - only into a composer which holds none meanwhile. Enter sends a message with files
+    and a blank text. The server decides what it accepts: the names and types of the files are
+    those the browser sent, never to be trusted, and their sizes are known only once they are
+    read.
     """
     texts: Texts = state_of(Texts)
     label = texts.chat_composer_label if label is None else label
@@ -670,31 +874,79 @@ def chat_composer(
     area_id: str = field_id(id, name)
     # an answer of an error status is the composer's error, never a message of the log
     refusal: str = f"target:#{area_id}{ERROR_SUFFIX} swap:innerHTML"
+    area: Node = unlabelled_text_area(
+        label,
+        name=name,
+        rows=1,
+        autogrow=True,
+        id=area_id,
+        placeholder=placeholder,
+        hint=hint,
+        error=error,
+        error_slot=True,
+    )
+    buttons: Node = htmx.div(
+        button(send_label, "submit"),
+        button(stop_label, variant="secondary", data={CHAT_STOP: ""}),
+        css=_COMPOSER_BUTTONS,
+    )
     return form_answering(
-        unlabelled_text_area(
-            label,
-            name=name,
-            rows=1,
-            autogrow=True,
-            id=area_id,
-            placeholder=placeholder,
-            hint=hint,
-            error=error,
-            error_slot=True,
-        ),
-        form_actions(
-            htmx.div(
-                button(send_label, "submit"),
-                button(stop_label, variant="secondary", data={CHAT_STOP: ""}),
-                css=_COMPOSER_BUTTONS,
-            ),
-            align="end",
+        (
+            (area, form_actions(buttons, align="end"))
+            if attachments is None
+            else _attaching(area, buttons, attachments, f"{area_id}-attachments", texts)
         ),
         endpoint=endpoint,
         target=target_selector(target),
         swap="beforeend",
         data={CHAT_COMPOSER: ""},
         statuses={"4xx": refusal, "5xx": refusal},
+        multipart=attachments is not None,
+    )
+
+
+def _attaching(
+    area: Node, buttons: Node, attachments: ChatAttachments, files_id: str, texts: Texts, /
+) -> Node:
+    # the composer as the root of a drop zone (client/drop_zone.js): the files are dropped anywhere
+    # on it; the chips of the files held come before the actions, so the order of the focus is the
+    # order on the screen - the area, the remove buttons, the attach button, Send
+    # not blank: the field of ``ChatAttachments`` and the text of ``Texts`` are both checked
+    attach_label: str = (
+        texts.chat_composer_attach_label
+        if attachments.attach_label is None
+        else attachments.attach_label
+    )
+    held: HeldFiles = held_files(
+        files_id,
+        name=attachments.name,
+        accept=attachments.accept,
+        max_size=attachments.max_size,
+        max_files=attachments.max_files,
+        remove_label=None,
+        look=CHIP_LOOK,
+        input_css=VISUALLY_HIDDEN,
+        described_by=f"{files_id}{ERROR_SUFFIX}",
+    )
+    return htmx.div(
+        area,
+        held.files,
+        field_notes(files_id, hint=None, error=None, error_slot=True),
+        form_actions(
+            # the label of the input, which the input is in: a click on it opens the choice of the
+            # files, and the input, hidden, takes the focus and the keys
+            htmx.label(
+                icon("paperclip"),
+                htmx.span(attach_label, css=VISUALLY_HIDDEN),
+                held.input,
+                title=attach_label,
+                css=[*icon_button_styles("ghost", "medium"), _ATTACH],
+            ),
+            buttons,
+            align="between",
+        ),
+        data=held.data,
+        css=_ATTACHING,
     )
 
 

@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence, Set
-from typing import Final
+from typing import Final, NamedTuple
 
 from paive._context import state_of
 from paive._hooks import (
@@ -28,7 +28,7 @@ from paive.components._fields import (
 )
 from paive.components._icons import icon
 from paive.components._layout import MUTED
-from paive.markup import MarkupError, Node, Styles, htmx
+from paive.markup import MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts, client_template
 
 _NAME: Final = "name"
@@ -89,6 +89,36 @@ _REMOVE: Final = htmx.style(
     },
     media={"(forced-colors: active)": {"border": "1px solid ButtonText"}},
 )
+# the files as chips: a row which wraps, each file a compact pill whose long name is cut short
+# (the full name is its tooltip, and the name of its button); the list is hidden while it is empty
+_CHIPS: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    gap="0.375rem",
+    margin=0,
+    padding=0,
+    list_style="none",
+    when={"[hidden]": {"display": "none"}},
+)
+_CHIP: Final = htmx.style(
+    display="inline-flex",
+    align_items="center",
+    gap="0.375rem",
+    min_width=0,
+    max_width="100%",
+    padding="0.1rem 0.25rem 0.1rem 0.6rem",
+    font_size="0.85rem",
+    background="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="999px",
+)
+_CHIP_NAME: Final = htmx.style(
+    min_width=0,
+    max_width="16rem",
+    overflow="hidden",
+    text_overflow="ellipsis",
+    white_space="nowrap",
+)
 STYLES: Final = Styles.of(
     _ZONE,
     MUTED,
@@ -98,7 +128,39 @@ STYLES: Final = Styles.of(
     _ITEM_NAME,
     _ITEM_SIZE,
     _REMOVE,
+    _CHIPS,
+    _CHIP,
+    _CHIP_NAME,
 )
+
+
+class FileLook(NamedTuple):
+    """The styles of a list of files: the list, a file, its name and its size (internal)."""
+
+    files: Style
+    item: Style
+    name: Style
+    size: Style
+
+
+# the list of a drop zone, and the chips of the chat - of the files a composer holds and of the
+# ones a message carries
+LIST_LOOK: Final = FileLook(files=_LIST, item=_ITEM, name=_ITEM_NAME, size=_ITEM_SIZE)
+CHIP_LOOK: Final = FileLook(files=_CHIPS, item=_CHIP, name=_CHIP_NAME, size=_ITEM_SIZE)
+# the small round button of a file: the one which removes it, the one which saves it
+FILE_BUTTON: Final = _REMOVE
+
+
+class HeldFiles(NamedTuple):
+    """The parts the client script drives (``client/drop_zone.js``), for the root to hold.
+
+    Internal: ``data`` are the attributes of the root, ``input`` the file input and ``files`` the
+    list of the files held with the template of its items.
+    """
+
+    data: Mapping[str, str]
+    input: Node
+    files: Node
 
 
 def _template(template: str, names: Set[str], /) -> str:
@@ -110,7 +172,8 @@ def _template(template: str, names: Set[str], /) -> str:
         raise MarkupError(str(exc)) from exc
 
 
-def _verified_limit(value: int | None, what: str, minimum: int, /) -> None:
+def verified_limit(value: int | None, what: str, minimum: int, /) -> None:
+    """Refuse a limit of files which is not a whole number of ``minimum`` or more (internal)."""
     if value is None:
         return
 
@@ -159,8 +222,8 @@ def drop_zone(
     ``drop_zone_wrong_type``, ``drop_zone_too_large`` and ``drop_zone_too_many``.
     """
     verified_accept(accept)
-    _verified_limit(max_size, "The max_size of a drop zone", 1)
-    _verified_limit(max_files, "The max_files of a drop zone", 1)
+    verified_limit(max_size, "The max_size of a drop zone", 1)
+    verified_limit(max_files, "The max_files of a drop zone", 1)
 
     texts: Texts = state_of(Texts)
     control_id: str = field_id(id, name)
@@ -168,6 +231,55 @@ def drop_zone(
     prompt_text: str = accessible_name(
         texts.drop_zone_prompt if prompt is None else prompt, what="The prompt of a drop zone"
     )
+    notes: str | None = described(control_id, hint=hint, error=error, error_slot=True)
+    held: HeldFiles = held_files(
+        control_id,
+        name=name,
+        accept=accept,
+        max_size=max_size,
+        max_files=max_files,
+        remove_label=remove_label,
+        look=LIST_LOOK,
+        input_css=_INPUT,
+        described_by=f"{prompt_id} {notes}",
+        required=required,
+        disabled=disabled,
+        invalid=bool(error),
+    )
+    return htmx.div(
+        field_label(label, control_id, required=required),
+        htmx.span(prompt_text, id=prompt_id, css=MUTED),
+        held.input,
+        held.files,
+        field_notes(control_id, hint=hint, error=error, error_slot=True),
+        data=held.data,
+        css=_ZONE,
+    )
+
+
+def held_files(
+    control_id: str,
+    *,
+    name: str,
+    accept: Sequence[str] | None,
+    max_size: int | None,
+    max_files: int | None,
+    remove_label: str | None,
+    look: FileLook,
+    input_css: Style,
+    described_by: str,
+    required: bool = False,
+    disabled: bool = False,
+    invalid: bool = False,
+) -> HeldFiles:
+    """The file input ``control_id`` and the list of its files, as the client script drives them.
+
+    Internal: the one writer of the parts of ``ui.drop_zone`` and of the attachments of
+    ``ui.chat_composer``. The limits are checked by the caller (``verified_accept``,
+    ``verified_limit``); ``remove_label`` and the messages of refused files are the texts of the
+    call or of ``Texts``. The error of the input, ``<control_id>-error``, is written by the caller.
+    """
+    texts: Texts = state_of(Texts)
     remove: str = _template(
         accessible_name(
             texts.drop_zone_remove_label if remove_label is None else remove_label,
@@ -187,11 +299,9 @@ def drop_zone(
         DROP_ZONE_TOO_LARGE: _template(texts.drop_zone_too_large, frozenset({_NAME, _LIMIT})),
         DROP_ZONE_TOO_MANY: _template(texts.drop_zone_too_many, frozenset({_LIMIT})),
     }
-    notes: str | None = described(control_id, hint=hint, error=error, error_slot=True)
-    return htmx.div(
-        field_label(label, control_id, required=required),
-        htmx.span(prompt_text, id=prompt_id, css=MUTED),
-        htmx.input(
+    return HeldFiles(
+        data={key: value for key, value in carried.items() if value is not None},
+        input=htmx.input(
             id=control_id,
             name=name,
             type="file",
@@ -199,30 +309,32 @@ def drop_zone(
             multiple=max_files != 1,
             required=required,
             disabled=disabled,
-            aria_describedby=f"{prompt_id} {notes}",
-            aria_invalid=True if error else None,
-            css=_INPUT,
+            aria_describedby=described_by,
+            aria_invalid=True if invalid else None,
+            css=input_css,
         ),
-        htmx.ul(
-            hidden=True, id=f"{control_id}-files", data={DROP_ZONE_PART: DROP_ZONE_LIST}, css=_LIST
-        ),
-        htmx.template(
-            htmx.li(
-                htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=_ITEM_NAME),
-                htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=_ITEM_SIZE),
-                htmx.button(
-                    icon("x", size="small"),
-                    type="button",
-                    aria_label=remove,
-                    title=remove,
-                    data={DROP_ZONE_PART: DROP_ZONE_REMOVE},
-                    css=_REMOVE,
-                ),
-                css=_ITEM,
+        files=htmx.fragment(
+            htmx.ul(
+                hidden=True,
+                id=f"{control_id}-files",
+                data={DROP_ZONE_PART: DROP_ZONE_LIST},
+                css=look.files,
             ),
-            data={DROP_ZONE_PART: DROP_ZONE_ITEM},
+            htmx.template(
+                htmx.li(
+                    htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=look.name),
+                    htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=look.size),
+                    htmx.button(
+                        icon("x", size="small"),
+                        type="button",
+                        aria_label=remove,
+                        title=remove,
+                        data={DROP_ZONE_PART: DROP_ZONE_REMOVE},
+                        css=_REMOVE,
+                    ),
+                    css=look.item,
+                ),
+                data={DROP_ZONE_PART: DROP_ZONE_ITEM},
+            ),
         ),
-        field_notes(control_id, hint=hint, error=error, error_slot=True),
-        data={key: value for key, value in carried.items() if value is not None},
-        css=_ZONE,
     )

@@ -114,6 +114,26 @@ def button_styles(variant: Variant, size: ButtonSize, block: bool) -> Sequence[S
     ]
 
 
+def icon_button_styles(variant: Variant, size: ButtonSize) -> Sequence[Style]:
+    """The styles of ``icon_button``, for elements which are not made by it (internal)."""
+    return [
+        *button_styles(variant, size, False),
+        _ICON_BUTTON,
+        *picked(_ICON_BUTTON_SIZES, size, "button size"),
+    ]
+
+
+def download_data(
+    checked: CheckedDownload, data: Mapping[str, str] | None = None, /
+) -> Mapping[str, str] | None:
+    """The ``data-*`` attributes of a link which saves the file at ``checked`` (internal).
+
+    A file of another origin is saved by the script through a frame, which it does for this mark
+    only: the server checked the address, the script does not decide it again.
+    """
+    return {**(data or {}), DOWNLOAD_FRAME: ""} if checked.foreign else data
+
+
 def action_attributes(
     action: Action | Literal["submit"] | None,
     /,
@@ -264,11 +284,7 @@ def icon_button(
         type="submit" if action == "submit" else "button",
         aria_label=label,
         title=label,
-        css=[
-            *button_styles(variant, size, False),
-            _ICON_BUTTON,
-            *picked(_ICON_BUTTON_SIZES, size, "button size"),
-        ],
+        css=icon_button_styles(variant, size),
         data=written,
         disabled=disabled,
         **sent,
@@ -424,8 +440,6 @@ def download_button(
         href=checked.address,
         download=True,
         id=own_id(id, what="Button id"),
-        # a file of another origin is saved by the script through a frame, which it does for this
-        # mark only: the server checked the address, the script does not decide it again
-        data={**(data or {}), DOWNLOAD_FRAME: ""} if checked.foreign else data,
+        data=download_data(checked, data),
         css=button_styles(variant, size, block),
     )

@@ -6,7 +6,9 @@
 // is marked invalid until the next choice which is all valid. The files held are listed with a
 // button which removes each. Files the browser puts back in an input (a page restored from the
 // back-forward cache, a form restored on reload) are listed and checked like a choice when a zone
-// appears and on "pageshow". Without this script the zone is a plain file input.
+// appears and on "pageshow". Without this script the zone is a plain file input. A chat composer
+// with attachments is such a zone too, whose files chat.js takes out, puts back and adds to through
+// the functions exported at the end, so the files held have this module as their one owner.
 import { part as domPart, filled, onContent } from "./dom.js";
 import { afterReset } from "./forms.js";
 import {
@@ -138,7 +140,10 @@ const render = (root) => {
   list.replaceChildren();
   for (const file of heldBy(input)) {
     const item = template.content.firstElementChild.cloneNode(true);
-    part(item, DROP_ZONE_NAME).textContent = file.name;
+    const name = part(item, DROP_ZONE_NAME);
+    name.textContent = file.name;
+    // the whole name, where the look cuts a long one short
+    name.title = file.name;
     part(item, DROP_ZONE_SIZE).textContent = sized(file.size);
     const remove = part(item, DROP_ZONE_REMOVE);
     for (const attribute of ["aria-label", "title"]) {
@@ -329,6 +334,21 @@ const onPageShow = (event) => {
     restoreAll();
   }
 };
+
+// the files the input of a zone holds
+export const heldFiles = (root) => heldBy(inputOf(root));
+
+// files put in the input of a zone as they are, already taken once - none to empty it: listed, and
+// the message of refused files cleared
+export const holdFiles = (root, files) => {
+  const input = inputOf(root);
+  setFiles(input, files);
+  say(input, []);
+  render(root);
+};
+
+// files given to a zone other than by its input or a drop (pasted): taken as a drop is
+export const addFiles = (root, files) => choose(root, files, { changed: false });
 
 export const install = () => {
   document.addEventListener("dragenter", onDragEnter);

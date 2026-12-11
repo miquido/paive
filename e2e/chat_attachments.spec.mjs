@@ -1,0 +1,239 @@
+import { expect } from "@playwright/test";
+import { HTTP, scan, test, uniqueTitle } from "./fixtures.mjs";
+
+// The composer of the showcase takes three files of 100 kB at most, of a few types
+// (ChatAttachments); the server shows the files of a sent message as chips. A message with
+// "broken" in it fails before anything is answered, one with "slow" is answered slowly.
+const FIXTURE = "e2e/upload-fixture.txt";
+const FIXTURE_NAME = "upload-fixture.txt";
+const NOT_TAKEN = /not a type of file/u;
+const TOO_LARGE = /larger than 100 kB/u;
+const TOO_MANY = /the limit is 3/u;
+const NO_MESSAGE = /^\s*$/u;
+const BYTES = /\d+ byte/u;
+const YOU = /^You/u;
+const ENDED = "Press Stop to end it early";
+const OVER_THE_LIMIT = 100_001;
+const ALONE = /^alone\.txt\s*11 byte$/u;
+const REPLY = 'article[id^="chat-reply-"]';
+const AT_THE_CHAT = /\/chat$/u;
+const SLOW_REPLY = 60_000; // ms: a slow reply takes about fifteen seconds
+const TEXT = "text/plain";
+
+const file = (name, text = name) => ({ buffer: Buffer.from(text), mimeType: TEXT, name });
+
+const open = async (page) => {
+  await page.goto("/chat");
+  const composer = page.locator("[data-chat-composer]");
+  return {
+    area: page.getByRole("textbox", { name: "Your message" }),
+    chips: page.locator("#pv-message-attachments-files"),
+    composer,
+    error: page.locator("#pv-message-attachments-error"),
+    input: page.getByLabel("Attach files"),
+    log: page.getByRole("log", { name: "Conversation with support" }),
+  };
+};
+
+const names = (input) =>
+  input.evaluate((element) => [...element.files].map((chosen) => chosen.name));
+
+// the message of the user (its author is "You") which carries the file `name`
+const sentWith = (log, name) =>
+  log.getByRole("article").filter({ hasText: YOU }).filter({ hasText: name });
+
+// files given to an element of the composer as the browser gives them: dropped, or pasted
+const drop = (target, files) =>
+  target.evaluate((element, given) => {
+    const transfer = new DataTransfer();
+    for (const { name, text, type } of given) {
+      transfer.items.add(new File([text], name, { type }));
+    }
+    for (const kind of ["dragenter", "dragover", "drop"]) {
+      element.dispatchEvent(
+        new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer: transfer }),
+      );
+    }
+  }, files);
+
+const paste = (target, files) =>
+  target.evaluate((element, given) => {
+    const transfer = new DataTransfer();
+    for (const { name, text, type } of given) {
+      transfer.items.add(new File([text], name, { type }));
+    }
+    // a paste event made in the page carries no clipboard of its own in every browser
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: transfer });
+    element.dispatchEvent(event);
+  }, files);
+
+test("a file chosen is a chip with its name and size, and its button removes it", async ({
+  page,
+}) => {
+  const { chips, input } = await open(page);
+  await expect(chips).toBeHidden();
+  await input.setInputFiles(FIXTURE);
+
+  const chip = chips.getByRole("listitem");
+  await expect(chip).toHaveCount(1);
+  await expect(chip).toContainText(FIXTURE_NAME);
+  await expect(chip).toContainText(BYTES);
+  await chips.getByRole("button", { name: `Remove ${FIXTURE_NAME}` }).click();
+  await expect(chips).toBeHidden();
+  expect(await names(input)).toEqual([]);
+  await expect(input).toBeFocused();
+});
+
+test("a file too large, one of a wrong type and one too many are refused and told", async ({
+  page,
+}) => {
+  const { chips, error, input } = await open(page);
+  await input.setInputFiles([file("huge.txt", "x".repeat(OVER_THE_LIMIT))]);
+  await expect(error).toHaveText(TOO_LARGE);
+  await expect(error).toHaveAttribute("role", "alert");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(input).toHaveAccessibleDescription(TOO_LARGE);
+  await expect(chips).toBeHidden();
+
+  await input.setInputFiles([
+    { buffer: Buffer.from("x"), mimeType: "application/x-msdownload", name: "run.exe" },
+  ]);
+  await expect(error).toHaveText(NOT_TAKEN);
+
+  await input.setInputFiles(["a", "b", "c", "d"].map((name) => file(`${name}.txt`)));
+  await expect(error).toHaveText(TOO_MANY);
+  await expect(chips.getByRole("listitem")).toHaveCount(3);
+
+  // a choice which is all valid clears the message
+  await chips.getByRole("button", { name: "Remove a.txt" }).click();
+  await expect(error).toHaveText(NO_MESSAGE);
+  await expect(input).not.toHaveAttribute("aria-invalid");
+});
+
+test("a text with a file is sent, the chips appear on the message and leave the composer", async ({
+  page,
+}) => {
+  const { area, chips, input, log } = await open(page);
+  const text = uniqueTitle("With a file");
+  await area.fill(text);
+  await input.setInputFiles(FIXTURE);
+  await page.getByRole("button", { name: "Send" }).click();
+
+  const sent = sentWith(log, text);
+  await expect(sent).toHaveCount(1);
+  await expect(sent.getByRole("listitem")).toContainText(FIXTURE_NAME);
+  await expect(sent.getByRole("listitem")).toContainText(BYTES);
+  // the showcase keeps no file: a chip of a sent message has nothing to save
+  await expect(sent.getByRole("link")).toHaveCount(0);
+  await expect(chips).toBeHidden();
+  expect(await names(input)).toEqual([]);
+  await expect(area).toHaveValue("");
+  await expect(area).toBeFocused();
+});
+
+test("Enter sends a message of files alone, which has chips and no text", async ({ page }) => {
+  const { area, chips, input, log } = await open(page);
+  await input.setInputFiles([file("alone.txt", "just a file")]);
+  await area.press("Enter");
+
+  const sent = sentWith(log, "alone.txt");
+  await expect(sent).toHaveCount(1);
+  await expect(sent.getByRole("listitem")).toHaveText(ALONE);
+  await expect(chips).toBeHidden();
+  await expect(log.locator(REPLY)).toContainText(ENDED);
+  // without files Enter sends no blank message
+  await area.press("Enter");
+  await expect(log.getByRole("article").filter({ hasText: YOU })).toHaveCount(1);
+});
+
+test("a send which placed nothing, or was refused, puts the text and the files back", async ({
+  page,
+}) => {
+  page.tolerate(HTTP.unprocessable);
+  const { area, chips, input, log } = await open(page);
+  const text = uniqueTitle("broken");
+  await area.fill(text);
+  await input.setInputFiles([file("one.txt"), file("two.txt")]);
+  await area.press("Enter");
+
+  // the answer streamed nothing of the message: the log says it was interrupted
+  await expect(log.getByText("Interrupted")).toBeVisible();
+  await expect(area).toHaveValue(text);
+  await expect(chips.getByRole("listitem")).toHaveCount(2);
+  expect(await names(input)).toEqual(["one.txt", "two.txt"]);
+
+  await page.route("**/chat/send", (route) =>
+    route.fulfill({ body: "Not now.", contentType: "text/html", status: HTTP.unprocessable }),
+  );
+  await area.fill("");
+  await area.press("Enter");
+  await expect(page.getByText("Not now.")).toBeVisible();
+  await expect(chips.getByRole("listitem")).toHaveCount(2);
+  expect(await names(input)).toEqual(["one.txt", "two.txt"]);
+  await expect(sentWith(log, "one.txt")).toHaveCount(0);
+});
+
+test("files chosen while a send is on its way are kept when it fails", async ({ page }) => {
+  page.tolerate(HTTP.unprocessable);
+  let release = () => undefined;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/chat/send", async (route) => {
+    await gate;
+    await route.fulfill({ body: "Not now.", contentType: "text/html", status: HTTP.unprocessable });
+  });
+  const { area, chips, input } = await open(page);
+  await input.setInputFiles([file("sent.txt")]);
+  await area.press("Enter");
+  // taken out with the text when the request was built; the answer is held back
+  await expect(chips).toBeHidden();
+  await input.setInputFiles([file("meanwhile.txt")]);
+  release();
+
+  await expect(page.getByText("Not now.")).toBeVisible();
+  expect(await names(input)).toEqual(["meanwhile.txt"]);
+});
+
+test("files dropped on the composer or pasted in its text are held", async ({ page }) => {
+  const { area, chips, composer, input } = await open(page);
+  await drop(area, [{ name: "dropped.txt", text: "dropped", type: TEXT }]);
+  await expect(chips.getByRole("listitem")).toHaveCount(1);
+  await expect(composer.locator("[data-dragging]")).toHaveCount(0);
+
+  await paste(area, [{ name: "pasted.txt", text: "pasted", type: TEXT }]);
+  await expect(chips.getByRole("listitem")).toHaveCount(2);
+  expect(await names(input)).toEqual(["dropped.txt", "pasted.txt"]);
+  // a paste of files writes nothing in the text
+  await expect(area).toHaveValue("");
+});
+
+test("the file of a chip is saved while a reply streams, which goes on to its end", async ({
+  page,
+}) => {
+  test.setTimeout(SLOW_REPLY);
+  const { area, log } = await open(page);
+  await area.fill(uniqueTitle("slow file"));
+  await area.press("Enter");
+  const stop = page.getByRole("button", { name: "Stop" });
+  await expect(stop).toBeVisible();
+
+  const saved = page.waitForEvent("download");
+  await log.getByRole("link", { name: "Download activity.csv" }).click();
+  expect((await saved).suggestedFilename()).toBe("activity.csv");
+
+  // the stream was not stopped by the download: the reply arrives whole and Stop goes away
+  await expect(log.locator(REPLY)).toContainText(ENDED, { timeout: SLOW_REPLY });
+  await expect(stop).toBeHidden();
+  await expect(page).toHaveURL(AT_THE_CHAT);
+});
+
+test("the page passes axe with chips held and an error shown", async ({ page }) => {
+  const { input } = await open(page);
+  await input.setInputFiles([
+    { buffer: Buffer.from("x"), mimeType: "application/x-msdownload", name: "run.exe" },
+  ]);
+  await input.setInputFiles([file("a-file-with-a-rather-long-name-which-is-cut-short.txt")]);
+  expect(await scan(page)).toEqual([]);
+});
