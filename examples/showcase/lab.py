@@ -10,7 +10,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import views
-from examples.showcase.common import FAVICON_PATH
+from examples.showcase.common import CHIME, CHIME_PATH, FAVICON_PATH
 from examples.showcase.data import ASSIGNEES, NOTE_RATING, NOTES, Note
 from paive import (
     Action,
@@ -446,6 +446,10 @@ def sections(base: str) -> Node:
                     ui.image(
                         f"{base}{FAVICON_PATH}", "The logo of the application", width=32, height=32
                     ),
+                ),
+                # the policy lets a page play the sound of its own site
+                htmx.audio(
+                    controls=True, src=f"{base}{CHIME_PATH}", aria_label="A short chime", id="chime"
                 ),
             ),
             ui.link("A page which is guarded", href=guarded),
@@ -975,6 +979,10 @@ async def view(request: Request) -> Response:
     return update(
         people_view(ui.list_view(*(ui.list_row(name) for name in ASSIGNEES), label="People"))
     )
+
+
+async def chime(request: Request) -> Response:
+    return Response(CHIME, media_type="audio/wav")
 
 
 async def refuse(request: Request) -> Response:

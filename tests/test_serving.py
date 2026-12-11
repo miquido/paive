@@ -12,6 +12,7 @@ from starlette.routing import Mount, Route
 
 from paive import (
     Branding,
+    MediaSources,
     fragment_response,
     mount_base,
     mount_base_of,
@@ -34,7 +35,7 @@ from paive._assets import (
     _fonts,  # pyright: ignore[reportPrivateUsage]
     check_unicode_range,
 )
-from paive.markup import Styles, htmx
+from paive.markup import Document, Styles, htmx
 from paive.pages import page_head
 from tests._asgi import call, request_of
 
@@ -81,8 +82,56 @@ def test_a_page_carries_the_policy_made_from_its_inline_sources() -> None:
     assert all(digest in policy for digest in (*sources.scripts, *sources.styles))
     assert "default-src 'none'" in policy
     assert "font-src 'self'" in policy
+    assert "media-src 'self'; connect-src" in policy
     assert response.headers["referrer-policy"] == "no-referrer"
     assert response.headers["cache-control"] == "no-store"
+
+
+def _bare_page() -> Document:
+    return htmx.document(htmx.head(), htmx.body(), lang="en")
+
+
+def test_no_origin_is_a_media_source_by_default() -> None:
+    assert MediaSources().origins == ()
+
+
+@pytest.mark.asyncio
+async def test_the_policy_allows_the_own_site_as_the_only_media_source_by_default() -> None:
+    assert "media-src 'self'; connect-src" in page_policy(_bare_page())
+    async with ctx.scope("test", MediaSources()):
+        assert "media-src 'self'; connect-src" in page_policy(_bare_page())
+
+
+@pytest.mark.asyncio
+async def test_the_policy_allows_the_media_sources_after_the_own_site_in_their_order() -> None:
+    sources = MediaSources(
+        origins=("https://b.example", "http://localhost:8765", "https://b.example")
+    )
+    async with ctx.scope("test", sources):
+        policy = page_policy(_bare_page())
+        response = page_response(_bare_page())
+
+    assert "media-src 'self' https://b.example http://localhost:8765; connect-src" in policy
+    assert response.headers["content-security-policy"] == policy
+    assert "blob:" not in policy
+
+
+@pytest.mark.parametrize(
+    ("origin", "reason"),
+    [
+        ("http://media.example.com", "not secure"),
+        ("https://media.example.com/", "no path"),
+        ("https://media.example.com/path", "no path"),
+        ("https://[::1]", "IPv6 address, which a policy"),
+        ("https://my_app.example", "a policy cannot name"),
+        ("https://media.example.com:443", "default port"),
+    ],
+)
+def test_a_media_source_which_is_not_exactly_a_secure_origin_is_refused_as_such(
+    origin: str, reason: str
+) -> None:
+    with pytest.raises(ValidationError, match=f"media source.*{reason}"):
+        MediaSources(origins=(origin,))
 
 
 @pytest.mark.asyncio

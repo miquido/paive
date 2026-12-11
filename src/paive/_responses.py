@@ -6,6 +6,7 @@ from starlette.responses import Response
 
 from paive._context import state_of
 from paive._download_sources import DownloadSources
+from paive._media_sources import MediaSources
 from paive.markup import Document, InlineSources, Node, document_response, html_response
 
 __all__ = (
@@ -23,9 +24,10 @@ def _policy(sources: InlineSources, /) -> str:
     # the files of other origins are saved through a hidden frame, which `default-src` blocks
     origins: Sequence[str] = state_of(DownloadSources).origins
     frames: str = f"frame-src {' '.join(origins)}; " if origins else ""
+    media: str = " ".join(("'self'", *state_of(MediaSources).origins))
     return (
         f"default-src 'none'; script-src {scripts}; style-src {styles}; "
-        "img-src 'self' https: data:; font-src 'self'; connect-src 'self'; "
+        f"img-src 'self' https: data:; font-src 'self'; media-src {media}; connect-src 'self'; "
         f"{frames}form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     )
 
@@ -38,8 +40,9 @@ def page_policy(page: Document, /) -> str:
 
     It reads the ``DownloadSources`` of the context: with origins listed there the policy has a
     ``frame-src`` of exactly those origins, which the page needs to save a file of another origin
-    through a hidden frame, and without any it has no ``frame-src`` and frames are blocked. Call it
-    in the context the page is answered in.
+    through a hidden frame, and without any it has no ``frame-src`` and frames are blocked. It reads
+    the ``MediaSources`` too: ``media-src`` is ``'self'`` and the origins listed there. Call it in
+    the context the page is answered in.
 
     The whole page is rendered to find its inline code (``Document.inline_sources``), so writing
     the page as well renders it twice; ``page_response`` renders it once.

@@ -1,12 +1,10 @@
-import re
-from collections.abc import MutableMapping, Sequence
-from typing import Annotated, Final
-from urllib.parse import urlsplit
+from collections.abc import Sequence
+from typing import Annotated
 
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive._origin_text import checked_origin, origin_of
+from paive._origin_text import origin_of, verified_origins
 from paive.markup import MarkupError
 from paive.markup._urls import check_url
 
@@ -15,48 +13,6 @@ __all__ = (
     "DownloadSources",
     "checked_download",
 )
-
-# the hosts which are the machine itself: a page of a developer is served from one and the files
-# from another, over http, as they never leave the machine
-_LOOPBACK: Final = frozenset({"localhost", "127.0.0.1"})
-
-
-# a host a policy can name: the host-char of the grammar of CSP is a letter, a digit or a hyphen, so
-# an underscore cannot be in a source; a trailing dot and a label which begins or ends with a hyphen
-# are allowed by the grammar but refused here by choice - no host of a file server is written so
-_POLICY_LABEL: Final = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
-_POLICY_HOST: Final = re.compile(rf"{_POLICY_LABEL}(?:\.{_POLICY_LABEL})*")
-
-
-def _verified_origins(value: Sequence[str]) -> Sequence[str]:
-    checked: MutableMapping[str, None] = {}
-    for origin in value:
-        written: str = checked_origin(origin, what="download source")
-        host: str | None = urlsplit(written).hostname
-        # a policy cannot name an IPv6 address: a browser drops it from the host sources
-        if host is not None and ":" in host:
-            raise ValueError(
-                f"The download source {origin!r} is an IPv6 address, which a policy cannot name: "
-                "use a host name"
-            )
-
-        if host is not None and _POLICY_HOST.fullmatch(host) is None:
-            raise ValueError(
-                f"The download source {origin!r} has a host a policy cannot name: its labels are "
-                "letters, digits and hyphens, none beginning or ending with a hyphen, no "
-                "underscore or trailing dot"
-            )
-
-        if urlsplit(written).scheme != "https" and host not in _LOOPBACK:
-            raise ValueError(
-                f"The download source {origin!r} is not secure: a source is 'https', or 'http' "
-                "for 'localhost' and '127.0.0.1' only"
-            )
-
-        # a repeated origin is one origin, in the order it was first written
-        checked[written] = None
-
-    return tuple(checked)
 
 
 class DownloadSources(State):
@@ -87,7 +43,7 @@ class DownloadSources(State):
         When an origin is not of that form or is ``http`` of a host which is not the machine itself.
     """
 
-    origins: Annotated[Sequence[str], Verifier(_verified_origins)] = ()
+    origins: Annotated[Sequence[str], Verifier(verified_origins("download source"))] = ()
 
 
 class CheckedDownload(State):

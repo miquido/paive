@@ -2,6 +2,7 @@ from paive._application import application
 from paive._download_sources import DownloadSources
 from paive._events import changed, on_changed
 from paive._localization import Language, Localization, language_address, localization_middleware
+from paive._media_sources import MediaSources
 from paive._origin import SameOrigin, same_origin
 from paive._placement import Append, Download, KeyedView, Prepend, Remove, View, update, view
 from paive._routing import Address, Endpoint, Handler, address, current_request, routing
@@ -87,6 +88,7 @@ __all__ = (
     "LightDark",
     "Localization",
     "Logo",
+    "MediaSources",
     "MultipartForm",
     "Node",
     "PageMeta",

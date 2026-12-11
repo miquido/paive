@@ -1,5 +1,7 @@
 """What the modules of the application share and which names no handler: the leaf of the imports."""
 
+import wave
+from io import BytesIO
 from os import environ
 
 from paive import static_version
@@ -17,3 +19,23 @@ FAVICON_PATH = f"favicon.svg?v={static_version(FAVICON)}"  # below the base, lik
 # a file server of its own. `make examples` serves on port 8000; the browser tests set the variable
 # for the port they use.
 FILES_ORIGIN = environ.get("SHOWCASE_FILES_ORIGIN", "http://localhost:8000")
+
+# A tiny sound for the lab to play, built once: a tenth of a second of a 440 Hz square wave, 8-bit
+# mono at 8 kHz. Served by `lab.chime` at `CHIME_PATH`.
+CHIME_PATH = "lab/chime.wav"
+_RATE = 8000
+_HALF_PERIOD = _RATE // 880
+
+
+def _chime() -> bytes:
+    sound = BytesIO()
+    with wave.open(sound, "wb") as writer:
+        writer.setnchannels(1)
+        writer.setsampwidth(1)
+        writer.setframerate(_RATE)
+        writer.writeframes(bytes(160 if i // _HALF_PERIOD % 2 else 96 for i in range(_RATE // 10)))
+
+    return sound.getvalue()
+
+
+CHIME = _chime()

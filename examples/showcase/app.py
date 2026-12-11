@@ -10,10 +10,18 @@ from starlette.applications import Starlette
 from starlette.routing import BaseRoute, Route
 
 from examples.showcase import actions, lab, pages
-from examples.showcase.common import FAVICON, FILES_ORIGIN
+from examples.showcase.common import CHIME_PATH, FAVICON, FILES_ORIGIN
 from examples.showcase.languages import LOCALIZATION
 from examples.showcase.views import LOGO, LOGO_DARK, STYLES
-from paive import Branding, DownloadSources, LightDark, Localization, application, static_route
+from paive import (
+    Branding,
+    DownloadSources,
+    LightDark,
+    Localization,
+    MediaSources,
+    application,
+    static_route,
+)
 
 
 def create_app(localization: Localization = LOCALIZATION) -> Starlette:
@@ -32,6 +40,8 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
             STYLES,
             # the origins besides its own the pages save files from: see `common.FILES_ORIGIN`
             DownloadSources(origins=(FILES_ORIGIN,)),
+            # and plays media from: the lab has a sound of the same origin
+            MediaSources(origins=(FILES_ORIGIN,)),
         ),
         # handlers are addresses: `Action(endpoint=handler)`, `Endpoint(handler, task_id=7)`
         routes=routes(),
@@ -102,6 +112,7 @@ def routes() -> Sequence[BaseRoute]:
         Route("/lab/notice", lab.notice, methods=["POST"]),
         Route("/lab/tag", lab.forget_tag, methods=["DELETE"]),
         Route("/lab/refuse", lab.refuse, methods=["POST"]),
+        Route(f"/{CHIME_PATH}", lab.chime),
         static_route("/favicon.svg", FAVICON, "image/svg+xml"),
         static_route("/logo.svg", LOGO, "image/svg+xml"),
         static_route("/logo-dark.svg", LOGO_DARK, "image/svg+xml"),

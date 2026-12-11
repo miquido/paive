@@ -76,7 +76,7 @@ src/paive/
 
 ## Browser side and CSP
 
-Pages are served with `default-src 'none'`, a `script-src` of `'self'` (the linked `paive.js`) plus the `'sha256-...'` hashes of the page's inline scripts, a `style-src` of `'self'` plus the hashes of its inline styles, `img-src 'self' https: data:`, `font-src 'self'`, `connect-src 'self'`, `form-action 'self'`, `base-uri 'none'` and `frame-ancestors 'none'` - and a `frame-src` of the origins of `DownloadSources` when the context lists any (`page_policy` in `serving.py`). So:
+Pages are served with `default-src 'none'`, a `script-src` of `'self'` (the linked `paive.js`) plus the `'sha256-...'` hashes of the page's inline scripts, a `style-src` of `'self'` plus the hashes of its inline styles, `img-src 'self' https: data:`, `media-src 'self'` plus the origins of `MediaSources`, `font-src 'self'`, `connect-src 'self'`, `form-action 'self'`, `base-uri 'none'` and `frame-ancestors 'none'` - and a `frame-src` of the origins of `DownloadSources` when the context lists any (`page_policy` in `serving.py`). So:
 
 - no `onclick`, no `style=""`; the only inline code is `htmx.inline_script(...)` / `htmx.inline_style(...)`, allowed by hash. A linked `<script src>` runs only from the site itself - put code in `client/`, bundled into `paive.js`
 - no `hx-on:*`, no `js:` prefix in `hx-vals`/`hx-confirm`, no `[filter]` expressions in `hx-trigger` - htmx

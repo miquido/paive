@@ -49,7 +49,7 @@ knows every element, attribute and CSS property: let it correct you.
     `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `ErrorWording`, `Theme`, `Guard`, `Branding`, `Logo`,
     `PageMeta`, `PageSide`, `bind_form`, `form_values`, `FormErrors`,
     `FieldError`, `Length`, `Bounds`, `Control`, `Formats`, `Language`, `Localization`, `language_address`, `localization_middleware`,
-    `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `Download`, `DownloadSources`, `download_response`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
+    `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `Download`, `DownloadSources`, `MediaSources`, `download_response`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
     `JS`, `MAIN_CSS`, `MAIN_JS`, `changed`, `on_changed`, `HtmxLoading`, `HtmxSettings`, `PageWidth`, `fragment_response`, `page_response`, `page_policy`, `shared_routes`, `static_route`,
     `static_version`, `main_css_src`, `main_js_src`, `mount_base`, `mount_base_of`, `no_store`,
     `read_body`, `read_form`, `read_form_values` and `read_multipart`. The other types and constants

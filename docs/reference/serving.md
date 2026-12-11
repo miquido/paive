@@ -11,6 +11,7 @@ Responses, the shared assets and reading request bodies.
         - MAIN_JS
         - STREAM_END
         - DownloadSources
+        - MediaSources
         - MultipartForm
         - ServerEvent
         - UploadedFile

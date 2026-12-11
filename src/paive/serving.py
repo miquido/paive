@@ -21,6 +21,7 @@ from paive._bodies import (
 from paive._download_sources import DownloadSources
 from paive._downloads import download_response
 from paive._errors import error_handlers, error_response, refusal, server_error
+from paive._media_sources import MediaSources
 from paive._responses import (
     fragment_response,
     mount_base,
@@ -37,6 +38,7 @@ __all__ = (
     "MAIN_JS",
     "STREAM_END",
     "DownloadSources",
+    "MediaSources",
     "MultipartForm",
     "ServerEvent",
     "UploadedFile",

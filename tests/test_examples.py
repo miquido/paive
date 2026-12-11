@@ -212,6 +212,15 @@ async def test_the_showcase_answers_what_does_not_exist_with_404(
 
 
 @pytest.mark.asyncio
+async def test_the_lab_sound_is_a_wav_of_the_own_site(showcase: Starlette) -> None:
+    status, headers, sound = await call(showcase, "GET", "/lab/chime.wav")
+
+    assert status == 200
+    assert headers["content-type"] == "audio/wav"
+    assert sound.startswith(b"RIFF")
+
+
+@pytest.mark.asyncio
 async def test_the_page_of_a_missing_task_is_a_page(showcase: Starlette) -> None:
     status, _, body = await request(showcase, "GET", "/tasks/9999")
     assert status == 404

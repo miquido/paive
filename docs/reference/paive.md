@@ -37,6 +37,7 @@ The root package re-exports the names applications use most.
         - Length
         - LightDark
         - Localization
+        - MediaSources
         - Logo
         - MultipartForm
         - Node
