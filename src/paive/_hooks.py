@@ -18,6 +18,8 @@ BUSY: Final = "busy"
 # whose text area sends on Enter
 CHAT_LOG: Final = "chat-log"
 CHAT_COMPOSER: Final = "chat-composer"
+# marks a chat item which is still being produced (aria-busy says it to assistive technology)
+CHAT_PENDING: Final = "chat-pending"
 
 # the attribute of the wrapper of a combobox or a multi-select, which the client script enhances;
 # its value is the kind - ``select`` (a ``select`` and the widget which stands for it),

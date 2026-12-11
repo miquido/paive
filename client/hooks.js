@@ -4,6 +4,7 @@
 export const BUSY = "busy";
 export const CHAT_LOG = "chat-log";
 export const CHAT_COMPOSER = "chat-composer";
+export const CHAT_PENDING = "chat-pending";
 export const COMBOBOX = "combobox";
 export const COMBOBOX_PART = "combobox-part";
 export const COMBOBOX_EMPTY = "combobox-empty";

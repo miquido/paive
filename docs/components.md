@@ -1923,12 +1923,14 @@ async def preview(request):
 
 ## Chat
 
-| Component                                                                                                                           | Purpose                                     |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `chat_log(*messages, label, id)`                                                                                                    | The conversation, in a scrolling, named log |
-| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None)`                                                  | One message                                 |
-| `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, send_label=None, hint=None, error=None, id=None)` | The form which sends a message              |
-| `typing(text=None)`                                                                                                                 | A status that the other side is writing     |
+| Component                                                                                                                           | Purpose                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `chat_log(*messages, label, id, live_endpoint=None)`                                                                                | The conversation, in a scrolling, named log     |
+| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None)`                                                  | One message                                     |
+| `chat_step(title, *details, description=None, status=None, at=None, id=None)`                                                       | One action on the way to a reply, a compact row |
+| `chat_notice(text, *, tone="info", at=None, id=None)`                                                                               | One muted line for what is no message           |
+| `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, send_label=None, hint=None, error=None, id=None)` | The form which sends a message                  |
+| `typing(text=None)`                                                                                                                 | A status that the other side is writing         |
 
 ```python
 from datetime import UTC, datetime
@@ -1952,6 +1954,36 @@ ui.chat_composer(
 ui.typing("Ada is writing…")
 ```
 
+A reply can show the work behind it, and an answer still being written:
+
+```python
+from datetime import UTC, datetime
+
+from paive import ui
+from paive.components import ChatPending, ChatStatus, Term
+
+ui.chat_step(
+    "Looked up the order",
+    ui.key_values(Term(name="Order", value="1042"), Term(name="Items", value="3")),
+    description="Order 1042",
+    status=ChatStatus(text="Found", tone="success"),
+    at=datetime(2026, 11, 24, 9, 31, tzinfo=UTC),
+)
+ui.chat_step("Checked the delivery status", status=ChatPending())
+ui.chat_notice("Earlier messages were archived.")
+ui.chat_message("Your order is on its way", author="Ada", status=ChatPending(text="Ada is writing…"))
+```
+
+A log which the server adds to as it goes connects to a stream of server-sent events:
+
+```python
+from paive import Target, ui
+
+LOG = Target(id="support-log")
+
+ui.chat_log(label="Conversation", id=LOG, live_endpoint="support/events")
+```
+
 - `chat_log` is a focusable `role="log"` region, which assistive technology reads new messages of
     politely. `id` is its id or the `Target` which holds it. The client script shows the end of the
     log when it first appears and keeps it in view as messages arrive, only while the reader is at
@@ -1959,7 +1991,26 @@ ui.typing("Ada is writing…")
 - `chat_message`: the `author` is always written, so who spoke is never told by the side or the
     colour alone. `content` is any node, `ui.markdown(..., breaks=True)` for formatting. `status` is
     a `ChatStatus(text=, tone="info")` after the message (sent, failed, edited); its `tone` colours
-    it and makes it heavier, but write the outcome in words as well
+    it and makes it heavier, but write the outcome in words as well. A `ChatPending(text=None)`
+    instead marks the message as still being written: it is `aria-busy` (and has the hook
+    `CHAT_PENDING`, `data-chat-pending`) and shows the pulsing dots with the text, `typing_text` of
+    `Texts` by default; send the message again with a `ChatStatus`, or none, when it is done
+- `chat_step` is a row of the log for an action taken on the way to a reply - a lookup, a search, a
+    computation, a piece of reasoning - never a bubble: compact and muted, with a rule at its start.
+    It shows the `title`, the `description` (muted, a summary of what the step was given, wrapped
+    where it does not fit), the `status` and the time `at`. `status` is a `ChatStatus` or a
+    `ChatPending`; a pending step is `aria-busy` and says `chat_step_pending_text` of `Texts`
+    (`In progress…`) by default. With `details` (any nodes: what it was given or returned) the row
+    is a native `details` with a chevron, shut until opened, which needs no script; without them it
+    cannot be opened. A blank `title` or `description` is refused with a `MarkupError`
+- `chat_notice` is one muted line across the log for what is no message (earlier messages were
+    archived, someone joined). A `tone` other than `info` colours it and makes it heavier; the
+    `text` is not blank (a `MarkupError`), and so is an unknown `tone`
+- `live_endpoint` of `chat_log` is the address of a stream of server-sent events (see
+    [Server-Sent Events](frontend.md#server-sent-events)): once the page is ready the log connects
+    to it and puts each message of the stream - a `chat_message`, a `chat_step` or a `chat_notice`,
+    or several - at its end (`beforeend`). The log is the live region which reads them. A finite
+    stream ends with `STREAM_END`, which closes the connection
 - Endpoint contract of `chat_composer`: it posts the message to `endpoint` as `name`, and the
     answer, which is the new `chat_message`s, is placed at the end of `target` (a CSS selector such
     as `"#chat"`, or the `Target` of the `chat_log`; `beforeend`). The same holds for any request or
@@ -2391,7 +2442,7 @@ Value types, made with keyword arguments only:
 | `Crumb(label=, href=None)`                                                                                                                   | `breadcrumbs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `MenuAction(label=, action=, variant="default", disabled=False)`, `MenuLink(label=, href=, variant="default", disabled=False)`               | `menu`, with the text `"separator"` between groups                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `AccordionItem(title=, content=, open=False)`                                                                                                | `accordion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `ChatStatus(text=, tone="info")`                                                                                                             | `chat_message(status=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `ChatStatus(text=, tone="info")`, `ChatPending(text=None)`                                                                                   | `chat_message(status=)`, `chat_step(status=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                                                | `nav_list`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `Suggestions(endpoint=, delay=0.3)`                                                                                                          | `combobox`, `multi_select`; `QUERY_PARAM` is the parameter of the text typed (`query`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `Datum(label=, value=)`, `Series(name=, values=)`, `ChartText(...)`                                                                          | The charts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |

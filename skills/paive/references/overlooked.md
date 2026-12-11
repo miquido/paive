@@ -61,7 +61,7 @@ constants are in `paive.components`); verify signatures with `help(...)`.
 | comparing two versions of a text                                              | `ui.text_diff(old, new, label=...)`: side by side, changed words marked (a mostly different line whole), unchanged runs folded                                                                |
 | Markdown, JSON or code rendering with a package                               | `ui.markdown`, `ui.json_view`, `ui.json_block`, `ui.key_values`, `ui.code_block(copy=True)`; `ui.json_editor` with `parse_json_field`; `ui.markdown_editor`                              |
 | a charting library or hand-drawn SVG for bars and lines                       | `ui.bar_chart`, `ui.grouped_bar_chart`, `ui.line_chart`, `ui.donut_chart`, `ui.sparkline`; `paive.markup.svg` for drawings of your own                                                        |
-| a chat widget, a progress bar, a spinner, an empty list                       | `ui.chat_log`/`ui.chat_message`/`ui.chat_composer`/`ui.typing`; `ui.progress`, `ui.meter`, `ui.spinner`, `ui.skeleton`, `ui.empty_state`                                                      |
+| a chat widget, a progress bar, a spinner, an empty list                       | `ui.chat_log`/`ui.chat_message`/`ui.chat_step`/`ui.chat_notice`/`ui.chat_composer`/`ui.typing`; `ui.progress`, `ui.meter`, `ui.spinner`, `ui.skeleton`, `ui.empty_state`                                                      |
 | a `try`/`except` around an unchecked attribute value                          | none: values are checked when the element is built, and `MarkupError` is a programming error to fix, not to catch (except for data you pass to `check_url`)                                   |
 
 ## Features people forget

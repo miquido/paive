@@ -16,14 +16,12 @@ from examples.showcase.common import FILES_ORIGIN
 from examples.showcase.data import ACTIVITY, ASSIGNEES, LATEST, STATUSES, Query, Task
 from examples.showcase.languages import ShowcaseTexts
 from paive import (
-    STREAM_END,
     Action,
     Endpoint,
     Node,
     Paging,
     ServerEvent,
     Target,
-    address,
     download_response,
     event_stream_response,
     formatting,
@@ -33,6 +31,7 @@ from paive import (
     update,
 )
 from paive.components import (
+    ChatStatus,
     Crumb,
     Datum,
     LazyTab,
@@ -43,7 +42,6 @@ from paive.components import (
     parse_json_field,
 )
 from paive.markup import htmx
-from paive.pages import ON_READY
 
 PAUSE = 1.0  # seconds between the entries of the live feed
 FLOW_PAUSE = 1.5  # seconds between the messages of the live build
@@ -661,22 +659,30 @@ async def chat(request: Request) -> Response:
         "Chat",
         ui.chat_log(
             ui.chat_message("Hello! How can we help?", author="Support", at=datetime.now(UTC)),
+            ui.chat_step(
+                "Looked up your order",
+                ui.key_values(Term(name="Order", value="1042"), Term(name="Items", value="3")),
+                description="Order 1042",
+                status=ChatStatus(text="Found", tone="success"),
+                at=datetime.now(UTC),
+            ),
+            ui.chat_step(
+                "Checked the delivery status",
+                description="Carrier tracking for order 1042",
+                status=ChatStatus(text="Failed: the carrier did not answer", tone="error"),
+                at=datetime.now(UTC),
+            ),
+            ui.chat_notice("Earlier messages were archived."),
             label="Conversation with support",
             id=CHAT_LOG,
+            # Messages pushed by the server: each one is added to the end of the log
+            live_endpoint=chat_events,
         ),
         ui.chat_composer(
             endpoint=actions.chat_send,
             target=CHAT_LOG,
             label="Your message",
             hint="Enter sends, Shift+Enter adds a line.",
-        ),
-        # Messages pushed by the server: each one is appended to the log, the target of the element
-        htmx.div(
-            hx_sse_connect=address(chat_events),
-            hx_trigger=ON_READY,
-            hx_target=f"#{CHAT_LOG.id}",
-            hx_swap="beforeend",
-            hx_sse_close=STREAM_END,
         ),
         current=chat,
     )

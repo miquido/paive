@@ -4,10 +4,30 @@ from datetime import UTC, datetime
 import pytest
 from haiway import ValidationError
 
-from paive.components import CHAT_COMPOSER, CHAT_LOG, STYLES, ChatStatus, Target, ui
-from paive.components._chat import chat_composer, chat_log, chat_message, typing
+from paive import STREAM_END
+from paive.components import (
+    CHAT_COMPOSER,
+    CHAT_LOG,
+    CHAT_PENDING,
+    STYLES,
+    ChatPending,
+    ChatStatus,
+    Target,
+    ui,
+)
+from paive.components._chat import (
+    _STATUS_TONES,  # pyright: ignore[reportPrivateUsage]
+    chat_composer,
+    chat_log,
+    chat_message,
+    chat_notice,
+    chat_step,
+    typing,
+)
 from paive.formatting import time_of
 from paive.markup import MarkupError, htmx, render
+from paive.pages import ON_READY
+from paive.texts import Texts
 from tests._client import client_source
 
 HOSTILE = '"><script>alert(1)</script>'
@@ -267,3 +287,157 @@ def test_a_chat_status_tone_is_always_one_of_the_tones() -> None:
     plain = render(chat_message("a", author="x", status=ChatStatus(text="Sent")))
     info = ChatStatus(text="Sent", tone="info")
     assert plain == render(chat_message("a", author="x", status=info))
+
+
+def test_a_pending_message_is_busy_and_shows_the_pending_line_in_place_of_a_status() -> None:
+    html = render(chat_message("Draft", author="Ann", status=ChatPending()))
+    assert 'aria-busy="true"' in html
+    assert f"data-{CHAT_PENDING}" in html
+    assert html.count('aria-hidden="true"') == 1
+    assert html.endswith(f"<span>{Texts().typing_text}</span></span></article>")
+    assert 'role="' not in html
+    own = render(chat_message("Draft", author="Ann", status=ChatPending(text="Writing")))
+    assert "<span>Writing</span>" in own
+    assert Texts().typing_text not in own
+    settled = render(chat_message("Draft", author="Ann", status=ChatStatus(text="Sent")))
+    assert "aria-busy" not in settled
+    assert CHAT_PENDING not in settled
+    assert "aria-busy" not in render(chat_message("Draft", author="Ann"))
+
+
+def test_a_pending_text_is_not_blank_and_is_escaped() -> None:
+    assert ChatPending().text is None
+    with pytest.raises(ValidationError):
+        ChatPending(text=" ")
+
+    assert "<script>" not in render(chat_step("x", status=ChatPending(text=HOSTILE)))
+
+
+def test_a_step_with_details_is_a_native_details_with_the_row_as_its_summary() -> None:
+    html = render(chat_step("Looked up", ui.text("order 12"), ui.text("shipped")))
+    assert html.startswith("<details")
+    assert "<summary" in html
+    assert html.index("</summary>") < html.index("order 12") < html.index("shipped")
+    assert html.index("Looked up") < html.index("</summary>")
+    assert " open" not in html
+
+
+def test_a_step_without_details_is_a_plain_row_which_cannot_be_opened() -> None:
+    html = render(chat_step("Looked up"))
+    assert html.startswith("<div")
+    assert "<details" not in html
+    assert "<summary" not in html
+    assert "<article" not in html
+
+
+def test_a_step_shows_its_description_its_status_and_its_time() -> None:
+    moment = datetime(2026, 3, 4, 12, 30, tzinfo=UTC)
+    html = render(
+        chat_step(
+            "Looked up",
+            description="order 12",
+            status=ChatStatus(text="Done", tone="success"),
+            at=moment,
+        )
+    )
+    assert html.index("Looked up") < html.index("order 12") < html.index("Done")
+    assert render(time_of(moment)) in html
+    bare = render(chat_step("Looked up"))
+    assert "<time" not in bare
+    assert "order 12" not in bare
+
+
+def test_a_pending_step_is_busy_and_says_in_progress_by_default() -> None:
+    html = render(chat_step("Searching", status=ChatPending()))
+    assert html.startswith('<div aria-busy="true"')
+    assert f"data-{CHAT_PENDING}" in html
+    assert f"<span>{Texts().chat_step_pending_text}</span>" in html
+    assert "<span>Searching…</span>" in render(
+        chat_step("Searching", status=ChatPending(text="Searching…"))
+    )
+    detailed = render(chat_step("Searching", ui.text("x"), status=ChatPending()))
+    assert detailed.startswith('<details aria-busy="true"')
+
+
+def test_a_step_escapes_what_it_is_given_and_refuses_a_blank_title_or_description() -> None:
+    html = render(chat_step(HOSTILE, HOSTILE, description=HOSTILE, status=ChatStatus(text=HOSTILE)))
+    assert "<script>" not in html
+    for title in ("", "  "):
+        with pytest.raises(MarkupError):
+            chat_step(title)
+
+    with pytest.raises(MarkupError):
+        chat_step("x", description=" ")
+
+
+def test_a_step_takes_an_id_checked_by_the_one_rule() -> None:
+    assert 'id="s-1"' in render(chat_step("x", id="s-1"))
+    assert 'id="s-1"' in render(chat_step("x", ui.text("d"), id=Target(id="s-1")))
+    with pytest.raises(MarkupError):
+        chat_step("x", id="a b")
+
+
+def test_a_failed_step_is_heavier_and_coloured_by_its_tone() -> None:
+    plain = render(chat_step("x", status=ChatStatus(text="Done")))
+    failed = render(chat_step("x", status=ChatStatus(text="Failed", tone="error")))
+    assert plain != failed.replace("Failed", "Done")
+    error = _STATUS_TONES["error"]
+    assert error is not None
+    assert error.name in failed
+    assert error.name not in plain
+    assert "font-weight:600" in error.css.replace(" ", "")
+
+
+def test_a_step_is_muted_and_distinct_from_a_bubble() -> None:
+    html = render(chat_step("x"))
+    assert "<article" not in html
+    sheet = STYLES.stylesheet().replace(" ", "")
+    assert "border-inline-start:2pxsolidvar(--pv-border)" in sheet
+
+
+def test_a_notice_is_one_muted_line_which_is_no_bubble() -> None:
+    moment = datetime(2026, 3, 4, 12, 30, tzinfo=UTC)
+    html = render(chat_notice("Earlier messages were archived.", at=moment))
+    assert html.startswith("<p")
+    assert "Earlier messages were archived." in html
+    assert render(time_of(moment)) in html
+    assert "<article" not in html
+    assert "<time" not in render(chat_notice("x"))
+
+
+def test_a_notice_takes_a_tone_an_id_and_refuses_blank_text() -> None:
+    info = render(chat_notice("x"))
+    assert info == render(chat_notice("x", tone="info"))
+    assert info != render(chat_notice("x", tone="warning"))
+    assert 'id="n-1"' in render(chat_notice("x", id="n-1"))
+    for text in ("", "  "):
+        with pytest.raises(MarkupError):
+            chat_notice(text)
+
+    with pytest.raises(MarkupError):
+        chat_notice("x", tone="loud")  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises(MarkupError):
+        chat_notice("x", id="a b")
+
+    assert "<script>" not in render(chat_notice(HOSTILE))
+
+
+def test_a_live_chat_log_connects_when_the_page_is_ready_and_adds_at_the_end() -> None:
+    html = render(chat_log(label="L", id="chat", live_endpoint="/events"))
+    assert 'hx-sse:connect="/events"' in html
+    assert f'hx-trigger="{ON_READY}"' in html
+    assert 'hx-swap="beforeend"' in html
+    assert f'hx-sse:close="{STREAM_END}"' in html
+    plain = render(chat_log(label="L", id="chat"))
+    assert "hx-sse" not in plain
+    assert "hx-swap" not in plain
+    assert "hx-trigger" not in plain
+
+
+def test_the_colour_of_a_notice_tone_is_not_overridden_by_its_base() -> None:
+    sheet = STYLES.stylesheet()
+    for tone in ("info", "error"):
+        classes = render(chat_notice("x", tone=tone)).split('class="')[1].split('"')[0].split()
+        rules = [sheet[sheet.index(f".{name}{{") :].split("}")[0] for name in classes]
+        assert sum("color:" in rule for rule in rules) == 1

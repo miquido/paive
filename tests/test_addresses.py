@@ -122,6 +122,10 @@ def _build_timeline_live() -> Node:
     return ui.timeline(label="Activity", live_endpoint=Endpoint(item, task_id=11))
 
 
+def _build_chat_log_live() -> Node:
+    return ui.chat_log(label="Chat", id="chat", live_endpoint=Endpoint(item, task_id=13))
+
+
 def _build_graph_live() -> Node:
     return ui.graph(label="Flow", id="flow", live_endpoint=Endpoint(item, task_id=12))
 
@@ -323,6 +327,7 @@ def _page(case: str) -> Node:
         "timeline_entries_more": _build_timeline_entries_more,
         "timeline_live": _build_timeline_live,
         "graph_live": _build_graph_live,
+        "chat_log_live": _build_chat_log_live,
         "pagination": _build_pagination,
         "lazy_tab": _build_lazy_tab,
         "lazy": _build_lazy,
@@ -430,6 +435,7 @@ EXPECTED: Mapping[str, str] = {
     "timeline_entries_more": 'hx-get="/search?q=y"',
     "timeline_live": 'hx-sse:connect="/items/11"',
     "graph_live": 'hx-sse:connect="/items/12"',
+    "chat_log_live": 'hx-sse:connect="/items/13"',
     "pagination": 'hx-get="/search?q=x&amp;page=1"',
     "lazy_tab": 'hx-get="/items/6"',
     "lazy": 'hx-get="/items/14"',

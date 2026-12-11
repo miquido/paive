@@ -63,6 +63,7 @@ NOT_ON_A_PAGE = {
     "text_diff_changed_text",
     "chat_composer_label",
     "typing_text",
+    "chat_step_pending_text",
     "checkbox_group_required_text",
     "model_form_submit_label",
     "confirm_dialog_confirm_label",
@@ -131,6 +132,8 @@ OUTSIDE_UI = {
     "waterfall_success_text",
     "waterfall_warning_text",
     "waterfall_error_text",
+    # the pending line of a ``ChatPending`` step, a field of a ``State`` and no parameter
+    "chat_step_pending_text",
     "chart",
     "binding",
     "errors",
