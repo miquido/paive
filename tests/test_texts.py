@@ -145,6 +145,8 @@ OUTSIDE_UI = {
     "chat_interrupted_text",
     # the attach button of ``ChatAttachments``, a field of a ``State`` and no parameter
     "chat_composer_attach_label",
+    # what the composer says of the files added to it, which no parameter replaces
+    "chat_composer_attached_text",
     # the words of the chips of a ``ChatAttachment``, which no parameter replaces
     "chat_attachment_download_label",
     "chat_attachment_bytes_text",

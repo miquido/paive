@@ -8,12 +8,15 @@
 // back-forward cache, a form restored on reload) are listed and checked like a choice when a zone
 // appears and on "pageshow". Without this script the zone is a plain file input. A chat composer
 // with attachments is such a zone too, whose files chat.js takes out, puts back and adds to through
-// the functions exported at the end, so the files held have this module as their one owner.
-import { part as domPart, filled, onContent } from "./dom.js";
+// the functions exported at the end, so the files held have this module as their one owner. A zone
+// with a text of files added (the composer) says it in its status of the files a drop, a paste or
+// a putting back adds, by their names: only those, not the whole list again.
+import { announce, part as domPart, filled, onContent } from "./dom.js";
 import { afterReset } from "./forms.js";
 import {
   DROP_ZONE,
   DROP_ZONE_ACCEPT,
+  DROP_ZONE_ADDED,
   DROP_ZONE_DRAGGING,
   DROP_ZONE_ITEM,
   DROP_ZONE_LIST,
@@ -23,6 +26,7 @@ import {
   DROP_ZONE_PART,
   DROP_ZONE_REMOVE,
   DROP_ZONE_SIZE,
+  DROP_ZONE_STATUS,
   DROP_ZONE_TOO_LARGE,
   DROP_ZONE_TOO_MANY,
   DROP_ZONE_WRONG_TYPE,
@@ -157,6 +161,17 @@ const render = (root) => {
   list.hidden = list.childElementCount === FIRST;
 };
 
+// the files of "after" which "before" has not, told in the status of a zone which tells of them
+const tell = (root, before, after) => {
+  const template = textOf(root, DROP_ZONE_ADDED);
+  const status = part(root, DROP_ZONE_STATUS);
+  const known = new Set(before.map(keyOf));
+  const added = after.filter((file) => !known.has(keyOf(file))).map((file) => file.name);
+  if (template !== null && status && added.length > FIRST) {
+    announce(status, filled(template, { names: new Intl.ListFormat(language()).format(added) }));
+  }
+};
+
 // the files given joined to the ones held, the valid ones only; what is refused is told
 const take = (root, incoming) => {
   const input = inputOf(root);
@@ -202,9 +217,13 @@ const choose = (root, incoming, { changed }) => {
   setFiles(input, kept);
   say(input, messages);
   render(root);
-  // a change of the dialog was already told, with the files it chose
+  // a change of the dialog was already told, with the files it chose; the input, focused, reads
+  // them out itself
   if (!(changed && sameFiles(before, kept))) {
     notify(input);
+  }
+  if (!changed) {
+    tell(root, before, kept);
   }
 };
 
@@ -342,9 +361,11 @@ export const heldFiles = (root) => heldBy(inputOf(root));
 // the message of refused files cleared
 export const holdFiles = (root, files) => {
   const input = inputOf(root);
+  const before = heldBy(input);
   setFiles(input, files);
   say(input, []);
   render(root);
+  tell(root, before, files);
 };
 
 // files given to a zone other than by its input or a drop (pasted): taken as a drop is

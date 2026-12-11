@@ -533,7 +533,8 @@ async def test_the_chat_refuses_a_file_too_large_and_a_body_beyond_its_limit(
     status, _, answer = await send_chat(
         showcase, {"message": ""}, {"attachments": ("a.txt", large)}
     )
-    assert (status, answer.startswith("A file is larger than 100 kB.")) == (422, True)
+    too_large = f"A file is larger than {actions.CHAT_FILE_SIZE // 1000} kB."
+    assert (status, answer.startswith(too_large)) == (422, True)
 
     status, _, answer = await send_chat(
         showcase, {"message": "x"}, {"attachments": ("a.txt", b"x" * actions.CHAT_LIMIT)}
@@ -542,6 +543,24 @@ async def test_the_chat_refuses_a_file_too_large_and_a_body_beyond_its_limit(
 
     status, _, answer = await send_chat(showcase, {"message": "x" * 9_000})
     assert (status, answer.startswith("The message is too long.")) == (413, True)
+
+
+@pytest.mark.asyncio
+async def test_the_chat_refuses_a_file_without_a_name_or_of_a_type_it_does_not_take(
+    showcase: Starlette,
+) -> None:
+    # a name is what the browser sent: none, or only spaces, is refused and not a failure
+    for filename in ("", "  "):
+        status, _, answer = await send_chat(
+            showcase, {"message": "x"}, {"attachments": (filename, b"x")}
+        )
+        assert (status, answer.startswith("A file has no name.")) == (422, True)
+
+    # the types the composer takes are checked again: by the extension, or by the type sent
+    status, _, answer = await send_chat(
+        showcase, {"message": "x"}, {"attachments": ("run.exe", b"x")}
+    )
+    assert (status, answer.startswith("A file is not of a type the chat takes.")) == (422, True)
 
 
 @pytest.mark.asyncio

@@ -628,9 +628,12 @@ def editing(value: str, error: str | None = None) -> Node:
     `id` each. With `attachments=ChatAttachments(name="attachments", accept=None, max_size=None,
     max_files=None, attach_label=None)` (exported by `paive.components`) the form is multipart and
     an attach button (`Texts.chat_composer_attach_label`) chooses files, with the limits of
-    `ui.drop_zone` (`max_files=None` no limit, `1` a single file a new choice replaces); files
-    dropped anywhere on the composer or pasted into the text area are added; Enter sends files with
-    a blank text; the files are taken at send and put back when it fails (not 2xx, or a stream
+    `ui.drop_zone` (`max_files=None` no limit, `1` a single file a new choice replaces; `name` is
+    the name of a control, else a `ValidationError`); files dropped anywhere on the composer or
+    pasted into the text area are added - a paste holding a text is the text's, though it holds
+    files too - and told, with those put back, in a polite status
+    (`Texts.chat_composer_attached_text`, `"{names} attached"`); Enter sends files with a blank
+    text; the files are taken at send and put back when it fails (not 2xx, or a stream
     which placed no item), as the text is. The file input is `<area id>-attachments`, its client
     error `<area id>-attachments-error`. Read the body with `read_multipart(request, limit=...)`,
     the limit low (memory is 3-4 times the body), and check count, size and type on the server:

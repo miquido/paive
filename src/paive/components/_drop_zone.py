@@ -34,6 +34,21 @@ from paive.texts import Texts, client_template
 _NAME: Final = "name"
 _LIMIT: Final = "limit"
 
+
+def dragged_over(edge: Mapping[str, str]) -> Mapping[str, Mapping[str, str]]:
+    """The rule of a root of dropped files while files are dragged over it (internal).
+
+    ``edge`` is how its edge takes the accent - the border of a zone, the outline of a root which
+    has none - on the soft ground of every root files are dropped on.
+    """
+    return {
+        f"[data-{DROP_ZONE_DRAGGING}]": {
+            **edge,
+            "background": "var(--pv-accent-soft, var(--pv-surface))",
+        },
+    }
+
+
 # the zone is the box the files are dropped in: it shows the focus of the input in it and the files
 # being dragged over it
 _ZONE: Final = htmx.style(
@@ -45,10 +60,7 @@ _ZONE: Final = htmx.style(
     border_radius="var(--pv-radius)",
     when={
         ":focus-within": focus_ring(2),
-        f"[data-{DROP_ZONE_DRAGGING}]": {
-            "border-color": "var(--pv-accent)",
-            "background": "var(--pv-accent-soft, var(--pv-surface))",
-        },
+        **dragged_over({"border-color": "var(--pv-accent)"}),
         ":has(input:disabled)": {"opacity": 0.6},
     },
 )
@@ -68,8 +80,10 @@ _ITEM: Final = htmx.style(
     padding="0.2rem 0",
 )
 _ITEM_NAME: Final = htmx.style(flex="1 1 auto", min_width=0, overflow_wrap="anywhere")
-_ITEM_SIZE: Final = htmx.style(flex="none", font_size="0.8rem", color="var(--pv-muted)")
-_REMOVE: Final = htmx.style(
+# the size of a file, in a list or a chip
+FILE_SIZE: Final = htmx.style(flex="none", font_size="0.8rem", color="var(--pv-muted)")
+# the small round button of a file: the one which removes it, the one which saves it
+FILE_BUTTON: Final = htmx.style(
     display="inline-flex",
     align_items="center",
     justify_content="center",
@@ -112,12 +126,15 @@ _CHIP: Final = htmx.style(
     border="1px solid var(--pv-border)",
     border_radius="999px",
 )
+# a name is isolated, with a direction of its own: what it holds of right-to-left text or of the
+# marks which turn text around stays in it
 _CHIP_NAME: Final = htmx.style(
     min_width=0,
     max_width="16rem",
     overflow="hidden",
     text_overflow="ellipsis",
     white_space="nowrap",
+    unicode_bidi="plaintext",
 )
 STYLES: Final = Styles.of(
     _ZONE,
@@ -126,8 +143,8 @@ STYLES: Final = Styles.of(
     _LIST,
     _ITEM,
     _ITEM_NAME,
-    _ITEM_SIZE,
-    _REMOVE,
+    FILE_SIZE,
+    FILE_BUTTON,
     _CHIPS,
     _CHIP,
     _CHIP_NAME,
@@ -135,20 +152,20 @@ STYLES: Final = Styles.of(
 
 
 class FileLook(NamedTuple):
-    """The styles of a list of files: the list, a file, its name and its size (internal)."""
+    """The styles of a list of files: the list, a file and its name (internal).
+
+    The size and the button of a file are ``FILE_SIZE`` and ``FILE_BUTTON`` in every look.
+    """
 
     files: Style
     item: Style
     name: Style
-    size: Style
 
 
 # the list of a drop zone, and the chips of the chat - of the files a composer holds and of the
 # ones a message carries
-LIST_LOOK: Final = FileLook(files=_LIST, item=_ITEM, name=_ITEM_NAME, size=_ITEM_SIZE)
-CHIP_LOOK: Final = FileLook(files=_CHIPS, item=_CHIP, name=_CHIP_NAME, size=_ITEM_SIZE)
-# the small round button of a file: the one which removes it, the one which saves it
-FILE_BUTTON: Final = _REMOVE
+LIST_LOOK: Final = FileLook(files=_LIST, item=_ITEM, name=_ITEM_NAME)
+CHIP_LOOK: Final = FileLook(files=_CHIPS, item=_CHIP, name=_CHIP_NAME)
 
 
 class HeldFiles(NamedTuple):
@@ -267,7 +284,7 @@ def held_files(
     remove_label: str | None,
     look: FileLook,
     input_css: Style,
-    described_by: str,
+    described_by: str | None,
     required: bool = False,
     disabled: bool = False,
     invalid: bool = False,
@@ -323,14 +340,14 @@ def held_files(
             htmx.template(
                 htmx.li(
                     htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=look.name),
-                    htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=look.size),
+                    htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=FILE_SIZE),
                     htmx.button(
                         icon("x", size="small"),
                         type="button",
                         aria_label=remove,
                         title=remove,
                         data={DROP_ZONE_PART: DROP_ZONE_REMOVE},
-                        css=_REMOVE,
+                        css=FILE_BUTTON,
                     ),
                     css=look.item,
                 ),

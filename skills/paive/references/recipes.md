@@ -831,9 +831,13 @@ The files are taken out of the composer when the message is sent and put back wh
 with a blank text. A chip has a button only with an `endpoint`, a `GET` route answering with
 `download_response` (saved by the one rule of a download, as `ui.download_button(endpoint=)`, never
 a plain link: it stops event streams in WebKit). A message of files alone has no bubble, and there
-are no thumbnails. Texts: `chat_composer_attach_label`, `chat_attachment_download_label` (`{name}`),
-`chat_attachment_bytes_text`, `chat_attachment_kilobytes_text` and `chat_attachment_megabytes_text`
-(`{size}`).
+are no thumbnails. A paste which holds a text is the text's, though it holds files too; the files a
+drop or a paste adds, and those put back, are told in a polite status. The size on a sent chip is
+written by the `Texts` words and the `Formats`, the one of a file held by the browser in the
+language of the page (in English they differ only in the grouping of a large number). Texts:
+`chat_composer_attach_label`, `chat_composer_attached_text` (`{names}`),
+`chat_attachment_download_label` (`{name}`), `chat_attachment_bytes_text`,
+`chat_attachment_kilobytes_text` and `chat_attachment_megabytes_text` (`{size}`).
 
 ## A reply which streams into the chat
 

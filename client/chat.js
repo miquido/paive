@@ -202,14 +202,16 @@ const onKeyDown = (event) => {
   }
 };
 
-// files pasted into the text area of a composer which takes them are held as dropped ones; a paste
-// without files is the text's
+// files pasted into the text area of a composer which takes them are held as dropped ones. A paste
+// with a text is the text's, though it holds files too - cells copied from a spreadsheet come with
+// a picture of them - so files are taken only from a paste without text
 const onPaste = (event) => {
   const area = event.target;
-  const files = [...(event.clipboardData?.files ?? [])];
+  const clipboard = event.clipboardData;
+  const files = [...(clipboard?.files ?? [])];
   const zone =
     area instanceof HTMLTextAreaElement && area.closest(COMPOSER) ? filesOf(area.form) : null;
-  if (zone && files.length > 0) {
+  if (zone && files.length > 0 && clipboard.getData("text/plain") === "") {
     event.preventDefault();
     addFiles(zone, files);
   }

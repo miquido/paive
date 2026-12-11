@@ -19,6 +19,7 @@ from paive import (
     FormErrors,
     Paging,
     Remove,
+    UploadedFile,
     bind_form,
     event_stream_response,
     fragment_response,
@@ -49,9 +50,10 @@ CHAT_WORDS = 4  # the words a change of a reply adds
 CHAT_TEXT_LIMIT = 8_192  # bytes of the text of a message
 CHAT_FILE_SIZE = 100_000  # bytes of a file of a message
 CHAT_FILE_COUNT = 3  # files of a message
+CHAT_FILE_TYPES = (".txt", ".md", ".csv", ".pdf", "image/*")
 # the files a message takes: what the composer tells the user of, and the server checks again
 CHAT_FILES = ChatAttachments(
-    accept=(".txt", ".md", ".csv", ".pdf", "image/*"),
+    accept=CHAT_FILE_TYPES,
     max_size=CHAT_FILE_SIZE,
     max_files=CHAT_FILE_COUNT,
 )
@@ -283,6 +285,43 @@ def _chat_refusal(text: str, status_code: int, /) -> Response:
     )
 
 
+def _taken(file: UploadedFile) -> bool:
+    # the type the browser claims, read as the composer reads it: an extension of the name, a type,
+    # or a kind of types ("image/*")
+    name, kind = file.filename.lower(), file.content_type.lower()
+    return any(
+        name.endswith(entry)
+        if entry.startswith(".")
+        else kind.startswith(entry.removesuffix("*"))
+        if entry.endswith("/*")
+        else kind == entry
+        for entry in CHAT_FILE_TYPES
+    )
+
+
+def _chips(files: Sequence[UploadedFile]) -> Sequence[ChatAttachment] | str:
+    # the chips of the files of a message, or why they are refused. The names and the types are what
+    # the browser sent: shown as text, checked again here, never trusted
+    if len(files) > CHAT_FILE_COUNT:
+        return f"Attach {CHAT_FILE_COUNT} files at most."
+
+    if any(len(file.data) > CHAT_FILE_SIZE for file in files):
+        return f"A file is larger than {CHAT_FILE_SIZE // 1000} kB."
+
+    # the showcase keeps no file: the message shows them, with nothing to save
+    try:
+        chips = [ChatAttachment(name=file.filename, size=len(file.data)) for file in files]
+
+    except ValidationError:
+        # a chip needs a name, which the browser may have sent blank
+        return "A file has no name."
+
+    if not all(_taken(file) for file in files):
+        return "A file is not of a type the chat takes."
+
+    return chips
+
+
 async def chat_send(request: Request) -> Response:
     form = await read_multipart(request, limit=CHAT_LIMIT)
     if form is None:
@@ -292,19 +331,13 @@ async def chat_send(request: Request) -> Response:
     if len(text.encode()) > CHAT_TEXT_LIMIT:
         return _chat_refusal("The message is too long.", 413)
 
-    # the names and the types are what the browser sent: shown as text, never trusted
-    files = form.files.get(CHAT_FILES.name, ())
-    if len(files) > CHAT_FILE_COUNT:
-        return _chat_refusal("Attach three files at most.", 422)
+    attachments = _chips(form.files.get(CHAT_FILES.name, ()))
+    if isinstance(attachments, str):
+        return _chat_refusal(attachments, 422)
 
-    if any(len(file.data) > CHAT_FILE_SIZE for file in files):
-        return _chat_refusal("A file is larger than 100 kB.", 422)
-
-    if not text and not files:
+    if not text and not attachments:
         return fragment_response(htmx.fragment("Write a message first."), status_code=422)
 
-    # the showcase keeps no file: the message shows them, with nothing to save
-    attachments = [ChatAttachment(name=file.filename, size=len(file.data)) for file in files]
     # the answer is a stream: the message sent, then the reply as it grows
     return event_stream_response(ui.chat_stream(_reply(text, attachments)))
 

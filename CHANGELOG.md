@@ -121,7 +121,10 @@ Breaking changes of the API are marked **Breaking** under Changed.
     `multipart/form-data` and an attach button (`Texts.chat_composer_attach_label`,
     `"Attach files"`) chooses them, with the limits of `ui.drop_zone` (`max_files=None` is no limit,
     `1` a single file which a new choice replaces); the files held are listed above the actions,
-    and files dropped anywhere on the composer or pasted into the text area are added. The file
+    and files dropped anywhere on the composer or pasted into the text area are added - a paste
+    which holds a text is the text's, though it holds files too. The files a drop or a paste adds,
+    and those put back, are told in a polite status (`Texts.chat_composer_attached_text`,
+    `"{names} attached"`). A `name` which is no name of a control is a `ValidationError`. The file
     input is `<area id>-attachments` and its client error `<area id>-attachments-error`. Enter
     sends files with a blank text. The files are taken when the message is sent and put back when
     the send fails (an answer which is not `2xx`, or a stream which placed no item), as the text
@@ -134,12 +137,16 @@ Breaking changes of the API are marked **Breaking** under Changed.
     `ui.download_button(endpoint=)`, never a plain navigation: a plain link to a file stops the
     event streams of the page in WebKit). A message with attachments and no content has no bubble.
     There are no thumbnails. A blank `name` and a negative `size` are a `ValidationError`.
-- New `Texts` fields `chat_composer_attach_label`, `chat_attachment_download_label`
-    (`"Download {name}"`) and `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text` and
-    `chat_attachment_megabytes_text` (`"{size} byte"`, `"{size} kB"`, `"{size} MB"`), and a
+- New `Texts` fields `chat_composer_attach_label`, `chat_composer_attached_text`,
+    `chat_attachment_download_label` (`"Download {name}"`) and `chat_attachment_bytes_text`,
+    `chat_attachment_kilobytes_text` and
+    `chat_attachment_megabytes_text` (`"{size} byte"`, `"{size} kB"`, `"{size} MB"`, the number
+    written by the `Formats`; the chips of the files a composer holds are written by the browser in
+    the language of the page, which in English differs only in the grouping), and a
     `"paperclip"` icon in `IconName` and `ICON_NAMES`.
 - The showcase chat takes files (`.txt`, `.md`, `.csv`, `.pdf` and images, 100 kB each, three at
-    most): `/chat/send` reads the multipart body, a sent message shows its files as chips, and the
+    most): `/chat/send` reads the multipart body and checks the count, size, type and name of each
+    file again (a refusal is a `422`), a sent message shows its files as chips, and the
     initial log has a message with a chip of a downloadable `activity.csv`.
 - The client script ends the items a `ui.chat_stream` left pending when the stream ends: the
     pending line and `aria-busy` go, and the item says `Texts.chat_stopped_text` (`"Stopped"`,

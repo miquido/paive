@@ -550,13 +550,18 @@ class Texts(State):
         it was done: stopped by the reader (Stop of ``ui.chat_composer``), or ended otherwise.
     chat_composer_attach_label : str
         ``ui.chat_composer`` with ``ChatAttachments``: the button which chooses files; not empty.
+    chat_composer_attached_text : str
+        ``ui.chat_composer`` with ``ChatAttachments``: what the script says, politely, of the files
+        added by a drop or a paste or put back after a failed send - ``{names}`` is their names,
+        joined in the language of the page.
     chat_attachment_download_label : str
         ``ui.chat_message``: the name of the button which saves a ``ChatAttachment`` - ``{name}``
         is the name of the file, and has to be in it.
     chat_attachment_bytes_text, chat_attachment_kilobytes_text, chat_attachment_megabytes_text : str
         ``ui.chat_message``: the size of a ``ChatAttachment`` - ``{size}`` is the number, written by
         the ``Formats`` of the context (bytes; kilobytes and megabytes of 1000 with one decimal at
-        most), and has to be in it.
+        most), and has to be in it. The chips of the files a composer holds are written by the
+        browser, in the language of the page, and take none of these.
     dialog_close_label, sheet_close_label : str
         ``ui.dialog``, ``ui.sheet``: the close button.
     confirm_dialog_confirm_label, confirm_dialog_cancel_label : str
@@ -687,6 +692,9 @@ class Texts(State):
     chat_stopped_text: Annotated[str, Verifier(_filled)] = "Stopped"
     chat_interrupted_text: Annotated[str, Verifier(_filled)] = "Interrupted"
     chat_composer_attach_label: Annotated[str, Verifier(_filled)] = "Attach files"
+    chat_composer_attached_text: Annotated[str, Verifier(_filled_client_template("names"))] = (
+        "{names} attached"
+    )
     chat_attachment_download_label: Annotated[
         str, Verifier(_filled_template("name", required={"name"}))
     ] = "Download {name}"

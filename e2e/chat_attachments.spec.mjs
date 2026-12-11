@@ -19,6 +19,7 @@ const REPLY = 'article[id^="chat-reply-"]';
 const AT_THE_CHAT = /\/chat$/u;
 const SLOW_REPLY = 60_000; // ms: a slow reply takes about fifteen seconds
 const TEXT = "text/plain";
+const PUT_BACK = "one.txt and two.txt attached";
 
 const file = (name, text = name) => ({ buffer: Buffer.from(text), mimeType: TEXT, name });
 
@@ -26,6 +27,8 @@ const open = async (page) => {
   await page.goto("/chat");
   const composer = page.locator("[data-chat-composer]");
   return {
+    // where the files added are told, other than by a choice in the dialog
+    added: composer.getByRole("status"),
     area: page.getByRole("textbox", { name: "Your message" }),
     chips: page.locator("#pv-message-attachments-files"),
     composer,
@@ -56,17 +59,25 @@ const drop = (target, files) =>
     }
   }, files);
 
-const paste = (target, files) =>
-  target.evaluate((element, given) => {
-    const transfer = new DataTransfer();
-    for (const { name, text, type } of given) {
-      transfer.items.add(new File([text], name, { type }));
-    }
-    // a paste event made in the page carries no clipboard of its own in every browser
-    const event = new Event("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "clipboardData", { value: transfer });
-    element.dispatchEvent(event);
-  }, files);
+// pasted with a text too, when one is given, as cells copied from a spreadsheet are (text and a
+// picture); true when the script took the paste for itself (cancelled it)
+const paste = (target, files, plain = "") =>
+  target.evaluate(
+    (element, [given, text]) => {
+      const transfer = new DataTransfer();
+      for (const { name, text: content, type } of given) {
+        transfer.items.add(new File([content], name, { type }));
+      }
+      if (text !== "") {
+        transfer.setData("text/plain", text);
+      }
+      // a paste event made in the page carries no clipboard of its own in every browser
+      const event = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "clipboardData", { value: transfer });
+      return !element.dispatchEvent(event);
+    },
+    [files, plain],
+  );
 
 test("a file chosen is a chip with its name and size, and its button removes it", async ({
   page,
@@ -151,7 +162,7 @@ test("a send which placed nothing, or was refused, puts the text and the files b
   page,
 }) => {
   page.tolerate(HTTP.unprocessable);
-  const { area, chips, input, log } = await open(page);
+  const { added, area, chips, input, log } = await open(page);
   const text = uniqueTitle("broken");
   await area.fill(text);
   await input.setInputFiles([file("one.txt"), file("two.txt")]);
@@ -162,6 +173,8 @@ test("a send which placed nothing, or was refused, puts the text and the files b
   await expect(area).toHaveValue(text);
   await expect(chips.getByRole("listitem")).toHaveCount(2);
   expect(await names(input)).toEqual(["one.txt", "two.txt"]);
+  // the files put back are told, as they come back without a choice of the user
+  await expect(added).toHaveText(PUT_BACK);
 
   await page.route("**/chat/send", (route) =>
     route.fulfill({ body: "Not now.", contentType: "text/html", status: HTTP.unprocessable }),
@@ -196,17 +209,30 @@ test("files chosen while a send is on its way are kept when it fails", async ({ 
   expect(await names(input)).toEqual(["meanwhile.txt"]);
 });
 
-test("files dropped on the composer or pasted in its text are held", async ({ page }) => {
-  const { area, chips, composer, input } = await open(page);
+test("files dropped on the composer or pasted in its text are held and told", async ({ page }) => {
+  const { added, area, chips, composer, input } = await open(page);
+  await expect(added).toHaveText(NO_MESSAGE);
   await drop(area, [{ name: "dropped.txt", text: "dropped", type: TEXT }]);
   await expect(chips.getByRole("listitem")).toHaveCount(1);
   await expect(composer.locator("[data-dragging]")).toHaveCount(0);
+  await expect(added).toHaveText("dropped.txt attached");
 
-  await paste(area, [{ name: "pasted.txt", text: "pasted", type: TEXT }]);
+  expect(await paste(area, [{ name: "pasted.txt", text: "pasted", type: TEXT }])).toBe(true);
   await expect(chips.getByRole("listitem")).toHaveCount(2);
   expect(await names(input)).toEqual(["dropped.txt", "pasted.txt"]);
+  // only the file added is told, not the ones held before
+  await expect(added).toHaveText("pasted.txt attached");
   // a paste of files writes nothing in the text
   await expect(area).toHaveValue("");
+});
+
+test("a paste with a text is the text's, though it holds a file too", async ({ page }) => {
+  const { area, chips, input } = await open(page);
+  // cells of a spreadsheet: their text, and a picture of them
+  const cells = [{ name: "cells.png", text: "png", type: "image/png" }];
+  expect(await paste(area, cells, "1\t2\n3\t4")).toBe(false);
+  await expect(chips).toBeHidden();
+  expect(await names(input)).toEqual([]);
 });
 
 test("the file of a chip is saved while a reply streams, which goes on to its end", async ({

@@ -26,7 +26,9 @@ from paive._hooks import (
     CHAT_STOP,
     CHAT_STOPPED,
     CHAT_STREAM,
-    DROP_ZONE_DRAGGING,
+    DROP_ZONE_ADDED,
+    DROP_ZONE_PART,
+    DROP_ZONE_STATUS,
     ERROR_SUFFIX,
 )
 from paive._routing import Address, address_for, download_address
@@ -56,11 +58,14 @@ from paive.components._buttons import button, download_data, icon_button_styles
 from paive.components._drop_zone import (
     CHIP_LOOK,
     FILE_BUTTON,
+    FILE_SIZE,
     HeldFiles,
+    dragged_over,
     held_files,
     verified_limit,
 )
 from paive.components._fields import (
+    described,
     field_id,
     field_notes,
     unlabelled_text_area,
@@ -70,8 +75,8 @@ from paive.components._forms import form_actions, form_answering
 from paive.components._icons import icon
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.formatting import Formats, number, time_of
-from paive.markup import Child, Element, MarkupError, Node, Style, Styles, htmx
-from paive.texts import Texts, is_blank
+from paive.markup import Child, Element, MarkupError, Node, Style, Styles, check_identifier, htmx
+from paive.texts import Texts, client_template, is_blank
 
 type Side = Literal["incoming", "outgoing"]
 
@@ -233,17 +238,17 @@ _COMPOSER_BUTTONS: Final = htmx.style(
 )
 
 # a composer which takes files: the text area, the files held, their error and the actions, in one
-# box the files are dropped on - which shows them being dragged over it
+# box the files are dropped on - which shows them being dragged over it. Its gap is the one of a
+# form, as between the text area and the actions of a composer without files. The error of the
+# files is there from the start, for the script to fill; while it is empty it is out of the flow,
+# so it takes no row and no gap of the grid (and stays in the tree of accessibility)
 _ATTACHING: Final = htmx.style(
     display="grid",
-    gap="0.5rem",
+    gap="0.75rem",
     border_radius="var(--pv-radius)",
     when={
-        f"[data-{DROP_ZONE_DRAGGING}]": {
-            "outline": "2px dashed var(--pv-accent)",
-            "outline-offset": "4px",
-            "background": "var(--pv-accent-soft, var(--pv-surface))",
-        },
+        **dragged_over({"outline": "2px dashed var(--pv-accent)", "outline-offset": "4px"}),
+        " > [role=alert]:empty": {"position": "absolute"},
     },
 )
 # the attach button is the label of the file input in it, which is hidden: it shows the focus of
@@ -419,9 +424,7 @@ def _progress(status: ChatStatus | ChatPending | None, pending_text: str, /) -> 
 
 
 def _verified_size(value: int | None) -> int | None:
-    if value is not None and (type(value) is not int or value < 0):
-        raise ValueError(f"The size of a file is a whole number of bytes, not {value!r}")
-
+    verified_limit(value, "The size of a chat attachment", 0)
     return value
 
 
@@ -434,7 +437,12 @@ class ChatAttachment(State):
         The name of the file, as it is shown; not empty. It is text, escaped, and a long one is cut
         short in the chip - the whole name is its tooltip and the name of its button.
     size : int | None
-        The size in bytes, ``0`` or more; ``None``, the default, shows none.
+        The size in bytes, ``0`` or more; ``None``, the default, shows none. It is written in
+        bytes, kilobytes or megabytes of 1000 with one decimal at most, in the words of
+        ``Texts.chat_attachment_bytes_text`` (and ``_kilobytes_text``, ``_megabytes_text``) and the
+        marks of the ``Formats`` - the steps of the chip of a file the composer holds, which the
+        browser writes in the language of the page: in English the two agree up to the grouping of
+        a large number (``1 000 kB`` here, ``1,000 kB`` there).
     endpoint : Address | None
         Where the file is saved from, when it can be: a path, or a handler or ``Endpoint``, of a
         route which answers ``GET`` with ``download_response``, by the one rule of a download (see
@@ -455,8 +463,12 @@ _TENTHS: Final = 10
 
 
 def _size_text(size: int, texts: Texts, /) -> str:
-    # as the client script writes the size of a file it holds: bytes, else kilobytes or megabytes
-    # of 1000 with one decimal at most, rounded half up; the number by the ``Formats``
+    # the steps of the client script, which writes the size of a file a composer holds: bytes, else
+    # kilobytes or megabytes of 1000 with one decimal at most, rounded half up. The words are those
+    # of ``Texts`` and the number is written by the ``Formats``, where the script writes both by the
+    # browser in the language of the page: in English the two agree up to the grouping of a large
+    # number (``1 000 kB`` here, ``1,000 kB`` there), in another language they may not
+    # (``7 byte`` here, ``7 B`` in Polish there)
     template, divisor = (
         (texts.chat_attachment_megabytes_text, _MEGABYTE)
         if size >= _MEGABYTE
@@ -497,7 +509,7 @@ def _attachments(attachments: Sequence[ChatAttachment], /) -> Node:
                 (
                     None
                     if attachment.size is None
-                    else htmx.span(_size_text(attachment.size, texts), css=CHIP_LOOK.size)
+                    else htmx.span(_size_text(attachment.size, texts), css=FILE_SIZE)
                 ),
                 saved,
                 css=CHIP_LOOK.item,
@@ -737,6 +749,11 @@ def _streamed(item: Node, seen: MutableSet[str], /) -> Node:
     return item
 
 
+def _verified_files_name(value: str) -> str:
+    # the name of the file input: the rule of the name of every control
+    return check_identifier(value, what="The name of chat attachments")
+
+
 def _verified_accept(value: Sequence[str] | None) -> Sequence[str] | None:
     verified_accept(value)
     return value
@@ -757,13 +774,14 @@ class ChatAttachments(State):
 
     The limits follow the one rule of ``ui.drop_zone``: an ``accept`` which is not a list of
     extensions and types, or a ``max_size`` or ``max_files`` which is not a whole number of one or
-    more, is a ``ValidationError`` when this is made. They are a help for the user and never a
-    check: the server checks what it gets.
+    more, is a ``ValidationError`` when this is made, as is a ``name`` which is no name of a
+    control. They are a help for the user and never a check: the server checks what it gets.
 
     Parameters
     ----------
     name : str
-        The name of the form field of the files, ``attachments`` by default.
+        The name of the form field of the files, ``attachments`` by default - by the rule of the
+        name of every control: not empty, no whitespace or markup characters.
     accept : Sequence[str] | None
         The extensions and types of the files taken, as for ``ui.drop_zone``; ``None``, the
         default, takes any.
@@ -777,7 +795,7 @@ class ChatAttachments(State):
         ``Texts.chat_composer_attach_label``.
     """
 
-    name: str = "attachments"
+    name: Annotated[str, Verifier(_verified_files_name)] = "attachments"
     accept: Annotated[Sequence[str] | None, Verifier(_verified_accept)] = None
     max_size: Annotated[int | None, Verifier(_verified_max_size)] = None
     max_files: Annotated[int | None, Verifier(_verified_max_files)] = None
@@ -853,13 +871,16 @@ def chat_composer(
     (``<area id>-attachments``) sends as ``attachments.name``. Without the script it is that file
     input. With it, the composer works as a ``ui.drop_zone``: the files held are chips above the
     actions, each with a button which removes it; files are also dropped anywhere on the composer
-    or pasted into the text area; a file which breaks a limit is not taken and the reason is said
-    in the error of the input (``<area id>-attachments-error``). The files are taken out of the
-    composer with the text when the request is built, and put back as the text is when the send
-    fails - only into a composer which holds none meanwhile. Enter sends a message with files
-    and a blank text. The server decides what it accepts: the names and types of the files are
-    those the browser sent, never to be trusted, and their sizes are known only once they are
-    read.
+    or pasted into the text area - a paste which holds a text is the text's, though it holds files
+    too (cells of a spreadsheet come with a picture of them); a file which breaks a limit is not
+    taken and the reason is said in the error of the input (``<area id>-attachments-error``). The
+    files a drop or a paste adds, and those put back, are told in a polite status by their names
+    (``Texts.chat_composer_attached_text``). The size of a file held is written by the browser,
+    in the language of the page. The files are taken out of the composer with the text when the
+    request is built, and put back as the text is when the send fails - only into a composer
+    which holds none meanwhile. Enter sends a message with files and a blank text. The server
+    decides what it accepts: the names and types of the files are those the browser sent, never
+    to be trusted, and their sizes are known only once they are read.
     """
     texts: Texts = state_of(Texts)
     label = texts.chat_composer_label if label is None else label
@@ -926,12 +947,15 @@ def _attaching(
         remove_label=None,
         look=CHIP_LOOK,
         input_css=VISUALLY_HIDDEN,
-        described_by=f"{files_id}{ERROR_SUFFIX}",
+        described_by=described(files_id, hint=None, error=None, error_slot=True),
     )
     return htmx.div(
         area,
         held.files,
         field_notes(files_id, hint=None, error=None, error_slot=True),
+        # where the files added by a drop or a paste, or put back, are told: there from the start
+        # and empty, as a live region added later is not announced reliably
+        htmx.span(role="status", data={DROP_ZONE_PART: DROP_ZONE_STATUS}, css=VISUALLY_HIDDEN),
         form_actions(
             # the label of the input, which the input is in: a click on it opens the choice of the
             # files, and the input, hidden, takes the focus and the keys
@@ -945,7 +969,12 @@ def _attaching(
             buttons,
             align="between",
         ),
-        data=held.data,
+        data={
+            **held.data,
+            DROP_ZONE_ADDED: client_template(
+                texts.chat_composer_attached_text, frozenset({"names"})
+            ),
+        },
         css=_ATTACHING,
     )
 

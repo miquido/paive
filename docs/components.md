@@ -2129,7 +2129,8 @@ async def send(request: Request) -> Response:
 ```
 
 - `ChatAttachments(name="attachments", accept=None, max_size=None, max_files=None,   attach_label=None)`:
-    `name` is the form field of the files, `accept`, `max_size` and `max_files` are those of
+    `name` is the form field of the files, a name of a control (not empty, no whitespace or markup
+    characters, else a `ValidationError`), `accept`, `max_size` and `max_files` are those of
     `drop_zone` and checked the same way (`max_files=None`, the default here, is no limit; `1` is a
     single file which a new choice replaces). `attach_label` names the attach button
     (`chat_composer_attach_label` of `Texts`, `Attach files`, when `None`). A limit is a help for
@@ -2139,7 +2140,12 @@ async def send(request: Request) -> Response:
     the composer is that input beside the text area
 - The script adds the files dropped anywhere on the composer and those pasted into the text area to
     the ones the attach button chose; they are listed above the actions, each with a button which
-    removes it. Enter sends files with a blank text
+    removes it. A paste which holds a text is the text's, though it holds files too (cells copied
+    from a spreadsheet come with a picture of them): files are taken only from a paste without text.
+    Enter sends files with a blank text
+- The files a drop or a paste adds, and those put back after a failed send, are told in a polite
+    status by their names, joined in the language of the page: `chat_composer_attached_text` of
+    `Texts` (`{names} attached`)
 - The files are taken out of the composer when the message is sent and put back when the send fails
     (an answer which is not `2xx`, or a stream which placed no item), as the text is, only into a
     composer which holds none meanwhile
@@ -2155,9 +2161,11 @@ async def send(request: Request) -> Response:
 - A chip shows the name (cut short when long, the whole name is its `title`), the size and the
     button, named by `chat_attachment_download_label` of `Texts` (`Download {name}`). The size is
     written as `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text` or
-    `chat_attachment_megabytes_text` (`{size}` is the number, kilobytes and megabytes of 1000 with
-    one decimal at most). A message with attachments and no content has no bubble. There are no
-    thumbnails
+    `chat_attachment_megabytes_text` (`{size}` is the number, written by the `Formats`, kilobytes
+    and megabytes of 1000 with one decimal at most). The chips of the files the composer holds take
+    the same steps but are written by the browser, in the language of the page: in English the two
+    agree up to the grouping of a large number (`1 000 kB` on a message, `1,000 kB` in the
+    composer). A message with attachments and no content has no bubble. There are no thumbnails
 
 ### A reply which grows
 

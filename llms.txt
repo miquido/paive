@@ -651,9 +651,14 @@ Chat and charts:
     hint=, error=, id=None, attachments=None)` (`attachments=ChatAttachments(name="attachments",
     accept=None, max_size=None, max_files=None, attach_label=None)` makes the form multipart and
     adds an attach button, with the limits of `ui.drop_zone` (`max_files=None` no limit, `1` one
-    file a new choice replaces); files dropped on the composer or pasted into the text area are
-    added, Enter sends files with a blank text, the files are taken at send and put back when it
-    fails; the file input is `<area id>-attachments`, its client error `<area id>-attachments-error`;
+    file a new choice replaces; `name` is the name of a control, else a `ValidationError`); files
+    dropped on the composer or pasted into the text area are added (a paste holding a text is the
+    text's, though it holds files too), and told with those put back in a polite status
+    (`Texts.chat_composer_attached_text`, `{names}`), Enter sends files with a blank text, the
+    files are taken at send and put back when it fails; a held file's size is written by the
+    browser in the page's language, a sent chip's by the `Texts` words and the `Formats` (in
+    English they differ only in grouping); the file input is `<area id>-attachments`, its client
+    error `<area id>-attachments-error`;
     read the body with `read_multipart(request, limit=...)` with a low limit (memory is 3-4 times
     the body) and check count, size and type on the server: names and types are untrusted)
     (`target` is a CSS selector such as `"#chat"`, or the `Target` of the log; Enter
@@ -729,7 +734,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `multi_select_removed_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
-`drop_zone_too_many`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_attachment_download_label` with the required `{name}`, `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text`, `chat_attachment_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
+`drop_zone_too_many`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `chat_attachment_bytes_text`, `chat_attachment_kilobytes_text`, `chat_attachment_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a
 `ChartText` (what `text=` of a chart takes; import it from `paive.components`) and `binding` a

@@ -19,6 +19,9 @@ from paive._hooks import (
     CHAT_STREAM,
     DOWNLOAD_FRAME,
     DROP_ZONE,
+    DROP_ZONE_ADDED,
+    DROP_ZONE_PART,
+    DROP_ZONE_STATUS,
 )
 from paive.components import (
     CHAT_COMPOSER,
@@ -774,6 +777,21 @@ def test_a_composer_with_attachments_is_a_multipart_drop_zone_with_an_attach_but
     assert 'id="pv-message-error"' in html
 
 
+@pytest.mark.asyncio
+async def test_a_composer_tells_of_the_files_added_in_a_status_which_a_drop_zone_has_not() -> None:
+    html = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
+    # empty from the start, as a live region added later is not announced reliably
+    assert f'<span role="status" data-{DROP_ZONE_PART}="{DROP_ZONE_STATUS}" class=' in html
+    assert f'data-{DROP_ZONE_ADDED}="{{names}} attached"' in html
+    async with ctx.scope("test", Texts(chat_composer_attached_text="Załączono: {names}")):
+        worded = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
+
+    assert f'data-{DROP_ZONE_ADDED}="Załączono: {{names}}"' in worded
+    zone = render(ui.drop_zone("Files", name="files"))
+    assert 'role="status"' not in zone
+    assert f"data-{DROP_ZONE_ADDED}" not in zone
+
+
 def test_a_composer_without_attachments_takes_no_files() -> None:
     html = render(ui.chat_composer(endpoint="/send", target="#log"))
     assert "multipart" not in html
@@ -822,11 +840,16 @@ def test_the_limits_of_attachments_are_checked_as_those_of_a_drop_zone() -> None
         {"max_files": 0},
         {"max_files": True},
         {"attach_label": " "},
+        {"name": ""},
+        {"name": "two words"},
+        {"name": 'a"b'},
     ):
         with pytest.raises(ValidationError):
             ChatAttachments(**given)  # pyright: ignore[reportArgumentType]
 
-        drop_zone = {key: value for key, value in given.items() if key != "attach_label"}
+        drop_zone = {
+            key: value for key, value in given.items() if key in {"accept", "max_size", "max_files"}
+        }
         if drop_zone:
             with pytest.raises(MarkupError):
                 ui.drop_zone("F", name="f", **drop_zone)  # pyright: ignore[reportArgumentType]
@@ -875,7 +898,12 @@ def test_a_message_of_attachments_alone_has_no_bubble() -> None:
         (12_345_678_901, "12 345.7 MB"),
     ],
 )
-def test_the_size_of_an_attachment_is_written_as_the_client_writes_it(size: int, text: str) -> None:
+def test_the_size_of_an_attachment_takes_the_steps_of_the_client_in_the_words_of_the_texts(
+    size: int, text: str
+) -> None:
+    # the steps and the rounding of the chips the client writes of the files held; the words and the
+    # marks are those of ``Texts`` and ``Formats``, where the client's are the browser's. In English
+    # the two agree up to the grouping: the browser writes "1,000 kB" and "12,345.7 MB"
     html = render(chat_message("x", author="A", attachments=[ChatAttachment(name="f", size=size)]))
     assert f">{text}</span>" in html
 
@@ -904,6 +932,9 @@ def test_the_words_of_attachments_take_their_placeholders_only() -> None:
         ("chat_attachment_kilobytes_text", "{name} kB"),
         ("chat_attachment_megabytes_text", "{size!r} MB"),
         ("chat_composer_attach_label", " "),
+        ("chat_composer_attached_text", " "),
+        ("chat_composer_attached_text", "{name} attached"),
+        ("chat_composer_attached_text", "{{names}} attached"),
     ):
         with pytest.raises(ValidationError, match=field):
             Texts(**{field: template})
@@ -978,7 +1009,7 @@ async def test_the_attach_and_download_words_are_the_texts_of_the_context() -> N
     assert 'title="Pobierz a"' in html
 
 
-def test_the_client_takes_the_files_of_a_composer_with_its_text_and_puts_them_back() -> None:
+def test_the_chat_script_reaches_the_files_of_a_composer_through_the_drop_zone_script() -> None:
     chat = (CLIENT / "chat.js").read_text(encoding="utf-8")
     zone = (CLIENT / "drop_zone.js").read_text(encoding="utf-8")
     for exported in ("heldFiles", "holdFiles", "addFiles"):
