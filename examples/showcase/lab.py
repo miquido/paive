@@ -42,6 +42,7 @@ from paive.components import (
     Option,
     Row,
     Selection,
+    Term,
     WaterfallSpan,
 )
 from paive.markup import htmx
@@ -267,7 +268,7 @@ def profile_form(
     )
     return ui.form(
         ui.message("Saved.", tone="success") if isinstance(value, Profile) else None,
-        ui.error_summary({} if errors is None else errors.fields),
+        ui.error_summary(*(() if errors is None else errors.messages)),
         ui.columns(fields["name"], fields["age"]),
         fields["birthday"],
         fields["role"],
@@ -928,8 +929,9 @@ def span_panel(selected: str | None = None) -> Node:
 
     return ui.card(
         ui.key_values(
-            {"Service": record.service, "Status": "error" if record.failed else "ok"}
-            | dict(record.attributes)
+            Term(name="Service", value=record.service),
+            Term(name="Status", value="error" if record.failed else "ok"),
+            *(Term(name=name, value=value) for name, value in record.attributes.items()),
         ),
         ui.table(
             ["Event", "At", "Attributes"],

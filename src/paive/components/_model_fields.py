@@ -10,6 +10,7 @@ from paive._moments import shown_moment, wants_seconds
 from paive._routing import Address
 from paive.binding import (
     CHECKED,
+    FieldMessage,
     FieldShape,
     FormErrors,
     field_shapes,
@@ -789,7 +790,7 @@ def model_form[S: State](
         content.append(message(errors.form, tone="error") if errors.form else None)
         content.append(
             error_summary(
-                messages,
+                *(FieldMessage(field=key, message=text) for key, text in messages.items()),
                 ids={key: control_id(own, key) for key in messages},
                 id=None if own is None else f"{own}-error-summary",
             )

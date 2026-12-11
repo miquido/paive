@@ -3,6 +3,7 @@ from collections.abc import Callable, Mapping
 import pytest
 from haiway import ValidationError
 
+from paive import FieldMessage
 from paive.components import (
     AccordionItem,
     Action,
@@ -98,7 +99,9 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
         select_all_label=name,
     ),
     "markdown table": lambda name: ui.markdown("|a|\n|-|\n|b|", table_label=name),
-    "error_summary": lambda name: ui.error_summary({"a": "m"}, title=name),
+    "error_summary": lambda name: ui.error_summary(
+        FieldMessage(field="a", message="m"), title=name
+    ),
     "bar_chart label": lambda name: ui.grouped_bar_chart(
         title="t", labels=[name, "b"], series=_SERIES
     ),
@@ -202,7 +205,7 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     ),
     "line_chart": lambda name: ui.line_chart(title=name, labels=["a", "b"], series=_SERIES),
     "donut_chart": lambda name: ui.donut_chart(title=name, data=[Datum(label="a", value=1)]),
-    "sparkline": lambda name: ui.sparkline([1.0, 2.0], label=name),
+    "sparkline": lambda name: ui.sparkline(1.0, 2.0, label=name),
     "button": ui.button,
     "link_button": lambda name: ui.link_button(name, href="/x"),
     "download_button": lambda name: ui.download_button(name, endpoint="/x"),

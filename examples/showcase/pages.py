@@ -38,6 +38,7 @@ from paive.components import (
     LazyTab,
     Series,
     Tab,
+    Term,
     TimelineEntry,
     parse_json_field,
 )
@@ -159,7 +160,7 @@ async def dashboard(request: Request) -> Response:
                 ),
                 ui.hstack(
                     ui.text("Last week", tone="muted", size="small"),
-                    ui.sparkline([2, 4, 3, 6, 5], label="Finished"),
+                    ui.sparkline(2, 4, 3, 6, 5, label="Finished"),
                 ),
                 title="Throughput",
                 heading_level=2,
@@ -295,14 +296,15 @@ async def task_page(request: Request) -> Response:
                         key="overview",
                         label=words.overview,
                         content=ui.key_values(
-                            {
-                                "Status": views.status_badge(task),
-                                "Assignee": task.assignee,
-                                "Estimate": f"{task.estimate} h",
-                                "Due": formatting.day(task.due) if task.due else "-",
-                                "Labels": ui.flow(*(ui.tag(label) for label in task.labels)),
-                                "Notes": task.notes or "-",
-                            }
+                            Term(name="Status", value=views.status_badge(task)),
+                            Term(name="Assignee", value=task.assignee),
+                            Term(name="Estimate", value=f"{task.estimate} h"),
+                            Term(name="Due", value=formatting.day(task.due) if task.due else "-"),
+                            Term(
+                                name="Labels",
+                                value=ui.flow(*(ui.tag(label) for label in task.labels)),
+                            ),
+                            Term(name="Notes", value=task.notes or "-"),
                         ),
                     ),
                     Tab(
@@ -423,7 +425,11 @@ async def task_details(request: Request) -> Response:
 
     return fragment_response(
         ui.vstack(
-            ui.key_values({"Number": str(task.id), "Priority": task.priority}, layout="columns"),
+            ui.key_values(
+                Term(name="Number", value=str(task.id)),
+                Term(name="Priority", value=task.priority),
+                layout="columns",
+            ),
             ui.button(
                 "Reload",
                 Action(

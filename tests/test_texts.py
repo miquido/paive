@@ -401,8 +401,8 @@ async def test_the_charts_take_the_chart_text_of_the_context_unless_given_one() 
         assert "Rubrik" in shown
         assert "Kategoria" not in shown
         assert "Brak." in render(ui.bar_chart("T", data=[]))
-        assert ">n/d<" in render(ui.sparkline([], label="S"))
-        assert ">?<" in render(ui.sparkline([], label="S", empty="?"))
+        assert ">n/d<" in render(ui.sparkline(label="S"))
+        assert ">?<" in render(ui.sparkline(label="S", empty="?"))
 
 
 def test_a_template_with_another_placeholder_is_refused_when_the_texts_are_made() -> None:

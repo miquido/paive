@@ -121,7 +121,7 @@ rides along, so it needs no place of its own in the answer.
 ## A form bound to a `State`
 
 `bind_form` builds a `State` from the submitted values, or answers every error at once, as the
-messages `ui.error_summary` takes. A blank value is absent, a `bool` is a checkbox, a sequence takes
+`FieldMessage`s `ui.error_summary` takes. A blank value is absent, a `bool` is a checkbox, a sequence takes
 every value of a repeated key (so read with `read_form_values`).
 
 ```python
@@ -134,6 +134,7 @@ from starlette.responses import Response
 
 from paive import (
     FieldError,
+    FieldMessage,
     FormErrors,
     Node,
     Target,
@@ -177,7 +178,7 @@ def signup_form(values: Mapping[str, Sequence[str]], errors: Mapping[str, str]) 
             return None
 
     return htmx.fragment(
-        ui.error_summary(errors),
+        ui.error_summary(*(FieldMessage(field=name, message=text) for name, text in errors.items())),
         ui.form(
             ui.field(
                 "Email", name="email", type="email", value=sent("email"), error=errors.get("email")
@@ -594,7 +595,7 @@ from collections.abc import Mapping
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import Node, Target, fragment_response, read_form, refusal, ui
+from paive import FieldMessage, Node, Target, fragment_response, read_form, refusal, ui
 from paive.markup import htmx
 
 REGISTER = Target(id="register")
@@ -628,7 +629,7 @@ def email_field(email: str = "", error: str | None = None) -> Node:
 def register_form(values: Mapping[str, str], errors: Mapping[str, str]) -> Node:
     # the content of `#register`: the summary above the form, which a refusal replaces together
     return htmx.fragment(
-        ui.error_summary(errors),
+        ui.error_summary(*(FieldMessage(field=name, message=text) for name, text in errors.items())),
         ui.form(
             email_field(values.get("email", ""), errors.get("email")),
             ui.field(
@@ -1064,7 +1065,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from paive import Action, Endpoint, Node, refusal, ui, update, view
-from paive.components import WaterfallSpan
+from paive.components import Term, WaterfallSpan
 
 
 class Event(State):
@@ -1147,7 +1148,10 @@ def span_panel(selected: str | None = None) -> Node:
         return ui.card(ui.text("Choose a span.", tone="muted"), title="Span")
 
     return ui.card(
-        ui.key_values({"Service": record.service} | dict(record.attributes)),
+        ui.key_values(
+            Term(name="Service", value=record.service),
+            *(Term(name=name, value=value) for name, value in record.attributes.items()),
+        ),
         ui.table(
             ["Event", "At"],
             [[event.name, f"+{event.at:.2f} s"] for event in record.events],
@@ -1352,7 +1356,7 @@ def dashboard() -> Node:
         ui.stats(
             ui.stat("orders", value="1 204"),
             ui.stat("revenue", value=decimal(48210.5)),
-            ui.stat("trend", value=ui.sparkline([3, 5, 4, 8, 9], label="Orders per day")),
+            ui.stat("trend", value=ui.sparkline(3, 5, 4, 8, 9, label="Orders per day")),
         ),
         ui.grid(
             ui.card(

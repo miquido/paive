@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from haiway import State
 
-from paive import Action, Target, ui
+from paive import Action, FieldMessage, Target, ui
 from paive.components import (
     AccordionItem,
     Datum,
@@ -48,7 +48,7 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "donut_chart": lambda: ui.donut_chart("T", data=DATA),
     "drop_zone": lambda: ui.drop_zone("L", name="n"),
     "empty_state": lambda: ui.empty_state("x", title="T"),
-    "error_summary": lambda: ui.error_summary({"a": "m"}),
+    "error_summary": lambda: ui.error_summary(FieldMessage(field="a", message="m")),
     "field": lambda: ui.field("L", name="n"),
     "fieldset": lambda: ui.fieldset("L", "x"),
     "file_field": lambda: ui.file_field("L", name="n"),

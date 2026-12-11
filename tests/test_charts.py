@@ -135,7 +135,7 @@ def test_the_empty_state_of_every_chart_is_a_text_and_not_an_error() -> None:
     assert "None here" in render(ui.line_chart("T", labels=[], series=[], empty="None here"))
     assert "None here" in render(ui.line_chart("T", labels=["a"], series=[], empty="None here"))
     assert "None here" in render(ui.donut_chart("T", data=[], empty="None here"))
-    assert "None here" in render(ui.sparkline([], label="L", empty="None here"))
+    assert "None here" in render(ui.sparkline(label="L", empty="None here"))
 
 
 # -- ticks
@@ -340,7 +340,7 @@ def test_a_hostile_text_is_escaped_everywhere() -> None:
     for chart in (
         ui.line_chart(HOSTILE, labels=[HOSTILE], series=[Series(name=HOSTILE, values=[1])]),
         ui.donut_chart(HOSTILE, data=[Datum(label=HOSTILE, value=1)], center=HOSTILE),
-        ui.sparkline([1, 2], label=HOSTILE),
+        ui.sparkline(1, 2, label=HOSTILE),
     ):
         assert "<script>" not in render(chart)
 
@@ -575,7 +575,7 @@ def test_a_donut_refuses_negative_values_and_more_parts_than_colours() -> None:
 
 
 def test_a_sparkline_is_an_image_named_by_its_label_and_what_the_values_do() -> None:
-    html = render(ui.sparkline([3, 1, 4, 1, 5], label="Visits"))
+    html = render(ui.sparkline(3, 1, 4, 1, 5, label="Visits"))
     (drawing,) = _tags(html, "svg")
     assert drawing["role"] == "img"
     assert drawing["aria-label"] == "Visits: 5 values, first 3, last 5, lowest 1, highest 5"
@@ -585,9 +585,15 @@ def test_a_sparkline_is_an_image_named_by_its_label_and_what_the_values_do() -> 
     assert path["vector-effect"] == "non-scaling-stroke"
 
 
+def test_a_sparkline_refuses_a_list_or_a_text_passed_positionally() -> None:
+    for given in ([1, 2], "123", (1, 2)):
+        with pytest.raises(MarkupError):
+            ui.sparkline(given, label="L")  # pyright: ignore[reportArgumentType]
+
+
 def test_a_sparkline_of_one_value_or_a_flat_one_is_a_straight_line() -> None:
     for values in ([2], [2, 2, 2]):
-        (path,) = _tags(render(ui.sparkline(values, label="L")), "path")
+        (path,) = _tags(render(ui.sparkline(*values, label="L")), "path")
         assert path["d"] == "M0 12L100 12"
 
 
@@ -625,7 +631,7 @@ def test_charts_refuse_what_does_not_fit_together() -> None:
         ui.bar_chart(" ", data=[Datum(label="a", value=1)])
 
     with pytest.raises(MarkupError, match="label"):
-        ui.sparkline([1], label="")
+        ui.sparkline(1, label="")
 
 
 @pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf, True, "3", None, 1e16])
@@ -635,7 +641,7 @@ def test_values_which_are_not_finite_numbers_are_refused(bad: object) -> None:
             Datum(label="a", value=bad)  # pyright: ignore[reportArgumentType]
 
     with pytest.raises(MarkupError):
-        ui.sparkline([1, bad], label="L")  # pyright: ignore[reportList]
+        ui.sparkline(1, bad, label="L")  # pyright: ignore[reportArgumentType]
 
 
 def test_a_datum_needs_a_label() -> None:
@@ -790,7 +796,7 @@ def test_series_beyond_the_palette_and_data_beyond_the_page_are_refused() -> Non
 
     assert render(ui.bar_chart("T", data=[Datum(label=str(n), value=n) for n in range(200)]))
     with pytest.raises(MarkupError, match="at most 2000"):
-        ui.sparkline([1] * 2001, label="L")
+        ui.sparkline(*[1] * 2001, label="L")
 
 
 def test_a_series_is_not_a_pair_and_a_pair_is_not_a_series() -> None:
@@ -936,7 +942,7 @@ def test_every_visible_word_of_every_chart_is_the_callers() -> None:
     assert _texts(
         render(ui.donut_chart("T", data=[Datum(label="a", value=0)], text=text)), "desc"
     ) == ["Kółko 1 zer 0."]
-    spark = render(ui.sparkline([1, 3], label="L", text=text))
+    spark = render(ui.sparkline(1, 3, label="L", text=text))
     assert 'aria-label="L: 2, 1, 3, 1, 3"' in spark
 
 

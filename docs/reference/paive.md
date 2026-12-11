@@ -25,6 +25,7 @@ The root package re-exports the names applications use most.
         - ErrorText
         - ErrorWording
         - FieldError
+        - FieldMessage
         - FormErrors
         - Formats
         - Guard

@@ -8,7 +8,7 @@ from uuid import UUID
 import pytest
 from haiway import Alias, Sensitive, State, ValidationError, ctx
 
-from paive import FormErrors, Texts, bind_form, ui, view
+from paive import FieldMessage, FormErrors, Texts, bind_form, ui, view
 from paive.components import FieldText, Option, OptionGroup
 from paive.markup import MarkupError, Node, render
 
@@ -584,8 +584,8 @@ def test_a_model_form_of_a_state_which_cannot_be_bound_is_refused() -> None:
 
 
 def test_the_error_summary_takes_an_id_of_its_own() -> None:
-    plain = render(ui.error_summary({"a": "m"}))
-    named = render(ui.error_summary({"a": "m"}, id="own"))
+    plain = render(ui.error_summary(FieldMessage(field="a", message="m")))
+    named = render(ui.error_summary(FieldMessage(field="a", message="m"), id="own"))
 
     assert 'id="pv-error-summary"' in plain
     assert 'aria-labelledby="pv-error-summary-title"' in plain
@@ -593,7 +593,7 @@ def test_the_error_summary_takes_an_id_of_its_own() -> None:
     assert 'id="own-title"' in named
     assert 'aria-labelledby="own-title"' in named
     with pytest.raises(MarkupError):
-        ui.error_summary({"a": "m"}, id="a b")
+        ui.error_summary(FieldMessage(field="a", message="m"), id="a b")
 
 
 def test_a_sequence_of_anything_but_texts_and_choices_has_no_control() -> None:
@@ -666,7 +666,7 @@ def test_a_field_which_would_take_the_id_of_the_summary_is_refused() -> None:
 def test_the_error_summary_is_the_root_of_a_view_which_gives_it_its_id() -> None:
     @view(name="summary-view")
     def summary() -> Node:
-        return ui.error_summary({"a": "m"})
+        return ui.error_summary(FieldMessage(field="a", message="m"))
 
     html = render(summary())
 

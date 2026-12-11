@@ -1,5 +1,6 @@
 import pytest
 
+from paive import FieldMessage
 from paive.components import _containers as containers
 from paive.components._containers import (
     STYLES,
@@ -193,5 +194,5 @@ def test_every_component_which_writes_a_heading_takes_a_heading_level() -> None:
     html = render(ui.accordion(containers.AccordionItem(title="T", content="c"), heading_level=4))
     assert "<h4>T</h4>" in html
     assert '<h4 id="pv-error-summary-title">' in render(
-        ui.error_summary({"a": "m"}, heading_level=4)
+        ui.error_summary(FieldMessage(field="a", message="m"), heading_level=4)
     )

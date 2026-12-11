@@ -38,6 +38,7 @@ from paive import (
     Address,
     Branding,
     Endpoint,
+    FieldMessage,
     FormErrors,
     Guard,
     Localization,
@@ -459,7 +460,9 @@ def task_form(
 
     return ui.region(
         ui.vstack(
-            ui.error_summary(errors),
+            ui.error_summary(
+                *(FieldMessage(field=name, message=text) for name, text in errors.items())
+            ),
             ui.form(
                 title_field(sent("title"), errors.get("title")),
                 ui.button(

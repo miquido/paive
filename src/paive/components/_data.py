@@ -1057,7 +1057,7 @@ def json_view(
 
 
 class Term(State):
-    """A name and its value in ``key_values`` - for a name which repeats, where a mapping cannot.
+    """A name and its value, the one item of ``key_values``; a name may repeat.
 
     Parameters
     ----------
@@ -1072,36 +1072,27 @@ class Term(State):
 
 
 def key_values(
-    items: Mapping[str, Child] | Sequence[Term],
-    *,
+    *terms: Term,
     layout: Literal["rows", "columns"] = "rows",
 ) -> Node:
     """Names and their values as a description list.
 
     With ``rows`` (the default) every name is on the left of its value, in two columns which
     become one on a narrow screen; with ``columns`` the pairs stand side by side, each name over
-    its value, as many to a line as fit. Pass a mapping, or a sequence of ``Term`` for a name which
-    repeats.
+    its value, as many to a line as fit. The ``terms`` are separate arguments, a ``Term`` each; a
+    list in hand is passed with ``*``.
 
     Raises
     ------
     MarkupError
-        When the layout is not one of the two, or an item of a sequence is not a ``Term``.
+        When the layout is not one of the two, or a term is not a ``Term``.
     """
     if layout not in ("rows", "columns"):
         raise MarkupError(f"The layout {layout!r} is not rows or columns")
 
-    terms: Sequence[Term]
-    if isinstance(items, Mapping):
-        terms = tuple(Term(name=name, value=value) for name, value in items.items())
-
-    else:
-        # the type says so, the caller may not
-        given = cast("Sequence[object]", tuple(items))
-        if not all(isinstance(term, Term) for term in given):
-            raise MarkupError("Every item is a Term, a name with its value")
-
-        terms = cast("Sequence[Term]", given)
+    # the type says so, the caller may not
+    if not all(isinstance(term, Term) for term in cast("Sequence[object]", terms)):
+        raise MarkupError("Every item is a Term, a name with its value")
 
     if layout == "columns":
         return htmx.dl(

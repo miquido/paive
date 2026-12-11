@@ -745,10 +745,10 @@ ui.timeline(
 
 ```python
 from paive import Target, ui
-from paive.components import Crumb, LazyTab, NavTab, Tab
+from paive.components import Crumb, LazyTab, NavTab, Tab, Term
 
 ui.tabs(
-    Tab(key="info", label="Info", content=ui.key_values({"Status": "open"})),
+    Tab(key="info", label="Info", content=ui.key_values(Term(name="Status", value="open"))),
     LazyTab(key="history", label="History", endpoint="orders/7/history"),
     label="Order",
     id="order-tabs",
@@ -871,7 +871,7 @@ htmx.ul(
 | `form(*children, endpoint, method="post", target=None, swap=None, disable=None, label=None, id=None, reset=False, multipart=False, native_validation=True, data=None)` | Sends its fields                                                    |
 | `form_actions(*children, align="start")`                                                                                                                               | The row of a form's buttons; `align` is `start`, `end` or `between` |
 | `fieldset(legend, *children, id=None, hint=None, error=None)`                                                                                                          | A group of fields named by its legend                               |
-| `error_summary(errors, *, title=, heading_level=2, ids=None, id=None)`                                                                                                 | The errors of a form as links to the control of each                |
+| `error_summary(*errors, title=, heading_level=2, ids=None, id=None)`                                                                                                   | The errors of a form as links to the control of each                |
 | `model_form(kind, *children, endpoint, labels, submit_label=None, value=None, errors=None, autofocus=None, method="post", label=None, actions=None, id=None)`          | A form built from a `State`, which `bind_form` reads                |
 | `fields_of(kind, *, labels, value=None, errors=None, autofocus=None, prefix=None)`                                                                                     | The controls of a `State` by field name, for a layout of your own   |
 | `filters(*children, endpoint, target, label, trigger=)`                                                                                                                | A `GET` form which sends its fields when one changes                |
@@ -1016,7 +1016,7 @@ Validation:
     is replaced would be new every time, which is not announced reliably, while an alert inserted is
 
 ```python
-from paive import fragment_response, read_form, ui
+from paive import FieldMessage, fragment_response, read_form, ui
 
 
 def email_field(value: str | None = None, error: str | None = None):
@@ -1044,9 +1044,10 @@ async def check_email(request):
 
 async def submit(request):
     form = await read_form(request, limit=4096) or {}
-    errors = {} if "@" in form.get("email", "") else {"email": "Enter an address"}
+    error = None if "@" in form.get("email", "") else "Enter an address"
+    errors = [] if error is None else [FieldMessage(field="email", message=error)]
     return fragment_response(
-        ui.vstack(ui.error_summary(errors), email_field(form.get("email"), errors.get("email"))),
+        ui.vstack(ui.error_summary(*errors), email_field(form.get("email"), error)),
         status_code=422 if errors else 200,
     )
 ```
@@ -1060,7 +1061,8 @@ Reading what a form sent:
 
 Binding a form to a `State`: `bind_form(Signup, values)` builds the `State` from what `read_form`,
 `read_form_values` or `MultipartForm.fields` returned, or answers a `FormErrors` with every failed
-field at once - the `fields` of it is the mapping `error_summary` takes.
+field at once - `*errors.messages` are the `FieldMessage`s `error_summary` takes (`fields` is the
+same as a mapping from the name of a field to its message).
 
 ```python
 from collections.abc import Mapping, Sequence
@@ -1070,6 +1072,7 @@ from haiway import State, Verifier
 
 from paive import (
     FieldError,
+    FieldMessage,
     FormErrors,
     Node,
     Target,
@@ -1113,7 +1116,7 @@ def signup_form(values: Mapping[str, Sequence[str]], errors: Mapping[str, str]) 
             return None
 
     return htmx.fragment(
-        ui.error_summary(errors),
+        ui.error_summary(*(FieldMessage(field=name, message=text) for name, text in errors.items())),
         ui.form(
             ui.field(
                 "Email", name="email", type="email", value=sent("email"), error=errors.get("email")
@@ -1298,7 +1301,7 @@ async def settings(request):
 ```
 
 - `model_form(kind, *children, endpoint, labels, ...)` (all the parameters are in the table above)
-    writes `ui.message(errors.form)` when there is one, an `error_summary` of `errors.fields`, the
+    writes `ui.message(errors.form)` when there is one, an `error_summary` of `errors.messages`, the
     controls one under another, the `children` (a `ui.hidden` input, a note) and the row with the
     submit button (`submit_label`, else `model_form_submit_label` of `Texts`) followed by `actions`.
     The form has no `target` and no `swap`: the handler places the answer by id with `update`. A
@@ -1647,7 +1650,7 @@ ui.form(
 | `table(head, rows, *, label, empty=None, row_headers=False, selection=None, ...)`                                             | A table, scrolling sideways when too wide       |
 | `table_rows(head, rows, *, row_headers=False, selection=None, select_label=None)`                                             | The rows of a table alone, to add to it         |
 | `bulk_actions(*actions, selection, label=None, status=None, clear_label=None)`                                                | The bar of actions on the rows selected         |
-| `key_values(items, *, layout="rows")`                                                                                         | Names and their values as a description list    |
+| `key_values(*terms, layout="rows")`                                                                                           | Names and their values as a description list    |
 | `code_block(text, *, label=None, language=None, copy=False, copy_label=None, copied_label=None)`                              | Preformatted text, with an optional copy button |
 | `json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, ...)`                                               | A read-only tree of a JSON value                |
 | `json_block(value, *, label=None)`                                                                                            | A JSON value, indented, in a `code_block`       |
@@ -1657,7 +1660,7 @@ ui.form(
 
 ```python
 from paive import Action, ui
-from paive.components import Column, ColumnSort, Row
+from paive.components import Column, ColumnSort, Row, Term
 
 ui.table(
     [
@@ -1674,7 +1677,7 @@ ui.table(
     label="Orders",
     row_headers=True,
 )
-ui.key_values({"Status": "open", "Owner": "Ada"}, layout="columns")
+ui.key_values(Term(name="Status", value="open"), Term(name="Owner", value="Ada"), layout="columns")
 ui.json_block({"id": 7, "tags": ["a", "b"]}, label="Order as JSON")
 ui.code_block('{"id": 7}', label="Payload", language="json", copy=True)
 ui.json_view({"id": 7, "tags": ["a", "b"]}, label="Response")
@@ -1699,7 +1702,8 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     around it). `order` is how the rows are sorted by that column now: `ascending` or `descending`
     put `aria-sort` on the head and a chevron beside it, `none` (the default) writes neither.
     `SortOrder` is the type of `order`
-- `key_values`: a mapping, or a sequence of `Term(name=, value=)` for a name which repeats
+- `key_values`: the `Term(name=, value=)` items, separate arguments (a name may repeat); a list in
+    hand is passed with `*`
 - `code_block`: a long block scrolls; a `label` makes it a keyboard-reachable region. `language` is
     the `data-language` of the code, nothing is highlighted. With `copy=True`, a button
     (`copy_label`, `Texts.code_block_copy_label`) is added, and the client script copies the text on
@@ -2007,7 +2011,7 @@ async def send(request: Request) -> Response:
 | `grouped_bar_chart(title, *, labels, series, stacked=False, orientation="vertical", ...)` | Several `Series` of bars over the labels |
 | `line_chart(title, *, labels, series, area=False, markers=None, ...)`                     | Lines, one for each `Series`             |
 | `donut_chart(title, *, data, center=None, ...)`                                           | A ring of at most 6 parts                |
-| `sparkline(values, *, label, format=, empty=None, text=)`                                 | A small line for the flow of a text      |
+| `sparkline(*values, label, format=, empty=None, text=)`                                   | A small line for the flow of a text      |
 
 The four charts share `summary`, `format`, `data_label=None`, `empty` and `text`, and `id`; a
 `Datum(label=, value=)` is one bar or part, a `Series(name=, values=)` a named run of values.
@@ -2033,7 +2037,7 @@ ui.donut_chart(
     data=[Datum(label="EU", value=60), Datum(label="US", value=30), Datum(label="Other", value=10)],
     id="regions",
 )
-ui.sparkline([3, 5, 4, 6], label="Visits")
+ui.sparkline(3, 5, 4, 6, label="Visits")
 ui.grouped_bar_chart(
     "Orders by channel",
     labels=["Mon", "Tue"],
