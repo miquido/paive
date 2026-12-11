@@ -19,7 +19,7 @@ from starlette.applications import Starlette
 from starlette.routing import Match, Route
 
 from examples.hello import app as hello
-from examples.showcase import data, lab, pages, views
+from examples.showcase import actions, data, lab, pages, views
 from examples.showcase.app import create_app
 from examples.showcase.languages import ENGLISH
 from paive import Localization, ui
@@ -37,6 +37,8 @@ def fresh_data(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(pages, "PAUSE", 0)
     monkeypatch.setattr(pages, "FLOW_PAUSE", 0)
     monkeypatch.setattr(lab, "TRACE_PAUSE", 0)
+    monkeypatch.setattr(actions, "CHAT_PACE", 0)
+    monkeypatch.setattr(actions, "CHAT_SLOW_PACE", 0)
     yield
     data.reset()
 
@@ -157,7 +159,6 @@ async def test_hello_serves_its_page_the_fragment_and_the_assets() -> None:
         "/activity/more?after=10",
         "/activity/more?after=30",
         "/chat",
-        "/chat/reply?to=hello",
         "/lab",
         "/guarded",
         "/tasks/suggest-title",
@@ -447,15 +448,48 @@ async def test_a_task_is_marked_done_and_deleted_with_a_notice_and_an_event(
 
 
 @pytest.mark.asyncio
-async def test_the_chat_answers_a_message_and_refuses_an_empty_one(showcase: Starlette) -> None:
-    status, _, answer = await request(
+async def test_the_chat_answers_a_message_with_a_stream_and_refuses_an_empty_one(
+    showcase: Starlette,
+) -> None:
+    status, headers, answer = await request(
         showcase, "POST", "/chat/send", headers=FORM, body=form_of(message="hi there")
     )
-    assert (status, "hi there" in answer, "chat/reply?to=hi+there" in answer) == (200, True, True)
+    assert (status, headers["content-type"]) == (200, "text/event-stream; charset=utf-8")
+    assert answer.endswith(SSE_END)
+    messages = answer.removesuffix(SSE_END).removesuffix("\n\n").split("\n\n")
+    # the message sent, the step and the reply come as they are once, every later change morphs
+    # an item in place
+    first = [message for message in messages if 'hx-swap="outerMorph"' not in message]
+    kinds = [re.match(r'data: <\w+ id="(chat-\w+)-', message) for message in first]
+    assert [kind.group(1) if kind else None for kind in kinds] == [
+        "chat-sent",
+        "chat-step",
+        "chat-reply",
+    ]
+    assert "hi there" in first[0]
+    assert len(messages) > len(first)
+    reply = messages[-1]
+    assert "Press Stop" in reply
+    assert "aria-busy" not in reply
     status, _, _ = await request(
         showcase, "POST", "/chat/send", headers=FORM, body=form_of(message="  ")
     )
     assert status == 422
+
+
+@pytest.mark.asyncio
+async def test_a_failing_reply_of_the_chat_ends_its_stream_with_the_reply_pending(
+    showcase: Starlette,
+) -> None:
+    status, _, answer = await request(
+        showcase, "POST", "/chat/send", headers=FORM, body=form_of(message="please fail")
+    )
+    assert status == 200
+    assert answer.endswith(SSE_END)
+    last = answer.removesuffix(SSE_END).removesuffix("\n\n").split("\n\n")[-1]
+    assert 'id="chat-reply-' in last
+    assert "aria-busy" in last
+    assert "Press Stop" not in answer
 
 
 @pytest.mark.asyncio
@@ -847,7 +881,6 @@ PAGES = [
     "/activity/more?after=10",
     "/flow",
     "/chat",
-    "/chat/reply?to=hi",
     "/lab",
     "/lab/view?view=grid",
     "/guarded",

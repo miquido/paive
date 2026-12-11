@@ -97,6 +97,31 @@ Breaking changes of the API are marked **Breaking** under Changed.
     server-sent events at that address and puts each message it brings at its end (`beforeend`); a
     finite stream ends with `STREAM_END`, which closes the connection. The showcase uses it in place
     of the connecting `div` it wrote by hand, and shows a step and a notice.
+- `ui.chat_stream(items: AsyncIterable[Node], /) -> AsyncIterator[Node]`: the answer of a
+    `ui.chat_composer` as an event stream, `event_stream_response(ui.chat_stream(reply()))`. `reply`
+    yields a `chat_message`, `chat_step` or `chat_notice` with an `id` each time one changes, whole
+    as it is now: the first sight of an id appends the item to the log, each later one morphs it in
+    place (`outerMorph`), keeping the focus, a selection and an opened step. An item without an id,
+    or a toast inside one, is a `MarkupError`. That, or an error of `items`, is recorded by its
+    class (`paive.chat_stream.failed`) and ends the stream cleanly, with `STREAM_END`; a
+    cancellation passes through, and `items` is always closed. The docstring tells to send a few
+    changes a second at most, as each one sends the whole item.
+- `ui.chat_composer(stop_label=None)`: while the answer streams, a Stop button
+    (`Texts.chat_composer_stop_label`, `"Stop"`) takes the place of Send. It aborts the request,
+    which cancels the generator on the server: there is no stop endpoint. Enter sends nothing
+    meanwhile, and what is typed stays. The new hooks are `CHAT_STOP`, `CHAT_STREAM` and
+    `CHAT_STREAMING` (`_hooks.py`, not exported by `paive.components`).
+- The client script ends the items a `ui.chat_stream` left pending when the stream ends: the
+    pending line and `aria-busy` go, and the item says `Texts.chat_stopped_text` (`"Stopped"`,
+    warning tone) after Stop, else `Texts.chat_interrupted_text` (`"Interrupted"`, error tone). Both
+    texts are written hidden next to the pending line of a `ChatPending` item (the hooks
+    `CHAT_PENDING_LINE`, `CHAT_END`, `CHAT_STOPPED`, `CHAT_INTERRUPTED`). Only the items of that
+    stream are ended.
+- A `ui.chat_step` which the reader opened or closed keeps that state when a morph of the log
+    replaces it.
+- The showcase answers its chat with a stream: the message sent, a step which is pending and then
+    done, and a reply which grows as Markdown; a message with "slow" in it is answered slowly, one
+    with "fail" breaks the reply off. Its `/chat/reply` route is gone.
 
 ### Changed
 

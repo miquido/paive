@@ -20,6 +20,20 @@ CHAT_LOG: Final = "chat-log"
 CHAT_COMPOSER: Final = "chat-composer"
 # marks a chat item which is still being produced (aria-busy says it to assistive technology)
 CHAT_PENDING: Final = "chat-pending"
+# the parts of a pending item which the client script ends when the stream which placed it ends
+# with the item still pending: ``-line`` marks the pending line it removes, ``-end`` the hidden
+# texts it may show, by their value - ``stopped`` (the Stop button of the composer ended the
+# stream) or ``interrupted`` (it ended otherwise)
+CHAT_PENDING_LINE: Final = "chat-pending-line"
+CHAT_END: Final = "chat-end"
+CHAT_STOPPED: Final = "stopped"
+CHAT_INTERRUPTED: Final = "interrupted"
+# the Stop button of a composer, and the attribute the client script writes on the element holding
+# it and Send while the answer of the composer streams: ``streaming``, or ``stopped`` once Stop was
+# pressed. Its style shows Stop and hides Send by it
+CHAT_STOP: Final = "chat-stop"
+CHAT_STREAM: Final = "chat-stream"
+CHAT_STREAMING: Final = "streaming"
 
 # the attribute of the wrapper of a combobox or a multi-select, which the client script enhances;
 # its value is the kind - ``select`` (a ``select`` and the widget which stands for it),

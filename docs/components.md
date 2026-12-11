@@ -1923,14 +1923,15 @@ async def preview(request):
 
 ## Chat
 
-| Component                                                                                                                           | Purpose                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `chat_log(*messages, label, id, live_endpoint=None)`                                                                                | The conversation, in a scrolling, named log     |
-| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None)`                                                  | One message                                     |
-| `chat_step(title, *details, description=None, status=None, at=None, id=None)`                                                       | One action on the way to a reply, a compact row |
-| `chat_notice(text, *, tone="info", at=None, id=None)`                                                                               | One muted line for what is no message           |
-| `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, send_label=None, hint=None, error=None, id=None)` | The form which sends a message                  |
-| `typing(text=None)`                                                                                                                 | A status that the other side is writing         |
+| Component                                                                                                                                            | Purpose                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `chat_log(*messages, label, id, live_endpoint=None)`                                                                                                 | The conversation, in a scrolling, named log                                 |
+| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None)`                                                                   | One message                                                                 |
+| `chat_step(title, *details, description=None, status=None, at=None, id=None)`                                                                        | One action on the way to a reply, a compact row                             |
+| `chat_notice(text, *, tone="info", at=None, id=None)`                                                                                                | One muted line for what is no message                                       |
+| `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, send_label=None, stop_label=None, hint=None, error=None, id=None)` | The form which sends a message                                              |
+| `chat_stream(items, /)`                                                                                                                              | The answer of the composer as a stream: the items of a reply as they change |
+| `typing(text=None)`                                                                                                                                  | A status that the other side is writing                                     |
 
 ```python
 from datetime import UTC, datetime
@@ -2032,6 +2033,7 @@ ui.chat_log(label="Conversation", id=LOG, live_endpoint="support/events")
     first, so it can come with the error. The answer of `server_error` to a failure of the server is
     a toast alone (`HX-Reswap: none`): the toast is shown, the error element stays empty and the
     area is not marked `aria-invalid`
+- `chat_stream(items)` is the answer of a composer which grows a reply, described below
 
 ```python
 from starlette.requests import Request
@@ -2053,6 +2055,74 @@ async def send(request: Request) -> Response:
 - Two composers in one page need an `id` each, or their labels and hints point at the same control
 - `typing` has no id of its own: wrap it in an element of yours to take it out of the log when the
     message arrives. Its dots stand still under `prefers-reduced-motion`
+
+### A reply which grows
+
+`chat_stream(items)` makes the answer of the composer an event stream: the one request of the form
+stays open while the reply is written. `items` is an async iterable which yields a `chat_message`, a
+`chat_step` or a `chat_notice` with an `id` each time one changes, whole as it is now. The first
+time an id is seen the item is added at the end of the `target` of the composer; every later one
+morphs the item in the page (`outerMorph`), so it changes in place and what the reader holds in it
+
+- the focus, a selection, an opened step - stays. A chat step the reader opened or shut keeps that
+    state across the changes. The ids are those of one call: give the items of each reply ids of
+    their own.
+
+```python
+import asyncio
+from collections.abc import AsyncIterator
+from uuid import uuid4
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Node, event_stream_response, read_form, ui
+from paive.components import ChatPending, ChatStatus
+
+
+async def reply(text: str) -> AsyncIterator[Node]:
+    key = uuid4().hex
+    step, answer = f"step-{key}", f"answer-{key}"
+    yield ui.chat_step("Searched the help articles", status=ChatPending(), id=step)
+    await asyncio.sleep(0.5)
+    yield ui.chat_step(
+        "Searched the help articles", status=ChatStatus(text="Done", tone="success"), id=step
+    )
+    words = f"You asked: {text}".split(" ")
+    for shown in range(1, len(words)):
+        yield ui.chat_message(" ".join(words[:shown]), author="Support", status=ChatPending(), id=answer)
+        await asyncio.sleep(0.25)
+
+    yield ui.chat_message(" ".join(words), author="Support", id=answer)
+
+
+async def send(request: Request) -> Response:
+    form = await read_form(request, limit=8192) or {}
+    return event_stream_response(ui.chat_stream(reply(form.get("message", ""))))
+```
+
+- Every change sends the whole item again, so send a few a second at most: a Markdown reply of 20 kB
+    written in 200 changes is about 3.5 MB on the wire, and one change a paragraph or a short pause
+    between changes is plenty
+- It is the answer of one finite request. A log which reconnects (`chat_log(live_endpoint=...)`)
+    would get the items it knows again on each connection, so a live feed yields new items only
+- An item which is no element with an `id` (a text, a fragment) and a toast inside an item are a
+    `MarkupError`; a toast which is an item of its own is passed on as `update` passes it. A
+    `MarkupError` or any other exception of `items` ends the stream: it is recorded by its class
+    only (`paive.chat_stream.failed`), never its message, and the stream ends as a finished one,
+    with `STREAM_END`, so the client sees no broken stream. A cancellation is never caught, and
+    `items` is closed however the stream ends
+- While the reply streams the composer shows Stop (`stop_label`, `chat_composer_stop_label` of
+    `Texts`) in place of Send. Stop aborts the request, which cancels `items` where it waits: the
+    server has no stop endpoint, it sees the connection close. Cleanup of `items` must not await
+    unshielded, as an `await` in its `finally` is cancelled again. Enter sends nothing while the
+    reply streams, and what is typed stays in the area
+- An item still pending when the stream ends is finished by the client script: the pending line and
+    `aria-busy` go and the item says `chat_stopped_text` of `Texts` (`Stopped`, in the warning tone)
+    after Stop, else `chat_interrupted_text` (`Interrupted`, in the error tone) - the stream broke,
+    failed or ended without the item being done. Only the items this stream placed are finished
+- A reply is one open connection while it streams, and a browser on HTTP/1.1 allows six to one
+    origin: do not stream several replies of a page at once
 
 ## Charts
 

@@ -768,6 +768,54 @@ cleared as soon as the request is built, and put back when the request fails (an
 not 2xx, or none) while the area is still empty; the body of such an answer is the error of the
 composer, shown under the text area, and the text is kept.
 
+## A reply which streams into the chat
+
+For a reply which takes time, answer the composer with `ui.chat_stream`: the one request stays open,
+and the items are added to the log and then changed in place. Each item has an `id`, unique in the
+page, and is yielded whole every time it changes.
+
+```python
+import asyncio
+from collections.abc import AsyncIterator
+from uuid import uuid4
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Node, event_stream_response, read_form, ui
+from paive.components import ChatPending, ChatStatus
+
+
+async def answer(text: str) -> AsyncIterator[Node]:
+    key = uuid4().hex  # the ids of this reply, apart from those of every other
+    step, reply = f"step-{key}", f"reply-{key}"
+    yield ui.chat_step("Searched the help articles", status=ChatPending(), id=step)
+    await asyncio.sleep(0.5)
+    yield ui.chat_step(
+        "Searched the help articles", status=ChatStatus(text="Done", tone="success"), id=step
+    )
+    words = f"You asked: {text}".split(" ")
+    for shown in range(1, len(words)):
+        # a few changes a second at most: each one sends the whole item again
+        yield ui.chat_message(" ".join(words[:shown]), author="Support", status=ChatPending(), id=reply)
+        await asyncio.sleep(0.25)
+
+    yield ui.chat_message(" ".join(words), author="Support", id=reply)  # no status: done
+
+
+async def send(request: Request) -> Response:
+    values = await read_form(request, limit=8_192) or {}
+    return event_stream_response(ui.chat_stream(answer(values.get("message", ""))))
+```
+
+- The composer is the one of "A chat with a composer"; only its endpoint answers with a stream.
+    While the reply streams it shows Stop in place of Send. Stop closes the connection, which
+    cancels `answer` where it waits: do not await unshielded in a `finally` of it
+- An item still pending when the stream ends (Stop, an error of `answer`, a lost connection) is
+    ended by the page: it says "Stopped" after Stop, else "Interrupted", and is no longer busy
+- An item without an `id` is a `MarkupError`. For a log which reconnects (`live_endpoint=`) yield
+    new items only, as a connection which starts again adds the items it knows a second time
+
 ## A live feed with server-sent events
 
 The page connects an element to an endpoint; each node the endpoint yields is swapped into the

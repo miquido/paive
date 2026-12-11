@@ -1,5 +1,6 @@
 // the chat components (components/_chat.py): the log keeps its end in view, the composer is
-// cleared once its request is built and sends on Enter.
+// cleared once its request is built and sends on Enter, and an answer streamed to the composer can
+// be stopped; its items left pending say how it ended.
 
 // a chat log (CHAT_LOG) shows its end when it first appears and keeps it
 // in view while messages are swapped into it - only when it was at the end before the swap, so a
@@ -7,10 +8,26 @@
 // only of the logs the swap touches; it travels on the context to the event after. Smooth
 // scrolling is left out for a user who asks for less motion.
 import { composing } from "./dom.js";
-import { CHAT_COMPOSER, CHAT_LOG, ERROR_SUFFIX, SHOW } from "./hooks.js";
+import {
+  CHAT_COMPOSER,
+  CHAT_END,
+  CHAT_INTERRUPTED,
+  CHAT_LOG,
+  CHAT_PENDING,
+  CHAT_PENDING_LINE,
+  CHAT_STOP,
+  CHAT_STOPPED,
+  CHAT_STREAM,
+  CHAT_STREAMING,
+  ERROR_SUFFIX,
+  SHOW,
+} from "./hooks.js";
 
 const LOG = `[data-${CHAT_LOG}]`;
 const COMPOSER = `[data-${CHAT_COMPOSER}]`;
+const PENDING = `[data-${CHAT_PENDING}]`;
+const STOP = `[data-${CHAT_STOP}]`;
+const STREAM = `data-${CHAT_STREAM}`;
 const NEAR_END = 48;
 const known = new WeakSet();
 // a smooth scroll still on its way leaves the log short of its end: until it should be done,
@@ -71,10 +88,16 @@ const onAfterSwap = (event) => {
 // toast instead). A 2xx empties that element and removes the mark. When the answer was not 2xx, or the request
 // failed (no response at all), the sent text is put back - only into an area which is still
 // empty; what was typed meanwhile is left alone - with the caret at its end.
-const composerArea = (source) =>
-  source instanceof Element && source.matches("form") && source.closest(COMPOSER)
-    ? source.querySelector("textarea")
-    : null;
+const composerForm = (source) =>
+  source instanceof Element && source.matches("form") && source.closest(COMPOSER) ? source : null;
+
+const composerArea = (source) => composerForm(source)?.querySelector("textarea") ?? null;
+
+// the element holding Send and Stop of a composer. CHAT_STREAM on it, from the opening of an event
+// stream answering the form to the end of its request, is the one record of that stream -
+// "streaming", or "stopped" once Stop was pressed. Its style shows Stop and hides Send by it, so an
+// answer which does not stream never shows Stop.
+const controlsOf = (form) => form?.querySelector(STOP)?.parentElement ?? null;
 
 const onBeforeRequest = (event) => {
   const { ctx } = event.detail;
@@ -147,8 +170,125 @@ const onKeyDown = (event) => {
     return;
   }
   event.preventDefault();
-  if (area.value.trim() !== "") {
+  // while the answer streams Enter sends nothing: what is typed stays for the next message
+  if (area.value.trim() !== "" && !controlsOf(area.form)?.hasAttribute(STREAM)) {
     area.form?.requestSubmit();
+  }
+};
+
+// an answer of a chat composer which is an event stream (ui.chat_stream): Stop and the end of its
+// items. The focus moves to Stop only from Send, which is hidden; at the end it goes back from
+// Stop, hidden in turn, to the text area.
+const onStreamOpen = (event) => {
+  const controls = controlsOf(composerForm(event.target));
+  if (!controls) {
+    return;
+  }
+  const fromSend = document.activeElement === controls.querySelector("[type=submit]");
+  controls.setAttribute(STREAM, CHAT_STREAMING);
+  if (fromSend) {
+    controls.querySelector(STOP)?.focus();
+  }
+};
+
+// Stop aborts the request - the server sees the connection close; nothing else is sent
+const onStopClick = (event) => {
+  const stop = event.target instanceof Element ? event.target.closest(STOP) : null;
+  const form = composerForm(stop?.form ?? null);
+  const controls = controlsOf(form);
+  if (form && controls?.getAttribute(STREAM) === CHAT_STREAMING) {
+    controls.setAttribute(STREAM, CHAT_STOPPED);
+    form.dispatchEvent(new CustomEvent("htmx:abort"));
+  }
+};
+
+// The ids of the items a stream placed, kept on the context of its request (one for all its
+// messages): the top-level elements of a message swapped into the target, the targets of the
+// partials which morph an item. Only once the stream is open - a plain answer ends nothing.
+const onStreamSwap = (event) => {
+  const { ctx, tasks } = event.detail;
+  if (!controlsOf(composerForm(ctx.sourceElement))?.hasAttribute(STREAM)) {
+    return;
+  }
+  ctx.pvChatPlaced ??= new Set();
+  for (const task of tasks ?? []) {
+    const main = task.type === "main" ? [...(task.fragment?.children ?? [])] : [];
+    const placed = task.type === "partial" ? [task.target] : main;
+    for (const element of placed) {
+      if (element.id) {
+        ctx.pvChatPlaced.add(element.id);
+      }
+    }
+  }
+};
+
+// an item of the stream still pending at its end: the pending line and the busy mark go, and the
+// text written hidden with the line for this end is shown. The parts of an item are the ones whose
+// closest pending item it is, never those of an item in its content.
+const finish = (item, end) => {
+  const own = (part) => part.closest(PENDING) === item;
+  const lines = [...item.querySelectorAll(`[data-${CHAT_PENDING_LINE}]`)].filter(own);
+  const texts = [...item.querySelectorAll(`[data-${CHAT_END}="${end}"]`)].filter(own);
+  for (const line of lines) {
+    line.remove();
+  }
+  for (const text of texts) {
+    text.hidden = false;
+  }
+  item.removeAttribute("aria-busy");
+  item.removeAttribute(`data-${CHAT_PENDING}`);
+};
+
+const onStreamEnd = (event) => {
+  const { ctx } = event.detail;
+  const form = composerForm(ctx.sourceElement);
+  const controls = controlsOf(form);
+  const state = controls?.getAttribute(STREAM);
+  if (!state) {
+    return;
+  }
+  const end = state === CHAT_STOPPED ? CHAT_STOPPED : CHAT_INTERRUPTED;
+  for (const id of ctx.pvChatPlaced ?? []) {
+    const item = document.getElementById(id);
+    if (item?.matches(PENDING)) {
+      finish(item, end);
+    }
+  }
+  ctx.pvChatPlaced = null;
+  // read before Stop is hidden, which would leave the focus on the body
+  if (document.activeElement === controls.querySelector(STOP)) {
+    form.querySelector("textarea")?.focus();
+  }
+  controls.removeAttribute(STREAM);
+};
+
+// A morph puts the "open" of a details back to the HTML of the server. Of the chat items a
+// partial morphs in a log, the state the reader left is read before the swap and given back after.
+const onBeforeItemSwap = (event) => {
+  const { ctx, tasks } = event.detail;
+  const opened = [];
+  for (const task of tasks ?? []) {
+    const target = task.type === "partial" ? task.target : null;
+    if (target instanceof Element && target.closest(LOG)) {
+      for (const details of [target, ...target.querySelectorAll("details")]) {
+        if (details instanceof HTMLDetailsElement) {
+          opened.push([details, details.open]);
+        }
+      }
+    }
+  }
+  ctx.pvOpened = opened;
+};
+
+const onAfterItemSwap = (event) => {
+  const { ctx } = event.detail;
+  for (const [details, open] of ctx?.pvOpened ?? []) {
+    if (details.isConnected && details.open !== open) {
+      details.open = open;
+    }
+  }
+  if (ctx) {
+    ctx.pvOpened = null;
   }
 };
 
@@ -166,4 +306,10 @@ export const install = () => {
   document.addEventListener("htmx:before:request", onBeforeRequest);
   document.addEventListener("htmx:finally:request", onFinallyRequest);
   document.addEventListener("keydown", onKeyDown);
+  document.addEventListener("htmx:sse:after:connection", onStreamOpen);
+  document.addEventListener("click", onStopClick);
+  document.addEventListener("htmx:before:swap", onStreamSwap);
+  document.addEventListener("htmx:before:swap", onBeforeItemSwap);
+  document.addEventListener("htmx:after:swap", onAfterItemSwap);
+  document.addEventListener("htmx:finally:request", onStreamEnd);
 };

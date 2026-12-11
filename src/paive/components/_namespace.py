@@ -20,6 +20,7 @@ from paive.components._chat import (
     chat_message,
     chat_notice,
     chat_step,
+    chat_stream,
     typing,
 )
 from paive.components._combobox import combobox, multi_select, suggested
@@ -153,6 +154,7 @@ class ui:
     chat_message = staticmethod(chat_message)
     chat_notice = staticmethod(chat_notice)
     chat_step = staticmethod(chat_step)
+    chat_stream = staticmethod(chat_stream)
     checkbox = staticmethod(checkbox)
     checkbox_group = staticmethod(checkbox_group)
     code_block = staticmethod(code_block)
