@@ -239,7 +239,8 @@ class WaterfallSpan(State):
         (clock skew) is for the application to bring to ``0`` with ``max(0, ...)``. A
         ``WaterfallRunning`` is a span which has not ended: it reaches ``start + elapsed`` with an
         open end - square, closed by a dashed tick - and its duration is followed by an
-        ellipsis; it says ``Texts.waterfall_running_text`` to assistive technology.
+        ellipsis; it says the ``running_text`` of the waterfall to assistive technology - its start
+        and that it is still running, not how long it has run.
     key : str | None
         What identifies the span within the waterfall: 1 to 32 letters, digits, underscores or
         hyphens, each key given once. It names the span for ``current`` and gives the control of
@@ -448,9 +449,11 @@ def _row(
             htmx.span(
                 ", ".join(
                     [
-                        (running_text if running else span_text).format(
-                            start=format(span.start - low), duration=elapsed
-                        ),
+                        # a running span says no duration: its text stays the same from one message
+                        # of a live waterfall to the next
+                        running_text.format(start=format(span.start - low))
+                        if running
+                        else span_text.format(start=format(span.start - low), duration=elapsed),
                         *([tone_text] if (tone_text := tone_texts[span.tone]) else []),
                     ]
                 ),
@@ -520,6 +523,7 @@ def waterfall(
     max_spans: int | None = 500,
     format: Callable[[float], str] = format_duration,  # noqa: A002
     span_text: str | None = None,
+    running_text: str | None = None,
     more: str | None = None,
     id: str | Target | None = None,  # noqa: A002
     live_endpoint: Address | None = None,
@@ -569,7 +573,7 @@ def waterfall(
 
     The list is an ``ol`` named ``label``, each row an ``li`` with its ``aria-level``. The bars are
     hidden from assistive technology; each row says ``span_text`` instead, beside the duration - a
-    running row says ``Texts.waterfall_running_text``. Traversal is iterative, so a tree of any
+    running row says ``running_text``. Traversal is iterative, so a tree of any
     depth is shown (the name stops moving right at the twelfth level; the ``aria-level`` stays
     true).
 
@@ -593,7 +597,12 @@ def waterfall(
         What each row says to assistive technology, in place of its bar and the visible duration;
         ``{start}`` (from the start of the axis) and ``{duration}`` are the only placeholders
         allowed, and both are required. ``None`` is the text of ``Texts``. A running row says
-        ``Texts.waterfall_running_text`` instead.
+        ``running_text`` instead.
+    running_text : str | None
+        What the row of a span which is still running says to assistive technology in place of
+        ``span_text``; ``{start}`` is the only placeholder allowed, and it is required - how long
+        the span has run is not said, so the text of a focused row does not change with each
+        message of a live waterfall. ``None`` is the text of ``Texts``.
     more : str | None
         The note which follows when rows are left out; ``{shown}`` and ``{total}`` are the only
         placeholders allowed. ``None`` is the text of ``Texts``.
@@ -629,7 +638,13 @@ def waterfall(
         frozenset({"start", "duration"}),
         required=frozenset({"start", "duration"}),
     )
-    running_text: str = texts.waterfall_running_text
+    running_row_text: str = checked_text(
+        accessible_name(running_text, what="The running text of a waterfall")
+        if running_text is not None
+        else texts.waterfall_running_text,
+        frozenset({"start"}),
+        required=frozenset({"start"}),
+    )
     # the tone said in words: the plain one says nothing
     tone_texts: Mapping[Tone, str | None] = {
         "info": None,
@@ -669,7 +684,7 @@ def waterfall(
                     length,
                     format,
                     row_text,
-                    running_text,
+                    running_row_text,
                     tone_texts,
                     list_id,
                     current,

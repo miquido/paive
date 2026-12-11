@@ -580,7 +580,7 @@ def test_a_running_span_says_it_is_still_running() -> None:
         ui.waterfall(_span("a", 10, 1), _span("b", 11.5, _running(0.25), tone="error"), label="T")
     )
     assert '<span aria-hidden="true">250 ms…</span>' in html
-    assert "starts at +1.50 s, running for 250 ms, failed" in html
+    assert "starts at +1.50 s, still running, failed" in html
     # the finished span says its duration as before
     assert '<span aria-hidden="true">1.00 s</span>' in html
     assert "starts at +0, lasts 1.00 s" in html
@@ -588,16 +588,41 @@ def test_a_running_span_says_it_is_still_running() -> None:
 
 @pytest.mark.asyncio
 async def test_the_running_text_comes_from_the_texts_of_the_context() -> None:
-    async with ctx.scope("t", Texts(waterfall_running_text="od {start}, już {duration}")):
+    async with ctx.scope("t", Texts(waterfall_running_text="od {start}, wciąż trwa")):
         html = render(
             ui.waterfall(_span("a", 0, _running(1)), label="T", span_text="{start} {duration}")
         )
 
-    assert "od 0, już 1.00 s" in html
+    assert "od 0, wciąż trwa" in html
 
 
-def test_the_running_text_needs_both_the_start_and_the_duration() -> None:
-    for text in ("{start}", "{duration}", "{start} {duration} {total}", " "):
+def test_the_running_text_of_a_call_replaces_the_one_of_the_texts() -> None:
+    html = render(
+        ui.waterfall(
+            _span("a", 0, 2),
+            _span("b", 1, _running(1)),
+            label="T",
+            span_text="from {start} for {duration}",
+            running_text="from {start}, on",
+        )
+    )
+    assert "from 1.00 s, on</span>" in html
+    assert "from 0 for 2.00 s" in html
+
+
+def test_a_running_row_says_the_same_from_one_message_to_the_next() -> None:
+    def rendered(elapsed: float) -> str:
+        return render(ui.waterfall(_span("a", 0, 5), _span("b", 1, _running(elapsed)), label="T"))
+
+    # the visible duration grows, what assistive technology is told of the row does not
+    for elapsed, shown in ((0.5, "500 ms"), (2.5, "2.50 s")):
+        html = rendered(elapsed)
+        assert f'<span aria-hidden="true">{shown}…</span>' in html
+        assert '">starts at +1.00 s, still running</span>' in html
+
+
+def test_the_running_text_needs_the_start_and_no_other_placeholder() -> None:
+    for text in ("{duration}", "{start} {duration}", "{start} {total}", " "):
         with pytest.raises(ValidationError, match="waterfall_running_text"):
             Texts(waterfall_running_text=text)
 

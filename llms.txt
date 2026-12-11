@@ -518,13 +518,14 @@ Navigation, overlays and updates:
     `TIMELINE`). The list is no `aria-live` region: a hidden `status` beside it announces the title
     of the newest live entry.
 - `ui.waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None,
-    more=None, id=None, live_endpoint=None)` with `WaterfallSpan(label=, start=, duration=, key=None, tone="info",
+    running_text=None, more=None, id=None, live_endpoint=None)` with `WaterfallSpan(label=, start=, duration=, key=None, tone="info",
     description=None, detail=None, marks=(), children=())` and `WaterfallRunning(elapsed=)` (`paive.components`): spans of time as bars on one
     axis, nested as a tree. `start` and `duration` are finite seconds (duration not negative) from
     one shared origin; a span which has not ended has `duration=WaterfallRunning(elapsed=...)`
     (finite, not negative): its bar reaches `start + elapsed` with an open end (square, a
-    dashed end tick), its duration shows an ellipsis and it says `Texts.waterfall_running_text`
-    (`{start}` `{duration}`) in place of `span_text`; the axis and the marks end it there; for OpenTelemetry spans pass offsets from the start of the trace
+    dashed end tick), its duration shows an ellipsis and it says `running_text` (`{start}` only,
+    no elapsed time, so a focused row is not read again with each live message; `None` is
+    `Texts.waterfall_running_text`) in place of `span_text`; the axis and the marks end it there; for OpenTelemetry spans pass offsets from the start of the trace
     (`(span_start_ns - trace_start_ns) / 1e9`), as epoch seconds lose the nanoseconds in a float,
     the status `ERROR` as `tone="error"` and the events as `marks`. `children` is the nesting,
     siblings are sorted by `start`; a span whose parent is missing is yours to make a root. `detail`
@@ -700,7 +701,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `multi_select_removed_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
-`drop_zone_too_many`: `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` and `waterfall_running_text` with the required `{start}` and `{duration}`, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
+`drop_zone_too_many`: `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a
 `ChartText` (what `text=` of a chart takes; import it from `paive.components`) and `binding` a

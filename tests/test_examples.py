@@ -499,8 +499,8 @@ async def test_the_live_trace_streams_its_waterfall_again_and_ends(showcase: Sta
     assert body.count("hx-sse:connect") == body.count("data: <div") == lab.LIVE_TRACE_STEPS
     messages = body.split("data: <div")[1:]
     # the spans run, then the last message has every one of them ended
-    assert "running for" in messages[0]
-    assert "running for" not in messages[-1]
+    assert "still running" in messages[0]
+    assert "still running" not in messages[-1]
     assert messages[-1].count("<li ") == 6
     assert body.endswith(SSE_END)
 

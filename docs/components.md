@@ -2229,9 +2229,9 @@ ui.graph(
 
 ## Waterfall
 
-| Component                                                                                                                                                                                                                                                                               | Purpose                                                                      |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None, more=None, id=None, live_endpoint=None)`, `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())`, `WaterfallRunning(elapsed=)` | Spans of time as bars on one shared axis, nested as a tree: a trace, a build |
+| Component                                                                                                                                                                                                                                                                                                  | Purpose                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None, running_text=None, more=None, id=None, live_endpoint=None)`, `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())`, `WaterfallRunning(elapsed=)` | Spans of time as bars on one shared axis, nested as a tree: a trace, a build |
 
 `waterfall` shows what took how long, and inside what. A `WaterfallSpan` is a named stretch of time:
 `start` and `duration` in seconds (finite, `duration` not negative; the origin is the application's,
@@ -2332,10 +2332,12 @@ ui.waterfall(
     `ValidationError`) is a span which has not ended. Its bar reaches `start + elapsed` and is drawn
     open: square, without the tick at its start and closed by a dashed tick - not by colour alone.
     Its visible duration is the elapsed time followed by an ellipsis (`250 ms…`), and the row says
-    `Texts.waterfall_running_text` in place of `span_text` ("starts at +1.50 s, running for 250 ms",
-    `{start}` and `{duration}` both required), with the tone after it as for any span. The axis and
-    the marks take a running span as ending at `start + elapsed`; there is no clock of the library,
-    the application says how long each span has run
+    `running_text` in place of `span_text` ("starts at +1.50 s, still running"; `{start}` is
+    required and the only placeholder; `None` is `Texts.waterfall_running_text`), with the tone
+    after it as for any span. It says no elapsed time, so a focused row is not read again with each
+    message of a live waterfall. The axis and the marks take a running span as ending at
+    `start + elapsed`; there is no clock of the library, the application says how long each span has
+    run
 - Live updates: `live_endpoint` is the address of a stream of server-sent events (see
     [Server-Sent Events](frontend.md#server-sent-events); a text, or a handler or an `Endpoint`):
     once the page is ready the waterfall connects to it, and each message is the waterfall again -
