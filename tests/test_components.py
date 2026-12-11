@@ -631,6 +631,8 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "chat_composer",
         "chat_log",
         "chat_message",
+        "chat_notice",
+        "chat_step",
         "checkbox",
         "checkbox_group",
         "code_block",
@@ -1014,6 +1016,8 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
         "heading": lambda i: ui.heading("T", id=i),
         "nav_list": lambda i: ui.nav_list(label="N", id=i),
         "chat_message": lambda i: ui.chat_message("x", author="A", id=i),
+        "chat_notice": lambda i: ui.chat_notice("x", id=i),
+        "chat_step": lambda i: ui.chat_step("x", id=i),
         "chat_composer": lambda i: ui.chat_composer(endpoint="/c", target="#l", id=i),
         "bar_chart": lambda i: ui.bar_chart("T", data=[Datum(label="a", value=1)], id=i),
     }

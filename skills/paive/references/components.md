@@ -588,14 +588,26 @@ def editing(value: str, error: str | None = None) -> Node:
 
 ## Chat
 
-- `ui.chat_log(*messages, label, id)`: a named, focusable `role="log"` (`id` is a string or a
-    `Target`). The client script shows its end when it appears and keeps it in view as messages
-    arrive, only while the reader is at the end.
+- `ui.chat_log(*messages, label, id, live_endpoint=None)`: a named, focusable `role="log"` (`id` is a
+    string or a `Target`). The client script shows its end when it appears and keeps it in view as
+    messages arrive, only while the reader is at the end. With `live_endpoint` (an address) it
+    connects to a stream of server-sent events once the page is ready and puts each message of the
+    stream - a `chat_message`, `chat_step` or `chat_notice` - at its end; a finite stream ends with
+    `STREAM_END`.
 - `ui.chat_message(content, *, author, side="incoming", at=None, status=None, id=None)`: the author
     is always written (not told by side or colour alone); `content` is any node, such as
     `ui.markdown(...)`; `at` is a `datetime`; `status` is `ChatStatus(text=, tone="info")` (exported
-    by `paive.components`), whose `tone` colours it: write the outcome in words too. `side` is a
-    `Side` (exported by `paive.components`).
+    by `paive.components`), whose `tone` colours it: write the outcome in words too, or
+    `ChatPending(text=None)`: still being written, `aria-busy` with the hook `CHAT_PENDING`, shown as
+    the pulsing dots with the text (`Texts.typing_text`); send the message again when done. `side` is
+    a `Side` (exported by `paive.components`).
+- `ui.chat_step(title, *details, description=None, status=None, at=None, id=None)`: a compact row
+    of the log for an action on the way to a reply (a lookup, a search, a computation), never a
+    bubble; `status` is a `ChatStatus` or a `ChatPending` (`Texts.chat_step_pending_text`); with
+    `details` it is a native `details` which opens to them. A blank `title` or `description` is a
+    `MarkupError`.
+- `ui.chat_notice(text, *, tone="info", at=None, id=None)`: one muted line for what is no message;
+    a blank `text` or an unknown `tone` is a `MarkupError`.
 - `ui.chat_composer(*, endpoint, target, name="message", label=None, placeholder=None,
       send_label=None, hint=None, error=None, id=None)`:
     a form with a growing text area and a Send button. It posts the text as `name`, puts the answer
@@ -650,7 +662,7 @@ moment in UTC to the minute (`2026-01-31 08:05 UTC`; to the second with `seconds
 
 `paive.components` also exports the `data-` markers the client script reads, for components built
 elsewhere: `FORM_RESET`, `ERROR_SUMMARY`, `SLIDER_OUTPUT`, `JSON_EDITOR`, `JSON_INVALID`,
-`JSON_FORMAT`, `COPY`, `COPY_TEXT`, `COPY_FROM`, `COPY_CODE`, `CHAT_LOG`, `CHAT_COMPOSER`, `EDIT_FORM`, `EDIT_CANCEL`, `TABS`, `MENU`,
+`JSON_FORMAT`, `COPY`, `COPY_TEXT`, `COPY_FROM`, `COPY_CODE`, `CHAT_LOG`, `CHAT_PENDING`, `CHAT_COMPOSER`, `EDIT_FORM`, `EDIT_CANCEL`, `TABS`, `MENU`,
 `LOAD_MORE`, `TOAST`, `TOAST_DISMISS`, `TOOLTIP`, `POPOVER`, `SEARCH`, `COMBOBOX`, `TIMELINE`, `GRAPH` and `DROP_ZONE`; `QUERY_PARAM` (`"query"`); the event
 name `SHOW` (`pv:show`) and `PAGE_PARAM` (`"page"`); `STYLES` (all the styles of the components,
 always served) and `PROSE`. The literal types of arguments are also exported: `Method`, `ButtonSize`,

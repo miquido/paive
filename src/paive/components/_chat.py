@@ -1,12 +1,13 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Annotated, Final, Literal
 
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive._hooks import CHAT_COMPOSER, CHAT_LOG, ERROR_SUFFIX
-from paive._routing import Address
+from paive._events import ON_READY, STREAM_END
+from paive._hooks import CHAT_COMPOSER, CHAT_LOG, CHAT_PENDING, ERROR_SUFFIX
+from paive._routing import Address, address_for
 from paive.branding import PULSE
 from paive.components._base import (
     TONES,
@@ -16,7 +17,9 @@ from paive.components._base import (
     adopts_id,
     element_id,
     focus_ring,
+    named_or_none,
     names_control,
+    own_id,
     picked,
     styled,
     target_selector,
@@ -115,6 +118,68 @@ _TYPING_DOT: Final = htmx.style(
     },
     media={"(prefers-reduced-motion: reduce)": {"animation": "none", "opacity": 0.6}},
 )
+# a step of the work behind a reply is a compact, muted row with a rule at its start - no bubble,
+# no fill; the rule is a border, which forced colors keep
+_STEP: Final = htmx.style(
+    min_width=0,
+    padding="0.1rem 0 0.1rem 0.75rem",
+    font_size="0.85rem",
+    color="var(--pv-muted)",
+    border_inline_start="2px solid var(--pv-border)",
+    overflow_wrap="anywhere",
+)
+_STEP_HEAD: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    align_items="baseline",
+    gap="0.1rem 0.5rem",
+    min_width=0,
+    min_height="1.5rem",
+)
+_STEP_TITLE: Final = htmx.style(font_weight=500, color="var(--pv-text)")
+# what the step was given: it wraps, so all of it can be read at any width and zoom
+_STEP_DESCRIPTION: Final = htmx.style(flex="1 1 8rem", min_width=0)
+# a native marker differs by browser - the chevron is drawn, and turns when the details open
+_STEP_SUMMARY: Final = htmx.style(
+    cursor="pointer",
+    list_style="none",
+    when={
+        "::before": {
+            "content": '""',
+            "flex": "none",
+            "width": "0.4rem",
+            "height": "0.4rem",
+            "border-inline-end": "2px solid currentcolor",
+            "border-bottom": "2px solid currentcolor",
+            "transform": "rotate(-45deg)",
+        },
+        ":focus-visible": focus_ring(2),
+    },
+)
+_STEP_DETAILS: Final = htmx.style(when={"[open] > summary::before": {"transform": "rotate(45deg)"}})
+_STEP_BODY: Final = htmx.style(
+    display="grid",
+    gap="0.4rem",
+    min_width=0,
+    padding="0.25rem 0 0.25rem 0.9rem",
+    when={" > :first-child": {"margin-top": 0}, " > :last-child": {"margin-bottom": 0}},
+)
+_NOTICE: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    justify_content="center",
+    gap="0 0.5rem",
+    margin=0,
+    padding="0 0.75rem",
+    font_size="0.8rem",
+    text_align="center",
+    overflow_wrap="anywhere",
+)
+# the colour is the tone's alone, so no rule of the base can win over it: info is the muted line
+_NOTICE_TONES: Final[Mapping[Tone, Style]] = {
+    tone: htmx.style(color=color, font_weight=600) if color else htmx.style(color="var(--pv-muted)")
+    for tone, (_, color) in TONES.items()
+}
 
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
@@ -130,11 +195,26 @@ STYLES: Final = Styles.of(
     _TYPING,
     _TYPING_DOTS,
     _TYPING_DOT,
+    _STEP,
+    _STEP_HEAD,
+    _STEP_TITLE,
+    _STEP_DESCRIPTION,
+    _STEP_SUMMARY,
+    _STEP_DETAILS,
+    _STEP_BODY,
+    _NOTICE,
+    _NOTICE_TONES.values(),
 )
 
 
-def chat_log(*messages: Child, label: str, id: str | Target) -> Node:  # noqa: A002
-    """The conversation: ``chat_message``s one under another, in a scrolling, named log.
+def chat_log(
+    *messages: Child,
+    label: str,
+    id: str | Target,  # noqa: A002
+    live_endpoint: Address | None = None,
+) -> Node:
+    """The conversation: ``chat_message``, ``chat_step`` and ``chat_notice`` items one under
+    another, in a scrolling, named log.
 
     It is a ``role="log"`` region, which assistive technology reads new messages of politely, and
     focusable, as any region which scrolls has to be. Add messages with htmx into it - the
@@ -144,7 +224,14 @@ def chat_log(*messages: Child, label: str, id: str | Target) -> Node:  # noqa: A
     who scrolled up to read is left there. Smooth scrolling is left out for
     ``prefers-reduced-motion``. ``id`` is the id of the log, or the ``Target`` which holds it,
     checked by the one rule of ids (``selectable_id``).
+
+    With ``live_endpoint`` the log connects to a server-sent event stream at that address once the
+    page is ready, and puts what each message holds at its end - a ``chat_message``, a
+    ``chat_step`` or a ``chat_notice``, or several of them. The log is the live region which reads
+    them, so nothing else announces them. A finite stream ends with ``STREAM_END`` and the log
+    closes it; otherwise the extension connects again when the stream is lost.
     """
+    live_address: str | None = None if live_endpoint is None else address_for(live_endpoint, "get")
     return htmx.div(
         *messages,
         id=element_id(id, what="Chat log id"),
@@ -153,6 +240,10 @@ def chat_log(*messages: Child, label: str, id: str | Target) -> Node:  # noqa: A
         tabindex=0,
         data={CHAT_LOG: ""},
         css=_LOG,
+        hx_sse_connect=live_address,
+        hx_trigger=ON_READY if live_address is not None else None,
+        hx_swap="beforeend" if live_address is not None else None,
+        hx_sse_close=STREAM_END if live_address is not None else None,
     )
 
 
@@ -164,7 +255,8 @@ def _verified_status_text(value: str) -> str:
 
 
 class ChatStatus(State):
-    """How a ``chat_message`` went - the short text after it, and what colours it.
+    """How a ``chat_message`` or a ``chat_step`` went - the short text after it, and what colours
+    it.
 
     Parameters
     ----------
@@ -180,6 +272,55 @@ class ChatStatus(State):
     tone: Tone = "info"
 
 
+class ChatPending(State):
+    """A ``chat_message`` or ``chat_step`` which is still being produced.
+
+    It is marked ``aria-busy`` and shows the three pulsing dots of ``typing`` with a text in place
+    of a status. Once it is done, the item is replaced by its id with a ``ChatStatus`` or none -
+    through ``update``, or by an out-of-band element (``htmx.place``) of a stream.
+
+    Parameters
+    ----------
+    text : str | None
+        What is shown and read meanwhile; not empty when given. ``None``, the default, is the
+        text of the component in ``Texts`` (``typing_text`` of a message,
+        ``chat_step_pending_text`` of a step).
+    """
+
+    text: Annotated[str | None, Verifier(named_or_none("The text of a pending status"))] = None
+
+
+def _dots() -> Node:
+    return htmx.span(
+        htmx.span(css=_TYPING_DOT),
+        htmx.span(css=_TYPING_DOT),
+        htmx.span(css=_TYPING_DOT),
+        aria_hidden=True,
+        css=_TYPING_DOTS,
+    )
+
+
+def _progress(status: ChatStatus | ChatPending | None, pending_text: str, /) -> Node | None:
+    """What an item says of how it went or goes: the text of its status, or the pending line."""
+    match status:
+        case None:
+            return None
+
+        case ChatStatus():
+            return htmx.span(
+                status.text,
+                css=styled(_STATUS, _STATUS_TONES, status.tone, "chat status tone"),
+            )
+
+        case ChatPending():
+            # no role: the log is the live region
+            return htmx.span(
+                _dots(),
+                htmx.span(pending_text if status.text is None else status.text),
+                css=_TYPING,
+            )
+
+
 @adopts_id
 def chat_message(
     content: Child,
@@ -187,7 +328,7 @@ def chat_message(
     author: str,
     side: Side = "incoming",
     at: datetime | None = None,
-    status: ChatStatus | None = None,
+    status: ChatStatus | ChatPending | None = None,
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
     """One message of a ``chat_log``: who wrote it, when, what, and how it went.
@@ -200,8 +341,12 @@ def chat_message(
     shown as a ``time`` and ``status`` is a ``ChatStatus``: a short text after the message - sent,
     failed, edited - with a ``tone`` (``warning``, ``error``, ``success``) which colours it and
     makes it heavier, so a failed message is not told from a sent one by the text alone; write
-    the outcome in words as well - the colour is no more than a hint.
+    the outcome in words as well - the colour is no more than a hint. With a ``ChatPending`` the
+    message is ``aria-busy`` and a pending line stands where the status text would - the message
+    which is still being written; send it again when it is done.
     """
+    texts: Texts = state_of(Texts)
+    pending: bool = isinstance(status, ChatPending)
     return htmx.article(
         htmx.div(
             htmx.strong(author),
@@ -216,16 +361,94 @@ def chat_message(
                 *([_BUBBLE_TEXT] if isinstance(content, str) else []),
             ],
         ),
+        _progress(status, texts.typing_text),
+        id=own_id(id, what="Chat message id"),
+        aria_busy=True if pending else None,
+        data={CHAT_PENDING: ""} if pending else None,
+        css=[_MESSAGE, *picked(_SIDES, side, "chat message side")],
+    )
+
+
+@adopts_id
+def chat_step(
+    title: str,
+    *details: Child,
+    description: str | None = None,
+    status: ChatStatus | ChatPending | None = None,
+    at: datetime | None = None,
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """One action taken on the way to a reply: a row of a ``chat_log``, never a bubble.
+
+    For a lookup, a search, a computation, a piece of reasoning - what happened before the answer,
+    compact and muted, so it is told from a ``chat_message`` at a glance. It shows the ``title``,
+    the ``description`` - muted, a summary of what the step was given, wrapped where it does not
+    fit - the ``status`` and, when ``at`` is given, the time. The ``status`` is
+    a ``ChatStatus``, as of a message (a failed step is told by its text and its ``tone`` -
+    heavier, coloured), or a ``ChatPending``: the step is still going, ``aria-busy``, with the
+    pending line (``Texts.chat_step_pending_text`` by default).
+
+    With ``details`` - any nodes: what the step was given, what it returned, a text of reasoning -
+    the row is a native ``details`` whose ``summary`` is the row and whose body holds them, shut
+    until it is opened; no script is needed. Without them the row is plain and cannot be opened.
+    The summary has a chevron, a focus ring and a border at its start, which forced colors keep;
+    the dots stand still for ``prefers-reduced-motion``.
+    """
+    texts: Texts = state_of(Texts)
+    pending: bool = isinstance(status, ChatPending)
+    row: Sequence[Child] = [
+        htmx.span(accessible_name(title, what="A chat step title"), css=_STEP_TITLE),
         (
             htmx.span(
-                status.text,
-                css=styled(_STATUS, _STATUS_TONES, status.tone, "chat message status tone"),
+                accessible_name(description, what="A chat step description"),
+                css=_STEP_DESCRIPTION,
             )
-            if status is not None
+            if description is not None
             else None
         ),
-        id=element_id(id, what="Chat message id") if id is not None else None,
-        css=[_MESSAGE, *picked(_SIDES, side, "chat message side")],
+        _progress(status, texts.chat_step_pending_text),
+        time_of(at) if at is not None else None,
+    ]
+    return (
+        htmx.details(
+            htmx.summary(*row, css=[_STEP_HEAD, _STEP_SUMMARY]),
+            htmx.div(*details, css=_STEP_BODY),
+            id=own_id(id, what="Chat step id"),
+            aria_busy=True if pending else None,
+            data={CHAT_PENDING: ""} if pending else None,
+            css=[_STEP, _STEP_DETAILS],
+        )
+        if details
+        else htmx.div(
+            *row,
+            id=own_id(id, what="Chat step id"),
+            aria_busy=True if pending else None,
+            data={CHAT_PENDING: ""} if pending else None,
+            css=[_STEP, _STEP_HEAD],
+        )
+    )
+
+
+@adopts_id
+def chat_notice(
+    text: str,
+    *,
+    tone: Tone = "info",
+    at: datetime | None = None,
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """One muted line across a ``chat_log``, for what is no message - earlier messages were
+    shortened, someone joined.
+
+    It is never a bubble. ``text`` is not empty; ``at`` is shown as a ``time`` after it. A ``tone``
+    other than ``info`` colours the line and makes it heavier, as the status of a message is, so say
+    what happened in words - the colour is no more than a hint.
+    """
+    return htmx.p(
+        accessible_name(text, what="A chat notice text"),
+        time_of(at) if at is not None else None,
+        id=own_id(id, what="Chat notice id"),
+        css=styled(_NOTICE, _NOTICE_TONES, tone, "chat notice tone"),
     )
 
 
@@ -317,13 +540,7 @@ def typing(text: str | None = None) -> Node:
     texts: Texts = state_of(Texts)
     text = texts.typing_text if text is None else text
     return htmx.div(
-        htmx.span(
-            htmx.span(css=_TYPING_DOT),
-            htmx.span(css=_TYPING_DOT),
-            htmx.span(css=_TYPING_DOT),
-            aria_hidden=True,
-            css=_TYPING_DOTS,
-        ),
+        _dots(),
         htmx.span(text),
         role="status",
         css=_TYPING,

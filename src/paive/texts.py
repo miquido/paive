@@ -541,7 +541,9 @@ class Texts(State):
     chat_composer_label, chat_composer_send_label : str
         ``ui.chat_composer``: the name of the text area and the send button.
     typing_text : str
-        ``ui.typing``.
+        ``ui.typing``, and ``ui.chat_message`` while it is pending.
+    chat_step_pending_text : str
+        ``ui.chat_step`` while it is pending.
     dialog_close_label, sheet_close_label : str
         ``ui.dialog``, ``ui.sheet``: the close button.
     confirm_dialog_confirm_label, confirm_dialog_cancel_label : str
@@ -667,6 +669,7 @@ class Texts(State):
     chat_composer_label: Annotated[str, Verifier(_filled)] = "Message"
     chat_composer_send_label: Annotated[str, Verifier(_filled)] = "Send"
     typing_text: str = "Typing…"
+    chat_step_pending_text: Annotated[str, Verifier(_filled)] = "In progress…"
     dialog_close_label: Annotated[str, Verifier(_filled)] = "Close"
     sheet_close_label: Annotated[str, Verifier(_filled)] = "Close"
     confirm_dialog_confirm_label: Annotated[str, Verifier(_filled)] = "Confirm"

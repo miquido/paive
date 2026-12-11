@@ -14,7 +14,14 @@ from paive.components._charts import (
     line_chart,
     sparkline,
 )
-from paive.components._chat import chat_composer, chat_log, chat_message, typing
+from paive.components._chat import (
+    chat_composer,
+    chat_log,
+    chat_message,
+    chat_notice,
+    chat_step,
+    typing,
+)
 from paive.components._combobox import combobox, multi_select, suggested
 from paive.components._containers import (
     accordion,
@@ -144,6 +151,8 @@ class ui:
     chat_composer = staticmethod(chat_composer)
     chat_log = staticmethod(chat_log)
     chat_message = staticmethod(chat_message)
+    chat_notice = staticmethod(chat_notice)
+    chat_step = staticmethod(chat_step)
     checkbox = staticmethod(checkbox)
     checkbox_group = staticmethod(checkbox_group)
     code_block = staticmethod(code_block)

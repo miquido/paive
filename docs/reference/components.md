@@ -10,6 +10,7 @@ they use. The components are described by area in [Components](../components.md)
       members:
         - CHAT_COMPOSER
         - CHAT_LOG
+        - CHAT_PENDING
         - COMBOBOX
         - COPY
         - COPY_CODE
@@ -58,6 +59,7 @@ they use. The components are described by area in [Components](../components.md)
         - BulkAction
         - ButtonSize
         - ChartText
+        - ChatPending
         - ChatStatus
         - Column
         - ColumnSort
@@ -184,6 +186,16 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._chat.chat_message
     options:
       heading: ui.chat_message
+      show_root_full_path: false
+
+::: paive.components._chat.chat_notice
+    options:
+      heading: ui.chat_notice
+      show_root_full_path: false
+
+::: paive.components._chat.chat_step
+    options:
+      heading: ui.chat_step
       show_root_full_path: false
 
 ::: paive.components._fields.checkbox

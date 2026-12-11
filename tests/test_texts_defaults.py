@@ -18,6 +18,7 @@ from paive import Bounds, FieldMessage, Formats, Length, bind_form, error_respon
 from paive.components import (
     Action,
     BulkAction,
+    ChatPending,
     Crumb,
     Datum,
     GraphLink,
@@ -207,8 +208,14 @@ def components() -> Mapping[str, str]:
     written["text_diff"] = render(ui.text_diff(old, new, context=1))
     written["text_diff removed"] = render(ui.text_diff("a\nb\nc\n", "a\nc\n"))
     written["text_diff same"] = render(ui.text_diff("a", "a"))
-    written["chat_composer"] = render(ui.chat_composer(endpoint="/c", target="log"))
-    written["typing"] = render(ui.typing())
+    written.update(
+        {
+            "chat_composer": render(ui.chat_composer(endpoint="/c", target="log")),
+            "typing": render(ui.typing()),
+            "chat_message pending": render(ui.chat_message("x", author="A", status=ChatPending())),
+            "chat_step pending": render(ui.chat_step("x", status=ChatPending())),
+        }
+    )
     written["dialog"] = render(ui.dialog("x", id="d", title="T"))
     written["sheet"] = render(ui.sheet("x", id="s", title="T"))
     written["confirm_dialog"] = render(

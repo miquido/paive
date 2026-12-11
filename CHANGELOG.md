@@ -80,6 +80,23 @@ Breaking changes of the API are marked **Breaking** under Changed.
     close).
 - The showcase lab has a live trace: spans appear, run and end, streamed with
     `event_stream_response`.
+- `ChatPending(text=None)` (exported by `paive.components`): the status of a chat item which is
+    still being produced. `ui.chat_message(status=)` takes a `ChatStatus`, a `ChatPending` or none;
+    a pending item is `aria-busy`, has the hook `CHAT_PENDING` (`data-chat-pending`, exported by
+    `paive.components`) and shows the pulsing dots with its text: `Texts.typing_text` for a
+    message, the new `Texts.chat_step_pending_text` (`"In progress…"`) for a step. A blank `text` is
+    a `ValidationError`.
+- `ui.chat_step(title, *details, description=None, status=None, at=None, id=None)`: a compact,
+    muted row of a `ui.chat_log` for an action taken on the way to a reply (a lookup, a search, a
+    computation, a piece of reasoning), never a bubble. With `details` it is a native `details`
+    which opens to them. A blank `title` or `description` is a `MarkupError`.
+- `ui.chat_notice(text, *, tone="info", at=None, id=None)`: one muted line across the log for what
+    is no message (earlier messages were archived, someone joined). A blank `text` and an unknown
+    `tone` are a `MarkupError`.
+- `ui.chat_log(..., live_endpoint=None)`: once the page is ready the log connects to the stream of
+    server-sent events at that address and puts each message it brings at its end (`beforeend`); a
+    finite stream ends with `STREAM_END`, which closes the connection. The showcase uses it in place
+    of the connecting `div` it wrote by hand, and shows a step and a notice.
 
 ### Changed
 

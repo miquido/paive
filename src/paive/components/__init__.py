@@ -3,6 +3,7 @@ from typing import Final
 from paive._hooks import (
     CHAT_COMPOSER,
     CHAT_LOG,
+    CHAT_PENDING,
     COMBOBOX,
     COPY,
     COPY_CODE,
@@ -74,7 +75,7 @@ from paive.components._base import (
     Variant,
 )
 from paive.components._charts import Datum, Series
-from paive.components._chat import ChatStatus, Side
+from paive.components._chat import ChatPending, ChatStatus, Side
 from paive.components._combobox import Suggestions
 from paive.components._containers import (
     AccordionItem,
@@ -154,6 +155,7 @@ from paive.texts import ChartText, DiffGutter
 __all__ = (
     "CHAT_COMPOSER",
     "CHAT_LOG",
+    "CHAT_PENDING",
     "COMBOBOX",
     "COPY",
     "COPY_CODE",
@@ -202,6 +204,7 @@ __all__ = (
     "BulkAction",
     "ButtonSize",
     "ChartText",
+    "ChatPending",
     "ChatStatus",
     "Collapse",
     "Column",

@@ -154,3 +154,19 @@ test("a refusal with no message to show does not leave the area marked invalid",
   await expect(area).not.toHaveAttribute("aria-invalid", "true");
   await expect(composer.getByText(EMPTY)).toHaveCount(0);
 });
+
+test("a step with details opens on click and the pushed announcements still arrive", async ({
+  page,
+}) => {
+  const { log } = await open(page);
+  const step = log.locator("details").filter({ hasText: "Looked up your order" });
+  await expect(step).not.toHaveAttribute("open", "");
+  await expect(step.getByText("Items")).toBeHidden();
+  await step.getByText("Looked up your order").click();
+
+  await expect(step).toHaveAttribute("open", "");
+  await expect(step.getByText("Items")).toBeVisible();
+  await expect(log.getByText("Checked the delivery status")).toBeVisible();
+  await expect(log.getByText("Earlier messages were archived.")).toBeVisible();
+  await expect(log.getByText("Replies usually take a minute.")).toBeVisible();
+});
