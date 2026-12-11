@@ -14,7 +14,6 @@ def greeting(*content: Child) -> Node:
 
 async def home(request: Request) -> Response:
     return page(
-        request,
         "Hello",
         ui.header_bar("Hello", description="A page and its updates, written in Python"),
         ui.card(

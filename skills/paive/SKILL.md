@@ -46,10 +46,10 @@ knows every element, attribute and CSS property: let it correct you.
     work around them, change the approach.
 - `htmx.script(...)` takes `src` only, and a script of another origin does not run on a page
     (`script-src` is `'self'` and hashes). Page scripts are `htmx.inline_script(text, data=...)`,
-    passed as `page(request, ..., script=...)` (an inline script or style inside a fragment is
+    passed as `page(..., script=...)` (an inline script or style inside a fragment is
     refused with `MarkupError`: the policy is hashes only); read the text of a file packaged with
     the application with `importlib.resources`.
-- A page is written with `page(request, title, *content)`: head, a skip link, a `main` holding the
+- A page is written with `page(title, *content)`: head, a skip link, a `main` holding the
     content, then a toast region, answered under the policy. A document of another shape is a
     `Document` from `page_head` and `htmx.document(head, body, lang=...)` (`lang` is required;
     `page_head` takes `base=mount_base(request)`) and leaves only through `page_response`. The
@@ -90,7 +90,7 @@ knows every element, attribute and CSS property: let it correct you.
 
 **Pages and serving**
 
-- Answer pages with `page(request, title, *content)` (or `page_response(document)`) and fragments
+- Answer pages with `page(title, *content)` (or `page_response(document)`) and fragments
     with `fragment_response(node)`; all are `no-store`, and so is `htmx.respond(...)` unless its
     `headers` give `Cache-Control`.
 - Build the application with `paive.application(ServerContext(...), routes=[...], ...)`: Haiway's
@@ -172,7 +172,7 @@ knows every element, attribute and CSS property: let it correct you.
     Starlette `Request` is a different type: import it from `starlette.requests`.
 - Root `paive` exports only its `__all__`: `page`, `ui`, `update`, `view`, `View`, `KeyedView`, `Remove`,
     `Action`, `Target`, `Paging`, `TOASTS`,
-    `Address`, `Endpoint`, `Handler`, `address`, `routing`, `application`, `same_origin`, `SameOrigin`,
+    `Address`, `Endpoint`, `Handler`, `address`, `current_request`, `routing`, `application`, `same_origin`, `SameOrigin`,
     `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `ErrorWording`, `Theme`, `Guard`, `Branding`, `Logo`,
     `PageMeta`, `PageSide`, `bind_form`, `form_values`, `FormErrors`,
     `FieldError`, `Length`, `Bounds`, `Control`, `Formats`, `Language`, `Localization`, `language_address`, `localization_middleware`,

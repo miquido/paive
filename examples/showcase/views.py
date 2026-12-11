@@ -172,7 +172,6 @@ def _page(
         return f"{here}?{urlencode({**request.query_params, 'theme': theme})}"
 
     return page(
-        request,
         words.page_title.format(title=title),
         ui.header_bar(title, leading=ui.logo(href=pages.dashboard, size="small"), actions=actions),
         ui.breadcrumbs(*crumbs) if crumbs else None,

@@ -62,7 +62,6 @@ NAMES = {"en": "English", "pl": "Polski"}
 async def tasks(request: Request) -> Response:
     words = ctx.state(AppTexts)
     return page(
-        request,
         words.tasks,
         ui.table([words.tasks], [], label=words.tasks),
         ui.flow(
@@ -219,7 +218,7 @@ LOCALIZATION = Localization(
 
 
 async def tasks(request: Request) -> Response:
-    return page(request, "Tasks")
+    return page("Tasks")
 
 
 app = application(

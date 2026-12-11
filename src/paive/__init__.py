@@ -4,7 +4,7 @@ from paive._events import changed, on_changed
 from paive._localization import Language, Localization, language_address, localization_middleware
 from paive._origin import SameOrigin, same_origin
 from paive._placement import Download, KeyedView, Remove, View, update, view
-from paive._routing import Address, Endpoint, Handler, address, routing
+from paive._routing import Address, Endpoint, Handler, address, current_request, routing
 from paive.binding import Bounds, Control, FieldError, FormErrors, Length, bind_form, form_values
 from paive.branding import Branding, LightDark, Logo
 from paive.components import TOASTS, Action, PageWidth, Paging, Target, ui
@@ -91,6 +91,7 @@ __all__ = (
     "application",
     "bind_form",
     "changed",
+    "current_request",
     "download_response",
     "error_handlers",
     "error_response",

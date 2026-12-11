@@ -22,6 +22,11 @@ Breaking changes of the API are marked **Breaking** under Changed.
 - The showcase uses `ui.number_field` for the rows of the export of the activity, and its lab a
     `ui.month_field` and a `ui.week_field`.
 - `Texts.sparkline_empty` (`"-"`): what `ui.sparkline` says without values.
+- `current_request()` (exported by `paive`): the Starlette `Request` of the request being served,
+    the same one for every call within it, for code which is not given the handler's `request`. Its
+    body is read through it or through the handler's `request`, never both: the second gets only
+    what the first left unread, and waits until the client disconnects once the first read all. A `MarkupError` outside a request, without the
+    routing middleware or in a websocket.
 
 ### Changed
 
@@ -64,6 +69,14 @@ Breaking changes of the API are marked **Breaking** under Changed.
     stay sequences.
 - **Breaking:** `ui.text_area(monospace=)` is `ui.text_area(mono=)`.
 - **Breaking:** `ui.tabs(selected=)` is `ui.tabs(current=)`, the key of the tab shown first.
+- **Breaking:** `page(request, title, *content, ...)` is `page(title, *content, ...)`: the mount base
+    of its assets comes from the request being served. A page is therefore written only while a
+    request is served through the routing middleware, which `paive.application` adds (`routing()`
+    for an application made otherwise); elsewhere it raises `MarkupError`. An application's own
+    `exception_handler` runs above the middleware, so it answers with
+    `error_response(request, status_code)` instead of `page`. Code which needs the
+    request reads it with `current_request()`. `error_response(request, status_code)` keeps its
+    `request`, and its error page works where it did.
 - The `orientation` of `ui.bar_chart` and `ui.grouped_bar_chart` is typed `Orientation`, as that
     of `ui.nav_list`; the values are the same.
 - `ui.sparkline(empty=)` is `None` by default, which writes `Texts.sparkline_empty` (`"-"`, as

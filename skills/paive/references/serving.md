@@ -9,7 +9,7 @@ Starlette routes; the context (`Branding`, `Styles`, `Texts`, all optional) come
 
 | Helper                                     | Answers with                                                                                                                                             |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page(request, title, *content, ...)`      | A whole page (head, `main`, toast region) under the content security policy derived from it, `Referrer-Policy: no-referrer`, `no-store` - see `pages.md` |
+| `page(title, *content, ...)`      | A whole page (head, `main`, toast region) under the content security policy derived from it, `Referrer-Policy: no-referrer`, `no-store` - see `pages.md` |
 | `page_response(document, status_code=200)` | A `Document` of another shape, answered the same way                                                                                                     |
 | `update(*changes, status_code=200, navigate=None, changed=None)` | The answer to a request of htmx: each element with an `id` replaces the element of that id in the page, `Remove(target=)` deletes one, a toast is passed on; `HX-Reswap: none`, so the sender is left alone, see "Placing answers" |
 | `fragment_response(node, status_code=200)` | A fragment for htmx to place where the request asked (`Action(target=, swap=)`), never cached                                                                                                               |
@@ -273,6 +273,12 @@ root-absolute `/tasks` is right only for an application which is never mounted.
 
 ## Reading requests
 
+- `current_request()` is the Starlette `Request` of the request being served, the same one for every
+    call within it, for code which is not given the handler's `request`. Read its body through it
+    or through the handler's `request`, never both: the second gets only what the first left
+    unread, and waits until the client disconnects once the first read all of it. A route's `max_body_size` limits it only when the application sets its own `max_body_size`:
+    read with a `limit` (`read_body`, `read_form`, `read_multipart`).
+    `MarkupError` outside a request, without `routing()` or in a websocket.
 - `read_form(request, limit=..., keep_blank_values=False)` reads an urlencoded form into a
     `Mapping[str, str]`, `None` when larger than `limit`. Invalid UTF-8 is replaced, the last value
     wins when a key repeats, fields without a value are dropped unless `keep_blank_values`.
@@ -394,7 +400,7 @@ from paive.markup import htmx
 
 
 async def home(request: Request) -> Response:
-    return page(request, "Home", htmx.h1("Home"))
+    return page("Home", htmx.h1("Home"))
 
 
 app = application(

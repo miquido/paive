@@ -19,6 +19,7 @@ from paive import (
     page,
     page_policy,
     page_response,
+    routing,
     shared_routes,
     static_route,
 )
@@ -211,7 +212,7 @@ async def test_a_static_route_serves_its_content_by_the_same_rules() -> None:
 @pytest.mark.asyncio
 async def test_the_assets_of_a_mounted_router_are_found_from_a_page_at_any_depth() -> None:
     async def deep(request: Request) -> Response:
-        return page(request, "Deep", htmx.p("x"))
+        return page("Deep", htmx.p("x"))
 
     app = Starlette(
         routes=[
@@ -219,7 +220,8 @@ async def test_the_assets_of_a_mounted_router_are_found_from_a_page_at_any_depth
                 "/app/mod",
                 routes=[Route("/items/{id}", deep), *shared_routes()],
             )
-        ]
+        ],
+        middleware=[routing()],
     )
     status, _, body = await call(app, "GET", "/app/mod/items/42")
     assert status == 200

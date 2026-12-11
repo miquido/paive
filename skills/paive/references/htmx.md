@@ -153,7 +153,7 @@ an out-of-band swap.
     If JavaScript has to influence a request, hook `htmx:config:request` in an `htmx.inline_script`
     and change `evt.detail.ctx.request.body` (a `FormData`) or headers; to react to a swap hook
     `htmx:after:swap` (`evt.detail.ctx.target`).
-- `page(request, ..., htmx_config=HtmxLoading(config=...))` (also `page_head`; `HtmxLoading` is in
+- `page(..., htmx_config=HtmxLoading(config=...))` (also `page_head`; `HtmxLoading` is in
     `paive.pages`) is the only configuration of htmx: `defaultSwap`, `defaultTimeout`,
     `defaultSettleDelay`, `defaultFocusScroll`, `history`, `implicitInheritance`, `logAll`,
     `transitions` and `includeIndicatorCSS` (only `False`: the indicator styles are in `paive.css`),
@@ -186,6 +186,6 @@ Work through these in order:
 7. **Is it htmx 2 code?** Old event names (`htmx:afterSwap`) and attributes (`hx-disabled-elt`) do
     nothing in htmx 4.
 
-Turn on `page(request, ..., htmx_config=HtmxLoading(config={"logAll": True}))` temporarily to see
+Turn on `page(..., htmx_config=HtmxLoading(config={"logAll": True}))` temporarily to see
 every event in the console. In the console, `monitorEvents(htmx.find("#id"))` shows what an element
 fires.

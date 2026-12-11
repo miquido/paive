@@ -343,7 +343,6 @@ async def greet(request: Request) -> Response:
 
 async def home(request: Request) -> Response:
     return page(
-        request,
         "Hello",
         htmx.div(
             ui.card(greeting(ui.text("none")), ui.button("Greet", Action(endpoint=greet))),

@@ -23,6 +23,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import BaseRoute, Host, Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.websockets import WebSocket
 
 from paive._context import state_of
 from paive._download_sources import CheckedDownload, checked_download
@@ -40,6 +41,7 @@ __all__ = (
     "carried_query",
     "carry",
     "comparable",
+    "current_request",
     "resolve",
     "root_of",
     "routing",
@@ -212,11 +214,12 @@ def _index_of(provider: Any, /) -> _Index:
 @final
 class _Routing(State):
     # what the request is served by: the application (or the router of the enclosing one) with the
-    # routes, the root path of the server, and the scope itself - the router changes it in place as
-    # it descends the mounts, so the mount which serves the request is only known when it is read
+    # routes, the root path of the server, and the request itself - its scope is the very dict of
+    # the request, which the router changes in place as it descends the mounts, so the mount which
+    # serves the request is only known when it is read
     provider: Any
     root: str
-    scope: Any  # the very dict of the request, not a copy of it
+    connection: Request | WebSocket
 
 
 @final
@@ -283,14 +286,82 @@ class RoutingMiddleware:
         self._app: Final[ASGIApp] = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] not in ("http", "websocket"):
-            await self._app(scope, receive, send)
-            return
+        connection: Request | WebSocket
+        match scope["type"]:
+            case "http":
+                connection = Request(scope, receive, send)
+
+            case "websocket":
+                connection = WebSocket(scope, receive, send)
+
+            case _:
+                await self._app(scope, receive, send)
+                return
 
         # the router of an enclosing application when mounted, the application itself otherwise
         provider: Any = scope.get("router") or scope.get("app")
-        with ctx.updating(_Routing(provider=provider, root=root_of(scope), scope=scope)):
+        with ctx.updating(_Routing(provider=provider, root=root_of(scope), connection=connection)):
             await self._app(scope, receive, send)
+
+
+def _routing_state(*, outside: str, subject: str) -> _Routing:
+    # ``outside`` words the failure outside a request, ``subject`` what is not known without the
+    # routing middleware; the remedy is the same for both
+    try:
+        return ctx.state(_Routing)
+
+    except ContextMissing as exc:
+        raise MarkupError(outside) from exc
+
+    except ContextStateMissing as exc:
+        raise MarkupError(
+            f"{subject}: the application has no routing middleware, or this runs above it, as an "
+            "application's own exception_handler does (answer there with "
+            "error_response(request, status_code)). Make the application with "
+            "paive.application(context, routes=routes), which adds the middleware, or add it to "
+            "one made otherwise: application(context, routes=routes, middleware=[routing()])"
+        ) from exc
+
+
+def current_request() -> Request:
+    """The request being served.
+
+    The Starlette ``Request`` of the request the handler serves, for the rare reads a handler does
+    not get through its own ``request`` - the headers, the body of a form - from code which is
+    not given it. It is one ``Request`` for the whole request: every call returns the same, so its
+    body is read once and kept, as Starlette keeps it.
+
+    Read the body through this request or through the one given to the handler, never both: the
+    body is sent once, so the second gets only what the first left unread - and once the first read
+    all of it, the second waits until the client disconnects (and then raises Starlette's
+    ``ClientDisconnect``). The ``max_body_size`` of a ``Route`` or a
+    ``Mount`` limits a body read through ``current_request()`` only when the application sets a
+    ``max_body_size`` of its own: read a body with a limit of its own - ``read_body``,
+    ``read_form``, ``read_multipart``.
+
+    Returns
+    -------
+    Request
+        The request being served.
+
+    Raises
+    ------
+    MarkupError
+        Outside a request, without the routing middleware (``routing()``, which
+        ``paive.application`` adds), or while a websocket is served.
+    """
+    connection: Request | WebSocket = _routing_state(
+        outside="No request is being served: page() and current_request() read the request being "
+        "served, so they work only while it is, within its handler",
+        subject="The request being served is not known",
+    ).connection
+
+    match connection:
+        case Request():
+            return connection
+
+        case WebSocket():
+            raise MarkupError("A websocket is being served, not a request")
 
 
 def routing() -> Middleware:
@@ -502,28 +573,18 @@ def resolve(target: Handler | Endpoint, /) -> Resolved:
         case _:
             handler, params, query = target, {}, _NO_QUERY
 
-    try:
-        current: _Routing = ctx.state(_Routing)
-
-    except ContextMissing as exc:
-        raise MarkupError(
-            f"{_name_of(handler)} cannot be resolved to an address outside a request: a handler is "
-            "resolved only while a request is served; build this inside the handler, or pass text"
-        ) from exc
-
-    except ContextStateMissing as exc:
-        raise MarkupError(
-            f"{_name_of(handler)} cannot be resolved to an address: the application has no "
-            "routing middleware. Make the application with paive.application(context, "
-            "routes=routes), which adds it, or add it to one made otherwise: "
-            "application(context, routes=routes, middleware=[routing()])"
-        ) from exc
+    current: _Routing = _routing_state(
+        outside=f"{_name_of(handler)} cannot be resolved to an address outside a request: a "
+        "handler is resolved only while a request is served; build this inside the handler, or "
+        "pass text",
+        subject=f"{_name_of(handler)} cannot be resolved to an address",
+    )
 
     entries: Sequence[_Entry] = _index_of(current.provider).entries.get(_key(handler), ())
     searched: _Search = _search(entries, handler, params, current.root)
     found: Mapping[str, Set[str] | None] = searched.found
     if len(found) > 1:
-        found = _below(handler, found, current.scope)
+        found = _below(handler, found, current.connection.scope)
 
     if len(found) == 1:
         ((path, verbs),) = found.items()
