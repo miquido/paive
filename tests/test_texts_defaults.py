@@ -154,14 +154,20 @@ def graphs() -> Mapping[str, str]:
 
 
 def waterfalls() -> Mapping[str, str]:
-    """What a waterfall says of a row and of the rows it leaves out."""
+    """What a waterfall says of a row, of its tone and of the rows it leaves out."""
     waterfall = ui.waterfall(
         WaterfallSpan(label="a", start=0, duration=1),
         WaterfallSpan(label="b", start=1, duration=1),
         label="W",
         max_spans=1,
     )
-    return {"waterfall": render(waterfall)}
+    toned = ui.waterfall(
+        WaterfallSpan(label="a", start=0, duration=1, tone="success"),
+        WaterfallSpan(label="b", start=1, duration=1, tone="warning"),
+        WaterfallSpan(label="c", start=2, duration=1, tone="error"),
+        label="W",
+    )
+    return {"waterfall": render(waterfall), "waterfall tones": render(toned)}
 
 
 def components() -> Mapping[str, str]:

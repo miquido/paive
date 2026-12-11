@@ -56,11 +56,19 @@ Breaking changes of the API are marked **Breaking** under Changed.
     the page; the answer replaces it. The `placeholder` shows until then, a `ui.loading` notice
     (`Texts.loading_label`) when none is given or it renders nothing. It fetches on `load`, so on a
     guarded page it asks before the page is released, as `LazyTab` does.
+- `Texts.waterfall_success_text` (`"succeeded"`), `Texts.waterfall_warning_text` (`"with a
+    warning"`) and `Texts.waterfall_error_text` (`"failed"`): the tone of a `WaterfallSpan` is said
+    to assistive technology, after the start and the duration of its row (`starts at +0 s, lasts
+    1.2 s, failed`); `info` says nothing.
+- The label and the description of a `ui.waterfall` row, which are cut with an ellipsis when they
+    do not fit, carry their full text as a `title`.
 
 ### Changed
 
 - The policy of every page has `media-src 'self'`, so audio and video of the own site play (before,
     `default-src 'none'` blocked them), and the origins of the `MediaSources` of the context after it.
+- **Breaking:** `ui.waterfall(current=)` naming a span which `max_spans` leaves out of the rows is a
+    `MarkupError`; it highlighted nothing before.
 - The showcase navigates by handler: `update(navigate=Endpoint(pages.task_page, task_id=...))` and
     `update(navigate=pages.tasks)` in place of `Redirect(url=address(...))`; the examples and the
     documentation import `Node` and `Child` from `paive`.

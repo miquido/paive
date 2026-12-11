@@ -2291,7 +2291,10 @@ ui.waterfall(
     tick, and the scale has one mark. A span of no duration is a tick. Positions are shares of the
     range kept to the thousandth of a percent, not rounded to a coarse step
 - `tone` colours the bar (`success`, `warning`, `error`; `info`, the default, is the accent). It is
-    colour alone: say the outcome in the `label` or the `description` ("prices - timed out")
+    also said to assistive technology, after the start and the duration of the row
+    (`Texts.waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: "succeeded",
+    "with a warning", "failed"; `info` says nothing). To the eye it is colour alone: say the outcome
+    in the `label` or the `description` too ("prices - timed out")
 - `key` identifies a span: 1 to 32 letters, digits, underscores or hyphens, each used once in a
     waterfall (a duplicate is a `MarkupError`, a bad key a `ValidationError` of the span). With an
     `id` on the waterfall - or when it is the root of a view, which gives it one - the control of a
@@ -2305,7 +2308,8 @@ ui.waterfall(
     of the span wherever the page has room, and the waterfall again with `current` set
 - `current` is the key of the span being examined: its row is highlighted and `aria-current="true"`
     (on the button of an `Action` row, on the row otherwise). A key which no span has, or any key
-    when no span has one, is a `MarkupError`
+    when no span has one, is a `MarkupError`, and so is the key of a span which `max_spans` leaves
+    out of the rows
 - `marks` are moments - in seconds, from the same origin as `start` - drawn as thin ticks on the bar
     of a span, the events of a trace. Any finite number; one outside the span (clock skew) is drawn
     at the nearer end of it. A mark which is not finite is a `ValidationError` of the span
@@ -2316,8 +2320,9 @@ ui.waterfall(
 - Texts: each row says to assistive technology when it starts and how long it lasts, in place of the
     bar (`span_text`, `{start}` from the start of the axis and `{duration}`, both required;
     `Texts.waterfall_span_text`, "starts at +1.50 s, lasts 250 ms"); the visible duration is hidden
-    from it, as that text holds it. `None` is the field of `Texts`; a text with another placeholder,
-    without one of the two, or a blank `span_text`, is a `MarkupError`
+    from it, as that text holds it. A label or description cut with an ellipsis carries its full
+    text as a `title`. `None` is the field of `Texts`; a text with another placeholder, without one
+    of the two, or a blank `span_text`, is a `MarkupError`
 - `format` writes seconds as text, the durations and the scale; the default is
     [`formatting.duration`](frontend.md#formatting) (`40 µs`, `412 ms`, `1.24 s`, `2 min 05 s`,
     `1 h 02 min`, `0` for zero, with the decimal mark of the `Formats`)

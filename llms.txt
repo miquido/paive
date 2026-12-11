@@ -535,8 +535,10 @@ Navigation, overlays and updates:
     (clock skew) get `max(0, ...)`. `max_spans` rows at most (at least 1; the axis covers the cut spans, a `more` note
     follows), walked without recursion. `format` writes seconds (default `formatting.duration`);
     each row says `span_text` to assistive technology (`Texts.waterfall_span_text`, `{start}`
-    `{duration}`; `Texts.waterfall_more`, `{shown}` `{total}`). `tone` is colour only; the axis
-    runs left to right also in RTL. No script.
+    `{duration}`; `Texts.waterfall_more`, `{shown}` `{total}`). `tone` is also said to assistive
+    technology (`Texts.waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`);
+    a `current` left out by `max_spans` is a `MarkupError`; the axis runs left to right also in
+    RTL. No script.
 - `ui.graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None,
     links_label=None, link_text=None, link_labelled_text=None, viewport=None)` with `GraphNode(key=, label=,
     content=None)` and `GraphLink(start=, end=, label=None, tone="info", line="solid")`
@@ -688,7 +690,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `multi_select_removed_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
-`drop_zone_too_many`: `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_more` with `{shown}` and `{total}`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
+`drop_zone_too_many`: `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a
 `ChartText` (what `text=` of a chart takes; import it from `paive.components`) and `binding` a

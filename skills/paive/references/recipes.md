@@ -1182,9 +1182,9 @@ async def examine(request: Request) -> Response:
 - Times are float seconds. OpenTelemetry timestamps are nanoseconds since the epoch, more than a
   float holds: take offsets from the start of the trace, `(span.start_ns - trace_start_ns) / 1e9`.
   A skewed clock can end a span before it starts, so the duration is `max(0, ...)`; an event may
-  lie outside its span, and its mark is drawn at the nearer end of it. Tone is colour only:
-  `ERROR` is `tone="error"`, `UNSET` and `OK` the default, and the outcome is said in the
-  `description` too ("search - error").
+  lie outside its span, and its mark is drawn at the nearer end of it. Tone is also said in words
+  (`Texts.waterfall_*_text`): `ERROR` is `tone="error"`, `UNSET` and `OK` the default, and the
+  outcome is said in the `description` too ("search - error").
 - Spans which are parents of each other in a cycle never reach a root, so `spans_of` drops them;
   check the records first if the source cannot be trusted.
 - A tree of any depth is written without recursion, but the `build` above is recursive: a trace
