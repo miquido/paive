@@ -22,7 +22,9 @@ def _span(
 
 
 def _labels(html: str) -> Sequence[str]:
-    pattern = r'<span class="pv-[0-9a-f]+(?: pv-[0-9a-f]+)*">([^<]+)</span></span><svg'
+    pattern = (
+        r'<span title="[^"]*" class="pv-[0-9a-f]+(?: pv-[0-9a-f]+)*">([^<]+)</span></span><svg'
+    )
     return re.findall(pattern, html)
 
 
@@ -440,10 +442,39 @@ def test_current_needs_a_key_which_a_span_has() -> None:
     with pytest.raises(MarkupError, match="keys"):
         ui.waterfall(_span(), label="T", current="a")
 
-    # a span which is cut from the rows still is a span of the waterfall
+
+def test_current_beyond_the_rows_shown_is_refused() -> None:
     spans = (_span(key="a"), _span("b", 1, key="b"))
-    html = render(ui.waterfall(*spans, label="T", current="b", max_spans=1))
-    assert "aria-current" not in html
+    with pytest.raises(MarkupError, match="beyond the 1 rows"):
+        ui.waterfall(*spans, label="T", current="b", max_spans=1)
+
+    html = render(ui.waterfall(*spans, label="T", current="a", max_spans=1))
+    assert html.count("aria-current") == 1
+
+
+def test_the_tone_is_said_in_words_after_the_start_and_duration() -> None:
+    words = {"success": "succeeded", "warning": "with a warning", "error": "failed"}
+    for tone, word in words.items():
+        html = render(ui.waterfall(_span(tone=tone), label="T"))
+        assert f"starts at +0, lasts 1.00 s, {word}</span>" in html
+
+    plain = render(ui.waterfall(_span(tone="info"), label="T"))
+    assert "starts at +0, lasts 1.00 s</span>" in plain
+
+
+@pytest.mark.asyncio
+async def test_the_words_of_the_tone_come_from_texts() -> None:
+    texts = Texts(waterfall_error_text="nieudany")
+    async with ctx.scope("t", texts):
+        html = render(ui.waterfall(_span(tone="error"), label="T"))
+
+    assert "lasts 1.00 s, nieudany</span>" in html
+
+
+def test_a_cut_off_name_has_its_full_text_as_a_title() -> None:
+    html = render(ui.waterfall(_span("a long name", description="a long note"), label="T"))
+    assert re.search(r'<span title="a long name" class="[^"]+">a long name</span>', html)
+    assert re.search(r'<span title="a long note" class="[^"]+">a long note</span>', html)
 
 
 def test_a_mark_is_any_finite_moment_drawn_within_its_span() -> None:

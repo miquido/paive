@@ -54,6 +54,9 @@ NOT_ON_A_PAGE = {
     "markdown_table_label",
     "json_view_more",
     "waterfall_more",
+    # the showcase has failed spans only, no succeeded one and none with a warning
+    "waterfall_success_text",
+    "waterfall_warning_text",
     "text_diff_same",
     "text_diff_folded",
     "text_diff_removed_text",
@@ -123,6 +126,10 @@ OUTSIDE_UI = {
     "graph_zoom_in_label",
     "graph_zoom_out_label",
     "graph_fit_label",
+    # the tone of a span of a waterfall, a field of a ``WaterfallSpan`` and no parameter
+    "waterfall_success_text",
+    "waterfall_warning_text",
+    "waterfall_error_text",
     "chart",
     "binding",
     "errors",
@@ -453,6 +460,9 @@ def test_a_text_which_names_a_control_or_is_a_message_is_not_blank() -> None:
         "page_skip_label",
         "toast_dismiss_label",
         "download_failed_text",
+        "waterfall_success_text",
+        "waterfall_warning_text",
+        "waterfall_error_text",
     )
     for field in names:
         with pytest.raises(ValidationError, match=field):

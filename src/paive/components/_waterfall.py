@@ -213,8 +213,10 @@ class WaterfallSpan(State):
         focus matters, and for ``current``.
     tone : Tone
         Colours the bar (``success``, ``warning``, ``error``); ``info``, the default, is the plain
-        look. The colour is no more than a hint - say the outcome in the label or the
-        ``description``.
+        look. The tone is also said to assistive technology, after the start and the duration of
+        the row, in the words of ``Texts`` (``waterfall_success_text``, ``waterfall_warning_text``,
+        ``waterfall_error_text``; ``info`` says nothing). To the eye it is colour alone - say the
+        outcome in the label or the ``description`` too.
     description : str | None
         A muted text after the label - a service, a status.
     detail : Child | Action
@@ -360,6 +362,7 @@ def _row(
     length: float,
     format: Callable[[float], str],  # noqa: A002
     span_text: str,
+    tone_texts: Mapping[Tone, str | None],
     list_id: str | None,
     current: str | None,
     /,
@@ -367,8 +370,8 @@ def _row(
     span, depth = row
     cells: Sequence[Node] = [
         htmx.span(
-            htmx.span(span.label, css=_TRUNCATED),
-            htmx.span(span.description, css=[_TRUNCATED, MUTED])
+            htmx.span(span.label, title=span.label, css=_TRUNCATED),
+            htmx.span(span.description, title=span.description, css=[_TRUNCATED, MUTED])
             if span.description is not None
             else None,
             css=[_NAME, *([_INDENTS[min(depth, _MAX_INDENT)]] if depth > 0 else [])],
@@ -377,7 +380,14 @@ def _row(
         htmx.span(
             htmx.span(format(span.duration), aria_hidden=True),
             htmx.span(
-                span_text.format(start=format(span.start - low), duration=format(span.duration)),
+                ", ".join(
+                    [
+                        span_text.format(
+                            start=format(span.start - low), duration=format(span.duration)
+                        ),
+                        *([tone_text] if (tone_text := tone_texts[span.tone]) else []),
+                    ]
+                ),
                 css=VISUALLY_HIDDEN,
             ),
             css=_DURATION,
@@ -448,8 +458,10 @@ def waterfall(
     ``max_spans`` - labelled from 0 to the total over the track. It runs left to right also in a
     right-to-left page. A span of no duration, or all of them, is drawn as a tick only. Below
     600px the middle marks of the scale go and the track gets narrower. The bar is drawn in
-    ``currentColor``; the ``tone`` of a span is colour alone, so say the outcome in its
-    ``label`` or ``description``.
+    ``currentColor``; the ``tone`` of a span is also said to assistive technology, in the words of
+    ``Texts``; to the eye it is colour alone, so say the outcome in its ``label`` or
+    ``description`` too. The label and the description of a row are cut with an ellipsis when
+    they do not fit; each carries its full text as a ``title``.
 
     What a row leads to is its ``detail``: a node opens inline (a native ``details``); an
     ``Action`` makes the row a button which sends it, so the handler answers with the span's
@@ -480,7 +492,8 @@ def waterfall(
     current : str | None
         The key of the span being examined: its row is highlighted and ``aria-current="true"`` -
         on the button of a row with an ``Action``, on the row otherwise. A key which no span has,
-        or any key when no span has one, is refused.
+        or any key when no span has one, is refused; so is the key of a span which ``max_spans``
+        leaves out of the rows.
     max_spans : int | None
         How many rows are written at most, from the first; ``None`` writes them all. When some are
         left out the ``more`` text follows the list. At least 1.
@@ -501,8 +514,9 @@ def waterfall(
     MarkupError
         When ``label`` is blank, ``max_spans`` is below 1 or not an integer, a text uses another
         placeholder (or leaves a required one out), a span key is used twice, ``current`` names no
-        span, or the range of the spans is not finite. A span itself is checked when it is made: a
-        value or a tone which is not allowed is a ``ValidationError`` there.
+        span or a span beyond the ``max_spans`` rows shown, or the range of the spans is not
+        finite. A span itself is checked when it is made: a value or a tone which is not allowed is
+        a ``ValidationError`` there.
     """
     list_label: str = accessible_name(label, what="A waterfall label")
     list_id: str | None = own_id(id, what="Waterfall id")
@@ -520,6 +534,13 @@ def waterfall(
         frozenset({"start", "duration"}),
         required=frozenset({"start", "duration"}),
     )
+    # the tone said in words: the plain one says nothing
+    tone_texts: Mapping[Tone, str | None] = {
+        "info": None,
+        "success": texts.waterfall_success_text,
+        "warning": texts.waterfall_warning_text,
+        "error": texts.waterfall_error_text,
+    }
     more_text: str = checked_text(
         more if more is not None else texts.waterfall_more, frozenset({"shown", "total"})
     )
@@ -532,6 +553,11 @@ def waterfall(
             else "A current span needs the spans to have keys"
         )
 
+    if current is not None and all(row.span.key != current for row in walked.rows):
+        raise MarkupError(
+            f"The current span {current!r} is beyond the {max_spans} rows of the waterfall shown"
+        )
+
     length: float = walked.high - walked.low if walked.rows else 0.0
     if not isfinite(length):
         raise MarkupError("The spans of a waterfall reach further than a float holds")
@@ -540,7 +566,7 @@ def waterfall(
         _scale(length, format) if walked.rows else None,
         htmx.ol(
             [
-                _row(row, walked.low, length, format, row_text, list_id, current)
+                _row(row, walked.low, length, format, row_text, tone_texts, list_id, current)
                 for row in walked.rows
             ],
             role="list",
