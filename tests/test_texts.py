@@ -324,14 +324,17 @@ def defaults() -> Mapping[str, str]:
 
 def leftovers(rendered: Mapping[str, str], skip: str = "", /) -> Sequence[str]:
     # an English default where it is not the application's own text
+    patterns = ((name, text, pattern_of(text)) for name, text in defaults().items())
+    # a default which the skipped source holds is left out once, not again for each place
+    checked = [
+        (name, text, pattern)
+        for name, text, pattern in patterns
+        if not (skip and pattern.search(skip))
+    ]
     found: MutableSequence[str] = []
     for place, content in rendered.items():
         units = units_of(content)
-        for name, text in defaults().items():
-            pattern = pattern_of(text)
-            if skip and pattern.search(skip):
-                continue
-
+        for name, text, pattern in checked:
             found.extend(f"{place}: {name} {text!r}" for unit in units if pattern.search(unit))
 
     return found
