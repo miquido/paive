@@ -182,6 +182,11 @@ JSON_EDITOR: Final = "json-editor"
 JSON_INVALID: Final = "json-invalid"
 JSON_FORMAT: Final = "json-format"
 
+# the attribute of an element which is morphed again and again (a live ``waterfall``): a
+# ``details`` in it which the reader opened stays open when a morph brings it closed - the client
+# script cancels the removal of its ``open``
+KEEP_OPEN: Final = "keep-open"
+
 # the attribute which marks the button of ``load_more``, the one the client script moves the focus
 # on from, to the first item loaded
 LOAD_MORE: Final = "load-more"

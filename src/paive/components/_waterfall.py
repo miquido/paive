@@ -5,6 +5,9 @@ from typing import Annotated, Final, NamedTuple, cast
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._events import ON_READY, STREAM_END
+from paive._hooks import KEEP_OPEN
+from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
     TONES,
@@ -13,6 +16,7 @@ from paive.components._base import (
     Tone,
     accessible_name,
     adopts_id,
+    awaiting_id,
     focus_ring,
     named,
     own_id,
@@ -21,7 +25,7 @@ from paive.components._base import (
 from paive.components._buttons import action_attributes, split_data
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.formatting import duration as format_duration
-from paive.markup import Child, HxAttributes, MarkupError, Node, Style, Styles, htmx, svg
+from paive.markup import Child, Element, HxAttributes, MarkupError, Node, Style, Styles, htmx, svg
 from paive.texts import Texts, checked_text
 
 # how many levels of nesting move the name to the right - deeper ones sit at the last indent, the
@@ -33,6 +37,10 @@ _NARROW: Final = "(max-width: 600px)"
 _COLUMNS: Final = "minmax(0, 1fr) minmax(0, 2fr) 6rem"
 _NARROW_COLUMNS: Final = "minmax(0, 1fr) minmax(0, 1fr) 4rem"
 _TICK_WIDTH: Final = 2
+# the open end of a running span: dashes of a tick, as the place and the height of each on the track
+_OPEN_END: Final = (("0", "25%"), ("37.5%", "25%"), ("75%", "25%"))
+# the bar of a running span is lighter than a finished one, besides its open end
+_RUNNING_OPACITY: Final = 0.6
 # the row buttons of one waterfall: the last request wins
 _SYNC_ROWS: Final = "closest ol:replace"
 
@@ -168,11 +176,23 @@ def _finite_start(value: float) -> float:
     return value
 
 
-def _finite_duration(value: float) -> float:
+def _finite_length(value: float, /, *, what: str) -> float:
     if not isfinite(value) or value < 0:
-        raise ValueError("A waterfall span duration has to be finite and not negative")
+        raise ValueError(f"{what} has to be finite and not negative")
 
     return value
+
+
+def _finite_elapsed(value: float) -> float:
+    return _finite_length(value, what="The elapsed time of a running waterfall span")
+
+
+def _finite_duration(value: float | WaterfallRunning) -> float | WaterfallRunning:
+    # a running span checked its elapsed time when it was made
+    if isinstance(value, WaterfallRunning):
+        return value
+
+    return _finite_length(value, what="A waterfall span duration")
 
 
 def _finite_marks(value: Sequence[float]) -> Sequence[float]:
@@ -193,6 +213,20 @@ def _key(value: str | None) -> str | None:
     return value
 
 
+class WaterfallRunning(State):
+    """The duration of a ``WaterfallSpan`` which has not ended yet.
+
+    Parameters
+    ----------
+    elapsed : float
+        How long it has been running, in seconds; finite, not negative. The span is drawn from its
+        ``start`` to ``start + elapsed`` with an open end, and its duration is written as still
+        running.
+    """
+
+    elapsed: Annotated[float, Verifier(_finite_elapsed)]
+
+
 class WaterfallSpan(State):
     """One span of a ``waterfall``: a named stretch of time, with the spans it contains.
 
@@ -202,15 +236,20 @@ class WaterfallSpan(State):
         The name of the span, not empty.
     start : float
         Seconds from an origin the spans of one waterfall share - any, it need not be zero. Finite.
-    duration : float
+    duration : float | WaterfallRunning
         How long it lasts, in seconds; finite, not negative. A span which ends before it starts
-        (clock skew) is for the application to bring to ``0`` with ``max(0, ...)``.
+        (clock skew) is for the application to bring to ``0`` with ``max(0, ...)``. A
+        ``WaterfallRunning`` is a span which has not ended: it reaches ``start + elapsed`` with an
+        open end - lighter, square, closed by a dashed tick - and its duration is followed by an
+        ellipsis; it says ``Texts.waterfall_running_text`` to assistive technology.
     key : str | None
         What identifies the span within the waterfall: 1 to 32 letters, digits, underscores or
         hyphens, each key given once. It names the span for ``current`` and gives the control of
         its row the id ``<waterfall id>-<key>``, so after ``update(...)`` replaced the waterfall
-        the focus goes back to the same row. Needed for a row with an ``Action`` where the
-        focus matters, and for ``current``.
+        the focus goes back to the same row; the row itself (its ``li``) gets the id
+        ``<waterfall id>_row-<key>``, which a live waterfall matches its rows by. Needed for a row
+        with an ``Action`` where the focus matters, for ``current``, and for the rows of a live
+        waterfall.
     tone : Tone
         Colours the bar (``success``, ``warning``, ``error``); ``info``, the default, is the plain
         look. The tone is also said to assistive technology, after the start and the duration of
@@ -235,7 +274,7 @@ class WaterfallSpan(State):
 
     label: Annotated[str, Verifier(named("A waterfall span label"))]
     start: Annotated[float, Verifier(_finite_start)]
-    duration: Annotated[float, Verifier(_finite_duration)]
+    duration: Annotated[float | WaterfallRunning, Verifier(_finite_duration)]
     key: Annotated[str | None, Verifier(_key)] = None
     tone: Tone = "info"
     description: str | None = None
@@ -257,6 +296,12 @@ class _Walk(NamedTuple):
     keys: Set[str]
 
 
+def _elapsed(span: WaterfallSpan, /) -> float:
+    # how far a span reaches from its start: its duration, or how long it has been running
+    duration: float | WaterfallRunning = span.duration
+    return duration.elapsed if isinstance(duration, WaterfallRunning) else duration
+
+
 def _by_start(spans: Sequence[WaterfallSpan], /) -> Sequence[WaterfallSpan]:
     return sorted(spans, key=lambda span: span.start)
 
@@ -274,7 +319,7 @@ def _walk(spans: Sequence[WaterfallSpan], limit: int | None, /) -> _Walk:
         span, depth = stack.pop()
         total += 1
         low = min(low, span.start)
-        high = max(high, span.start + span.duration)
+        high = max(high, span.start + _elapsed(span))
         if span.key is not None:
             if span.key in keys:
                 raise MarkupError(f"The waterfall span key {span.key!r} is used twice")
@@ -319,22 +364,39 @@ def _scale(length: float, format: Callable[[float], str], /) -> Node:  # noqa: A
 
 
 def _track(span: WaterfallSpan, low: float, length: float, /) -> Node:
+    running: bool = isinstance(span.duration, WaterfallRunning)
     begin: float = (span.start - low) / length * 100 if length > 0 else 0.0
-    extent: float = span.duration / length * 100 if length > 0 else 0.0
-    end: float = span.start + span.duration
+    extent: float = _elapsed(span) / length * 100 if length > 0 else 0.0
+    end: float = span.start + _elapsed(span)
     return svg.svg(
-        svg.rect(x=_percent(begin), y=0, width=_TICK_WIDTH, height="100%", fill="currentColor"),
+        # a running span starts with its bar and ends with the dashes, a finished one with a tick
+        None
+        if running
+        else svg.rect(
+            x=_percent(begin), y=0, width=_TICK_WIDTH, height="100%", fill="currentColor"
+        ),
         (
             svg.rect(
                 x=_percent(begin),
                 y=0,
                 width=_percent(extent),
                 height="100%",
-                rx=2,
+                rx=None if running else 2,
                 fill="currentColor",
+                fill_opacity=_RUNNING_OPACITY if running else None,
             )
             if extent > 0
             else None
+        ),
+        *(
+            svg.rect(
+                x=_percent(begin + extent),
+                y=top,
+                width=_TICK_WIDTH,
+                height=height,
+                fill="currentColor",
+            )
+            for top, height in (_OPEN_END if running else ())
         ),
         *(
             svg.rect(
@@ -362,12 +424,15 @@ def _row(
     length: float,
     format: Callable[[float], str],  # noqa: A002
     span_text: str,
+    running_text: str,
     tone_texts: Mapping[Tone, str | None],
     list_id: str | None,
     current: str | None,
     /,
 ) -> Node:
     span, depth = row
+    running: bool = isinstance(span.duration, WaterfallRunning)
+    elapsed: str = format(_elapsed(span))
     cells: Sequence[Node] = [
         htmx.span(
             htmx.span(span.label, title=span.label, css=_TRUNCATED),
@@ -378,12 +443,13 @@ def _row(
         ),
         _track(span, low, length),
         htmx.span(
-            htmx.span(format(span.duration), aria_hidden=True),
+            # a span still running: its duration so far, followed by an ellipsis
+            htmx.span(f"{elapsed}…" if running else elapsed, aria_hidden=True),
             htmx.span(
                 ", ".join(
                     [
-                        span_text.format(
-                            start=format(span.start - low), duration=format(span.duration)
+                        (running_text if running else span_text).format(
+                            start=format(span.start - low), duration=elapsed
                         ),
                         *([tone_text] if (tone_text := tone_texts[span.tone]) else []),
                     ]
@@ -398,6 +464,11 @@ def _row(
     # the control of the row has an id of its own, so the focus returns to it after a swap
     control_id: str | None = (
         f"{list_id}-{span.key}" if list_id is not None and span.key is not None else None
+    )
+    # the row has one too, which a morph matches it by: the ``_`` right after the id of the
+    # waterfall keeps it apart from the id of every control, which has a ``-`` there
+    row_id: str | None = (
+        f"{list_id}_row-{span.key}" if list_id is not None and span.key is not None else None
     )
     detail: Child | Action = span.detail
     if isinstance(detail, Action):
@@ -414,6 +485,7 @@ def _row(
                 css=[_GRID, _ROW, _BUTTON],
                 **sent,
             ),
+            id=row_id,
             aria_level=depth + 1,
             css=css,
         )
@@ -421,6 +493,7 @@ def _row(
     if detail is None:
         return htmx.li(
             htmx.div(*cells, css=[_GRID, _ROW]),
+            id=row_id,
             aria_level=depth + 1,
             aria_current="true" if selected else None,
             css=css,
@@ -432,10 +505,17 @@ def _row(
             htmx.div(detail, css=_CONTENT),
             css=_DETAILS,
         ),
+        id=row_id,
         aria_level=depth + 1,
         aria_current="true" if selected else None,
         css=css,
     )
+
+
+_NEEDS_ID: Final = (
+    "A waterfall with a live_endpoint needs an id: each message of the stream is the waterfall "
+    "again, put in place by that id - give it one, or make it the root of a view"
+)
 
 
 @adopts_id
@@ -448,6 +528,7 @@ def waterfall(
     span_text: str | None = None,
     more: str | None = None,
     id: str | Target | None = None,  # noqa: A002
+    live_endpoint: Address | None = None,
 ) -> Node:
     """Spans of time as bars on one shared axis, nested as a tree - a trace, a build, a plan.
 
@@ -478,6 +559,19 @@ def waterfall(
     of an epoch time no more. A span whose parent is not in the data is a top-level span here.
     Thousands of spans are fast to write; ``max_spans`` bounds the page.
 
+    A span which has not ended has a ``WaterfallRunning`` duration: it is drawn to where it has
+    reached, with an open end, and the axis runs to that end. With ``live_endpoint`` the waterfall
+    itself connects to a server-sent event stream at that address once the page is ready (its
+    element carries the connection, so there is no wrapper); each message is the waterfall again -
+    the very same ``ui.waterfall(...)`` call, with the same ``id`` and the same ``live_endpoint`` -
+    which is morphed onto it in place, so the element stays, and the rows (matched by their ids,
+    ``<id>_row-<key>``: give the spans keys) keep what a morph keeps of them: the focus, and a row
+    the reader opened stays open, though the message has it closed. A message must carry
+    ``live_endpoint`` too: one without it would take the connection attributes off the root, and
+    htmx closes the connection of an element which loses them. A finite stream ends with
+    ``STREAM_END`` and the waterfall closes it. Each message is the whole waterfall - some 330 to
+    400 kB for 500 spans - so keep ``max_spans`` modest for a live trace.
+
     The list is an ``ol`` named ``label``, each row an ``li`` with its ``aria-level``. The bars are
     hidden from assistive technology; each row says ``span_text`` instead, beside the duration.
     Traversal is iterative, so a tree of any depth is shown (the name stops moving right at the
@@ -507,16 +601,20 @@ def waterfall(
         The note which follows when rows are left out; ``{shown}`` and ``{total}`` are the only
         placeholders allowed. ``None`` is the text of ``Texts``.
     id : str | Target | None
-        The identifier of the element, checked by the one rule of ids.
+        The identifier of the element, checked by the one rule of ids. Required with
+        ``live_endpoint``, except as the root of a view, which gives it its own.
+    live_endpoint : Address | None
+        Where the stream of the waterfall is, an address - a path, or a handler or ``Endpoint``
+        resolved through the ``routing()`` middleware.
 
     Raises
     ------
     MarkupError
         When ``label`` is blank, ``max_spans`` is below 1 or not an integer, a text uses another
         placeholder (or leaves a required one out), a span key is used twice, ``current`` names no
-        span or a span beyond the ``max_spans`` rows shown, or the range of the spans is not
-        finite. A span itself is checked when it is made: a value or a tone which is not allowed is
-        a ``ValidationError`` there.
+        span or a span beyond the ``max_spans`` rows shown, the range of the spans is not finite,
+        or ``live_endpoint`` is given without ``id``. A span itself is checked when it is made: a
+        value or a tone which is not allowed is a ``ValidationError`` there.
     """
     list_label: str = accessible_name(label, what="A waterfall label")
     list_id: str | None = own_id(id, what="Waterfall id")
@@ -534,6 +632,7 @@ def waterfall(
         frozenset({"start", "duration"}),
         required=frozenset({"start", "duration"}),
     )
+    running_text: str = texts.waterfall_running_text
     # the tone said in words: the plain one says nothing
     tone_texts: Mapping[Tone, str | None] = {
         "info": None,
@@ -562,11 +661,22 @@ def waterfall(
     if not isfinite(length):
         raise MarkupError("The spans of a waterfall reach further than a float holds")
 
-    return htmx.div(
+    live_address: str | None = None if live_endpoint is None else address_for(live_endpoint, "get")
+    root: Element = htmx.div(
         _scale(length, format) if walked.rows else None,
         htmx.ol(
             [
-                _row(row, walked.low, length, format, row_text, tone_texts, list_id, current)
+                _row(
+                    row,
+                    walked.low,
+                    length,
+                    format,
+                    row_text,
+                    running_text,
+                    tone_texts,
+                    list_id,
+                    current,
+                )
                 for row in walked.rows
             ],
             role="list",
@@ -579,4 +689,16 @@ def waterfall(
             else None
         ),
         id=list_id,
+        # a row the reader opened stays open through the messages, which have it closed
+        data={KEEP_OPEN: ""} if live_address is not None else None,
+        hx_sse_connect=live_address,
+        hx_trigger=ON_READY if live_address is not None else None,
+        hx_swap="outerMorph" if live_address is not None else None,
+        hx_sse_close=STREAM_END if live_address is not None else None,
     )
+    # inside a view the id comes with the second call, which the view makes with its own when the
+    # waterfall is its root; the view refuses a waterfall which is not
+    if live_address is not None and list_id is None and not awaiting_id(root, refusal=_NEEDS_ID):
+        raise MarkupError(_NEEDS_ID)
+
+    return root

@@ -573,6 +573,10 @@ class Texts(State):
         ``ui.waterfall``: what a row says to assistive technology in place of its bar - ``{start}``
         (from the start of the axis) and ``{duration}``, written by the ``format`` of the
         waterfall; both are required.
+    waterfall_running_text : str
+        ``ui.waterfall``: what the row of a span which is still running (a ``WaterfallRunning``
+        duration) says in place of ``waterfall_span_text`` - ``{start}`` and ``{duration}``, how
+        long it has been running; both are required.
     waterfall_success_text, waterfall_warning_text, waterfall_error_text : str
         ``ui.waterfall``: the tone of a span (``success``, ``warning``, ``error``) said to assistive
         technology after its start and duration; not empty. The ``info`` tone says nothing.
@@ -698,6 +702,9 @@ class Texts(State):
     waterfall_span_text: Annotated[
         str, Verifier(_filled_template("start", "duration", required={"start", "duration"}))
     ] = "starts at +{start}, lasts {duration}"
+    waterfall_running_text: Annotated[
+        str, Verifier(_filled_template("start", "duration", required={"start", "duration"}))
+    ] = "starts at +{start}, running for {duration}"
     waterfall_success_text: Annotated[str, Verifier(_filled)] = "succeeded"
     waterfall_warning_text: Annotated[str, Verifier(_filled)] = "with a warning"
     waterfall_error_text: Annotated[str, Verifier(_filled)] = "failed"

@@ -126,7 +126,9 @@ OUTSIDE_UI = {
     "graph_zoom_in_label",
     "graph_zoom_out_label",
     "graph_fit_label",
-    # the tone of a span of a waterfall, a field of a ``WaterfallSpan`` and no parameter
+    # what a running span says, and the tone of a span, of a waterfall: the fields of a
+    # ``WaterfallSpan`` and no parameter
+    "waterfall_running_text",
     "waterfall_success_text",
     "waterfall_warning_text",
     "waterfall_error_text",

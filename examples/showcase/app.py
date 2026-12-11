@@ -97,6 +97,7 @@ def routes() -> Sequence[BaseRoute]:
         Route("/lab", lab.lab),
         Route("/lab/view", lab.view),
         Route("/lab/spans/{key}", lab.examine),
+        Route("/lab/trace/events", lab.trace_events),
         Route("/lab/people", lab.people),
         Route("/lab/people/more", lab.more_people),
         Route("/lab/names", lab.more_names),

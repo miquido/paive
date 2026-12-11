@@ -187,6 +187,7 @@ const run = (steps) => {
     addEventListener: (name, listener) => { (listeners[name] ??= []).push(listener); },
   };
   const fire = (name, event = {}) => (listeners[name] ?? []).forEach((l) => l(event));
+  globalThis.htmx = { registerExtension: () => true };  // the extensions of the client script
   new Function("document", "CustomEvent", process.argv[1])(
     document, class { constructor(type) { this.type = type; } });
   const actions = {
@@ -246,6 +247,7 @@ class Element {
   setAttribute(name, value) { this.attributes[name] = value; }
   removeAttribute(name) { delete this.attributes[name]; }
 }
+globalThis.htmx = { registerExtension: () => true };  // the extensions of the client script
 new Function("document", "CustomEvent", "Element", process.argv[1])(document, class {}, Element);
 const fire = (name, ctx) => (listeners[name] ?? []).forEach((l) => l({ detail: { ctx } }));
 const target = new Element();
@@ -464,6 +466,7 @@ const fire = (name, event) => {
 globalThis.CSS = { escape: (value) => value, supports: () => false };
 let direction = "ltr";
 globalThis.getComputedStyle = () => ({ direction });
+globalThis.htmx = { registerExtension: () => true };  // the extensions of the client script
 new Function("document", "CustomEvent", "Element", "window", process.argv[1])(
   document, class {}, Element, window);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

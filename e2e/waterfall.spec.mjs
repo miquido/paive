@@ -8,6 +8,41 @@ const CURRENT = "aria-current";
 const row = (page, key) => page.locator(`#lab-trace-${key}`);
 const panel = (page, name) => page.getByRole("heading", { exact: true, name });
 
+// -- the live trace of the lab: spans appear, run and end, each message the whole waterfall
+
+const LIVE = "#lab-live-trace";
+const EVENTS = "/lab/trace/events";
+const STREAM = 20_000;
+const AFTER_END = 2500;
+const ROWS_AT_START = 1;
+const ROWS_AT_END = 6;
+// the duration of a span which is still running ends with an ellipsis
+const RUNNING = /…$/u;
+const ENDED = /^2\.40 s$/u;
+// the attributes of the root which make and close the connection
+const CONNECTION = ["hx-sse:connect", "hx-sse:close", "hx-swap", "hx-trigger"];
+
+const liveRow = (page, key) => page.locator(`${LIVE}_row-${key}`);
+const liveControl = (page, key) => page.locator(`${LIVE}-${key}`);
+// the duration a row shows, apart from what it says to assistive technology
+const shown = (item) => item.locator("span[aria-hidden=true]").last();
+// the bar of a running span, as a part of the track
+const runningWidth = (item) =>
+  item
+    .locator("rect[fill-opacity]")
+    .getAttribute("width")
+    .then((width) => Number.parseFloat(width));
+const connectionOf = (root) =>
+  root.evaluate(
+    (element, names) => names.map((name) => [name, element.getAttribute(name)]),
+    CONNECTION,
+  );
+
+// a page left before the stream of the live trace ended has WebKit report the cut connection as an
+// error: a test which leaves the lab waits for the end
+const streamEnded = (page) =>
+  expect(shown(liveRow(page, "answer"))).toHaveText(ENDED, { timeout: STREAM });
+
 test("a row is examined by the keyboard and the focus stays on it", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await page.goto("/lab");
@@ -60,6 +95,7 @@ test("the examined trace passes the accessibility scan, wide and narrow", async 
     await row(page, "d1").click();
     await expect(panel(page, "llm.chat")).toBeVisible();
     expect(await scan(page)).toEqual([]);
+    await streamEnded(page);
   }
 });
 
@@ -77,9 +113,69 @@ test("the track of a span and a sparkline keep the height their classes give", a
   const track = page.locator("#lab-trace svg:has(> rect)").first();
   await expect(track).toBeVisible();
   expect((await track.boundingBox()).height).toBeCloseTo((await rem(page)) * TRACK_REMS, 1);
+  await streamEnded(page);
 
   await page.goto("/");
   const spark = page.getByRole("img", { name: SPARKLINE });
   await expect(spark).toBeVisible();
   expect((await spark.boundingBox()).height).toBeCloseTo((await rem(page)) * SPARKLINE_REMS, 1);
+});
+
+test("the live trace grows, its spans end, and the stream closes at the end", async ({ page }) => {
+  const requests = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === EVENTS) {
+      requests.push(request.url());
+    }
+  });
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/lab");
+  const trace = page.locator(LIVE);
+  const rows = trace.getByRole("listitem");
+  await expect(rows).toHaveCount(ROWS_AT_START);
+  const root = await trace.elementHandle();
+  const connection = await connectionOf(trace);
+
+  // rows appear as their spans start
+  await expect.poll(() => rows.count(), { timeout: STREAM }).toBeGreaterThan(ROWS_AT_START);
+  // a running bar grows from one message to the next
+  const generate = liveRow(page, "generate");
+  await expect(shown(generate)).toHaveText(RUNNING, { timeout: STREAM });
+  const first = await runningWidth(generate);
+  await expect.poll(() => runningWidth(generate), { timeout: STREAM }).toBeGreaterThan(first);
+  // then every span ends
+  await expect(shown(liveRow(page, "answer"))).toHaveText(ENDED, { timeout: STREAM });
+  await expect(rows).toHaveCount(ROWS_AT_END);
+  await expect(trace.locator("rect[fill-opacity]")).toHaveCount(0);
+  await expect(trace.getByText(RUNNING)).toHaveCount(0);
+
+  // the stream has ended: nothing changes, and it was never opened again
+  await page.waitForTimeout(AFTER_END);
+  await expect(rows).toHaveCount(ROWS_AT_END);
+  expect(await root.evaluate((element) => element.isConnected)).toBe(true);
+  expect(await connectionOf(trace)).toEqual(connection);
+  expect(connection.every(([, value]) => value !== null)).toBe(true);
+  expect(requests).toHaveLength(1);
+});
+
+test("a row the reader opened stays open, and the focus stays, through the messages", async ({
+  page,
+}) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/lab");
+  const answer = liveRow(page, "answer");
+  await liveControl(page, "answer").click();
+  await expect(answer.locator("details")).toHaveAttribute("open", "");
+  const retrieve = liveControl(page, "retrieve");
+  await retrieve.focus();
+  await expect(retrieve).toBeFocused();
+  // still running after both: a message which ends it comes after them
+  await expect(shown(answer)).toHaveText(RUNNING);
+
+  await expect(shown(answer)).toHaveText(ENDED, { timeout: STREAM });
+  await expect(answer.locator("details")).toHaveAttribute("open", "");
+  await expect(page.getByText("Answers a question from the documents it finds.")).toBeVisible();
+  await expect(retrieve).toBeFocused();
+  // a row which was not opened is closed as the messages have it
+  await expect(liveRow(page, "retrieve").locator("details")).not.toHaveAttribute("open", "");
 });

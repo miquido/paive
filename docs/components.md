@@ -2229,14 +2229,15 @@ ui.graph(
 
 ## Waterfall
 
-| Component                                                                                                                                                                                                                             | Purpose                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None, more=None, id=None)`, `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())` | Spans of time as bars on one shared axis, nested as a tree: a trace, a build |
+| Component                                                                                                                                                                                                                                                                               | Purpose                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None, more=None, id=None, live_endpoint=None)`, `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())`, `WaterfallRunning(elapsed=)` | Spans of time as bars on one shared axis, nested as a tree: a trace, a build |
 
 `waterfall` shows what took how long, and inside what. A `WaterfallSpan` is a named stretch of time:
 `start` and `duration` in seconds (finite, `duration` not negative; the origin is the application's,
 the spans of one waterfall share it), and `children`, the spans inside it. The tree is the nesting,
-the depth of a row comes from it, and the library sorts the siblings by `start`.
+the depth of a row comes from it, and the library sorts the siblings by `start`. A span which has
+not ended yet has a `WaterfallRunning(elapsed=)` as its `duration`, the seconds it has been running.
 
 ```python
 from paive import Action, ui
@@ -2299,7 +2300,8 @@ ui.waterfall(
     waterfall (a duplicate is a `MarkupError`, a bad key a `ValidationError` of the span). With an
     `id` on the waterfall - or when it is the root of a view, which gives it one - the control of a
     row (the button of an `Action` row, the summary of an openable one) has the id `<id>-<key>`, so
-    after `update(...)` replaced the waterfall the focus returns to the same row
+    after `update(...)` replaced the waterfall the focus returns to the same row; the row itself
+    (its `li`) has the id `<id>_row-<key>`, which a live waterfall matches its rows by
 - `detail`, a node or an `Action`, is what a row leads to. A node: the row opens to show it inline
     (a native `details`, no script), with a chevron. An `Action`: the row is one real `button`
     sending it - the whole row is clickable, reachable by keyboard, with a hover and a focus ring.
@@ -2326,6 +2328,25 @@ ui.waterfall(
 - `format` writes seconds as text, the durations and the scale; the default is
     [`formatting.duration`](frontend.md#formatting) (`40 µs`, `412 ms`, `1.24 s`, `2 min 05 s`,
     `1 h 02 min`, `0` for zero, with the decimal mark of the `Formats`)
+- Running spans: a `WaterfallRunning(elapsed=)` duration (finite, not negative, else a
+    `ValidationError`) is a span which has not ended. Its bar reaches `start + elapsed` and is drawn
+    open: lighter, square, without the tick at its start and closed by a dashed tick - not by colour
+    alone. Its visible duration is the elapsed time followed by an ellipsis (`250 ms…`), and the row
+    says `Texts.waterfall_running_text` in place of `span_text` ("starts at +1.50 s, running for 250
+    ms", `{start}` and `{duration}` both required), with the tone after it as for any span. The axis
+    and the marks take a running span as ending at `start + elapsed`; there is no clock of the
+    library, the application says how long each span has run
+- Live updates: `live_endpoint` is the address of a stream of server-sent events (see
+    [Server-Sent Events](frontend.md#server-sent-events); a text, or a handler or an `Endpoint`):
+    once the page is ready the waterfall connects to it, and each message is the waterfall again -
+    the same `ui.waterfall(...)` call, with the same `id` and the same `live_endpoint` (a message
+    without it would take the connection off the root, which closes it) - which is morphed onto the
+    root (`outerMorph`). The root carries the connection itself, so the `id` is required with
+    `live_endpoint` (a `MarkupError` without it) - unless the waterfall is the root of a view, which
+    gives it the id of the view. Give the spans keys: a row is matched by its id (`<id>_row-<key>`),
+    so it keeps the focus of its control, and a row the reader opened stays open although the
+    message has it closed (the page script keeps its `open`; nothing else of the morph changes). A
+    finite stream ends with `STREAM_END`, which closes it
 
 ### Traces
 
@@ -2345,6 +2366,9 @@ The component fits the spans of a trace (OpenTelemetry):
 - Thousands of spans are written quickly (5000 take well under a second to build and write) but a
     page of that many rows is heavy: keep `max_spans` at what a person reads, and let the rest be
     the note
+- Each message of a live waterfall is the whole waterfall: 500 spans are some 330 kB, about 400 kB
+    with a short `detail` each, sent again with every message. Keep `max_spans` modest for a live
+    trace, and the messages few
 
 ## Values and Constants
 

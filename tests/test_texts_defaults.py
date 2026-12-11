@@ -29,6 +29,7 @@ from paive.components import (
     Series,
     Tab,
     Target,
+    WaterfallRunning,
     WaterfallSpan,
 )
 from paive.markup import render
@@ -154,7 +155,7 @@ def graphs() -> Mapping[str, str]:
 
 
 def waterfalls() -> Mapping[str, str]:
-    """What a waterfall says of a row, of its tone and of the rows it leaves out."""
+    """What a waterfall says of a row, a running one, its tone and the rows it leaves out."""
     waterfall = ui.waterfall(
         WaterfallSpan(label="a", start=0, duration=1),
         WaterfallSpan(label="b", start=1, duration=1),
@@ -167,7 +168,15 @@ def waterfalls() -> Mapping[str, str]:
         WaterfallSpan(label="c", start=2, duration=1, tone="error"),
         label="W",
     )
-    return {"waterfall": render(waterfall), "waterfall tones": render(toned)}
+    running = ui.waterfall(
+        WaterfallSpan(label="a", start=0, duration=WaterfallRunning(elapsed=1)),
+        label="W",
+    )
+    return {
+        "waterfall": render(waterfall),
+        "waterfall tones": render(toned),
+        "waterfall running": render(running),
+    }
 
 
 def components() -> Mapping[str, str]:

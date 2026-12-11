@@ -89,6 +89,7 @@ export const GRAPH_FAR = "graph-far";
 export const JSON_EDITOR = "json-editor";
 export const JSON_INVALID = "json-invalid";
 export const JSON_FORMAT = "json-format";
+export const KEEP_OPEN = "keep-open";
 export const LOAD_MORE = "load-more";
 export const MENU = "menu";
 export const PAGE_SKIP_LINK = "skip-link";
