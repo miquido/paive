@@ -2083,6 +2083,7 @@ from paive.components import ChatPending, ChatStatus
 async def reply(text: str) -> AsyncIterator[Node]:
     key = uuid4().hex
     step, answer = f"step-{key}", f"answer-{key}"
+    yield ui.chat_message(text, author="You", side="outgoing", id=f"sent-{key}")  # the message sent
     yield ui.chat_step("Searched the help articles", status=ChatPending(), id=step)
     await asyncio.sleep(0.5)
     yield ui.chat_step(
@@ -2109,14 +2110,20 @@ async def send(request: Request) -> Response:
 - An item which is no element with an `id` (a text, a fragment) and a toast inside an item are a
     `MarkupError`; a toast which is an item of its own is passed on as `update` passes it. A
     `MarkupError` or any other exception of `items` ends the stream: it is recorded by its class
-    only (`paive.chat_stream.failed`), never its message, and the stream ends as a finished one,
-    with `STREAM_END`, so the client sees no broken stream. A cancellation is never caught, and
-    `items` is closed however the stream ends
+    only (`paive.chat_stream.failed`), never its message; a `chat_notice` of `chat_interrupted_text`
+    of `Texts`, in the error tone, is added to the log, so the failure shows also when no item was
+    pending, and the stream ends as a finished one, with `STREAM_END`, so the client sees no broken
+    stream. A cancellation is never caught, and `items` is closed however the stream ends
 - While the reply streams the composer shows Stop (`stop_label`, `chat_composer_stop_label` of
-    `Texts`) in place of Send. Stop aborts the request, which cancels `items` where it waits: the
-    server has no stop endpoint, it sees the connection close. Cleanup of `items` must not await
-    unshielded, as an `await` in its `finally` is cancelled again. Enter sends nothing while the
-    reply streams, and what is typed stays in the area
+    `Texts`) in place of Send. Stop aborts the request, which cancels `items` where it waits on a
+    server which reports a closed connection by cancelling the response (ASGI spec below 2.4, as
+    uvicorn does today; elsewhere `items` runs on until it next sends): the server has no stop
+    endpoint, it sees the connection close. Make the ids of the items on the server, unique in the
+    page and new for each reply (a later item is morphed over the element of its id wherever it is).
+    Cleanup of `items` must not await unshielded, as an `await` in its `finally` is cancelled again.
+    Enter sends nothing while the reply streams, and what is typed stays in the area. A stream which
+    placed no item (it failed or was stopped first) puts the sent text back, as a refusal does:
+    yield the message sent first
 - An item still pending when the stream ends is finished by the client script: the pending line and
     `aria-busy` go and the item says `chat_stopped_text` of `Texts` (`Stopped`, in the warning tone)
     after Stop, else `chat_interrupted_text` (`Interrupted`, in the error tone) - the stream broke,

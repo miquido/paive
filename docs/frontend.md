@@ -1239,9 +1239,11 @@ items of the reply are added to the log, then morphed in place as they change (s
 things follow from it:
 
 - A reader who leaves, or presses Stop, closes the connection: the response is cancelled, and the
-    cancellation reaches the async iterable the stream reads, where it waits. Cleanup of that
-    iterable must not await unshielded: an `await` in its `finally` is cancelled again, so what
-    follows it does not run. Shield the cleanup that has to finish
+    cancellation reaches the async iterable the stream reads, where it waits - on a server which
+    reports a closed connection by cancelling the response (ASGI spec below 2.4, as uvicorn does
+    today); elsewhere the iterable runs on until it next sends. Cleanup of that iterable must not
+    await unshielded: an `await` in its `finally` is cancelled again, so what follows it does not
+    run. Shield the cleanup that has to finish
 - The source is closed however the stream ends, and an error of it is recorded by its class and ends
     the stream with `STREAM_END` instead of breaking it
 - A stream is one open connection for as long as it lasts, and a browser on HTTP/1.1 holds six to

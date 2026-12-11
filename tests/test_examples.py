@@ -486,9 +486,11 @@ async def test_a_failing_reply_of_the_chat_ends_its_stream_with_the_reply_pendin
     )
     assert status == 200
     assert answer.endswith(SSE_END)
-    last = answer.removesuffix(SSE_END).removesuffix("\n\n").split("\n\n")[-1]
-    assert 'id="chat-reply-' in last
-    assert "aria-busy" in last
+    *_, pending, notice = answer.removesuffix(SSE_END).removesuffix("\n\n").split("\n\n")
+    assert 'id="chat-reply-' in pending
+    assert "aria-busy" in pending
+    # the failure is said in the log too, as a notice of its own
+    assert ">Interrupted</p>" in notice
     assert "Press Stop" not in answer
 
 

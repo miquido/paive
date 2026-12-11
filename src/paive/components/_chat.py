@@ -1,4 +1,11 @@
-from collections.abc import AsyncIterable, AsyncIterator, Mapping, MutableSet, Sequence
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterable,
+    AsyncIterator,
+    Mapping,
+    MutableSet,
+    Sequence,
+)
 from datetime import datetime
 from typing import Annotated, Final, Literal
 
@@ -505,7 +512,7 @@ def chat_notice(
 _STREAM_FAILED: Final = "paive.chat_stream.failed"
 
 
-async def chat_stream(items: AsyncIterable[Node], /) -> AsyncIterator[Node]:
+async def chat_stream(items: AsyncIterable[Node], /) -> AsyncGenerator[Node]:
     """The messages of an event stream which grows a reply in a ``chat_log``, from the current
     state of each of its items.
 
@@ -517,22 +524,28 @@ async def chat_stream(items: AsyncIterable[Node], /) -> AsyncIterator[Node]:
     morphed over the one in the page (``outerMorph``): it changes in place, and what the reader
     holds in it - the focus, a selection, an opened step - stays. An element which places itself
     (a ``toast``, ``hx-swap-oob``) is passed on as ``update`` passes it. The ids seen are those of
-    this call.
+    this call, and a later item is morphed over the element of its id wherever it is in the page:
+    make the ids on the server, unique in the page and new for each reply (as with ``uuid4``),
+    never from what a user typed.
 
     It is the answer of one finite request, the composer's: on a stream which reconnects
     (``chat_log(live_endpoint=...)``) a new connection would add the items it knows again, so a
     live feed yields new items only. Send a few changes a second at most - each change sends the
     whole item, so a reply of 20 kB sent in 200 changes is 3.5 MB; a change per paragraph or a
     pause between them is plenty. A reply is one open connection while it streams. When the reader
-    presses Stop the request is aborted and ``items`` is cancelled where it waits: its cleanup
-    must not await unshielded, as an ``await`` in its ``finally`` is cancelled again.
+    presses Stop the request is aborted and ``items`` is cancelled where it waits - on a server
+    which reports a closed connection by cancelling the response (ASGI spec below 2.4, as uvicorn
+    does today); elsewhere it runs on until it next sends. Its cleanup must not await unshielded,
+    as an ``await`` in its ``finally`` is cancelled again.
 
     An item which is no element with an id - a text, a fragment, an element without ``id`` - is a
     ``MarkupError``, as is a toast inside an item. That, or an exception of ``items``, ends the
     stream: it is recorded by its class only (``paive.chat_stream.failed``, never its message, which
-    may quote the content), and the stream ends as a finished one, with ``STREAM_END``, so the
-    client sees no broken stream; the items left pending show they were interrupted (see
-    ``ChatPending``). A cancellation is never caught. ``items`` is closed however the stream ends.
+    may quote the content), a ``chat_notice`` of ``Texts.chat_interrupted_text`` in the error tone
+    is added to the log, so the failure shows also when no item was pending, and the stream ends
+    as a finished one, with ``STREAM_END``, so the client sees no broken stream; the items left
+    pending show they were interrupted (see ``ChatPending``). A cancellation is never caught.
+    ``items`` is closed however the stream ends.
     """
     seen: MutableSet[str] = set()
     source: AsyncIterator[Node] = aiter(items)
@@ -551,9 +564,12 @@ async def chat_stream(items: AsyncIterable[Node], /) -> AsyncIterator[Node]:
                     event=_STREAM_FAILED,
                     attributes={"paive.error.type": type(exc).__name__},
                 )
-                return
+                break
 
             yield message
+
+        # reached only when the stream failed: the log says so, whether an item was pending or not
+        yield chat_notice(state_of(Texts).chat_interrupted_text, tone="error")
 
     finally:
         await close_source(source)
@@ -631,11 +647,11 @@ def chat_composer(
     An answer may be an event stream - ``event_stream_response(ui.chat_stream(...))``, in the one
     request of the form. While it streams, the client script shows a Stop button
     (``stop_label``, ``Texts.chat_composer_stop_label`` by default) in place of Send, and Enter
-    sends nothing - what is typed meanwhile stays in the area. The focus moves to Stop only from
-    Send. Stop aborts the request (the server sees the connection close) and the items of the
+    sends nothing - what is typed meanwhile stays in the area. Stop aborts the request (the server sees the connection close) and the items of the
     stream still pending show they were stopped (see ``ChatPending``). At the end of the stream
-    Send is back, and the focus goes back to the area from Stop. An answer which does not stream
-    never shows Stop.
+    Send is back, and the focus goes back to the area from Stop. A stream which placed no item -
+    it failed or was stopped first - puts the sent text back, as a refusal does. An answer which
+    does not stream never shows Stop.
 
     ``id`` is the id of the text area, left to the field when not given; two composers in one
     page need one each, or their labels and hints point at the same control.

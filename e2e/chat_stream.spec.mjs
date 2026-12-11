@@ -3,7 +3,8 @@ import { test, uniqueTitle } from "./fixtures.mjs";
 
 // The composer of the showcase is answered by an event stream (ui.chat_stream): the message sent,
 // a step of the work, then the reply growing in place. A message with "slow" in it is answered
-// slowly, long enough to press Stop; one with "fail" breaks after the reply has begun.
+// slowly, long enough to press Stop; one with "fail" breaks after the reply has begun, one with
+// "broken" before anything is answered.
 const YOU = /^You/u;
 const ENDED = "Press Stop to end it early";
 const NEAR_END = 2;
@@ -158,6 +159,22 @@ test("a reply which breaks shows it was interrupted, with no error in the page",
   await expect(stop).toBeHidden();
   await expect(send).toBeVisible();
   await expect(area).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("an answer which breaks before its first item says so and gives the text back", async ({
+  page,
+}) => {
+  const { area, log, send, stop } = await open(page);
+  const text = uniqueTitle("broken");
+  await area.fill(text);
+  await send.click();
+
+  await expect(log.getByText(INTERRUPTED)).toBeVisible();
+  await expect(sent(log, text)).toHaveCount(0);
+  await expect(area).toHaveValue(text);
+  await expect(area).toBeFocused();
+  await expect(stop).toBeHidden();
+  await expect(send).toBeVisible();
 });
 
 test("a step the reader opened stays open while it is morphed", async ({ page }) => {

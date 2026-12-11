@@ -789,6 +789,7 @@ from paive.components import ChatPending, ChatStatus
 async def answer(text: str) -> AsyncIterator[Node]:
     key = uuid4().hex  # the ids of this reply, apart from those of every other
     step, reply = f"step-{key}", f"reply-{key}"
+    yield ui.chat_message(text, author="You", side="outgoing", id=f"sent-{key}")  # the message sent
     yield ui.chat_step("Searched the help articles", status=ChatPending(), id=step)
     await asyncio.sleep(0.5)
     yield ui.chat_step(
@@ -810,9 +811,12 @@ async def send(request: Request) -> Response:
 
 - The composer is the one of "A chat with a composer"; only its endpoint answers with a stream.
     While the reply streams it shows Stop in place of Send. Stop closes the connection, which
-    cancels `answer` where it waits: do not await unshielded in a `finally` of it
+    cancels `answer` where it waits (on uvicorn, and any server of ASGI spec below 2.4): do not
+    await unshielded in a `finally` of it
 - An item still pending when the stream ends (Stop, an error of `answer`, a lost connection) is
-    ended by the page: it says "Stopped" after Stop, else "Interrupted", and is no longer busy
+    ended by the page: it says "Stopped" after Stop, else "Interrupted", and is no longer busy. An
+    error of `answer` also adds an "Interrupted" notice to the log; a stream which placed no item
+    gives the sent text back to the composer, so yield the message sent first
 - An item without an `id` is a `MarkupError`. For a log which reconnects (`live_endpoint=`) yield
     new items only, as a connection which starts again adds the items it knows a second time
 

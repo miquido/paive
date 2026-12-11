@@ -144,7 +144,11 @@ const onFinallyRequest = (event) => {
     return;
   }
   showAnswer(area, ctx.response?.raw?.status ?? 0);
-  if (text && !ctx.response?.raw?.ok && area.value === "") {
+  // a stream which placed no item (it failed or was stopped first) sent nothing of the message:
+  // its text is put back as for a refusal. Read before the end of the stream is handled below
+  const streamedNothing =
+    controlsOf(composerForm(ctx.sourceElement))?.hasAttribute(STREAM) && !ctx.pvChatPlaced?.size;
+  if (text && (!ctx.response?.raw?.ok || streamedNothing) && area.value === "") {
     area.value = text;
     area.setSelectionRange(text.length, text.length);
   }
@@ -177,18 +181,10 @@ const onKeyDown = (event) => {
 };
 
 // an answer of a chat composer which is an event stream (ui.chat_stream): Stop and the end of its
-// items. The focus moves to Stop only from Send, which is hidden; at the end it goes back from
-// Stop, hidden in turn, to the text area.
+// items. The focus is in the text area already (see onBeforeRequest); at the end it goes back
+// from Stop, hidden in turn, to the text area.
 const onStreamOpen = (event) => {
-  const controls = controlsOf(composerForm(event.target));
-  if (!controls) {
-    return;
-  }
-  const fromSend = document.activeElement === controls.querySelector("[type=submit]");
-  controls.setAttribute(STREAM, CHAT_STREAMING);
-  if (fromSend) {
-    controls.querySelector(STOP)?.focus();
-  }
+  controlsOf(composerForm(event.target))?.setAttribute(STREAM, CHAT_STREAMING);
 };
 
 // Stop aborts the request - the server sees the connection close; nothing else is sent
@@ -213,9 +209,10 @@ const onStreamSwap = (event) => {
   ctx.pvChatPlaced ??= new Set();
   for (const task of tasks ?? []) {
     const main = task.type === "main" ? [...(task.fragment?.children ?? [])] : [];
+    // a partial whose id matches nothing has no target
     const placed = task.type === "partial" ? [task.target] : main;
     for (const element of placed) {
-      if (element.id) {
+      if (element instanceof Element && element.id) {
         ctx.pvChatPlaced.add(element.id);
       }
     }

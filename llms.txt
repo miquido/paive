@@ -658,7 +658,9 @@ Chat and charts:
     `return event_stream_response(ui.chat_stream(reply()))`, where `reply` is an async iterable
     yielding a `chat_message`, `chat_step` or `chat_notice` with an `id` each time one changes,
     whole; the first sight of an id appends it to the log, later ones morph it in place; an item
-    without an id is a `MarkupError`, an error of `reply` ends the stream cleanly; send a few
+    without an id is a `MarkupError`, an error of `reply` adds an "Interrupted" notice and ends the
+    stream cleanly; yield the message sent first: a stream which placed no item gives the text back
+    to the composer; send a few
     changes a second at most; cleanup of `reply` must not await unshielded; on a reconnecting
     `live_endpoint` feed yield new items only; an item still pending at the end says "Stopped"
     after Stop, else "Interrupted": `Texts.chat_stopped_text`, `chat_interrupted_text`),

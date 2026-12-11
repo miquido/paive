@@ -280,8 +280,12 @@ async def _reply(text: str) -> AsyncIterator[Node]:
     """The items of the answer to ``text``, each one whole again whenever it changes.
 
     A message with "slow" in it is answered slowly, long enough to press Stop; one with "fail"
-    breaks after the reply has begun, which leaves the reply interrupted.
+    breaks after the reply has begun, which leaves the reply interrupted; one with "broken" breaks
+    before anything is answered, which the log says and the composer gets the text back for.
     """
+    if "broken" in text.lower():
+        raise RuntimeError("The answer broke before it began")
+
     pace = CHAT_SLOW_PACE if "slow" in text.lower() else CHAT_PACE
     # the ids of this answer's items, unique in the page however many messages are sent
     key = uuid4().hex[:12]

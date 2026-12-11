@@ -483,6 +483,10 @@ def _frame(node: Node, /) -> str:
     return f"data: {render(node)}\n\n"
 
 
+# what a failed stream adds to the log before its end, whether an item was pending or not
+_FAILED = _frame(chat_notice("Interrupted", tone="error")) + _END
+
+
 @pytest.mark.asyncio
 async def test_a_chat_stream_sends_an_item_first_as_it_is_and_then_morphs_it_by_its_id(
     serve: Serve,
@@ -550,7 +554,7 @@ async def test_an_item_without_an_id_or_holding_a_toast_ends_the_stream_and_is_r
 
     body = await _streamed(source(), recorder)
 
-    assert body == _frame(before) + _END
+    assert body == _frame(before) + _FAILED
     assert closed == ["closed"]
     assert [(level, event, attributes) for level, event, attributes in recorder.events] == [
         (ObservabilityLevel.ERROR, "paive.chat_stream.failed", {"paive.error.type": "MarkupError"})
@@ -575,13 +579,26 @@ async def test_a_failing_source_ends_the_stream_as_a_finished_one_and_is_recorde
 
     body = await _streamed(source(), recorder)
 
-    assert body == _frame(before) + _END
+    assert body == _frame(before) + _FAILED
     assert closed == ["closed"]
     assert [(event, attributes) for _, event, attributes in recorder.events] == [
         ("paive.chat_stream.failed", {"paive.error.type": "LookupError"})
     ]
     # never the message of the failure, which may quote the content
     assert "secret" not in repr((recorder.events, recorder.logs, recorder.attributes))
+    assert "secret" not in body
+
+
+@pytest.mark.asyncio
+async def test_a_source_failing_before_its_first_item_still_says_so_in_the_log() -> None:
+    async def source() -> AsyncIterator[Node]:
+        raise LookupError("before anything")
+        yield chat_notice("never", id="n")  # pyright: ignore[reportUnreachable]
+
+    assert await _streamed(source()) == _FAILED
+    async with ctx.scope("test", Texts(chat_interrupted_text="Przerwano")):
+        notice = render(chat_notice("Przerwano", tone="error"))
+        assert await _streamed(source()) == f"data: {notice}\n\n" + _END
 
 
 @pytest.mark.asyncio
@@ -599,7 +616,7 @@ async def test_a_chat_stream_closes_its_source_when_it_is_closed() -> None:
     async with ctx.scope("test"):
         stream = chat_stream(source())
         assert render(await anext(stream)).startswith('<p id="one"')
-        await stream.aclose()  # pyright: ignore[reportAttributeAccessIssue]
+        await stream.aclose()
 
     assert closed == ["closed"]
 
