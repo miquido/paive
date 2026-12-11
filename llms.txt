@@ -522,7 +522,7 @@ Navigation, overlays and updates:
     description=None, detail=None, marks=(), children=())` and `WaterfallRunning(elapsed=)` (`paive.components`): spans of time as bars on one
     axis, nested as a tree. `start` and `duration` are finite seconds (duration not negative) from
     one shared origin; a span which has not ended has `duration=WaterfallRunning(elapsed=...)`
-    (finite, not negative): its bar reaches `start + elapsed` with an open end (lighter, square, a
+    (finite, not negative): its bar reaches `start + elapsed` with an open end (square, a
     dashed end tick), its duration shows an ellipsis and it says `Texts.waterfall_running_text`
     (`{start}` `{duration}`) in place of `span_text`; the axis and the marks end it there; for OpenTelemetry spans pass offsets from the start of the trace
     (`(span_start_ns - trace_start_ns) / 1e9`), as epoch seconds lose the nanoseconds in a float,
@@ -545,7 +545,7 @@ Navigation, overlays and updates:
     RTL. `live_endpoint` (an address) connects the waterfall itself to a server-sent event stream
     once the page is ready, exactly as `ui.graph`: each message is the whole waterfall again, the
     same call with the same `id` and `live_endpoint`, morphed onto it (`outerMorph`), so give the
-    spans keys - a row keeps its focus, and a row the reader opened stays open; the `id` is required
+    spans keys - a row keeps its focus, and a `details` the reader opened stays open in a keyed row (the others close); the `id` is required
     with it (a `MarkupError`) unless the waterfall is the root of a view; a finite stream ends with
     `STREAM_END`. A message of 500 spans is some 330 to 400 kB: keep `max_spans` modest for a live
     trace. No script, but for keeping opened rows open in a live one.

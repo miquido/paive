@@ -2330,12 +2330,12 @@ ui.waterfall(
     `1 h 02 min`, `0` for zero, with the decimal mark of the `Formats`)
 - Running spans: a `WaterfallRunning(elapsed=)` duration (finite, not negative, else a
     `ValidationError`) is a span which has not ended. Its bar reaches `start + elapsed` and is drawn
-    open: lighter, square, without the tick at its start and closed by a dashed tick - not by colour
-    alone. Its visible duration is the elapsed time followed by an ellipsis (`250 ms…`), and the row
-    says `Texts.waterfall_running_text` in place of `span_text` ("starts at +1.50 s, running for 250
-    ms", `{start}` and `{duration}` both required), with the tone after it as for any span. The axis
-    and the marks take a running span as ending at `start + elapsed`; there is no clock of the
-    library, the application says how long each span has run
+    open: square, without the tick at its start and closed by a dashed tick - not by colour alone.
+    Its visible duration is the elapsed time followed by an ellipsis (`250 ms…`), and the row says
+    `Texts.waterfall_running_text` in place of `span_text` ("starts at +1.50 s, running for 250 ms",
+    `{start}` and `{duration}` both required), with the tone after it as for any span. The axis and
+    the marks take a running span as ending at `start + elapsed`; there is no clock of the library,
+    the application says how long each span has run
 - Live updates: `live_endpoint` is the address of a stream of server-sent events (see
     [Server-Sent Events](frontend.md#server-sent-events); a text, or a handler or an `Endpoint`):
     once the page is ready the waterfall connects to it, and each message is the waterfall again -
@@ -2344,8 +2344,9 @@ ui.waterfall(
     root (`outerMorph`). The root carries the connection itself, so the `id` is required with
     `live_endpoint` (a `MarkupError` without it) - unless the waterfall is the root of a view, which
     gives it the id of the view. Give the spans keys: a row is matched by its id (`<id>_row-<key>`),
-    so it keeps the focus of its control, and a row the reader opened stays open although the
-    message has it closed (the page script keeps its `open`; nothing else of the morph changes). A
+    so it keeps the focus of its control, and a `details` the reader opened stays open although the
+    message has it closed (the page script keeps its `open`; nothing else of the morph changes) -
+    only in a row with an id: the rows of spans without a `key` are matched by position and close. A
     finite stream ends with `STREAM_END`, which closes it
 
 ### Traces

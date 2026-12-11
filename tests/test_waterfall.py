@@ -535,16 +535,28 @@ def test_a_running_span_reaches_its_elapsed_time_and_the_range_follows_it() -> N
     assert "<span>4.00 s</span></div>" in html
 
 
-def test_a_running_bar_is_lighter_and_square_with_an_open_end_and_no_start_tick() -> None:
+def test_a_running_bar_is_square_and_plain_with_an_open_end_and_no_start_tick() -> None:
     html = render(ui.waterfall(_span("a", 0, _running(1)), _span("b", 0, 4), label="T"))
     running, finished = html.split("<li ")[1:]
-    assert 'width="25%" height="100%" fill="currentColor" fill-opacity="0.6"' in running
+    assert 'width="25%" height="100%" fill="currentColor"></rect>' in running
+    assert "fill-opacity" not in running
     assert "rx=" not in running
     assert ' width="2" height="100%"' not in running
     assert _dashes(running) == ["25%", "25%", "25%"]
     assert 'rx="2"' in finished
     assert ' width="2" height="100%"' in finished
     assert _dashes(finished) == []
+
+
+def test_the_open_end_ends_at_the_end_of_the_bar_and_never_lies_past_the_track() -> None:
+    html = render(ui.waterfall(_span("a", 0, _running(4)), _span("b", 0, _running(0)), label="T"))
+    reaching, begun = html.split("<li ")[1:]
+    # at the end of the bar, shifted back by the width of a dash
+    assert reaching.count('fill="currentColor" transform="translate(-2 0)"') == 3
+    assert _dashes(reaching) == ["100%", "100%", "100%"]
+    # a span of no length yet has no bar to end at: its dashes start at its place
+    assert "transform" not in begun
+    assert _dashes(begun) == ["0%", "0%", "0%"]
 
 
 def test_a_running_span_of_no_time_yet_is_its_open_end_only() -> None:

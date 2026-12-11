@@ -26,10 +26,13 @@ const liveRow = (page, key) => page.locator(`${LIVE}_row-${key}`);
 const liveControl = (page, key) => page.locator(`${LIVE}-${key}`);
 // the duration a row shows, apart from what it says to assistive technology
 const shown = (item) => item.locator("span[aria-hidden=true]").last();
+// only a running span has the dashes of an open end
+const OPEN_END = 'rect[height="25%"]';
 // the bar of a running span, as a part of the track
 const runningWidth = (item) =>
   item
-    .locator("rect[fill-opacity]")
+    .locator('rect[height="100%"]')
+    .first()
     .getAttribute("width")
     .then((width) => Number.parseFloat(width));
 const connectionOf = (root) =>
@@ -146,7 +149,7 @@ test("the live trace grows, its spans end, and the stream closes at the end", as
   // then every span ends
   await expect(shown(liveRow(page, "answer"))).toHaveText(ENDED, { timeout: STREAM });
   await expect(rows).toHaveCount(ROWS_AT_END);
-  await expect(trace.locator("rect[fill-opacity]")).toHaveCount(0);
+  await expect(trace.locator(OPEN_END)).toHaveCount(0);
   await expect(trace.getByText(RUNNING)).toHaveCount(0);
 
   // the stream has ended: nothing changes, and it was never opened again

@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 from haiway import State, Verifier, Verifying
 
+from paive._events import ON_READY, STREAM_END
 from paive._hooks import BUSY
 from paive._routing import Address, Endpoint, Handler, Resolved, checked_method, resolve
 from paive.markup import (
@@ -675,6 +676,37 @@ def awaiting_id(element: Element, /, *, refusal: str) -> bool:
 
     records[id(element)] = Provenance(element=element, needs_id=refusal)
     return True
+
+
+def morphed_stream(address: str | None, /) -> HxAttributes:
+    """The attributes of an element which a stream at ``address`` morphs in place (internal).
+
+    Once the page is ready it connects to the stream, each message is the element again, and
+    ``STREAM_END`` closes it. Nothing for ``None``, an element which is not live.
+    """
+    if address is None:
+        return {}
+
+    return {
+        "hx_sse_connect": address,
+        "hx_trigger": ON_READY,
+        "hx_swap": "outerMorph",
+        "hx_sse_close": STREAM_END,
+    }
+
+
+def refuse_live_without_id(element: Element, /, *, what: str) -> None:
+    """Refuse a live ``what`` (a component, named in the message) which has no id (internal).
+
+    Inside a view the refusal is left to the view, which makes the component again with its own
+    id when it is the root (see ``awaiting_id``).
+    """
+    refusal: str = (
+        f"A {what} with a live_endpoint needs an id: each message of the stream is the {what} "
+        "again, put in place by that id - give it one, or make it the root of a view"
+    )
+    if not awaiting_id(element, refusal=refusal):
+        raise MarkupError(refusal)
 
 
 def provenance_of(records: _Provenances, element: Element, /) -> Provenance | None:
