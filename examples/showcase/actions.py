@@ -28,7 +28,7 @@ from paive import (
     update,
 )
 from paive.components import QUERY_PARAM, ChatStatus
-from paive.markup import Redirect, htmx
+from paive.markup import htmx
 
 UPLOAD_LIMIT = 5_000_000  # bytes of a whole form, files included
 TEXT_LIMIT = 65_536
@@ -89,8 +89,7 @@ async def save_task(request: Request) -> Response:
                 file.filename for files in form.files.values() for file in files if file.filename
             ]
             saved = data.update(task, valid, names) if task else data.add(valid, names)
-            leave = Redirect(url=address(Endpoint(pages.task_page, task_id=saved.id)))
-            return update(navigate=leave)
+            return update(navigate=Endpoint(pages.task_page, task_id=saved.id))
 
 
 async def suggest_title(request: Request) -> Response:
@@ -231,7 +230,7 @@ async def delete_and_leave(request: Request) -> Response:
         return refusal("No such task.", status_code=404)
 
     del data.TASKS[task.id]
-    return update(navigate=Redirect(url=address(pages.tasks)))
+    return update(navigate=pages.tasks)
 
 
 async def rename(request: Request) -> Response:

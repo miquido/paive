@@ -9,6 +9,7 @@ from paive.binding import Bounds, Control, FieldError, FormErrors, Length, bind_
 from paive.branding import Branding, LightDark, Logo
 from paive.components import TOASTS, Action, PageWidth, Paging, Target, ui
 from paive.formatting import Formats
+from paive.markup import Child, Node
 from paive.pages import Guard, HtmxLoading, HtmxSettings, PageMeta, PageSide, Theme, page
 from paive.serving import (
     CSS,
@@ -55,6 +56,7 @@ __all__ = (
     "BindingText",
     "Bounds",
     "Branding",
+    "Child",
     "Control",
     "Download",
     "DownloadSources",
@@ -75,6 +77,7 @@ __all__ = (
     "Localization",
     "Logo",
     "MultipartForm",
+    "Node",
     "PageMeta",
     "PageSide",
     "PageWidth",

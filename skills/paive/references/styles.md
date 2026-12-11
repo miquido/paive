@@ -67,7 +67,8 @@ after the classes given by hand, repeats dropped. A list holds only styles, so a
 is chosen before the list is built:
 
 ```python
-from paive.markup import Node, htmx
+from paive import Node
+from paive.markup import htmx
 
 BASE = htmx.style(padding="0.25rem 0.5rem", border_radius="var(--pv-radius)")
 DANGER = htmx.style(color="var(--pv-bad)", border="1px solid var(--pv-bad)")

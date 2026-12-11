@@ -236,8 +236,8 @@ refreshing silently.
 from starlette.requests import Request
 from starlette.responses import Response
 
-from paive import ui
-from paive.markup import Node, htmx
+from paive import Node, ui
+from paive.markup import htmx
 from paive.pages import changed, on_changed
 
 

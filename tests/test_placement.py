@@ -2,15 +2,21 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Hashable, MutableSequence, Sequence
+from collections.abc import Callable, Hashable, Mapping, MutableSequence, Sequence
 
 import pytest
 from haiway import ValidationError
+from starlette.endpoints import HTTPEndpoint
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.routing import Mount, Route
+from starlette.types import ASGIApp
 
-from paive import Action, Remove, Target, View, ui, update, view
+from paive import Action, Endpoint, Remove, Target, View, address, ui, update, view
 from paive.components import Datum
 from paive.components._base import BUSY
 from paive.markup import Child, MarkupError, Node, Redirect, htmx, render
+from tests._asgi import Serve, call
 from tests._roots import ROOTS
 
 
@@ -118,6 +124,150 @@ def test_the_status_the_navigation_and_the_announcement_are_given_as_headers() -
     assert response.headers["HX-Redirect"] == "/done"
     assert response.headers["HX-Trigger"] == "tasks:changed"
     assert response.headers["HX-Reswap"] == "none"
+
+
+# -- update: the page of a handler
+
+
+async def _task_page(request: Request) -> Response:
+    return Response("task")
+
+
+async def _tasks_page(request: Request) -> Response:
+    return Response("tasks")
+
+
+async def _submitted(request: Request) -> Response:
+    return Response("submitted")
+
+
+async def _unrouted(request: Request) -> Response:
+    return Response("unrouted")
+
+
+_PAGES = (
+    Route("/tasks", _tasks_page),
+    Route("/tasks/{task_id:int}", _task_page),
+    Route("/submitted", _submitted, methods=["POST"]),
+)
+
+
+def _refused(answer: Callable[[], Response], /) -> Callable[[Request], Response]:
+    def handler(request: Request) -> Response:
+        try:
+            return answer()
+
+        except MarkupError as error:
+            return Response(f"ERROR {error}", status_code=500)
+
+    return handler
+
+
+async def _answer(
+    app: ASGIApp, target: str, /, *, root_path: str = ""
+) -> tuple[int, Mapping[str, str], bytes]:
+    # the answer to a POST, without the id of its trace, which is new for every request
+    status, headers, body = await call(app, "POST", target, root_path=root_path)
+    return status, {name: value for name, value in headers.items() if name != "trace-id"}, body
+
+
+@pytest.mark.asyncio
+async def test_a_handler_navigates_as_the_redirect_written_by_hand(serve: Serve) -> None:
+    def by_handler(request: Request) -> Response:
+        return update(greeting("saved"), navigate=_tasks_page, changed="tasks")
+
+    def by_hand(request: Request) -> Response:
+        return update(
+            greeting("saved"), navigate=Redirect(url=address(_tasks_page)), changed="tasks"
+        )
+
+    routes = [
+        *_PAGES,
+        Route("/handler", by_handler, methods=["POST"]),
+        Route("/hand", by_hand, methods=["POST"]),
+    ]
+    app = await serve([Mount("/m", routes=routes)])
+    handled = await _answer(app, "/ext/m/handler", root_path="/ext")
+    written = await _answer(app, "/ext/m/hand", root_path="/ext")
+
+    assert handled[1]["hx-redirect"] == "/ext/m/tasks"
+    assert handled == written
+
+
+@pytest.mark.asyncio
+async def test_an_endpoint_navigates_to_its_path_and_query(serve: Serve) -> None:
+    target = Endpoint(_task_page, task_id=7, query={"tab": "history", "tag": ["a", "b"]})
+
+    def by_endpoint(request: Request) -> Response:
+        return update(navigate=target)
+
+    def by_hand(request: Request) -> Response:
+        return update(navigate=Redirect(url=address(target)))
+
+    app = await serve(
+        [
+            *_PAGES,
+            Route("/endpoint", by_endpoint, methods=["POST"]),
+            Route("/hand", by_hand, methods=["POST"]),
+        ]
+    )
+    status, headers, body = handled = await _answer(app, "/endpoint")
+
+    assert status == 200
+    assert body == b""
+    assert headers["hx-redirect"] == "/tasks/7?tab=history&tag=a&tag=b"
+    assert handled == await _answer(app, "/hand")
+
+
+class _Settings(HTTPEndpoint):
+    async def get(self, request: Request) -> Response:
+        return Response("settings")
+
+
+@pytest.mark.asyncio
+async def test_a_class_based_endpoint_is_a_page_as_its_route_tells_no_methods(
+    serve: Serve,
+) -> None:
+    def by_class(request: Request) -> Response:
+        return update(navigate=_Settings)
+
+    app = await serve([Route("/settings", _Settings), Route("/go", by_class, methods=["POST"])])
+    status, headers, _ = await _answer(app, "/go")
+
+    assert status == 200
+    assert headers["hx-redirect"] == "/settings"
+
+
+@pytest.mark.asyncio
+async def test_a_route_which_takes_no_get_is_no_page_to_navigate_to(serve: Serve) -> None:
+    answer = _refused(lambda: update(navigate=_submitted))
+    app = await serve([*_PAGES, Route("/go", answer)])
+    status, _, body = await call(app, "GET", "/go")
+
+    assert status == 500
+    assert body.decode() == (
+        "ERROR tests.test_placement._submitted is no page to navigate to: "
+        "The route '/submitted' takes post, not 'get'"
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_handler_without_a_route_is_refused_when_update_is_called(serve: Serve) -> None:
+    unrouted = _refused(lambda: update(navigate=_unrouted))
+    unmatched = _refused(lambda: update(navigate=Endpoint(_task_page, task_id="x")))
+    app = await serve([*_PAGES, Route("/unrouted", unrouted), Route("/unmatched", unmatched)])
+    _, _, missing = await call(app, "GET", "/unrouted")
+    _, _, wrong = await call(app, "GET", "/unmatched")
+
+    assert missing.decode().startswith(
+        "ERROR tests.test_placement._unrouted is not the handler of any route of the application"
+    )
+    assert "cannot take 'x' as the path parameter 'task_id'" in wrong.decode()
+
+
+def test_a_handler_is_not_resolved_outside_a_request() -> None:
+    with pytest.raises(MarkupError, match="outside a request"):
+        update(navigate=_tasks_page)
 
 
 @pytest.mark.parametrize(

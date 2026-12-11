@@ -42,6 +42,7 @@ from paive import (
     Guard,
     Localization,
     Logo,
+    Node,
     PageMeta,
     PageSide,
     Paging,
@@ -76,7 +77,7 @@ from paive.components import (
     Suggestions,
     Tone,
 )
-from paive.markup import InlineScript, Node, Styles, htmx
+from paive.markup import InlineScript, Styles, htmx
 from paive.pages import on_changed
 
 # The application's own styles: declared once in `Styles`, applied with `css=`.

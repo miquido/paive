@@ -223,9 +223,9 @@ body parser or a URL check.
     markup no component covers; define `Style` constants at module level, next to the markup that
     uses them.
 3. Declare the application's own styles in the one `Styles`; provide `Branding` next to it.
-4. Answer with `page` and `update` (`update(navigate=...)` to move on), with `fragment_response` and
-    `htmx.respond` as the lower level; serve them with `paive.application` (by hand, add the routes
-    of `shared_routes()`).
+4. Answer with `page` and `update` (`update(navigate=handler)` to move on to a page), with
+    `fragment_response` and `htmx.respond` as the lower level; serve them with `paive.application`
+    (by hand, add the routes of `shared_routes()`).
 5. Test by rendering: `render(node)` and assert on the string, the `Content-Security-Policy` header
     of a page response (or `page_policy(document)`) for the policy, no browser needed for the
     server side. Open the page in a real browser for the interactive parts.

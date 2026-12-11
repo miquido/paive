@@ -3,8 +3,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import Action, Branding, LightDark, application, page, ui, update, view
-from paive.markup import Child, Node
+from paive import Action, Branding, Child, LightDark, Node, application, page, ui, update, view
 
 
 @view
