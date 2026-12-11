@@ -32,10 +32,11 @@ class DownloadSources(State):
     ----------
     origins : Sequence[str]
         Each an origin exactly - ``https://files.example.com`` or ``https://files.example.com:8443``:
-        a scheme, a host and an optional port, no path, query or trailing slash, in lower case,
-        without the default port of the scheme, the host a name in punycode (no wildcard, no IPv6
-        address). ``https`` only, except ``http`` for ``localhost`` and ``127.0.0.1``. An origin
-        written twice is kept once, in the order it first stands. None by default: only this site.
+        a scheme, a host and an optional port, no path, query or trailing slash, without the
+        default port of the scheme, the host a name in punycode, kept in lower case (no wildcard, no
+        IPv6 address). ``https`` only, except ``http`` for ``localhost`` and ``127.0.0.1``. An
+        origin written twice is kept once, in the order it first stands. None by default: only this
+        site.
 
     Raises
     ------

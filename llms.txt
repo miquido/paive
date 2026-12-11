@@ -1036,11 +1036,6 @@ async def create(request: Request) -> Response:
   source has to answer `Content-Disposition: attachment`; one which forbids framing fails in
   Safari (proxy it through `download_response`); a redirect of this site to the source is not
   supported (answer with a `Download` of the source's address).
-- `MediaSources(origins=("https://media.example.com",))`, a `State` of the context (as
-  `DownloadSources`, with the same rule for each origin): the other origins the audio and video of
-  the page come from; `page_policy` writes `media-src 'self'` followed by them. paive has no media
-  component: write `htmx.audio` / `htmx.video` / `htmx.source` with `src=`. A wrong origin is a
-  `ValidationError` when the `MediaSources` is made. No `blob:` or `data:` media.
 
 ## Pages
 
@@ -1218,10 +1213,15 @@ Branding(
 
 - The policy is derived per page: `script-src` and `style-src` are `'self'` (the two assets) plus
     the `'sha256-...'` of every inline script and style, plus `default-src 'none'`,
-    `img-src 'self' https: data:`, `media-src 'self'` plus the origins of the `MediaSources` of the
-    context, `font-src 'self'`, `connect-src 'self'`, `form-action 'self'`,
-    `base-uri 'none'`, `frame-ancestors 'none'`, plus `frame-src` of the origins of the
+    `img-src 'self' https: data:`, `font-src 'self'`, `media-src 'self'` plus the origins of the
+    `MediaSources` of the context, `connect-src 'self'`, `form-action 'self'`, `base-uri 'none'`, `frame-ancestors 'none'`, plus `frame-src` of the origins of the
     `DownloadSources` of the context when it lists any.
+
+- `MediaSources(origins=("https://media.example.com",))`, a `State` of the context (as
+    `DownloadSources`, with the same rule for each origin): the other origins the audio and video of
+    the page come from; `page_policy` writes `media-src 'self'` followed by them. paive has no media
+    component: write `htmx.audio` / `htmx.video` / `htmx.source` with `src=`. A wrong origin is a
+    `ValidationError` when the `MediaSources` is made. No `blob:` or `data:` media.
 
 - Telemetry goes into the haiway scope of the request, bounded values only: served assets, the kind
     of every response, a message of an event stream that fails to render and a refused body are

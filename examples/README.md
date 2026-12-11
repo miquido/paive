@@ -45,7 +45,8 @@ once and the main features of the library:
     field), the graph with no nodes when the last one is gone. The form is built from a `State`
     (`ui.model_form(ServiceForm, ...)`, its words in both languages, its choices the services there
     are)
-- `/lab`: a sound of the own site (`htmx.audio`; the files origin is listed as `MediaSources`), a `waterfall` of a request (nested spans, an error, a row which opens), and a trace built from flat
+- `/lab`: a sound of the own site (`htmx.audio`; the files origin is listed as `MediaSources`), a
+    `waterfall` of a request (nested spans, an error, a row which opens), and a trace built from flat
     records (a span whose parent is missing becomes a root) whose rows are buttons: a click answers with
     `update(trace(key), span_panel(key))`, the span current and its attributes and events in a panel,
     the profile form, which lays out the controls of `ui.fields_of(Profile, ...)` by hand (a `Length` and an

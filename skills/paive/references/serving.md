@@ -155,11 +155,6 @@ the transfer ends) or a `Path` (sent by Starlette, which answers ranges, not con
     `Texts.download_failed_text` shows - the only failure it can tell. A source which forbids framing
     fails in Safari: proxy it with `download_response` and an async iterable. A route of this site
     which redirects to the source is not supported: answer with a `Download` of its address.
-- Audio and video: paive has no component; write `htmx.audio(..., src=...)`, `htmx.video` or
-    `htmx.source` (their `src` is checked by the URL policy for resources, `http` or `https`). The
-    policy allows `media-src 'self'`; list the other origins the media come from in the context,
-    `MediaSources(origins=("https://media.example.com",))` (a `State`, as `DownloadSources`, one rule
-    for the origins; a wrong one is a `ValidationError`). No `blob:` or `data:` media.
 
 See `recipes.md` for an export with validation.
 
@@ -171,12 +166,19 @@ that is not in the page is allowed:
 - `script-src` is `'self'` (the linked `assets/paive.js`) plus the `'sha256-...'` hashes of the
     page's inline scripts; `style-src` is `'self'` (the linked `assets/paive.css`) plus the hashes
     of its inline styles.
-- The rest is fixed: `default-src 'none'`, `img-src 'self' https: data:`, `media-src 'self'` (plus the origins of the `MediaSources` of the
-    context), `font-src 'self'`, `connect-src 'self'`, `form-action 'self'`, `base-uri 'none'`,
-    `frame-ancestors 'none'`; and `frame-src` of the origins of the `DownloadSources` of the context, when it lists any.
+- The rest is fixed: `default-src 'none'`, `img-src 'self' https: data:`, `font-src 'self'`,
+    `media-src 'self'` (plus the origins of the `MediaSources` of the context), `connect-src 'self'`,
+    `form-action 'self'`, `base-uri 'none'`, `frame-ancestors 'none'`; and `frame-src` of the origins
+    of the `DownloadSources` of the context, when it lists any.
+- Audio and video: paive has no component; write `htmx.audio(..., src=...)`, `htmx.video` or
+    `htmx.source` (their `src` is checked by the URL policy for resources, `http` or `https`). List
+    the other origins the media come from in the context,
+    `MediaSources(origins=("https://media.example.com",))` (a `State`, as `DownloadSources`, one rule
+    for the origins; a wrong one is a `ValidationError`). No `blob:` or `data:` media.
 - `'unsafe-inline'` is never used. A `script` of another origin does not run, since `script-src`
     allows only `'self'` and hashes; frames, and fonts of other origins, are blocked by
-    `default-src 'none'` and `font-src 'self'`; media of other origins, by `media-src`. Images may be `https:` or `data:`.
+    `default-src 'none'` and `font-src 'self'`; media of other origins, by `media-src`. Images may
+    be `https:` or `data:`.
 - `page_response` is `document_response` of the markup library with this policy, the only way to
     send a `Document`, so a full page cannot leave without one; `page` goes through it. In tests
     read the `Content-Security-Policy` header of the response, or `page_policy(document)`.

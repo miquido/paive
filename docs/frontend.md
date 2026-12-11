@@ -1341,9 +1341,9 @@ app = application(
 ```
 
 `DownloadSources(origins=...)` lists origins exactly - a scheme, a host and an optional port, no
-path or query, lower case, no default port, a host name (no wildcard, no IPv6 address, which a
-policy cannot name); `https` only, except `http` for `localhost` and `127.0.0.1`. An origin listed
-twice is kept once. By default none is listed: an absolute address is a `MarkupError`, from
+path or query, no default port, a host name (no wildcard, no IPv6 address, which a policy cannot
+name), kept in lower case; `https` only, except `http` for `localhost` and `127.0.0.1`. An origin
+listed twice is kept once. By default none is listed: an absolute address is a `MarkupError`, from
 `ui.download_button` and from the `Download` alike, which apply one rule - a relative address, or an
 absolute `http` or `https` one whose origin, as a browser writes it (lower case, the default port
 left out), is listed. An address with a user, no host or another scheme is never accepted.
@@ -1374,7 +1374,7 @@ redirect of the file has to lead to a listed origin.
     navigation stops the event streams. Answer with a `Download` of the address of the file instead
 - A network failure in WebKit fires nothing, so it shows nothing
 
-#### Audio and video
+### Audio and video
 
 paive has no audio or video component: an application writes `htmx.audio`, `htmx.video` and
 `htmx.source`, whose `src` is checked by the URL policy for resources (`http` or `https`). The
@@ -1405,10 +1405,8 @@ app = application(
 )
 ```
 
-`MediaSources(origins=...)` lists origins by the rule of `DownloadSources`: a scheme, a host and an
-optional port, no path or query, lower case, no default port, a host name (no wildcard, no IPv6
-address); `https` only, except `http` for `localhost` and `127.0.0.1`; an origin listed twice is
-kept once. A wrong origin is a `ValidationError` when the `MediaSources` is made.
+`MediaSources(origins=...)` lists origins by the rule of `DownloadSources` (see "Files of other
+origins"); a wrong origin is a `ValidationError` when the `MediaSources` is made.
 
 ### Assets
 

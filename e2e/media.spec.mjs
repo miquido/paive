@@ -10,22 +10,36 @@ const HAVE_METADATA = 1;
 const FILES_HOST = "localhost";
 const UNLISTED_HOST = "127.0.0.2";
 
-// adds an audio element for `source`, resolves with its state once it has its metadata or failed
-const play = (page, source) =>
-  page.evaluate(
-    (src) =>
+const PROBE = "#probe";
+const VIOLATION_WAIT_MS = 5000;
+
+// resolves with the state of an audio element once it has its metadata or failed
+const settled = (audio) =>
+  audio.evaluate(
+    (element) =>
       new Promise((resolve) => {
-        const audio = document.createElement("audio");
         const settle = () => {
-          resolve({ error: audio.error?.code ?? null, ready: audio.readyState });
+          resolve({ error: element.error?.code ?? null, ready: element.readyState });
         };
-        audio.addEventListener("loadedmetadata", settle, { once: true });
-        audio.addEventListener("error", settle, { once: true });
-        audio.src = src;
-        document.body.append(audio);
+        if (element.readyState >= 1 || element.error) {
+          settle();
+          return;
+        }
+        element.addEventListener("loadedmetadata", settle, { once: true });
+        element.addEventListener("error", settle, { once: true });
       }),
-    source,
   );
+
+// adds an audio element for `source` to the page and settles it
+const play = async (page, source) => {
+  await page.evaluate((src) => {
+    const audio = document.createElement("audio");
+    audio.id = "probe";
+    audio.src = src;
+    document.body.append(audio);
+  }, source);
+  return settled(page.locator(PROBE));
+};
 
 const sourceOn = (base, host) => {
   const { port } = new URL(base);
@@ -34,20 +48,7 @@ const sourceOn = (base, host) => {
 
 test("the sound of the own site plays under the policy of the page", async ({ page }) => {
   await page.goto("/lab");
-  const state = await page.locator(OWN).evaluate(
-    (audio) =>
-      new Promise((resolve) => {
-        const settle = () => {
-          resolve({ error: audio.error?.code ?? null, ready: audio.readyState });
-        };
-        if (audio.readyState >= 1 || audio.error) {
-          settle();
-          return;
-        }
-        audio.addEventListener("loadedmetadata", settle, { once: true });
-        audio.addEventListener("error", settle, { once: true });
-      }),
-  );
+  const state = await settled(page.locator(OWN));
 
   expect(state.error).toBeNull();
   expect(state.ready).toBeGreaterThanOrEqual(HAVE_METADATA);
@@ -64,30 +65,33 @@ test("the sound of a listed media origin plays under the policy of the page", as
   expect(state.ready).toBeGreaterThanOrEqual(HAVE_METADATA);
 });
 
-// a page of its own, outside the global guard of `test`, which fails on any violation: the one
-// violation this test expects is `media-src`
+// the one violation this test expects is `media-src`: any other still fails it
 test("the sound of an origin which is not listed is blocked by media-src", async ({
   baseURL: base,
-  browser,
+  page,
 }) => {
-  const context = await browser.newContext();
-  const page = await context.newPage();
+  page.tolerateCspViolation("media-src");
   const blocked = sourceOn(base, UNLISTED_HOST);
-  await page.goto(new URL("/lab", base).href);
+  await page.goto("/lab");
 
   const violation = await page.evaluate(
-    (source) =>
+    ([source, wait]) =>
       new Promise((resolve) => {
         document.addEventListener("securitypolicyviolation", (event) => {
           resolve({ blocked: event.blockedURI, directive: event.effectiveDirective });
         });
+        setTimeout(() => {
+          resolve(null);
+        }, wait);
         const audio = document.createElement("audio");
         audio.src = source;
         document.body.append(audio);
       }),
-    blocked,
+    [blocked, VIOLATION_WAIT_MS],
   );
-  await context.close();
 
-  expect(violation).toEqual({ blocked, directive: "media-src" });
+  expect(
+    violation,
+    `no violation of media-src for ${blocked} within ${VIOLATION_WAIT_MS} ms`,
+  ).toEqual({ blocked, directive: "media-src" });
 });

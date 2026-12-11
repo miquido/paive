@@ -40,7 +40,8 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
             STYLES,
             # the origins besides its own the pages save files from: see `common.FILES_ORIGIN`
             DownloadSources(origins=(FILES_ORIGIN,)),
-            # and plays media from: the lab has a sound of the same origin
+            # and plays media from: the browser test plays a sound of this origin (the sound of
+            # the lab itself is same-site)
             MediaSources(origins=(FILES_ORIGIN,)),
         ),
         # handlers are addresses: `Action(endpoint=handler)`, `Endpoint(handler, task_id=7)`

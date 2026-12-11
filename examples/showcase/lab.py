@@ -1,7 +1,9 @@
 """The components page: what the other pages have no use for, each in a small realistic piece."""
 
+import wave
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence, Set
 from datetime import UTC, date, datetime, time
+from io import BytesIO
 from typing import Annotated, Literal
 from uuid import uuid4
 
@@ -10,7 +12,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import views
-from examples.showcase.common import CHIME, CHIME_PATH, FAVICON_PATH
+from examples.showcase.common import CHIME_PATH, FAVICON_PATH
 from examples.showcase.data import ASSIGNEES, NOTE_RATING, NOTES, Note
 from paive import (
     Action,
@@ -979,6 +981,26 @@ async def view(request: Request) -> Response:
     return update(
         people_view(ui.list_view(*(ui.list_row(name) for name in ASSIGNEES), label="People"))
     )
+
+
+# A tiny sound for the lab to play, built once: a tenth of a second of a square wave of about
+# 440 Hz, 8-bit mono at 8 kHz. Served by `chime` at `CHIME_PATH`.
+_RATE = 8000
+_HALF_PERIOD = _RATE // 880
+
+
+def _chime() -> bytes:
+    sound = BytesIO()
+    with wave.open(sound, "wb") as writer:
+        writer.setnchannels(1)
+        writer.setsampwidth(1)
+        writer.setframerate(_RATE)
+        writer.writeframes(bytes(160 if i // _HALF_PERIOD % 2 else 96 for i in range(_RATE // 10)))
+
+    return sound.getvalue()
+
+
+CHIME = _chime()
 
 
 async def chime(request: Request) -> Response:
