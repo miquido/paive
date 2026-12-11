@@ -44,6 +44,15 @@ STREAM_END: Final = "pv:end"
 DOWNLOAD: Final = "pv:download"
 
 
+def verified_key(value: str) -> str:
+    # a key becomes part of a trigger, which htmx splits at commas and spaces: any of them (or an
+    # empty key) would make it read as another trigger or none
+    if not value or any(character.isspace() or character == "," for character in value):
+        raise ValueError(f"A key of changed is not empty and has no whitespace or comma: {value!r}")
+
+    return value
+
+
 def changed(key: str) -> str:
     """The event a response announces that the data of ``key`` changed with.
 

@@ -13,6 +13,7 @@ The root package re-exports the names applications use most.
         - TOASTS
         - Action
         - Address
+        - Append
         - BindingText
         - Bounds
         - Branding
@@ -42,6 +43,7 @@ The root package re-exports the names applications use most.
         - PageSide
         - PageWidth
         - Paging
+        - Prepend
         - Remove
         - SameOrigin
         - ServerEvent

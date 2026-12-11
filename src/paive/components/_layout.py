@@ -1,8 +1,13 @@
 from collections.abc import Callable, Mapping, Sequence
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 
+from haiway import State, Verifier
+
+from paive._events import on_changed, verified_key
+from paive._routing import Address, address_for
 from paive.components._base import (
     HEADINGS,
+    SYNC_REPLACE,
     Heading,
     Size,
     Target,
@@ -478,11 +483,31 @@ def grid(
     )
 
 
+class Refresh(State):
+    """What makes a ``region`` ask for itself again: a change of the data of a key.
+
+    Parameters
+    ----------
+    endpoint : Address
+        An endpoint (``GET``) which answers with ``update`` and the region again, with its own
+        id: an address - a path, or a handler or ``Endpoint`` resolved through the ``routing()``
+        middleware.
+    on : str
+        A key of ``changed``: the region asks when an answer announces that the data of this key
+        changed (``update(..., changed=on)``). Not empty, without whitespace or a comma, as it is
+        part of a trigger; anything else is a ``ValidationError`` when the ``Refresh`` is made.
+    """
+
+    endpoint: Address
+    on: Annotated[str, Verifier(verified_key)]
+
+
 def region(
     *children: Child,
     id: str | Target,  # noqa: A002
     label: str | None = None,
     live: Literal["polite", "assertive", "off"] = "polite",
+    refresh: Refresh | None = None,
 ) -> Node:
     """The element a request swaps into, announced when its content changes.
 
@@ -492,6 +517,12 @@ def region(
     has its changes read by assistive technology, so the user hears what came; ``"off"`` writes no
     ``aria-live``. A ``label`` names it as a ``role="region"`` landmark; without one it is a plain
     ``div``, as a region needs a name to be one.
+
+    With a ``refresh`` the region keeps itself up to date: when an answer announces that the data
+    of ``refresh.on`` changed, it sends a ``GET`` to ``refresh.endpoint``, which answers with
+    ``update`` and the region again, with this ``id`` (a view whose function writes the region).
+    A newer change replaces a request which is still running, whose answer would be stale, and
+    the region is marked busy while one runs.
     """
     if live not in ("polite", "assertive", "off"):
         raise MarkupError(f"Unknown live mode: {live!r}")
@@ -502,6 +533,9 @@ def region(
         role="region" if label is not None else None,
         aria_label=optional_name(label, what="A region label"),
         aria_live=None if live == "off" else live,
+        hx_get=None if refresh is None else address_for(refresh.endpoint, "get"),
+        hx_trigger=None if refresh is None else on_changed(refresh.on),
+        hx_sync=None if refresh is None else SYNC_REPLACE,
     )
 
 

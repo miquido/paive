@@ -48,7 +48,6 @@ from paive import (
     Paging,
     Target,
     Theme,
-    address,
     language_address,
     mount_base,
     page,
@@ -72,13 +71,13 @@ from paive.components import (
     NavSection,
     NavTab,
     Option,
+    Refresh,
     Row,
     Selection,
     Suggestions,
     Tone,
 )
 from paive.markup import InlineScript, Styles, htmx
-from paive.pages import on_changed
 
 # The application's own styles: declared once in `Styles`, applied with `css=`.
 ROW_ACTIONS = htmx.style(display="flex", gap="0.5rem", justify_content="flex-end")
@@ -398,13 +397,12 @@ def tasks_panel(
                 target=tasks_panel.target(),
             ),
         ),
-        # The list refreshes itself whenever a response announces that the tasks changed
-        htmx.div(
-            hx_get=address(Endpoint(pages.tasks_list, query=query.params(page=query.page))),
-            hx_trigger=on_changed("tasks"),
-        ),
         id=tasks_panel.target(),
         live="off",
+        # the list asks for itself again whenever an answer announces that the tasks changed
+        refresh=Refresh(
+            endpoint=Endpoint(pages.tasks_list, query=query.params(page=query.page)), on="tasks"
+        ),
     )
 
 

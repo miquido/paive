@@ -483,7 +483,9 @@ each request into its context: see [Localization](localization.md).
 - `changed(key)` is the event a response announces that the data of `key` changed with, sent by
     `htmx.respond(..., trigger=changed(key))`, and `on_changed(key)` the trigger part of an element
     which refreshes on it (`"<key>:changed from:document"`) - one name written once, so a typo
-    cannot make a view stop refreshing silently
+    cannot make a view stop refreshing silently. `ui.region(refresh=Refresh(...))` writes the
+    listening for a region, see
+    [Adding to an element and refreshing a region](#adding-to-an-element-and-refreshing-a-region)
 - `READY`, `ON_READY` and `RELEASE` are the event contract below
 
 ```python
@@ -609,6 +611,8 @@ of the page and answers with them:
 - an element with an `id` replaces the element of that id in the page (`outerHTML`), wherever it is
     and whichever element sent the request
 - `Remove(target=...)` takes an element out of the page
+- `Append(target=..., content=[...])` and `Prepend(target=..., content=[...])` add nodes at the end
+    or at the start of an element, the others in it left as they are
 - an element which places itself, as `ui.toast` does (`hx-swap-oob`), is passed on as it is
 - the element which sent the request is left alone, unless it is one of those replaced: the response
     carries `HX-Reswap: none`, also for a control with a `target` of its own
@@ -622,9 +626,15 @@ of the page and answers with them:
     the key of a `changed` event: the elements listening with `on_changed` refresh. The response is
     never cached and carries `X-Content-Type-Options: nosniff`, as with `fragment_response`
 
-An `update` which has nothing to change and no `navigate`, names an id twice, or holds an element
-without an `id`, a text or a fragment is a `MarkupError`, and so is one which holds an element
-placed out of band (a toast) inside a changed element: pass the toast as a change of its own.
+The changes are placed in the order given. An id is replaced or removed once, and then has no other
+change in the same answer: what is added to an element which is also replaced would land in the old
+or the new one by the order alone, so give the new element with what it holds instead. An `Append`
+and a `Prepend` may add to the same element, one of each. An `update` which has nothing to change
+and no `navigate`, changes an id twice in the same way, replaces or removes an id it also adds to,
+or holds an element without an `id`, a text or a fragment is a `MarkupError`, and so is one which
+holds an element placed out of band (a toast) inside a changed element or in the content of an
+`Append` or a `Prepend`: pass the toast as a change of its own. An `Append` or a `Prepend` whose
+content renders nothing is a `ValidationError` when it is made.
 
 The element which holds an id is the one a view writes. `@view` turns a function which returns one
 element into a `View`, which is called as the function is, and returns the element with an `id` of
@@ -747,10 +757,77 @@ refuses it.
 
 When an answer replaces several views, the focus returns to the view which held it.
 
+#### Adding to an element and refreshing a region
+
+A list which grows - a log, a feed, rows loaded on request - is answered with what is new alone:
+`Append` adds its nodes after the last child of the element of its `target` (`beforeend`), `Prepend`
+before the first (`afterbegin`), in the order given. What is added is set up by the client script as
+a replaced element is (a combobox, a menu, a tooltip in it work at once).
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Action, Append, Node, page, ui, update, view
+
+
+@view
+def messages() -> Node:
+    return ui.list_view(ui.list_row("Welcome"), label="Messages")
+
+
+async def inbox(request: Request) -> Response:
+    return page(
+        "Inbox",
+        messages(),
+        ui.button("Load newer", Action(endpoint=newer, busy=messages.target())),
+    )
+
+
+async def newer(request: Request) -> Response:
+    # only the new rows travel; the ones in the page stay as they are
+    rows = [ui.list_row("Hello"), ui.list_row("See you")]
+    return update(Append(target=messages.target(), content=rows))
+```
+
+A region which shows data that other answers change refreshes itself:
+`ui.region(..., refresh=Refresh(endpoint=..., on="key"))` (`Refresh` is exported by
+`paive.components`) sends a `GET` to `endpoint` whenever an answer announces `changed("key")` -
+`update(..., changed="key")` - and the handler answers with `update` and the region again, made by
+the same view. A change which comes while a refresh still runs replaces it, so the newest answer is
+the one shown, and the region is marked `aria-busy` meanwhile.
+
+```python
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Node, page, ui, update, view
+from paive.components import Refresh
+
+
+@view
+def open_orders(count: int) -> Node:
+    return ui.region(
+        ui.text(f"{count} open orders"),
+        id=open_orders.target(),
+        refresh=Refresh(endpoint=orders_count, on="orders"),
+    )
+
+
+async def orders(request: Request) -> Response:
+    return page("Orders", open_orders(2))
+
+
+async def orders_count(request: Request) -> Response:
+    return update(open_orders(3))
+```
+
+`ui.lazy` is the content of a page which comes later: it asks its `endpoint` once, as soon as it is
+in the page, and the answer takes its place, see [the components](components.md).
+
 `Action(target=..., swap=...)`, `htmx.place`, `htmx.respond` and `fragment_response` stay the
 lower-level way: they put an answer into the place the request names, with the swap it names, for
-the cases `update` does not cover, such as an answer placed inside its target (`innerHTML`) or
-appended to it (`beforeend`).
+the cases `update` does not cover, such as an answer placed inside its target (`innerHTML`).
 
 ### Application
 

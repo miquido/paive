@@ -2,8 +2,10 @@ import re
 from collections.abc import Callable, Sequence
 
 import pytest
+from haiway import ValidationError
 
-from paive.components import STYLES, ui
+from paive import on_changed
+from paive.components import STYLES, Refresh, ui
 from paive.components import _layout as layout
 from paive.markup import MarkupError, Node, htmx, render
 from tests._helpers import compact
@@ -202,7 +204,32 @@ def test_a_region_checks_its_id_and_its_live_mode() -> None:
         ui.region(id="found", live="loud")  # pyright: ignore[reportArgumentType]
 
 
+def test_a_region_with_a_refresh_asks_for_itself_when_its_key_changes() -> None:
+    html = render(
+        ui.region("x", id="found", live="off", refresh=Refresh(endpoint="/found?q=a", on="tasks"))
+    )
+
+    assert html == (
+        '<div id="found" hx-get="/found?q=a" hx-trigger="tasks:changed from:document" '
+        'hx-sync="this:replace">x</div>'
+    )
+    # the trigger is the one ``on_changed`` writes: one name for the event, written once
+    assert f'hx-trigger="{on_changed("tasks")}"' in html
+    # no swap of its own: the answer is an ``update``, which places the region by its id
+    assert "hx-swap" not in html
+
+
+def test_a_region_without_a_refresh_sends_nothing() -> None:
+    assert "hx-" not in render(ui.region("x", id="found"))
+
+
 def test_the_containers_write_their_own_id() -> None:
     for build in (ui.card, ui.vstack, ui.hstack, ui.flow, ui.grid, ui.columns, ui.stats):
         assert 'id="box"' in render(build(id="box"))
         assert "id=" not in render(build())
+
+
+@pytest.mark.parametrize("key", ["", "tasks, users", "a b", "a,b", "a\tb", " tasks"])
+def test_a_refresh_of_a_key_which_is_no_part_of_a_trigger_is_refused(key: str) -> None:
+    with pytest.raises(ValidationError):
+        Refresh(endpoint="/found", on=key)

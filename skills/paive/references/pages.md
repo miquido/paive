@@ -251,4 +251,7 @@ async def add_item(request: Request) -> Response:
 ```
 
 `on_changed` is a trigger part, so combine it with others by joining with a comma
-(`f"load, {on_changed('items')}"`) or use it alone as `hx_trigger`.
+(`f"load, {on_changed('items')}"`) or use it alone as `hx_trigger`. For a region written by a view,
+`ui.region(..., id=view.target(), refresh=Refresh(endpoint=..., on="items"))` (`Refresh` from
+`paive.components`) writes the request, the trigger and the replacing of a running refresh; its
+handler answers `update(view(...))`.

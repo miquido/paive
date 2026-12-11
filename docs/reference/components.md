@@ -98,6 +98,7 @@ they use. The components are described by area in [Components](../components.md)
         - Orientation
         - PageWidth
         - Paging
+        - Refresh
         - Row
         - Selection
         - SelectionScope
@@ -386,6 +387,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._data.key_values
     options:
       heading: ui.key_values
+      show_root_full_path: false
+
+::: paive.components._feedback.lazy
+    options:
+      heading: ui.lazy
       show_root_full_path: false
 
 ::: paive.components._charts.line_chart

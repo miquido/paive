@@ -335,14 +335,19 @@ async def done(request: Request) -> Response:
     `HtmxSettings` of `paive.pages`; `history=True` swaps the body instead). The settings are given
     as `htmx_config=HtmxLoading(config={...})` of `page` and `page_head`.
 - `changed(key)` and `on_changed(key)` name the event "data of `key` changed" once, so a typo cannot
-    silence a refresh.
+    silence a refresh. `ui.region(..., refresh=Refresh(endpoint=, on="key"))` (`Refresh` from
+    `paive.components`) writes it for a region: a `GET` to `endpoint` on each `changed("key")`, the
+    newest replacing a running one; the handler answers `update(region_view(...))`.
 
 ## Placing answers: `update` and `view`
 
 - `update(*changes, status_code=200, navigate=None, changed=None) -> Response` (`paive`) answers a
     request of htmx by changing parts of the page, wherever they are. Each element with an `id`
     replaces the element of that id in the page (htmx 4 `hx-partial`, `outerHTML`);
-    `Remove(target=Target)` deletes one; an element which places itself (`ui.toast`,
+    `Remove(target=Target)` deletes one; `Append(target=Target, content=[...])` and
+    `Prepend(target=Target, content=[...])` add nodes at the end (`beforeend`) or the start
+    (`afterbegin`) of one, the rest left as it is (what is added is set up by the client script as a
+    replaced element is); an element which places itself (`ui.toast`,
     `hx-swap-oob`) is passed on. The element which sent the request is left alone
     (`HX-Reswap: none`), also with a `target` of its own. The changes are placed whatever the
     `status_code` is: a refused form is `update(form_view(...), status_code=422)`, and the focus,
@@ -350,8 +355,11 @@ async def done(request: Request) -> Response:
     invalid field. `navigate` is as in `htmx.respond`, or a handler or an `Endpoint` - the page of
     its route, which has to take `GET`, as `Redirect(url=address(...))`, resolved when `update` is
     called; `changed="key"` announces `changed(key)`, so the elements with `on_changed("key")`
-    refresh. Nothing to change, an id twice, and an element without an id, a text or a fragment are
-    a `MarkupError`. The response is never cached.
+    refresh. The changes are placed in order. Nothing to change, an id changed twice the same way, an
+    id replaced or removed and also appended or prepended to (one `Append` and one `Prepend` of an id
+    are fine), an `Append`/`Prepend` with a toast inside, and an element without an id, a text or a
+    fragment are a `MarkupError`; an `Append`/`Prepend` whose content renders nothing is a
+    `ValidationError` when made. The response is never cached.
 - `@view(name=None)` turns a function returning one element into a `View`: called as the function
     is (its parameter types are kept), it returns the element with an `id` of its own. The id is the
     name of the function and a short hash of its module and qualified name (`greeting-2fd13b`), the
@@ -675,7 +683,7 @@ async def create(request: Request) -> Response:
 the namespace `ui`, as the elements are of `htmx` - `ui.button("Save", "submit")`,
 `ui.card(ui.stat("open", value="3"), title="Tickets")`. Each returns a `Node`. Types and constants
 (`Target`, `Action`, `Tab`, `Series`, `Column`, `Gap`, `STYLES`...) come from `paive.components`;
-`paive` also exports `Target`, `Action`, `Paging`, `TOASTS`, `update`, `Remove`, `view`, `View` and `KeyedView`;
+`paive` also exports `Target`, `Action`, `Paging`, `TOASTS`, `update`, `Remove`, `Append`, `Prepend`, `view`, `View` and `KeyedView`;
 `ActionAttributes` comes from `paive.components`. Their styles are always in
 `assets/paive.css`. Arguments after `*` are keyword only, and so are the fields of every `State`
 here: `Tab(key="a", label="A", content=...)`, `Series(name="n", values=[1, 2])`,
@@ -918,7 +926,7 @@ Layout and content:
   collapse="never"|"narrow", ...)`,
     `ui.flow(...)`, `ui.grid(..., min="small"|"medium"|"large", gap=)`, `ui.spacer()`,
     `ui.scroll_area(*children, label=, height=)`,
-    `ui.region(*children, id=, label=None, live="polite"|"assertive"|"off")` (the element a request swaps into: the `target` of a `search`, a list a filter replaces; announced when it changes), `ui.card(*children, title=None, heading_level=3)` (pass the `heading_level` matching the page outline),
+    `ui.region(*children, id=, label=None, live="polite"|"assertive"|"off", refresh=None)` (the element a request swaps into: the `target` of a `search`, a list a filter replaces; announced when it changes; `refresh=Refresh(endpoint=, on=)` asks for itself on `changed(on)`), `ui.card(*children, title=None, heading_level=3)` (pass the `heading_level` matching the page outline),
     `ui.columns(*children, layout="sidebar"|"even")`, `ui.stats(ui.stat(label, value=), ...)`.
     `Gap`, `Align`, `Justify`, `LayoutElement` (`ul` and `ol` take `htmx.li` children); a `label`
     names the element (the landmark of a `section`, `nav`, `header` or `footer`, `role="group"` on a `div`), and every container takes an `id` (`str | Target | None`). `MONO`, `LIST`, `PANEL`, `MUTED`, `VISUALLY_HIDDEN` are shared `Style`s.
@@ -1010,7 +1018,11 @@ Layout and content:
     `{count}` only (else `MarkupError`); a negative `context` is a `MarkupError`. It scrolls sideways
     with the same edge fade as `ui.table`.
 - `ui.message(text, *, tone="info", id=None)`, `ui.badge(text, *, tone=)`: tones `info`, `success`,
-    `warning`, `error`; errors and warnings are alerts. `ui.loading()`, `ui.spinner()`,
+    `warning`, `error`; errors and warnings are alerts. `ui.loading()`,
+    `ui.lazy(*placeholder, endpoint, id=None)` (asks `endpoint` with a `GET` once, as soon as it is in
+    the page - also on a guarded page before its release; the answer replaces it: answer with the
+    content alone, `fragment_response`; the placeholder is a `loading` notice when none is given;
+    never answer with the same `lazy`), `ui.spinner()`,
     `ui.skeleton(lines=3)`, `ui.progress(label, *, value=None, max=1.0, show_value=True)`,
     `ui.meter(label, *, value, min=, max=, ..., format=None)` (the written value is `format(value)`:
     a percentage for 0 to 1, else the number),

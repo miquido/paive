@@ -3,6 +3,7 @@
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence, Set
 from datetime import UTC, date, datetime, time
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from haiway import Default, State
 from starlette.requests import Request
@@ -13,13 +14,16 @@ from examples.showcase.common import FAVICON_PATH
 from examples.showcase.data import ASSIGNEES, NOTE_RATING, NOTES, Note
 from paive import (
     Action,
+    Append,
     Bounds,
+    Child,
     Control,
     Endpoint,
     FormErrors,
     Guard,
     Length,
     Node,
+    Prepend,
     Remove,
     Target,
     bind_form,
@@ -45,8 +49,6 @@ from paive.pages import RELEASE
 
 REFUSED = Target(id="lab-refused")  # what the refused action targets, which a refusal leaves be
 NOTICES = Target(id="lab-notices")  # a toast region of its own, besides the one of the page
-VIEW = Target(id="lab-view")
-PEOPLE = Target(id="lab-people")  # the table: what the buttons above it replace, not the bar
 PEOPLE_BAR = Target(id="lab-people-bar")
 CHOSEN = Target(id="lab-chosen")  # what the actions of the bar answer
 # the people of the table: the first ones are shown, the rest is added by a request
@@ -63,7 +65,6 @@ NAMES_SHOWN = 2  # of the scientists, before the button which loads the rest
 LIMIT = 4_096  # bytes of the keys of an action
 
 # a second table with a selection of its own, which reaches across its pages ("all")
-PAGES = Target(id="lab-pages")
 PAGES_BAR = Target(id="lab-pages-bar")
 SCIENTISTS: Sequence[tuple[str, str]] = (
     ("katherine", "Katherine Johnson"),
@@ -76,7 +77,6 @@ SCIENTISTS: Sequence[tuple[str, str]] = (
 PAGE_SIZE = 3
 
 # the owner of a form which takes any text: what is sent is the key, what is shown the name
-OWNER = Target(id="lab-owner")
 OWNERS: Sequence[Option] = (
     Option(value="usr_42", label="Ada Lovelace"),
     Option(value="usr_7", label="Grace Hopper"),
@@ -228,9 +228,10 @@ def people_selection(selected: Set[str] = frozenset()) -> Selection:
     return Selection(form=PEOPLE_BAR, name="people", scope="shown", selected=selected)
 
 
+@view_of(name="lab-owner")
 def owner_form(owner: str | Option, /) -> Node:
     """The owner, which is one of the people or any text: the form says what it was sent."""
-    return htmx.fragment(
+    return ui.region(
         ui.form(
             ui.combobox(
                 "Owner",
@@ -242,10 +243,11 @@ def owner_form(owner: str | Option, /) -> Node:
             ),
             ui.button("Save owner", "submit"),
             endpoint=set_owner,
-            target=OWNER,
             label="Owner",
         ),
         ui.message(f"Owner: {owner if isinstance(owner, str) else owner.value}", tone="info"),
+        id=owner_form.target(),
+        live="off",
     )
 
 
@@ -352,18 +354,36 @@ def people_bar() -> Node:
     )
 
 
+@view_of(name="lab-people")
 def people_table(people: Sequence[tuple[str, str]], kept: Set[str] = frozenset(), /) -> Node:
     """The table of the selection: ``shown`` drops the keys of rows which a new table lacks.
 
-    ``kept`` are the keys the server selects itself, which stay whatever the table shows.
+    ``kept`` are the keys the server selects itself, which stay whatever the table shows. The
+    buttons above it replace the table, not the bar.
     """
-    return ui.table(
-        PEOPLE_HEAD,
-        team_rows(people),
-        label="Team",
-        row_headers=True,
-        selection=people_selection(kept),
+    return ui.region(
+        ui.table(
+            PEOPLE_HEAD,
+            team_rows(people),
+            label="Team",
+            row_headers=True,
+            selection=people_selection(kept),
+        ),
+        id=people_table.target(),
+        live="off",
     )
+
+
+@view_of(name="lab-view")
+def people_view(*content: Child) -> Node:
+    """Where the people are shown, as a list or a grid."""
+    return ui.region(*content, id=people_view.target(), live="off")
+
+
+@view_of(name="lab-added")
+def added_reviewers() -> Node:
+    """The reviewers added so far: an answer adds one at an end, never sends the others again."""
+    return ui.vstack(ui.text("Add a reviewer at either end.", tone="muted"), gap="small")
 
 
 def pages_selection() -> Selection:
@@ -375,23 +395,30 @@ def pages_bar(part: int, /) -> Node:
     return ui.bulk_actions(
         BulkAction(
             label="Dismiss",
-            action=Action(endpoint=Endpoint(dismiss, query={"part": part}), target=PAGES),
+            action=Action(
+                endpoint=Endpoint(dismiss, query={"part": part}), busy=pages_table.target()
+            ),
         ),
         selection=pages_selection(),
         label="Scientists",
     )
 
 
+@view_of(name="lab-pages")
 def pages_table(part: int, dismissed: Set[str] = frozenset(), /) -> Node:
     start = part * PAGE_SIZE
     shown = [one for one in SCIENTISTS[start : start + PAGE_SIZE] if one[0] not in dismissed]
-    return ui.table(
-        PEOPLE_HEAD,
-        team_rows(shown),
-        label="Scientists by pages",
-        row_headers=True,
-        selection=pages_selection(),
-        empty="Nobody is left on this page.",
+    return ui.region(
+        ui.table(
+            PEOPLE_HEAD,
+            team_rows(shown),
+            label="Scientists by pages",
+            row_headers=True,
+            selection=pages_selection(),
+            empty="Nobody is left on this page.",
+        ),
+        id=pages_table.target(),
+        live="off",
     )
 
 
@@ -428,7 +455,7 @@ def sections(base: str) -> Node:
                 ui.icon_button(
                     "refresh",
                     "Reload the people",
-                    Action(endpoint=view, target=VIEW),
+                    Action(endpoint=view, busy=people_view.target()),
                 ),
                 ui.button("Notify", Action(endpoint=notice, swap="none")),
                 ui.button(
@@ -478,9 +505,9 @@ def sections(base: str) -> Node:
                 name="view",
                 options=[Option(value="list", label="List"), Option(value="grid", label="Grid")],
                 value="list",
-                action=Action(endpoint=view, target=VIEW),
+                action=Action(endpoint=view, busy=people_view.target()),
             ),
-            ui.region(ui.vstack(ui.text("People appear here."), gap="small"), id=VIEW, live="off"),
+            people_view(ui.vstack(ui.text("People appear here."), gap="small")),
             title="Views",
         ),
         ui.section(
@@ -589,7 +616,7 @@ def sections(base: str) -> Node:
                 custom=True,
                 hint="Any fruit may be typed",
             ),
-            ui.region(owner_form("usr_42"), id=OWNER, live="off"),
+            owner_form("usr_42"),
             reviewers(),
             ui.file_field("Document", name="document", accept=[".pdf"], hint="A PDF file"),
             title="Choices",
@@ -609,14 +636,16 @@ def sections(base: str) -> Node:
             ui.toolbar(
                 ui.button(
                     "Only two",
-                    Action(endpoint=Endpoint(people, query={"only": 2}), target=PEOPLE),
+                    Action(
+                        endpoint=Endpoint(people, query={"only": 2}), busy=people_table.target()
+                    ),
                     variant="ghost",
                 ),
                 ui.button(
                     "Only two, keeping Margaret",
                     Action(
                         endpoint=Endpoint(people, query={"only": 2, "keep": "margaret"}),
-                        target=PEOPLE,
+                        busy=people_table.target(),
                     ),
                     variant="ghost",
                 ),
@@ -633,7 +662,7 @@ def sections(base: str) -> Node:
                 label="The table",
             ),
             people_bar(),
-            ui.region(people_table(TEAM[:TEAM_SHOWN]), id=PEOPLE, live="off"),
+            people_table(TEAM[:TEAM_SHOWN]),
             ui.region(id=CHOSEN),
             title="Selection",
             description="Choose rows, then act on them",
@@ -642,20 +671,49 @@ def sections(base: str) -> Node:
             ui.toolbar(
                 ui.button(
                     "First page",
-                    Action(endpoint=Endpoint(pages, query={"part": 0}), target=PAGES),
+                    Action(endpoint=Endpoint(pages, query={"part": 0}), busy=pages_table.target()),
                     variant="ghost",
                 ),
                 ui.button(
                     "Second page",
-                    Action(endpoint=Endpoint(pages, query={"part": 1}), target=PAGES),
+                    Action(endpoint=Endpoint(pages, query={"part": 1}), busy=pages_table.target()),
                     variant="ghost",
                 ),
                 label="The pages",
             ),
             pages_bar(0),
-            ui.region(pages_table(0), id=PAGES, live="off"),
+            pages_table(0),
             title="Selection across pages",
             description="The keys of the other page are kept, and gone once acted on",
+        ),
+        ui.section(
+            ui.toolbar(
+                ui.button(
+                    "Add at the end",
+                    Action(
+                        endpoint=Endpoint(add_reviewer, query={"at": "end"}),
+                        busy=added_reviewers.target(),
+                    ),
+                    variant="ghost",
+                ),
+                ui.button(
+                    "Add at the start",
+                    Action(
+                        endpoint=Endpoint(add_reviewer, query={"at": "start"}),
+                        busy=added_reviewers.target(),
+                    ),
+                    variant="ghost",
+                ),
+                label="The reviewers",
+            ),
+            added_reviewers(),
+            title="A list which grows",
+            description="Each answer adds one field at an end, the others stay as they are",
+        ),
+        ui.section(
+            ui.lazy(endpoint=figures),
+            title="Loaded later",
+            description="Asked for once, as soon as it is in the page",
         ),
     )
 
@@ -664,7 +722,7 @@ async def people(request: Request) -> Response:
     only = request.query_params.get("only", "")
     shown = TEAM[: int(only)] if only.isdigit() else TEAM[:TEAM_SHOWN]
     kept = {key for key, _ in TEAM if key in request.query_params.getlist("keep")}
-    return fragment_response(people_table(shown, kept))
+    return update(people_table(shown, kept))
 
 
 def part_of(request: Request, /) -> int:
@@ -674,7 +732,7 @@ def part_of(request: Request, /) -> int:
 
 async def pages(request: Request) -> Response:
     """One page of the table by pages."""
-    return fragment_response(pages_table(part_of(request)))
+    return update(pages_table(part_of(request)))
 
 
 async def dismiss(request: Request) -> Response:
@@ -683,7 +741,7 @@ async def dismiss(request: Request) -> Response:
     if values is None:
         return refusal("Too many people selected.", status_code=413)
 
-    return fragment_response(pages_table(part_of(request), set(values.get("scientists", ()))))
+    return update(pages_table(part_of(request), set(values.get("scientists", ()))))
 
 
 async def more_names(request: Request) -> Response:
@@ -723,9 +781,7 @@ async def set_owner(request: Request) -> Response:
 
     sent = next(iter(values.get("owner", ())), "")
     # a person is written again with the name, any other text as it was typed
-    return fragment_response(
-        owner_form(next((person for person in OWNERS if person.value == sent), sent))
-    )
+    return update(owner_form(next((person for person in OWNERS if person.value == sent), sent)))
 
 
 async def save_profile(request: Request) -> Response:
@@ -766,6 +822,35 @@ async def check_reviewer(request: Request) -> Response:
         if name in values:
             return fragment_response(reviewer_field(name, next(iter(values[name]), "")))
     return refusal("Nobody was sent.", status_code=422)
+
+
+async def add_reviewer(request: Request) -> Response:
+    """One more reviewer, at the end or at the start of the list: only the new field is sent."""
+    at_start = request.query_params.get("at") == "start"
+    field = ui.combobox(
+        f"Reviewer added at the {'start' if at_start else 'end'}",
+        name="reviewers",
+        # a field of its own: an id no other answer gives
+        id=f"lab-added-{uuid4().hex[:12]}",
+        options=REVIEWERS,
+        custom=True,
+    )
+    target = added_reviewers.target()
+    return update(
+        Prepend(target=target, content=[field])
+        if at_start
+        else Append(target=target, content=[field])
+    )
+
+
+async def figures(request: Request) -> Response:
+    """What ``ui.lazy`` asks for: the answer takes the place of the placeholder."""
+    return fragment_response(
+        ui.stats(
+            ui.stat("Reviews", value="12"),
+            ui.stat("Waiting", value="3"),
+        )
+    )
 
 
 async def notice(request: Request) -> Response:
@@ -879,12 +964,14 @@ async def lab(request: Request) -> Response:
 
 async def view(request: Request) -> Response:
     if request.query_params.get("view", "list") == "grid":
-        return fragment_response(
-            ui.grid(*(ui.card(name) for name in ASSIGNEES), min="small", label="People")
+        return update(
+            people_view(
+                ui.grid(*(ui.card(name) for name in ASSIGNEES), min="small", label="People")
+            )
         )
 
-    return fragment_response(
-        ui.list_view(*(ui.list_row(name) for name in ASSIGNEES), label="People")
+    return update(
+        people_view(ui.list_view(*(ui.list_row(name) for name in ASSIGNEES), label="People"))
     )
 
 

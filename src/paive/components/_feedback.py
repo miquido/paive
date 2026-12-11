@@ -3,6 +3,7 @@ from math import isfinite
 from typing import Final
 
 from paive._context import state_of
+from paive._routing import Address, address_for
 from paive.branding import PULSE, SPIN
 from paive.components._base import (
     HEADINGS,
@@ -12,6 +13,7 @@ from paive.components._base import (
     Tone,
     accessible_name,
     adopts_id,
+    is_empty,
     own_id,
     styled,
     tone_role,
@@ -178,6 +180,46 @@ def loading(label: str | None = None) -> Node:
     texts: Texts = state_of(Texts)
     label = accessible_name(texts.loading_label if label is None else label, what="A loading label")
     return htmx.p(label, role="status", css=MUTED)
+
+
+@adopts_id
+def lazy(
+    *placeholder: Child,
+    endpoint: Address,
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """Content which is fetched once, as soon as it is in the page, for what is slow to make.
+
+    The element asks ``endpoint`` (``GET``) right after it appears - with the page, or with the
+    answer which brought it - and shows the ``placeholder`` until the answer comes, a ``loading``
+    notice (the text of ``Texts``) when none is given or what is given renders nothing; it is
+    marked busy meanwhile. It fetches on ``load``, so on a guarded page it asks before the page is
+    released, as a ``LazyTab`` does.
+
+    The answer replaces the element, placeholder and all: answer with the content alone
+    (``fragment_response``). An answer of ``update`` places its changes by their own ids instead
+    (and replaces this element when one of them has its ``id``); a plain answer takes the place of
+    the element, ``id`` and all. Do not answer with this element again: it would ask again, without
+    end.
+
+    Parameters
+    ----------
+    *placeholder : Child
+        What shows until the answer comes.
+    endpoint : Address
+        An endpoint (``GET``) which answers with the content: an address - a path, or a handler or
+        ``Endpoint`` resolved through the ``routing()`` middleware.
+    id : str | Target | None
+        The identifier of the element, which an answer of ``update`` can name - gone once a plain
+        answer has taken its place.
+    """
+    return htmx.div(
+        *([loading()] if is_empty(placeholder) else placeholder),
+        id=own_id(id, what="Lazy id"),
+        hx_get=address_for(endpoint, "get"),
+        hx_trigger="load",
+        hx_swap="outerHTML",
+    )
 
 
 def _number(value: float, /, *, what: str) -> float:
