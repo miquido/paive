@@ -59,6 +59,8 @@ they use. The components are described by area in [Components](../components.md)
         - BulkAction
         - ButtonSize
         - ChartText
+        - ChatAttachment
+        - ChatAttachments
         - ChatPending
         - ChatStatus
         - Column

@@ -18,6 +18,8 @@ from paive import Bounds, FieldMessage, Formats, Length, bind_form, error_respon
 from paive.components import (
     Action,
     BulkAction,
+    ChatAttachment,
+    ChatAttachments,
     ChatPending,
     Crumb,
     Datum,
@@ -213,6 +215,20 @@ def components() -> Mapping[str, str]:
             "typing": render(ui.typing()),
             "chat_message pending": render(ui.chat_message("x", author="A", status=ChatPending())),
             "chat_step pending": render(ui.chat_step("x", status=ChatPending())),
+            "chat_composer attachments": render(
+                ui.chat_composer(endpoint="/c", target="log", attachments=ChatAttachments())
+            ),
+            "chat_message attachments": render(
+                ui.chat_message(
+                    None,
+                    author="A",
+                    attachments=[
+                        ChatAttachment(name="a.txt", size=7),
+                        ChatAttachment(name="b.txt", size=1_550),
+                        ChatAttachment(name="c.txt", size=2_000_000, endpoint="/c.txt"),
+                    ],
+                )
+            ),
         }
     )
     written["dialog"] = render(ui.dialog("x", id="d", title="T"))
@@ -337,12 +353,12 @@ async def pages_of(app: Starlette) -> Mapping[str, str]:
         headers, body = multipart_of(refused)
         status, _, content = await call(app, "POST", "/tasks", headers=headers, body=body)
         written["POST /tasks refused by kind"] = f"{status} {content.decode()}"
-        status, _, content = await call(app, "POST", "/chat/send", headers=FORM, body=b"message=")
+        headers, body = multipart_of({"message": ""})
+        status, _, content = await call(app, "POST", "/chat/send", headers=headers, body=body)
         written["POST /chat/send empty"] = f"{status} {content.decode()}"
         # a refusal answers with the composer and a toast
-        status, _, content = await call(
-            app, "POST", "/chat/send", headers=FORM, body=b"message=" + b"x" * 9_000
-        )
+        headers, body = multipart_of({"message": "x" * 9_000})
+        status, _, content = await call(app, "POST", "/chat/send", headers=headers, body=body)
         written["POST /chat/send too long"] = f"{status} {content.decode()}"
         # the limits of a form made from a State: too short and too large, then too long and small
         for name, path, body in (

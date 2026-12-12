@@ -9,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import STREAM_END, event_stream_response
+from paive import STREAM_END, DownloadSources, Endpoint, event_stream_response
 from paive._hooks import (
     CHAT_END,
     CHAT_INTERRUPTED,
@@ -17,18 +17,26 @@ from paive._hooks import (
     CHAT_STOP,
     CHAT_STOPPED,
     CHAT_STREAM,
+    DOWNLOAD_FRAME,
+    DROP_ZONE,
+    DROP_ZONE_ADDED,
+    DROP_ZONE_PART,
+    DROP_ZONE_STATUS,
 )
 from paive.components import (
     CHAT_COMPOSER,
     CHAT_LOG,
     CHAT_PENDING,
     STYLES,
+    ChatAttachment,
+    ChatAttachments,
     ChatPending,
     ChatStatus,
     Target,
     ui,
 )
 from paive.components._chat import (
+    _BUBBLE,  # pyright: ignore[reportPrivateUsage]
     _STATUS_TONES,  # pyright: ignore[reportPrivateUsage]
     chat_composer,
     chat_log,
@@ -38,7 +46,7 @@ from paive.components._chat import (
     chat_stream,
     typing,
 )
-from paive.formatting import time_of
+from paive.formatting import Formats, time_of
 from paive.markup import MarkupError, Node, htmx, render
 from paive.pages import ON_READY
 from paive.texts import Texts
@@ -730,3 +738,287 @@ def test_the_client_script_ends_the_pending_items_of_its_stream_and_stops_it() -
     chat = (CLIENT / "chat.js").read_text(encoding="utf-8")
     for word in (Texts().chat_stopped_text, Texts().chat_interrupted_text, "Stop"):
         assert f'"{word}"' not in chat
+
+
+# -- attachments: the files of a composer and the chips of a message
+
+
+def test_a_composer_with_attachments_is_a_multipart_drop_zone_with_an_attach_button() -> None:
+    html = render(
+        ui.chat_composer(
+            endpoint="/send",
+            target="#log",
+            attachments=ChatAttachments(
+                name="files", accept=(".txt", "image/*"), max_size=1000, max_files=2
+            ),
+        )
+    )
+    assert 'enctype="multipart/form-data"' in html
+    assert 'hx-encoding="multipart/form-data"' in html
+    # the composer inside the form is the zone, so files are dropped anywhere on it
+    assert html.index(f"data-{DROP_ZONE}=") < html.index("<textarea")
+    assert f'data-{DROP_ZONE}-accept=".txt,image/*"' in html
+    assert f'data-{DROP_ZONE}-max-size="1000"' in html
+    assert f'data-{DROP_ZONE}-max-files="2"' in html
+    assert f'data-{DROP_ZONE}-too-large="{{name}} is larger than {{limit}}."' in html
+    # the input is named by the attach button it is in, and described by its own error
+    assert (
+        '<input id="pv-message-attachments" name="files" type="file" accept=".txt,image/*" '
+        'multiple aria-describedby="pv-message-attachments-error"'
+    ) in html
+    assert '<span id="pv-message-attachments-error" role="alert"' in html
+    assert 'id="pv-message-attachments-files"' in html
+    assert 'aria-label="Remove {name}"' in html
+    assert '<label title="Attach files"' in html
+    assert ">Attach files</span><input" in html
+    # the chips come before the actions: the focus goes from the area to them, then to the buttons
+    assert html.index("-files") < html.index("Attach files") < html.index(">Send<")
+    # the error of the area keeps its own element
+    assert 'id="pv-message-error"' in html
+
+
+@pytest.mark.asyncio
+async def test_a_composer_tells_of_the_files_added_in_a_status_which_a_drop_zone_has_not() -> None:
+    html = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
+    # empty from the start, as a live region added later is not announced reliably
+    assert f'<span role="status" data-{DROP_ZONE_PART}="{DROP_ZONE_STATUS}" class=' in html
+    assert f'data-{DROP_ZONE_ADDED}="{{names}} attached"' in html
+    async with ctx.scope("test", Texts(chat_composer_attached_text="Załączono: {names}")):
+        worded = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
+
+    assert f'data-{DROP_ZONE_ADDED}="Załączono: {{names}}"' in worded
+    zone = render(ui.drop_zone("Files", name="files"))
+    assert 'role="status"' not in zone
+    assert f"data-{DROP_ZONE_ADDED}" not in zone
+
+
+def test_a_composer_without_attachments_takes_no_files() -> None:
+    html = render(ui.chat_composer(endpoint="/send", target="#log"))
+    assert "multipart" not in html
+    assert f"data-{DROP_ZONE}" not in html
+    assert 'type="file"' not in html
+
+
+def test_the_attachments_of_a_composer_follow_its_id_and_take_one_file_or_any() -> None:
+    single = render(
+        ui.chat_composer(
+            endpoint="/s", target="#l", id="second", attachments=ChatAttachments(max_files=1)
+        )
+    )
+    assert 'id="second-attachments"' in single
+    assert " multiple" not in single
+    unlimited = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
+    assert " multiple" in unlimited
+    assert f"data-{DROP_ZONE}-max-files" not in unlimited
+    assert f"data-{DROP_ZONE}-accept" not in unlimited
+
+
+@pytest.mark.asyncio
+async def test_the_attach_button_is_worded_by_the_call_or_the_texts_and_escaped() -> None:
+    given = render(
+        ui.chat_composer(
+            endpoint="/s", target="#l", attachments=ChatAttachments(attach_label=HOSTILE)
+        )
+    )
+    assert HOSTILE not in given
+    assert "&lt;script&gt;" in given
+    async with ctx.scope("test", Texts(chat_composer_attach_label="Załącz")):
+        html = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
+
+    assert '<label title="Załącz"' in html
+
+
+def test_the_limits_of_attachments_are_checked_as_those_of_a_drop_zone() -> None:
+    for given in (
+        {"accept": ".pdf"},
+        {"accept": (HOSTILE,)},
+        {"accept": ("pdf",)},
+        {"max_size": 0},
+        {"max_size": -1},
+        {"max_size": True},
+        {"max_size": 1.5},
+        {"max_files": 0},
+        {"max_files": True},
+        {"attach_label": " "},
+        {"name": ""},
+        {"name": "two words"},
+        {"name": 'a"b'},
+    ):
+        with pytest.raises(ValidationError):
+            ChatAttachments(**given)  # pyright: ignore[reportArgumentType]
+
+        drop_zone = {
+            key: value for key, value in given.items() if key in {"accept", "max_size", "max_files"}
+        }
+        if drop_zone:
+            with pytest.raises(MarkupError):
+                ui.drop_zone("F", name="f", **drop_zone)  # pyright: ignore[reportArgumentType]
+
+
+def test_a_message_shows_its_attachments_as_escaped_chips_under_the_bubble() -> None:
+    html = render(
+        chat_message(
+            "see",
+            author="A",
+            attachments=[ChatAttachment(name=HOSTILE, size=7), ChatAttachment(name="b.txt")],
+        )
+    )
+    assert HOSTILE not in html
+    assert html.count("&lt;script&gt;") == 2  # the name and its tooltip
+    assert html.index(_BUBBLE.name) < html.index("<ul")
+    assert html.count("<li") == 2
+    assert ">7 byte</span>" in html
+    # without a size there is none, without an endpoint nothing to save
+    assert "<a " not in html
+    assert "<ul" not in render(chat_message("see", author="A"))
+
+
+def test_a_message_of_attachments_alone_has_no_bubble() -> None:
+    chip = ChatAttachment(name="a.txt")
+    for empty in (None, "", "  ", htmx.fragment()):
+        assert _BUBBLE.name not in render(chat_message(empty, author="A", attachments=[chip]))
+
+    # without attachments a message always has its bubble, as before
+    assert _BUBBLE.name in render(chat_message(None, author="A"))
+
+
+@pytest.mark.parametrize(
+    ("size", "text"),
+    [
+        (0, "0 byte"),
+        (999, "999 byte"),
+        (1000, "1 kB"),
+        (1049, "1 kB"),
+        (1050, "1.1 kB"),
+        (1150, "1.2 kB"),
+        (1450, "1.5 kB"),
+        (999_949, "999.9 kB"),
+        (999_950, "1 000 kB"),
+        (1_000_000, "1 MB"),
+        (1_234_567, "1.2 MB"),
+        (2_250_000, "2.3 MB"),
+        (12_345_678_901, "12 345.7 MB"),
+    ],
+)
+def test_the_size_of_an_attachment_is_written_by_the_one_rule_of_a_size(
+    size: int, text: str
+) -> None:
+    # the steps, the rounding (half up) and the words and marks of ``Texts`` and ``Formats``, which
+    # the client takes from the zone for the chips of the files held (e2e/chat_attachments.spec.mjs)
+    html = render(chat_message("x", author="A", attachments=[ChatAttachment(name="f", size=size)]))
+    assert f">{text}</span>" in html
+
+
+@pytest.mark.asyncio
+async def test_the_size_takes_the_formats_and_the_words_of_the_context() -> None:
+    texts = Texts(
+        file_size_bytes_text="{size} B",
+        file_size_kilobytes_text="kB: {size}",
+        file_size_megabytes_text="{size} megabajtów",
+    )
+    chips = [ChatAttachment(name="f", size=size) for size in (5, 1_550, 1_234_567_890)]
+    async with ctx.scope("test", texts, Formats(decimal_mark=",", group_mark=".")):
+        html = render(chat_message("x", author="A", attachments=chips))
+
+    assert ">5 B</span>" in html
+    assert ">kB: 1,6</span>" in html
+    assert ">1.234,6 megabajtów</span>" in html
+
+
+def test_the_words_of_attachments_take_their_placeholders_only() -> None:
+    for field, template in (
+        ("chat_attachment_download_label", "Download"),
+        ("chat_attachment_download_label", "{size}"),
+        ("file_size_bytes_text", "bytes"),
+        ("file_size_kilobytes_text", "{name} kB"),
+        ("file_size_megabytes_text", "{size!r} MB"),
+        ("chat_composer_attach_label", " "),
+        ("chat_composer_attached_text", " "),
+        ("chat_composer_attached_text", "{name} attached"),
+        ("chat_composer_attached_text", "{{names}} attached"),
+    ):
+        with pytest.raises(ValidationError, match=field):
+            Texts(**{field: template})
+
+
+def test_an_attachment_has_a_name_and_a_size_of_whole_bytes() -> None:
+    for given in (
+        {"name": ""},
+        {"name": "  "},
+        {"name": "a", "size": -1},
+        {"name": "a", "size": True},
+        {"name": "a", "size": 1.5},
+    ):
+        with pytest.raises(ValidationError):
+            ChatAttachment(**given)  # pyright: ignore[reportArgumentType]
+
+
+@pytest.mark.asyncio
+async def test_an_attachment_is_saved_by_the_one_rule_of_a_download() -> None:
+    def chip(endpoint: str) -> str:
+        return render(
+            chat_message(
+                "x", author="A", attachments=[ChatAttachment(name="a<b>.txt", endpoint=endpoint)]
+            )
+        )
+
+    own = chip("/files/a.txt")
+    assert '<a href="/files/a.txt" download aria-label="Download a&lt;b&gt;.txt"' in own
+    assert f"data-{DOWNLOAD_FRAME}" not in own
+    for refused in ("javascript:alert(1)", "https://elsewhere.example/a.txt", "//evil.example/a"):
+        with pytest.raises(MarkupError):
+            chip(refused)
+
+    async with ctx.scope("test", DownloadSources(origins=("https://files.example",))):
+        foreign = chip("https://files.example/a.txt")
+
+    # a file of another origin is saved through a frame, as a download button's is
+    assert '<a href="https://files.example/a.txt" download' in foreign
+    assert f"data-{DOWNLOAD_FRAME}" in foreign
+
+
+@pytest.mark.asyncio
+async def test_an_attachment_saved_from_a_handler_is_resolved_to_its_route(serve: Serve) -> None:
+    async def report(request: Request) -> Response:
+        return Response("x")
+
+    async def page(request: Request) -> Response:
+        html = render(
+            chat_message(
+                "x",
+                author="A",
+                attachments=[
+                    ChatAttachment(name="r.csv", endpoint=Endpoint(report, query={"rows": 3}))
+                ],
+            )
+        )
+        return Response(html)
+
+    _, _, body = await call(await serve([Route("/", page), Route("/report", report)]), "GET", "/")
+    assert 'href="/report?rows=3"' in body.decode()
+
+
+@pytest.mark.asyncio
+async def test_the_attach_and_download_words_are_the_texts_of_the_context() -> None:
+    texts = Texts(chat_attachment_download_label="Pobierz {name}")
+    async with ctx.scope("test", texts):
+        html = render(
+            chat_message("x", author="A", attachments=[ChatAttachment(name="a", endpoint="/a")])
+        )
+
+    assert 'aria-label="Pobierz a"' in html
+    assert 'title="Pobierz a"' in html
+
+
+def test_the_chat_script_reaches_the_files_of_a_composer_through_the_drop_zone_script() -> None:
+    chat = (CLIENT / "chat.js").read_text(encoding="utf-8")
+    zone = (CLIENT / "drop_zone.js").read_text(encoding="utf-8")
+    for exported in ("heldFiles", "holdFiles", "addFiles"):
+        assert f"export const {exported} =" in zone
+        assert exported in chat
+
+    assert "pvComposerFiles" in chat
+    assert '"paste"' in chat
+    assert "clipboardData" in chat
+    assert "DROP_ZONE" in chat
+    assert "htmx:before:request" in client_source()

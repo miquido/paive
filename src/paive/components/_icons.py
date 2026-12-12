@@ -46,6 +46,7 @@ type IconName = Literal[
     "star",
     "heart",
     "link",
+    "paperclip",
     "file",
     "folder",
     "image",
@@ -228,6 +229,13 @@ _SHAPES: Final[Mapping[IconName, Sequence[Node]]] = {
             _rect(2, 9, 11, 6, 3),
             _rect(11, 9, 11, 6, 3),
             transform="rotate(-45 12 12)",
+        ),
+    ),
+    # a wire bent in three turns, leaning as a clip on a sheet does
+    "paperclip": (
+        svg.g(
+            _path("M10 8 V15 A2 2 0 0 0 14 15 V6 A4 4 0 0 0 6 6 V16 A6 6 0 0 0 18 16 V8"),
+            transform="rotate(45 12 12)",
         ),
     ),
     "file": (

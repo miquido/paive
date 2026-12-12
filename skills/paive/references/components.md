@@ -112,7 +112,7 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
 | `ui.month_field(label, *, name, ...)`                       | As `date_field` with the month of each `date` (`2026-03`) and `step` in whole months; a `min` after the `max` (as months) is a `MarkupError` |
 | `ui.week_field(label, *, name, ...)`                        | As `date_field` with the ISO week of each `date` (`2026-W10`, the ISO year: 2026-12-31 and 2027-01-01 are both `2026-W53`) and `step` in whole weeks; a `min` after the `max` (as weeks) is a `MarkupError` |
 | `ui.file_field(label, *, name, ...)`                        | `accept` (extensions and types: a hint to the dialog, never a check), `multiple`, `required`, `disabled`, `id`, `hint`, `error`. The form needs `multipart=True`                                                                                                                                                                                                                                                  |
-| `ui.drop_zone(label, *, name, ...)`                         | `accept` (as `file_field`), `max_size` (bytes of one file, above 0), `max_files: int \| None = 1` (`1` a single file, replaced when chosen again unless the choice is refused; `n > 1` up to `n`; `None` any number; `0`, a negative number and a `bool` are refused), `required`, `disabled`, `id`, `hint`, `error`, `prompt`, `remove_label` (`{name}` is the file; `None` is `drop_zone_prompt` and `drop_zone_remove_label` of `Texts`). A real file input in a box files are dragged to, the files chosen listed with a button which removes each; the script refuses a file which is not of `accept`, above `max_size` or beyond `max_files` and says why in the error (`drop_zone_wrong_type`, `drop_zone_too_large`, `drop_zone_too_many`) - a help, never a check. The form needs `multipart=True`; without the script it is the input as it is |
+| `ui.drop_zone(label, *, name, ...)`                         | `accept` (as `file_field`), `max_size` (bytes of one file, above 0), `max_files: int \| None = 1` (`1` a single file, replaced when chosen again unless the choice is refused; `n > 1` up to `n`; `None` any number; `0`, a negative number and a `bool` are refused), `required`, `disabled`, `id`, `hint`, `error`, `prompt`, `remove_label` (`{name}` is the file; `None` is `drop_zone_prompt` and `drop_zone_remove_label` of `Texts`). A real file input in a box files are dragged to, the files chosen listed with a button which removes each; the script refuses a file which is not of `accept`, above `max_size` or beyond `max_files` and says why in the error (`drop_zone_wrong_type`, `drop_zone_too_large`, `drop_zone_too_many`) - a help, never a check. A size is written as a `ChatAttachment`'s: `chat_attachment_*_text` of `Texts`, the marks of the `Formats`. The form needs `multipart=True`; without the script it is the input as it is |
 | `ui.combobox(label, *, name, options=(), suggestions=None, ...)` | `value: str \| Option \| None`, `custom=False` (any text is the value: the native control is an input with a `datalist`), `id`, `required` (the mark and `aria-required` only - the server checks it), `placeholder`, `disabled`, `hint`, `error`, `validate_endpoint`, `empty` (`combobox_empty`: "No results"). One of many `options` (`str`, `Option`, `OptionGroup`), searched by typing: the native `select` owns the value and works without script; with it a text input and a listbox popup (ARIA combobox) stand in for it. A value which is none of the options needs `custom=True` or `suggestions`; `Option` carries its label. The input shows the label of the chosen option; a `custom` one sends the option's value, or the text typed (a hidden input the script adds; without script the value is shown and sent). `suggestions=Suggestions(endpoint=, delay=0.3)` asks the endpoint with `GET`, the text in `QUERY_PARAM` (`query`), and the endpoint answers `ui.suggested(*options, empty=None)`. `custom` takes either `suggestions` or `validate_endpoint` |
 | `ui.multi_select(label, *, name, options=(), suggestions=None, ...)` | `values: Sequence[str \| Option] = ()`, `custom=False` (Enter adds the typed text), `id`, `placeholder=None`, `required`, `disabled`, `hint`, `error`, `empty`, `remove_label` (`multi_select_remove_label`: "Remove {label}"), `added_text`, `removed_text` (`multi_select_added_text`, `multi_select_removed_text`: "{label} added", "{label} removed"). A `select multiple` which sends a repeated `name` (`read_form_values`, a `Sequence` field of `bind_form`), shown with script as chips and a listbox popup; Backspace in the empty input removes the last chip |
 | `ui.suggested(*options, empty=None)`                      | The answer of the endpoint of `Suggestions`: the options (`str` or `Option`) as the content of the list; none says `empty` (`suggested_empty`) |
@@ -296,7 +296,7 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.avatar(name, *, ...)`                     | `image=None` (else initials on a tint which follows the name), `size="medium"` (`small`, `large`), `decorative=False` (hidden from assistive technology; else an image named `name`)                                                    |
 | `ui.image(src, alt, *, ...)`                  | `width=None`, `height=None` (give both), `ratio="auto"` (`square`, `video`, `wide`), `fit="cover"` or `"contain"`, `rounded=False`, `lazy=True`. `alt=""` marks decoration                                                              |
 | `ui.logo(*, ...)`                             | `href=None` (a link named by the logo's `alt`), `size="medium"` (`small`, `large`: `1.5`, `2`, `3rem` high), `id=None`. Shows `Branding.logo`: not lazy; with a `dark_src` one image per scheme (the other `display: none`, one `alt` read); nothing without a logo. Fits `header_bar(leading=)` |
-| `ui.icon(name, *, label=None, size="medium")` | `name` is one of the 45 in `ICON_NAMES` (`IconName`); `size` `small`, `medium`, `large` (`1em`, `1.25em`, `1.5em`). Decoration unless given a `label`                                                                                   |
+| `ui.icon(name, *, label=None, size="medium")` | `name` is one of the 47 in `ICON_NAMES` (`IconName`); `size` `small`, `medium`, `large` (`1em`, `1.25em`, `1.5em`). Decoration unless given a `label`                                                                                   |
 
 ## Lists
 
@@ -594,13 +594,18 @@ def editing(value: str, error: str | None = None) -> Node:
     connects to a stream of server-sent events once the page is ready and puts each message of the
     stream - a `chat_message`, `chat_step` or `chat_notice` - at its end; a finite stream ends with
     `STREAM_END`.
-- `ui.chat_message(content, *, author, side="incoming", at=None, status=None, id=None)`: the author
+- `ui.chat_message(content, *, author, side="incoming", at=None, status=None, id=None,
+      attachments=())`: the author
     is always written (not told by side or colour alone); `content` is any node, such as
     `ui.markdown(...)`; `at` is a `datetime`; `status` is `ChatStatus(text=, tone="info")` (exported
     by `paive.components`), whose `tone` colours it: write the outcome in words too, or
     `ChatPending(text=None)`: still being written, `aria-busy` with the hook `CHAT_PENDING`, shown as
     the pulsing dots with the text (`Texts.typing_text`); send the message again when done. `side` is
-    a `Side` (exported by `paive.components`).
+    a `Side` (exported by `paive.components`). `attachments` are `ChatAttachment(name=, size=None,
+    endpoint=None)` (exported by `paive.components`): chips under the bubble with the name, the
+    size in bytes and, with an `endpoint`, a button which saves the file by the one rule of a
+    download, as `ui.download_button(endpoint=)` (never a plain link: it stops event streams in
+    WebKit); a message with attachments and no content has no bubble; no thumbnails.
 - `ui.chat_step(title, *details, description=None, status=None, at=None, id=None)`: a compact row
     of the log for an action on the way to a reply (a lookup, a search, a computation), never a
     bubble; `status` is a `ChatStatus` or a `ChatPending` (`Texts.chat_step_pending_text`); with
@@ -609,7 +614,7 @@ def editing(value: str, error: str | None = None) -> Node:
 - `ui.chat_notice(text, *, tone="info", at=None, id=None)`: one muted line for what is no message;
     a blank `text` or an unknown `tone` is a `MarkupError`.
 - `ui.chat_composer(*, endpoint, target, name="message", label=None, placeholder=None,
-      send_label=None, stop_label=None, hint=None, error=None, id=None)`:
+      send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)`:
     a form with a growing text area and a Send button. It posts the text as `name`, puts the answer
     (`chat_message`s) at the end of `target` (a CSS selector such as `"#chat"`, or the `Target` of
     the log; `swap="beforeend"`). The text area is cleared as soon as the request is built and put back, caret at its end, when the request
@@ -620,7 +625,22 @@ def editing(value: str, error: str | None = None) -> Node:
     into the log or over the text, so what was typed stays; `error=` fills that element from the
     start. The answer of `server_error` to a failure of the server is a toast alone: it is shown, the
     error element stays empty and the area is not marked invalid. Two composers in one page need an
-    `id` each.
+    `id` each. With `attachments=ChatAttachments(name="attachments", accept=None, max_size=None,
+    max_files=None, attach_label=None)` (exported by `paive.components`) the form is multipart and
+    an attach button (`Texts.chat_composer_attach_label`) chooses files, with the limits of
+    `ui.drop_zone` (`max_files=None` no limit, `1` a single file a new choice replaces; `name` is
+    the name of a control, else a `ValidationError`); files dropped anywhere on the composer or
+    pasted into the text area are added - a paste holding a text of its own is the text's, though
+    it holds files too, while a text of only their names, one a line, is not - and told, with those
+    put back, in a polite status
+    (`Texts.chat_composer_attached_text`, `"{names} attached"`); Enter sends files with a blank
+    text; the files are taken at send and put back when it fails (not 2xx, or a stream
+    which placed no item), as the text is. The file input is `<area id>-attachments`, its client
+    error `<area id>-attachments-error`. A size, of a file held and of a sent chip alike, is
+    written by the `chat_attachment_*_text` words of `Texts` and the marks of the `Formats`, which
+    the server puts on the composer. Read the body with `read_multipart(request, limit=...)`,
+    the limit low (memory is 3-4 times the body), and check count, size and type on the server:
+    names and types are untrusted (recipe: "A chat with files").
 - `ui.chat_stream(items, /)`: the answer of a composer as an event stream,
     `return event_stream_response(ui.chat_stream(reply()))`, for a reply which grows (recipe: "A
     reply which streams"). `items` is an async iterable yielding a `chat_message`, `chat_step` or

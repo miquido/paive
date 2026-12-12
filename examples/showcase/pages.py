@@ -31,6 +31,7 @@ from paive import (
     update,
 )
 from paive.components import (
+    ChatAttachment,
     ChatStatus,
     Crumb,
     Datum,
@@ -673,6 +674,19 @@ async def chat(request: Request) -> Response:
                 at=datetime.now(UTC),
             ),
             ui.chat_notice("Earlier messages were archived."),
+            ui.chat_message(
+                "Here is the export of your recent activity.",
+                author="Support",
+                at=datetime.now(UTC),
+                # saved through the page, which keeps the announcements of the log streaming
+                attachments=[
+                    ChatAttachment(
+                        name="activity.csv",
+                        size=len(export_csv(3).encode()),
+                        endpoint=Endpoint(activity_download, query={"rows": 3}),
+                    )
+                ],
+            ),
             label="Conversation with support",
             id=CHAT_LOG,
             # Messages pushed by the server: each one is added to the end of the log
@@ -683,6 +697,7 @@ async def chat(request: Request) -> Response:
             target=CHAT_LOG,
             label="Your message",
             hint="Enter sends, Shift+Enter adds a line.",
+            attachments=actions.CHAT_FILES,
         ),
         current=chat,
     )

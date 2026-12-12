@@ -67,6 +67,9 @@ NOT_ON_A_PAGE = {
     # the end of a pending chat item, written by a stream answering the composer and no page
     "chat_stopped_text",
     "chat_interrupted_text",
+    # the showcase attaches files of 1 MB at most, and its one sample is of a few bytes
+    "file_size_kilobytes_text",
+    "file_size_megabytes_text",
     "checkbox_group_required_text",
     "model_form_submit_label",
     "confirm_dialog_confirm_label",
@@ -140,6 +143,15 @@ OUTSIDE_UI = {
     # the end of a pending item which a stream left pending, written with the pending line
     "chat_stopped_text",
     "chat_interrupted_text",
+    # the attach button of ``ChatAttachments``, a field of a ``State`` and no parameter
+    "chat_composer_attach_label",
+    # what the composer says of the files added to it, which no parameter replaces
+    "chat_composer_attached_text",
+    # the words of the chips of a ``ChatAttachment``, which no parameter replaces
+    "chat_attachment_download_label",
+    "file_size_bytes_text",
+    "file_size_kilobytes_text",
+    "file_size_megabytes_text",
     "chart",
     "binding",
     "errors",
@@ -312,14 +324,17 @@ def defaults() -> Mapping[str, str]:
 
 def leftovers(rendered: Mapping[str, str], skip: str = "", /) -> Sequence[str]:
     # an English default where it is not the application's own text
+    patterns = ((name, text, pattern_of(text)) for name, text in defaults().items())
+    # a default which the skipped source holds is left out once, not again for each place
+    checked = [
+        (name, text, pattern)
+        for name, text, pattern in patterns
+        if not (skip and pattern.search(skip))
+    ]
     found: MutableSequence[str] = []
     for place, content in rendered.items():
         units = units_of(content)
-        for name, text in defaults().items():
-            pattern = pattern_of(text)
-            if skip and pattern.search(skip):
-                continue
-
+        for name, text, pattern in checked:
             found.extend(f"{place}: {name} {text!r}" for unit in units if pattern.search(unit))
 
     return found

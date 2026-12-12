@@ -768,6 +768,84 @@ cleared as soon as the request is built, and put back when the request fails (an
 not 2xx, or none) while the area is still empty; the body of such an answer is the error of the
 composer, shown under the text area, and the text is kept.
 
+## A chat with files
+
+Give the composer `ChatAttachments` and it sends files with the text, as one `multipart/form-data`
+form; the message shows them as `ChatAttachment` chips. The server reads the body with
+`read_multipart` and checks the files itself: the limits of the composer are a help for the user,
+and the names and types of the files are what the browser sent.
+
+```python
+from haiway import ValidationError
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import Node, Target, fragment_response, read_multipart, ui
+from paive.components import ChatAttachment, ChatAttachments
+from paive.markup import htmx
+
+LOG = Target(id="support-log")
+FILES = ChatAttachments(accept=[".csv", "image/*"], max_size=100_000, max_files=3)
+# the text, the files and the headers of the parts: the body is held three to four times over
+# while it is read, so the limit is what the files need and no more
+LIMIT = 8_192 + 3 * 100_000 + 16_384
+
+
+def chat_page() -> Node:
+    return ui.vstack(
+        ui.chat_log(
+            ui.chat_message(
+                "The export you asked for",
+                author="Support",
+                attachments=[
+                    ChatAttachment(name="activity.csv", size=2_048, endpoint="chat/files/activity")
+                ],
+            ),
+            label="Conversation with support",
+            id=LOG,
+        ),
+        ui.chat_composer(endpoint="chat/send", target=LOG, id="chat-message", attachments=FILES),
+    )
+
+
+async def send(request: Request) -> Response:
+    form = await read_multipart(request, limit=LIMIT)
+    if form is None:
+        return fragment_response(htmx.fragment("The message is too large."), status_code=413)
+
+    text = (form.fields.get("message") or [""])[0].strip()
+    files = form.files.get(FILES.name, ())
+    if len(files) > 3 or any(len(file.data) > 100_000 for file in files):
+        return fragment_response(htmx.fragment("Too many files, or too large."), status_code=422)
+
+    if not text and not files:
+        return fragment_response(htmx.fragment("Write a message first."), status_code=422)
+
+    try:
+        chips = [ChatAttachment(name=file.filename, size=len(file.data)) for file in files]
+
+    except ValidationError:
+        # a chip needs a name, which the browser may have sent blank
+        return fragment_response(htmx.fragment("A file has no name."), status_code=422)
+
+    return fragment_response(
+        ui.chat_message(text or None, author="You", side="outgoing", attachments=chips)
+    )
+```
+
+The files are taken out of the composer when the message is sent and put back when the send fails
+(an answer which is not 2xx, or a stream which placed no item), as the text is; Enter sends files
+with a blank text. A chip has a button only with an `endpoint`, a `GET` route answering with
+`download_response` (saved by the one rule of a download, as `ui.download_button(endpoint=)`, never
+a plain link: it stops event streams in WebKit). A message of files alone has no bubble, and there
+are no thumbnails. A paste which holds a text of its own is the text's, though it holds files too;
+files are taken from a paste whose text is empty or only their names (a file manager's). The files
+a drop or a paste adds, and those put back, are told in a polite status. A size is written by one
+rule, the `Texts` words and the `Formats` marks, on a sent chip and on a file held alike. Texts:
+`chat_composer_attach_label`, `chat_composer_attached_text` (`{names}`),
+`chat_attachment_download_label` (`{name}`), `file_size_bytes_text`,
+`file_size_kilobytes_text` and `file_size_megabytes_text` (`{size}`).
+
 ## A reply which streams into the chat
 
 For a reply which takes time, answer the composer with `ui.chat_stream`: the one request stays open,

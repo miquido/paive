@@ -1,9 +1,13 @@
+from collections.abc import Callable, Mapping, MutableSequence, Sequence
+from html.parser import HTMLParser
+from typing import Final
+
 import pytest
 from haiway import ValidationError, ctx
 
-from paive import ui
-from paive.components import DROP_ZONE
-from paive.markup import MarkupError, render
+from paive import Formats, ui
+from paive.components import DROP_ZONE, ChatAttachments
+from paive.markup import MarkupError, Node, render
 from paive.texts import Texts
 
 HOSTILE = '"><script>alert(1)</script>'
@@ -166,3 +170,78 @@ def test_the_limits_and_the_types_are_checked() -> None:
 
 def test_a_disabled_zone_disables_its_input() -> None:
     assert "disabled" in render(ui.drop_zone("F", name="f", disabled=True))
+
+
+def _carried(html: str) -> Mapping[str, str | None]:
+    # the attributes of the root of the zone, as the browser reads them (unescaped)
+    roots: MutableSequence[Mapping[str, str | None]] = []
+
+    class Reader(HTMLParser):
+        def handle_starttag(self, tag: str, attrs: Sequence[tuple[str, str | None]]) -> None:
+            given: Mapping[str, str | None] = dict(attrs)
+            if f"data-{DROP_ZONE}" in given:
+                roots.append(given)
+
+    Reader().feed(html)
+    (root,) = roots
+    return root
+
+
+def _sizes(root: Mapping[str, str | None]) -> Sequence[str | None]:
+    return [
+        root.get(f"data-{DROP_ZONE}-{part}")
+        for part in (
+            "kilobyte",
+            "megabyte",
+            "bytes-text",
+            "kilobytes-text",
+            "megabytes-text",
+            "decimal-mark",
+            "group-mark",
+        )
+    ]
+
+
+ZONES: Final = {
+    "drop_zone": lambda: ui.drop_zone("Files", name="docs"),
+    "chat_composer": lambda: ui.chat_composer(
+        endpoint="/send", target="#log", attachments=ChatAttachments()
+    ),
+}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("zone", ZONES.values(), ids=ZONES.keys())
+async def test_a_zone_carries_the_rule_of_a_size_in_the_words_and_marks_of_the_context(
+    zone: Callable[[], Node],
+) -> None:
+    # the client writes the size of a file held by these, as the server writes a chip's
+    assert _sizes(_carried(render(zone()))) == [
+        "1000",
+        "1000000",
+        "{size} byte",
+        "{size} kB",
+        "{size} MB",
+        ".",
+        " ",
+    ]
+    texts = Texts(
+        file_size_bytes_text=f"{HOSTILE} {{size}}",
+        file_size_kilobytes_text="{size} kB & more",
+        file_size_megabytes_text="{{x}} {size} MB",
+    )
+    for group in ("\u00a0", "\u202f", "'", ""):
+        async with ctx.scope("test", texts, Formats(decimal_mark=",", group_mark=group)):
+            html = render(zone())
+
+        assert HOSTILE not in html
+        assert _sizes(_carried(html)) == [
+            "1000",
+            "1000000",
+            f"{HOSTILE} {{size}}",
+            "{size} kB & more",
+            # a literal brace goes to the client as it is shown
+            "{x} {size} MB",
+            ",",
+            group,
+        ]

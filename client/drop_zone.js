@@ -3,24 +3,38 @@
 // dropped on the zone and files chosen in the dialog of the input are checked against what the
 // wrapper says (the types it accepts, the size of a file, the number of files); the ones which pass
 // are put in the input, the others are told in its error element ("<id>-error") and the input
-// is marked invalid until the next choice which is all valid. The files held are listed with a
-// button which removes each. Files the browser puts back in an input (a page restored from the
-// back-forward cache, a form restored on reload) are listed and checked like a choice when a zone
-// appears and on "pageshow". Without this script the zone is a plain file input.
-import { part as domPart, filled, onContent } from "./dom.js";
+// is marked invalid until the next choice which is all valid. The files held are listed with their
+// sizes, by the steps, words and marks the wrapper carries, and a button which removes each. Files
+// the browser puts back in an input (a page restored from the back-forward cache, a form restored
+// on reload) are listed and checked like a choice when a zone appears and on "pageshow". Without
+// this script the zone is a plain file input. A chat composer with attachments is such a zone too,
+// whose files chat.js takes out, puts back and adds to through the functions exported at the end,
+// so the files held have this module as their one owner. A zone with a text of files added (the
+// composer) says it in its status of the files a drop, a paste or a putting back adds, by their
+// names: only those, not the whole list again.
+import { announce, part as domPart, filled, onContent } from "./dom.js";
 import { afterReset } from "./forms.js";
 import {
   DROP_ZONE,
   DROP_ZONE_ACCEPT,
+  DROP_ZONE_ADDED,
+  DROP_ZONE_BYTES_TEXT,
+  DROP_ZONE_DECIMAL_MARK,
   DROP_ZONE_DRAGGING,
+  DROP_ZONE_GROUP_MARK,
   DROP_ZONE_ITEM,
+  DROP_ZONE_KILOBYTE,
+  DROP_ZONE_KILOBYTES_TEXT,
   DROP_ZONE_LIST,
   DROP_ZONE_MAX_FILES,
   DROP_ZONE_MAX_SIZE,
+  DROP_ZONE_MEGABYTE,
+  DROP_ZONE_MEGABYTES_TEXT,
   DROP_ZONE_NAME,
   DROP_ZONE_PART,
   DROP_ZONE_REMOVE,
   DROP_ZONE_SIZE,
+  DROP_ZONE_STATUS,
   DROP_ZONE_TOO_LARGE,
   DROP_ZONE_TOO_MANY,
   DROP_ZONE_WRONG_TYPE,
@@ -29,8 +43,9 @@ import {
 
 const ROOT = `[data-${DROP_ZONE}]`;
 const PART = `data-${DROP_ZONE_PART}`;
-const KILOBYTE = 1000;
-const MEGABYTE = KILOBYTE * KILOBYTE;
+const TENTHS = 10;
+// the places between which the mark of the thousands goes
+const THOUSANDS = /\B(?=(?:\d{3})+$)/gu;
 const LAST_CHARACTER = -1;
 const FIRST = 0;
 
@@ -52,20 +67,29 @@ const numberOf = (root, name) => {
 
 const language = () => document.documentElement.lang || undefined;
 
-// a size as a number and a unit, in the language of the page: bytes, kB or MB, one decimal
-const sized = (bytes) => {
-  const [unit, divisor] =
-    bytes >= MEGABYTE
-      ? ["megabyte", MEGABYTE]
-      : bytes >= KILOBYTE
-        ? ["kilobyte", KILOBYTE]
-        : ["byte", 1];
-  return new Intl.NumberFormat(language(), {
-    maximumFractionDigits: unit === "byte" ? 0 : 1,
-    style: "unit",
-    unit,
-    unitDisplay: "short",
-  }).format(bytes / divisor);
+// a size as the server writes one (size_text of components/_drop_zone.py), by the steps, the
+// words and the marks the zone carries: bytes, else kilobytes or megabytes, one decimal at most,
+// rounded half up - so a file shows the same size held in a composer and sent in a message
+const sized = (root, bytes) => {
+  const kilobyte = numberOf(root, DROP_ZONE_KILOBYTE);
+  const megabyte = numberOf(root, DROP_ZONE_MEGABYTE);
+  const [text, divisor] =
+    bytes >= megabyte
+      ? [DROP_ZONE_MEGABYTES_TEXT, megabyte]
+      : bytes >= kilobyte
+        ? [DROP_ZONE_KILOBYTES_TEXT, kilobyte]
+        : [DROP_ZONE_BYTES_TEXT, 1];
+  // rounded as the server rounds, in whole numbers, for any size below 2**53 / 10 bytes (900 TB):
+  // the quotient is rounded once, a half is exact, and no other quotient comes near enough to one
+  const tenths = Math.round((bytes * TENTHS) / divisor);
+  const rest = tenths % TENTHS;
+  const whole = String((tenths - rest) / TENTHS).replace(
+    THOUSANDS,
+    () => textOf(root, DROP_ZONE_GROUP_MARK) ?? "",
+  );
+  const size =
+    rest === FIRST ? whole : `${whole}${textOf(root, DROP_ZONE_DECIMAL_MARK) ?? ""}${rest}`;
+  return filled(textOf(root, text) ?? "", { size });
 };
 
 const keyOf = (file) => `${file.name}\u0000${file.size}\u0000${file.lastModified}`;
@@ -138,8 +162,11 @@ const render = (root) => {
   list.replaceChildren();
   for (const file of heldBy(input)) {
     const item = template.content.firstElementChild.cloneNode(true);
-    part(item, DROP_ZONE_NAME).textContent = file.name;
-    part(item, DROP_ZONE_SIZE).textContent = sized(file.size);
+    const name = part(item, DROP_ZONE_NAME);
+    name.textContent = file.name;
+    // the whole name, where the look cuts a long one short
+    name.title = file.name;
+    part(item, DROP_ZONE_SIZE).textContent = sized(root, file.size);
     const remove = part(item, DROP_ZONE_REMOVE);
     for (const attribute of ["aria-label", "title"]) {
       remove.setAttribute(
@@ -150,6 +177,17 @@ const render = (root) => {
     list.append(item);
   }
   list.hidden = list.childElementCount === FIRST;
+};
+
+// the files of "after" which "before" has not, told in the status of a zone which tells of them
+const tell = (root, before, after) => {
+  const template = textOf(root, DROP_ZONE_ADDED);
+  const status = part(root, DROP_ZONE_STATUS);
+  const known = new Set(before.map(keyOf));
+  const added = after.filter((file) => !known.has(keyOf(file))).map((file) => file.name);
+  if (template !== null && status && added.length > FIRST) {
+    announce(status, filled(template, { names: new Intl.ListFormat(language()).format(added) }));
+  }
 };
 
 // the files given joined to the ones held, the valid ones only; what is refused is told
@@ -171,7 +209,10 @@ const take = (root, incoming) => {
       messages.push(filled(textOf(root, DROP_ZONE_WRONG_TYPE) ?? "", { name: file.name }));
     } else if (maxSize !== null && file.size > maxSize) {
       messages.push(
-        filled(textOf(root, DROP_ZONE_TOO_LARGE) ?? "", { limit: sized(maxSize), name: file.name }),
+        filled(textOf(root, DROP_ZONE_TOO_LARGE) ?? "", {
+          limit: sized(root, maxSize),
+          name: file.name,
+        }),
       );
     } else if (!known.has(keyOf(file))) {
       if (maxFiles !== null && kept.length >= maxFiles) {
@@ -197,9 +238,13 @@ const choose = (root, incoming, { changed }) => {
   setFiles(input, kept);
   say(input, messages);
   render(root);
-  // a change of the dialog was already told, with the files it chose
+  // a change of the dialog was already told, with the files it chose; the input, focused, reads
+  // them out itself
   if (!(changed && sameFiles(before, kept))) {
     notify(input);
+  }
+  if (!changed) {
+    tell(root, before, kept);
   }
 };
 
@@ -329,6 +374,23 @@ const onPageShow = (event) => {
     restoreAll();
   }
 };
+
+// the files the input of a zone holds
+export const heldFiles = (root) => heldBy(inputOf(root));
+
+// files put in the input of a zone as they are, already taken once - none to empty it: listed, and
+// the message of refused files cleared
+export const holdFiles = (root, files) => {
+  const input = inputOf(root);
+  const before = heldBy(input);
+  setFiles(input, files);
+  say(input, []);
+  render(root);
+  tell(root, before, files);
+};
+
+// files given to a zone other than by its input or a drop (pasted): taken as a drop is
+export const addFiles = (root, files) => choose(root, files, { changed: false });
 
 export const install = () => {
   document.addEventListener("dragenter", onDragEnter);

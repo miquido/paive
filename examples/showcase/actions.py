@@ -19,6 +19,7 @@ from paive import (
     FormErrors,
     Paging,
     Remove,
+    UploadedFile,
     bind_form,
     event_stream_response,
     fragment_response,
@@ -29,7 +30,14 @@ from paive import (
     ui,
     update,
 )
-from paive.components import QUERY_PARAM, ChatPending, ChatStatus, Term
+from paive.components import (
+    QUERY_PARAM,
+    ChatAttachment,
+    ChatAttachments,
+    ChatPending,
+    ChatStatus,
+    Term,
+)
 from paive.markup import Node, htmx
 
 UPLOAD_LIMIT = 5_000_000  # bytes of a whole form, files included
@@ -39,6 +47,19 @@ CHAT_PACE = 0.1  # seconds between the changes of a reply: a few a second, never
 CHAT_SLOW_PACE = 0.75  # the same for a slow reply, which there is time to stop
 CHAT_ARTICLES = 3  # the changes of the step of a reply while it is pending
 CHAT_WORDS = 4  # the words a change of a reply adds
+CHAT_TEXT_LIMIT = 8_192  # bytes of the text of a message
+CHAT_FILE_SIZE = 1_000_000  # bytes of a file of a message
+CHAT_FILE_COUNT = 3  # files of a message
+CHAT_FILE_TYPES = (".txt", ".md", ".csv", ".pdf", "image/*")
+# the files a message takes: what the composer tells the user of, and the server checks again
+CHAT_FILES = ChatAttachments(
+    accept=CHAT_FILE_TYPES,
+    max_size=CHAT_FILE_SIZE,
+    max_files=CHAT_FILE_COUNT,
+)
+# the whole body of a message: its text, its files and the headers of the parts. The body is held
+# whole (three to four times over while it is read), so the limit is what the files need, no more
+CHAT_LIMIT = CHAT_TEXT_LIMIT + CHAT_FILE_COUNT * CHAT_FILE_SIZE + 16_384
 
 
 async def export_activity(request: Request) -> Response:
@@ -256,27 +277,72 @@ async def rename(request: Request) -> Response:
     return update(views.title_view(data.save(task.updating(title=title))))
 
 
-async def chat_send(request: Request) -> Response:
-    values = await read_form(request, limit=8_192)
-    if values is None:
-        # a refusal is answered with its text, which the composer shows as its error; the toast
-        # is out of band, so it is placed in the page and not in the error
-        return fragment_response(
-            htmx.fragment(
-                "The message is too long.", ui.toast("The message is too long.", tone="error")
-            ),
-            status_code=413,
-        )
+def _chat_refusal(text: str, status_code: int, /) -> Response:
+    # a refusal is answered with its text, which the composer shows as its error; the toast is out
+    # of band, so it is placed in the page and not in the error
+    return fragment_response(
+        htmx.fragment(text, ui.toast(text, tone="error")), status_code=status_code
+    )
 
-    text = values.get("message", "").strip()
-    if not text:
+
+def _taken(file: UploadedFile) -> bool:
+    # the type the browser claims, read as the composer reads it: an extension of the name, a type,
+    # or a kind of types ("image/*")
+    name, kind = file.filename.lower(), file.content_type.lower()
+    return any(
+        name.endswith(entry)
+        if entry.startswith(".")
+        else kind.startswith(entry.removesuffix("*"))
+        if entry.endswith("/*")
+        else kind == entry
+        for entry in CHAT_FILE_TYPES
+    )
+
+
+def _chips(files: Sequence[UploadedFile]) -> Sequence[ChatAttachment] | str:
+    # the chips of the files of a message, or why they are refused. The names and the types are what
+    # the browser sent: shown as text, checked again here, never trusted
+    if len(files) > CHAT_FILE_COUNT:
+        return f"Attach {CHAT_FILE_COUNT} files at most."
+
+    if any(len(file.data) > CHAT_FILE_SIZE for file in files):
+        return f"A file is larger than {CHAT_FILE_SIZE // 1_000_000} MB."
+
+    # the showcase keeps no file: the message shows them, with nothing to save
+    try:
+        chips = [ChatAttachment(name=file.filename, size=len(file.data)) for file in files]
+
+    except ValidationError:
+        # a chip needs a name, which the browser may have sent blank
+        return "A file has no name."
+
+    if not all(_taken(file) for file in files):
+        return "A file is not of a type the chat takes."
+
+    return chips
+
+
+async def chat_send(request: Request) -> Response:
+    form = await read_multipart(request, limit=CHAT_LIMIT)
+    if form is None:
+        return _chat_refusal("The message and its files are too large.", 413)
+
+    text = (form.fields.get("message") or [""])[0].strip()
+    if len(text.encode()) > CHAT_TEXT_LIMIT:
+        return _chat_refusal("The message is too long.", 413)
+
+    attachments = _chips(form.files.get(CHAT_FILES.name, ()))
+    if isinstance(attachments, str):
+        return _chat_refusal(attachments, 422)
+
+    if not text and not attachments:
         return fragment_response(htmx.fragment("Write a message first."), status_code=422)
 
     # the answer is a stream: the message sent, then the reply as it grows
-    return event_stream_response(ui.chat_stream(_reply(text)))
+    return event_stream_response(ui.chat_stream(_reply(text, attachments)))
 
 
-async def _reply(text: str) -> AsyncIterator[Node]:
+async def _reply(text: str, attachments: Sequence[ChatAttachment]) -> AsyncIterator[Node]:
     """The items of the answer to ``text``, each one whole again whenever it changes.
 
     A message with "slow" in it is answered slowly, long enough to press Stop; one with "fail"
@@ -295,20 +361,23 @@ async def _reply(text: str) -> AsyncIterator[Node]:
     key = uuid4().hex[:12]
     step, reply = f"chat-step-{key}", f"chat-reply-{key}"
     yield ui.chat_message(
-        text,
+        text or None,
         author="You",
         side="outgoing",
         at=datetime.now(UTC),
         status=ChatStatus(text="Sent"),
         id=f"chat-sent-{key}",
+        attachments=attachments,
     )
+    # a message of files alone is searched for by their names
+    query = text or ", ".join(attachment.name for attachment in attachments)
     for read in range(1, CHAT_ARTICLES + 1):
-        yield _search(text, read, ChatPending(), step)
+        yield _search(query, read, ChatPending(), step)
         await asyncio.sleep(pace)
 
-    yield _search(text, CHAT_ARTICLES, ChatStatus(text="Done", tone="success"), step)
+    yield _search(query, CHAT_ARTICLES, ChatStatus(text="Done", tone="success"), step)
     words = (
-        f"You said: **{text}**. We read {CHAT_ARTICLES} help articles about it, and this reply "
+        f"You said: **{query}**. We read {CHAT_ARTICLES} help articles about it, and this reply "
         "grows a few words at a time, as a reply which is still being written does. Press Stop "
         "to end it early: what was written stays, marked as stopped."
     ).split(" ")

@@ -8,6 +8,7 @@
 // only of the logs the swap touches; it travels on the context to the event after. Smooth
 // scrolling is left out for a user who asks for less motion.
 import { composing } from "./dom.js";
+import { addFiles, heldFiles, holdFiles } from "./drop_zone.js";
 import {
   CHAT_COMPOSER,
   CHAT_END,
@@ -19,6 +20,7 @@ import {
   CHAT_STOPPED,
   CHAT_STREAM,
   CHAT_STREAMING,
+  DROP_ZONE,
   ERROR_SUFFIX,
   SHOW,
 } from "./hooks.js";
@@ -28,7 +30,9 @@ const COMPOSER = `[data-${CHAT_COMPOSER}]`;
 const PENDING = `[data-${CHAT_PENDING}]`;
 const STOP = `[data-${CHAT_STOP}]`;
 const STREAM = `data-${CHAT_STREAM}`;
+const FILES = `[data-${DROP_ZONE}]`;
 const NEAR_END = 48;
+const LINES = /\r\n|\r|\n/u;
 const known = new WeakSet();
 // a smooth scroll still on its way leaves the log short of its end: until it should be done,
 // the log counts as at the end, so a message arriving meanwhile is followed too
@@ -93,6 +97,10 @@ const composerForm = (source) =>
 
 const composerArea = (source) => composerForm(source)?.querySelector("textarea") ?? null;
 
+// the files of a composer which takes them (ChatAttachments): a drop zone around the composer,
+// whose files are taken and put back with the text
+const filesOf = (form) => form?.querySelector(FILES) ?? null;
+
 // the element holding Send and Stop of a composer. CHAT_STREAM on it, from the opening of an event
 // stream answering the form to the end of its request, is the one record of that stream -
 // "streaming", or "stopped" once Stop was pressed. Its style shows Stop and hides Send by it, so an
@@ -105,6 +113,11 @@ const onBeforeRequest = (event) => {
   if (area) {
     ctx.pvComposerText = area.value;
     area.value = "";
+    const files = filesOf(ctx.sourceElement);
+    if (files) {
+      ctx.pvComposerFiles = heldFiles(files);
+      holdFiles(files, []);
+    }
     // on the body is where Safari leaves the focus after a click on a button
     const active = document.activeElement;
     if (!active || active === document.body || ctx.sourceElement.contains(active)) {
@@ -139,7 +152,9 @@ const onFinallyRequest = (event) => {
   const { ctx } = event.detail;
   const area = composerArea(ctx.sourceElement);
   const text = ctx.pvComposerText;
+  const sentFiles = ctx.pvComposerFiles ?? [];
   ctx.pvComposerText = null;
+  ctx.pvComposerFiles = null;
   if (!area) {
     return;
   }
@@ -148,9 +163,15 @@ const onFinallyRequest = (event) => {
   // its text is put back as for a refusal. Read before the end of the stream is handled below
   const streamedNothing =
     controlsOf(composerForm(ctx.sourceElement))?.hasAttribute(STREAM) && !ctx.pvChatPlaced?.size;
-  if (text && (!ctx.response?.raw?.ok || streamedNothing) && area.value === "") {
+  const failed = !ctx.response?.raw?.ok || streamedNothing;
+  if (text && failed && area.value === "") {
     area.value = text;
     area.setSelectionRange(text.length, text.length);
+  }
+  // the files likewise, only into a composer which holds none: those chosen meanwhile stay
+  const files = filesOf(ctx.sourceElement);
+  if (files && sentFiles.length > 0 && failed && heldFiles(files).length === 0) {
+    holdFiles(files, sentFiles);
   }
 };
 
@@ -158,7 +179,7 @@ const onFinallyRequest = (event) => {
 // writes a new line on Shift+Enter. Not while an input method composes a character (its Enter
 // commits it - Safari reports that with keyCode 229) and not with another modifier. The form is
 // submitted the way a click on its button does it, so htmx and the browser's checks run; a blank
-// text is not sent from the keyboard.
+// text is not sent from the keyboard, unless the composer holds files.
 const onKeyDown = (event) => {
   const area = event.target;
   if (
@@ -175,8 +196,37 @@ const onKeyDown = (event) => {
   }
   event.preventDefault();
   // while the answer streams Enter sends nothing: what is typed stays for the next message
-  if (area.value.trim() !== "" && !controlsOf(area.form)?.hasAttribute(STREAM)) {
+  const files = filesOf(area.form);
+  const filled = area.value.trim() !== "" || (files !== null && heldFiles(files).length > 0);
+  if (filled && !controlsOf(area.form)?.hasAttribute(STREAM)) {
     area.form?.requestSubmit();
+  }
+};
+
+// the text of a clipboard which holds no words of its own beside its files: none, or only their
+// names, one a line - what a file manager writes there (Finder puts the name of a file copied)
+const onlyNames = (text, files) => {
+  const names = new Set(files.map((file) => file.name.trim()));
+  return text
+    .split(LINES)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .every((line) => names.has(line));
+};
+
+// files pasted into the text area of a composer which takes them are held as dropped ones. A paste
+// with a text of its own is the text's, though it holds files too - cells copied from a spreadsheet
+// come with a picture of them - so files are taken only from a paste whose text is none or their
+// names
+const onPaste = (event) => {
+  const area = event.target;
+  const clipboard = event.clipboardData;
+  const files = [...(clipboard?.files ?? [])];
+  const zone =
+    area instanceof HTMLTextAreaElement && area.closest(COMPOSER) ? filesOf(area.form) : null;
+  if (zone && files.length > 0 && onlyNames(clipboard.getData("text/plain"), files)) {
+    event.preventDefault();
+    addFiles(zone, files);
   }
 };
 
@@ -303,6 +353,7 @@ export const install = () => {
   document.addEventListener("htmx:before:request", onBeforeRequest);
   document.addEventListener("htmx:finally:request", onFinallyRequest);
   document.addEventListener("keydown", onKeyDown);
+  document.addEventListener("paste", onPaste);
   document.addEventListener("htmx:sse:after:connection", onStreamOpen);
   document.addEventListener("click", onStopClick);
   document.addEventListener("htmx:before:swap", onStreamSwap);

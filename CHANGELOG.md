@@ -115,6 +115,40 @@ Breaking changes of the API are marked **Breaking** under Changed.
     meanwhile, and what is typed stays. A stream which placed no item (it failed, was stopped
     first or had nothing to say) puts the sent text back, as a refusal does. The new hooks are `CHAT_STOP`, `CHAT_STREAM` and
     `CHAT_STREAMING` (`_hooks.py`, not exported by `paive.components`).
+- `ChatAttachments(name="attachments", accept=None, max_size=None, max_files=None,
+    attach_label=None)` and `ui.chat_composer(attachments=None)` (`ChatAttachments` exported by
+    `paive.components`): a composer which sends files with the message. The form is
+    `multipart/form-data` and an attach button (`Texts.chat_composer_attach_label`,
+    `"Attach files"`) chooses them, with the limits of `ui.drop_zone` (`max_files=None` is no limit,
+    `1` a single file which a new choice replaces); the files held are listed above the actions,
+    and files dropped anywhere on the composer or pasted into the text area are added - a paste
+    which holds a text of its own is the text's, though it holds files too, while one whose text is
+    only the names of its files (as a file manager writes it) is not. The files a drop or a paste
+    adds, and those put back, are told in a polite status (`Texts.chat_composer_attached_text`,
+    `"{names} attached"`). A `name` which is no name of a control is a `ValidationError`. The file
+    input is `<area id>-attachments` and its client error `<area id>-attachments-error`. Enter
+    sends files with a blank text. The files are taken when the message is sent and put back when
+    the send fails (an answer which is not `2xx`, or a stream which placed no item), as the text
+    is. The server reads the body with `read_multipart(request, limit=...)`, a low limit, and
+    checks the count, size and type of the files itself: their names and types are those the
+    browser sent.
+- `ChatAttachment(name, size=None, endpoint=None)` (exported by `paive.components`) and
+    `ui.chat_message(attachments=())`: a row of chips under the bubble, each with the name, the size
+    and, with an `endpoint`, a button which saves the file by the one rule of a download (as
+    `ui.download_button(endpoint=)`, never a plain navigation: a plain link to a file stops the
+    event streams of the page in WebKit). A message with attachments and no content has no bubble.
+    There are no thumbnails. A blank `name` and a negative `size` are a `ValidationError`.
+- New `Texts` fields `chat_composer_attach_label`, `chat_composer_attached_text`,
+    `chat_attachment_download_label` (`"Download {name}"`) and `file_size_bytes_text`,
+    `file_size_kilobytes_text` and
+    `file_size_megabytes_text` (`"{size} byte"`, `"{size} kB"`, `"{size} MB"`, the number
+    written by the `Formats`; the one rule of a size, by which the chips of the files a composer
+    holds and the files of a `ui.drop_zone` are written too), and a
+    `"paperclip"` icon in `IconName` and `ICON_NAMES`.
+- The showcase chat takes files (`.txt`, `.md`, `.csv`, `.pdf` and images, 1 MB each, three at
+    most): `/chat/send` reads the multipart body and checks the count, size, type and name of each
+    file again (a refusal is a `422`), a sent message shows its files as chips, and the
+    initial log has a message with a chip of a downloadable `activity.csv`.
 - The client script ends the items a `ui.chat_stream` left pending when the stream ends: the
     pending line and `aria-busy` go, and the item says `Texts.chat_stopped_text` (`"Stopped"`,
     warning tone) after Stop, else `Texts.chat_interrupted_text` (`"Interrupted"`, error tone). Both
@@ -130,6 +164,17 @@ Breaking changes of the API are marked **Breaking** under Changed.
 
 ### Changed
 
+- `ui.drop_zone`: the client script gives each listed file name a `title` with the whole name, as a
+    long one is cut short.
+- `ui.drop_zone`: the size of a file listed, and the `{limit}` of `drop_zone_too_large`, are written
+    by the one rule of a size, the one of a `ChatAttachment` - the words of
+    `file_size_bytes_text`, `file_size_kilobytes_text` and
+    `file_size_megabytes_text` of `Texts` and the marks of the `Formats` of the context,
+    rounded half up (`7 byte`, `1 000 kB`, `1.2 MB`) - in place of the browser's formatting in the
+    language of the page (`7 B` in Polish, `1,000 kB` in English). The zone carries them for the
+    script as new data attributes (`data-drop-zone-kilobyte`, `-megabyte`, `-bytes-text`,
+    `-kilobytes-text`, `-megabytes-text`, `-decimal-mark` and `-group-mark`), so the markup the
+    server writes changes by these.
 - The policy of every page has `media-src 'self'`, so audio and video of the own site play (before,
     `default-src 'none'` blocked them), and the origins of the `MediaSources` of the context after it.
 - **Breaking:** `ui.waterfall(current=)` naming a span which `max_spans` leaves out of the rows is a

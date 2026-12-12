@@ -8,6 +8,7 @@ const NO_MESSAGE = /^\s*$/u;
 const MAX_TABS = 60;
 // the showcase takes a file of 1 MB (a fifth of what it reads of a form) and four of them
 const OVER_A_MEGABYTE = 1_000_001;
+const ALMOST_A_MEGABYTE = 999_950;
 const TEXT = "text/plain";
 
 const file = (name, text = name) => ({ buffer: Buffer.from(text), mimeType: TEXT, name });
@@ -50,6 +51,15 @@ test("files chosen in the input are listed with their size", async ({ page }) =>
   await expect(items.first()).toContainText("7 byte");
   await expect(list.getByRole("button", { name: "Remove two.txt" })).toBeVisible();
   expect(await names(input)).toEqual(["one.txt", "two.txt"]);
+});
+
+test("a size is written in the words and marks of the server, its thousands grouped", async ({
+  page,
+}) => {
+  const { input, list } = await open(page);
+  // 999.95 kB, rounded half up: a thousand kilobytes, grouped by the space of the Formats
+  await input.setInputFiles([file("large.txt", "x".repeat(ALMOST_A_MEGABYTE))]);
+  await expect(list.getByRole("listitem")).toContainText("1 000 kB");
 });
 
 test("files dropped on the zone are added, and the zone shows the drag", async ({ page }) => {

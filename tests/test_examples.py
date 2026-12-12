@@ -23,6 +23,7 @@ from examples.showcase import actions, data, lab, pages, views
 from examples.showcase.app import create_app
 from examples.showcase.languages import ENGLISH
 from paive import Localization, ui
+from paive.components._chat import _BUBBLE
 from tests._asgi import call
 from tools.docs_examples import ROOT, blocks_of
 
@@ -64,6 +65,16 @@ async def request(
 
 def form_of(**fields: str | Sequence[str]) -> bytes:
     return urlencode(fields, doseq=True).encode()
+
+
+async def send_chat(
+    showcase: Starlette,
+    fields: Mapping[str, str],
+    files: Mapping[str, tuple[str, bytes]] | None = None,
+) -> tuple[int, Mapping[str, str], str]:
+    # what the composer of the chat sends: a multipart form, as it takes files
+    headers, body = multipart_of(fields, files)
+    return await request(showcase, "POST", "/chat/send", headers=headers, body=body)
 
 
 def multipart_of(
@@ -451,9 +462,7 @@ async def test_a_task_is_marked_done_and_deleted_with_a_notice_and_an_event(
 async def test_the_chat_answers_a_message_with_a_stream_and_refuses_an_empty_one(
     showcase: Starlette,
 ) -> None:
-    status, headers, answer = await request(
-        showcase, "POST", "/chat/send", headers=FORM, body=form_of(message="hi there")
-    )
+    status, headers, answer = await send_chat(showcase, {"message": "hi there"})
     assert (status, headers["content-type"]) == (200, "text/event-stream; charset=utf-8")
     assert answer.endswith(SSE_END)
     messages = answer.removesuffix(SSE_END).removesuffix("\n\n").split("\n\n")
@@ -471,9 +480,7 @@ async def test_the_chat_answers_a_message_with_a_stream_and_refuses_an_empty_one
     reply = messages[-1]
     assert "Press Stop" in reply
     assert "aria-busy" not in reply
-    status, _, _ = await request(
-        showcase, "POST", "/chat/send", headers=FORM, body=form_of(message="  ")
-    )
+    status, _, _ = await send_chat(showcase, {"message": "  "})
     assert status == 422
 
 
@@ -481,9 +488,7 @@ async def test_the_chat_answers_a_message_with_a_stream_and_refuses_an_empty_one
 async def test_a_failing_reply_of_the_chat_ends_its_stream_with_the_reply_pending(
     showcase: Starlette,
 ) -> None:
-    status, _, answer = await request(
-        showcase, "POST", "/chat/send", headers=FORM, body=form_of(message="please fail")
-    )
+    status, _, answer = await send_chat(showcase, {"message": "please fail"})
     assert status == 200
     assert answer.endswith(SSE_END)
     *_, pending, notice = answer.removesuffix(SSE_END).removesuffix("\n\n").split("\n\n")
@@ -492,6 +497,70 @@ async def test_a_failing_reply_of_the_chat_ends_its_stream_with_the_reply_pendin
     # the failure is said in the log too, as a notice of its own
     assert ">Interrupted</p>" in notice
     assert "Press Stop" not in answer
+
+
+@pytest.mark.asyncio
+async def test_the_chat_takes_files_with_a_text_or_alone_and_shows_them_as_chips(
+    showcase: Starlette,
+) -> None:
+    status, _, answer = await send_chat(
+        showcase, {"message": "with a file"}, {"attachments": ("notes<b>.txt", b"hello")}
+    )
+    assert status == 200
+    sent = answer.split("\n\n")[0]
+    assert "with a file" in sent
+    assert 'title="notes&lt;b&gt;.txt"' in sent
+    assert "5 byte" in sent
+    # the showcase keeps no file: a chip of a sent message saves nothing
+    assert "download" not in sent
+
+    status, _, answer = await send_chat(
+        showcase, {"message": " "}, {"attachments": ("alone.txt", b"x")}
+    )
+    assert status == 200
+    sent = answer.split("\n\n")[0]
+    assert "alone.txt" in sent
+    # a message of files alone has no bubble, and its reply quotes the names
+    assert _BUBBLE.name not in sent
+    assert "You said: <strong>alone.txt</strong>" in answer
+
+
+@pytest.mark.asyncio
+async def test_the_chat_refuses_a_file_too_large_and_a_body_beyond_its_limit(
+    showcase: Starlette,
+) -> None:
+    large = b"x" * (actions.CHAT_FILE_SIZE + 1)
+    status, _, answer = await send_chat(
+        showcase, {"message": ""}, {"attachments": ("a.txt", large)}
+    )
+    too_large = f"A file is larger than {actions.CHAT_FILE_SIZE // 1_000_000} MB."
+    assert (status, answer.startswith(too_large)) == (422, True)
+
+    status, _, answer = await send_chat(
+        showcase, {"message": "x"}, {"attachments": ("a.txt", b"x" * actions.CHAT_LIMIT)}
+    )
+    assert (status, answer.startswith("The message and its files are too large.")) == (413, True)
+
+    status, _, answer = await send_chat(showcase, {"message": "x" * 9_000})
+    assert (status, answer.startswith("The message is too long.")) == (413, True)
+
+
+@pytest.mark.asyncio
+async def test_the_chat_refuses_a_file_without_a_name_or_of_a_type_it_does_not_take(
+    showcase: Starlette,
+) -> None:
+    # a name is what the browser sent: none, or only spaces, is refused and not a failure
+    for filename in ("", "  "):
+        status, _, answer = await send_chat(
+            showcase, {"message": "x"}, {"attachments": (filename, b"x")}
+        )
+        assert (status, answer.startswith("A file has no name.")) == (422, True)
+
+    # the types the composer takes are checked again: by the extension, or by the type sent
+    status, _, answer = await send_chat(
+        showcase, {"message": "x"}, {"attachments": ("run.exe", b"x")}
+    )
+    assert (status, answer.startswith("A file is not of a type the chat takes.")) == (422, True)
 
 
 @pytest.mark.asyncio
@@ -908,9 +977,8 @@ async def test_the_addresses_of_answers_to_forms_resolve_too(root: str) -> None:
         headers, body = multipart_of({**VALID, "title": ""})
         refused = await check_addresses(app, root, "POST", "/tasks", headers=headers, body=body)
         assert "There is a problem" in refused
-        await check_addresses(
-            app, root, "POST", "/chat/send", headers=FORM, body=form_of(message="hello")
-        )
+        headers, body = multipart_of({"message": "hello"})
+        await check_addresses(app, root, "POST", "/chat/send", headers=headers, body=body)
         headers, body = multipart_of(VALID)
         status, response_headers, _ = await call(
             app, "POST", f"{root}/tasks", headers=headers, body=body, root_path=root
