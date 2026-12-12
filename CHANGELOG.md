@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
+
+An API pass toward an application-like API, and new chat, media and waterfall features.
+
+The API pass: `ui.field` split into text, number, month and week fields, one `Size`, items of the
+main content as separate arguments (with `FieldMessage` and `FormErrors.messages` for
+`ui.error_summary`), `open_dialog(load_endpoint=)`, `page(title, ...)` without the request and
+`current_request()`, `update(navigate=)` with a handler, `Append` and `Prepend`,
+`ui.region(refresh=)` and `ui.lazy`, `Node` and `Child` from `paive`, and `class_` removed.
+
+New: `MediaSources`, the other origins a page plays audio and video from; `ui.waterfall` with
+running spans and live updates (`live_endpoint=`); chat items which are not messages
+(`ui.chat_step`, `ui.chat_notice`, `ChatPending`) and a live chat log; a streamed reply with a Stop
+control (`ui.chat_stream`); and files attached to chat messages (`ChatAttachments`,
+`ChatAttachment`), with file sizes worded by `Texts` in the chat and in `ui.drop_zone`.
 
 Breaking changes of the API are marked **Breaking** under Changed.
 
