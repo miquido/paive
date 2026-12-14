@@ -11,16 +11,21 @@ html {
   font-size: var(--pv-size);
 }
 
+/* the text of the page is 14/20 (paragraph-medium of TEXT_STYLES in components/_base.py): the line
+   height a ratio, so a larger text below keeps its own proportion */
 body {
   margin: 0;
   font-family: var(--pv-font);
+  font-size: 0.875rem;
   color: var(--pv-text);
   background: var(--pv-bg);
-  line-height: 1.5;
+  line-height: calc(20 / 14);
   overflow-wrap: break-word;
   -webkit-text-size-adjust: 100%;
 }
 
+/* the headings by the text styles of TEXT_STYLES in components/_base.py (a test compares them):
+   heading-large, -medium and -small, and below them the body size, set apart by its weight */
 h1,
 h2,
 h3,
@@ -29,26 +34,32 @@ h5,
 h6 {
   margin: 0 0 0.5em;
   font-family: var(--pv-font);
-  font-weight: 600;
-  line-height: 1.25;
 }
 
 h1 {
-  font-size: 1.6rem;
+  font-size: 1.5rem;
+  font-weight: 500;
+  line-height: calc(32 / 24);
 }
 
 h2 {
-  font-size: 1.3rem;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: calc(28 / 20);
 }
 
 h3 {
-  font-size: 1.1rem;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: calc(24 / 16);
 }
 
 h4,
 h5,
 h6 {
-  font-size: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: calc(20 / 14);
 }
 
 code,
@@ -63,7 +74,7 @@ pre {
 }
 
 a {
-  color: var(--pv-accent);
+  color: var(--pv-accent-fg);
 }
 
 button,
@@ -110,7 +121,7 @@ a[data-skip-link]:focus {
 body > main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--pv-gap);
+  gap: calc(var(--pv-gap) * 1.25);
   max-width: 72rem;
   padding: var(--pv-gap);
   margin-inline: auto;
@@ -134,7 +145,7 @@ body > main {
 }
 
 [data-page-menu]:focus-visible {
-  outline: 2px solid var(--pv-accent);
+  outline: 2px solid var(--pv-focus);
   outline-offset: 2px;
 }
 
@@ -157,7 +168,6 @@ body > main {
     color: var(--pv-text);
     background: var(--pv-surface);
     border: 0;
-    border-inline-end: 1px solid var(--pv-border);
     box-shadow: var(--pv-shadow);
   }
 
@@ -167,8 +177,9 @@ body > main {
 }
 
 @media (min-width: 900px) {
+  /* 28 32 40 at the default gap */
   body > main {
-    padding: calc(var(--pv-gap) * 2);
+    padding: calc(var(--pv-gap) * 1.75) calc(var(--pv-gap) * 2) calc(var(--pv-gap) * 2.5);
   }
 
   /* the side column is a column beside the main: sticky and as tall as the window. The rules of
@@ -203,7 +214,6 @@ body > main {
     color: inherit;
     background: var(--pv-surface);
     border: 0;
-    border-inline-end: 1px solid var(--pv-border);
     box-shadow: none;
   }
 
@@ -381,7 +391,7 @@ body > main {
   /* the mask would clip an outline around the region: it sits inside, as wide as the strips above */
   [data-scroll-cue]:focus-visible {
     --pvi-scroll-edge: 2px;
-    outline: var(--pvi-scroll-edge) solid var(--pv-accent);
+    outline: var(--pvi-scroll-edge) solid var(--pv-focus);
     outline-offset: calc(-1 * var(--pvi-scroll-edge));
   }
 }

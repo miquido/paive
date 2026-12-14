@@ -39,7 +39,7 @@ _TABS: Final = htmx.style(
 )
 _TAB_ACTIVE: Final = {
     "color": "var(--pv-text)",
-    "border-bottom-color": "var(--pv-accent)",
+    "border-bottom-color": "var(--pv-accent-fg)",
     "font-weight": 500,
 }
 _TAB: Final = htmx.style(

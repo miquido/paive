@@ -49,7 +49,7 @@ PROSE: Final = htmx.style(
         },
         " pre": {"margin": "0 0 0.75rem"},
         " pre code": {"padding": 0, "background": "none", "font-size": "inherit"},
-        " a": {"color": "var(--pv-accent)", "text-decoration": "underline"},
+        " a": {"color": "var(--pv-accent-fg)", "text-decoration": "underline"},
         " img": {"max-width": "100%", "height": "auto"},
         " table": {"margin": 0},
         ' [data-align="right"]': {"text-align": "right", "font-variant-numeric": "tabular-nums"},

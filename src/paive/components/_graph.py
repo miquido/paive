@@ -227,9 +227,9 @@ _ZOOM: Final = htmx.style(
 )
 _GRAPH_TONES: Final = htmx.style(
     when={
-        selector: {property_: color}
-        for tone, (_, color) in TONES.items()
-        if color is not None
+        selector: {property_: paint.color}
+        for tone, (_, paint) in TONES.items()
+        if paint is not None
         for selector, property_ in (
             (f" {_PATH}[data-{GRAPH_TONE}={tone}]", "stroke"),
             (f" {_HEAD}[data-{GRAPH_TONE}={tone}]", "fill"),

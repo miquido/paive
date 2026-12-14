@@ -16,7 +16,6 @@ from examples.showcase.views import LOGO, LOGO_DARK, STYLES
 from paive import (
     Branding,
     DownloadSources,
-    LightDark,
     Localization,
     MediaSources,
     application,
@@ -29,14 +28,9 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
     return application(
         # The context holds what every request needs: the look (`Branding`, `Styles`).
         ServerContext(
-            Branding(
-                # the colours are given for both schemes: the dark ones are lighter, to keep
-                # their contrast with the dark background
-                variables={
-                    "--pv-accent": LightDark(light="#0b7a5c", dark="#34c79a"),
-                    "--pv-accent-soft": LightDark(light="#e3f4ee", dark="#16322a"),
-                },
-            ),
+            # the default design: no token is overridden (the quick start of the README shows an
+            # override of the accent)
+            Branding(),
             STYLES,
             # the origins besides its own the pages save files from: see `common.FILES_ORIGIN`
             DownloadSources(origins=(FILES_ORIGIN,)),

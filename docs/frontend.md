@@ -19,7 +19,9 @@ nothing is declared for them.
 ### Accessibility
 
 The base styles keep the current tab, row and focus visible in forced colors, and the base font size
-is relative (`--pv-size` is a percentage), so the font size of the browser is respected.
+is relative (`--pv-size` is a percentage, `100%`: the root is the font size the reader chose, 16px
+by default, and the text of a page `0.875rem`), so the font size of the browser is respected. Font
+sizes and spacing are in `rem`.
 
 ### Formatting
 
@@ -627,7 +629,11 @@ from paive import Branding, LightDark
 Branding(
     variables={
         "--pv-radius": "4px",  # every scheme
-        "--pv-accent": LightDark(light="#007652", dark="#3dc9a0"),  # one value per scheme
+        # the accent: the fill and its hover, the accent as a text and a mark, and its tint
+        "--pv-accent": "#15803d",
+        "--pv-accent-hover": "#166534",
+        "--pv-accent-fg": LightDark(light="#166534", dark="#4ade80"),  # one value per scheme
+        "--pv-accent-soft": LightDark(light="#dcfce7", dark="rgb(21 128 61 / 0.2)"),
     }
 )
 ```
@@ -640,9 +646,15 @@ Branding(
 
 A text is the value of the token in every scheme. `LightDark(light=..., dark=...)` gives each scheme
 its own value; both are required and checked as CSS values when it is made. An application which
-overrides `--pv-accent` or any other colour gives it as a `LightDark`, and keeps a contrast of at
-least 4.5:1 between text and its background in both schemes: a colour chosen for the light scheme is
-not readable on the dark one by itself.
+overrides a colour keeps the [contrast promise](#design-tokens) of the tokens in both schemes, so a
+colour readable only on the light surfaces is given as a `LightDark`. The accent is four tokens,
+overridden together: `--pv-accent` is a fill (the primary button, the skip link, a done step) with
+`--pv-accent-text` on it (override that one too when white is not readable on the fill),
+`--pv-accent-hover` the fill under the pointer, `--pv-accent-fg` the accent as a text, a link, an
+indicator or a mark, and `--pv-accent-soft` the tint of a selected or current item and of a date
+range band. The ring of the keyboard focus is `--pv-focus`, a token of its own. Overriding
+`--pv-accent` alone changes only the primary button and the other fills above, and leaves the links
+in the default accent.
 
 Invalid variable names or values are rejected when the value is created. `Branding.stylesheet()`
 renders the stylesheet of the tokens, which follows the font faces in `assets/paive.css`. The base
@@ -729,46 +741,88 @@ built for each distinct combination of token overrides and `Styles`, not on ever
 most recently used combinations are kept. It holds the light scheme, the dark one for the system
 setting and for `data-theme="dark"`. `Branding.variables` overrides tokens: a text in every scheme,
 a `LightDark` with its `light` value in the light scheme and its `dark` value in the dark one, for
-any token. The tokens which have a dark value of their own (the colours `--pv-bg`, `--pv-surface`,
-`--pv-surface-2`, `--pv-border`, `--pv-border-strong`, `--pv-text`, `--pv-muted`, `--pv-accent`,
-`--pv-accent-text`, `--pv-accent-soft`, `--pv-ok`, `--pv-warn`, `--pv-bad`, the chart colours
-`--pv-chart-1` to `--pv-chart-6`, and `--pv-shadow`) are always written in the dark scheme, as their
-dark value or the override. A token without one (`--pv-font`, `--pv-mono`, `--pv-size`,
-`--pv-radius`, `--pv-gap`) is written there only when a `LightDark` gives it a dark value, and the
-light value holds otherwise.
+any token. The tokens which have a dark value of their own (the colours other than the chart ones,
+`--pv-bg` to `--pv-avatar-soft` in the table, and the chart colours `--pv-chart-1` to
+`--pv-chart-6`) are always written in the dark scheme, as their dark value or the override. A token
+without one (`--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius`, `--pv-radius-lg`, `--pv-gap`,
+`--pv-shadow`) is written there only when a `LightDark` gives it a dark value, and the light value
+holds otherwise.
 
-| Token                | Light                                                                   | Dark      |
-| -------------------- | ----------------------------------------------------------------------- | --------- |
-| `--pv-font`          | `"Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` | same      |
-| `--pv-mono`          | `"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | same      |
-| `--pv-size`          | `93.75%`                                                                | same      |
-| `--pv-radius`        | `6px`                                                                   | same      |
-| `--pv-gap`           | `1rem`                                                                  | same      |
-| `--pv-bg`            | `#f6f7f9`                                                               | `#13161a` |
-| `--pv-surface`       | `#ffffff`                                                               | `#1b1f24` |
-| `--pv-surface-2`     | `#f0f2f5`                                                               | `#23282f` |
-| `--pv-border`        | `#d9dde3`                                                               | `#343b44` |
-| `--pv-border-strong` | `#808996`                                                               | `#6b7480` |
-| `--pv-text`          | `#1d232b`                                                               | `#e3e7ec` |
-| `--pv-muted`         | `#5f6874`                                                               | `#929ba6` |
-| `--pv-accent`        | `#2264d7`                                                               | `#6b9cf0` |
-| `--pv-accent-text`   | `#ffffff`                                                               | `#0d1117` |
-| `--pv-accent-soft`   | `#e5eefc`                                                               | `#1e2b40` |
-| `--pv-ok`            | `#1b7a44`                                                               | `#4cc27f` |
-| `--pv-warn`          | `#915f18`                                                               | `#e0a84a` |
-| `--pv-bad`           | `#c53030`                                                               | `#f06b6b` |
-| `--pv-chart-1`       | `#00588a`                                                               | `#3d7fd6` |
-| `--pv-chart-2`       | `#c47a00`                                                               | `#f2b233` |
-| `--pv-chart-3`       | `#00574d`                                                               | `#1c8a6e` |
-| `--pv-chart-4`       | `#c9669f`                                                               | `#f2a6d4` |
-| `--pv-chart-5`       | `#8f2410`                                                               | `#d9553a` |
-| `--pv-chart-6`       | `#4b8fcf`                                                               | `#d9d44a` |
-| `--pv-shadow`        | `0 1px 2px rgb(0 0 0 / 0.05)`                                           | `none`    |
+| Token                     | Light                                                                   | Dark                      |
+| ------------------------- | ----------------------------------------------------------------------- | ------------------------- |
+| `--pv-font`               | `"Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` | same                      |
+| `--pv-mono`               | `"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | same                      |
+| `--pv-size`               | `100%`                                                                  | same                      |
+| `--pv-radius`             | `6px`                                                                   | same                      |
+| `--pv-radius-lg`          | `12px`                                                                  | same                      |
+| `--pv-gap`                | `1rem`                                                                  | same                      |
+| `--pv-bg`                 | `#f7f7f7`                                                               | `#090909`                 |
+| `--pv-surface`            | `#ffffff`                                                               | `#171717`                 |
+| `--pv-surface-2`          | `#eeeeee`                                                               | `#262626`                 |
+| `--pv-border`             | `#e2e2e2`                                                               | `#404040`                 |
+| `--pv-border-strong`      | `#737373`                                                               | `#737373`                 |
+| `--pv-fill`               | `rgb(9 9 9 / 0.08)`                                                     | `rgb(255 255 255 / 0.1)`  |
+| `--pv-fill-hover`         | `rgb(9 9 9 / 0.12)`                                                     | `rgb(255 255 255 / 0.15)` |
+| `--pv-fill-pressed`       | `rgb(9 9 9 / 0.18)`                                                     | `rgb(255 255 255 / 0.22)` |
+| `--pv-fill-ghost-hover`   | `rgb(9 9 9 / 0.04)`                                                     | `rgb(255 255 255 / 0.05)` |
+| `--pv-fill-ghost-pressed` | `rgb(9 9 9 / 0.1)`                                                      | `rgb(255 255 255 / 0.12)` |
+| `--pv-fill-disabled`      | `rgb(9 9 9 / 0.05)`                                                     | `rgb(255 255 255 / 0.07)` |
+| `--pv-focus`              | `#461db8`                                                               | `#a498fe`                 |
+| `--pv-focus-danger`       | `#9b2219`                                                               | `#fa796f`                 |
+| `--pv-text`               | `#090909`                                                               | `#ffffff`                 |
+| `--pv-muted`              | `#525252`                                                               | `#c6c6c6`                 |
+| `--pv-text-tertiary`      | `#737373`                                                               | `#a3a3a3`                 |
+| `--pv-text-disabled`      | `#a3a3a3`                                                               | `#525252`                 |
+| `--pv-icon`               | `#525252`                                                               | `#a3a3a3`                 |
+| `--pv-accent`             | `#5524df`                                                               | `#5524df`                 |
+| `--pv-accent-hover`       | `#461db8`                                                               | `#461db8`                 |
+| `--pv-accent-text`        | `#ffffff`                                                               | `#ffffff`                 |
+| `--pv-accent-fg`          | `#461db8`                                                               | `#a498fe`                 |
+| `--pv-accent-soft`        | `#ecebff`                                                               | `rgb(85 36 223 / 0.2)`    |
+| `--pv-ok`                 | `#17803d`                                                               | `#17a34a`                 |
+| `--pv-ok-soft`            | `#dcfce7`                                                               | `#052e16`                 |
+| `--pv-warn`               | `#9d530f`                                                               | `#f79009`                 |
+| `--pv-warn-soft`          | `#fff7d4`                                                               | `#442106`                 |
+| `--pv-bad`                | `#bb251a`                                                               | `#fa796f`                 |
+| `--pv-bad-soft`           | `#fef3f2`                                                               | `#460d09`                 |
+| `--pv-bad-fill`           | `#bb251a`                                                               | `#bb251a`                 |
+| `--pv-avatar`             | `#0c66cc`                                                               | `#cce4ff`                 |
+| `--pv-avatar-soft`        | `#ebf4ff`                                                               | `#00438f`                 |
+| `--pv-chart-1`            | `#00588a`                                                               | `#3d7fd6`                 |
+| `--pv-chart-2`            | `#c47a00`                                                               | `#f2b233`                 |
+| `--pv-chart-3`            | `#00574d`                                                               | `#1c8a6e`                 |
+| `--pv-chart-4`            | `#c9669f`                                                               | `#f2a6d4`                 |
+| `--pv-chart-5`            | `#8f2410`                                                               | `#d9553a`                 |
+| `--pv-chart-6`            | `#4b8fcf`                                                               | `#d9d44a`                 |
+| `--pv-shadow`             | `none`                                                                  | same                      |
+
+What the tokens are for, where the table does not say: `--pv-surface-2` is for fields, the segmented
+track and tonal groups; `--pv-text-tertiary` is for helpers on white, not on grey fills; `--pv-fill`
+to `--pv-fill-pressed` are the secondary button at rest, under the pointer and pressed,
+`--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` the ghost button (it has no fill at rest) and
+`--pv-fill-disabled` every disabled button with a fill; they are translucent, so they lie over the
+page or the surface. `--pv-focus` is the ring of the keyboard focus of every control (2px, with a
+2px gap) and the focus bar of the fields, `--pv-focus-danger` the ring of a destructive button,
+`--pv-bad-fill` the fill of that button (`--pv-accent-text` on it), and `--pv-avatar` on
+`--pv-avatar-soft` the text and the background of the blue avatar.
+
+The contrast promise of the tokens, kept in both schemes and checked by the tests of the library, is
+the pairs the design writes text and marks in. At 4.5:1 or more: `--pv-text`, `--pv-muted` and
+`--pv-accent-fg` on `--pv-bg`, `--pv-surface`, `--pv-surface-2` and `--pv-accent-soft`;
+`--pv-text-tertiary`, a grey for helper text, on `--pv-surface` only (the library writes
+`--pv-muted` for the helper text of its components); `--pv-accent-text` on `--pv-accent` and on
+`--pv-bad-fill`; `--pv-avatar` on `--pv-avatar-soft`; `--pv-text` on `--pv-fill`, `--pv-fill-hover`
+and `--pv-fill-pressed`; `--pv-ok`, `--pv-warn` and `--pv-bad` each on `--pv-surface`, `--pv-bg` and
+its own soft token (`--pv-ok-soft`...). At 3:1 or more, for what is not text: `--pv-border-strong`,
+the boundary of form controls, and `--pv-icon`, `--pv-focus` and `--pv-focus-danger` on `--pv-bg`,
+`--pv-surface` and `--pv-surface-2`. A translucent colour, as the dark `--pv-accent-soft`, is
+checked over the page and the surface it sits on. Other pairs are not promised: the colour of a tone
+on `--pv-surface-2`, for one, may fall below 4.5:1.
 
 The chart colours are the categorical palette of the charts, in an order which alternates dark and
-light so neighbours differ in luminance as well as in hue; each is at least 3:1 against
-`--pv-surface` and `--pv-surface-2`. Charts also tell series apart by dash patterns and marker
-shapes, so an override should keep neighbours distinguishable.
+light so neighbours differ in luminance as well as in hue; each is at least 3:1 against `--pv-bg`
+and `--pv-surface`. Charts also tell series apart by dash patterns and marker shapes, so an override
+should keep neighbours distinguishable.
 
 Styles in code cannot hold at-rules, so the `@keyframes` are written in `base.css` with the other
 base styles, and named by constants of `paive.branding`: `TOAST_FADE` (`pv-toast-fade`, a status
@@ -815,13 +869,13 @@ htmx.div("...", css=card)
 
 ### What Is Accepted
 
-| Part       | Accepted                                                                                                                                                                                                                                                                                                                             | Refused                                                                                                                                                                                         |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Properties | Standard CSS properties which are not deprecated (from the MDN snapshot), custom properties `--name`                                                                                                                                                                                                                                 | Typos (`colour`), deprecated and non standard ones, uppercase                                                                                                                                   |
-| Numbers    | Unitless properties (`opacity`, `z-index`, `line-height`, `font-weight`, `flex-grow`, `order`...), custom properties, and `0` anywhere                                                                                                                                                                                               | `width=100` - write `width="100px"`; `NaN`, infinities, booleans                                                                                                                                |
-| Values     | Any text: keywords, lengths, `var(--pv-accent)`, `calc(...)`, colors, quoted strings                                                                                                                                                                                                                                                 | Braces, `;`, backslashes, `@`, `<`, `>`, comments, the functions `url()`, `image()`, `image-set()`, `expression()`, `src()` and `element()`, unbalanced brackets or quotes, over 512 characters |
-| `when`     | States `:hover`, `:focus-visible`, `:nth-child(2n+1)`; attributes `[disabled]`, `[type=checkbox]`, `[aria-expanded="true"]`; descendants `" p"`, `" > li"`, `" + li"`, `" ~ p"` (the key starts with a space: a bare `p` is refused); `:not()`, `:is()`, `:where()`, `:has(> img)` one level deep; a final pseudo-element `::before` | Classes and ids (`.x`, `#x`), nested functional pseudo-classes, `[data-x=1]` (unquoted values are identifiers), anything after a pseudo-element, over 200 characters                            |
-| `media`    | Conditions such as `(max-width: 600px)`, `(prefers-color-scheme: dark)`, `print`, `(min-width: 40rem)`                                                                                                                                                                                                                               | Empty conditions, braces, `;`, `@`, quotes, the same functions as in values, unbalanced brackets, over 200 characters                                                                           |
+| Part       | Accepted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Refused                                                                                                                                                                                                                       |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Properties | Standard CSS properties which are not deprecated (from the MDN snapshot), custom properties `--name`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Typos (`colour`), deprecated and non standard ones, uppercase                                                                                                                                                                 |
+| Numbers    | Unitless properties (`opacity`, `z-index`, `line-height`, `font-weight`, `flex-grow`, `order`...), custom properties, and `0` anywhere                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `width=100` - write `width="100px"`; `NaN`, infinities, booleans                                                                                                                                                              |
+| Values     | Any text: keywords, lengths, `var(--pv-accent)`, `calc(...)`, colors, quoted strings                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Braces, `;`, backslashes, `@`, `<`, `>`, comments, the functions `url()`, `image()`, `image-set()`, `expression()`, `src()` and `element()`, unbalanced brackets or quotes, over 512 characters                               |
+| `when`     | States `:hover`, `:focus-visible`, `:nth-child(2n+1)`; attributes `[disabled]`, `[type=checkbox]`, `[aria-expanded="true"]`; descendants `" p"`, `" > li"`, `" + li"`, `" ~ p"` (the key starts with a space: a bare `p` is refused); `:not()`, `:is()`, `:where()`, `:has(> img)` one level deep; a final pseudo-element `::before`, or one of the vendor pseudo-elements of a range and a progress bar: `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`, `::-moz-range-thumb`, `::-moz-range-track`, `::-moz-range-progress`, `::-webkit-progress-bar`, `::-webkit-progress-value`, `::-moz-progress-bar` | Classes and ids (`.x`, `#x`), nested functional pseudo-classes, `[data-x=1]` (unquoted values are identifiers), any other vendor pseudo-element (`::-webkit-scrollbar`), anything after a pseudo-element, over 200 characters |
+| `media`    | Conditions such as `(max-width: 600px)`, `(prefers-color-scheme: dark)`, `print`, `(min-width: 40rem)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Empty conditions, braces, `;`, `@`, quotes, the same functions as in values, unbalanced brackets, over 200 characters                                                                                                         |
 
 Limits: 128 declarations in a rule, 32 rules in a style. Refusals raise `MarkupError` naming the
 property, selector or condition. Values may use the design tokens.

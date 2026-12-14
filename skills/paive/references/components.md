@@ -313,7 +313,7 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.avatar(name, *, ...)`                     | `image=None` (else initials on a tint which follows the name), `size="medium"` (`small`, `large`), `decorative=False` (hidden from assistive technology; else an image named `name`)                                                    |
 | `ui.image(src, alt, *, ...)`                  | `width=None`, `height=None` (give both), `ratio="auto"` (`square`, `video`, `wide`), `fit="cover"` or `"contain"`, `rounded=False`, `lazy=True`. `alt=""` marks decoration                                                              |
 | `ui.logo(*, ...)`                             | `href=None` (a link named by the logo's `alt`), `size="medium"` (`small`, `large`: `1.5`, `2`, `3rem` high), `id=None`. Shows `Branding.logo`: not lazy; with a `dark_src` one image per scheme (the other `display: none`, one `alt` read); nothing without a logo. Fits `header_bar(leading=)` |
-| `ui.icon(name, *, label=None, size="medium")` | `name` is one of the 47 in `ICON_NAMES` (`IconName`); `size` `small`, `medium`, `large` (`1em`, `1.25em`, `1.5em`). Decoration unless given a `label`                                                                                   |
+| `ui.icon(name, *, label=None, size="medium")` | `name` is one of the 83 in `ICON_NAMES` (`IconName`); `size` `small`, `medium`, `large` (`1rem`, `1.25rem`, `1.5rem`, fixed). Decoration unless given a `label`                                                                                   |
 
 ## Lists
 
@@ -704,7 +704,7 @@ def editing(value: str, error: str | None = None) -> Node:
     twice (a fragment loaded many times, the same chart for two periods) gives each its own `id`.
     The sparkline has no `id` and no table: show the values next to it.
 - Colours are the `--pv-chart-1` to `--pv-chart-6` tokens (override them in `Branding`; they keep
-    3:1 against the surfaces). A drawing fills its place up to 520px and shrinks with its text
+    3:1 against `--pv-bg` and `--pv-surface`). A drawing fills its place up to 520px and shrinks with its text
     where the place is narrower (no scrolling; its text is 17px at 520px, 10px at 300px).
 
 ## Formatting

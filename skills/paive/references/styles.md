@@ -48,8 +48,11 @@ view = htmx.div("...", css=CARD)
     (`[disabled]`, `[type=checkbox]`, `[aria-expanded="true"]`; an unquoted value must be an
     identifier, so `[data-x=1]` is refused), descendants whose key starts with a space (`" p"`,
     `" > li"`, `" + li"`, `" ~ p"`), `:not()`, `:is()`, `:where()` and `:has(> img)` one level deep,
-    and a final pseudo-element (`::before`, `::backdrop`) with nothing after it. Classes and ids are
-    refused. At most 200 characters.
+    and a final pseudo-element (`::before`, `::backdrop`) with nothing after it; of the vendor
+    pseudo-elements only those of a range and a progress bar (`::-webkit-slider-thumb`,
+    `::-webkit-slider-runnable-track`, `::-moz-range-thumb`, `::-moz-range-track`,
+    `::-moz-range-progress`, `::-webkit-progress-bar`, `::-webkit-progress-value`,
+    `::-moz-progress-bar`). Classes and ids are refused. At most 200 characters.
 - **`media` keys**: `(max-width: 600px)`, `(prefers-color-scheme: dark)`, `print`; not empty, no
     braces, `;`, `@`, quotes or the functions above. At most 200 characters.
 - Limits: 128 declarations in a rule, 32 rules in a style.
@@ -90,7 +93,14 @@ CARD = htmx.style(padding="1rem")  # the application's own styles
 DANGER = htmx.style(color="var(--pv-bad)")
 
 STYLES = Styles.of(CARD, [DANGER])
-BRANDING = Branding(variables={"--pv-accent": LightDark(light="#007652", dark="#3dc9a0")})
+BRANDING = Branding(
+    variables={
+        "--pv-accent": "#15803d",
+        "--pv-accent-hover": "#166534",
+        "--pv-accent-fg": LightDark(light="#166534", dark="#4ade80"),
+        "--pv-accent-soft": LightDark(light="#dcfce7", dark="rgb(21 128 61 / 0.2)"),
+    }
+)
 ```
 
 - `Styles.of(style, [more, styles], generator)` declares styles one by one or in groups; equal
@@ -128,7 +138,11 @@ from paive import Branding, LightDark
 BRANDING = Branding(
     variables={
         "--pv-radius": "4px",  # every scheme
-        "--pv-accent": LightDark(light="#007652", dark="#3dc9a0"),  # one value per scheme
+        # the accent: the fill and its hover, the accent as a text and a mark, and its tint
+        "--pv-accent": "#15803d",
+        "--pv-accent-hover": "#166534",
+        "--pv-accent-fg": LightDark(light="#166534", dark="#4ade80"),  # one value per scheme
+        "--pv-accent-soft": LightDark(light="#dcfce7", dark="rgb(21 128 61 / 0.2)"),
     }
 )
 css = BRANDING.stylesheet()
@@ -154,27 +168,59 @@ css = BRANDING.stylesheet()
     light scheme, the dark one for `prefers-color-scheme: dark` and for `data-theme="dark"`
     (`page(theme="dark")` sets it on `html` to force dark, `page(theme="light")` forces light).
 - `LightDark` needs both values, each checked as CSS, and may be given for any token. The colors
-    and `--pv-shadow` have a dark value of their own, written in the dark scheme either way (the
-    override's, or else the default). `--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius` and
-    `--pv-gap` are written there only when a `LightDark` gives them a dark value; the light value
-    holds otherwise.
-- When you override `--pv-accent` or any other colour, give it as a `LightDark` and keep a contrast
-    of at least 4.5:1 between text and its background in both schemes.
+    have a dark value of their own, written in the dark scheme either way (the override's, or else
+    the default). `--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius`, `--pv-radius-lg`,
+    `--pv-gap` and `--pv-shadow` are written there only when a `LightDark` gives them a dark value;
+    the light value holds otherwise.
+- The accent is a fill, `--pv-accent` (the primary button, the skip link, a done step) with `--pv-accent-text` on
+    it and `--pv-accent-hover` under the pointer; `--pv-accent-fg` is the accent as a text, a link,
+    an indicator or a mark, and `--pv-accent-soft` the tint of a selected or current item and of a
+    date range band. The keyboard focus ring is `--pv-focus`, not the accent. Override
+    them together (and `--pv-accent-text` when white is not readable on the fill): `--pv-accent`
+    alone changes only the primary button and the other fills above, and leaves the links in the
+    default accent.
+- Roles beyond the names: `--pv-surface-2` is for fields, the segmented track and tonal groups;
+    `--pv-text-tertiary` for helpers on white, not on grey fills; `--pv-fill`, `--pv-fill-hover` and
+    `--pv-fill-pressed` are the secondary button at rest, under the pointer and pressed,
+    `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` the ghost button (no fill at rest),
+    `--pv-fill-disabled` every disabled button with a fill (translucent, over the page or the
+    surface); `--pv-focus` the ring of every control (2px, 2px gap) and the focus bar of fields,
+    `--pv-focus-danger` the ring of a destructive button, `--pv-bad-fill` its fill with
+    `--pv-accent-text` on it; `--pv-avatar` on `--pv-avatar-soft` the blue avatar.
+- The contrast promise, in both schemes: 4.5:1 for `--pv-text`, `--pv-muted` and `--pv-accent-fg`
+    on `--pv-bg`, `--pv-surface`, `--pv-surface-2` and `--pv-accent-soft`; `--pv-text-tertiary` on
+    `--pv-surface` only (use `--pv-muted` for helper text elsewhere); `--pv-accent-text` on
+    `--pv-accent` and `--pv-bad-fill`; `--pv-avatar` on `--pv-avatar-soft`; `--pv-text` on
+    `--pv-fill`, `--pv-fill-hover` and `--pv-fill-pressed`; `--pv-ok`, `--pv-warn`, `--pv-bad` on
+    `--pv-surface`, `--pv-bg` and their own soft token. 3:1 for `--pv-border-strong`, `--pv-icon`,
+    `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`. Nothing else is promised (a tone colour on `--pv-surface-2` may be below
+    4.5:1). Keep these pairs when you override a colour; a colour readable only in one scheme is a
+    `LightDark`.
 
-| Token                                                 | Use                               | Light                                                            | Dark                                                             |
-| ----------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `--pv-font`, `--pv-mono`                              | text and monospace font stacks    | the stacks below                                                 | same                                                             |
-| `--pv-size`                                           | base font size                    | `93.75%`                                                         | same                                                             |
-| `--pv-radius`                                         | corner radius                     | `6px`                                                            | same                                                             |
-| `--pv-gap`                                            | standard spacing                  | `1rem`                                                           | same                                                             |
-| `--pv-bg`, `--pv-surface`, `--pv-surface-2`           | page, card and secondary surfaces | `#f6f7f9`, `#ffffff`, `#f0f2f5`                                  | `#13161a`, `#1b1f24`, `#23282f`                                  |
-| `--pv-border`                                         | borders                           | `#d9dde3`                                                        | `#343b44`                                                        |
-| `--pv-border-strong`                                  | boundary of form controls (3:1)   | `#808996`                                                        | `#6b7480`                                                        |
-| `--pv-text`, `--pv-muted`                             | text and secondary text           | `#1d232b`, `#5f6874`                                             | `#e3e7ec`, `#929ba6`                                             |
-| `--pv-accent`, `--pv-accent-text`, `--pv-accent-soft` | accent, text on it, soft accent   | `#2264d7`, `#ffffff`, `#e5eefc`                                  | `#6b9cf0`, `#0d1117`, `#1e2b40`                                  |
-| `--pv-ok`, `--pv-warn`, `--pv-bad`                    | status colors                     | `#1b7a44`, `#915f18`, `#c53030`                                  | `#4cc27f`, `#e0a84a`, `#f06b6b`                                  |
-| `--pv-shadow`                                         | elevation                         | `0 1px 2px rgb(0 0 0 / 0.05)`                                    | `none`                                                           |
-| `--pv-chart-1` to `--pv-chart-6`                      | categorical palette of the charts | `#00588a`, `#c47a00`, `#00574d`, `#c9669f`, `#8f2410`, `#4b8fcf` | `#3d7fd6`, `#f2b233`, `#1c8a6e`, `#f2a6d4`, `#d9553a`, `#d9d44a` |
+| Token                                                               | Use                                                    | Light                                                            | Dark                                                             |
+| ------------------------------------------------------------------- | ------------------------------------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `--pv-font`, `--pv-mono`                                            | text and monospace font stacks                         | the stacks below                                                 | same                                                             |
+| `--pv-size`                                                         | base font size (1rem; the page text is `0.875rem`)     | `100%`                                                           | same                                                             |
+| `--pv-radius`, `--pv-radius-lg`                                     | corner radius, and the one for larger boxes                         | `6px`, `12px`                                                    | same                                                             |
+| `--pv-gap`                                                          | standard spacing                                       | `1rem`                                                           | same                                                             |
+| `--pv-bg`, `--pv-surface`, `--pv-surface-2`                         | page, card; fields, segmented track, tonal groups                      | `#f7f7f7`, `#ffffff`, `#eeeeee`                                  | `#090909`, `#171717`, `#262626`                                  |
+| `--pv-border`                                                       | borders                                                | `#e2e2e2`                                                        | `#404040`                                                        |
+| `--pv-border-strong`                                                | boundary of form controls (3:1)                        | `#737373`                                                        | `#737373`                                                        |
+| `--pv-fill`, `--pv-fill-hover`, `--pv-fill-pressed`                 | secondary button: rest, hover, pressed                 | `rgb(9 9 9 / 0.08)`, `rgb(9 9 9 / 0.12)`, `rgb(9 9 9 / 0.18)`    | `rgb(255 255 255 / 0.1)`, `rgb(255 255 255 / 0.15)`, `rgb(255 255 255 / 0.22)` |
+| `--pv-fill-ghost-hover`, `--pv-fill-ghost-pressed`                  | ghost button: hover, pressed                           | `rgb(9 9 9 / 0.04)`, `rgb(9 9 9 / 0.1)`                          | `rgb(255 255 255 / 0.05)`, `rgb(255 255 255 / 0.12)`             |
+| `--pv-fill-disabled`                                                | fill of a disabled button                              | `rgb(9 9 9 / 0.05)`                                              | `rgb(255 255 255 / 0.07)`                                        |
+| `--pv-focus`, `--pv-focus-danger`                                   | focus ring and bar (3:1); ring of a destructive button | `#461db8`, `#9b2219`                                             | `#a498fe`, `#fa796f`                                             |
+| `--pv-text`, `--pv-muted`                                           | text and secondary text                                | `#090909`, `#525252`                                             | `#ffffff`, `#c6c6c6`                                             |
+| `--pv-text-tertiary`, `--pv-text-disabled`                          | helpers on white, not on grey fills; a disabled text              | `#737373`, `#a3a3a3`                                             | `#a3a3a3`, `#525252`                                             |
+| `--pv-icon`                                                         | icons (3:1)                                            | `#525252`                                                        | `#a3a3a3`                                                        |
+| `--pv-accent`, `--pv-accent-hover`, `--pv-accent-text`              | accent fill, under the pointer, text on it             | `#5524df`, `#461db8`, `#ffffff`                                  | `#5524df`, `#461db8`, `#ffffff`                                  |
+| `--pv-accent-fg`, `--pv-accent-soft`                                | accent text, links and marks; selected tint, date band | `#461db8`, `#ecebff`                                             | `#a498fe`, `rgb(85 36 223 / 0.2)`                                |
+| `--pv-ok`, `--pv-warn`, `--pv-bad`                                  | status colors                                          | `#17803d`, `#9d530f`, `#bb251a`                                  | `#17a34a`, `#f79009`, `#fa796f`                                  |
+| `--pv-ok-soft`, `--pv-warn-soft`, `--pv-bad-soft`                   | status tints                                           | `#dcfce7`, `#fff7d4`, `#fef3f2`                                  | `#052e16`, `#442106`, `#460d09`                                  |
+| `--pv-bad-fill`                                                     | fill of a destructive button                           | `#bb251a`                                                        | `#bb251a`                                                        |
+| `--pv-avatar`, `--pv-avatar-soft`                                   | text and background of the blue avatar                 | `#0c66cc`, `#ebf4ff`                                             | `#cce4ff`, `#00438f`                                             |
+| `--pv-shadow`                                                       | elevation                                              | `none`                                                           | same                                                             |
+| `--pv-chart-1` to `--pv-chart-6`                                    | categorical palette of the charts                      | `#00588a`, `#c47a00`, `#00574d`, `#c9669f`, `#8f2410`, `#4b8fcf` | `#3d7fd6`, `#f2b233`, `#1c8a6e`, `#f2a6d4`, `#d9553a`, `#d9d44a` |
 
 `--pv-font` is `"Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` and
 `--pv-mono` is `"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`.

@@ -106,11 +106,11 @@ _CHOICE: Final = htmx.style(
 )
 _CHOICE_INPUT: Final = htmx.style(
     flex_shrink=0,
-    # at least 24px whatever the root size: 1.5rem is 22.5px at the 93.75% root (WCAG 2.5.8)
+    # at least 24px whatever the root size: 1.5rem is less below a 16px root (WCAG 2.5.8)
     width="max(1.5rem, 24px)",
     height="max(1.5rem, 24px)",
     margin=0,
-    accent_color="var(--pv-accent)",
+    accent_color="var(--pv-accent-fg)",
     when={
         ":focus-visible": focus_ring(2),
     },
@@ -134,8 +134,8 @@ _SWITCH: Final = htmx.style(
     {
         "--switch-thumb": "var(--pv-surface)",
         "--switch-track": "var(--pv-border-strong)",
-        "--switch-on": "var(--pv-accent)",
-        "--switch-focus": "var(--pv-accent)",
+        "--switch-on": "var(--pv-accent-fg)",
+        "--switch-focus": "var(--pv-focus)",
     },
     appearance="none",
     flex_shrink=0,
@@ -185,7 +185,7 @@ _SLIDER: Final = htmx.style(
     width="100%",
     min_height="max(1.5rem, 24px)",
     margin=0,
-    accent_color="var(--pv-accent)",
+    accent_color="var(--pv-accent-fg)",
     when={
         ":focus-visible": focus_ring(2),
         ":disabled": {"opacity": 0.6, "cursor": "not-allowed"},

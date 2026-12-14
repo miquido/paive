@@ -56,6 +56,45 @@ type ButtonSize = Literal["small", "medium"]
 type Tone = Literal["info", "success", "warning", "error"]
 type Heading = Literal[2, 3, 4, 5, 6]
 type Anchor = Literal["start", "end"]
+type TextStyle = Literal[
+    "heading-large",
+    "heading-medium",
+    "heading-small",
+    "paragraph-medium",
+    "label-medium",
+    "paragraph-small",
+    "code-small",
+    "code-medium",
+]
+
+# the type scale of the design: the size, the line height and the weight of each text style. Sizes
+# are in rem (16px at the default root); a line height is a unitless ratio ``calc(line / size)``, so
+# a text set larger than its style (a heading of another size) keeps its proportion instead of
+# overlapping. ``base.css`` writes h1-h3 and the body by the same values (tests compare them); its
+# h4-h6 are the body size at a heavier weight and are not a style here
+TEXT_STYLES: Final[Mapping[TextStyle, Mapping[str, str | int]]] = {
+    "heading-large": {"font-size": "1.5rem", "line-height": "calc(32 / 24)", "font-weight": 500},
+    "heading-medium": {"font-size": "1.25rem", "line-height": "calc(28 / 20)", "font-weight": 500},
+    "heading-small": {"font-size": "1rem", "line-height": "calc(24 / 16)", "font-weight": 500},
+    "paragraph-medium": {
+        "font-size": "0.875rem",
+        "line-height": "calc(20 / 14)",
+        "font-weight": 400,
+    },
+    # the weight is the one of its place: 500 on a button
+    "label-medium": {"font-size": "0.875rem", "line-height": "calc(16 / 14)"},
+    "paragraph-small": {"font-size": "0.75rem", "line-height": "calc(16 / 12)", "font-weight": 400},
+    "code-small": {
+        "font-family": "var(--pv-mono)",
+        "font-size": "0.75rem",
+        "line-height": "calc(16 / 12)",
+    },
+    "code-medium": {
+        "font-family": "var(--pv-mono)",
+        "font-size": "0.8125rem",
+        "line-height": "calc(20 / 13)",
+    },
+}
 
 # the popover of a menu or a ``popover`` is placed by the browser next to its invoker (its implicit
 # anchor, as the invoker names it by ``commandfor`` or ``popovertarget``), flipping to the other
@@ -69,7 +108,7 @@ ANCHORED_PANEL: Final = htmx.style(
     color="var(--pv-text)",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    border_radius="0.5rem",
     box_shadow="var(--pv-shadow)",
     position_try_fallbacks="flip-block, flip-inline",
 )
@@ -81,7 +120,7 @@ ANCHOR_AREAS: Final[Mapping[Anchor, Style]] = {
 }
 
 
-def focus_ring(offset: int, /, *, color: str = "var(--pv-accent)") -> Mapping[str, str]:
+def focus_ring(offset: int, /, *, color: str = "var(--pv-focus)") -> Mapping[str, str]:
     """The declarations of the focus outline: 2px of ``color``, ``offset`` pixels from the box."""
     return {"outline": f"2px solid {color}", "outline-offset": f"{offset}px"}
 
@@ -110,12 +149,30 @@ HEADINGS: Final[Mapping[Heading, Callable[..., Node]]] = _Headings(
 # keys of a view and of the nodes of a graph
 KEY_TEXT: Final = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
-# what a tone is - how it is announced and its color, the base look for no color
-TONES: Final[Mapping[Tone, tuple[Literal["alert", "status"], str | None]]] = {
-    "info": ("status", None),
-    "success": ("status", "var(--pv-ok)"),
-    "warning": ("alert", "var(--pv-warn)"),
-    "error": ("alert", "var(--pv-bad)"),
+
+class TonePaint(NamedTuple):
+    """The colour of a tone and the tint under a text of that colour, both tokens.
+
+    A text of ``color`` is readable on the surface, the page and its own ``soft`` tint, not on the
+    second surface.
+    """
+
+    color: str
+    soft: str
+
+
+class ToneLook(NamedTuple):
+    """What a tone is: how it is announced and its paint, ``None`` for the base look."""
+
+    role: Literal["alert", "status"]
+    paint: TonePaint | None
+
+
+TONES: Final[Mapping[Tone, ToneLook]] = {
+    "info": ToneLook("status", None),
+    "success": ToneLook("status", TonePaint("var(--pv-ok)", "var(--pv-ok-soft)")),
+    "warning": ToneLook("alert", TonePaint("var(--pv-warn)", "var(--pv-warn-soft)")),
+    "error": ToneLook("alert", TonePaint("var(--pv-bad)", "var(--pv-bad-soft)")),
 }
 
 # what a request does to the activated control: it is dropped while another one runs, never
@@ -152,7 +209,7 @@ def tone_role(tone: Tone) -> Literal["alert", "status"]:
     if tone not in TONES:
         raise MarkupError(f"Unknown tone: {tone!r}")
 
-    return TONES[tone][0]
+    return TONES[tone].role
 
 
 # what `#id` selects as written - other characters of an identifier would need escaping

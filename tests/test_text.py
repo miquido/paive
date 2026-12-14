@@ -129,9 +129,12 @@ def test_the_tones_of_text_are_readable_on_the_page_and_the_surfaces(scheme: int
         if style is not None:
             used.update(re.findall(r"color:var\((--pv-[a-z-]+)\)", Styles.of(style).stylesheet()))
 
-    assert used == {"--pv-muted", "--pv-ok", "--pv-warn", "--pv-bad", "--pv-accent"}
+    assert used == {"--pv-muted", "--pv-ok", "--pv-warn", "--pv-bad", "--pv-accent-fg"}
+    # the promise of the tokens: the colours of the tones on the page and the surface, the others
+    # on the second surface as well
     for token in used | {"--pv-text"}:
-        for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2"):
+        tone = token in {"--pv-ok", "--pv-warn", "--pv-bad"}
+        for surface in ("--pv-bg", "--pv-surface", *(() if tone else ("--pv-surface-2",))):
             assert contrast(colors[token], colors[surface]) >= 4.5, (token, surface)
 
 

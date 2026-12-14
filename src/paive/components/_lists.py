@@ -47,7 +47,7 @@ _ROW_LINK: Final = htmx.style(
 # makes up for the border, so the content does not move
 _ROW_CURRENT: Final = htmx.style(
     padding_inline_start="calc(0.75rem - 4px)",
-    border_inline_start="4px solid var(--pv-accent)",
+    border_inline_start="4px solid var(--pv-accent-fg)",
     background="var(--pv-accent-soft)",
 )
 _ROW_SLOT: Final = htmx.style(display="flex", flex="none", align_items="center")
@@ -84,7 +84,7 @@ _NAV_VERTICAL: Final = htmx.style(
         " ul": {"display": "grid", "gap": "0.125rem"},
         ' a[aria-current="page"]': {
             "padding-inline-start": "calc(0.75rem - 3px)",
-            "border-inline-start": "3px solid var(--pv-accent)",
+            "border-inline-start": "3px solid var(--pv-accent-fg)",
         },
     }
 )
@@ -93,7 +93,7 @@ _NAV_HORIZONTAL: Final = htmx.style(
         " ul": {"display": "flex", "flex-wrap": "wrap", "align-items": "center", "gap": "0.25rem"},
         ' a[aria-current="page"]': {
             "padding-bottom": "calc(0.4rem - 3px)",
-            "border-bottom": "3px solid var(--pv-accent)",
+            "border-bottom": "3px solid var(--pv-accent-fg)",
         },
     }
 )
@@ -179,7 +179,7 @@ _STEP_STATES: Final[Mapping[StepState, Style | None]] = {
     "current": htmx.style(
         color="var(--pv-text)",
         font_weight=600,
-        when={"::before": {"border-color": "var(--pv-accent)", "border-width": "3px"}},
+        when={"::before": {"border-color": "var(--pv-accent-fg)", "border-width": "3px"}},
     ),
     # a check mark in place of the number - the shape differs, not only the colour
     "done": htmx.style(

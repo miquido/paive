@@ -254,10 +254,11 @@ Accessibility:
 
 - `heading` sets the level of the outline and `size` only the look: choose the level for the
     structure, not the size. The page's own title is the `h1`, so `level` is 2 to 6
-- `text(tone=)` takes the text colours of the design, each 4.5:1 or more on the page and the
-    surfaces in both schemes. Colour alone says nothing to everyone: say it in words too.
-    `truncate=True` cuts the text with an ellipsis, not for assistive technology: what is cut should
-    be somewhere else in full. `mono=True` wraps anywhere, for identifiers
+- `text(tone=)` takes the text colours of the design, each 4.5:1 or more on the page and the surface
+    in both schemes, and `muted` and `accent` on `--pv-surface-2` as well (the
+    [contrast promise](frontend.md#design-tokens)). Colour alone says nothing to everyone: say it in
+    words too. `truncate=True` cuts the text with an ellipsis, not for assistive technology: what is
+    cut should be somewhere else in full. `mono=True` wraps anywhere, for identifiers
 - `link(external=True)` opens a new tab (`noopener noreferrer`), says so in a text for assistive
     technology (`new_tab_text`, in the language of the page) and shows a small icon
 - `tag` is plain text unless it has `remove`: then a button with an "x" sends the request. Its name
@@ -289,9 +290,12 @@ Accessibility:
 | ------------------------------------------ | -------------------------------------------- |
 | `icon(name, *, label=None, size="medium")` | A small drawn icon in the colour of its text |
 
-There are 47 stroke icons of the library's own, named in `ICON_NAMES` (the literal type is
-`IconName`; a `Size`: `small`, `medium` or `large`, `1em`, `1.25em` or `1.5em`, so an icon follows
-the font size of its place). An unknown name is a `MarkupError`.
+There are 83 stroke icons, named in `ICON_NAMES` (the literal type is `IconName`). Those up to `fit`
+are the library's own drawings; the rest are drawn after [Lucide](https://lucide.dev) (ISC licence;
+`database`, `square` and `command` derive from Feather, also MIT - the notice ships as
+`src/paive/components/lucide.LICENSE`). `settings` and `sliders` draw the same sliders. The `size`
+is a `Size`: `small`, `medium` or `large`, `1rem`, `1.25rem` or `1.5rem` - fixed sizes, which follow
+the root font size of the page and not the text around the icon. An unknown name is a `MarkupError`.
 
 ```python
 from paive import ui

@@ -72,7 +72,7 @@ _ZONE: Final = htmx.style(
     border_radius="var(--pv-radius)",
     when={
         ":focus-within": focus_ring(2),
-        **dragged_over({"border-color": "var(--pv-accent)"}),
+        **dragged_over({"border-color": "var(--pv-accent-fg)"}),
         ":has(input:disabled)": {"opacity": 0.6},
     },
 )

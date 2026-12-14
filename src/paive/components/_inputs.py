@@ -69,10 +69,10 @@ _SEGMENT: Final = htmx.style(
         "--seg-text": "var(--pv-text)",
         "--seg-on-bg": "var(--pv-accent-soft)",
         "--seg-on-text": "var(--pv-text)",
-        "--seg-bar": "var(--pv-accent)",
+        "--seg-bar": "var(--pv-accent-fg)",
         "--seg-hover": "var(--pv-surface-2)",
         "--seg-line": "var(--pv-border-strong)",
-        "--seg-focus": "var(--pv-accent)",
+        "--seg-focus": "var(--pv-focus)",
     },
     # the radio is hidden and stays focusable, so the label is what it is placed against
     position="relative",

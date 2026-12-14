@@ -105,8 +105,8 @@ _MARKER_DOT: Final = htmx.style(
     height=_DOT_SIZE,
 )
 _MARKER_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=color, border_color=color) if color else None
-    for tone, (_, color) in TONES.items()
+    tone: htmx.style(color=paint.color, border_color=paint.color) if paint else None
+    for tone, (_, paint) in TONES.items()
 }
 _BODY: Final = htmx.style(display="grid", gap="0.125rem", min_width=0, overflow_wrap="anywhere")
 _HEAD: Final = htmx.style(

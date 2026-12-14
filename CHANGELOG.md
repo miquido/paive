@@ -1,5 +1,75 @@
 # Changelog
 
+## Unreleased
+
+A redesign of the look: new design tokens, a 16 px root with 14 px body text, the accent split
+into a fill and a foreground, and new icons.
+
+Breaking changes of the API and of the look are marked **Breaking** under Changed.
+
+### Added
+
+- Design tokens `--pv-text-tertiary` (helper text on `--pv-surface`), `--pv-text-disabled`,
+    `--pv-icon`, `--pv-accent-fg` (the accent as a text, a ring or a mark), `--pv-accent-hover`,
+    `--pv-ok-soft`, `--pv-warn-soft`, `--pv-bad-soft` and `--pv-radius-lg` (12px); the fills of
+    buttons `--pv-fill`, `--pv-fill-hover`, `--pv-fill-pressed`, `--pv-fill-ghost-hover`,
+    `--pv-fill-ghost-pressed` and `--pv-fill-disabled` (translucent over what is under them);
+    `--pv-focus` (the focus ring of every control and the focus bar of a field) and
+    `--pv-focus-danger` (the ring of a destructive button); `--pv-bad-fill` (the danger button);
+    `--pv-avatar` and `--pv-avatar-soft` (a blue avatar). All in `Token` and `TOKENS`.
+- 36 icons of `ui.icon`: `sliders` (the drawing of `settings`, which stays) and 35 drawn after
+    Lucide (ISC licence; `database`, `square` and `command`, derived from Feather, also MIT; shipped
+    as `paive/components/lucide.LICENSE`): `scroll-text`, `brain`,
+    `database`, `message-square-code`, `scan-search`, `activity`, `flask`, `shield-check`,
+    `app-window`, `code-xml`, `bot`, `workflow`, `route`, `wrench`, `cpu`, `sparkles`, `plug`,
+    `key-round`, `play`, `pause`, `square`, `loader-circle`, `history`, `git-branch`, `rotate-ccw`,
+    `thumbs-up`, `thumbs-down`, `gauge`, `panel-left-close`, `panel-left-open`, `chevrons-up-down`,
+    `command`, `arrow-up-down`, `grip-vertical`, `tag`. The package licence is now
+    `MIT AND 0BSD AND OFL-1.1 AND ISC`.
+- `htmx.style(when=)` accepts the vendor pseudo-elements of a range and a progress bar, a closed
+    list: `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`, `::-moz-range-thumb`,
+    `::-moz-range-track`, `::-moz-range-progress`, `::-webkit-progress-bar`,
+    `::-webkit-progress-value`, `::-moz-progress-bar`. No other vendor pseudo-element is accepted.
+
+### Changed
+
+- **Breaking:** new default values of the colour tokens (`--pv-bg`, `--pv-surface`,
+    `--pv-surface-2`, `--pv-border`, `--pv-border-strong`, `--pv-text`, `--pv-muted`, `--pv-accent`
+    `#5524df`, `--pv-accent-text` (white in dark too), `--pv-accent-soft` (translucent in dark),
+    `--pv-ok`, `--pv-warn`, `--pv-bad`); `--pv-shadow` is `none` in both schemes; the panels of
+    menus, popovers and the list of a combobox have a radius of `0.5rem` (8px), no longer
+    `--pv-radius`. The chart tokens are unchanged.
+- **Breaking:** `--pv-size` is `100%` (was `93.75%`), so `1rem` is 16px by default and every size
+    in `rem`, the application's own included, grows by about 7%. The text of a page is `0.875rem`
+    (14px) on a 20/14 line height, the headings follow a new type scale (h1 24/32, h2 20/28,
+    h3 16/24 at weight 500; h4 to h6 14/20 at 600), the main area has new paddings and gap, and the
+    side column no border.
+- **Breaking:** `--pv-accent` is a fill only (the primary button, the skip link, a done step).
+    Links, indicators, the bars of current items, outlines, borders and the `accent-color` of
+    checkboxes, switches, sliders and gauges use `--pv-accent-fg`; focus rings use `--pv-focus`. An
+    application which overrides only `--pv-accent` keeps the default accent on those: rebrand with
+    `--pv-accent`, `--pv-accent-hover`, `--pv-accent-fg`, `--pv-accent-soft` and `--pv-focus` (and
+    `--pv-accent-text` where white is not readable on the fill).
+- **Breaking:** the contrast promise of the tokens is narrowed to the pairs the design uses (see
+    Design tokens in `docs/frontend.md`): `--pv-ok`, `--pv-warn` and `--pv-bad` are readable on
+    `--pv-surface`, `--pv-bg` and their own soft token, no longer on `--pv-surface-2` or
+    `--pv-accent-soft`; the new `--pv-text-tertiary` is promised on `--pv-surface` only.
+- **Breaking:** the sizes of `ui.icon` are fixed: `small`, `medium` and `large` are `1rem`,
+    `1.25rem` and `1.5rem` (were `1em`, `1.25em` and `1.5em`, following the text around them), and
+    an icon in a line of text is centred on its lowercase letters (`vertical-align: middle`).
+- **Breaking:** the chart colours are promised 3:1 against `--pv-bg` and `--pv-surface` only, no
+    longer against `--pv-surface-2`; the colours are unchanged.
+- **Breaking:** the look of the buttons: the primary button fills with `--pv-accent-hover` under the
+    pointer; the secondary button is a `--pv-fill` (hover `--pv-fill-hover`, pressed
+    `--pv-fill-pressed`) with `--pv-text` and no visible border; the ghost button has no fill at rest
+    and `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` under the pointer; the danger button
+    fills with `--pv-bad-fill`, writes its label in `--pv-accent-text` and has a `--pv-focus-danger`
+    focus ring; a disabled button is flat (`--pv-fill-disabled`, `--pv-text-disabled`, no opacity)
+    and does not change under the pointer. No button brightens with a filter any more, but the
+    danger one under the pointer.
+- `ui.badge` and `ui.tag` of the `success`, `warning` and `error` tones sit on their tone's soft
+    token (`--pv-ok-soft`, `--pv-warn-soft`, `--pv-bad-soft`), not on `--pv-surface-2`.
+
 ## 0.4.0
 
 An API pass toward an application-like API, and new chat, media and waterfall features.

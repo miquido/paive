@@ -122,12 +122,12 @@ _TRACK: Final = htmx.style(
     width="100%",
     height="1rem",
     overflow="visible",
-    color="var(--pv-accent)",
+    color="var(--pv-accent-fg)",
     background="var(--pv-surface-2)",
     border_radius="2px",
 )
 _TRACK_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=color) if color else None for tone, (_, color) in TONES.items()
+    tone: htmx.style(color=paint.color) if paint else None for tone, (_, paint) in TONES.items()
 }
 _SCALE: Final = htmx.style(
     padding_inline="0.5rem",

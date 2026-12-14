@@ -31,8 +31,8 @@ _MESSAGE: Final = htmx.style(
     border_radius="var(--pv-radius)",
 )
 _MESSAGE_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=color, border_color=color) if color else None
-    for tone, (_, color) in TONES.items()
+    tone: htmx.style(color=paint.color, border_color=paint.color) if paint else None
+    for tone, (_, paint) in TONES.items()
 }
 _BADGE: Final = htmx.style(
     display="inline-block",
@@ -44,7 +44,8 @@ _BADGE: Final = htmx.style(
     border_radius="999px",
 )
 _BADGE_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=color) if color else None for tone, (_, color) in TONES.items()
+    tone: htmx.style(color=paint.color, background=paint.soft) if paint else None
+    for tone, (_, paint) in TONES.items()
 }
 
 # the most lines a skeleton draws - a placeholder, not a page
@@ -59,7 +60,7 @@ _GAUGE_HEAD: Final = htmx.style(
         " > span:last-child": {"color": "var(--pv-muted)", "font-variant-numeric": "tabular-nums"}
     },
 )
-_GAUGE_BAR: Final = htmx.style(width="100%", height="0.6rem", accent_color="var(--pv-accent)")
+_GAUGE_BAR: Final = htmx.style(width="100%", height="0.6rem", accent_color="var(--pv-accent-fg)")
 # the ring is drawn by its borders, the one coloured part turns; with less motion it stands still
 # the space below is that of a message and of a paragraph - what follows does not touch it
 # a row of its own (``flex``, not ``inline-flex``), so two spinners do not run together on a line
@@ -76,7 +77,7 @@ _SPINNER_RING: Final = htmx.style(
     width="1rem",
     height="1rem",
     border="2px solid var(--pv-border-strong)",
-    border_top_color="var(--pv-accent)",
+    border_top_color="var(--pv-accent-fg)",
     border_radius="50%",
     animation=f"{SPIN} 0.8s linear infinite",
     media={

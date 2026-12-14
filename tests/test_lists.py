@@ -60,7 +60,7 @@ def test_the_current_row_marks_the_link_and_a_border() -> None:
     assert 'aria-current="page"' in html
     assert "aria-current" not in render(list_row("Title", href="/p/1"))
     sheet = _sheet()
-    assert "border-inline-start:4px solid var(--pv-accent)" in sheet
+    assert "border-inline-start:4px solid var(--pv-accent-fg)" in sheet
     assert "font-weight:600" in sheet
 
 

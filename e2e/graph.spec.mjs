@@ -610,7 +610,11 @@ test("removing while another service is hovered keeps the highlight of that one"
   await attached(services(page));
   const graph = services(page);
   const near = async () => (await nearOf(graph)).nodes;
-  await graph.getByRole("group", { exact: true, name: "orders" }).hover();
+  // near its top edge: the removal below lays the graph out anew and moves orders up the page, past
+  // a pointer on its middle
+  await graph
+    .getByRole("group", { exact: true, name: "orders" })
+    .hover({ position: { x: 8, y: 8 } });
   await expect
     .poll(near)
     .toEqual(

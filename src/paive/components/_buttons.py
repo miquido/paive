@@ -49,22 +49,67 @@ _BUTTON: Final = htmx.style(
     border="1px solid var(--pv-accent)",
     border_radius="var(--pv-radius)",
     when={
-        ":hover": {"text-decoration": "none", "filter": "brightness(1.08)"},
+        ":hover": {"text-decoration": "none"},
         ":focus-visible": focus_ring(2),
-        "[disabled]": {"cursor": "not-allowed", "opacity": 0.6},
+        "[disabled]": {"cursor": "not-allowed"},
         # a request in flight (htmx puts its class on the element, matched as an attribute because
         # the grammar of selectors has no classes) - the button is not disabled, which would take
         # the focus from it, so this is how it shows
         '[class~="htmx-request"]': {"cursor": "progress", "opacity": 0.7},
     },
 )
-_BUTTON_VARIANTS: Final[Mapping[Variant, Style | None]] = {
-    "primary": None,
-    "secondary": htmx.style(color="var(--pv-accent)", background="transparent"),
-    "ghost": htmx.style(
-        color="var(--pv-text)", background="transparent", border_color="var(--pv-border)"
+# a disabled button is flat: the fill of a disabled one and the text colour of one, no dimming. The
+# rules of the pointer name ``:not([disabled])``, so a disabled button does not answer to them
+_DISABLED_FILL: Final[Mapping[str, str]] = {
+    "color": "var(--pv-text-disabled)",
+    "background": "var(--pv-fill-disabled)",
+    "border-color": "var(--pv-fill-disabled)",
+}
+_BUTTON_VARIANTS: Final[Mapping[Variant, Style]] = {
+    # the fill under the pointer is its own token
+    "primary": htmx.style(
+        when={
+            ":not([disabled]):hover": {
+                "background": "var(--pv-accent-hover)",
+                "border-color": "var(--pv-accent-hover)",
+            },
+            "[disabled]": _DISABLED_FILL,
+        }
     ),
-    "danger": htmx.style(background="var(--pv-bad)", border_color="var(--pv-bad)"),
+    # the translucent fill is the shape: it has no border of its own
+    "secondary": htmx.style(
+        color="var(--pv-text)",
+        background="var(--pv-fill)",
+        border_color="transparent",
+        when={
+            ":not([disabled]):hover": {"background": "var(--pv-fill-hover)"},
+            ":not([disabled]):active": {"background": "var(--pv-fill-pressed)"},
+            "[disabled]": _DISABLED_FILL,
+        },
+    ),
+    # no fill at rest, one under the pointer and pressed
+    "ghost": htmx.style(
+        color="var(--pv-text)",
+        background="transparent",
+        border_color="var(--pv-border)",
+        when={
+            ":not([disabled]):hover": {"background": "var(--pv-fill-ghost-hover)"},
+            ":not([disabled]):active": {"background": "var(--pv-fill-ghost-pressed)"},
+            "[disabled]": {"color": "var(--pv-text-disabled)"},
+        },
+    ),
+    # --pv-bad is a text colour, too light a fill for white in the dark scheme: the fill is its
+    # own token, with the white of the button on it; the fill has none to change under the
+    # pointer, so it is a little lighter
+    "danger": htmx.style(
+        background="var(--pv-bad-fill)",
+        border_color="var(--pv-bad-fill)",
+        when={
+            ":not([disabled]):hover": {"filter": "brightness(1.08)"},
+            ":focus-visible": focus_ring(2, color="var(--pv-focus-danger)"),
+            "[disabled]": _DISABLED_FILL,
+        },
+    ),
 }
 _BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
     "medium": None,
@@ -93,7 +138,7 @@ _COPY_ROW: Final = htmx.style(
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     _BUTTON,
-    (style for style in _BUTTON_VARIANTS.values() if style is not None),
+    _BUTTON_VARIANTS.values(),
     (style for style in _BUTTON_SIZES.values() if style is not None),
     _BUTTON_BLOCK,
     _ICON_BUTTON,

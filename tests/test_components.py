@@ -1,4 +1,5 @@
 import inspect
+import re
 from collections.abc import Iterable, Mapping, MutableSet, Sequence, Set
 from typing import TypeAliasType, get_args, get_origin, get_type_hints
 
@@ -17,8 +18,9 @@ from paive.components import (
     Option,
     Row,
     Target,
+    Tone,
 )
-from paive.components._base import HEADINGS
+from paive.components._base import HEADINGS, focus_ring
 from paive.components._buttons import (
     _BUTTON,
     _BUTTON_BLOCK,
@@ -28,14 +30,17 @@ from paive.components._buttons import (
     link_button,
 )
 from paive.components._data import _NUMERIC, code_block, table
-from paive.components._feedback import _BADGE_TONES, badge, lazy, loading, message, skeleton
-from paive.components._fields import checkbox, field, number_field, select, text_area
+from paive.components._feedback import _BADGE, _BADGE_TONES, badge, lazy, loading, message, skeleton
+from paive.components._fields import _SWITCH, checkbox, field, number_field, select, text_area
 from paive.components._forms import _FORM, filters, form
+from paive.components._inputs import _SEGMENT
 from paive.components._layout import card, columns, stat, stats
 from paive.components._navigation import nav_tabs
+from paive.components._text import _TAG, _TAG_TONES
 from paive.markup import Child, MarkupError, Style, htmx, render
 from paive.pages import page_head
 from paive.texts import Texts
+from tests._helpers import composited, contrast, scheme_values
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -66,6 +71,115 @@ def test_plain_button_has_no_request() -> None:
     assert 'data-action="open"' in html
     assert _name(_BUTTON_VARIANTS["ghost"]) in html
     assert _name(_BUTTON_SIZES["small"]) in html
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_text_of_a_button_with_a_fill_is_readable_on_it(scheme: int) -> None:
+    # the danger button has the fill of its own, --pv-bad-fill, with the white of the button on it
+    colors = scheme_values(scheme)
+    base = _BUTTON.css.replace(": ", ":")
+    danger = _BUTTON_VARIANTS["danger"].css.replace(": ", ":")
+    assert ";color:var(--pv-accent-text);" in base
+    assert "background:var(--pv-accent);" in base
+    assert danger.split("}")[0].endswith(
+        "{background:var(--pv-bad-fill);border-color:var(--pv-bad-fill)"
+    )
+    for fill in ("--pv-accent", "--pv-bad-fill"):
+        assert contrast(colors["--pv-accent-text"], colors[fill]) >= 4.5, fill
+
+
+def test_only_the_primary_button_fills_with_the_hover_token_under_the_pointer() -> None:
+    assert "filter" not in _BUTTON.css
+    primary = _BUTTON_VARIANTS["primary"]
+    assert (
+        ":not([disabled]):hover{background:var(--pv-accent-hover);border-color:var(--pv-accent-hover)}"
+        in primary.css.replace(": ", ":")
+    )
+    for variant in ("secondary", "ghost", "danger"):
+        assert "--pv-accent-hover" not in _BUTTON_VARIANTS[variant].css
+
+
+def test_the_secondary_button_is_a_fill_and_the_ghost_one_has_none_at_rest() -> None:
+    secondary = _BUTTON_VARIANTS["secondary"].css.replace(": ", ":")
+    assert "{color:var(--pv-text);background:var(--pv-fill);border-color:transparent" in secondary
+    assert ":not([disabled]):hover{background:var(--pv-fill-hover)}" in secondary
+    assert ":not([disabled]):active{background:var(--pv-fill-pressed)}" in secondary
+    ghost = _BUTTON_VARIANTS["ghost"].css.replace(": ", ":")
+    assert "{color:var(--pv-text);background:transparent;border-color:var(--pv-border)" in ghost
+    assert ":not([disabled]):hover{background:var(--pv-fill-ghost-hover)}" in ghost
+    assert ":not([disabled]):active{background:var(--pv-fill-ghost-pressed)}" in ghost
+    # the fill is the shape and the hover, so neither lightens by a filter
+    assert "filter" not in secondary
+    assert "filter" not in ghost
+
+
+def test_a_disabled_button_is_flat_and_does_not_answer_to_the_pointer() -> None:
+    flat = (
+        "[disabled]{color:var(--pv-text-disabled);background:var(--pv-fill-disabled);"
+        "border-color:var(--pv-fill-disabled)}"
+    )
+    for variant in ("primary", "secondary", "danger"):
+        assert flat in _BUTTON_VARIANTS[variant].css.replace(": ", ":"), variant
+
+    assert "[disabled]{color:var(--pv-text-disabled)}" in _BUTTON_VARIANTS["ghost"].css.replace(
+        ": ", ":"
+    )
+    # no dimming of a disabled one, whatever its look
+    assert "opacity" not in _BUTTON.css.replace(": ", ":").split("[disabled]{")[1].split("}")[0]
+    # every rule of the pointer leaves a disabled button alone
+    for variant in ("primary", "secondary", "ghost", "danger"):
+        for selector in re.findall(
+            r"\.[\w-]+((?::[\w()\[\]-]+)+)\{", _BUTTON_VARIANTS[variant].css
+        ):
+            if ":hover" in selector or ":active" in selector:
+                assert selector.startswith(":not([disabled])"), (variant, selector)
+
+
+def test_the_focus_ring_of_every_control_is_the_focus_token() -> None:
+    assert focus_ring(2) == {"outline": "2px solid var(--pv-focus)", "outline-offset": "2px"}
+    for style, custom in ((_SEGMENT, "--seg-focus"), (_SWITCH, "--switch-focus")):
+        assert f"{custom}:var(--pv-focus);" in style.css.replace(": ", ":")
+
+
+def test_the_danger_button_has_the_focus_ring_of_its_own() -> None:
+    assert "var(--pv-focus-danger)" in _BUTTON_VARIANTS["danger"].css
+    assert ":focus-visible{outline:2px solid var(--pv-focus-danger)" in _BUTTON_VARIANTS[
+        "danger"
+    ].css.replace(": ", ":")
+    assert "var(--pv-focus)" in _BUTTON.css
+    # both rules are of the same specificity: the danger ring wins only by coming later
+    sheet = STYLES.stylesheet()
+    base = sheet.index(f".{_BUTTON.name}:focus-visible")
+    danger = sheet.index(f".{_BUTTON_VARIANTS['danger'].name}:focus-visible")
+    assert base < danger
+
+
+def _declared(style: Style, property_: str, /) -> str | None:
+    # the token a style gives ``property_`` outside of any condition
+    found = re.search(rf"[{{;]{property_}:var\((--[\w-]+)\)", style.css)
+    return None if found is None else found.group(1)
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+@pytest.mark.parametrize(
+    ("base", "tones"),
+    [(_BADGE, _BADGE_TONES), (_TAG, _TAG_TONES)],
+    ids=["badge", "tag"],
+)
+def test_the_text_of_a_badge_and_a_tag_is_readable_on_their_tint(
+    scheme: int, base: Style, tones: Mapping[Tone, Style | None]
+) -> None:
+    colors = scheme_values(scheme)
+    for tone, style in tones.items():
+        text = (style and _declared(style, "color")) or _declared(base, "color")
+        ground = (style and _declared(style, "background")) or _declared(base, "background")
+        assert text is not None
+        assert ground is not None
+        assert contrast(colors[text], composited(colors[ground], colors["--pv-surface"])) >= 4.5, (
+            tone,
+            text,
+            ground,
+        )
 
 
 def test_submit_button_has_no_request() -> None:

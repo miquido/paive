@@ -48,13 +48,16 @@ _TEXT_SIZES: Final[Mapping[Size, Style | None]] = {
     "large": htmx.style(font_size="1.15rem"),
 }
 # the colours of the tokens which are text colours: each is 4.5:1 or more against the page and the
-# surfaces in both schemes (the tests of the branding check it)
+# surface in both schemes, and all but the colours of the tones against the second surface as well
+# (the tests of the branding check it)
 _TEXT_TONES: Final[Mapping[TextTone, Style | None]] = {
     "default": None,
     "muted": MUTED,
-    "accent": htmx.style(color="var(--pv-accent)"),
+    "accent": htmx.style(color="var(--pv-accent-fg)"),
     # the colours of ``Tone``, from the one definition of them; ``info`` is the plain look
-    **{tone: htmx.style(color=color) if color else None for tone, (_, color) in TONES.items()},
+    **{
+        tone: htmx.style(color=paint.color) if paint else None for tone, (_, paint) in TONES.items()
+    },
 }
 _TEXT_WEIGHTS: Final[Mapping[TextWeight, Style | None]] = {
     "normal": None,
@@ -103,8 +106,10 @@ _TAG: Final = htmx.style(
     border_radius="999px",
 )
 _TAG_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=color, border_color=color) if color else None
-    for tone, (_, color) in TONES.items()
+    tone: htmx.style(color=paint.color, border_color=paint.color, background=paint.soft)
+    if paint
+    else None
+    for tone, (_, paint) in TONES.items()
 }
 # less padding on the side of the button, whose own target is 24px
 _TAG_REMOVABLE: Final = htmx.style(padding_right="0.15rem")

@@ -1,5 +1,6 @@
 import re
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Mapping, MutableMapping, Sequence, Set
 from pathlib import Path
 from typing import get_args
 
@@ -8,7 +9,7 @@ from haiway import ValidationError
 
 from paive import Branding, LightDark, Logo
 from paive.branding import TOKENS, Token
-from tests._helpers import contrast
+from tests._helpers import GROUNDS, READABLE, composited, contrast, scheme_values
 
 
 @pytest.mark.parametrize(
@@ -104,62 +105,105 @@ def test_a_light_override_alone_does_not_add_tokens_to_the_dark_scheme() -> None
     assert "--pv-font" not in dark
 
 
-def _scheme_values(scheme: int) -> Mapping[str, str]:
-    # a token without a dark value holds the light one there as well
-    return {name: values[scheme] or values[0] for name, values in TOKENS.items()}
+# what a translucent token is painted over: it sits on the page or on a surface
+_UNDER: tuple[Token, Token] = ("--pv-bg", "--pv-surface")
+
+
+def _grounds(colors: Mapping[str, str], token: str) -> Set[str]:
+    # the opaque colours a token is seen as: itself, or each blend over what it sits on
+    return {composited(colors[token], colors[under]) for under in _UNDER}
+
+
+def _failing(
+    colors: Mapping[str, str], pairs: Mapping[str, Sequence[str]], least: float
+) -> Sequence[tuple[str, str, str, float]]:
+    return [
+        (front, back, seen, round(contrast(colors[front], seen), 2))
+        for front, backs in pairs.items()
+        for back in backs
+        for seen in sorted(_grounds(colors, back))
+        if contrast(colors[front], seen) < least
+    ]
+
+
+# and the boundaries of controls, the icons and the focus rings, at 3:1 (WCAG 1.4.11)
+VISIBLE: Mapping[str, Sequence[str]] = {
+    "--pv-border-strong": GROUNDS,
+    "--pv-icon": GROUNDS,
+    "--pv-focus": GROUNDS,
+    "--pv-focus-danger": GROUNDS,
+}
+
+
+def test_a_translucent_token_is_read_over_the_ground_it_sits_on() -> None:
+    assert composited("rgb(85 36 223 / 0.2)", "#171717") == "#231a3f"
+    assert composited("rgb(85 36 223 / 0.2)", "#090909") == "#180e34"
+    assert composited("#ecebff", "#171717") == "#ecebff"
+    # the dark accent tint is translucent, so it is checked over the page and the surface
+    assert len(_grounds(scheme_values(1), "--pv-accent-soft")) == 2
+    with pytest.raises(ValueError, match="opaque"):
+        contrast("rgb(85 36 223 / 0.2)", "#ffffff")
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-def test_text_tokens_are_readable_on_the_surfaces(scheme: int) -> None:
-    colors = _scheme_values(scheme)
-    failing = [
-        (text, surface, round(contrast(colors[text], colors[surface]), 2))
-        for text in ("--pv-text", "--pv-muted", "--pv-accent", "--pv-ok", "--pv-warn", "--pv-bad")
-        for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2", "--pv-accent-soft")
-        if contrast(colors[text], colors[surface]) < 4.5
-    ]
-    failing += [
-        (text, surface, round(contrast(colors[text], colors[surface]), 2))
-        for text, surface in (("--pv-accent-text", "--pv-accent"),)
-        if contrast(colors[text], colors[surface]) < 4.5
-    ]
-    assert not failing
+def test_text_tokens_are_readable_where_the_design_writes_them(scheme: int) -> None:
+    assert not _failing(scheme_values(scheme), READABLE, 4.5)
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-def test_the_border_of_controls_is_visible_on_the_surfaces(scheme: int) -> None:
-    colors = _scheme_values(scheme)
-    for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2"):
-        assert contrast(colors["--pv-border-strong"], colors[surface]) >= 3, surface
+def test_the_border_of_controls_and_the_icons_are_visible_on_the_surfaces(scheme: int) -> None:
+    assert not _failing(scheme_values(scheme), VISIBLE, 3)
 
 
-def _quick_start_accents() -> Mapping[int, str]:
-    # the accent the quick start of the README gives to the light scheme (0) and the dark one (1)
+# the accent of the quick start of the README: the fill, its hover, the foreground and the tint,
+# each a text for every scheme or a ``LightDark``
+_ACCENT_TOKENS: Sequence[Token] = (
+    "--pv-accent",
+    "--pv-accent-hover",
+    "--pv-accent-fg",
+    "--pv-accent-soft",
+)
+_VALUE: str = r'"(#[0-9a-f]{6}|rgb\([0-9 ./]+\))"'
+_ACCENT_ENTRY: re.Pattern[str] = re.compile(
+    rf'"(--pv-accent(?:-[a-z]+)?)": (?:{_VALUE}|LightDark\(light={_VALUE}, dark={_VALUE}\))'
+)
+
+
+def _accent_entries(text: str) -> Sequence[tuple[str, tuple[str, str]]]:
+    # each entry of an accent token as its light and dark value
+    return [
+        (found.group(1), (found.group(2), found.group(2)))
+        if found.group(2) is not None
+        else (found.group(1), (found.group(3), found.group(4)))
+        for found in _ACCENT_ENTRY.finditer(text)
+    ]
+
+
+def _quick_start_accent() -> Mapping[str, tuple[str, str]]:
     readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
-    color = "(#[0-9a-f]{6})"
-    accent = re.search(
-        rf'\bvariables={{"--pv-accent": LightDark\(light="{color}", dark="{color}"\)}}', readme
-    )
-    assert accent is not None
-    return {0: accent.group(1), 1: accent.group(2)}
+    entries = dict(_accent_entries(readme))
+    assert set(entries) == set(_ACCENT_TOKENS)
+    return entries
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-def test_the_accent_of_the_quick_start_is_readable_and_visible_in_its_scheme(scheme: int) -> None:
-    # one value cannot do both: white text needs a dark accent, the dark accent text a light one
-    colors = _scheme_values(scheme)
-    accent = _quick_start_accents()[scheme]
-    assert contrast(colors["--pv-accent-text"], accent) >= 4.5
-    for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2", "--pv-accent-soft"):
-        assert contrast(accent, colors[surface]) >= 4.5, surface  # text, above the 3:1 of a ring
+def test_the_accent_of_the_quick_start_keeps_the_promise_of_the_tokens(scheme: int) -> None:
+    # the override of the README in place of the defaults: every pair of the promise holds with it
+    colors = {
+        **scheme_values(scheme),
+        **{name: values[scheme] for name, values in _quick_start_accent().items()},
+    }
+    assert not _failing(colors, READABLE, 4.5)
+    assert not _failing(colors, VISIBLE, 3)
+    # the fill under the pointer holds the text of the fill as well
+    assert contrast(colors["--pv-accent-text"], colors["--pv-accent-hover"]) >= 4.5
 
 
 def test_every_copy_of_the_quick_start_accent_is_the_one_checked() -> None:
     # the documents repeat the accent of the README, which the test above checks - a copy which
-    # kept an old pair would pass unseen
+    # kept an old value, or left out a token of the accent, would pass unseen
     root = Path(__file__).resolve().parent.parent
-    pair = re.compile(r'"--pv-accent": LightDark\(light="(#[0-9a-f]{6})", dark="(#[0-9a-f]{6})"\)')
-    checked = _quick_start_accents()
+    checked = _quick_start_accent()
     copies = 0
     for name in (
         "README.md",
@@ -169,11 +213,17 @@ def test_every_copy_of_the_quick_start_accent_is_the_one_checked() -> None:
         "examples/hello.py",
         "skills/paive/references/styles.md",
     ):
-        for found in pair.finditer((root / name).read_text(encoding="utf-8")):
-            copies += 1
-            assert (found.group(1), found.group(2)) == (checked[0], checked[1]), name
+        entries = _accent_entries((root / name).read_text(encoding="utf-8"))
+        for token, values in entries:
+            assert checked[token] == values, (name, token)
 
-    assert copies >= 7
+        # each copy is the whole override, not a part of it
+        counts = Counter(token for token, _ in entries)
+        assert set(counts) == set(_ACCENT_TOKENS), name
+        assert len(set(counts.values())) == 1, name
+        copies += counts["--pv-accent"]
+
+    assert copies >= 8
 
 
 CHART_TOKENS = tuple(f"--pv-chart-{number}" for number in range(1, 7))
@@ -181,11 +231,11 @@ CHART_TOKENS = tuple(f"--pv-chart-{number}" for number in range(1, 7))
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 def test_the_chart_palette_is_visible_on_the_surfaces(scheme: int) -> None:
-    colors = _scheme_values(scheme)
+    colors = scheme_values(scheme)
     assert set(CHART_TOKENS) <= set(TOKENS)
     assert len({colors[token] for token in CHART_TOKENS}) == len(CHART_TOKENS)
     for token in CHART_TOKENS:
-        for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2"):
+        for surface in ("--pv-bg", "--pv-surface"):
             assert contrast(colors[token], colors[surface]) >= 3, (token, surface)
 
 
@@ -193,7 +243,7 @@ def test_the_chart_palette_is_visible_on_the_surfaces(scheme: int) -> None:
 def test_neighbouring_chart_colours_differ_in_luminance_for_grayscale(scheme: int) -> None:
     # bars of a stack and slices of a ring touch their neighbours, the last the first: dark and
     # light alternate, at a ratio of the luminances of 1.7 or more (the actual ones are 2.1+)
-    colors = _scheme_values(scheme)
+    colors = scheme_values(scheme)
     values = [colors[token] for token in CHART_TOKENS]
     for index, color in enumerate(values):
         following = values[(index + 1) % len(values)]
@@ -202,7 +252,7 @@ def test_neighbouring_chart_colours_differ_in_luminance_for_grayscale(scheme: in
 
 def test_the_base_font_size_is_relative_to_the_one_of_the_browser() -> None:
     # a length in px would ignore the font size a user chose in their browser
-    assert TOKENS["--pv-size"][0] == "93.75%"
+    assert TOKENS["--pv-size"][0] == "100%"
 
 
 def test_a_logo_needs_its_name_and_an_address_of_an_image() -> None:
@@ -247,3 +297,57 @@ def test_branding_checks_the_icon_as_the_icon_of_a_page_is() -> None:
 def test_the_logo_and_the_icon_are_no_part_of_the_stylesheet() -> None:
     plain = Branding().stylesheet()
     assert Branding(icon="/i.svg", logo=Logo(src="/l.svg", alt="A")).stylesheet() == plain
+
+
+def _table_rows(document: str) -> Sequence[Sequence[str]]:
+    # the cells of every row of a Markdown table which starts with a token
+    return [
+        [cell.strip() for cell in line.strip().strip("|").split("|")]
+        for line in document.splitlines()
+        if line.startswith("| `--pv-")
+    ]
+
+
+def _tokens_of(cell: str) -> Sequence[str]:
+    # the tokens a cell names: each one, or a range written ```--pv-chart-1` to `--pv-chart-6```
+    names = re.findall(r"`(--pv-[\w-]+)`", cell)
+    if " to " not in cell:
+        return [token for token in TOKENS if token in names]
+
+    first, last = names
+    stem, start = first.rsplit("-", 1)
+    return [f"{stem}-{number}" for number in range(int(start), int(last.rsplit("-", 1)[1]) + 1)]
+
+
+def _documented(document: Path, /) -> Mapping[str, tuple[str, str]]:
+    # the light and the dark value each row of the token tables of a document gives each token
+    # (``same`` is the light value); a row which only points at the text below is left out
+    documented: MutableMapping[str, tuple[str, str]] = {}
+    for row in _table_rows(document.read_text(encoding="utf-8")):
+        tokens = _tokens_of(row[0])
+        light, dark = row[-2], row[-1]
+        lights = re.findall(r"`([^`]+)`", light)
+        if not lights:
+            continue
+
+        darks = lights if dark == "same" else re.findall(r"`([^`]+)`", dark)
+        assert len(tokens) == len(lights) == len(darks), row
+        documented |= dict(zip(tokens, zip(lights, darks, strict=True), strict=True))
+
+    return documented
+
+
+@pytest.mark.parametrize(
+    "document", ["docs/frontend.md", "skills/paive/references/styles.md"], ids=["docs", "skill"]
+)
+def test_the_documented_token_tables_hold_the_values_of_the_tokens(document: str) -> None:
+    root = Path(__file__).resolve().parent.parent
+    documented = _documented(root / document)
+    for token, (light, dark) in documented.items():
+        assert token in TOKENS, token
+        assert (light, dark) == (TOKENS[token][0], TOKENS[token][1] or TOKENS[token][0]), token
+
+    # a token the table leaves to the text below (the font stacks) is written there as it is
+    text = (root / document).read_text(encoding="utf-8")
+    for token in TOKENS.keys() - documented.keys():
+        assert f"`{TOKENS[token][0]}`" in text, token

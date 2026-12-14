@@ -134,15 +134,15 @@ _BUBBLE_SIDES: Final[Mapping[Side, Style]] = {
     "incoming": htmx.style(background="var(--pv-surface-2)"),
     "outgoing": htmx.style(
         background="var(--pv-accent-soft)",
-        border_color="var(--pv-accent)",
+        border_color="var(--pv-accent-fg)",
     ),
 }
 _STATUS: Final = htmx.style(font_size="0.75rem", color="var(--pv-muted)")
 # a status which is not plain (a failure, a warning) takes the colour of its tone and is heavier,
 # so it is not told by the colour alone
 _STATUS_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=color, font_weight=600) if color else None
-    for tone, (_, color) in TONES.items()
+    tone: htmx.style(color=paint.color, font_weight=600) if paint else None
+    for tone, (_, paint) in TONES.items()
 }
 _TYPING: Final = htmx.style(
     display="inline-flex",
@@ -224,8 +224,10 @@ _NOTICE: Final = htmx.style(
 )
 # the colour is the tone's alone, so no rule of the base can win over it: info is the muted line
 _NOTICE_TONES: Final[Mapping[Tone, Style]] = {
-    tone: htmx.style(color=color, font_weight=600) if color else htmx.style(color="var(--pv-muted)")
-    for tone, (_, color) in TONES.items()
+    tone: htmx.style(color=paint.color, font_weight=600)
+    if paint
+    else htmx.style(color="var(--pv-muted)")
+    for tone, (_, paint) in TONES.items()
 }
 # Send and Stop of a composer, in the row of its actions: Stop is shown, and Send hidden, while the
 # client script marks them streaming (``CHAT_STREAM``)
@@ -247,7 +249,7 @@ _ATTACHING: Final = htmx.style(
     gap="0.75rem",
     border_radius="var(--pv-radius)",
     when={
-        **dragged_over({"outline": "2px dashed var(--pv-accent)", "outline-offset": "4px"}),
+        **dragged_over({"outline": "2px dashed var(--pv-accent-fg)", "outline-offset": "4px"}),
         " > [role=alert]:empty": {"position": "absolute"},
     },
 )

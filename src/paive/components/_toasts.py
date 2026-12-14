@@ -73,7 +73,8 @@ _TOAST_ALERT: Final = htmx.style(
     display="flex", align_items="center", justify_content="space-between", gap="0.75rem"
 )
 _TOAST_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(border_color=color) if color else None for tone, (_, color) in TONES.items()
+    tone: htmx.style(border_color=paint.color) if paint else None
+    for tone, (_, paint) in TONES.items()
 }
 
 # every style above, for the application to declare them

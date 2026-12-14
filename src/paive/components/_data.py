@@ -79,7 +79,9 @@ TABLE: Final = htmx.style(
         " tbody tr:hover": {"background": "var(--pv-surface-2)"},
         ' tr[aria-current="true"]': {"background": "var(--pv-accent-soft)"},
         # not by colour alone: a bar at the start of the row
-        ' tr[aria-current="true"] > :first-child': {"box-shadow": "inset 3px 0 0 var(--pv-accent)"},
+        ' tr[aria-current="true"] > :first-child': {
+            "box-shadow": "inset 3px 0 0 var(--pv-accent-fg)"
+        },
     },
 )
 # a table with a selection: a row selected for the bulk actions - the checked box tells it, the
@@ -99,7 +101,7 @@ _SELECT_INPUT: Final = htmx.style(
     width="max(1.5rem, 24px)",
     height="max(1.5rem, 24px)",
     margin=0,
-    accent_color="var(--pv-accent)",
+    accent_color="var(--pv-accent-fg)",
     when={":focus-visible": focus_ring(2)},
 )
 # the bar of the bulk actions: the count, the buttons, the clear button. A button without a
@@ -183,7 +185,7 @@ _JSON_KEY: Final = htmx.style(font_family="var(--pv-mono)", font_weight=500)
 _JSON_STRING: Final = htmx.style(
     color="var(--pv-ok)", white_space="pre-wrap", overflow_wrap="anywhere"
 )
-_JSON_NUMBER: Final = htmx.style(color="var(--pv-accent)", font_variant_numeric="tabular-nums")
+_JSON_NUMBER: Final = htmx.style(color="var(--pv-accent-fg)", font_variant_numeric="tabular-nums")
 _JSON_LITERAL: Final = htmx.style(color="var(--pv-bad)", font_style="italic", font_weight=600)
 _KEY_VALUES: Final = htmx.style(
     display="grid",
