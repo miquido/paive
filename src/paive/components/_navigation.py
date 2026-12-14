@@ -23,15 +23,19 @@ from paive.components._base import (
     selectable_id,
     selectable_key,
 )
-from paive.components._buttons import button, button_styles
+from paive.components._buttons import button, button_styles, icon_button_styles
 from paive.components._feedback import loading as loading_placeholder
-from paive.components._icons import icon
-from paive.markup import Child, MarkupError, Node, Styles, htmx
+from paive.components._icons import IconName, icon
+from paive.components._menus import MenuLink, menu_with_button
+from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts, checked_text
 
 # the query parameter which carries the page number - the links of the pagination and the routes
 # which read it
 PAGE_PARAM: Final = "page"
+
+# how many items breadcrumbs shows before the middle ones are folded into a menu
+_CRUMBS_SHOWN: Final = 4
 
 # the name of the data attribute which repeats a tab's label for the hidden bold copy of it
 _TAB_LABEL: Final = "label"
@@ -86,6 +90,20 @@ _TAB: Final = htmx.style(
         '[aria-selected="true"]': _TAB_ACTIVE,
     },
 )
+# a tab with an icon: the icon and the label are a row, the label is the one the hidden bold copy is
+# of, so the copy is as wide as the icon and its gap, too. The icon is the colour of icons beside a
+# label, and the colour of the text when the tab is under the pointer, selected or current
+_TAB_ICON_ROW: Final = htmx.style(display="inline-flex", align_items="center", gap="0.5rem")
+_TAB_ICON_COLOURS: Final = {"color": "var(--pv-text)"}
+_TAB_WITH_ICON: Final = htmx.style(
+    when={
+        "::after": {"padding-inline-start": "1.5rem"},
+        " svg": {"color": "var(--pv-icon)"},
+        ":hover svg": _TAB_ICON_COLOURS,
+        '[aria-current="true"] svg': _TAB_ICON_COLOURS,
+        '[aria-selected="true"] svg': _TAB_ICON_COLOURS,
+    },
+)
 _TAB_PANEL: Final = htmx.style(
     padding_top="1rem",
     when={":focus-visible": focus_ring(2)},
@@ -94,6 +112,7 @@ _BREADCRUMBS: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"],
     display="flex",
     flex_wrap="wrap",
+    align_items="center",
     gap="0.375rem",
     padding=0,
     margin=0,
@@ -112,6 +131,14 @@ _BREADCRUMB: Final = htmx.style(
         ' > [aria-current="page"]': {"color": "var(--pv-text)", "font-weight": 500},
     },
 )
+# the button of the folded levels is a 24px square (the size of a target), no edge at rest
+_BREADCRUMB_MORE: Final = htmx.style(display="flex", align_items="center")
+_BREADCRUMB_MORE_BUTTON: Final = htmx.style(
+    padding=0,
+    min_width="1.5rem",
+    min_height="1.5rem",
+    border_color="transparent",
+)
 _PAGINATION: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
@@ -129,12 +156,28 @@ _PAGINATION_STATUS: Final = htmx.style(
 STYLES: Final = Styles.of(
     _TABS,
     _TAB,
+    _TAB_ICON_ROW,
+    _TAB_WITH_ICON,
     _TAB_PANEL,
     _BREADCRUMBS,
     _BREADCRUMB,
+    _BREADCRUMB_MORE,
+    _BREADCRUMB_MORE_BUTTON,
     _PAGINATION,
     _PAGINATION_STATUS,
 )
+
+
+def _tab_content(label: str, icon_name: IconName | None, /) -> Child:
+    # the label alone, or the icon before it in a row
+    if icon_name is None:
+        return label
+
+    return htmx.span(icon(icon_name, size="small"), label, css=_TAB_ICON_ROW)
+
+
+def _tab_styles(icon_name: IconName | None, /) -> Sequence[Style]:
+    return [_TAB] if icon_name is None else [_TAB, _TAB_WITH_ICON]
 
 
 class NavTab(State):
@@ -155,11 +198,15 @@ class NavTab(State):
         the panel. The route of it must answer with the whole page, this tab current (``current`` of
         ``nav_tabs`` may be this address as well as the ``endpoint``) - Back and Forward load that
         page whole, the default ``history="reload"`` of the page. ``None`` pushes nothing.
+    icon : IconName | None
+        A decorative icon before the label, 1rem, in the colour of icons beside a label and in the
+        colour of the text when the tab is under the pointer or current. ``None`` writes none.
     """
 
     label: Annotated[str, Verifier(named("A tab label"))]
     endpoint: Address
     push_url: Address | None = None
+    icon: IconName | None = None
 
 
 def nav_tabs(
@@ -218,7 +265,7 @@ def nav_tabs(
     return htmx.nav(
         [
             htmx.button(
-                tab.label,
+                _tab_content(tab.label, tab.icon),
                 type="button",
                 id=f"{target_id}-tab-{index}",
                 aria_current=(
@@ -230,7 +277,7 @@ def nav_tabs(
                 # a newer click replaces the request of the one before - its panel is stale
                 hx_sync="closest nav:replace",
                 data={_TAB_LABEL: tab.label},
-                css=_TAB,
+                css=_tab_styles(tab.icon),
             )
             for index, tab in enumerate(items)
         ],
@@ -479,11 +526,15 @@ class Tab(State):
         What the tab says.
     content : Child
         What the panel holds.
+    icon : IconName | None
+        A decorative icon before the label, 1rem, in the colour of icons beside a label and in the
+        colour of the text when the tab is under the pointer or selected. ``None`` writes none.
     """
 
     key: Annotated[str, Verifier(_verified_key)]
     label: Annotated[str, Verifier(named("A tab label"))]
     content: Child
+    icon: IconName | None = None
 
 
 class LazyTab(State):
@@ -502,12 +553,16 @@ class LazyTab(State):
         middleware.
     placeholder : Child
         What the panel holds until the answer arrives, a ``loading`` notice when not given.
+    icon : IconName | None
+        A decorative icon before the label, 1rem, in the colour of icons beside a label and in the
+        colour of the text when the tab is under the pointer or selected. ``None`` writes none.
     """
 
     key: Annotated[str, Verifier(_verified_key)]
     label: Annotated[str, Verifier(named("A tab label"))]
     endpoint: Address
     placeholder: Child = None
+    icon: IconName | None = None
 
 
 def tab_panel_id(id: str, key: str) -> str:  # noqa: A002
@@ -575,7 +630,7 @@ def tabs(
         htmx.div(
             [
                 htmx.button(
-                    item.label,
+                    _tab_content(item.label, item.icon),
                     type="button",
                     role="tab",
                     id=tab_id(item.key),
@@ -584,7 +639,7 @@ def tabs(
                     # only the selected tab is in the tab order, the arrow keys move between them
                     tabindex=0 if item.key == current else -1,
                     data={_TAB_LABEL: item.label},
-                    css=_TAB,
+                    css=_tab_styles(item.icon),
                 )
                 for item in items
             ],
@@ -634,14 +689,22 @@ class Crumb(State):
     href: Address | None = None
 
 
+@adopts_id
 def breadcrumbs(
     *items: Crumb,
     label: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
+    more_label: str | None = None,
 ) -> Node:
     """The path to the current page: links and the page itself last.
 
     The last item is the current page - marked ``aria-current="page"`` and not a link, so its
     ``href`` is not used and may be ``None``. Every item before it needs an ``href``.
+
+    A path of more than four items is folded: the first item and the last two stay, the ones
+    between them go into a ``menu`` of links, in order, behind a small button of three dots - which
+    is why such a path needs an ``id``, and a ``MarkupError`` is raised without one. Up to four
+    items are all shown.
 
     Parameters
     ----------
@@ -649,36 +712,73 @@ def breadcrumbs(
         The steps, from the top of the site to the current page; at least one.
     label : str | None
         Names the navigation for assistive technology.
+    id : str | Target | None
+        The identifier of the navigation, written on it - and, for a folded path, the prefix of
+        the ids of the menu of the folded items (``<id>-more``, its button ``<id>-more-button``).
+        Required when there are more than four items. Checked by the one rule of ids.
+    more_label : str | None
+        Names the button which opens the folded items - the accessible name and the tooltip of it.
     """
     texts: Texts = state_of(Texts)
     label = accessible_name(
         texts.breadcrumbs_label if label is None else label, what="A breadcrumbs label"
     )
+    more_label = accessible_name(
+        texts.breadcrumbs_more_label if more_label is None else more_label,
+        what="The more button of breadcrumbs",
+    )
     if not items:
         raise MarkupError("Breadcrumbs need at least one item")
 
     *path, current = items
-    if any(crumb.href is None for crumb in path):
+    steps: Sequence[tuple[str, Address]] = [
+        (crumb.label, crumb.href) for crumb in path if crumb.href is not None
+    ]
+    if len(steps) != len(path):
         raise MarkupError("Every breadcrumb before the last one needs an address")
 
+    nav_id: str | None = own_id(id, what="Breadcrumbs id")
+    if len(items) > _CRUMBS_SHOWN and nav_id is None:
+        raise MarkupError(
+            f"Breadcrumbs of more than {_CRUMBS_SHOWN} items need an id to fold the middle ones "
+            "into a menu"
+        )
+
+    def link(step: tuple[str, Address], /) -> Node:
+        text, href = step
+        return htmx.li(htmx.a(text, href=address_for(href, "get")), css=_BREADCRUMB)
+
+    # the first step and the last two (the one before the current page, and the page) stay shown
+    folded: Sequence[tuple[str, Address]] = steps[1:-1] if len(items) > _CRUMBS_SHOWN else []
+    shown: Sequence[Node] = (
+        [link(step) for step in steps]
+        if not folded
+        else [
+            link(steps[0]),
+            htmx.li(
+                menu_with_button(
+                    icon("more", size="small"),
+                    *[MenuLink(label=text, href=href) for text, href in folded],
+                    id=f"{nav_id}-more",
+                    styles=[*icon_button_styles("ghost", "small"), _BREADCRUMB_MORE_BUTTON],
+                    align="start",
+                    name=more_label,
+                ),
+                css=[_BREADCRUMB, _BREADCRUMB_MORE],
+            ),
+            link(steps[-1]),
+        ]
+    )
     return htmx.nav(
         htmx.ol(
-            [
-                htmx.li(
-                    htmx.a(
-                        crumb.label,
-                        href=None if crumb.href is None else address_for(crumb.href, "get"),
-                    ),
-                    css=_BREADCRUMB,
-                )
-                for crumb in path
-            ],
+            shown,
             htmx.li(
                 htmx.span(current.label, aria_current="page"),
                 css=_BREADCRUMB,
             ),
             css=_BREADCRUMBS,
         ),
+        id=nav_id,
         aria_label=label,
     )
 

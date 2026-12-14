@@ -8,6 +8,7 @@ from haiway import State
 from paive import Action, FieldMessage, Target, ui
 from paive.components import (
     AccordionItem,
+    Crumb,
     Datum,
     GraphLink,
     GraphNode,
@@ -32,6 +33,7 @@ OPTIONS = ["a", "b"]
 ROOTS: Mapping[str, Callable[[], Node]] = {
     "accordion": lambda: ui.accordion(AccordionItem(title="T", content="C")),
     "bar_chart": lambda: ui.bar_chart("T", data=DATA),
+    "breadcrumbs": lambda: ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here")),
     "button": lambda: ui.button("Go", GO),
     "button_group": lambda: ui.button_group(ui.button("A"), label="L"),
     "card": lambda: ui.card("x"),

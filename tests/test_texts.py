@@ -54,6 +54,8 @@ NOT_ON_A_PAGE = {
     "markdown_table_label",
     "json_view_more",
     "waterfall_more",
+    # the showcase has no path of more than four items to fold
+    "breadcrumbs_more_label",
     # the showcase has failed spans only, no succeeded one and none with a warning
     "waterfall_success_text",
     "waterfall_warning_text",
@@ -485,6 +487,7 @@ def test_a_text_which_names_a_control_or_is_a_message_is_not_blank() -> None:
         "sheet_close_label",
         "pagination_label",
         "breadcrumbs_label",
+        "breadcrumbs_more_label",
         "pagination_previous_label",
         "load_more_label",
         "page_skip_label",

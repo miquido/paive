@@ -470,3 +470,167 @@ def test_load_more_is_a_full_width_secondary_button() -> None:
     assert _BUTTON_BLOCK.name in html
     assert _BUTTON_VARIANTS["secondary"].name in html
     assert _BUTTON_VARIANTS["ghost"].name not in html
+
+
+def _path(count: int, **kwargs: object) -> str:
+    crumbs = [Crumb(label=f"L{index}", href=f"/l{index}") for index in range(count - 1)]
+    return render(breadcrumbs(*crumbs, Crumb(label="Here"), **kwargs))  # pyright: ignore[reportArgumentType]
+
+
+def test_up_to_four_crumbs_are_all_shown_with_or_without_an_id() -> None:
+    four = _path(4)
+    assert four.count("<li") == 4
+    assert "menu" not in four
+    assert "<button" not in four
+    assert "id=" not in four
+    named = _path(4, id="bc")
+    assert named == four.replace("<nav ", '<nav id="bc" ', 1)
+
+
+def test_over_four_crumbs_the_middle_ones_fold_into_a_menu_of_links() -> None:
+    html = _path(6, id="bc")
+    # the first, the menu, the one before the current page and the page
+    assert html.count("<li") == 4
+    assert html.index(">L0</a>") < html.index('id="bc-more-button"') < html.index('id="bc-more"')
+    assert html.index('id="bc-more"') < html.index(">L4</a>") < html.index(">Here</span>")
+    menu_html = html[html.index('id="bc-more" role="menu"') : html.index(">L4</a>")]
+    # the folded ones keep their order, as the entries of the menu
+    assert (
+        menu_html.index('href="/l1"')
+        < menu_html.index('href="/l2"')
+        < menu_html.index('href="/l3"')
+    )
+    assert menu_html.count('role="menuitem"') == 3
+    assert html.count('href="/l1"') == 1
+    assert 'href="/l0"' in html
+    assert 'href="/l4"' in html
+    assert '<span aria-current="page">Here</span>' in html
+
+
+def test_five_crumbs_fold_the_two_between_the_first_and_the_last_two() -> None:
+    html = _path(5, id="bc")
+    assert html.count('role="menuitem"') == 2
+    assert 'role="menuitem" tabindex="-1" class="' in html
+    assert ">L1</a>" in html
+    assert ">L2</a>" in html
+    assert ">L3</a>" in html
+    # L1 and L2 are in the menu, L3 and the page are shown
+    assert html.index(">L2</a>") < html.index(">L3</a>")
+    assert html.count("<li") == 4
+
+
+def test_the_menu_of_the_folded_crumbs_has_ids_derived_from_the_one_of_the_breadcrumbs() -> None:
+    html = _path(5, id=Target(id="trail"))
+    assert html.startswith('<nav id="trail" aria-label="Breadcrumb">')
+    assert 'id="trail-more-button"' in html
+    assert 'commandfor="trail-more"' in html
+    assert 'id="trail-more" role="menu" aria-labelledby="trail-more-button"' in html
+
+
+def test_over_four_crumbs_without_an_id_are_refused_and_say_why() -> None:
+    with pytest.raises(MarkupError, match="need an id to fold"):
+        _path(5)
+
+    with pytest.raises(MarkupError, match="Breadcrumbs id"):
+        _path(5, id="a b")
+
+    with pytest.raises(MarkupError, match="Breadcrumbs id"):
+        _path(2, id="a b")
+
+
+def test_the_button_of_the_folded_crumbs_is_a_named_small_ghost_icon_button() -> None:
+    html = _path(5, id="bc")
+    assert 'aria-label="Show hidden levels" title="Show hidden levels"' in html
+    assert html.count("<svg") == 1
+    assert 'aria-hidden="true"' in html
+    named = _path(5, id="bc", more_label="Pokaż ukryte")
+    assert 'aria-label="Pokaż ukryte" title="Pokaż ukryte"' in named
+    with pytest.raises(MarkupError, match="more button"):
+        _path(5, id="bc", more_label=" ")
+
+    sheet = compact(STYLES)
+    assert "padding:0;min-width:1.5rem;min-height:1.5rem;border-color:transparent" in sheet
+    assert _BUTTON_VARIANTS["ghost"].name in html
+
+
+def test_the_text_of_the_more_button_is_a_field_of_texts() -> None:
+    from haiway import ctx
+
+    from paive.texts import Texts
+
+    async def render_with() -> str:
+        async with ctx.scope("t", Texts(breadcrumbs_more_label="Więcej")):
+            return _path(5, id="bc")
+
+    import asyncio
+
+    assert 'aria-label="Więcej"' in asyncio.run(render_with())
+
+
+def test_a_tab_has_no_icon_unless_one_is_given() -> None:
+    plain = render(tabs(*_items(), label="L", id="t"))
+    assert "<svg" not in plain
+    assert "<span" not in plain
+    assert ">One</button>" in plain
+
+
+def test_each_kind_of_tab_writes_its_icon_before_the_label() -> None:
+    html = render(
+        tabs(
+            Tab(key="a", label="Alpha", content="x", icon="search"),
+            LazyTab(key="b", label="Beta", endpoint="/b", icon="more"),
+            label="L",
+            id="t",
+        )
+    )
+    assert html.count("<svg") == 2
+    for label in ("Alpha", "Beta"):
+        assert html.index("<svg", html.index(f'data-label="{label}"')) < html.index(
+            f"{label}</span>"
+        )
+
+    nav = render(
+        ui.nav_tabs(
+            NavTab(label="Gamma", endpoint="/g", icon="search"),
+            NavTab(label="Delta", endpoint="/d"),
+            current="/g",
+            target=Target(id="p"),
+            label="N",
+        )
+    )
+    assert nav.count("<svg") == 1
+    assert nav.index("<svg") < nav.index("Gamma</span>")
+    assert ">Delta</button>" in nav
+
+
+def test_the_icon_of_a_tab_is_decorative_and_1rem() -> None:
+    html = render(tabs(Tab(key="a", label="A", content="x", icon="search"), label="L", id="t"))
+    assert 'aria-hidden="true"' in html
+    assert 'role="img"' not in html
+    sheet = compact(STYLES)
+    assert "width:1rem;height:1rem" in sheet
+    # the icon and the label are a row with the gap of a tab
+    assert "display:inline-flex;align-items:center;gap:0.5rem" in sheet
+
+
+def test_the_icon_of_a_tab_is_the_icon_colour_and_the_text_colour_under_the_pointer_or_chosen() -> (
+    None
+):
+    sheet = compact(STYLES)
+    assert " svg{color:var(--pv-icon)}" in sheet
+    for state in (":hover", '[aria-current="true"]', '[aria-selected="true"]'):
+        assert f"{state} svg{{color:var(--pv-text)}}" in sheet
+
+
+def test_a_tab_with_an_icon_still_reserves_the_width_of_its_bold_label_and_the_icon() -> None:
+    html = render(tabs(Tab(key="a", label="Alpha", content="x", icon="search"), label="L", id="t"))
+    assert 'data-label="Alpha"' in html
+    sheet = compact(STYLES)
+    assert 'content:attr(data-label) / ""' in sheet
+    # the hidden copy is as wide as the icon (1rem) and the gap (0.5rem) before it, too
+    assert "::after{padding-inline-start:1.5rem}" in sheet
+
+
+def test_an_unknown_icon_of_a_tab_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        Tab(key="a", label="A", content=None, icon="nope")  # pyright: ignore[reportArgumentType]

@@ -634,6 +634,9 @@ class Texts(State):
         ``ui.tabs``: a panel of a ``LazyTab`` until it is loaded.
     breadcrumbs_label, load_more_label : str
         ``ui.breadcrumbs`` (the name of the navigation) and ``ui.load_more`` (its button).
+    breadcrumbs_more_label : str
+        ``ui.breadcrumbs`` of more than four items: the name of the button which opens the folded
+        levels; not empty.
     error_summary_title : str
         ``ui.error_summary``.
     loading_label, spinner_label, skeleton_label : str
@@ -788,6 +791,7 @@ class Texts(State):
     )
     tabs_loading: str = "Loading…"
     breadcrumbs_label: Annotated[str, Verifier(_filled)] = "Breadcrumb"
+    breadcrumbs_more_label: Annotated[str, Verifier(_filled)] = "Show hidden levels"
     load_more_label: Annotated[str, Verifier(_filled)] = "Load more"
     error_summary_title: str = "There is a problem"
     loading_label: Annotated[str, Verifier(_filled)] = "Loading…"

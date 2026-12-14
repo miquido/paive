@@ -19,6 +19,7 @@ from paive.components._base import (
     element_id,
     focus_ring,
     named_child,
+    named_or_none,
     picked,
     plain_name,
 )
@@ -76,6 +77,15 @@ _MENU_DANGER: Final = htmx.style(
         ":focus": {"background": "color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)"},
     },
 )
+# the hint of a shortcut is pushed to the end of the entry; its text is secondary, on the surface of
+# the panel, so it is the tertiary one
+_MENU_SHORTCUT: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
+    margin_inline_start="auto",
+    padding_inline_start="0.5rem",
+    white_space="nowrap",
+    color="var(--pv-text-tertiary)",
+)
 _MENU_SEPARATOR: Final = htmx.style(height="1px", margin="0.25rem 0", background="var(--pv-border)")
 
 # every style above, for the application to declare them
@@ -86,6 +96,7 @@ STYLES: Final = Styles.of(
     _MENU_LIST,
     _MENU_ITEM,
     _MENU_DANGER,
+    _MENU_SHORTCUT,
     _MENU_SEPARATOR,
 )
 
@@ -108,12 +119,18 @@ class MenuAction(State):
     disabled : bool
         Show the entry, which stays focusable as the pattern asks, but does nothing: the request is
         kept with it and not emitted.
+    shortcut : str | None
+        The keys the entry can be reached by, shown at its end and written as its
+        ``aria-keyshortcuts`` - so the caller writes it in that syntax (``Control+K``, ``Shift+?``)
+        and is responsible for binding the keys: the library binds none. Not empty when given. The
+        shown text is hidden from the accessible name, as ``aria-keyshortcuts`` announces it.
     """
 
     label: Annotated[Child, Verifier(named_child("A menu entry label"))]
     action: Action
     variant: MenuVariant = "default"
     disabled: bool = False
+    shortcut: Annotated[str | None, Verifier(named_or_none("A menu shortcut"))] = None
 
 
 class MenuLink(State):
@@ -131,12 +148,18 @@ class MenuLink(State):
     disabled : bool
         Show the entry, which stays focusable as the pattern asks, but does nothing: it carries no
         address.
+    shortcut : str | None
+        The keys the entry can be reached by, shown at its end and written as its
+        ``aria-keyshortcuts`` - so the caller writes it in that syntax (``Control+K``, ``Shift+?``)
+        and is responsible for binding the keys: the library binds none. Not empty when given. The
+        shown text is hidden from the accessible name, as ``aria-keyshortcuts`` announces it.
     """
 
     label: Annotated[Child, Verifier(named_child("A menu entry label"))]
     href: Address
     variant: MenuVariant = "default"
     disabled: bool = False
+    shortcut: Annotated[str | None, Verifier(named_or_none("A menu shortcut"))] = None
 
 
 type Separator = Literal["separator"]
@@ -145,6 +168,12 @@ type Separator = Literal["separator"]
 def _item(item: MenuAction | MenuLink) -> Node:
     styles: Sequence[Style] = [_MENU_ITEM, *([_MENU_DANGER] if item.variant == "danger" else [])]
     aria_disabled: bool | None = True if item.disabled else None
+    # ``aria-keyshortcuts`` announces the keys, so the shown text stays out of the accessible name
+    hint: Child = (
+        None
+        if item.shortcut is None
+        else htmx.span(item.shortcut, aria_hidden=True, css=_MENU_SHORTCUT)
+    )
     match item:
         case MenuAction():
             # a disabled entry carries no request - aria-disabled alone would not stop the click
@@ -152,10 +181,12 @@ def _item(item: MenuAction | MenuLink) -> Node:
 
             return htmx.button(
                 item.label,
+                hint,
                 type="button",
                 role="menuitem",
                 tabindex=-1,
                 aria_disabled=aria_disabled,
+                aria_keyshortcuts=item.shortcut,
                 css=styles,
                 **sent,
             )
@@ -165,10 +196,12 @@ def _item(item: MenuAction | MenuLink) -> Node:
             # placeholder
             return htmx.a(
                 item.label,
+                hint,
                 href=None if item.disabled else address_for(item.href, "get"),
                 role="menuitem",
                 tabindex=-1,
                 aria_disabled=aria_disabled,
+                aria_keyshortcuts=item.shortcut,
                 css=styles,
             )
 
@@ -209,6 +242,29 @@ def menu(
         The edge of the button the list lines up with: ``start`` extends it towards the end of the
         line, ``end`` towards the start.
     """
+    return menu_with_button(
+        label,
+        *items,
+        id=id,
+        styles=button_styles(variant, size, False),
+        align=align,
+    )
+
+
+def menu_with_button(
+    label: Child,
+    *items: MenuAction | MenuLink | Separator,
+    id: str | Target,  # noqa: A002
+    styles: Sequence[Style],
+    align: Anchor,
+    name: str | None = None,
+) -> Node:
+    """A ``menu`` whose button is styled by ``styles``, and named by ``name`` when given (internal).
+
+    The one place which writes a menu: ``menu`` gives the styles of a button, the folded levels of
+    ``breadcrumbs`` those of a small icon button, whose ``label`` is the icon and ``name`` the
+    accessible name and the tooltip of it.
+    """
     menu_id: str = element_id(id, what="Menu id")
     anchor: Sequence[Style] = picked(ANCHOR_AREAS, align, "menu align")
     if not any(isinstance(item, MenuAction | MenuLink) for item in items):
@@ -234,7 +290,9 @@ def menu(
             aria_expanded=False,
             command="toggle-popover",
             commandfor=menu_id,
-            css=button_styles(variant, size, False),
+            aria_label=name,
+            title=name,
+            css=styles,
         ),
         htmx.div(
             entries,

@@ -192,3 +192,60 @@ def test_the_entries_are_2px_apart_and_a_separator_has_4px_above_and_below() -> 
     assert '[role="menuitem"] + [role="menuitem"]{margin-top:2px}' in sheet
     assert "min-width:10rem;padding:0.25rem" in sheet
     assert "margin:0.25rem 0;background:var(--pv-border)" in sheet
+
+
+def test_a_shortcut_is_shown_at_the_end_of_the_entry_and_written_as_its_key_shortcut() -> None:
+    html = render(
+        menu(
+            "a",
+            MenuLink(label="Open", href="/open", shortcut="Control+O"),
+            MenuAction(
+                label="Save", action=Action(endpoint="/save", method="post"), shortcut="Control+S"
+            ),
+            id="m",
+        )
+    )
+    assert html.count("aria-keyshortcuts=") == 2
+    assert 'aria-keyshortcuts="Control+O"' in html
+    assert 'aria-keyshortcuts="Control+S"' in html
+    # after the label, and out of the accessible name: the keys are announced by the attribute
+    assert 'Open<span aria-hidden="true"' in html
+    assert ">Control+O</span></a>" in html
+    assert ">Control+S</span></button>" in html
+
+
+def test_an_entry_without_a_shortcut_writes_none() -> None:
+    html = render(menu("a", _edit(), _delete(), id="m"))
+    assert "aria-keyshortcuts" not in html
+    assert "aria-hidden" not in html
+
+
+def test_a_shortcut_is_escaped_and_a_blank_one_is_refused() -> None:
+    html = render(menu("a", MenuLink(label="x", href="/x", shortcut=HOSTILE), id="m"))
+    assert "<script>" not in html
+    for blank in ("", "  "):
+        with pytest.raises(ValidationError, match="menu shortcut"):
+            MenuLink(label="x", href="/x", shortcut=blank)
+
+        with pytest.raises(ValidationError, match="menu shortcut"):
+            MenuAction(label="x", action=Action(endpoint="/x", method="post"), shortcut=blank)
+
+
+def test_a_disabled_entry_still_shows_its_shortcut() -> None:
+    html = render(menu("a", MenuLink(label="x", href="/x", disabled=True, shortcut="Q"), id="m"))
+    assert 'aria-keyshortcuts="Q"' in html
+    assert ">Q</span>" in html
+
+
+def test_the_shortcut_is_12_16_tertiary_and_pushed_to_the_end() -> None:
+    sheet = compact(STYLES)
+    assert (
+        "font-size:0.75rem;line-height:calc(16 / 12);font-weight:400;margin-inline-start:auto;"
+        "padding-inline-start:0.5rem;white-space:nowrap;color:var(--pv-text-tertiary)" in sheet
+    )
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_shortcut_is_readable_on_the_panel(scheme: int) -> None:
+    colors = scheme_values(scheme)
+    assert contrast(colors["--pv-text-tertiary"], colors["--pv-surface"]) >= 4.5

@@ -251,7 +251,11 @@ def components() -> Mapping[str, str]:
         )
     )
     written["breadcrumbs"] = render(
-        ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here"))
+        ui.breadcrumbs(
+            *[Crumb(label=f"L{index}", href="/") for index in range(4)],
+            Crumb(label="Here"),
+            id="crumbs",
+        )
     )
     written["load_more"] = render(ui.load_more(endpoint="/m"))
     written["error_summary"] = render(ui.error_summary(FieldMessage(field="a", message="Wrong")))
