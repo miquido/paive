@@ -308,7 +308,7 @@ async def save_account(request):
     `ui.form(columns(fields["email"], fields["seats"]), ...)` lays them out; put `ui.error_summary`
     above them yourself, its links go to `pv-<key>`. Two such forms in one page each get a
     `prefix=` (ids `<prefix>-<key>`) and their summary the matching `ids=` and an `id=`.
-- A field which `bind_form` cannot read (a nested `State`, a mapping, a union), a sequence of
+- A field which `bind_form` cannot read (a mapping, a union, a nested `State` which holds itself, is nested over 8 deep or is in a sequence), a sequence of
     something which is no choice without `options`, a `Sensitive` which is not a single text, and
     `options` which are not exactly the choices of a `Literal` or an enumeration, and a marker which
     does not fit its field (`Length` on anything but a single `str`, `Bounds` of another kind, a

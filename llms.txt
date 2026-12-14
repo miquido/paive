@@ -319,6 +319,14 @@ Forms and fields:
     `TypeError`. A blank is the default:
     an optional field with a default other than `None` cannot be cleared, and a `Sensitive` left blank becomes its
     default - declare a secret which is kept when blank as `Annotated[str | None, Sensitive] = None`.
+    A field typed as a `State` (or `State | None`) is a nested form: `bind_form` reads it from dotted keys
+    (`address.street`, the alias of each level else its name), `fields_of` returns one control for each leaf
+    by its dotted name (id `pv-address-street`, no label or control for the group), and `labels`, `messages`,
+    `autofocus` and the keys of `FormErrors.fields` use the dotted names or keys. A nested field with a default
+    whose fields are all blank is its default (`None` for `billing: Address | None = None`), one without a default
+    fails on its required fields, and the leaves of one with a default are never `required` in the HTML. The structure comes from
+    the types: at most 8 levels below the form, no cycles, no `Sequence` of `State`s (a `TypeError`). `form_values` writes the
+    dotted keys; a nested `State` of which nothing is sent reads back as its default.
 
     ```python
     from collections.abc import Mapping, Sequence

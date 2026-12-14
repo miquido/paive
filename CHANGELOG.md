@@ -14,12 +14,21 @@ New: `MediaSources`, the other origins a page plays audio and video from; `ui.wa
 running spans and live updates (`live_endpoint=`); chat items which are not messages
 (`ui.chat_step`, `ui.chat_notice`, `ChatPending`) and a live chat log; a streamed reply with a Stop
 control (`ui.chat_stream`); and files attached to chat messages (`ChatAttachments`,
-`ChatAttachment`), with file sizes worded by `Texts` in the chat and in `ui.drop_zone`.
+`ChatAttachment`), with file sizes worded by `Texts` in the chat and in `ui.drop_zone`; and forms
+of nested `State`s (`bind_form`, `form_values`, `ui.fields_of`, `ui.model_form`).
 
 Breaking changes of the API are marked **Breaking** under Changed.
 
 ### Added
 
+- Nested `State` forms: a field typed as a `State` (or `State | None`) is bound by `bind_form` from
+    dotted keys (`address.street`, the alias of each level else its name), written by `form_values`
+    and shown by `ui.fields_of` and `ui.model_form` as one control for each of its fields, by its
+    dotted name (id `pv-address-street`). A nested field with a default whose fields are all blank
+    is its default (`None` for `billing: Address | None = None`); one without a default fails on
+    its required fields. `FormErrors.fields` and `messages` are keyed by the dotted key, and
+    `messages`, `labels` and `autofocus` take dotted names or keys. At most 8 levels below the
+    form, no cycles and no `Sequence` of `State`s: a `TypeError`.
 - `MediaSources(origins=)` (`paive`, `paive.serving`): a `State` of the context, read as `DownloadSources`
     is, which lists the other origins the audio and video of a page are played from, each exactly
     `scheme://host[:port]` by the same rule; `page_policy` adds them to `media-src`.
@@ -184,6 +193,8 @@ Breaking changes of the API are marked **Breaking** under Changed.
     `bind_form` or `ui.fields_of` form only where its fields use such an alias. Haiway 0.73 records
     the tries of the jobs of the `ServerContext` given to `paive.application` through its
     `observability`, as its requests are; they logged through a logger named after the job before.
+- `bind_form`, `form_values`, `ui.fields_of` and `ui.model_form`: a field typed as a `State`, which
+    raised `TypeError`, is now read as a nested form (see Added).
 - `ui.drop_zone`: the client script gives each listed file name a `title` with the whole name, as a
     long one is cut short.
 - `ui.drop_zone`: the size of a file listed, and the `{limit}` of `drop_zone_too_large`, are written

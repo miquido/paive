@@ -1356,19 +1356,19 @@ async def settings(request):
     (what `read_form_values` returned, shown as typed: a text which is no choice of a select or a
     group is dropped, a scalar sent twice shows the last one). A secret is shown from none of them
 - `bind_form`, `form_values` and `fields_of` raise `TypeError` for whatever `bind_form` cannot read
-    (a nested `State`, a mapping, a union, a choice a form sends as a blank or as the text of
-    another) and for a marker which does not fit (a `Length` on anything but a single `str`,
-    `Bounds` on anything but a single `int`, `float`, `date`, `time` or `datetime` or of another
-    kind than the field, a marker given twice or as its class); `fields_of` also for a `Control`
-    which the control of its field cannot take, for a sequence of anything but texts and choices, a
-    sequence of texts without `options`, `Sensitive` on anything but a single text, `options` which
-    are not exactly the choices of a `Literal` or an enumeration (they only word them), and a
-    `labels` or `errors` which names no field, or one twice (by its name and by its key). It raises
-    `MarkupError` for words which ask a control for what it has no place for (a placeholder on a
-    checkbox, a date or a group of checkboxes, `options` on a float or a password), for a value
-    outside the `options` of its select, and for two controls which would write the same id -
-    checked whatever `errors` holds (`name` with `name-hint`, a group `tags` with a field `tags-0`,
-    a key `error-summary`)
+    (a nested `State` which a form cannot hold, a mapping, a union, a choice a form sends as a blank
+    or as the text of another) and for a marker which does not fit (a `Length` on anything but a
+    single `str`, `Bounds` on anything but a single `int`, `float`, `date`, `time` or `datetime` or
+    of another kind than the field, a marker given twice or as its class); `fields_of` also for a
+    `Control` which the control of its field cannot take, for a sequence of anything but texts and
+    choices, a sequence of texts without `options`, `Sensitive` on anything but a single text,
+    `options` which are not exactly the choices of a `Literal` or an enumeration (they only word
+    them), and a `labels` or `errors` which names no field, or one twice (by its name and by its
+    key). It raises `MarkupError` for words which ask a control for what it has no place for (a
+    placeholder on a checkbox, a date or a group of checkboxes, `options` on a float or a password),
+    for a value outside the `options` of its select, and for two controls which would write the same
+    id - checked whatever `errors` holds (`name` with `name-hint`, a group `tags` with a field
+    `tags-0`, a key `error-summary`)
 - `form_values` is what `bind_form` reads back, but for what a form cannot hold: the fractions of a
     second, the time zone of a `time` (read back without one), a `datetime` without a time zone
     (read back aware, as UTC in the zone of the `Formats`) or in an hour the clocks of the zone
@@ -1381,6 +1381,73 @@ async def settings(request):
     default), and a `Sensitive` field left blank on editing becomes its default. For a secret which
     keeps its value when blank, declare it `Annotated[str | None, Sensitive] = None` and read `None`
     as "keep"
+
+A field typed as a `State` (or `State | None`) is a nested form: its fields are bound from dotted
+keys, `address.street`, and `ui.fields_of` and `ui.model_form` write one control for each of them.
+
+```python
+from collections.abc import Mapping, Sequence
+from typing import Annotated
+
+from haiway import Alias, State
+
+from paive import FormErrors, Node, bind_form, ui
+from paive.components import FieldText
+
+
+class Address(State):
+    street: str
+    city: str
+    note: str | None = None
+
+
+class Customer(State):
+    name: str
+    address: Address
+    billing: Annotated[Address | None, Alias("bill")] = None
+
+
+LABELS: Mapping[str, str | FieldText] = {
+    "name": "Name",
+    "address.street": "Street",
+    "address.city": "City",
+    "address.note": "Note",
+    "bill.street": "Billing street",
+    "bill.city": "Billing city",
+    "bill.note": "Billing note",
+}
+
+
+def customer_form(
+    value: Customer | Mapping[str, Sequence[str]] | None = None, errors: FormErrors | None = None
+) -> Node:
+    return ui.model_form(Customer, endpoint="customer", labels=LABELS, value=value, errors=errors)
+
+
+def read(values: Mapping[str, Sequence[str]]) -> Customer | FormErrors:
+    # {"name": ["Ann"], "address.street": ["Main 1"], "address.city": ["Oslo"]} is a Customer
+    # with billing=None; with only "bill.note" sent the errors are "bill.street" and "bill.city"
+    return bind_form(Customer, values)
+```
+
+- Each level is read by its keys, the alias else the name (`bill.street` above), and the same dotted
+    name or key is used by `messages`, `labels`, `autofocus`, `FormErrors.fields` (and so
+    `messages`) and `errors`
+- A nested field with a default whose fields are all blank is its default - `None` for
+    `billing: Address | None = None`. One without a default is read as it is, so its required fields
+    fail. Filled in part, a nested field fails on the required fields of it that are missing
+- `ui.fields_of` returns one control for each field of a nested `State`, by its dotted name, with
+    the id `pv-address-street`; the nested field itself has no control and no label. The controls of
+    a nested field with a default are never `required` in the HTML, as the whole of it may be left
+    blank
+- A `FieldError` raised by the `__init__` of a nested `State` belongs to the dotted key of the field
+    it names, or to the form when it names none
+- The structure is read from the types alone, never from the keys sent. A nested `State` which holds
+    itself, is nested more than 8 levels below the form, is in a `Sequence` or a `Set`, in a union
+    with anything but `None`, or is marked `Sensitive`, `Length`, `Bounds` or `Control` (mark its
+    fields instead), and two fields with the same key, are a `TypeError`
+- `form_values(state)` writes the dotted keys and reads back, but for a nested `State` of which
+    nothing is sent (every field blank, `None`, `False` or a secret): it reads back as its default
 
 `filters`:
 
