@@ -37,7 +37,17 @@ from paive.components._buttons import (
     link_button,
 )
 from paive.components._data import _NUMERIC, code_block, table
-from paive.components._feedback import _BADGE, _BADGE_TONES, badge, lazy, loading, message, skeleton
+from paive.components._feedback import (
+    _BADGE,
+    _BADGE_TONES,
+    _MESSAGE,
+    _MESSAGE_TONES,
+    badge,
+    lazy,
+    loading,
+    message,
+    skeleton,
+)
 from paive.components._fields import _SWITCH, checkbox, field, number_field, select, text_area
 from paive.components._forms import _FORM, filters, form
 from paive.components._icons import _ICON_SIZES
@@ -48,7 +58,8 @@ from paive.components._text import _TAG, _TAG_TONES
 from paive.markup import Child, MarkupError, Style, htmx, render
 from paive.pages import page_head
 from paive.texts import Texts
-from tests._helpers import composited, contrast, scheme_values
+from tests._helpers import contrast, scheme_values
+from tests._mixes import resolved
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -245,8 +256,8 @@ def test_the_danger_button_has_the_focus_ring_of_its_own() -> None:
 
 
 def _declared(style: Style, property_: str, /) -> str | None:
-    # the token a style gives ``property_`` outside of any condition
-    found = re.search(rf"[{{;]{property_}:var\((--[\w-]+)\)", style.css)
+    # what a style gives ``property_`` outside of any condition: a token or a mix of them
+    found = re.search(rf"[{{;]{property_}:(var\(--[\w-]+\)|color-mix\([^;}}]*)", style.css)
     return None if found is None else found.group(1)
 
 
@@ -260,16 +271,28 @@ def test_the_text_of_a_badge_and_a_tag_is_readable_on_their_tint(
     scheme: int, base: Style, tones: Mapping[Tone, Style | None]
 ) -> None:
     colors = scheme_values(scheme)
+    # a tint is read over the surface and over the page
     for tone, style in tones.items():
         text = (style and _declared(style, "color")) or _declared(base, "color")
         ground = (style and _declared(style, "background")) or _declared(base, "background")
         assert text is not None
         assert ground is not None
-        assert contrast(colors[text], composited(colors[ground], colors["--pv-surface"])) >= 4.5, (
-            tone,
-            text,
-            ground,
-        )
+        for under in ("--pv-surface", "--pv-bg"):
+            tint = resolved(ground, colors, colors[under])
+            assert contrast(resolved(text, colors, tint), tint) >= 4.5, (tone, text, ground, under)
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_text_of_a_message_is_readable_on_its_tint(scheme: int) -> None:
+    colors = scheme_values(scheme)
+    for tone, style in _MESSAGE_TONES.items():
+        text = (style and _declared(style, "color")) or _declared(_MESSAGE, "color")
+        ground = (style and _declared(style, "background")) or _declared(_MESSAGE, "background")
+        assert text is not None
+        assert ground is not None
+        for under in ("--pv-surface", "--pv-bg"):
+            tint = resolved(ground, colors, colors[under])
+            assert contrast(resolved(text, colors, tint), tint) >= 4.5, (tone, text, ground, under)
 
 
 def test_submit_button_has_no_request() -> None:
@@ -612,7 +635,7 @@ def test_unknown_variant_tone_and_size_are_markup_errors() -> None:
 
 
 def test_stats_filters_code_and_columns() -> None:
-    assert "<strong>12</strong><span>runs</span>" in render(stats(stat("runs", value="12")))
+    assert "<span>runs</span><strong>12</strong>" in render(stats(stat("runs", value="12")))
     found = render(filters(field("Q", name="q"), endpoint="items", target="#items", label="Find"))
     assert 'role="search"' in found
     assert 'hx-get="items"' in found

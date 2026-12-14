@@ -172,7 +172,7 @@ def test_a_scroll_area_has_a_surface_a_border_and_room_inside() -> None:
 
 def test_a_stat_takes_its_label_by_position_and_its_value_by_keyword() -> None:
     html = render(ui.stat("runs", value="12"))
-    assert "<strong>12</strong><span>runs</span>" in html
+    assert "<span>runs</span><strong>12</strong>" in html
     with pytest.raises(TypeError):
         ui.stat("12", "runs")  # pyright: ignore[reportCallIssue]
 

@@ -5,8 +5,10 @@ from typing import Final
 from paive._context import state_of
 from paive._routing import Address, address_for
 from paive.branding import PULSE, SPIN
+from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
+    TEXT_STYLES,
     TONES,
     Heading,
     Target,
@@ -18,65 +20,100 @@ from paive.components._base import (
     styled,
     tone_role,
 )
+from paive.components._icons import IconName
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.formatting import decimal, percent
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts
 
+# the tinted looks: a tone's tint under a text of the tone drawn darker (``TonePaint.text``), info
+# on the fill under the muted text - 4.5:1 or more in both schemes, the tests prove it
 _MESSAGE: Final = htmx.style(
-    padding="0.5rem 0.75rem",
+    TEXT_STYLES["paragraph-medium"],
+    display="flex",
+    align_items="flex-start",
+    gap="0.5rem",
+    padding="0.75rem 1rem",
     margin="0 0 0.75rem",
-    font_size="0.9rem",
-    border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    color="var(--pv-muted)",
+    background="var(--pv-fill)",
+    border_radius="0.5rem",
 )
+_MESSAGE_ICON: Final = htmx.style(flex="none", margin_block="0.125rem")
 _MESSAGE_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=paint.color, border_color=paint.color) if paint else None
+    tone: htmx.style(color=paint.text, background=paint.soft) if paint else None
     for tone, (_, paint) in TONES.items()
 }
 _BADGE: Final = htmx.style(
-    display="inline-block",
-    padding="0.1rem 0.5rem",
-    font_size="0.75rem",
-    font_weight=500,
+    TEXT_STYLES["paragraph-small"],
+    display="inline-flex",
+    align_items="center",
+    height="1.25rem",
+    padding="0 0.5rem",
     color="var(--pv-muted)",
-    background="var(--pv-surface-2)",
+    background="var(--pv-fill)",
     border_radius="999px",
+    white_space="nowrap",
 )
 _BADGE_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=paint.color, background=paint.soft) if paint else None
+    tone: htmx.style(color=paint.text, background=paint.soft) if paint else None
     for tone, (_, paint) in TONES.items()
 }
 
 # the most lines a skeleton draws - a placeholder, not a page
 _MAX_SKELETON_LINES: Final = 50
 # a bar with its label and its value above it
-_GAUGE: Final = htmx.style(display="grid", gap="0.25rem", font_size="0.9rem")
+_GAUGE: Final = htmx.style(display="grid", gap="0.25rem")
 _GAUGE_HEAD: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     display="flex",
     justify_content="space-between",
     gap="0.75rem",
+    color="var(--pv-muted)",
     when={
-        " > span:last-child": {"color": "var(--pv-muted)", "font-variant-numeric": "tabular-nums"}
+        " > span:first-child": {"font-weight": 500},
+        " > span:last-child": {"font-variant-numeric": "tabular-nums"},
     },
 )
-_GAUGE_BAR: Final = htmx.style(width="100%", height="0.6rem", accent_color="var(--pv-accent-fg)")
+# the track of 4px is drawn by the pseudo-elements of the bar, which a browser draws on its own
+# until ``appearance`` is taken away: a bar with a value only - one without has no value to draw
+# and keeps the look of the browser, its running stripe, in the colour of the accent
+_PROGRESS_BAR: Final = htmx.style(
+    appearance="none",
+    width="100%",
+    height="0.25rem",
+    overflow="hidden",
+    background="var(--pv-border)",
+    border=0,
+    border_radius="2px",
+    accent_color="var(--pv-accent-fg)",
+    when={
+        "::-webkit-progress-bar": {"background": "var(--pv-border)", "border-radius": "2px"},
+        "::-webkit-progress-value": {"background": "var(--pv-accent-fg)", "border-radius": "2px"},
+        "::-moz-progress-bar": {"background": "var(--pv-accent-fg)", "border-radius": "2px"},
+    },
+)
+_PROGRESS_INDETERMINATE: Final = htmx.style(
+    width="100%", height="0.25rem", accent_color="var(--pv-accent-fg)"
+)
+# a meter is coloured by the browser by where its value falls: its parts cannot be styled here
+_METER_BAR: Final = htmx.style(width="100%", height="0.5rem", accent_color="var(--pv-accent-fg)")
 # the ring is drawn by its borders, the one coloured part turns; with less motion it stands still
 # the space below is that of a message and of a paragraph - what follows does not touch it
 # a row of its own (``flex``, not ``inline-flex``), so two spinners do not run together on a line
 _SPINNER: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
     display="flex",
     align_items="center",
     gap="0.5rem",
     margin="0 0 0.75rem",
     color="var(--pv-muted)",
-    font_size="0.9rem",
 )
 _SPINNER_RING: Final = htmx.style(
     flex="none",
     width="1rem",
     height="1rem",
-    border="2px solid var(--pv-border-strong)",
+    border="2px solid var(--pv-border)",
     border_top_color="var(--pv-accent-fg)",
     border_radius="50%",
     animation=f"{SPIN} 0.8s linear infinite",
@@ -85,35 +122,46 @@ _SPINNER_RING: Final = htmx.style(
         "(forced-colors: active)": {"border-color": "GrayText", "border-top-color": "Highlight"},
     },
 )
+# a dashed frame of Neutral/200, between the divider and the edge of a control
 _EMPTY: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
     display="grid",
     justify_items="center",
     gap="0.5rem",
-    padding="2rem 1rem",
+    padding="2.5rem 1.5rem",
     text_align="center",
     color="var(--pv-muted)",
+    border="1px dashed color-mix(in srgb, var(--pv-border), var(--pv-border-strong))",
+    border_radius="var(--pv-radius-lg)",
     when={
         " > :is(h2, h3, h4, h5, h6)": {
+            **TEXT_STYLES["heading-small"],
             "margin": 0,
-            "font-size": "1.05rem",
             "color": "var(--pv-text)",
         },
-        " > div": {"max-width": "36rem"},
+        " > div": {"max-width": "22.5rem"},
     },
 )
-_SKELETON: Final = htmx.style(display="grid", gap="0.5rem", margin="0 0 0.75rem")
+_EMPTY_ICON: Final = htmx.style(
+    display="flex",
+    align_items="center",
+    justify_content="center",
+    width="2.5rem",
+    height="2.5rem",
+    color="var(--pv-icon)",
+    background="var(--pv-fill)",
+    border_radius="0.5rem",
+)
+_SKELETON: Final = htmx.style(display="grid", gap="0.625rem", margin="0 0 0.75rem")
 # the blocks give way to a border where forced colors drop their background. The bars are
-# --pv-border-strong: decorative, but they have to be seen. Against --pv-bg and --pv-surface it is
-# 3.30 and 3.54 in light (#808996 on #f6f7f9, #ffffff) and 3.83 and 3.5 in dark (#6b7480 on #13161a,
-# #1b1f24) at full opacity - the pulse peak, and what stands still under reduced motion; the
-# --pv-surface-2 it replaces was 1.05 and 1.12 in light, 1.22 and 1.12 in dark, and --pv-border
-# would be no better than 1.27 to 1.6
+# --pv-border-strong: decorative, but they have to be seen, 3:1 against --pv-bg and --pv-surface in
+# both schemes (the board draws the --pv-fill of the design, 1.2:1, which would not be seen)
 _SKELETON_LINE: Final = htmx.style(
-    height="0.9rem",
+    height="0.75rem",
     background="var(--pv-border-strong)",
-    border_radius="var(--pv-radius)",
+    border_radius="0.25rem",
     animation=f"{PULSE} 1.4s ease-in-out infinite",
-    when={":last-child": {"width": "60%"}},
+    when={":first-child": {"height": "1rem"}, ":last-child": {"width": "60%"}},
     media={
         "(prefers-reduced-motion: reduce)": {"animation": "none"},
         "(forced-colors: active)": {"border": "1px solid GrayText"},
@@ -123,15 +171,19 @@ _SKELETON_LINE: Final = htmx.style(
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     _MESSAGE,
+    _MESSAGE_ICON,
     (style for style in _MESSAGE_TONES.values() if style is not None),
     _BADGE,
     (style for style in _BADGE_TONES.values() if style is not None),
     _GAUGE,
     _GAUGE_HEAD,
-    _GAUGE_BAR,
+    _PROGRESS_BAR,
+    _PROGRESS_INDETERMINATE,
+    _METER_BAR,
     _SPINNER,
     _SPINNER_RING,
     _EMPTY,
+    _EMPTY_ICON,
     _SKELETON,
     _SKELETON_LINE,
 )
@@ -146,11 +198,15 @@ def message(
 ) -> Node:
     """A notice, announced by assistive technology: errors and warnings as alerts. The ``id`` is
     the identifier of the notice (``str | Target | None``)."""
+    role = tone_role(tone)
+    # the icon of a tone beside the text, so the tone is not told by colour alone: the names of the
+    # tones are names of icons
     return htmx.p(
-        text,
+        htmx.span(_icons.icon(tone, size="small"), css=_MESSAGE_ICON),
+        htmx.span(text),
         id=own_id(id, what="Message id"),
         css=styled(_MESSAGE, _MESSAGE_TONES, tone, "tone"),
-        role=tone_role(tone),
+        role=role,
     )
 
 
@@ -270,7 +326,7 @@ def progress(
             max=maximum,
             aria_label=label,
             aria_valuetext=shown,
-            css=_GAUGE_BAR,
+            css=_PROGRESS_BAR if value is not None else _PROGRESS_INDETERMINATE,
         ),
         css=_GAUGE,
     )
@@ -352,7 +408,7 @@ def meter(
             optimum=optimum,
             aria_label=label,
             aria_valuetext=shown,
-            css=_GAUGE_BAR,
+            css=_METER_BAR,
         ),
         css=_GAUGE,
     )
@@ -380,6 +436,7 @@ def empty_state(
     *children: Child,
     title: str,
     heading_level: Heading = 3,
+    icon: IconName | None = None,
     actions: Child = None,
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
@@ -387,10 +444,14 @@ def empty_state(
 
     The ``title`` is a heading of the level ``heading_level``, for the outline of the page to have
     no gap; the ``children`` explain, and the ``actions`` (buttons or links) are what to do.
-    The ``id`` is the identifier of the element
+    With an ``icon`` that drawing stands in a tile above the title - decoration, hidden from
+    assistive technology; without one there is no tile. The ``id`` is the identifier of the element
     (``str | Target | None``).
     """
     return htmx.div(
+        htmx.span(_icons.icon(icon, size="large"), aria_hidden=True, css=_EMPTY_ICON)
+        if icon is not None
+        else None,
         HEADINGS[heading_level](accessible_name(title, what="An empty state title")),
         htmx.div(*children) if children else None,
         htmx.div(actions) if actions is not None else None,

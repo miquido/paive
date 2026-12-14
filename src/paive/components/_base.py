@@ -150,15 +150,24 @@ HEADINGS: Final[Mapping[Heading, Callable[..., Node]]] = _Headings(
 KEY_TEXT: Final = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
 
+def readable_on(color: str, /) -> str:
+    # the tone colour drawn toward the page text: darker in light, lighter in dark - the text of the
+    # tinted looks (a badge, a message), 4.5:1 or more on the tint, the surface, the page and
+    # ``--pv-accent-soft`` in both schemes (the tests prove it)
+    return f"color-mix(in srgb, {color} 70%, var(--pv-text))"
+
+
 class TonePaint(NamedTuple):
-    """The colour of a tone and the tint under a text of that colour, both tokens.
+    """The colour of a tone, the tint under a text of that colour and the text for the tint.
 
     A text of ``color`` is readable on the surface, the page and its own ``soft`` tint, not on the
-    second surface.
+    second surface or ``--pv-accent-soft``. A ``text`` is readable on all of them, and so is the
+    text to write on a tint or in a selected row.
     """
 
     color: str
     soft: str
+    text: str
 
 
 class ToneLook(NamedTuple):
@@ -170,9 +179,15 @@ class ToneLook(NamedTuple):
 
 TONES: Final[Mapping[Tone, ToneLook]] = {
     "info": ToneLook("status", None),
-    "success": ToneLook("status", TonePaint("var(--pv-ok)", "var(--pv-ok-soft)")),
-    "warning": ToneLook("alert", TonePaint("var(--pv-warn)", "var(--pv-warn-soft)")),
-    "error": ToneLook("alert", TonePaint("var(--pv-bad)", "var(--pv-bad-soft)")),
+    "success": ToneLook(
+        "status", TonePaint("var(--pv-ok)", "var(--pv-ok-soft)", readable_on("var(--pv-ok)"))
+    ),
+    "warning": ToneLook(
+        "alert", TonePaint("var(--pv-warn)", "var(--pv-warn-soft)", readable_on("var(--pv-warn)"))
+    ),
+    "error": ToneLook(
+        "alert", TonePaint("var(--pv-bad)", "var(--pv-bad-soft)", readable_on("var(--pv-bad)"))
+    ),
 }
 
 # what a request does to the activated control: it is dropped while another one runs, never

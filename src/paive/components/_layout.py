@@ -8,6 +8,7 @@ from paive._routing import Address, address_for
 from paive.components._base import (
     HEADINGS,
     SYNC_REPLACE,
+    TEXT_STYLES,
     Heading,
     Size,
     Target,
@@ -58,11 +59,11 @@ PANEL: Final = htmx.style(
 _AFTER_TITLE: Final = (
     " > :where(" + ", ".join(f"h{level}:first-child + *" for level in range(2, 7)) + ")"
 )
+# a card has no border: it stands out of the page by its surface
 _CARD: Final = htmx.style(
-    padding="1rem 1.25rem",
+    padding="1.5rem",
     background="var(--pv-surface)",
-    border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    border_radius="var(--pv-radius-lg)",
     box_shadow="var(--pv-shadow)",
     # a grid or flex item is as narrow as its place, not as wide as its widest content (a table, a
     # drawing), which scrolls in a region of its own
@@ -84,14 +85,17 @@ _STATS: Final = htmx.style(
 )
 _STAT: Final = htmx.style(
     display="grid",
-    gap="0.15rem",
-    padding="0.85rem 1rem",
-    background="var(--pv-surface)",
-    border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    gap="0.25rem",
+    padding="0.75rem 1rem",
+    background="var(--pv-bg)",
+    border_radius="0.5rem",
     when={
-        " > strong": {"font-size": "1.4rem", "font-variant-numeric": "tabular-nums"},
-        " > span": {"font-size": "0.8rem", "color": "var(--pv-muted)"},
+        " > span": {
+            **TEXT_STYLES["paragraph-small"],
+            "font-weight": 500,
+            "color": "var(--pv-muted)",
+        },
+        " > strong": {**TEXT_STYLES["heading-large"], "font-variant-numeric": "tabular-nums"},
     },
 )
 _COLUMNS: Final = htmx.style(
@@ -294,18 +298,18 @@ def columns(
 
 
 def stat(label: str, *, value: Child) -> Node:
-    """A figure with what it counts, a tile of ``stats``: the ``value`` large above its ``label``.
+    """A figure with what it counts, a tile of ``stats``: the ``label`` small above the ``value``.
 
     Parameters
     ----------
     label : str
-        What the figure counts, shown small under it - first, as for ``meter``, so the two texts
+        What the figure counts, shown small above it - first, as for ``meter``, so the two texts
         cannot be swapped unnoticed.
     value : Child
         The figure, as it is to be read - format a number first (``paive.formatting``). It is
         strong text, not a heading.
     """
-    return htmx.div(htmx.strong(value), htmx.span(label), css=_STAT)
+    return htmx.div(htmx.span(label), htmx.strong(value), css=_STAT)
 
 
 @adopts_id

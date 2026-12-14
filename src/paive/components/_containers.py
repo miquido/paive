@@ -5,6 +5,7 @@ from haiway import State, Verifier
 
 from paive.components._base import (
     HEADINGS,
+    TEXT_STYLES,
     Heading,
     Size,
     Target,
@@ -57,6 +58,7 @@ _DISCLOSURE: Final = htmx.style(
     when={
         # a native marker differs by browser - the chevron is drawn, and turns when the details open
         " > summary": {
+            **TEXT_STYLES["paragraph-medium"],
             "display": "flex",
             "align-items": "center",
             "gap": "0.75rem",
@@ -76,7 +78,7 @@ _DISCLOSURE: Final = htmx.style(
             "transform": "rotate(-45deg)",
         },
         "[open] > summary::before": {"transform": "rotate(45deg)"},
-        " > summary:hover": {"background": "var(--pv-surface-2)"},
+        " > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
         " > summary:focus-visible": {
             **focus_ring(-2),
         },

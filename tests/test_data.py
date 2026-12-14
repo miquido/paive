@@ -18,9 +18,18 @@ from paive.components import (
     _data,  # pyright: ignore[reportPrivateUsage]
     ui,
 )
-from paive.components._data import Term, code_block, json_block, json_view, key_values, table
+from paive.components._data import (
+    _JSON_STRING,
+    Term,
+    code_block,
+    json_block,
+    json_view,
+    key_values,
+    table,
+)
 from paive.markup import MarkupError, htmx, render
-from tests._helpers import compact, shallow_then_endless
+from tests._helpers import compact, contrast, scheme_values, shallow_then_endless
+from tests._mixes import resolved
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -332,6 +341,25 @@ def test_a_sorted_column_tells_its_direction_by_aria_sort_and_a_decorative_chevr
     asc = render(table([Column(name="N", sort=_sort("ascending"))], [["a"]], label="T"))
     desc = render(table([Column(name="N", sort=_sort("descending"))], [["a"]], label="T"))
     assert asc != desc
+
+
+def test_the_chevron_of_a_numeric_column_comes_before_its_label() -> None:
+    def head(numeric: bool) -> str:
+        column = Column(name="Cost", numeric=numeric, sort=_sort("ascending"))
+        html = render(table([column], [["1"]], label="T"))
+        return html[html.index("<button") : html.index("</button>")]
+
+    assert head(False).index("Cost") < head(False).index("<svg")
+    assert head(True).index("<svg") < head(True).index("Cost")
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_strings_of_json_are_readable_on_the_second_surface(scheme: int) -> None:
+    colors = scheme_values(scheme)
+    found = re.search(r"color:(color-mix\([^;}]*)", _JSON_STRING.css.replace(": ", ":"))
+    assert found is not None
+    surface = colors["--pv-surface-2"]
+    assert contrast(resolved(found.group(1), colors, surface), surface) >= 4.5
 
 
 def test_an_unsortable_column_has_no_button_and_no_aria_sort() -> None:
