@@ -156,11 +156,11 @@ def _client_template(*allowed: str) -> Verifying[str]:
     return verify
 
 
-def _filled_client_template(*allowed: str) -> Verifying[str]:
+def _filled_client_template(*allowed: str, required: Set[str] = frozenset()) -> Verifying[str]:
     names: Set[str] = frozenset(allowed)
 
     def verify(value: str) -> str:
-        client_template(_filled(value), names)
+        client_template(_checked_template(_filled(value), names, required=required), names)
         return value
 
     return verify
@@ -522,6 +522,18 @@ class Texts(State):
         ``ui.toast``: the dismiss button.
     checkbox_group_required_text : str
         ``ui.checkbox_group``: said to assistive technology after the legend of a required group.
+    value_list_add_label : str
+        ``ui.value_list``: the button which adds a row.
+    value_list_remove_label : str
+        ``ui.value_list``: the name of the button which removes a row - ``{label}`` is the label of
+        the list and ``{number}`` the place of the row, counted from 1, which has to be in it: the
+        script writes it again as rows are added and removed, so each button has a name of its own.
+    value_list_item_label : str
+        ``ui.value_list``: the name of the input of a row, written as ``value_list_remove_label``
+        is, which no parameter replaces.
+    value_list_required_text : str
+        ``ui.value_list``: said to assistive technology after the legend of a required list, as
+        ``checkbox_group_required_text``; no parameter replaces it.
     steps_label : str
         ``ui.steps``: the name of the list.
     steps_done_text : str
@@ -674,6 +686,14 @@ class Texts(State):
     toast_dismiss_label: Annotated[str, Verifier(_filled)] = "Dismiss"
     download_failed_text: Annotated[str, Verifier(_filled)] = "The file could not be downloaded."
     checkbox_group_required_text: Annotated[str, Verifier(_filled)] = "required"
+    value_list_add_label: Annotated[str, Verifier(_filled)] = "Add"
+    value_list_remove_label: Annotated[
+        str, Verifier(_filled_client_template("label", "number", required={"number"}))
+    ] = "Remove {label} {number}"
+    value_list_item_label: Annotated[
+        str, Verifier(_filled_client_template("label", "number", required={"number"}))
+    ] = "{label} {number}"
+    value_list_required_text: Annotated[str, Verifier(_filled)] = "required"
     steps_label: Annotated[str, Verifier(_filled)] = "Progress"
     steps_done_text: str = "completed"
     text_diff_old_label: Annotated[str, Verifier(_filled)] = "Before"

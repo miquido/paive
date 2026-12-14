@@ -282,8 +282,15 @@ class Profile(State):
     age: Annotated[int, Bounds(min=0, max=150)] = 30
     birthday: date | None = None
     role: Literal["admin", "editor", "viewer"] = "viewer"
+    nicknames: Sequence[str] = ()
     bio: Annotated[str, Length(max=200), Control(lines=3)] = ""
     newsletter: bool = False
+
+
+class Tagged(State):
+    """The tags of a list of values: in the order they were sent, a repeated one kept."""
+
+    tags: Sequence[str]
 
 
 PROFILE_LABELS: Mapping[str, str | FieldText] = {
@@ -294,6 +301,7 @@ PROFILE_LABELS: Mapping[str, str | FieldText] = {
     "age": "Age",
     "birthday": "Birthday",
     "role": FieldText(label="Role", placeholder="No role"),
+    "nicknames": FieldText(label="Other names", hint="Any number of them"),
     "bio": "About you",
     "newsletter": "Send me the newsletter",
 }
@@ -354,6 +362,7 @@ def profile_form(
         ui.columns(fields["name"], fields["age"]),
         fields["birthday"],
         fields["role"],
+        fields["nicknames"],
         fields["bio"],
         fields["newsletter"],
         ui.form_actions(ui.button("Save profile", "submit")),
@@ -391,6 +400,37 @@ def notes_view() -> Node:
             for note in NOTES
         ),
         label="Notes",
+    )
+
+
+@view_of(name="lab-tags")
+def tags_form(
+    sent: Sequence[str] = ("design", "release"),
+    saved: Tagged | None = None,
+    error: str | None = None,
+    /,
+) -> Node:
+    """A list of values in a form: rows are added and removed in the page, and the answer says what
+    ``bind_form`` read - or the form again, with what was sent and the error."""
+    return ui.region(
+        ui.form(
+            ui.value_list(
+                "Tags",
+                name="tags",
+                values=sent,
+                required=True,
+                placeholder="A tag",
+                hint="One tag in each row, in the order you want",
+                error=error,
+            ),
+            ui.button("Save tags", "submit"),
+            endpoint=save_tags,
+            label="Tags",
+            native_validation=False,
+        ),
+        None if saved is None else ui.message(f"Tags: {', '.join(saved.tags)}", tone="success"),
+        id=tags_form.target(),
+        live="off",
     )
 
 
@@ -714,6 +754,11 @@ def sections(base: str) -> Node:
             title="Choices",
         ),
         ui.section(
+            tags_form(),
+            title="A list of values",
+            description="Rows are added and removed in the page, and sent in their order",
+        ),
+        ui.section(
             profile_form(),
             title="A form from a State",
             description="The controls come from the fields of one State",
@@ -887,6 +932,21 @@ async def save_profile(request: Request) -> Response:
 
         case saved:
             return update(profile_form(saved))
+
+
+async def save_tags(request: Request) -> Response:
+    """The tags of the list of values: what ``bind_form`` read, or the form again as ``422``."""
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(Tagged, values):
+        case FormErrors() as refused:
+            sent = values.get("tags", ())
+            return update(tags_form(sent, None, refused.fields.get("tags")), status_code=422)
+
+        case saved:
+            return update(tags_form(saved.tags, saved))
 
 
 async def add_note(request: Request) -> Response:

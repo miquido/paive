@@ -141,6 +141,7 @@ def choices() -> Mapping[str, str]:
         "checkbox_group required": render(
             ui.checkbox_group("G", name="g", options=["a"], required=True)
         ),
+        "value_list required": render(ui.value_list("V", name="v", values=["a"], required=True)),
         "model_form": render(ui.model_form(Named, endpoint="/m", labels={"name": "Name"})),
     }
 

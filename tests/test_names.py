@@ -127,6 +127,8 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "drop_zone": lambda name: ui.drop_zone(name, name="n"),
     "checkbox_group": lambda name: ui.checkbox_group(name, name="n", options=_OPTIONS),
     "radio_group": lambda name: ui.radio_group(name, name="n", options=_OPTIONS),
+    "value_list": lambda name: ui.value_list(name, name="n"),
+    "value_list add": lambda name: ui.value_list("l", name="n", add_label=name),
     "segmented": lambda name: ui.segmented(name, name="n", options=_OPTIONS),
     "search": lambda name: ui.search(name, name="n", endpoint="/x", target="#out"),
     "combobox": lambda name: ui.combobox(name, name="n", options=_OPTIONS),

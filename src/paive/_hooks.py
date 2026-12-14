@@ -291,6 +291,21 @@ TOOLTIP: Final = "tooltip"
 TOOLTIP_TOP: Final = "top"
 TOOLTIP_BOTTOM: Final = "bottom"
 
+# the attribute which marks the root of a ``value_list``, the one the client script adds rows to and
+# removes them from; its value is the label of the list, which the names of the rows are written
+# with. Its parts carry ``-part``: the list of ``rows``, each ``row``, the ``remove`` button of a
+# row, the ``add`` button and the ``template`` of an empty row, whose input and button hold the
+# templates of their names. ``written`` is the template the script keeps the rows the server wrote
+# in, which a reset of the form puts back
+VALUE_LIST: Final = "value-list"
+VALUE_LIST_PART: Final = f"{VALUE_LIST}-part"
+VALUE_LIST_ROWS: Final = "rows"
+VALUE_LIST_ROW: Final = "row"
+VALUE_LIST_REMOVE: Final = "remove"
+VALUE_LIST_ADD: Final = "add"
+VALUE_LIST_TEMPLATE: Final = "template"
+VALUE_LIST_WRITTEN: Final = "written"
+
 # the values of ``MENU`` and ``POPOVER``, the edge of the invoker the panel lines up with
 ANCHOR_START: Final = "start"
 ANCHOR_END: Final = "end"

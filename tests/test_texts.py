@@ -149,6 +149,10 @@ OUTSIDE_UI = {
     "chat_composer_attached_text",
     # the words of the chips of a ``ChatAttachment``, which no parameter replaces
     "chat_attachment_download_label",
+    # the name of an input of a ``value_list`` and what a required one says, which no parameter
+    # replaces
+    "value_list_item_label",
+    "value_list_required_text",
     "file_size_bytes_text",
     "file_size_kilobytes_text",
     "file_size_megabytes_text",
@@ -324,7 +328,12 @@ def defaults() -> Mapping[str, str]:
 
 def leftovers(rendered: Mapping[str, str], skip: str = "", /) -> Sequence[str]:
     # an English default where it is not the application's own text
-    patterns = ((name, text, pattern_of(text)) for name, text in defaults().items())
+    # a template of placeholders alone (``{label} {number}``) has no English word to be left
+    patterns = (
+        (name, text, pattern_of(text))
+        for name, text in defaults().items()
+        if re.sub(r"\{\w+\}", "", text).strip()
+    )
     # a default which the skipped source holds is left out once, not again for each place
     checked = [
         (name, text, pattern)

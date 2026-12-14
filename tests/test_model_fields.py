@@ -325,9 +325,6 @@ def test_a_sensitive_field_which_is_no_single_text_is_refused() -> None:
 
 
 def test_what_no_control_fits_is_refused() -> None:
-    class Numbers(State):
-        numbers: Sequence[int] = ()
-
     class Flags(State):
         flags: Sequence[bool] = ()
 
@@ -340,7 +337,7 @@ def test_what_no_control_fits_is_refused() -> None:
     class Either(State):
         either: str | int
 
-    for kind in (Numbers, Flags, Nested, Mapped, Either):
+    for kind in (Flags, Nested, Mapped, Either):
         with pytest.raises(TypeError):
             ui.fields_of(kind, labels=labels(kind))
 
@@ -356,7 +353,7 @@ def test_options_given_to_a_field_which_takes_none_are_refused() -> None:
         with pytest.raises(MarkupError, match=name):
             ui.fields_of(Flag, labels=labels(Flag, **{name: FieldText(label="L", options=["a"])}))
 
-    # a sequence of numbers has no control at all, options or not
+    # a sequence of numbers is a list of values, which takes no options
     with pytest.raises(TypeError, match="many"):
         ui.fields_of(Flag, labels=labels(Flag, many=FieldText(label="L", options=["1"])))
 
@@ -596,18 +593,12 @@ def test_the_error_summary_takes_an_id_of_its_own() -> None:
         ui.error_summary(FieldMessage(field="a", message="m"), id="a b")
 
 
-def test_a_sequence_of_anything_but_texts_and_choices_has_no_control() -> None:
+def test_a_sequence_of_anything_but_texts_and_choices_takes_no_options() -> None:
     class Numbers(State):
         numbers: Sequence[int] = ()
 
-    class Words(State):
-        words: Sequence[str] = ()
-
-    with pytest.raises(TypeError, match="no control fits"):
-        ui.fields_of(Numbers, labels={"numbers": "N"})
-
-    with pytest.raises(TypeError, match="only with options"):
-        ui.fields_of(Words, labels={"words": "W"})
+    with pytest.raises(TypeError, match="takes no options"):
+        ui.fields_of(Numbers, labels={"numbers": FieldText(label="N", options=["1"])})
 
 
 def test_a_password_takes_no_options() -> None:

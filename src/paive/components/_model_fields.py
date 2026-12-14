@@ -1,6 +1,6 @@
 from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
 from datetime import date, datetime, time
-from typing import Annotated
+from typing import Annotated, Literal
 
 from haiway import State, Verifier
 
@@ -47,6 +47,7 @@ from paive.components._fields import (
     resolved_options,
     select,
     text_area,
+    value_list,
 )
 from paive.components._forms import (
     ERROR_SUMMARY_ID,
@@ -198,6 +199,25 @@ _INPUT_TYPES: Mapping[str, InputType] = {
 
 
 type _Shown = int | float | date | time | None
+
+
+def _typed_input(
+    shape: FieldShape, *given: time | datetime | None
+) -> tuple[InputType, int | Literal["any"] | None]:
+    # the type and the step of the input of a value of the field - of a single field and of a list
+    # of values alike. A time with seconds (a value or a bound of ``given``) needs the step of a
+    # second, or the browser calls it invalid
+    if shape.kind in _INPUT_TYPES:
+        seconds: bool = shape.kind != "date" and wants_seconds(None, *given)
+        return _INPUT_TYPES[shape.kind], 1 if seconds else None
+
+    if shape.kind == "int":
+        return "number", 1
+
+    if shape.kind == "float":
+        return "number", "any"
+
+    return "text", None
 
 
 def _shown_bounds(shape: FieldShape, /) -> tuple[_Shown, _Shown]:
@@ -408,9 +428,8 @@ def _input(
             raise _misused(kind, shape, "is a date or a time, which has no placeholder")
 
         low, high = _shown_bounds(shape)
-        # a time with seconds needs the step of a second, or the browser calls it invalid
-        seconds: bool = shape.kind != "date" and wants_seconds(
-            None,
+        clock, clock_step = _typed_input(
+            shape,
             _clock_of(shape, text),
             *(at for at in (low, high) if isinstance(at, time | datetime)),
         )
@@ -418,34 +437,68 @@ def _input(
             words.label,
             name=shape.key,
             id=cid,
-            type=_INPUT_TYPES[shape.kind],
+            type=clock,
             required=shape.required,
             autocomplete=autocomplete,
             autofocus=focus,
             value=text,
-            step=1 if seconds else None,
+            step=clock_step,
             min=None if low is None else shown_text(shape, low),
             max=None if high is None else shown_text(shape, high),
             hint=words.hint,
             error=error,
         )
 
-    number: bool = shape.kind in ("int", "float")
+    typed, step = _typed_input(shape)
     low, high = _shown_bounds(shape)
     return labelled_input(
         words.label,
         name=shape.key,
         id=cid,
-        type="number" if number else "text",
+        type=typed,
         required=shape.required,
         autocomplete=autocomplete,
         autofocus=focus,
         placeholder=words.placeholder,
         value=text,
-        step=("any" if shape.kind == "float" else 1) if number else None,
+        step=step,
         min=None if low is None else shown_text(shape, low),
         max=None if high is None else shown_text(shape, high),
         min_length=min_length,
+        hint=words.hint,
+        error=error,
+    )
+
+
+def _values(
+    kind: type[State],
+    shape: FieldShape,
+    words: FieldText,
+    texts: Sequence[str],
+    *,
+    cid: str,
+    error: str | None,
+    focus: bool,
+) -> Node:
+    # a sequence or a set of anything but choices, given no options: a list of values, each in the
+    # input a single field of its kind has
+    if focus:
+        raise _refused(kind, shape, "is given autofocus, which a list of values does not take")
+
+    if shape.kind in _INPUT_TYPES and words.placeholder is not None:
+        raise _misused(kind, shape, "is a list of dates or times, which has no placeholder")
+
+    typed, step = _typed_input(shape, *(_clock_of(shape, text) for text in texts))
+    return value_list(
+        words.label,
+        name=shape.key,
+        id=cid,
+        values=texts,
+        type=typed,
+        step=step,
+        required=shape.required,
+        placeholder=words.placeholder,
+        autocomplete=_single_line(kind, shape, "a list of values"),
         hint=words.hint,
         error=error,
     )
@@ -465,11 +518,11 @@ def _widget(
     if shape.sensitive:
         return _password(kind, shape, words, cid=cid, error=error, focus=focus)
 
-    if shape.many and shape.kind not in ("choice", "text"):
-        raise _refused(kind, shape, f"is a sequence of {shape.kind} values, which no control fits")
+    if shape.many and shape.kind != "choice" and words.options is None:
+        return _values(kind, shape, words, texts, cid=cid, error=error, focus=focus)
 
-    if shape.many and shape.kind == "text" and words.options is None:
-        raise _refused(kind, shape, "is a sequence of texts, which has a control only with options")
+    if shape.many and shape.kind not in ("choice", "text"):
+        raise _refused(kind, shape, f"is a sequence of {shape.kind} values, which takes no options")
 
     if shape.kind == "choice" or words.options is not None:
         return _choice(
@@ -596,11 +649,14 @@ def fields_of[S: State](
     clock of the ``time_zone`` of the ``Formats``, as ``ui.datetime_field``), a ``Literal`` of
     ``str`` or ``int`` and every enumeration a ``select`` (a group of checkboxes for a ``Sequence``
     or a ``Set`` of them), a ``str``, ``int`` or ``UUID`` given ``options`` by its ``FieldText`` a
-    ``select`` and a ``Sequence[str]`` given some a group of checkboxes. A field which is optional
-    (``X | None``) is its base. The option value of a choice is the text of its value, as
-    ``form_values`` writes it. A ``str`` is a single line - the browser drops the line breaks of
-    what is typed in a text input - unless it is marked ``Control(lines=...)``, which makes it a
-    ``ui.text_area`` of that many rows.
+    ``select`` and a ``Sequence[str]`` given some a group of checkboxes. A ``Sequence`` or a ``Set``
+    of ``str``, ``UUID``, ``int``, ``float``, ``date``, ``time`` or ``datetime`` given no
+    ``options`` is a ``ui.value_list``: one input of the kind of a single such field for each value,
+    in order and repeats kept (a ``Set`` in the order of its texts), with rows the browser adds and
+    removes. A field which is optional (``X | None``) is its base. The option value of a choice is
+    the text of its value, as ``form_values`` writes it. A ``str`` is a single line - the browser
+    drops the line breaks of what is typed in a text input - unless it is marked
+    ``Control(lines=...)``, which makes it a ``ui.text_area`` of that many rows.
 
     What is not a word is declared on ``kind``, with ``Annotated`` as the outermost annotation of
     the field (haiway's rule): ``Length`` and ``Bounds`` limit it and ``Control`` gives the control
@@ -617,17 +673,17 @@ def fields_of[S: State](
     offers only what the limits take - has a hint which says them, written from the ``hint_*``
     words of ``Texts.binding`` with each limit as a refusal of ``bind_form`` writes it, in the
     ``Formats`` of the context; a hint of the application replaces it, whole. ``autocomplete``
-    reaches an input, a password, a text area and a select; ``lines`` is taken only by a single
-    ``str`` which is not ``Sensitive`` and has no ``options``. A ``Control`` which the control of
-    its field cannot take is refused here, where the control is chosen - ``bind_form`` does not
-    read it.
+    reaches an input, a password, a text area, a select and the inputs of a list of values;
+    ``lines`` is taken only by a single ``str`` which is not ``Sensitive`` and has no ``options``. A
+    ``Control`` which the control of its field cannot take is refused here, where the control is
+    chosen - ``bind_form`` does not read it.
 
     ``autofocus`` names the one field, by its name or its form key as ``labels``, whose control
     takes the focus when it is shown, on a page or swapped in - an input, a password, a text area or
-    a select, not a checkbox or a group of them. Which field that is depends on the page, so it is
-    given here and not declared on ``kind``. A ``ui.error_summary`` with errors of fields, placed
-    before the controls (``ui.model_form`` places it there), takes the focus instead; a refusal of
-    the form alone has no summary and leaves the focus on the field.
+    a select, not a checkbox, a group of them or a list of values. Which field that is depends on
+    the page, so it is given here and not declared on ``kind``. A ``ui.error_summary`` with errors
+    of fields, placed before the controls (``ui.model_form`` places it there), takes the focus
+    instead; a refusal of the form alone has no summary and leaves the focus on the field.
 
     ``value`` fills the controls: ``None`` shows the defaults of ``kind`` - below a nested field
     whose default is an instance, the values of that instance, and nothing inside one whose default
@@ -678,25 +734,25 @@ def fields_of[S: State](
     TypeError
         When a field has a type ``bind_form`` cannot read (or a choice a form would send as a blank
         or as the text of another, or is a nested ``State`` which a form cannot hold), or none
-        which a control fits (a sequence of anything but texts and choices; a sequence of texts
-        given no options; a ``Sensitive`` which is not a single text); when the options are not
-        the choices of a ``Literal`` or an enumeration; or when ``labels`` or ``errors`` name no
-        field, name one twice (by its name and its key), or ``labels`` lack one; when
-        ``autofocus`` names no field, or one whose control cannot take the focus (a checkbox or a
-        group of them); or when a ``Length`` is on anything but a single ``str``, a ``Bounds`` on
-        anything but a single ``int``, ``float``, ``date``, ``time`` or ``datetime`` or of another
-        kind than the field, or a ``Control`` which the control of its field cannot take
-        (``lines`` on anything but a text area - a password, a select, a field given ``options``,
-        any field but a single ``str`` -, ``autocomplete`` on a checkbox or a group of them), or
-        one marker is given twice to a field.
+        which a control fits (a sequence of anything but texts and choices given options; a
+        ``Sensitive`` which is not a single text); when the options are not the choices of a
+        ``Literal`` or an enumeration; or when ``labels`` or ``errors`` name no field, name one
+        twice (by its name and its key), or ``labels`` lack one; when ``autofocus`` names no field,
+        or one whose control cannot take the focus (a checkbox, a group of them or a list of
+        values); or when a ``Length`` is on anything but a single ``str``, a ``Bounds`` on anything
+        but a single ``int``, ``float``, ``date``, ``time`` or ``datetime`` or of another kind than
+        the field, or a ``Control`` which the control of its field cannot take (``lines`` on
+        anything but a text area - a password, a select, a field given ``options``, any field but a
+        single ``str`` -, ``autocomplete`` on a checkbox or a group of them), or one marker is
+        given twice to a field.
     MarkupError
         When the words ask a control for what it has no place for (a placeholder on a checkbox, a
-        date or a group of checkboxes, options on a field which takes none or on a password, an
-        ``OptionGroup`` in a group of checkboxes), when a value is not one of the options of its
-        select or group, when an option of a select or group is one which the ``Length`` or
-        ``Bounds`` of its field always refuse, when two controls would write the same id (a key
-        such as ``name`` and another such as ``name-hint``), for a label which is not a name, or
-        for a ``prefix`` which is not an id.
+        date, a list of dates or a group of checkboxes, options on a field which takes none or on a
+        password, an ``OptionGroup`` in a group of checkboxes), when a value is not one of the
+        options of its select or group, when an option of a select or group is one which the
+        ``Length`` or ``Bounds`` of its field always refuse, when two controls would write the same
+        id (a key such as ``name`` and another such as ``name-hint``), for a label which is not a
+        name, or for a ``prefix`` which is not an id.
     """
     return _fields_of(
         kind,
