@@ -30,6 +30,18 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     list: `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`, `::-moz-range-thumb`,
     `::-moz-range-track`, `::-moz-range-progress`, `::-webkit-progress-bar`,
     `::-webkit-progress-value`, `::-moz-progress-bar`. No other vendor pseudo-element is accepted.
+- The `subtle-danger` button variant (a `--pv-bad-soft` fill with a darker red text, a
+    `--pv-focus-danger` ring), accepted wherever `Variant` is; a `confirm_dialog` with it starts its
+    focus on Cancel, as with `danger`.
+- `ui.button(label, "reset")`: `action` also takes `"reset"`, a native reset button of its form.
+- `icon=` on `Tab`, `LazyTab` and `NavTab`: an icon before the label of the tab.
+- `shortcut=` on `MenuAction` and `MenuLink`: a text shown at the end of the entry and written as
+    `aria-keyshortcuts` (display only, the library binds no key).
+- `ui.breadcrumbs(id=, more_label=)`: more than four items fold the middle ones into a menu behind
+    a "more" button, named by `more_label` (`Texts.breadcrumbs_more_label`, "Show hidden levels").
+- `ui.empty_state(icon=)`: an icon tile above the title.
+- `ui.toast(title=, action=)`: a title above the text and an action (a `ui.link`, say) before the
+    dismiss button.
 
 ### Changed
 
@@ -65,10 +77,53 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     and `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` under the pointer; the danger button
     fills with `--pv-bad-fill`, writes its label in `--pv-accent-text` and has a `--pv-focus-danger`
     focus ring; a disabled button is flat (`--pv-fill-disabled`, `--pv-text-disabled`, no opacity)
-    and does not change under the pointer. No button brightens with a filter any more, but the
-    danger one under the pointer.
+    and does not change under the pointer. No button brightens with a filter any more: the pressed
+    primary and the hovered and pressed danger button are darker fills. A button has no visible edge
+    on any variant; `medium` is 2rem high and `small` 1.5rem (14/16 and 12/16 text at weight 500),
+    an `icon_button` a 2rem or 1.5rem square (was 2.25rem and 2rem), and a button with a request in
+    flight shows a spinner ring in place of its icon (before the label when it has none), no longer
+    dimmed to 70% opacity. The status text of `copy_button` is 12/16.
 - `ui.badge` and `ui.tag` of the `success`, `warning` and `error` tones sit on their tone's soft
     token (`--pv-ok-soft`, `--pv-warn-soft`, `--pv-bad-soft`), not on `--pv-surface-2`.
+- **Breaking:** more than four items of `ui.breadcrumbs` without an `id` raise `MarkupError`.
+- **Breaking:** the look of the fields: a borderless `--pv-surface-2` box 2rem high, with a 2px
+    `--pv-focus` bar at the bottom on focus and a `--pv-bad` bar on error; labels, hints and errors
+    12/16 (an error shows an icon); checkboxes and radios drawn (a 16px box on a 24px target), the
+    switch 40x20, the slider drawn through the range pseudo-elements (a 4px track, a 20px thumb), a
+    chevron icon on the select, form fields 1rem apart, fieldset legends 12/16. The segmented control
+    is a track of ghost segments, the chosen one a surface fill at weight 500 (no bar), and a filter
+    select looks like a filter button (an accent edge and the value when one is chosen).
+- **Breaking:** the markup of some components changed, for the selectors and tests of
+    applications: `ui.select` wraps its `select` in a `div` with the chevron; the group error of
+    `checkbox_group`, `radio_group`, `fieldset` and `value_list` follows the options; the close
+    button of a dialog and a sheet and the dismiss button of a toast are icon buttons, so
+    `close_label`, `dialog_close_label`, `sheet_close_label` and `toast_dismiss_label` are now their
+    accessible name and tooltip, no longer a visible text; `ui.stat` writes the label before the
+    value; `ui.message` writes its tone icon and wraps the text in a `span`; a tab button carries a
+    `data-label`.
+- **Breaking:** the look of the navigation: tabs and `nav_tabs` (muted text, a selected tab at
+    weight 500 with a 2px `--pv-accent-fg` indicator, the focus ring inside); menu items 2rem high
+    with a ghost hover; breadcrumbs 14/20 with a `--pv-text-disabled` "/"; `pagination` as small
+    ghost buttons with chevrons; `load_more` a full-width secondary button; the current item of
+    `nav_list` a `--pv-accent-soft` tint with `--pv-accent-fg` text and no bar, its group titles
+    12/16 at weight 500 (not uppercase); list rows and steps on the type scale.
+- **Breaking:** the look of data and feedback: `badge` a 1.25rem pill; `tag` 1.5rem on `--pv-fill`
+    without an edge; `table` with 7x10 cells, a 12/16 head and the sort chevron before the label of
+    a numeric column; `card` without an edge on `--pv-radius-lg`, padded 1.5rem; `stat` on `--pv-bg`;
+    `message` a tint with its tone icon; `progress` a 4px track; `timeline` a 1px line and a 0.5rem
+    dot; `ui.text(tone=)` a darker tone text. The `avatar` colour comes from four tinted pairs
+    (accent, blue, green, yellow) without a border, so the same name may get another colour than in
+    0.4.0. Headings and texts follow the type scale (`heading(size="xlarge")` stays 1.6rem). Skeleton
+    bars stay `--pv-border-strong`.
+- **Breaking:** the look of overlays: dialogs without an edge on `--pv-radius-lg`, 1.5rem padding,
+    25 to 35rem wide, the cancel of a `confirm_dialog` a secondary button; a sheet 23.75 to 30rem
+    wide (was at most 28rem) with a divided header; a popover padded 0.75rem; the tooltip inverted
+    (`--pv-text` background, `--pv-surface` text); a toast 22.5rem wide with a tone icon and one
+    `--pv-border` edge, no longer a tone-coloured one.
+- Chat, charts, graph, waterfall, diff and markdown follow the type scale (diff code 13/20, inline
+    code 12/16, markdown headings 24/20/16 and a body line height of 20/14, was 1.6); the gutter of
+    a diff sits on `--pv-bg`; the drag-over outline of the chat and the focus ring of the skip link
+    use `--pv-focus`.
 
 ## 0.4.0
 

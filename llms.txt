@@ -175,8 +175,9 @@ Buttons and menus:
 
 - `ui.button(label, action=None, *, variant="primary", size="medium", block=False,
       id=None, data=None, disabled=False, icon=None)`:
-    `action` is an `Action`, `"submit"` or nothing. Variants `primary`, `secondary`, `ghost`,
-    `danger`; sizes `small`, `medium`. `ui.link_button(label, *, href, ..., id=None, data=None, icon=None)` leaves the
+    `action` is an `Action`, `"submit"`, `"reset"` (a native reset button of its form; `button` only)
+    or nothing. Variants `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red fill
+    for a destructive action which should not shout); sizes `small`, `medium`. `ui.link_button(label, *, href, ..., id=None, data=None, icon=None)` leaves the
     page. `ui.download_button(label, *, endpoint, ..., icon="download")` saves a file the server names and leaves it.
     `ui.copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`:
     copies `value` (a text, or a `Target`: the element by id whose text content is copied) to the
@@ -197,8 +198,9 @@ Buttons and menus:
 - `Target(id="notes")`: `.id` for the element, `.selector` for the request, used on both sides;
     `target=` takes a `Target` or a selector text. The id follows the rule of ids above.
 - `ui.menu(label, *items, id, variant="secondary", size="medium", align="start")`: `items` are
-    `MenuAction(label=, action=, variant="default", disabled=False)`, `MenuLink(label=, href=)` and
-    `"separator"`; `id` is required and unique (one per row).
+    `MenuAction(label=, action=, variant="default", disabled=False, shortcut=None)`,
+    `MenuLink(label=, href=)` (also with `shortcut=`: the keys as `aria-keyshortcuts`, shown at the
+    end of the entry, bound to nothing) and `"separator"`; `id` is required and unique (one per row).
 
 Forms and fields:
 
@@ -434,7 +436,7 @@ Layout and content:
     (`remove` is an `Action`; to remove an element answer with `update(Remove(target=...))` and a
     toast, or make its `target` that element with `swap="delete"`),
     `ui.avatar(name, *, image=None, size="small"|"medium"|"large", decorative=False)` (initials and
-    tint come from the name),
+    tint, one of four pairs, come from the name),
     `ui.image(src, alt, *, width=, height=, ratio="auto"|"square"|"video"|"wide",
   fit="cover"|"contain", rounded=False, lazy=True)`
     (`alt` required; give `width` and `height`),
@@ -508,7 +510,8 @@ Layout and content:
     `ui.skeleton(lines=3)`, `ui.progress(label, *, value=None, max=1.0, show_value=True)`,
     `ui.meter(label, *, value, min=, max=, ..., format=None)` (the written value is `format(value)`:
     a percentage for 0 to 1, else the number),
-    `ui.empty_state(*children, title, heading_level=3, actions=None, id=None)`. Write the outcome in words:
+    `ui.empty_state(*children, title, heading_level=3, icon=None, actions=None, id=None)`
+    (`icon` is an icon tile above the title). Write the outcome in words:
     the colour is a hint.
 - Types and hook constants (`paive.components`): the literal types of arguments are `Method`,
     `ButtonSize`, `Tone`, `Variant`, `Heading`, `Align`, `Gap`, `Justify`, `Layout`, `LayoutElement`,
@@ -528,11 +531,14 @@ Navigation, overlays and updates:
     server-loaded navigation, `aria-current` on the tab whose `endpoint` (or `push_url`) is `current`;
     answer each endpoint with tabs and panel. `NavTab(push_url=address)` pushes the address of the
     tab's page into the history: that route must render the whole page with the tab `current`.
+    `Tab`, `LazyTab` and `NavTab` take `icon=None` (an icon before the label).
     `ui.tabs(*Tab(key=, label=, content=) | LazyTab(key=, label=, endpoint=endpoint), label, id,
   current=None)`:
     an in-page ARIA tab widget; a `LazyTab` fetches its panel when first shown; the panel gets the
     event `pv:show` (`SHOW`).
-- `ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here"), label=)`.
+- `ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here"), label=None, id=None,
+  more_label=None)`: more than four items fold the middle ones into a menu behind a "more" button
+    and then need an `id` (a `MarkupError` without one).
 - `Paging(total=, per_page=, number=1)`: `count`, `slice(items)`, `previous`, `next`; a page beyond
     the last raises (answer `404`).
     `ui.pagination(paging, *, endpoint, target, id=None, param="page", previous_label=, next_label=,
@@ -627,14 +633,16 @@ Navigation, overlays and updates:
 - `ui.load_more(*, endpoint, label=None, auto=True, container="div"|"li"|"tr", columns=1)`:
     the endpoint answers the next items **and a new `load_more`** (items alone at the end); the
     answer replaces the wrapper. `container="li"` as the last child of a `ul`.
-- `ui.toast(text, *, tone="info", target=TOASTS, dismiss_label=None, duration=None)` in any
+- `ui.toast(text, *, title=None, action=None, tone="info", target=TOASTS, dismiss_label=None,
+  duration=None)` (a `title` above the text, an `action` such as a `ui.link` before the dismiss
+    button) in any
     htmx response moves into the region out of band (`ui.toast_region()` is part of every
     `page(...)`, write it only in a hand-built document). `duration=None` is the default of the
     tone: a status toast (`info`, `success`) fades after 8 seconds and carries no role (the polite
     live region inside the toast region announces it), an error or warning is a `role="alert"` put into the region itself, outside that one (no nested live regions), which stays until dismissed. A
     number of seconds (1 to 600) sets the fade of a status toast and raises `MarkupError` for an
     error or warning; `duration="persistent"` keeps a toast of any tone until dismissed (with a
-    Dismiss button; `dismiss_label` for a fading toast is a `MarkupError`). A `target` given as
+    dismiss icon button; `dismiss_label` for a fading toast is a `MarkupError`). A `target` given as
     text must be a `ui.toast_region` (a status toast sent to another element is dropped) and must not hold a `:` or a `,` (htmx 4 cuts the swap there; a status toast goes to a child of the target): a `MarkupError`, use a `Target`. A
     toast-only answer is `update(ui.toast(...))`; with `fragment_response` the request needs
     `swap="none"`. To remove an element and say so, answer with
@@ -645,14 +653,15 @@ Navigation, overlays and updates:
     `ui.open_dialog(label, *, target, load_endpoint=None, variant="primary", size="medium", id=None, data=None)`: with `load_endpoint=...` a `GET`
     request fills the body of the dialog.
     `ui.sheet(*content, id, title=, side="end"|"start"|"bottom", close_label=, heading_level=)` is a
-    dialog docked to an edge (a side panel fills a narrow screen), opened the same way.
+    dialog docked to an edge (a side panel fills a narrow screen), opened the same way. The close
+    button is an icon button: `close_label` is its accessible name and tooltip.
     `ui.confirm_dialog(*, id, title=, message=, action=Action, confirm_label=None,
   cancel_label=None, variant="danger", heading_level=2)`:
     confirm sends `action` and closes (an `action` with `confirm` or `disable` raises `MarkupError`;
     one without a `target` is answered with `update(...)`: the confirm button swaps nothing, and a
     swap other than `none` without a `target` is a `MarkupError`; to remove an element answer with
     `update(Remove(target=...), toast)`, or target it with `swap="delete"` and answer with a
-    toast); with the `danger` variant the focus starts on Cancel.
+    toast); with the `danger` or `subtle-danger` variant the focus starts on Cancel.
     `ui.popover(label, *content, id=, variant=, size=, align="start"|"end", title=None)`: a
     non-modal panel which may hold controls, its button carries `aria-expanded`.
     `ui.tooltip(label, text, *, id=, placement="top"|"bottom", action=None)`: it makes the button
@@ -662,7 +671,7 @@ Navigation, overlays and updates:
     search form with a search icon (on typing after `delay` seconds, 0 to 5, and on Enter, without a
     second request for the same query; make `target` a live region).
     `ui.segmented(label, *, name, options, value=None, action=None)`: a choice of one option (`str`
-    or `Option`, as for `select`) as joined buttons (radios), sending `name`; an `action` is sent on
+    or `Option`, as for `select`) as a segmented track (radios), sending `name`; an `action` is sent on
     change.
 - `ui.editable(display, *, id, endpoint, edit_label=None)` and
     `ui.edit_form(*fields, id, endpoint, cancel_endpoint, method="put", ...)`: answer `endpoint` of
