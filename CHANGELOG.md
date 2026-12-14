@@ -178,10 +178,12 @@ Breaking changes of the API are marked **Breaking** under Changed.
 
 ### Changed
 
-- paive requires haiway `~=0.72.2` (was `~=0.71.0`). paive follows it with no change to its own
+- paive requires haiway `~=0.73.0` (was `~=0.71.0`). paive follows it with no change to its own
     API. Haiway 0.72 checks the arguments of a generic type alias as declared, and refuses an alias
     given the wrong number of arguments or one outside a bound, which matters for the `State` of a
-    `bind_form` or `ui.fields_of` form only where its fields use such an alias.
+    `bind_form` or `ui.fields_of` form only where its fields use such an alias. Haiway 0.73 records
+    the tries of the jobs of the `ServerContext` given to `paive.application` through its
+    `observability`, as its requests are; they logged through a logger named after the job before.
 - `ui.drop_zone`: the client script gives each listed file name a `title` with the whole name, as a
     long one is cut short.
 - `ui.drop_zone`: the size of a file listed, and the `{limit}` of `drop_zone_too_large`, are written
