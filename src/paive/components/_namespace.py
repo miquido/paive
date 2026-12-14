@@ -73,6 +73,7 @@ from paive.components._fields import (
     switch,
     text_area,
     time_field,
+    value_list,
     week_field,
 )
 from paive.components._forms import (
@@ -256,6 +257,7 @@ class ui:
     toolbar = staticmethod(toolbar)
     tooltip = staticmethod(tooltip)
     typing = staticmethod(typing)
+    value_list = staticmethod(value_list)
     vstack = staticmethod(vstack)
     waterfall = staticmethod(waterfall)
     week_field = staticmethod(week_field)

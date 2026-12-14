@@ -100,6 +100,7 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
         TimelineEntry(title="t", at=datetime(2026, 1, 1, tzinfo=UTC)), label="L"
     ),
     "toolbar": lambda: ui.toolbar("x", label="L"),
+    "value_list": lambda: ui.value_list("L", name="n"),
     "vstack": lambda: ui.vstack("x"),
     "waterfall": lambda: ui.waterfall(WaterfallSpan(label="s", start=0, duration=1), label="L"),
     "week_field": lambda: ui.week_field("L", name="n"),

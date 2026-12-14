@@ -18,6 +18,7 @@ def test_a_text_for_a_part_which_is_not_written_is_refused() -> None:
         lambda: ui.table(["a"], _ROWS, label="t", select_all_label="All"),
         lambda: ui.table_rows(["a"], _ROWS, select_label="Select"),
         lambda: ui.checkbox_group("l", name="n", options=["a"], required_text="needed"),
+        lambda: ui.value_list("l", name="n", required_text="needed"),
         lambda: ui.text_diff("a", "b", context=None, folded="{count}"),
         lambda: ui.toast("x", dismiss_label="Close"),
     )

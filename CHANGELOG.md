@@ -13,13 +13,25 @@ main content as separate arguments (with `FieldMessage` and `FormErrors.messages
 New: `MediaSources`, the other origins a page plays audio and video from; `ui.waterfall` with
 running spans and live updates (`live_endpoint=`); chat items which are not messages
 (`ui.chat_step`, `ui.chat_notice`, `ChatPending`) and a live chat log; a streamed reply with a Stop
-control (`ui.chat_stream`); and files attached to chat messages (`ChatAttachments`,
-`ChatAttachment`), with file sizes worded by `Texts` in the chat and in `ui.drop_zone`.
+control (`ui.chat_stream`); files attached to chat messages (`ChatAttachments`,
+`ChatAttachment`), with file sizes worded by `Texts` in the chat and in `ui.drop_zone`; forms of
+nested `State`s (`bind_form`, `form_values`, `ui.fields_of`, `ui.model_form`); and `ui.value_list`,
+an editable list of values, which `ui.fields_of` shows for a sequence without options.
 
 Breaking changes of the API are marked **Breaking** under Changed.
 
 ### Added
 
+- Nested `State` forms: a field typed as a `State` (or `State | None`) is bound by `bind_form` from
+    dotted keys (`address.street`, the alias of each level else its name), written by `form_values`
+    and shown by `ui.fields_of` and `ui.model_form` as one control for each of its fields, by its
+    dotted name (id `pv-address-street`). A nested field whose default is `None`
+    (`billing: Address | None = None`) is `None` when its fields are all blank; below one whose
+    default is an instance a blank field is its value in that instance (a checkbox `False`); one
+    without a default fails on its required fields. `FormErrors.fields` and `messages` are keyed by the dotted key, and
+    `messages`, `labels` and `autofocus` take dotted names or keys. At most 8 levels below the
+    form, no cycles, no `Sequence` of `State`s and no name of a field which is the key of another:
+    a `TypeError`.
 - `MediaSources(origins=)` (`paive`, `paive.serving`): a `State` of the context, read as `DownloadSources`
     is, which lists the other origins the audio and video of a page are played from, each exactly
     `scheme://host[:port]` by the same rule; `page_policy` adds them to `media-src`.
@@ -175,9 +187,47 @@ Breaking changes of the API are marked **Breaking** under Changed.
     done, and a reply which grows as Markdown; a message with "slow" in it is answered slowly, one
     with "fail" breaks the reply off, one with "broken" breaks before anything is answered. Its
     `/chat/reply` route is gone.
+- `ui.value_list(label, *, name, values=(), type="text", id=None, required=False, required_text=None,
+    placeholder=None, step=None, autocomplete=None, hint=None, error=None, add_label=None,
+    remove_label=None, item_text=None)`: an editable list of values, a `fieldset` of one input for
+    each, sharing `name`, so a form sends the key once for each row, in order (`read_form_values`, a
+    `Sequence` field of `bind_form`). With the script a button removes a row and one adds an empty
+    row from a template in the page, with no request; without it the form sends the rows shown.
+    `required` writes the mark only, as for `ui.checkbox_group`. New texts: `value_list_add_label`
+    (`"Add"`), `value_list_remove_label` (`"Remove {label} {number}"`), `value_list_item_text`
+    (`"{label} {number}"`), each of the last two with the required `{number}`, the place of the row
+    counted from 1, and `value_list_required_text` (`"required"`). `InputType`, the type of its
+    `type`, is exported by `paive.components`.
+- The key `pv-lists`, which tells a list sent empty from one not in the form: `ui.value_list` and
+    `ui.checkbox_group` write a hidden input which sends their `name` under it (outside the rows,
+    so neither a removal nor a reset takes it), and `form_values` writes there the key of every
+    `Sequence` and `Set` field which is not `Sensitive`. `bind_form` reads a list it names (dotted
+    for a nested one) which sent no value but blanks as empty, whatever its default; a list without
+    a default still fails as missing, a `Sensitive` one keeps its default, a text naming no list is
+    ignored, and a field sent under `pv-lists` is a `TypeError`. Any request can name a list there,
+    so a list which must not be empty says so with a `Verifier`, which runs on the empty one too.
 
 ### Changed
 
+- paive requires haiway `~=0.73.0` (was `~=0.71.0`). paive follows it with no change to its own
+    API. Haiway 0.72 checks the arguments of a generic type alias as declared, and refuses an alias
+    given the wrong number of arguments or one outside a bound, which matters for the `State` of a
+    `bind_form` or `ui.fields_of` form only where its fields use such an alias. Haiway 0.73 records
+    the tries of the jobs of the `ServerContext` given to `paive.application` through its
+    `observability`, as its requests are; they logged through a logger named after the job before.
+- `bind_form`, `form_values`, `ui.fields_of` and `ui.model_form`: a field typed as a `State`, which
+    raised `TypeError`, is now read as a nested form (see Added).
+- **Breaking:** `ui.checkbox_group` writes one more input, a hidden one sending its `name` under
+    `pv-lists` (a key `read_form_values` returns, and the query of a form sent by `GET`), and
+    `bind_form` reads a `Sequence` or `Set` sent with its key there and no value as empty instead of
+    its default: a list shown with a non-empty default can now be cleared, by removing every row of
+    its value list or unchecking every box of its group, and an optional list so sent is empty, not
+    `None` (see Added). `form_values` writes `pv-lists`, so an empty list reads back empty. A field
+    sent under the key `pv-lists` is now a `TypeError`.
+- `ui.fields_of` and `ui.model_form`: a `Sequence` or `Set` of `str`, `UUID`, `int`, `float`, `date`,
+    `time` or `datetime` given no `options` is shown as a `ui.value_list` (one input of the kind of a
+    single such field for each value) instead of raising `TypeError`; the `TypeError` remains for a
+    sequence of anything but texts and choices given `options`.
 - `ui.drop_zone`: the client script gives each listed file name a `title` with the whole name, as a
     long one is cut short.
 - `ui.drop_zone`: the size of a file listed, and the `{limit}` of `drop_zone_too_large`, are written

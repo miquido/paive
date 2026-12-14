@@ -879,27 +879,28 @@ htmx.ul(
 
 Fields:
 
-| Component                                                                                               | Purpose                                                                                                                                                                                                                                     |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `field(label, *, name, type="text", ...)`                                                               | A labelled input of text; see below for its type and options                                                                                                                                                                                |
-| `number_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                          | A number input, with `int` or `float` values                                                                                                                                                                                                |
-| `text_area(label, *, name, rows=4, mono=False, autogrow=False, ...)`                                    | Multi-line text                                                                                                                                                                                                                             |
-| `select(label, *, name, options, value=None, placeholder=None, ...)`                                    | One of the `options`                                                                                                                                                                                                                        |
-| `checkbox(label, *, name, checked=False, value="true", required=False, disabled=False, ...)`            | Sends `value` only while checked                                                                                                                                                                                                            |
-| `switch(label, *, name, checked=False, value="true", required=False, disabled=False, action=None, ...)` | A checkbox with `role="switch"`, for a setting which applies at once; with an `action`, a `GET` or `DELETE` sends the switch alone (only while it is on), a `POST`, `PUT` or `PATCH` the form around it, or the switch alone outside of one |
-| `checkbox_group(legend, *, name, options, values=(), ..., layout="stack")`                              | A choice of any number of options                                                                                                                                                                                                           |
-| `radio_group(legend, *, name, options, value=None, ..., layout="stack")`                                | A choice of one option                                                                                                                                                                                                                      |
-| `combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, ...)`                 | One of many options, searched by typing                                                                                                                                                                                                     |
-| `multi_select(label, *, name, options=(), suggestions=None, values=(), custom=False, ...)`              | Any number of many options, shown as chips                                                                                                                                                                                                  |
-| `suggested(*options, empty=None)`                                                                       | The answer of an endpoint of `Suggestions`                                                                                                                                                                                                  |
-| `slider(label, *, name, min, max, step=None, value=None, ...)`                                          | A range input with its value shown beside the label                                                                                                                                                                                         |
-| `date_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                            | A date input, with `date` values                                                                                                                                                                                                            |
-| `time_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                            | A time of day input, with `time` values                                                                                                                                                                                                     |
-| `datetime_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                        | A date and time input, with `datetime` values in the time zone of the `Formats`                                                                                                                                                             |
-| `month_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                           | A month input, with `date` values written as their month                                                                                                                                                                                    |
-| `week_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                            | A week input, with `date` values written as their ISO week                                                                                                                                                                                  |
-| `file_field(label, *, name, accept=None, multiple=False, ...)`                                          | A file input                                                                                                                                                                                                                                |
-| `drop_zone(label, *, name, accept=None, max_size=None, max_files=1, ...)`                               | A file input to which files are dragged, with a list of the files chosen                                                                                                                                                                    |
+| Component                                                                                                    | Purpose                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `field(label, *, name, type="text", ...)`                                                                    | A labelled input of text; see below for its type and options                                                                                                                                                                                |
+| `number_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                               | A number input, with `int` or `float` values                                                                                                                                                                                                |
+| `text_area(label, *, name, rows=4, mono=False, autogrow=False, ...)`                                         | Multi-line text                                                                                                                                                                                                                             |
+| `select(label, *, name, options, value=None, placeholder=None, ...)`                                         | One of the `options`                                                                                                                                                                                                                        |
+| `checkbox(label, *, name, checked=False, value="true", required=False, disabled=False, ...)`                 | Sends `value` only while checked                                                                                                                                                                                                            |
+| `switch(label, *, name, checked=False, value="true", required=False, disabled=False, action=None, ...)`      | A checkbox with `role="switch"`, for a setting which applies at once; with an `action`, a `GET` or `DELETE` sends the switch alone (only while it is on), a `POST`, `PUT` or `PATCH` the form around it, or the switch alone outside of one |
+| `checkbox_group(legend, *, name, options, values=(), ..., layout="stack")`                                   | A choice of any number of options                                                                                                                                                                                                           |
+| `radio_group(legend, *, name, options, value=None, ..., layout="stack")`                                     | A choice of one option                                                                                                                                                                                                                      |
+| `combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, ...)`                      | One of many options, searched by typing                                                                                                                                                                                                     |
+| `multi_select(label, *, name, options=(), suggestions=None, values=(), custom=False, ...)`                   | Any number of many options, shown as chips                                                                                                                                                                                                  |
+| `value_list(label, *, name, values=(), type="text", ..., add_label=None, remove_label=None, item_text=None)` | A list of values, one input for each, which the user adds to and removes from                                                                                                                                                               |
+| `suggested(*options, empty=None)`                                                                            | The answer of an endpoint of `Suggestions`                                                                                                                                                                                                  |
+| `slider(label, *, name, min, max, step=None, value=None, ...)`                                               | A range input with its value shown beside the label                                                                                                                                                                                         |
+| `date_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                                 | A date input, with `date` values                                                                                                                                                                                                            |
+| `time_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                                 | A time of day input, with `time` values                                                                                                                                                                                                     |
+| `datetime_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                             | A date and time input, with `datetime` values in the time zone of the `Formats`                                                                                                                                                             |
+| `month_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                                | A month input, with `date` values written as their month                                                                                                                                                                                    |
+| `week_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                                 | A week input, with `date` values written as their ISO week                                                                                                                                                                                  |
+| `file_field(label, *, name, accept=None, multiple=False, ...)`                                               | A file input                                                                                                                                                                                                                                |
+| `drop_zone(label, *, name, accept=None, max_size=None, max_files=1, ...)`                                    | A file input to which files are dragged, with a list of the files chosen                                                                                                                                                                    |
 
 Every labelled field takes `id`, `hint` and `error`, and most `required`, `disabled`, `value`; the
 table above names what each adds. `text_area` and `select` take `autocomplete` and `autofocus` as
@@ -964,7 +965,9 @@ Accessibility, which every field shares:
     ids `<id>-0`, `<id>-1` and so on, all marked invalid with an `error`. HTML cannot require at
     least one checkbox of a group: `required` writes the mark and says `required_text`
     (`checkbox_group_required_text` of `Texts`) to assistive technology in the legend, so the server
-    checks it and answers with an `error`
+    checks it and answers with an `error`. A `checkbox_group` also writes a hidden input which sends
+    its `name` under the key `pv-lists`, so `bind_form` reads it with nothing checked as an empty
+    list, not as absent (see below)
 - `form(label=...)` is its accessible name. `reset=True` clears the form once its own submit
     succeeded (2xx) and nothing in it was edited meanwhile: a refused one keeps what was typed, and
     a request of a control inside it (a live `validate_endpoint`, an editor preview) never resets
@@ -1164,6 +1167,17 @@ async def signup(request):
     sequence takes them all. A `bool` is `True` when it is present, as a checkbox is, `False` when
     absent whatever its default, and is never required; its verifiers run. Verifiers are caught for
     `ValueError`, `TypeError` and `ValidationError` only, any other exception propagates
+- A `Sequence` or `Set` which sent no value but blanks is absent too, unless the form names it under
+    the key `pv-lists`: `ui.value_list` and `ui.checkbox_group` send their `name` there, beside
+    their rows or boxes, so a list whose rows were all removed or whose boxes were all unchecked was
+    cleared. It is empty then, even where its default is not (an optional one is empty, not `None`);
+    one without a default still fails as missing, as a required group of checkboxes with none
+    checked must, and a `Sensitive` one keeps its default, as no form shows it. Any request can name
+    a list there, so a list which must never be empty says so with a `Verifier`, which runs on the
+    empty list too. A list of a nested `State` is named by its dotted key (`address.phones`). A text
+    of `pv-lists` which names no list of the `State` is ignored, as a key which is no field; a field
+    sent under `pv-lists` itself is a `TypeError`. A form written by hand which sends a list sends
+    its key there too, to be clearable
 - Every failing field is collected, in the order of the fields. The message is the first that
     applies: the message of a `FieldError` raised by a verifier of the field, `messages` of its name
     (the form key or the field name), or a default by the type - "Enter a value" (a missing one),
@@ -1330,57 +1344,142 @@ async def settings(request):
     `Literal` of `str` or `int` and every enumeration a `select` and a `Sequence` or `Set` of them a
     group of checkboxes. The value of an option is the text of the value (`str(member.value)` for an
     enumeration). A `str`, `int` or `UUID` given `options` is a `select`, a `Sequence[str]` given
-    `options` a group of checkboxes. An optional field (`X | None`) is its base. A `str` is a single
-    line - the browser drops the line breaks of what is typed in a text input - unless it is marked
-    `Control(lines=...)`, which makes it a `ui.text_area` of that many rows (`lines` is a
+    `options` a group of checkboxes. A `Sequence` or `Set` of `str`, `UUID`, `int`, `float`, `date`,
+    `time` or `datetime` given no `options` is a `ui.value_list`: one input of the kind a single
+    such field has for each value, in order with repeats kept (a `Set` in the order of its texts),
+    which can be added to and removed from. An optional field (`X | None`) is its base. A `str` is a
+    single line - the browser drops the line breaks of what is typed in a text input - unless it is
+    marked `Control(lines=...)`, which makes it a `ui.text_area` of that many rows (`lines` is a
     `TypeError` on anything but a single `str` which is not `Sensitive` and has no `options`;
-    `autocomplete` reaches an input, a text area and a select - one made by `options` or of a single
-    `Literal` or enumeration too - and is a `TypeError` on a checkbox or a group of checkboxes).
-    `autofocus` names the one field, by its field name or form key as `labels`, whose control takes
-    the focus: an input, a password, a text area or a select, never a checkbox or a group of
-    checkboxes; a name which matches no field, or such a field, is a `TypeError`; a
-    `ui.error_summary` with errors of fields, placed before the controls (`ui.model_form` places it
-    there), takes the focus instead, and a refusal of the form alone has no summary. A `Length`
-    gives a text input, a text area or a password `minlength` and no `maxlength` - the browser would
-    cut a longer text as it is typed or pasted, where `bind_form` refuses it with `too_long` and the
-    user sees why; the default hint is how the user learns the maximum before that. A `Bounds` gives
-    a number, date, time or datetime input `min` and `max` (a `datetime` as the wall clock of the
-    `time_zone` of the `Formats`; seconds in a bound set `step=1`; a `datetime` bound which cannot be
-    shown in that zone, as its wall clock there falls outside the years 1 to 9999, is not written to
-    the control at that end, and the refusal writes the bound in UTC, or as it is given where it is
-    past the calendar in UTC too); a select takes no limit, `bind_form` still enforces it, so an
-    option which the limits always refuse is a `MarkupError`. A select gets no default hint of the
-    limits (see the markers above), as it offers only what they take; a `hint` of your own is shown
-    as for any control
+    `autocomplete` reaches an input, a text area, a select - one made by `options` or of a single
+    `Literal` or enumeration too - and the inputs of a value list, and is a `TypeError` on a
+    checkbox or a group of checkboxes). `autofocus` names the one field, by its field name or form
+    key as `labels`, whose control takes the focus: an input, a password, a text area or a select,
+    never a checkbox, a group of checkboxes or a value list; a name which matches no field, or such
+    a field, is a `TypeError`; a `ui.error_summary` with errors of fields, placed before the
+    controls (`ui.model_form` places it there), takes the focus instead, and a refusal of the form
+    alone has no summary. A `Length` gives a text input, a text area or a password `minlength` and
+    no `maxlength` - the browser would cut a longer text as it is typed or pasted, where `bind_form`
+    refuses it with `too_long` and the user sees why; the default hint is how the user learns the
+    maximum before that. A `Bounds` gives a number, date, time or datetime input `min` and `max` (a
+    `datetime` as the wall clock of the `time_zone` of the `Formats`; seconds in a bound set
+    `step=1`; a `datetime` bound which cannot be shown in that zone, as its wall clock there falls
+    outside the years 1 to 9999, is not written to the control at that end, and the refusal writes the
+    bound in UTC, or as it is given where it is past the calendar in UTC too); a select takes no
+    limit, `bind_form` still enforces it, so an option which the limits always refuse is a
+    `MarkupError`. A select gets no default hint of the limits (see the markers above), as it offers
+    only what they take; a `hint` of your own is shown as for any control
 - `value` is `None` (the defaults), an instance (shown through `form_values`) or the raw submission
     (what `read_form_values` returned, shown as typed: a text which is no choice of a select or a
-    group is dropped, a scalar sent twice shows the last one). A secret is shown from none of them
+    group is dropped, a scalar sent twice shows the last one, a list sent empty is empty). A secret
+    is shown from none of them
 - `bind_form`, `form_values` and `fields_of` raise `TypeError` for whatever `bind_form` cannot read
-    (a nested `State`, a mapping, a union, a choice a form sends as a blank or as the text of
-    another) and for a marker which does not fit (a `Length` on anything but a single `str`,
-    `Bounds` on anything but a single `int`, `float`, `date`, `time` or `datetime` or of another
-    kind than the field, a marker given twice or as its class); `fields_of` also for a `Control`
-    which the control of its field cannot take, for a sequence of anything but texts and choices, a
-    sequence of texts without `options`, `Sensitive` on anything but a single text, `options` which
-    are not exactly the choices of a `Literal` or an enumeration (they only word them), and a
-    `labels` or `errors` which names no field, or one twice (by its name and by its key). It raises
+    (a nested `State` which a form cannot hold, a mapping, a union, a choice a form sends as a blank
+    or as the text of another) and for a marker which does not fit (a `Length` on anything but a
+    single `str`, `Bounds` on anything but a single `int`, `float`, `date`, `time` or `datetime` or
+    of another kind than the field, a marker given twice or as its class); `fields_of` also for a
+    `Control` which the control of its field cannot take, for a sequence of anything but texts and
+    choices given `options`, `Sensitive` on anything but a single text, `options` which are not
+    exactly the choices of a `Literal` or an enumeration (they only word them), and a `labels` or
+    `errors` which names no field, or one twice (by its name and by its key). It raises
     `MarkupError` for words which ask a control for what it has no place for (a placeholder on a
-    checkbox, a date or a group of checkboxes, `options` on a float or a password), for a value
-    outside the `options` of its select, and for two controls which would write the same id -
-    checked whatever `errors` holds (`name` with `name-hint`, a group `tags` with a field `tags-0`,
-    a key `error-summary`)
+    checkbox, a date, a list of dates or a group of checkboxes, `options` on a float or a password),
+    for a value outside the `options` of its select, and for two controls which would write the same
+    id - checked whatever `errors` holds (`name` with `name-hint`, a group `tags` with a field
+    `tags-0`, a key `error-summary`)
 - `form_values` is what `bind_form` reads back, but for what a form cannot hold: the fractions of a
     second, the time zone of a `time` (read back without one), a `datetime` without a time zone
     (read back aware, as UTC in the zone of the `Formats`) or in an hour the clocks of the zone
     repeat or skip (`bind_form` refuses it), a blank text, `X | None` holding `None` with a default
-    other than `None`, a secret, and a `Sequence[str]` given `options` (its order is the options',
-    each text once). A choice in a sequence or a set is always written once, in the order of the
-    choices
+    other than `None` (an optional `Sequence` or `Set` holding `None` reads back empty), a secret,
+    and a `Sequence[str]` given `options` (its order is the options', each text once). A choice in a
+    sequence or a set is always written once, in the order of the choices. Under `pv-lists` it
+    writes the key of every `Sequence` and `Set` which is not a secret, in the order of the fields,
+    as the list controls send it, so an empty list reads back empty whatever its default
 - The form is the `State`: `X | None` without a default is required and cannot be sent empty, an
     optional field with a default other than `None` cannot be cleared back to `None` (a blank is the
-    default), and a `Sensitive` field left blank on editing becomes its default. For a secret which
-    keeps its value when blank, declare it `Annotated[str | None, Sensitive] = None` and read `None`
-    as "keep"
+    default), a `Sequence` or `Set` field is cleared by its control whatever its default (no row,
+    only blank rows or no box checked binds an empty one, through `pv-lists`), and a `Sensitive`
+    field left blank on editing becomes its default. For a secret which keeps its value when blank,
+    declare it `Annotated[str | None, Sensitive] = None` and read `None` as "keep"
+
+A field typed as a `State` (or `State | None`) is a nested form: its fields are bound from dotted
+keys, `address.street`, and `ui.fields_of` and `ui.model_form` write one control for each of them.
+
+```python
+from collections.abc import Mapping, Sequence
+from typing import Annotated
+
+from haiway import Alias, State
+
+from paive import FormErrors, Node, bind_form, ui
+from paive.components import FieldText
+
+
+class Address(State):
+    street: str
+    city: str
+    note: str | None = None
+
+
+class Customer(State):
+    name: str
+    address: Address
+    billing: Annotated[Address | None, Alias("bill")] = None
+
+
+LABELS: Mapping[str, str | FieldText] = {
+    "name": "Name",
+    "address.street": "Street",
+    "address.city": "City",
+    "address.note": "Note",
+    "bill.street": "Billing street",
+    "bill.city": "Billing city",
+    "bill.note": "Billing note",
+}
+
+
+def customer_form(
+    value: Customer | Mapping[str, Sequence[str]] | None = None, errors: FormErrors | None = None
+) -> Node:
+    return ui.model_form(Customer, endpoint="customer", labels=LABELS, value=value, errors=errors)
+
+
+def read(values: Mapping[str, Sequence[str]]) -> Customer | FormErrors:
+    # {"name": ["Ann"], "address.street": ["Main 1"], "address.city": ["Oslo"]} is a Customer
+    # with billing=None; with only "bill.note" sent the errors are "bill.street" and "bill.city"
+    return bind_form(Customer, values)
+```
+
+- Each level is read by its keys, the alias else the name (`bill.street` above), and the same dotted
+    name or key is used by `messages`, `labels`, `autofocus`, `FormErrors.fields` (and so
+    `messages`) and `errors`
+- A nested field whose default is `None` (`billing: Address | None = None`) is `None` when every
+    field of it is blank - an unchecked checkbox counts as blank; filled in part, it fails on the
+    required fields of it that are missing
+- Below a nested field whose default is an instance (`prefs: Prefs = Prefs()`, or a default
+    factory), a field left blank is its value in that instance - a required one too - but a
+    checkbox, which is `False` when unchecked as everywhere: unchecking every box makes them all
+    `False`. A nested field below it is read by its value there: `None` is `None` when blank
+- A nested field without a default is read as it is, so its required fields fail when blank
+- `ui.fields_of` returns one control for each field of a nested `State`, by its dotted name, with
+    the id `pv-address-street`; the nested field itself has no control and no label. A control is
+    `required` where `bind_form` refuses its field blank: never inside a nested field with a
+    default. With `value=None` the controls below a default instance show its values, and those
+    inside a default of `None` show nothing
+- A `FieldError` raised by the `__init__` of a nested `State` belongs to the dotted key of the field
+    it names, or to the form when it names none. A failure of a verifier of the nested field itself
+    is one of the form - a `ValueError` or `TypeError` worded by `invalid` of `Texts.binding` -, and
+    of several failures of the form `FormErrors.form` is the first, in the order of the fields
+- The structure is read from the types alone, never from the keys sent. A nested `State` which holds
+    itself, is nested more than 8 levels below the form, is in a `Sequence` or a `Set`, in a union
+    with anything but `None`, or is marked `Sensitive`, `Length`, `Bounds` or `Control` (mark its
+    fields instead), two fields with the same key, and the name of one field which is the key of
+    another (`messages` could mean either), are a `TypeError`
+- `form_values(state)` writes the dotted keys and reads back, but for a nested field with a default
+    of `None` of which nothing is sent (every field blank, `None`, `False` or a secret), which reads
+    back as `None`, and a field below a default instance which sends nothing (`None`, a blank text,
+    a secret), which reads back as its value there
 
 `filters`:
 
@@ -1553,6 +1652,60 @@ async def people(request: Request) -> Response:
 - The ids: the control is `pv-<name>` or `id` as for every field, the input of the widget
     `<id>-input` until the script gives it the id of the field, the list `<id>-list` and the
     datalist `<id>-options`. The wrapper has the hook `COMBOBOX` (`data-combobox`).
+
+### A list of values
+
+`value_list` is a list of any number of values the user types, for what a `multi_select` does not
+fit as there are no options to choose from: tags, addresses, ports. It is a `fieldset` named by the
+`label`, with one input for each of the `values` (texts, in order, a repeated one kept; one empty
+row when there are none), all sharing `name`, so a form sends the key once for each row, in order
+(`read_form_values`, a `Sequence` field of `bind_form`, which drops a blank). Beside the rows a
+hidden input sends `name` under the key `pv-lists`, which neither a removal nor a reset takes, so
+`bind_form` reads a list whose every row was removed or left blank as empty, not as the default of
+its field.
+
+```python
+from paive import ui
+
+ui.form(
+    ui.value_list(
+        "Tags",
+        name="tags",
+        values=["design", "release"],
+        placeholder="A tag",
+        hint="One tag for each row",
+    ),
+    ui.value_list("Ports", name="ports", type="number", step=1, values=["80", "443"]),
+    ui.form_actions(ui.button("Save", "submit")),
+    endpoint="settings",
+    label="Settings",
+)
+```
+
+- `type` is that of every input of the list (`InputType`, exported by `paive.components`: the kinds
+    of text and `number`, `date`, `time`, `datetime-local`, `month`, `week`), with `step`,
+    `placeholder` and `autocomplete` for all of them which take them: a `step` is only for `number`
+    and the dates and times, a `placeholder` not for the dates and times. `id` is the id of the
+    `fieldset`, `pv-<name>` when not given, which `error_summary` links to; `hint` and `error`
+    describe the list, and an `error` marks its inputs invalid
+- With the script each row has a button which removes it, and the button after the list adds an
+    empty row from a template in the page, with no request: the focus goes to the new input, and
+    after a removal to the row which took the place of the one removed, else the one before it, else
+    the add button. A reset of the form brings back the rows the page was written with. Without the
+    script the buttons are hidden and the form sends the rows shown
+- `required` writes the mark only, as for a `checkbox_group`: HTML cannot require at least one
+    value, so the server checks it and answers with an `error`; the legend says `required_text`
+    (`value_list_required_text` of `Texts`) to assistive technology. A `required_text` given without
+    `required` is a `MarkupError`
+- **Texts.** `add_label` is the add button (`value_list_add_label`: "Add"). `remove_label`
+    (`value_list_remove_label`: "Remove {label} {number}") names the button of a row and `item_text`
+    (`value_list_item_text`: "{label} {number}") its input, `{label}` being the label of the list
+    and `{number}` the place of the row, counted from 1, which the text has to hold: the script
+    writes it again as rows come and go, so every button and input has a name of its own. `None` is
+    the field of `Texts`, a given text wins. A blank `add_label`, an `item_text` or a `remove_label`
+    which is blank, uses another placeholder or lacks `{number}`, `values` given as one text, and a
+    `step` which is neither a number above zero nor `"any"`, a `step` for a `type` which takes none
+    and a `placeholder` for a date or time `type` are a `MarkupError`
 
 ### Dates and times
 
@@ -2668,9 +2821,9 @@ Literal types of arguments: `Method` (the five request methods), `FormMethod` (`
 (with `ICON_NAMES`), `SheetSide`, `TooltipPlacement`, `Orientation` (`vertical`, `horizontal`),
 `Anchor` (`start`, `end`: the edge a menu or popover lines up with), `ActionsAlign` (`start`, `end`,
 `between`), `Layout` (`stack`, `inline`), `TextType` (the `type` of a `field`: the kinds of text),
-`InputMode`, `Separator` (`"separator"`), `MenuVariant` (`default`, `danger`), `SortOrder`
-(`ascending`, `descending`, `none`), `StepState` (`done`, `current`, `upcoming`), `GraphDirection`
-(`down`, `right`), and `GraphLine` (`solid`, `dashed`).
+`InputMode`, `InputType` (the `type` of a `value_list`), `Separator` (`"separator"`), `MenuVariant`
+(`default`, `danger`), `SortOrder` (`ascending`, `descending`, `none`), `StepState` (`done`,
+`current`, `upcoming`), `GraphDirection` (`down`, `right`), and `GraphLine` (`solid`, `dashed`).
 
 Shared styles, to apply with `css=`: `MONO` (identifiers in monospace), `LIST` (a plain list with
 gaps), `PANEL` (a column with gaps), `MUTED` (secondary text), `VISUALLY_HIDDEN` (text for assistive

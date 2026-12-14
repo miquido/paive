@@ -334,6 +334,11 @@ test("a combobox which takes any text sends what is typed, and typing drops the 
   await page.goto("/lab");
   await owner(page).fill("Someone else");
   expect(await sentOwner(page)).toEqual([["owner", "Someone else"]]);
+  // the typing opened the list, which the click on the button would have to get past: Escape
+  // closes it and keeps the text
+  await expect(owner(page)).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(owner(page)).toHaveAttribute("aria-expanded", "false");
   await saveOwner(page);
   await expect(page.getByText("Owner: Someone else")).toBeVisible();
   await expect(owner(page)).toHaveValue("Someone else");
@@ -580,10 +585,10 @@ test("a form is sent by the keys it is sent by without the script", async ({ bro
   await options(page, "Assignee").filter({ hasText: values.assignee }).click();
   await team(page).click();
   await options(page, "Team").filter({ hasText: values.team }).click();
-  await labels(page).click();
+  // the list is opened for each label and closed by the choice: none is open over the button
   for (const label of values.labels) {
-    await options(page, "Labels").filter({ hasText: label }).click();
     await labels(page).click();
+    await options(page, "Labels").filter({ hasText: label }).click();
   }
   const [sent] = await Promise.all([
     page.waitForRequest((request) => request.method() === "POST"),

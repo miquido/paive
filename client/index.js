@@ -29,6 +29,7 @@ import { install as installTabs } from "./tabs.js";
 import { install as installTimeline } from "./timeline.js";
 import { install as installToasts } from "./toasts.js";
 import { install as installTooltip } from "./tooltip.js";
+import { install as installValueList } from "./value_list.js";
 
 installReady();
 installBusy();
@@ -52,6 +53,7 @@ installSlider();
 installErrorSummary();
 installJsonEditor();
 installDropZone();
+installValueList();
 installChat();
 installEditing();
 installCopy();

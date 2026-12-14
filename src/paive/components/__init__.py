@@ -97,6 +97,7 @@ from paive.components._editing import EditMethod
 from paive.components._editors import parse_json_field
 from paive.components._fields import (
     InputMode,
+    InputType,
     Layout,
     Option,
     OptionGroup,
@@ -233,6 +234,7 @@ __all__ = (
     "ImageFit",
     "ImageRatio",
     "InputMode",
+    "InputType",
     "Justify",
     "Layout",
     "LayoutElement",

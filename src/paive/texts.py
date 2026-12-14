@@ -109,7 +109,7 @@ def _filled_template(*allowed: str, required: Set[str] = frozenset()) -> Verifyi
     return verify
 
 
-def client_template(template: str, names: Set[str], /) -> str:
+def client_template(template: str, names: Set[str], /, *, required: Set[str] = frozenset()) -> str:
     """The template of a text the client script fills, with the places of ``names`` left in it.
 
     A text of ``Texts`` which the script fills in the browser (the reason of ``json_editor``, the
@@ -117,23 +117,20 @@ def client_template(template: str, names: Set[str], /) -> str:
     ``{name}`` kept and ``{{`` and ``}}`` made single braces. Filling it has to give what
     formatting does - a text which uses a name in any other way (``{reason[0]}``, a literal
     ``{{reason}}``) would be filled differently, so it is refused, as is a name which is not in
-    ``names``.
+    ``names``; every one of ``required`` has to be used.
 
     Raises
     ------
     ValueError
-        When ``template`` uses anything but the plain placeholders ``names``.
+        When ``template`` uses anything but the plain placeholders ``names`` or lacks one of
+        ``required``.
     """
     probe: str = "\x00"
     allowed: str = ", ".join(f"{{{item}}}" for item in sorted(names)) or "no placeholder"
-    try:
-        # the plain placeholders, as the fields of Texts are checked; "{{" and "}}" stay braces
-        _checked_template(template, names)
-        written: str = template.format(**{item: f"{{{item}}}" for item in names})
-        formatted: str = template.format(**dict.fromkeys(names, probe))
-
-    except ValueError as exc:
-        raise ValueError(f"The text {template!r} can only use {allowed}") from exc
+    # the plain placeholders, as the fields of Texts are checked; "{{" and "}}" stay braces
+    _checked_template(template, names, required=required)
+    written: str = template.format(**{item: f"{{{item}}}" for item in names})
+    formatted: str = template.format(**dict.fromkeys(names, probe))
 
     # a literal "{{name}}" would be filled by the client as a placeholder, which formatting does not
     placeheld: str = written
@@ -146,6 +143,23 @@ def client_template(template: str, names: Set[str], /) -> str:
     return written
 
 
+def checked_client_text(
+    template: str, names: Set[str], /, *, required: Set[str] = frozenset()
+) -> str:
+    """``client_template`` of a text given to a component, as the one rule of its error.
+
+    Raises
+    ------
+    MarkupError
+        When ``client_template`` refuses ``template``.
+    """
+    try:
+        return client_template(template, names, required=required)
+
+    except ValueError as exc:
+        raise MarkupError(str(exc)) from exc
+
+
 def _client_template(*allowed: str) -> Verifying[str]:
     names: Set[str] = frozenset(allowed)
 
@@ -156,11 +170,11 @@ def _client_template(*allowed: str) -> Verifying[str]:
     return verify
 
 
-def _filled_client_template(*allowed: str) -> Verifying[str]:
+def _filled_client_template(*allowed: str, required: Set[str] = frozenset()) -> Verifying[str]:
     names: Set[str] = frozenset(allowed)
 
     def verify(value: str) -> str:
-        client_template(_filled(value), names)
+        client_template(_filled(value), names, required=required)
         return value
 
     return verify
@@ -522,6 +536,18 @@ class Texts(State):
         ``ui.toast``: the dismiss button.
     checkbox_group_required_text : str
         ``ui.checkbox_group``: said to assistive technology after the legend of a required group.
+    value_list_add_label : str
+        ``ui.value_list``: the button which adds a row.
+    value_list_remove_label : str
+        ``ui.value_list``: the name of the button which removes a row - ``{label}`` is the label of
+        the list and ``{number}`` the place of the row, counted from 1, which has to be in it: the
+        script writes it again as rows are added and removed, so each button has a name of its own.
+    value_list_item_text : str
+        ``ui.value_list``: the name of the input of a row, written as ``value_list_remove_label``
+        is.
+    value_list_required_text : str
+        ``ui.value_list``: said to assistive technology after the legend of a required list, as
+        ``checkbox_group_required_text``.
     steps_label : str
         ``ui.steps``: the name of the list.
     steps_done_text : str
@@ -674,6 +700,14 @@ class Texts(State):
     toast_dismiss_label: Annotated[str, Verifier(_filled)] = "Dismiss"
     download_failed_text: Annotated[str, Verifier(_filled)] = "The file could not be downloaded."
     checkbox_group_required_text: Annotated[str, Verifier(_filled)] = "required"
+    value_list_add_label: Annotated[str, Verifier(_filled)] = "Add"
+    value_list_remove_label: Annotated[
+        str, Verifier(_filled_client_template("label", "number", required={"number"}))
+    ] = "Remove {label} {number}"
+    value_list_item_text: Annotated[
+        str, Verifier(_filled_client_template("label", "number", required={"number"}))
+    ] = "{label} {number}"
+    value_list_required_text: Annotated[str, Verifier(_filled)] = "required"
     steps_label: Annotated[str, Verifier(_filled)] = "Progress"
     steps_done_text: str = "completed"
     text_diff_old_label: Annotated[str, Verifier(_filled)] = "Before"

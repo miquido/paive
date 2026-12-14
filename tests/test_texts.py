@@ -324,7 +324,12 @@ def defaults() -> Mapping[str, str]:
 
 def leftovers(rendered: Mapping[str, str], skip: str = "", /) -> Sequence[str]:
     # an English default where it is not the application's own text
-    patterns = ((name, text, pattern_of(text)) for name, text in defaults().items())
+    # a template of placeholders alone (``{label} {number}``) has no English word to be left
+    patterns = (
+        (name, text, pattern_of(text))
+        for name, text in defaults().items()
+        if re.sub(r"\{\w+\}", "", text).strip()
+    )
     # a default which the skipped source holds is left out once, not again for each place
     checked = [
         (name, text, pattern)

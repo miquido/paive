@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence, Set
+from collections.abc import Mapping, Sequence
 from typing import Final, NamedTuple
 
 from paive._context import state_of
@@ -37,7 +37,7 @@ from paive.components._icons import icon
 from paive.components._layout import MUTED
 from paive.formatting import Formats, number
 from paive.markup import MarkupError, Node, Style, Styles, htmx
-from paive.texts import Texts, client_template
+from paive.texts import Texts, checked_client_text
 
 _NAME: Final = "name"
 _LIMIT: Final = "limit"
@@ -192,15 +192,6 @@ class HeldFiles(NamedTuple):
     files: Node
 
 
-def _template(template: str, names: Set[str], /) -> str:
-    # a text of ``Texts`` or of a call as the client script fills it, by the one rule of ``Texts``
-    try:
-        return client_template(template, names)
-
-    except ValueError as exc:
-        raise MarkupError(str(exc)) from exc
-
-
 def size_text(size: int, /) -> str:
     """The size of a file in bytes as it is shown, by the one rule of a size (internal).
 
@@ -338,7 +329,7 @@ def held_files(
     """
     texts: Texts = state_of(Texts)
     formats: Formats = state_of(Formats)
-    remove: str = _template(
+    remove: str = checked_client_text(
         accessible_name(
             texts.drop_zone_remove_label if remove_label is None else remove_label,
             what="The remove button of a drop zone",
@@ -353,15 +344,21 @@ def held_files(
         DROP_ZONE_ACCEPT: ",".join(accept) if accept else None,
         DROP_ZONE_MAX_SIZE: None if max_size is None else str(max_size),
         DROP_ZONE_MAX_FILES: None if max_files is None else str(max_files),
-        DROP_ZONE_WRONG_TYPE: _template(texts.drop_zone_wrong_type, frozenset({_NAME})),
-        DROP_ZONE_TOO_LARGE: _template(texts.drop_zone_too_large, frozenset({_NAME, _LIMIT})),
-        DROP_ZONE_TOO_MANY: _template(texts.drop_zone_too_many, frozenset({_LIMIT})),
+        DROP_ZONE_WRONG_TYPE: checked_client_text(texts.drop_zone_wrong_type, frozenset({_NAME})),
+        DROP_ZONE_TOO_LARGE: checked_client_text(
+            texts.drop_zone_too_large, frozenset({_NAME, _LIMIT})
+        ),
+        DROP_ZONE_TOO_MANY: checked_client_text(texts.drop_zone_too_many, frozenset({_LIMIT})),
         # what the script writes the size of a file held by, as ``size_text`` writes it
         DROP_ZONE_KILOBYTE: str(_KILOBYTE),
         DROP_ZONE_MEGABYTE: str(_MEGABYTE),
-        DROP_ZONE_BYTES_TEXT: _template(texts.file_size_bytes_text, frozenset({_SIZE})),
-        DROP_ZONE_KILOBYTES_TEXT: _template(texts.file_size_kilobytes_text, frozenset({_SIZE})),
-        DROP_ZONE_MEGABYTES_TEXT: _template(texts.file_size_megabytes_text, frozenset({_SIZE})),
+        DROP_ZONE_BYTES_TEXT: checked_client_text(texts.file_size_bytes_text, frozenset({_SIZE})),
+        DROP_ZONE_KILOBYTES_TEXT: checked_client_text(
+            texts.file_size_kilobytes_text, frozenset({_SIZE})
+        ),
+        DROP_ZONE_MEGABYTES_TEXT: checked_client_text(
+            texts.file_size_megabytes_text, frozenset({_SIZE})
+        ),
         DROP_ZONE_DECIMAL_MARK: formats.decimal_mark,
         DROP_ZONE_GROUP_MARK: formats.group_mark,
     }

@@ -22,9 +22,9 @@ from paive.components._fields import (
     unlabelled_text_area,
 )
 from paive.components._navigation import SHOW, Tab, tab_panel_id, tabs
-from paive.markup import JsonValue, MarkupError, Node, Styles, htmx
+from paive.markup import JsonValue, Node, Styles, htmx
 from paive.markup._values import parsed_json, readable_json
-from paive.texts import Texts, client_template
+from paive.texts import Texts, checked_client_text
 
 _JSON_ACTIONS: Final = htmx.style(
     display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem"
@@ -66,15 +66,6 @@ def _editor_text(value: str | JsonValue, /) -> str | None:
 
     # no limit of depth: what ``parse_json_field`` read is given back
     return readable_json(value, what="The value")
-
-
-def _invalid_template(invalid: str, /) -> str:
-    # the text goes to the client with the place of the reason left in it, which the client fills
-    try:
-        return client_template(invalid, frozenset({"reason"}))
-
-    except ValueError as exc:
-        raise MarkupError(str(exc)) from exc
 
 
 @names_control
@@ -121,7 +112,8 @@ def json_editor(
         what="The format button of a JSON editor",
     )
     control_id: str = field_id(id, name)
-    template: str = _invalid_template(invalid)
+    # the text goes to the client with the place of the reason left in it, which the client fills
+    template: str = checked_client_text(invalid, frozenset({"reason"}))
     message_id: str = f"{control_id}-json"
     # the hint, the live message of the editor and the error, in the order ``described`` gives the
     # ones which exist

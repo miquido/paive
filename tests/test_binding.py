@@ -271,7 +271,7 @@ def test_alias_is_the_form_key() -> None:
 
 
 class Nested(State):
-    inner: Defaults
+    inner: Sequence[Defaults]
 
 
 class Mapped(State):
@@ -793,6 +793,8 @@ def test_form_values_are_what_bind_form_reads() -> None:
         "colour": ("red",),
         "seats": ("1",),
         "ticket": ("00000000-0000-0000-0000-000000000001",),
+        # the keys of the lists, as their groups of checkboxes send them
+        "pv-lists": ("moods", "ranks", "tags"),
     }
     # a secret is left out, so what a form shows binds to the rest, the secret at its default
     assert bind_form(Account, values) == account.updating(secret=None, moods=(Mood.GLAD, Mood.SAD))
@@ -827,7 +829,7 @@ async def test_form_values_write_the_wall_clock_of_the_zone() -> None:
 
 
 class Unreadable(State):
-    inner: Account
+    inner: Sequence[Account]
 
 
 class Mixed(State):
