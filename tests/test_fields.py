@@ -823,6 +823,22 @@ def test_a_number_field_writes_its_numbers_plain() -> None:
     assert 'value="9"' in render(number_field("N", name="n", value=9, min=1, max=1))
 
 
+def test_a_number_field_writes_its_numbers_without_rounding() -> None:
+    def written(**numbers: float) -> str:
+        return render(number_field("N", name="n", **numbers))
+
+    assert 'value="0.00000000001"' in written(value=1e-11)
+    assert 'min="-0.00000000001"' in written(min=-1e-11)
+    assert 'value="1.23456789012345"' in written(value=1.23456789012345)
+    assert 'value="0.1"' in written(value=0.1)
+    assert 'max="100000000000000000000"' in written(max=1e20)
+    assert 'value="0"' in written(value=-0.0)
+    assert 'value="-0"' not in written(value=-0.0)
+    assert 'value="12"' in written(value=12)
+    assert 'step="0.00000000001"' in written(step=1e-11)
+    assert 'step="0.5"' in written(step=0.5)
+
+
 def test_a_number_field_refuses_a_range_turned_around_and_what_is_no_finite_number() -> None:
     with pytest.raises(MarkupError, match="min"):
         number_field("N", name="n", min=2, max=1.5)
