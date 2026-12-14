@@ -1,6 +1,7 @@
 import re
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from math import floor, isfinite
 from typing import Annotated, Final, Literal
 
@@ -413,7 +414,12 @@ def _plain(number: float, /) -> str:
     if isinstance(number, int):
         return str(number)
 
-    return f"{number:.10f}".rstrip("0").rstrip(".") or "0"
+    if number == 0.0:
+        return "0"  # also -0.0
+
+    # the shortest text which reads back as the same float, written positionally
+    text: str = format(Decimal(repr(number)), "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one optional
@@ -429,7 +435,7 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
     value: str | None = None,
     hint: str | None = None,
     error: str | None = None,
-    step: int | float | Literal["any"] | None = None,
+    step: int | float | str | None = None,
     max_length: int | None = None,
     min_length: int | None = None,
     pattern: str | None = None,
@@ -627,7 +633,7 @@ def number_field(  # noqa: PLR0913 - the attributes of an input, each one option
         value=None if value is None else _plain(value),
         hint=hint,
         error=error,
-        step=step,
+        step=step if step is None or step == "any" else _plain(step),
         min=None if min is None else _plain(min),
         max=None if max is None else _plain(max),
         readonly=readonly,
