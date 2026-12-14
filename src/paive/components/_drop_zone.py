@@ -25,8 +25,10 @@ from paive._hooks import (
     DROP_ZONE_TOO_MANY,
     DROP_ZONE_WRONG_TYPE,
 )
-from paive.components._base import Target, accessible_name, focus_ring, names_control
+from paive.components._base import TEXT_STYLES, Target, accessible_name, focus_ring, names_control
+from paive.components._buttons import icon_button_styles
 from paive.components._fields import (
+    FILE_INPUT,
     described,
     field_id,
     field_label,
@@ -34,7 +36,6 @@ from paive.components._fields import (
     verified_accept,
 )
 from paive.components._icons import icon
-from paive.components._layout import MUTED
 from paive.formatting import Formats, number
 from paive.markup import MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts, checked_client_text
@@ -51,70 +52,74 @@ def dragged_over(edge: Mapping[str, str]) -> Mapping[str, Mapping[str, str]]:
     """The rule of a root of dropped files while files are dragged over it (internal).
 
     ``edge`` is how its edge takes the accent - the border of a zone, the outline of a root which
-    has none - on the soft ground of every root files are dropped on.
+    has none - on the light accent ground of every root files are dropped on.
     """
     return {
         f"[data-{DROP_ZONE_DRAGGING}]": {
             **edge,
-            "background": "var(--pv-accent-soft, var(--pv-surface))",
+            "background": "color-mix(in srgb, var(--pv-accent-soft) 50%, var(--pv-surface))",
         },
     }
 
 
-# the zone is the box the files are dropped in: it shows the focus of the input in it and the files
-# being dragged over it
+# the zone is the box the files are dropped in, 8rem high at least: it shows the focus of the input
+# in it, the pointer over it and the files being dragged over it. A disabled one is quiet, and
+# answers to none of them
 _ZONE: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
     display="grid",
+    align_content="center",
     gap="0.5rem",
+    box_sizing="border-box",
+    min_height="8rem",
     padding="0.75rem",
-    font_size="0.92rem",
-    border="2px dashed var(--pv-border-strong)",
-    border_radius="var(--pv-radius)",
+    color="var(--pv-muted)",
+    background="var(--pv-surface)",
+    border="1px dashed var(--pv-border-strong)",
+    border_radius="var(--pv-radius-lg)",
     when={
+        ":hover": {"background": "var(--pv-bg)", "border-color": "var(--pv-muted)"},
+        ":active": {"background": "var(--pv-surface-2)"},
         ":focus-within": focus_ring(2),
         **dragged_over({"border-color": "var(--pv-accent-fg)"}),
-        ":has(input:disabled)": {"opacity": 0.6},
+        ":has(input:disabled)": {
+            "color": "var(--pv-text-disabled)",
+            "background": "var(--pv-surface)",
+            "border-color": "var(--pv-border)",
+            "cursor": "not-allowed",
+        },
+        ":has(input:disabled) label": {"color": "var(--pv-text-disabled)"},
     },
 )
 # the zone shows the focus, so the input shows none of its own
-_INPUT: Final = htmx.style(
-    width="100%",
-    font="inherit",
-    color="var(--pv-text)",
-    when={":focus-visible": {"outline": "none"}},
-)
+_INPUT: Final = htmx.style(width="100%", when={":focus-visible": {"outline": "none"}})
 # no display of its own: the list is hidden while it is empty by its ``hidden`` attribute
-_LIST: Final = htmx.style(list_style="none", margin=0, padding=0)
-_ITEM: Final = htmx.style(
-    display="flex",
-    align_items="center",
-    gap="0.5rem",
-    padding="0.2rem 0",
-)
-_ITEM_NAME: Final = htmx.style(flex="1 1 auto", min_width=0, overflow_wrap="anywhere")
-# the size of a file, in a list or a chip
-FILE_SIZE: Final = htmx.style(flex="none", font_size="0.8rem", color="var(--pv-muted)")
-# the small round button of a file: the one which removes it, the one which saves it
-FILE_BUTTON: Final = htmx.style(
-    display="inline-flex",
-    align_items="center",
-    justify_content="center",
-    flex="none",
-    min_width="24px",
-    min_height="24px",
+_LIST: Final = htmx.style(
+    list_style="none",
+    margin=0,
     padding=0,
-    color="inherit",
-    font="inherit",
-    background="transparent",
-    border=0,
-    border_radius="50%",
-    cursor="pointer",
-    when={
-        ":hover": {"background": "var(--pv-border)"},
-        ":focus-visible": focus_ring(1),
-    },
-    media={"(forced-colors: active)": {"border": "1px solid ButtonText"}},
+    when={" > li:not(:last-child)": {"margin-bottom": "0.25rem"}},
 )
+# a file: its name over its size, and the button which removes it beside both
+_ITEM: Final = htmx.style(
+    TEXT_STYLES["label-medium"],
+    display="grid",
+    grid_template_columns="1fr auto",
+    align_items="center",
+    column_gap="0.5rem",
+    padding="0.5rem",
+    color="var(--pv-text)",
+    background="var(--pv-bg)",
+    border_radius="var(--pv-radius)",
+    when={" > button": {"grid-column": 2, "grid-row": "1 / span 2"}},
+)
+_ITEM_NAME: Final = htmx.style(grid_column=1, min_width=0, overflow_wrap="anywhere")
+# the size of a file, in a list or a chip
+FILE_SIZE: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"], flex="none", grid_column=1, color="var(--pv-muted)"
+)
+# the button of a file which removes it: a small ghost icon button
+FILE_BUTTON: Final = tuple(icon_button_styles("ghost", "small"))
 # the files as chips: a row which wraps, each file a compact pill whose long name is cut short
 # (the full name is its tooltip, and the name of its button); the list is hidden while it is empty
 _CHIPS: Final = htmx.style(
@@ -127,13 +132,13 @@ _CHIPS: Final = htmx.style(
     when={"[hidden]": {"display": "none"}},
 )
 _CHIP: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
     display="inline-flex",
     align_items="center",
     gap="0.375rem",
     min_width=0,
     max_width="100%",
     padding="0.1rem 0.25rem 0.1rem 0.6rem",
-    font_size="0.85rem",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
     border_radius="999px",
@@ -150,7 +155,6 @@ _CHIP_NAME: Final = htmx.style(
 )
 STYLES: Final = Styles.of(
     _ZONE,
-    MUTED,
     _INPUT,
     _LIST,
     _ITEM,
@@ -287,7 +291,7 @@ def drop_zone(
         max_files=max_files,
         remove_label=remove_label,
         look=LIST_LOOK,
-        input_css=_INPUT,
+        input_css=[FILE_INPUT, _INPUT],
         described_by=f"{prompt_id} {notes}",
         required=required,
         disabled=disabled,
@@ -295,7 +299,7 @@ def drop_zone(
     )
     return htmx.div(
         field_label(label, control_id, required=required),
-        htmx.span(prompt_text, id=prompt_id, css=MUTED),
+        htmx.span(prompt_text, id=prompt_id),
         held.input,
         held.files,
         field_notes(control_id, hint=hint, error=error, error_slot=True),
@@ -313,7 +317,7 @@ def held_files(
     max_files: int | None,
     remove_label: str | None,
     look: FileLook,
-    input_css: Style,
+    input_css: Style | Sequence[Style],
     described_by: str | None,
     required: bool = False,
     disabled: bool = False,

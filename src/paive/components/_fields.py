@@ -121,33 +121,68 @@ FIELD_INPUT: Final = htmx.style(
         },
     },
 )
-# the error of a control, after a 1rem error icon drawn by gradients in the colour of the text: an
-# element of the icon would be lost when a script writes the text of an error, and an empty error
-# shows none
+# the 1rem error icon, drawn by gradients in the colour of the text: an element of the icon would be
+# lost when a script writes the text of an error. The ``::before`` of the error of a control and of
+# an error summary, which add the ``content``
+ERROR_ICON: Final[Mapping[str, str]] = {
+    "flex": "none",
+    "width": "1rem",
+    "height": "1rem",
+    "background-image": (
+        "radial-gradient(circle closest-side, transparent 64%, currentColor 67% 83%, "
+        "transparent 86%), linear-gradient(currentColor 0 0), "
+        "radial-gradient(circle closest-side, currentColor 60%, transparent 100%)"
+    ),
+    "background-size": "100% 100%, 8.5% 19%, 10% 10%",
+    "background-position": "center, 50% 41%, 50% 70%",
+    "background-repeat": "no-repeat",
+}
+# the error of a control, after the error icon; an empty error shows none
 FIELD_ERROR: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     display="flex",
     align_items="flex-start",
     gap="0.25rem",
     color="var(--pv-bad)",
-    when={
-        ":not(:empty)::before": {
-            "content": '""',
-            "flex": "none",
-            "width": "1rem",
-            "height": "1rem",
-            "background-image": (
-                "radial-gradient(circle closest-side, transparent 64%, currentColor 67% 83%, "
-                "transparent 86%), linear-gradient(currentColor 0 0), "
-                "radial-gradient(circle closest-side, currentColor 60%, transparent 100%)"
-            ),
-            "background-size": "100% 100%, 8.5% 19%, 10% 10%",
-            "background-position": "center, 50% 41%, 50% 70%",
-            "background-repeat": "no-repeat",
-        }
-    },
+    when={":not(:empty)::before": {"content": '""', **ERROR_ICON}},
 )
 FIELD_MONOSPACE: Final = htmx.style(TEXT_STYLES["code-medium"])
+# the native file input drawn as the secondary button of the boards and the name of the file in the
+# muted text beside it - the box of a field has no place for a button. The focus is the field's
+# (``_FILE_FIELD``) or the one of the box the input stands in (a drop zone)
+FILE_INPUT: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
+    max_width="100%",
+    color="var(--pv-muted)",
+    when={
+        "::file-selector-button": {
+            **TEXT_STYLES["label-medium"],
+            "font-weight": 500,
+            "box-sizing": "border-box",
+            "height": "2rem",
+            "margin-inline-end": "0.5rem",
+            "padding": "0 calc(0.75rem - 1px)",
+            "font-family": "inherit",
+            "color": "var(--pv-text)",
+            "background": "var(--pv-fill)",
+            "border": "1px solid transparent",
+            "border-radius": "var(--pv-radius)",
+            "cursor": "pointer",
+        },
+        ":hover::file-selector-button": {"background": "var(--pv-fill-hover)"},
+        ":active::file-selector-button": {"background": "var(--pv-fill-pressed)"},
+        ":disabled": {"color": "var(--pv-text-disabled)", "cursor": "not-allowed"},
+        ":disabled::file-selector-button": {
+            "color": "var(--pv-text-disabled)",
+            "background": "var(--pv-fill-disabled)",
+            "cursor": "not-allowed",
+        },
+    },
+)
+_FILE_FIELD: Final = htmx.style(
+    justify_self="start",
+    when={":focus-visible": {**focus_ring(2), "border-radius": "var(--pv-radius)"}},
+)
 _TEXT_AREA: Final = htmx.style(min_height="5rem", resize="vertical")
 # a text area which grows with its text: the browser sizes it, up to this height
 _FIELD_AUTOGROW: Final = htmx.style(field_sizing="content", max_height="24rem")
@@ -504,6 +539,8 @@ STYLES: Final = Styles.of(
     _FIELD_HINT,
     FIELD_INPUT,
     FIELD_MONOSPACE,
+    FILE_INPUT,
+    _FILE_FIELD,
     _TEXT_AREA,
     _FIELD_AUTOGROW,
     FIELD_ERROR,
@@ -2173,7 +2210,7 @@ def file_field(
             disabled=disabled,
             aria_describedby=described(control_id, hint=hint, error=error),
             aria_invalid=True if error else None,
-            css=FIELD_INPUT,
+            css=[FILE_INPUT, _FILE_FIELD],
         ),
         field_notes(control_id, hint=hint, error=error),
         css=FIELD,

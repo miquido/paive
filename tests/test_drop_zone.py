@@ -6,8 +6,11 @@ import pytest
 from haiway import ValidationError, ctx
 
 from paive import Formats, ui
+from paive._hooks import DROP_ZONE_DRAGGING
 from paive.components import DROP_ZONE, ChatAttachments
-from paive.markup import MarkupError, Node, render
+from paive.components import _drop_zone as zone
+from paive.components._fields import FILE_INPUT
+from paive.markup import MarkupError, Node, Style, render
 from paive.texts import Texts
 
 HOSTILE = '"><script>alert(1)</script>'
@@ -245,3 +248,64 @@ async def test_a_zone_carries_the_rule_of_a_size_in_the_words_and_marks_of_the_c
             ",",
             group,
         ]
+
+
+def _rule(style: Style, suffix: str, /) -> str:
+    # the declarations of the rule of ``style`` whose selector ends the class with ``suffix``
+    return style.css.split(f".{style.name}{suffix}{{", 1)[1].split("}", 1)[0].replace(": ", ":")
+
+
+def test_the_zone_is_a_dashed_box_of_eight_rem_with_a_state_for_each_look() -> None:
+    box = zone._ZONE
+    rest = _rule(box, "")
+    assert "min-height:8rem" in rest
+    assert "border:1px dashed var(--pv-border-strong)" in rest
+    assert "border-radius:var(--pv-radius-lg)" in rest
+    assert "background:var(--pv-surface)" in rest
+    assert "font-size:0.875rem;line-height:calc(20 / 14)" in rest
+    hover = _rule(box, ":hover")
+    assert "background:var(--pv-bg)" in hover
+    assert "border-color:var(--pv-muted)" in hover
+    assert "background:var(--pv-surface-2)" in _rule(box, ":active")
+    assert "outline:2px solid var(--pv-focus);outline-offset:2px" in _rule(box, ":focus-within")
+    dragging = _rule(box, f"[data-{DROP_ZONE_DRAGGING}]")
+    assert "border-color:var(--pv-accent-fg)" in dragging
+    # a light accent ground, a mix of the soft accent
+    assert "background:color-mix(in srgb, var(--pv-accent-soft) 50%, var(--pv-surface))" in dragging
+    disabled = _rule(box, ":has(input:disabled)")
+    assert "border-color:var(--pv-border)" in disabled
+    assert "color:var(--pv-text-disabled)" in disabled
+    assert "background:var(--pv-surface)" in disabled
+    assert "color:var(--pv-text-disabled)" in _rule(box, ":has(input:disabled) label")
+
+
+def test_a_file_row_is_a_tile_of_a_name_over_its_size_with_a_small_ghost_button() -> None:
+    item = _rule(zone._ITEM, "")
+    assert "background:var(--pv-bg)" in item
+    assert "border-radius:var(--pv-radius)" in item
+    assert "padding:0.5rem" in item
+    assert "font-size:0.875rem;line-height:calc(16 / 14)" in item
+    assert "margin-bottom:0.25rem" in _rule(zone._LIST, " > li:not(:last-child)")
+    size = _rule(zone.FILE_SIZE, "")
+    assert "font-size:0.75rem;line-height:calc(16 / 12)" in size
+    assert "color:var(--pv-muted)" in size
+    # the remove button is the ghost icon button of 1.5rem
+    assert "width:1.5rem" in "".join(style.css for style in zone.FILE_BUTTON)
+    html = render(ui.drop_zone("Files", name="files"))
+    assert all(style.name in html for style in zone.FILE_BUTTON)
+
+
+def test_a_file_input_is_drawn_as_a_secondary_button_and_a_muted_name() -> None:
+    button = _rule(FILE_INPUT, "::file-selector-button")
+    assert "height:2rem" in button
+    assert "background:var(--pv-fill)" in button
+    assert "border-radius:var(--pv-radius)" in button
+    assert "font-weight:500" in button
+    assert "color:var(--pv-muted)" in _rule(FILE_INPUT, "")
+    assert "background:var(--pv-fill-hover)" in _rule(FILE_INPUT, ":hover::file-selector-button")
+    assert "background:var(--pv-fill-pressed)" in _rule(FILE_INPUT, ":active::file-selector-button")
+    disabled = _rule(FILE_INPUT, ":disabled::file-selector-button")
+    assert "background:var(--pv-fill-disabled)" in disabled
+    assert "color:var(--pv-text-disabled)" in disabled
+    assert FILE_INPUT.name in render(ui.file_field("File", name="doc"))
+    assert FILE_INPUT.name in render(ui.drop_zone("Files", name="files"))

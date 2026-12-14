@@ -9,8 +9,11 @@ from paive._context import state_of
 from paive._hooks import SCROLL_CUE
 from paive.components._base import TEXT_STYLES, accessible_name
 from paive.components._data import TABLE, TABLE_WRAP, code_block
-from paive.markup import Child, MarkupError, Node, Styles, check_url, htmx
+from paive.components._fields import CHECKBOX
+from paive.markup import Child, MarkupError, Node, Rule, Style, Styles, check_url, htmx
 from paive.texts import Texts
+
+_TASK_INPUT: Final = 'li[data-task="true"] input'
 
 # the look of rendered Markdown: a flowing text with the rhythm of a document. Lists, quotes,
 # code and tables take the look of the other components; alignment of table cells is set by the
@@ -65,13 +68,31 @@ PROSE: Final = htmx.style(
         ' [data-align="right"]': {"text-align": "right", "font-variant-numeric": "tabular-nums"},
         ' [data-align="center"]': {"text-align": "center"},
         ' li[data-task="true"]': {"list-style": "none", "margin-left": "-1.25rem"},
-        ' li[data-task="true"] input': {"margin": "0 0.4rem 0 0"},
+        f" {_TASK_INPUT}": {
+            "margin": "-0.25rem 0.25rem -0.25rem -0.25rem",
+            "vertical-align": "middle",
+        },
         " del": {"color": "var(--pv-muted)"},
     },
 )
 
+# the checkbox of a task list item is the ``CHECKBOX`` of the fields. A class on each item is more
+# than a text of tasks only could afford (see the limit of ``markdown``), so the rules of
+# ``CHECKBOX`` are written once for the inputs of the items, on the root of what ``markdown`` makes
+# and before the margin of ``PROSE``, which they would overwrite
+_TASK_CHECKBOX: Final = Style(
+    rules=tuple(
+        Rule(
+            declarations=rule.declarations,
+            suffix=f" {_TASK_INPUT}{rule.suffix}",
+            condition=rule.condition,
+        )
+        for rule in CHECKBOX.rules
+    )
+)
+
 # every style above, for the application to declare them
-STYLES: Final = Styles.of(PROSE)
+STYLES: Final = Styles.of(_TASK_CHECKBOX, PROSE)
 
 # at most this many nested quotes and lists - what is nested deeper is text; the nesting of
 # elements stays far below what the renderer allows
@@ -1137,4 +1158,4 @@ def markdown(
         copy=copy,
     )
     blocks, _ = document.blocks(_normalized(text), 0)
-    return htmx.div(*(document.build(block) for block in blocks), css=PROSE)
+    return htmx.div(*(document.build(block) for block in blocks), css=[PROSE, _TASK_CHECKBOX])

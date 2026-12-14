@@ -8,6 +8,7 @@ from paive.binding import FieldMessage
 from paive.components._base import (
     HEADINGS,
     SYNC_REPLACE,
+    TEXT_STYLES,
     Action,
     ActionAttributes,
     Heading,
@@ -18,11 +19,12 @@ from paive.components._base import (
     focus_ring,
     optional_name,
     own_id,
+    readable_on,
     styled,
     target_selector,
 )
-from paive.components._buttons import action_attributes, split_data
-from paive.components._fields import field_group, field_id
+from paive.components._buttons import action_attributes, pending_rules, split_data
+from paive.components._fields import ERROR_ICON, field_group, field_id
 from paive.markup import (
     Child,
     Element,
@@ -55,8 +57,8 @@ _FORM: Final = htmx.style(
     display="grid",
     gap="1rem",
     margin=0,
-    # the submit buttons of a form with a request in flight look pending
-    when={'[class~="htmx-request"] button[type="submit"]': {"cursor": "progress", "opacity": 0.7}},
+    # the submit buttons of a form with a request in flight show the ring of a button's own request
+    when=pending_rules(' button[type="submit"]'),
 )
 # the selects of the filters are the buttons of a filter: on the surface with a 1px edge, which
 # stays readable in every state, and a focus ring around them. One with a value chosen - its empty
@@ -116,16 +118,30 @@ _ACTIONS_ALIGN: Final[Mapping[ActionsAlign, Style | None]] = {
     "end": htmx.style(justify_content="flex-end"),
     "between": htmx.style(justify_content="space-between"),
 }
-# the border and the bold links are the signal beside the color
+# an 8% tint of the danger fill and the darker error text: the underline of the links and the bold
+# title are the signal beside the color. The 1rem error icon of a field error stands before the
+# title, in the first column of a grid whose second holds the title and the links
 _ERROR_SUMMARY: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
+    display="grid",
+    grid_template_columns="1rem 1fr",
+    column_gap="0.5rem",
     padding="0.75rem 1rem",
-    border="2px solid var(--pv-bad)",
+    color=readable_on("var(--pv-bad)"),
+    outline="1px solid transparent",
+    background="color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)",
     border_radius="var(--pv-radius)",
     when={
+        "::before": {**ERROR_ICON, "content": '""', "margin-top": "0.125rem"},
         ":focus-visible": focus_ring(2),
-        " > :is(h2, h3, h4, h5, h6)": {"margin": "0 0 0.5rem", "font-size": "1.05rem"},
-        " > ul": {"margin": 0, "padding-left": "1.25rem"},
-        " a": {"color": "var(--pv-bad)", "font-weight": 600},
+        " > :is(h2, h3, h4, h5, h6)": {
+            **TEXT_STYLES["paragraph-medium"],
+            "grid-column": 2,
+            "margin": 0,
+            "font-weight": 600,
+        },
+        " > ul": {"grid-column": 2, "margin": 0, "padding-left": "1.25rem"},
+        " a": {"color": "inherit", "text-decoration": "underline"},
     },
 )
 

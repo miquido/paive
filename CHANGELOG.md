@@ -92,7 +92,15 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     switch 40x20, the slider drawn through the range pseudo-elements (a 4px track, a 20px thumb), a
     chevron icon on the select, form fields 1rem apart, fieldset legends 12/16. The segmented control
     is a track of ghost segments, the chosen one a surface fill at weight 500 (no bar), and a filter
-    select looks like a filter button (an accent edge and the value when one is chosen).
+    select looks like a filter button (an accent edge and the value when one is chosen). The combobox
+    and the multi-select take the field box with its bars, 2rem options and 1.5rem chips; the drop
+    zone is 8rem high with a dashed `--pv-border-strong` edge on `--pv-radius-lg` and its file rows
+    are `--pv-bg` tiles; the file input of `file_field` and `drop_zone` is drawn as a secondary
+    button with the file name beside it; the error summary is an 8% tint of `--pv-bad-fill`
+    without an edge, with the error icon; the JSON editor and the text of the markdown editor sit
+    on `--pv-bg`; the selection boxes of a table and the task boxes of `markdown` are the drawn
+    checkbox; the submit buttons of a form with a request in flight show the spinner ring instead
+    of dimming.
 - **Breaking:** the markup of some components changed, for the selectors and tests of
     applications: `ui.select` wraps its `select` in a `div` with the chevron; the group error of
     `checkbox_group`, `radio_group`, `fieldset` and `value_list` follows the options; the close
@@ -100,7 +108,7 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     `close_label`, `dialog_close_label`, `sheet_close_label` and `toast_dismiss_label` are now their
     accessible name and tooltip, no longer a visible text; `ui.stat` writes the label before the
     value; `ui.message` writes its tone icon and wraps the text in a `span`; a tab button carries a
-    `data-label`.
+    `data-label`; `ui.markdown_editor` wraps its tabs in one more `div`.
 - **Breaking:** the look of the navigation: tabs and `nav_tabs` (muted text, a selected tab at
     weight 500 with a 2px `--pv-accent-fg` indicator, the focus ring inside); menu items 2rem high
     with a ghost hover; breadcrumbs 14/20 with a `--pv-text-disabled` "/"; `pagination` as small

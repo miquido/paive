@@ -6,9 +6,11 @@ from paive import FieldMessage
 from paive.branding import asset_text
 from paive.components import ERROR_SUMMARY, STYLES, Target
 from paive.components import _forms as forms
-from paive.components._base import HEADINGS
+from paive.components._base import HEADINGS, readable_on
 from paive.components._forms import _ACTIONS, error_summary, fieldset, form, form_actions
 from paive.markup import MarkupError, Style, render
+from tests._helpers import contrast, scheme_values
+from tests._mixes import resolved
 
 FORM_ENCODING = "application/x-www-form-urlencoded"
 HOSTILE = '"><script>alert(1)</script>'
@@ -262,3 +264,33 @@ def test_the_selects_of_filters_are_filter_buttons_applied_once_a_value_is_chose
     assert "color:var(--pv-text-disabled)" in _rule(style, " select:disabled")
     for step in ("--filter-edge:", "--filter-edge-hover:", "--filter-on:", "--filter-on-hover:"):
         assert f"{step}color-mix(in srgb, " in css, step
+
+
+def test_an_error_summary_is_a_tint_of_the_danger_fill_with_the_error_icon() -> None:
+    css = forms._ERROR_SUMMARY.css.replace(": ", ":")
+    assert "background:color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)" in css
+    assert f"color:{readable_on('var(--pv-bad)')}" in css
+    assert "border-radius:var(--pv-radius)" in css
+    assert "padding:0.75rem 1rem" in css
+    assert "border:" not in css
+    # the title and the links are paragraphs of the type scale, the title at weight 600
+    assert "font-size:0.875rem;line-height:calc(20 / 14);font-weight:400" in css
+    assert "font-weight:600" in css
+    # the icon of a field error, 1rem, before the title
+    icon = next(rule for rule in forms._ERROR_SUMMARY.rules if rule.suffix == "::before")
+    assert dict(icon.declarations)["width"] == "1rem"
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_text_of_an_error_summary_is_readable_on_its_tint(scheme: int) -> None:
+    colors = scheme_values(scheme)
+    css = forms._ERROR_SUMMARY.css
+    fill = re.search(r"background: ?(color-mix\([^;}]*)", css)
+    text = re.search(r"[{;]color: ?(color-mix\([^;}]*)", css)
+    assert fill is not None
+    assert text is not None
+    for under in ("--pv-surface", "--pv-bg"):
+        ground = colors[under]
+        # the tint is its share of the fill over the ground it stands on
+        tint = resolved(fill.group(1).replace("transparent", f"var({under})"), colors, ground)
+        assert contrast(resolved(text.group(1), colors, tint), tint) >= 4.5, under

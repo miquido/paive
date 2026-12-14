@@ -468,8 +468,17 @@ def test_button_request_options_and_look() -> None:
 
 
 def test_pending_requests_show_on_buttons_and_on_the_submit_buttons_of_forms() -> None:
-    assert '[class~="htmx-request"]' in {rule.suffix for rule in _BUTTON.rules}
-    assert any("htmx-request" in rule.suffix for rule in _FORM.rules)
+    flight = '[class~="htmx-request"]'
+    within = f'{flight} button[type="submit"]'
+    ring = {rule.suffix: rule.declarations for rule in _BUTTON.rules}
+    submit = {rule.suffix: rule.declarations for rule in _FORM.rules}
+    assert flight in ring
+    # a form in flight gives its submit buttons the ring of a button's own request - the same
+    # declarations, and no dimming
+    for part in ("", " > svg", "::before"):
+        assert submit[f"{within}{part}"] == ring[f"{flight}{part}"], part
+
+    assert "opacity" not in _FORM.css
 
 
 def test_the_small_button_keeps_a_target_of_24_pixels() -> None:

@@ -18,6 +18,7 @@ from paive.components import (
     _editors,  # pyright: ignore[reportPrivateUsage]
     ui,
 )
+from paive.components import _editors as editors
 from paive.components._editors import json_editor, markdown_editor, parse_json_field
 from paive.components._navigation import tab_panel_id, tabs
 from paive.markup import MarkupError, render
@@ -333,3 +334,20 @@ def test_the_client_script_drops_the_message_of_the_server_on_the_first_edit() -
     script = client_source()
     assert "dropServerError(area)" in script
     assert "`${area.id}${ERROR_SUFFIX}`" in script
+
+
+def test_the_json_editor_sits_on_the_page_ground_in_the_mono_of_the_code() -> None:
+    html = render(json_editor("Payload", name="payload"))
+    assert editors._CODE_SURFACE.name in html
+    css = editors._CODE_SURFACE.css.replace(": ", ":")
+    assert css.count("background:var(--pv-bg)") == 2
+    assert ":hover" in css
+
+
+def test_the_markdown_editor_stands_on_the_second_surface_and_its_text_on_the_page_ground() -> None:
+    css = editors._MARKDOWN_BOX.css.replace(": ", ":")
+    assert "background:var(--pv-surface-2);border-radius:var(--pv-radius)" in css
+    assert "textarea{font-family:var(--pv-mono);font-size:0.8125rem;" in css
+    assert "textarea:hover{background:var(--pv-bg)}" in css
+    html = render(markdown_editor("Body", name="body", preview_endpoint="/preview"))
+    assert editors._MARKDOWN_BOX.name in html

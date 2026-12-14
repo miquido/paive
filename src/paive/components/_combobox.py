@@ -29,6 +29,7 @@ from paive._hooks import (
 from paive._routing import Address
 from paive.components._base import (
     ANCHORED_PANEL,
+    TEXT_STYLES,
     Action,
     Target,
     accessible_name,
@@ -61,17 +62,30 @@ from paive.texts import Texts, checked_text, is_blank
 
 type _Kind = Literal["select", "multiple", "input"]
 
+# the box of a multi-select is the box of a field, which grows with its chips: the bar of the focus
+# and of an error stands at its bottom as at a field, drawn for the text inside it, which has no box
+# of its own. The error shows only while the focus is elsewhere - the focus bar is the later rule
 _BOX: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
     align_items="center",
-    gap="0.35rem",
-    padding="0.3rem 0.5rem",
-    min_height="2.4rem",
+    gap="0.25rem",
+    padding="calc(0.25rem - 1px)",
+    min_height="2rem",
     when={
-        ":focus-within": focus_ring(-1),
-        ':has(> input[aria-invalid="true"])': {"border-color": "var(--pv-bad)"},
-        ":has(> input:disabled)": {"opacity": 0.6, "cursor": "not-allowed"},
+        ':not(:focus-within):has(> input[aria-invalid="true"])': {
+            "box-shadow": "inset 0 -2px 0 var(--pv-bad)"
+        },
+        ":focus-within": {
+            "outline": "2px solid transparent",
+            "outline-offset": "-2px",
+            "box-shadow": "inset 0 -2px 0 var(--pv-focus)",
+        },
+        ":has(> input:disabled)": {
+            "color": "var(--pv-text-disabled)",
+            "background": "var(--pv-bg)",
+            "cursor": "not-allowed",
+        },
     },
 )
 # the text of a multi-select shares the line with its chips; the box shows the focus
@@ -79,29 +93,37 @@ _BARE_INPUT: Final = htmx.style(
     flex="1 1 6rem",
     min_width="6rem",
     min_height="max(1.5rem, 24px)",
-    padding="0.15rem 0.25rem",
+    padding="0 0.25rem",
     font="inherit",
-    color="var(--pv-text)",
+    color="inherit",
     background="transparent",
     border="none",
     outline="none",
+    when={
+        "::placeholder": {"color": "var(--pv-muted)", "opacity": 1},
+        ":disabled::placeholder": {"color": "var(--pv-text-disabled)"},
+        ":disabled": {"cursor": "not-allowed"},
+    },
 )
 _CHIPS: Final = htmx.style(
-    display="flex", flex_wrap="wrap", gap="0.35rem", margin=0, padding=0, list_style="none"
+    display="flex", flex_wrap="wrap", gap="0.25rem", margin=0, padding=0, list_style="none"
 )
 _CHIP: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     display="inline-flex",
     align_items="center",
-    gap="0.15rem",
+    gap="0.25rem",
+    box_sizing="border-box",
+    height="1.5rem",
     max_width="100%",
-    padding="0.15rem 0.15rem 0.15rem 0.65rem",
-    font_size="0.85rem",
-    line_height=1.3,
+    padding="0 0.25rem 0 0.5rem",
     color="var(--pv-text)",
-    background="var(--pv-surface-2)",
-    border="1px solid var(--pv-border)",
-    border_radius="999px",
+    background="var(--pv-surface)",
+    border_radius="0.25rem",
+    media={"(forced-colors: active)": {"border": "1px solid ButtonText"}},
 )
+# the 24px hit area of the board, whose 0.75rem icon reaches the end of the chip: the margins take
+# the padding of the chip in
 _CHIP_REMOVE: Final = htmx.style(
     display="inline-flex",
     align_items="center",
@@ -110,42 +132,64 @@ _CHIP_REMOVE: Final = htmx.style(
     min_width="24px",
     min_height="24px",
     padding=0,
-    margin="-0.15rem 0",
-    color="inherit",
+    margin="0 -0.25rem",
+    color="var(--pv-icon)",
     font="inherit",
     background="transparent",
     border=0,
-    border_radius="50%",
+    border_radius="0.25rem",
     cursor="pointer",
     when={
-        ":hover": {"background": "var(--pv-border)"},
-        ":focus-visible": focus_ring(1),
-        ":disabled": {"cursor": "not-allowed", "opacity": 0.6},
+        " > svg": {"width": "0.75rem", "height": "0.75rem"},
+        ":hover": {"background": "var(--pv-fill-ghost-hover)"},
+        ":active": {"background": "var(--pv-fill-ghost-pressed)"},
+        ":focus-visible": focus_ring(-2),
+        ":disabled": {"color": "var(--pv-text-disabled)", "cursor": "not-allowed"},
+        ":disabled:hover": {"background": "transparent"},
     },
     media={"(forced-colors: active)": {"border": "1px solid ButtonText"}},
 )
 # the options of the list are made by the client script and by ``suggested``, which cannot know a
-# class: the list styles them, by their role. The one the arrow keys reached is told by an outline
-# as well as by the background, the ones chosen by the weight
+# class: the list styles them, by their role. The one the arrow keys reached or the pointer is over
+# is the ghost hover and is told by an outline as well; the ones chosen are on the soft accent and
+# of weight 500. A disabled one is quiet, and the line which says there is nothing to offer is a
+# paragraph. An option is a flex row for its height, so ``hidden`` (filtered out) is restated
 _LISTBOX: Final = htmx.style(
+    TEXT_STYLES["label-medium"],
     min_width="12rem",
     margin=0,
     padding="0.25rem",
     list_style="none",
-    font_size="0.9rem",
     when={
         " [role=option]": {
-            "padding": "0.45rem 0.75rem",
+            "display": "flex",
+            "align-items": "center",
+            "min-height": "2rem",
+            "padding": "0 0.5rem",
             "cursor": "pointer",
-            "border-radius": "calc(var(--pv-radius) / 2)",
+            "border-radius": "0.25rem",
         },
+        " [role=option]:not(:last-child)": {"margin-bottom": "2px"},
+        " [role=option][hidden]": {"display": "none"},
+        ' [role=option][aria-selected="true"]': {
+            "font-weight": 500,
+            "background": "var(--pv-accent-soft)",
+        },
+        " [role=option]:hover": {"background": "var(--pv-fill-ghost-hover)"},
         f" [role=option][data-{OPTION_ACTIVE}]": {
-            "background": "var(--pv-surface-2)",
+            "background": "var(--pv-fill-ghost-hover)",
             **focus_ring(-2),
         },
-        ' [role=option][aria-selected="true"]': {"font-weight": 600},
-        ' [role=option][aria-disabled="true"]': {"color": "var(--pv-muted)", "cursor": "default"},
-        " [role=presentation]": {"padding": "0.45rem 0.75rem", "color": "var(--pv-muted)"},
+        ' [role=option][aria-disabled="true"]': {
+            "color": "var(--pv-text-disabled)",
+            "cursor": "default",
+            "background": "transparent",
+        },
+        f" [role=option][data-{OPTION_EMPTY}]": {
+            **TEXT_STYLES["paragraph-medium"],
+            "color": "var(--pv-muted)",
+        },
+        " [role=presentation]": {"padding": "0.5rem 0.5rem 0.25rem", "color": "var(--pv-muted)"},
         " [role=group]": {"margin": 0, "padding": 0, "list-style": "none"},
     },
 )

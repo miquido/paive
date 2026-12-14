@@ -5,7 +5,7 @@ from typing import Final
 from paive._context import state_of
 from paive._hooks import ERROR_SUFFIX, JSON_EDITOR, JSON_FORMAT, JSON_INVALID
 from paive._routing import Address
-from paive.components._base import Action, Target, accessible_name, names_control
+from paive.components._base import TEXT_STYLES, Action, Target, accessible_name, names_control
 from paive.components._buttons import button_styles, live_attributes
 from paive.components._feedback import loading as loading_placeholder
 from paive.components._fields import (
@@ -29,9 +29,24 @@ from paive.texts import Texts, checked_client_text
 _JSON_ACTIONS: Final = htmx.style(
     display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem"
 )
+# a large editing surface sits on the page ground, lighter than the box of a field, so a big block
+# of code does not look heavy; the pointer changes nothing, as it is no small control to find
+_CODE_SURFACE: Final = htmx.style(
+    background="var(--pv-bg)", when={":hover": {"background": "var(--pv-bg)"}}
+)
+# the Markdown editor stands on the second surface with its tabs, its text area on the page ground
+# in the mono of the code; rules of the text area by its tag, as its box is made by ``text_area``
+_MARKDOWN_BOX: Final = htmx.style(
+    background="var(--pv-surface-2)",
+    border_radius="var(--pv-radius)",
+    when={
+        " textarea": {**TEXT_STYLES["code-medium"], "background": "var(--pv-bg)"},
+        " textarea:hover": {"background": "var(--pv-bg)"},
+    },
+)
 
 # every style above, for the application to declare them
-STYLES: Final = Styles.of(_JSON_ACTIONS)
+STYLES: Final = Styles.of(_JSON_ACTIONS, _CODE_SURFACE, _MARKDOWN_BOX)
 
 
 def parse_json_field(text: str) -> JsonValue:
@@ -139,7 +154,7 @@ def json_editor(
             aria_describedby=" ".join(note for note in notes if note),
             aria_invalid=True if error else None,
             data={JSON_EDITOR: message_id},
-            css=[FIELD_INPUT, FIELD_MONOSPACE],
+            css=[FIELD_INPUT, FIELD_MONOSPACE, _CODE_SURFACE],
         ),
         htmx.div(
             htmx.button(
@@ -255,6 +270,6 @@ def markdown_editor(
             for_=control_id,
             css=FIELD_LABEL,
         ),
-        editor,
+        htmx.div(editor, css=_MARKDOWN_BOX),
         css=FIELD,
     )

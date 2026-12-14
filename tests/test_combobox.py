@@ -1,9 +1,11 @@
+import re
 from collections.abc import Sequence
 
 import pytest
 from haiway import State, ValidationError, ctx
 
 from paive import FormErrors, Texts, bind_form, ui
+from paive._hooks import OPTION_ACTIVE, OPTION_EMPTY
 from paive.components import (
     COMBOBOX,
     STYLES,
@@ -11,10 +13,16 @@ from paive.components import (
     OptionGroup,
     Suggestions,
     Target,
+    _drop_zone,
+    _editing,
+    _editors,
 )
 from paive.components import _combobox as combobox
-from paive.markup import MarkupError, render
+from paive.components._base import ANCHORED_PANEL, TEXT_STYLES
+from paive.components._fields import FIELD_INPUT
+from paive.markup import MarkupError, Style, render
 from tests._client import client_source
+from tests._helpers import styles_of
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -460,3 +468,88 @@ def test_the_client_script_keeps_the_focus_in_the_text_and_closes_on_escape() ->
 def test_every_style_of_the_combobox_is_declared() -> None:
     declared = {style.name for style in STYLES.styles}
     assert {style.name for style in combobox.STYLES.styles} <= declared
+
+
+def _rule(style: Style, suffix: str, /) -> str:
+    # the declarations of the rule of ``style`` whose selector ends the class with ``suffix``
+    return style.css.split(f".{style.name}{suffix}{{", 1)[1].split("}", 1)[0].replace(": ", ":")
+
+
+def test_every_font_size_of_the_combobox_drop_zone_and_editors_is_a_text_style() -> None:
+    sizes = {str(declarations["font-size"]) for declarations in TEXT_STYLES.values()}
+    for module in (combobox, _drop_zone, _editors, _editing):
+        for style in styles_of(module):
+            for size in re.findall(r"font-size: ?([^;}]+)", style.css):
+                assert size in sizes, (module.__name__, style.name, size)
+
+
+def test_the_box_of_a_multi_select_is_the_box_of_a_field_with_its_bar() -> None:
+    box = combobox._BOX
+    assert "opacity" not in box.css
+    # a bar of 2px at the bottom for the focus inside it, as a field has - and for an error, which
+    # the focus replaces; the outline is transparent for the forced-colors mode
+    focus = _rule(box, ":focus-within")
+    assert "box-shadow:inset 0 -2px 0 var(--pv-focus)" in focus
+    assert "outline:2px solid transparent" in focus
+    assert "box-shadow:inset 0 -2px 0 var(--pv-bad)" in _rule(
+        box, ':not(:focus-within):has(> input[aria-invalid="true"])'
+    )
+    # the quiet look of a disabled field
+    disabled = _rule(box, ":has(> input:disabled)")
+    assert "color:var(--pv-text-disabled)" in disabled
+    assert "background:var(--pv-bg)" in disabled
+    assert "cursor:not-allowed" in disabled
+    # the fill, the radius and the hover are the field's
+    assert "background:var(--pv-surface-2)" in FIELD_INPUT.css.replace(": ", ":")
+    assert "min-height:2rem" in _rule(box, "")
+    html = render(ui.multi_select("Tags", name="tags", options=["a"]))
+    assert f"{FIELD_INPUT.name} {box.name}" in html
+
+
+def test_a_chip_is_a_small_tag_on_the_field_with_a_remove_hit_area_of_24_pixels() -> None:
+    chip = _rule(combobox._CHIP, "")
+    assert "height:1.5rem" in chip
+    assert "padding:0 0.25rem 0 0.5rem" in chip
+    assert "border-radius:0.25rem" in chip
+    assert "background:var(--pv-surface)" in chip
+    assert "font-size:0.75rem;line-height:calc(16 / 12)" in chip
+    remove = combobox._CHIP_REMOVE
+    assert "min-width:24px;min-height:24px" in _rule(remove, "")
+    assert "width:0.75rem;height:0.75rem" in _rule(remove, " > svg")
+    assert "background:var(--pv-fill-ghost-hover)" in _rule(remove, ":hover")
+    assert "background:var(--pv-fill-ghost-pressed)" in _rule(remove, ":active")
+    assert "outline:2px solid var(--pv-focus);outline-offset:-2px" in _rule(
+        remove, ":focus-visible"
+    )
+    assert "color:var(--pv-text-disabled)" in _rule(remove, ":disabled")
+
+
+def test_the_list_of_options_is_a_menu_with_options_of_two_rem() -> None:
+    box = combobox._LISTBOX
+    assert "padding:0.25rem" in _rule(box, "")
+    assert "font-size:0.875rem;line-height:calc(16 / 14)" in _rule(box, "")
+    # the panel is the surface with a 1px edge and a radius of 0.5rem
+    panel = ANCHORED_PANEL.css.replace(": ", ":")
+    assert "background:var(--pv-surface)" in panel
+    assert "border:1px solid var(--pv-border)" in panel
+    assert "border-radius:0.5rem" in panel
+    option = _rule(box, " [role=option]")
+    assert "min-height:2rem" in option
+    assert "padding:0 0.5rem" in option
+    assert "border-radius:0.25rem" in option
+    assert "margin-bottom:2px" in _rule(box, " [role=option]:not(:last-child)")
+    # an option which is filtered out stays out, whatever its display
+    assert "display:none" in _rule(box, " [role=option][hidden]")
+    selected = _rule(box, ' [role=option][aria-selected="true"]')
+    assert "background:var(--pv-accent-soft)" in selected
+    assert "font-weight:500" in selected
+    assert "background:var(--pv-fill-ghost-hover)" in _rule(box, " [role=option]:hover")
+    active = _rule(box, f" [role=option][data-{OPTION_ACTIVE}]")
+    assert "background:var(--pv-fill-ghost-hover)" in active
+    assert "outline:2px solid var(--pv-focus)" in active
+    disabled = _rule(box, ' [role=option][aria-disabled="true"]')
+    assert "color:var(--pv-text-disabled)" in disabled
+    assert "background:transparent" in disabled
+    empty = _rule(box, f" [role=option][data-{OPTION_EMPTY}]")
+    assert "font-size:0.875rem;line-height:calc(20 / 14)" in empty
+    assert "color:var(--pv-muted)" in empty

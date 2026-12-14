@@ -34,6 +34,7 @@ from paive.components._base import (
     selectable_key,
 )
 from paive.components._buttons import action_attributes, button_styles, copy_row
+from paive.components._fields import CHECKBOX
 from paive.components._icons import icon
 from paive.components._layout import MUTED
 from paive.markup import Child, JsonValue, MarkupError, Node, Style, Styles, htmx
@@ -99,15 +100,9 @@ _SELECTABLE: Final = htmx.style(
 )
 # the cell of the checkboxes of a selection: as narrow as the box
 _SELECT_CELL: Final = htmx.style(width="1%")
-# a checkbox of a selection, at least 24px whatever the root size (WCAG 2.5.8)
-_SELECT_INPUT: Final = htmx.style(
-    display="block",
-    width="max(1.5rem, 24px)",
-    height="max(1.5rem, 24px)",
-    margin=0,
-    accent_color="var(--pv-accent-fg)",
-    when={":focus-visible": focus_ring(2)},
-)
+# a checkbox of a selection is the ``CHECKBOX`` of the fields - its 16px box stands on a target of
+# at least 24px whatever the root size (WCAG 2.5.8) - as a block, so it adds no line to its cell
+_SELECT_INPUT: Final = htmx.style(display="block")
 # the bar of the bulk actions: the count, the buttons, the clear button. A button without a
 # selection is dimmed by aria-disabled - it keeps the focus, and the client script drops its request
 _BULK: Final = htmx.style(
@@ -525,7 +520,7 @@ def _row_node(
                 aria_label=select_label,
                 aria_labelledby=f"{own} {first_id}" if row.cells else None,
                 data={SELECTION: SELECTION_ROW},
-                css=_SELECT_INPUT,
+                css=[CHECKBOX, _SELECT_INPUT],
             ),
             css=_SELECT_CELL,
         )
@@ -663,7 +658,7 @@ def table(
                             checked=all(row.key in selection.selected for row in shown),
                             aria_label=select_all,
                             data={SELECTION: SELECTION_ALL},
-                            css=_SELECT_INPUT,
+                            css=[CHECKBOX, _SELECT_INPUT],
                         ),
                         scope="col",
                         css=_SELECT_CELL,

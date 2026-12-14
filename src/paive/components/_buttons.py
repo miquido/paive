@@ -31,6 +31,35 @@ from paive.components._icons import IconName
 from paive.markup import Child, HxAttributes, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts
 
+
+def pending_rules(within: str = "", /) -> Mapping[str, Mapping[str, str]]:
+    """The rules of a button whose request is in flight, for the styles which carry them (internal).
+
+    htmx puts its class on the element which sends the request, matched as an attribute because the
+    grammar of selectors has no classes. The button is not disabled, which would take the focus from
+    it, so this is how it shows: a ring turns where the icon was, the label stays, and a button
+    without an icon gets the ring before its label. ``within`` is the selector of the button below
+    the element in flight, none for the button which sends it; the ring turns by ``--button-spin``,
+    which the button declares.
+    """
+    flight: str = f'[class~="htmx-request"]{within}'
+    return {
+        flight: {"cursor": "progress"},
+        f"{flight} > svg": {"display": "none"},
+        f"{flight}::before": {
+            "content": '""',
+            "box-sizing": "border-box",
+            "flex": "none",
+            "width": "1rem",
+            "height": "1rem",
+            "border": "2px solid currentcolor",
+            "border-right-color": "transparent",
+            "border-radius": "50%",
+            "animation": "var(--button-spin)",
+        },
+    }
+
+
 # styles are plain values - the application declares them as `Styles` state, see `STYLES`
 # the edge is transparent, never a colour: a translucent fill under a coloured edge shows twice
 # there, and the transparent edge is what forced colours draw. It takes 1px of the side padding, so
@@ -61,23 +90,7 @@ _BUTTON: Final = htmx.style(
         ":hover": {"text-decoration": "none"},
         ":focus-visible": focus_ring(2),
         "[disabled]": {"cursor": "not-allowed"},
-        # a request in flight (htmx puts its class on the element, matched as an attribute because
-        # the grammar of selectors has no classes) - the button is not disabled, which would take
-        # the focus from it, so this is how it shows: a ring turns where the icon was, the label
-        # stays, and a button without an icon gets the ring before its label
-        '[class~="htmx-request"]': {"cursor": "progress"},
-        '[class~="htmx-request"] > svg': {"display": "none"},
-        '[class~="htmx-request"]::before': {
-            "content": '""',
-            "box-sizing": "border-box",
-            "flex": "none",
-            "width": "1rem",
-            "height": "1rem",
-            "border": "2px solid currentcolor",
-            "border-right-color": "transparent",
-            "border-radius": "50%",
-            "animation": "var(--button-spin)",
-        },
+        **pending_rules(),
     },
     media={"(prefers-reduced-motion: reduce)": {"--button-spin": "none"}},
 )
