@@ -348,14 +348,17 @@ def test_the_licences_of_what_the_wheel_ships_are_declared() -> None:
     import tomllib
 
     project = tomllib.loads((PACKAGE.parent.parent / "pyproject.toml").read_text())["project"]
-    # the library, the vendored htmx (0BSD) and the bundled fonts (OFL 1.1)
-    assert project["license"] == "MIT AND 0BSD AND OFL-1.1"
+    # the library, the vendored htmx (0BSD), the bundled fonts (OFL 1.1) and the icons drawn by
+    # Lucide (ISC, those derived from Feather MIT)
+    assert project["license"] == "MIT AND 0BSD AND OFL-1.1 AND ISC"
     root = PACKAGE.parent.parent
     for name in project["license-files"]:
         assert (root / name).is_file(), name
 
     assert "src/paive/htmx.LICENSE" in project["license-files"]
     assert "Zero-Clause BSD" in (PACKAGE / "htmx.LICENSE").read_text()
+    assert "src/paive/components/lucide.LICENSE" in project["license-files"]
+    assert "ISC License" in (PACKAGE / "components" / "lucide.LICENSE").read_text()
     for name in LICENCES:
         assert f"src/paive/fonts/{name}" in project["license-files"]
 

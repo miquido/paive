@@ -26,10 +26,10 @@ def test_every_icon_is_valid_svg_on_a_24_grid_drawn_by_stroke(name: IconName) ->
     assert 'stroke="currentColor" stroke-width="2" stroke-linecap="round"' in html
     assert 'stroke-linejoin="round"' in html
     assert html.endswith("</svg>")
-    assert re.search(r"<(path|line|polyline|polygon|circle|rect)\b", html)
+    assert re.search(r"<(path|line|polyline|polygon|circle|ellipse|rect)\b", html)
     # nothing leaves the grid by more than the stroke would be cut at - every number of the
     # geometry is on the 24 by 24 canvas
-    for number in re.findall(r'(?:points|d|x1|x2|y1|y2|cx|cy)="([^"]+)"', html):
+    for number in re.findall(r'(?:points|d|x1|x2|y1|y2|cx|cy|rx|ry)="([^"]+)"', html):
         for value in re.findall(r"-?\d+(?:\.\d+)?", number):
             assert 0 <= float(value) <= 24
 
@@ -71,6 +71,24 @@ def test_an_unknown_icon_or_size_and_an_empty_label_are_refused() -> None:
 def test_sizes_are_styles_of_the_icon() -> None:
     assert render(icon("check", size="small")) != render(icon("check", size="large"))
     assert render(icon("check")) == render(icon("check", size="medium"))
+
+
+def test_sliders_draw_the_shapes_of_settings() -> None:
+    assert _icons._SHAPES["sliders"] is _icons._SHAPES["settings"]  # pyright: ignore[reportPrivateUsage]
+    assert render(icon("sliders")) == render(icon("settings"))
+
+
+def test_the_sizes_are_fixed_in_rem() -> None:
+    sheet = _icons.STYLES.stylesheet()
+    for size in ("1rem", "1.25rem", "1.5rem"):
+        assert f"width:{size};height:{size}" in sheet
+    assert "em" not in sheet.replace("rem", "")
+
+
+@pytest.mark.parametrize("name", ["key-round", "tag"])
+def test_the_dot_of_an_icon_is_filled(name: IconName) -> None:
+    assert '<circle cx="' in render(icon(name))
+    assert 'r="0.5" fill="currentColor"' in render(icon(name))
 
 
 def test_the_decorative_icons_are_built_once() -> None:
