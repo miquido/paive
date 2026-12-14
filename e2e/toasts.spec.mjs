@@ -10,7 +10,8 @@ test("a status toast appears without taking the focus and fades away", async ({ 
   const notify = page.getByRole("button", { name: "Notify" });
   await notify.click();
 
-  const toast = page.locator("#lab-notices").getByText("Done.");
+  // the toast itself, which the fade animates: its text is a part of it
+  const toast = page.locator("#lab-notices [data-toast]").filter({ hasText: "Done." });
   await expect(toast).toBeVisible();
   // no live region is nested: the region has none, its polite child holds the status toasts
   await expect(page.locator("#lab-notices")).not.toHaveAttribute("aria-live");
