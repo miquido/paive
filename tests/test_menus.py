@@ -2,10 +2,10 @@ import pytest
 from haiway import ValidationError
 
 from paive.components import MENU, STYLES, Action, MenuAction, MenuLink
-from paive.components._menus import menu
+from paive.components._menus import _MENU_DANGER, menu
 from paive.markup import MarkupError, render
 from tests._client import client_source
-from tests._helpers import compact
+from tests._helpers import GROUNDS, compact, composited, contrast, scheme_values
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -144,3 +144,51 @@ def test_a_menu_id_is_a_text_or_a_target_and_one_rule_checks_it() -> None:
 
     with pytest.raises(TypeError):
         menu("a", id="m", items=[_edit()])  # pyright: ignore[reportCallIssue]
+
+
+def test_an_entry_is_32px_high_and_shows_hover_and_focus_by_the_ghost_fill() -> None:
+    sheet = compact(STYLES)
+    assert "min-height:2rem;padding:0 0.5rem" in sheet
+    assert "border-radius:0.25rem" in sheet
+    assert ":hover{background:var(--pv-fill-ghost-hover);text-decoration:none}" in sheet
+    assert ":focus{background:var(--pv-fill-ghost-hover)}" in sheet
+    # keyboard focus also draws the ring, inside the entry
+    assert ":focus-visible{outline:2px solid var(--pv-focus);outline-offset:-2px}" in sheet
+    assert '[aria-disabled="true"]{color:var(--pv-text-disabled);cursor:default}' in sheet
+    assert " svg{flex:none;color:var(--pv-icon)}" in sheet
+
+
+def test_a_danger_entry_is_red_with_a_red_tint_under_the_pointer() -> None:
+    plain = render(menu("a", _edit(), "separator", _delete(), id="m"))
+    sheet = compact(STYLES)
+    assert "color:var(--pv-bad);" in sheet
+    assert " svg{color:var(--pv-bad)}" in sheet
+    assert ":hover{background:color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)}" in sheet
+    danger = render(
+        menu(
+            "a",
+            MenuAction(
+                label="Drop", action=Action(endpoint="/d", method="delete"), variant="danger"
+            ),
+            id="m",
+        )
+    )
+    assert _MENU_DANGER.name in danger
+    assert _MENU_DANGER.name not in plain
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_text_of_a_danger_entry_is_readable_on_its_tint(scheme: int) -> None:
+    colors = scheme_values(scheme)
+    red = colors["--pv-bad-fill"]
+    channels = " ".join(str(int(red[index : index + 2], 16)) for index in (1, 3, 5))
+    for ground in GROUNDS:
+        tint = composited(f"rgb({channels} / 0.08)", colors[ground])
+        assert contrast(colors["--pv-bad"], tint) >= 4.5, ground
+
+
+def test_the_entries_are_2px_apart_and_a_separator_has_4px_above_and_below() -> None:
+    sheet = compact(STYLES)
+    assert '[role="menuitem"] + [role="menuitem"]{margin-top:2px}' in sheet
+    assert "min-width:10rem;padding:0.25rem" in sheet
+    assert "margin:0.25rem 0;background:var(--pv-border)" in sheet

@@ -10,6 +10,7 @@ from paive._events import SHOW
 from paive._hooks import LOAD_MORE, TABS
 from paive._routing import Address, address, address_for, comparable
 from paive.components._base import (
+    TEXT_STYLES,
     Action,
     Target,
     accessible_name,
@@ -24,6 +25,7 @@ from paive.components._base import (
 )
 from paive.components._buttons import button, button_styles
 from paive.components._feedback import loading as loading_placeholder
+from paive.components._icons import icon
 from paive.markup import Child, MarkupError, Node, Styles, htmx
 from paive.texts import Texts, checked_text
 
@@ -31,10 +33,11 @@ from paive.texts import Texts, checked_text
 # which read it
 PAGE_PARAM: Final = "page"
 
+# the name of the data attribute which repeats a tab's label for the hidden bold copy of it
+_TAB_LABEL: Final = "label"
 _TABS: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
-    gap="0.25rem",
     border_bottom="1px solid var(--pv-border)",
 )
 _TAB_ACTIVE: Final = {
@@ -42,20 +45,43 @@ _TAB_ACTIVE: Final = {
     "border-bottom-color": "var(--pv-accent-fg)",
     "font-weight": 500,
 }
+# the indicator is the bottom border, one pixel over the baseline of the list; the padding below the
+# label makes up for it, so the tab is 36px high. The hidden copy of the label in the selected
+# weight (``::after``, written from ``data-label``) reserves its width, so a tab which is
+# selected does not push its neighbours
 _TAB: Final = htmx.style(
-    padding="0.5rem 0.9rem",
-    font="inherit",
-    font_size="0.9rem",
+    TEXT_STYLES["label-medium"],
+    display="inline-flex",
+    flex_direction="column",
+    align_items="center",
+    padding="0.5rem 0.75rem calc(0.75rem - 2px)",
+    font_family="inherit",
+    font_weight=400,
     color="var(--pv-muted)",
     cursor="pointer",
     background="transparent",
     border="none",
     border_bottom="2px solid transparent",
+    border_radius="var(--pv-radius) var(--pv-radius) 0 0",
     margin_bottom="-1px",
     when={
-        ":hover": {"color": "var(--pv-text)"},
+        "::after": {
+            "content": f'attr(data-{_TAB_LABEL}) / ""',
+            "display": "block",
+            "height": 0,
+            "overflow": "hidden",
+            "visibility": "hidden",
+            "font-weight": 500,
+        },
+        ":hover": {
+            "color": "var(--pv-text)",
+            "border-bottom-color": (
+                "color-mix(in srgb, var(--pv-border-strong) 25%, var(--pv-border))"
+            ),
+        },
+        ":active": {"border-bottom-color": "var(--pv-border-strong)"},
         ":focus-visible": focus_ring(-2),
-        # the current tab of ``nav_tabs`` and the selected one of ``tabs``
+        # the current tab of ``nav_tabs`` and the selected one of ``tabs``, after the pointer
         '[aria-current="true"]': _TAB_ACTIVE,
         '[aria-selected="true"]': _TAB_ACTIVE,
     },
@@ -65,13 +91,13 @@ _TAB_PANEL: Final = htmx.style(
     when={":focus-visible": focus_ring(2)},
 )
 _BREADCRUMBS: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
     display="flex",
     flex_wrap="wrap",
-    gap="0.35rem",
+    gap="0.375rem",
     padding=0,
     margin=0,
     list_style="none",
-    font_size="0.85rem",
     color="var(--pv-muted)",
 )
 # the separator is generated content with an empty alternative text, so it is not read aloud
@@ -79,8 +105,10 @@ _BREADCRUMB: Final = htmx.style(
     when={
         ":not(:last-child)::after": {
             "content": '"/" / ""',
-            "margin-inline-start": "0.35rem",
+            "color": "var(--pv-text-disabled)",
         },
+        " > a": {"color": "var(--pv-muted)", "text-decoration": "none"},
+        " > a:hover": {"text-decoration": "underline"},
         ' > [aria-current="page"]': {"color": "var(--pv-text)", "font-weight": 500},
     },
 )
@@ -90,7 +118,10 @@ _PAGINATION: Final = htmx.style(
     align_items="center",
     justify_content="center",
     gap="0.75rem",
-    font_size="0.9rem",
+)
+_PAGINATION_STATUS: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
+    color="var(--pv-muted)",
     font_variant_numeric="tabular-nums",
 )
 
@@ -102,6 +133,7 @@ STYLES: Final = Styles.of(
     _BREADCRUMBS,
     _BREADCRUMB,
     _PAGINATION,
+    _PAGINATION_STATUS,
 )
 
 
@@ -197,6 +229,7 @@ def nav_tabs(
                 hx_target=target.selector,
                 # a newer click replaces the request of the one before - its panel is stale
                 hx_sync="closest nav:replace",
+                data={_TAB_LABEL: tab.label},
                 css=_TAB,
             )
             for index, tab in enumerate(items)
@@ -391,11 +424,11 @@ def pagination(
     pager_id: str | None = own_id(id, what="Pagination id")
     target_id: str | None = _pagination_id(target) if pager_id is None else pager_id
 
-    def step(text: str, number: int | None, suffix: str) -> Node:
+    def step(content: Child, number: int | None, suffix: str) -> Node:
         step_id: str | None = None if target_id is None else f"{target_id}-{suffix}"
         if number is None:
             return htmx.button(
-                text,
+                content,
                 id=step_id,
                 type="button",
                 disabled=True,
@@ -403,7 +436,7 @@ def pagination(
             )
 
         return button(
-            text,
+            content,
             Action(
                 endpoint=address_of(number),
                 method="get",
@@ -415,9 +448,9 @@ def pagination(
         )
 
     return htmx.nav(
-        step(previous_label, page.previous, "previous"),
-        htmx.span(status_text),
-        step(next_label, page.next, "next"),
+        step([icon("chevron-left", size="small"), previous_label], page.previous, "previous"),
+        htmx.span(status_text, css=_PAGINATION_STATUS),
+        step([next_label, icon("chevron-right", size="small")], page.next, "next"),
         id=pager_id,
         aria_label=label,
         css=_PAGINATION,
@@ -550,6 +583,7 @@ def tabs(
                     aria_selected=item.key == current,
                     # only the selected tab is in the tab order, the arrow keys move between them
                     tabindex=0 if item.key == current else -1,
+                    data={_TAB_LABEL: item.label},
                     css=_TAB,
                 )
                 for item in items
@@ -696,7 +730,8 @@ def load_more(
             swap="outerHTML",
             trigger="click, intersect once" if auto else "click",
         ),
-        variant="ghost",
+        variant="secondary",
+        block=True,
         data={LOAD_MORE: ""},
     )
     match container:

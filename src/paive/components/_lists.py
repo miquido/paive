@@ -6,6 +6,7 @@ from haiway import State, Verifier
 from paive._context import state_of
 from paive._routing import Address, address, address_for, comparable
 from paive.components._base import (
+    TEXT_STYLES,
     Target,
     accessible_name,
     adopts_id,
@@ -41,7 +42,7 @@ _ROW: Final = htmx.style(
     padding="0.5rem 0.75rem",
 )
 _ROW_LINK: Final = htmx.style(
-    when={":hover": {"background": "var(--pv-surface-2)"}},
+    when={":hover": {"background": "var(--pv-fill-ghost-hover)"}},
 )
 # the current row marks itself by a border and a bold title, not by a colour alone; the padding
 # makes up for the border, so the content does not move
@@ -61,13 +62,14 @@ _ROW_TRAILING: Final = htmx.style(
     gap="0.5rem",
 )
 _ROW_BODY: Final = htmx.style(display="grid", flex="1 1 0", min_width=0)
-_ROW_TITLE: Final = htmx.style(overflow_wrap="anywhere")
+_ROW_TITLE: Final = htmx.style(TEXT_STYLES["label-medium"], overflow_wrap="anywhere")
 _ROW_DESCRIPTION: Final = htmx.style(
-    overflow_wrap="anywhere", font_size="0.85rem", color="var(--pv-muted)"
+    TEXT_STYLES["paragraph-small"], overflow_wrap="anywhere", color="var(--pv-muted)"
 )
 # the ``::after`` of the link covers the whole row, so a click anywhere on it follows the link; the
 # focus ring is drawn on it too, round the row
 _ROW_ANCHOR: Final = htmx.style(
+    TEXT_STYLES["label-medium"],
     font_weight=500,
     color="inherit",
     text_decoration="none",
@@ -79,59 +81,55 @@ _ROW_ANCHOR: Final = htmx.style(
     },
 )
 
-_NAV_VERTICAL: Final = htmx.style(
-    when={
-        " ul": {"display": "grid", "gap": "0.125rem"},
-        ' a[aria-current="page"]': {
-            "padding-inline-start": "calc(0.75rem - 3px)",
-            "border-inline-start": "3px solid var(--pv-accent-fg)",
-        },
-    }
-)
+_NAV_VERTICAL: Final = htmx.style(when={" ul": {"display": "grid", "gap": "0.125rem"}})
 _NAV_HORIZONTAL: Final = htmx.style(
     when={
         " ul": {"display": "flex", "flex-wrap": "wrap", "align-items": "center", "gap": "0.25rem"},
-        ' a[aria-current="page"]': {
-            "padding-bottom": "calc(0.4rem - 3px)",
-            "border-bottom": "3px solid var(--pv-accent-fg)",
-        },
     }
 )
 _NAV: Final = htmx.style(
     when={
         " ul": {"list-style": "none", "margin": 0, "padding": 0},
         " a": {
+            **TEXT_STYLES["label-medium"],
             "display": "flex",
             "align-items": "center",
-            "gap": "0.6rem",
-            "min-height": "2.5rem",
-            "padding": "0.4rem 0.75rem",
+            "gap": "0.5rem",
+            "padding": "0.5rem",
             "color": "var(--pv-text)",
             "text-decoration": "none",
-            "border-radius": "calc(var(--pv-radius) / 2)",
+            "border-radius": "var(--pv-radius)",
         },
-        " a:hover": {"background": "var(--pv-surface-2)"},
+        " a svg": {"color": "var(--pv-icon)"},
+        " a:hover": {"background": "var(--pv-fill-ghost-hover)"},
+        " a:hover svg": {"color": "inherit"},
         " a:focus-visible": focus_ring(-2),
+        # the current item is told by its fill, a colour and a weight - no bar
         ' a[aria-current="page"]': {
-            "font-weight": 600,
+            "font-weight": 500,
+            "color": "var(--pv-accent-fg)",
             "background": "var(--pv-accent-soft)",
         },
+        ' a[aria-current="page"] svg': {"color": "inherit"},
     }
 )
 _NAV_ICON: Final = htmx.style(display="inline-flex", flex="none", align_items="center")
 _NAV_BADGE: Final = htmx.style(
-    flex="none", margin_inline_start="auto", font_size="0.8rem", color="var(--pv-muted)"
+    TEXT_STYLES["paragraph-small"],
+    flex="none",
+    margin_inline_start="auto",
+    padding="0 0.25rem",
+    color="var(--pv-muted)",
+    background="var(--pv-fill)",
+    border_radius="0.25rem",
 )
 # the title of a group is plain text, not a heading: a heading would fill the outline of the page
-# with the entries of its navigation
+# with the entries of its navigation; the side is the surface, where the tertiary text is allowed
 _NAV_GROUP_TITLE: Final = htmx.style(
+    {**TEXT_STYLES["paragraph-small"], "font-weight": 500},
     display="block",
-    padding="0.5rem 0.75rem 0.25rem",
-    font_size="0.75rem",
-    font_weight=600,
-    letter_spacing="0.04em",
-    text_transform="uppercase",
-    color="var(--pv-muted)",
+    padding="1rem 0.5rem 0.25rem",
+    color="var(--pv-text-tertiary)",
 )
 _NAV_ORIENTATIONS: Final[Mapping[Orientation, Style]] = {
     "vertical": _NAV_VERTICAL,
@@ -166,7 +164,7 @@ _STEP: Final = htmx.style(
             "justify-content": "center",
             "width": "1.75rem",
             "height": "1.75rem",
-            "font-size": "0.85rem",
+            **TEXT_STYLES["paragraph-small"],
             "font-variant-numeric": "tabular-nums",
             "border": "2px solid var(--pv-border-strong)",
             "border-radius": "50%",
@@ -361,7 +359,7 @@ def nav_list(
     """Links in a ``nav`` landmark named ``label`` - a side menu or, ``horizontal``, a top bar.
 
     ``current`` is the ``href`` of the item which leads to the page shown, none when not given:
-    that item is marked ``aria-current="page"``, by a border and a bold label as well. It is an
+    that item is marked ``aria-current="page"``, by a tint and a bold label as well. It is an
     address, compared as text with the ``href`` of each item as resolved - a handler matches the
     same handler, or the root-absolute address it resolves to (with mount and root path), and
     never a relative text address such as ``"tasks"``. The parameter of the language, which the

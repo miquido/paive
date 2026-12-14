@@ -9,6 +9,7 @@ from paive._routing import Address, address_for
 from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
+    TEXT_STYLES,
     Action,
     ActionAttributes,
     Anchor,
@@ -32,30 +33,49 @@ from paive.markup import (
 )
 
 _MENU: Final = htmx.style(display="inline-block")
-# the list is the shared anchored panel of ``_base``, as the panel of a ``popover`` is
-_MENU_LIST: Final = htmx.style(min_width="10rem", padding="0.25rem")
+# the list is the shared anchored panel of ``_base``, as the panel of a ``popover`` is; the gap
+# between entries is a margin, as a ``display`` of the list would show it while it is closed
+_MENU_LIST: Final = htmx.style(
+    min_width="10rem",
+    padding="0.25rem",
+    when={' > [role="menuitem"] + [role="menuitem"]': {"margin-top": "2px"}},
+)
 _MENU_ITEM: Final = htmx.style(
-    display="block",
+    TEXT_STYLES["label-medium"],
+    display="flex",
+    align_items="center",
+    gap="0.5rem",
     width="100%",
-    padding="0.45rem 0.75rem",
-    font="inherit",
-    font_size="0.9rem",
+    min_height="2rem",
+    padding="0 0.5rem",
+    font_family="inherit",
+    font_weight=400,
     color="var(--pv-text)",
     text_align="start",
     text_decoration="none",
     cursor="pointer",
     background="transparent",
     border="none",
-    border_radius="calc(var(--pv-radius) / 2)",
+    border_radius="0.25rem",
     when={
-        ":hover": {"background": "var(--pv-surface-2)", "text-decoration": "none"},
-        ":focus": {"background": "var(--pv-surface-2)"},
+        " svg": {"flex": "none", "color": "var(--pv-icon)"},
+        ":hover": {"background": "var(--pv-fill-ghost-hover)", "text-decoration": "none"},
+        ":focus": {"background": "var(--pv-fill-ghost-hover)"},
         ":focus-visible": focus_ring(-2),
-        '[aria-disabled="true"]': {"color": "var(--pv-muted)", "cursor": "default"},
+        '[aria-disabled="true"]': {"color": "var(--pv-text-disabled)", "cursor": "default"},
+        '[aria-disabled="true"] svg': {"color": "var(--pv-text-disabled)"},
         '[aria-disabled="true"]:hover': {"background": "transparent"},
     },
 )
-_MENU_DANGER: Final = htmx.style(color="var(--pv-bad)")
+# declared after ``_MENU_ITEM``, so what it sets wins: Red/600 at 8 % under the pointer
+_MENU_DANGER: Final = htmx.style(
+    color="var(--pv-bad)",
+    when={
+        " svg": {"color": "var(--pv-bad)"},
+        ":hover": {"background": "color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)"},
+        ":focus": {"background": "color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)"},
+    },
+)
 _MENU_SEPARATOR: Final = htmx.style(height="1px", margin="0.25rem 0", background="var(--pv-border)")
 
 # every style above, for the application to declare them

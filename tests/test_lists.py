@@ -214,3 +214,38 @@ def test_steps_refuse_a_bool_and_the_index_past_the_last() -> None:
 
 def test_steps_escape_their_labels() -> None:
     assert "<script>" not in render(steps(HOSTILE, current=0, label=HOSTILE, done_text=HOSTILE))
+
+
+def test_a_nav_item_is_a_32px_row_with_the_ghost_hover_and_the_ring_inside() -> None:
+    sheet = _sheet()
+    assert "padding:0.5rem;color:var(--pv-text);text-decoration:none" in sheet
+    assert "border-radius:var(--pv-radius)" in sheet
+    assert " a svg{color:var(--pv-icon)}" in sheet
+    assert " a:hover{background:var(--pv-fill-ghost-hover)}" in sheet
+    assert " a:focus-visible{outline:2px solid var(--pv-focus);outline-offset:-2px}" in sheet
+
+
+def test_the_current_nav_item_is_an_accent_fill_without_a_bar() -> None:
+    sheet = _sheet()
+    assert (
+        ' a[aria-current="page"]{font-weight:500;color:var(--pv-accent-fg);'
+        "background:var(--pv-accent-soft)}"
+    ) in sheet
+    assert "border-inline-start:3px" not in sheet
+    assert "border-bottom:3px" not in sheet
+
+
+def test_the_title_of_a_nav_group_is_small_tertiary_text() -> None:
+    sheet = _sheet()
+    assert (
+        "font-size:0.75rem;line-height:calc(16 / 12);font-weight:500;display:block;"
+        "padding:1rem 0.5rem 0.25rem;color:var(--pv-text-tertiary)"
+    ) in sheet
+    assert "text-transform" not in sheet
+
+
+def test_a_row_is_hovered_by_the_ghost_fill_and_its_text_follows_the_scale() -> None:
+    sheet = _sheet()
+    assert ":hover{background:var(--pv-fill-ghost-hover)}" in sheet
+    assert "font-size:0.85rem" not in sheet
+    assert "font-size:0.8rem" not in sheet

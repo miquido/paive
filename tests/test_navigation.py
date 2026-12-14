@@ -3,11 +3,24 @@ from collections.abc import Sequence
 import pytest
 from haiway import ValidationError
 
-from paive.components import LOAD_MORE, SHOW, STYLES, TABS, Crumb, LazyTab, Tab, Target, ui
+from paive.components import (
+    LOAD_MORE,
+    SHOW,
+    STYLES,
+    TABS,
+    Crumb,
+    LazyTab,
+    NavTab,
+    Tab,
+    Target,
+    ui,
+)
+from paive.components._buttons import _BUTTON_BLOCK, _BUTTON_VARIANTS
 from paive.components._layout import button_group, scroll_area
 from paive.components._navigation import breadcrumbs, load_more, tabs
 from paive.markup import MarkupError, render
 from tests._client import client_source
+from tests._helpers import compact
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -386,3 +399,74 @@ def test_pagination_and_load_more_take_their_endpoint_by_keyword() -> None:
         ui.load_more("items")  # pyright: ignore[reportCallIssue]
 
     assert 'hx-get="items"' in render(ui.load_more(endpoint="items"))
+
+
+def test_a_tab_has_its_indicator_states_and_the_ring_inside() -> None:
+    sheet = compact(STYLES)
+    assert "padding:0.5rem 0.75rem calc(0.75rem - 2px)" in sheet
+    assert "border-bottom:2px solid transparent" in sheet
+    # hover and pressed darken the indicator, the selected tab keeps the accent after them
+    assert (
+        ":hover{color:var(--pv-text);border-bottom-color:"
+        "color-mix(in srgb, var(--pv-border-strong) 25%, var(--pv-border))}"
+    ) in sheet
+    assert ":active{border-bottom-color:var(--pv-border-strong)}" in sheet
+    assert ":focus-visible{outline:2px solid var(--pv-focus);outline-offset:-2px}" in sheet
+    selected = "{color:var(--pv-text);border-bottom-color:var(--pv-accent-fg);font-weight:500}"
+    assert f'[aria-selected="true"]{selected}' in sheet
+    assert f'[aria-current="true"]{selected}' in sheet
+    assert sheet.index(":active{") < sheet.index('[aria-selected="true"]')
+
+
+def test_a_tab_reserves_the_width_of_its_label_in_the_selected_weight() -> None:
+    html = render(tabs(*_items(), label="L", id="t"))
+    assert html.count('data-label="One"') == 1
+    assert 'data-label="Two"' in html
+    nav = render(
+        ui.nav_tabs(
+            NavTab(label="Alpha", endpoint="/a"),
+            current="/a",
+            target=Target(id="panel"),
+            label="N",
+        )
+    )
+    assert 'data-label="Alpha"' in nav
+    sheet = compact(STYLES)
+    assert 'content:attr(data-label) / ""' in sheet
+    assert "visibility:hidden;font-weight:500" in sheet
+
+
+def test_the_separator_of_the_crumbs_is_disabled_grey_and_the_links_underline_on_hover() -> None:
+    sheet = compact(STYLES)
+    assert '::after{content:"/" / "";color:var(--pv-text-disabled)}' in sheet
+    assert " > a{color:var(--pv-muted);text-decoration:none}" in sheet
+    assert " > a:hover{text-decoration:underline}" in sheet
+
+
+def test_the_pagination_buttons_have_chevrons_outside_the_labels() -> None:
+    from paive.components import Paging
+
+    html = render(ui.pagination(Paging(total=30, per_page=10, number=2), endpoint="i", target="#l"))
+    left, right = "15,5 8,12 15,19", "9,5 16,12 9,19"
+    assert html.index(left) < html.index(">Previous<") < html.index(">Next<")
+    assert html.index(">Next<") < html.index(right)
+    assert html.count("<svg") == 2
+    # the end of the pages is a disabled button, with its chevron still
+    first = render(ui.pagination(Paging(total=30, per_page=10), endpoint="i", target="#l"))
+    assert first.count("<svg") == 2
+    assert "disabled" in first
+
+
+def test_the_status_of_the_pagination_is_small_muted_tabular_text() -> None:
+    sheet = compact(STYLES)
+    assert (
+        "font-size:0.75rem;line-height:calc(16 / 12);font-weight:400;"
+        "color:var(--pv-muted);font-variant-numeric:tabular-nums" in sheet
+    )
+
+
+def test_load_more_is_a_full_width_secondary_button() -> None:
+    html = render(load_more(endpoint="/more"))
+    assert _BUTTON_BLOCK.name in html
+    assert _BUTTON_VARIANTS["secondary"].name in html
+    assert _BUTTON_VARIANTS["ghost"].name not in html
