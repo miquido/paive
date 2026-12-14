@@ -146,6 +146,20 @@ def test_misuse_is_refused() -> None:
         ui.value_list("Tags", name="tags", add_label=" ")
 
 
+def test_a_step_and_a_placeholder_are_for_the_types_which_take_them() -> None:
+    for type_ in ("text", "password", "email", "search", "url", "tel"):
+        with pytest.raises(MarkupError, match="takes no step"):
+            ui.value_list("L", name="l", type=type_, step=2)  # pyright: ignore[reportArgumentType]
+
+    for type_ in ("date", "time", "datetime-local", "month", "week"):
+        with pytest.raises(MarkupError, match="takes no placeholder"):
+            ui.value_list("L", name="l", type=type_, placeholder="x")  # pyright: ignore[reportArgumentType]
+
+        assert 'step="2"' in render(ui.value_list("L", name="l", type=type_, step=2))  # pyright: ignore[reportArgumentType]
+
+    assert 'placeholder="x"' in render(ui.value_list("L", name="l", type="number", placeholder="x"))
+
+
 def test_a_remove_label_given_is_a_template_which_keeps_the_rows_apart() -> None:
     html = render(ui.value_list("Tags", name="tags", values=["a"], remove_label="Drop #{number}"))
     assert 'aria-label="Drop #1"' in html
@@ -387,7 +401,7 @@ def test_a_value_list_takes_no_autofocus_and_a_list_of_dates_no_placeholder() ->
     with pytest.raises(TypeError, match="autofocus"):
         ui.fields_of(Lists, labels=LABELS, autofocus="words")
 
-    with pytest.raises(MarkupError, match="days"):
+    with pytest.raises(MarkupError, match="takes no placeholder"):
         ui.fields_of(Lists, labels={**LABELS, "days": FieldText(label="D", placeholder="x")})
 
     hinted = {**LABELS, "words": FieldText(label="W", placeholder="A word")}

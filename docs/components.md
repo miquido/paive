@@ -1382,9 +1382,10 @@ async def settings(request):
     choices
 - The form is the `State`: `X | None` without a default is required and cannot be sent empty, an
     optional field with a default other than `None` cannot be cleared back to `None` (a blank is the
-    default), and a `Sensitive` field left blank on editing becomes its default. For a secret which
-    keeps its value when blank, declare it `Annotated[str | None, Sensitive] = None` and read `None`
-    as "keep"
+    default), a `Sequence` or `Set` field with a non-empty default cannot be cleared (a form sending
+    no row or only blank rows binds the default, as for a group of checkboxes), and a `Sensitive`
+    field left blank on editing becomes its default. For a secret which keeps its value when blank,
+    declare it `Annotated[str | None, Sensitive] = None` and read `None` as "keep"
 
 A field typed as a `State` (or `State | None`) is a nested form: its fields are bound from dotted
 keys, `address.street`, and `ui.fields_of` and `ui.model_form` write one control for each of them.
@@ -1664,9 +1665,10 @@ ui.form(
 
 - `type` is that of every input of the list (`InputType`, exported by `paive.components`: the kinds
     of text and `number`, `date`, `time`, `datetime-local`, `month`, `week`), with `step`,
-    `placeholder` and `autocomplete` for all of them. `id` is the id of the `fieldset`, `pv-<name>`
-    when not given, which `error_summary` links to; `hint` and `error` describe the list, and an
-    `error` marks its inputs invalid
+    `placeholder` and `autocomplete` for all of them which take them: a `step` is only for `number`
+    and the dates and times, a `placeholder` not for the dates and times. `id` is the id of the
+    `fieldset`, `pv-<name>` when not given, which `error_summary` links to; `hint` and `error`
+    describe the list, and an `error` marks its inputs invalid
 - With the script each row has a button which removes it, and the button after the list adds an
     empty row from a template in the page, with no request: the focus goes to the new input, and
     after a removal to the row which took the place of the one removed, else the one before it, else
@@ -1683,7 +1685,8 @@ ui.form(
     writes it again as rows come and go, so every button and input has a name of its own. `None` is
     the field of `Texts`, a given text wins. A blank `add_label`, an `item_text` or a `remove_label`
     which is blank, uses another placeholder or lacks `{number}`, `values` given as one text, and a
-    `step` which is neither a number above zero nor `"any"` are a `MarkupError`
+    `step` which is neither a number above zero nor `"any"`, a `step` for a `type` which takes none
+    and a `placeholder` for a date or time `type` are a `MarkupError`
 
 ### Dates and times
 

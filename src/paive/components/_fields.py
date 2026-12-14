@@ -57,7 +57,7 @@ from paive.markup import (
     Styles,
     htmx,
 )
-from paive.texts import Texts, checked_text, client_template
+from paive.texts import Texts, checked_client_text
 
 type TextType = Literal["text", "password", "email", "search", "url", "tel"]
 # every type ``labelled_input`` writes: the text ones of ``field``, and the ones of the typed fields
@@ -428,13 +428,19 @@ def _is_number(value: object, /) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
-def _verified_step(step: int | float | Literal["any"] | None, what: str, /) -> None:
-    if step is None or step == "any":
-        return
+def _verified_step(step: int | float | Literal["any"] | None, what: str, /) -> str | None:
+    # the step as it is written in an attribute
+    if step is None:
+        return None
+
+    if step == "any":
+        return "any"
 
     # a text other than "any" (or a bool) is refused here too, not by isfinite
     if not _is_number(step) or not isfinite(step) or step <= 0:
         raise MarkupError(f"The step of {what} is a number above zero, or 'any'")
+
+    return _plain(step)
 
 
 def _plain(number: float, /) -> str:
@@ -642,7 +648,7 @@ def number_field(  # noqa: PLR0913 - the attributes of an input, each one option
         When ``min`` is above ``max``, ``value``, ``min`` or ``max`` is not a finite number, or
         ``step`` is neither a number above zero nor ``"any"``.
     """
-    _verified_step(step, "a number field")
+    written_step: str | None = _verified_step(step, "a number field")
     for given in (value, min, max):
         # an infinity or not-a-number would be written as ``inf`` or ``nan``, which no browser reads
         if given is not None and not (_is_number(given) and isfinite(given)):
@@ -661,7 +667,7 @@ def number_field(  # noqa: PLR0913 - the attributes of an input, each one option
         value=None if value is None else _plain(value),
         hint=hint,
         error=error,
-        step=step if step is None or step == "any" else _plain(step),
+        step=written_step,
         min=None if min is None else _plain(min),
         max=None if max is None else _plain(max),
         readonly=readonly,
@@ -1591,17 +1597,18 @@ def radio_group(
 # number keeps the names of the rows apart
 _ROW_NAMES: Final = frozenset({"label", "number"})
 _ROW_NUMBER: Final = frozenset({"number"})
+# the types of a value list which have no placeholder, as the date and time fields have none, and
+# those which take a step, as the number field and those do
+_DATED: Final = frozenset({"date", "time", "datetime-local", "month", "week"})
+_STEPPED: Final = _DATED | {"number"}
 
 
 def _row_template(template: str, what: str, /) -> str:
     # the name of a row as the client script fills it, checked by the one rule of ``Texts``; the
     # server formats ``template`` itself, which gives the same text
-    checked_text(accessible_name(template, what=what), _ROW_NAMES, required=_ROW_NUMBER)
-    try:
-        return client_template(template, _ROW_NAMES)
-
-    except ValueError as exc:
-        raise MarkupError(str(exc)) from exc
+    return checked_client_text(
+        accessible_name(template, what=what), _ROW_NAMES, required=_ROW_NUMBER
+    )
 
 
 @names_control
@@ -1651,22 +1658,29 @@ def value_list(  # noqa: PLR0913 - the attributes of an input, each one optional
     Raises
     ------
     MarkupError
-        When ``values`` is one text, ``step`` is neither a number above zero nor ``"any"``,
-        ``required_text`` is given without ``required``, or an ``item_text`` or a ``remove_label``
-        is blank, uses another placeholder or lacks ``{number}``.
+        When ``values`` is one text, ``step`` is neither a number above zero nor ``"any"`` or is
+        given for a ``type`` which takes none (only ``"number"`` and the dates and times do),
+        ``placeholder`` is given for a date or time ``type``, ``required_text`` is given without
+        ``required``, or an ``item_text`` or a ``remove_label`` is blank, uses another placeholder
+        or lacks ``{number}``.
     """
     if isinstance(values, str):
         raise MarkupError("The values of a value list are a sequence of texts, not one text")
 
     refuse_unused("required_text", required_text, required, needs="required=True")
-    _verified_step(step, "a value list")
+    written_step: str | None = _verified_step(step, "a value list")
+    if written_step is not None and type not in _STEPPED:
+        raise MarkupError(f"A value list of type {type!r} takes no step")
+
+    if placeholder is not None and type in _DATED:
+        raise MarkupError(f"A value list of type {type!r} takes no placeholder")
+
     texts: Texts = state_of(Texts)
     item: str = texts.value_list_item_text if item_text is None else item_text
     remove: str = texts.value_list_remove_label if remove_label is None else remove_label
     item_template: str = _row_template(item, "A row of a value list")
     remove_template: str = _row_template(remove, "The remove button of a value list")
     group_id: str = field_id(id, name)
-    written_step: str | None = step if step is None or isinstance(step, str) else _plain(step)
 
     def row(value: str | None, item_name: str, remove_name: str, *, hidden: bool) -> Node:
         return htmx.li(

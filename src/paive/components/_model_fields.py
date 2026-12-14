@@ -217,7 +217,11 @@ def _typed_input(
     if shape.kind == "float":
         return "number", "any"
 
-    return "text", None
+    if shape.kind in ("text", "uuid"):
+        return "text", None
+
+    # a checkbox and a choice have controls of their own, chosen before an input
+    raise AssertionError(f"{shape.kind} has no input type")
 
 
 def _shown_bounds(shape: FieldShape, /) -> tuple[_Shown, _Shown]:
@@ -485,9 +489,6 @@ def _values(
     if focus:
         raise _refused(kind, shape, "is given autofocus, which a list of values does not take")
 
-    if shape.kind in _INPUT_TYPES and words.placeholder is not None:
-        raise _misused(kind, shape, "is a list of dates or times, which has no placeholder")
-
     typed, step = _typed_input(shape, *(_clock_of(shape, text) for text in texts))
     return value_list(
         words.label,
@@ -701,7 +702,9 @@ def fields_of[S: State](
 
     A form is the ``State``: ``X | None`` without a default is required, so the form cannot send it
     empty; one with a default other than ``None`` cannot be cleared back to ``None``, as a blank is
-    the default; a ``Sensitive`` field left blank on editing becomes its default. Give a field which
+    the default, and so a ``Sequence`` or ``Set`` field with a non-empty default cannot be cleared:
+    a form sending no row or only blank rows binds the default, as for a group of checkboxes; a
+    ``Sensitive`` field left blank on editing becomes its default. Give a field which
     keeps what it was when blank the type ``Annotated[str | None, Sensitive] = None`` and read
     ``None`` as "keep". What a form shows and sends is what ``form_values`` writes, so a form sent
     back binds to the state it showed but for the exceptions listed there (the fractions of a
