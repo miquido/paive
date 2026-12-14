@@ -1172,7 +1172,9 @@ async def signup(request):
     their rows or boxes, so a list whose rows were all removed or whose boxes were all unchecked was
     cleared. It is empty then, even where its default is not (an optional one is empty, not `None`);
     one without a default still fails as missing, as a required group of checkboxes with none
-    checked must. A list of a nested `State` is named by its dotted key (`address.phones`). A text
+    checked must, and a `Sensitive` one keeps its default, as no form shows it. Any request can name
+    a list there, so a list which must never be empty says so with a `Verifier`, which runs on the
+    empty list too. A list of a nested `State` is named by its dotted key (`address.phones`). A text
     of `pv-lists` which names no list of the `State` is ignored, as a key which is no field; a field
     sent under `pv-lists` itself is a `TypeError`. A form written by hand which sends a list sends
     its key there too, to be clearable

@@ -555,6 +555,13 @@ class FieldShape:
         """Whether a form which leaves the field blank is refused - ``X | None`` included."""
         return isinstance(self.blank, Refused)
 
+    @property
+    def listed(self) -> bool:
+        """Whether the field is a list which the key ``pv-lists`` can name: a ``Sequence`` or a
+        ``Set`` which is not a secret - no form shows a secret, so none sends its key.
+        """
+        return self.many and not self.sensitive
+
 
 def _unwrapped(annotation: Any) -> Any:
     # the type itself: no ``Annotated`` around it, no ``type`` alias which stands for it
@@ -1140,7 +1147,7 @@ def form_values(state: State, /) -> Mapping[str, Sequence[str]]:
     _write(form.members, state, values)
     # every list control sends the key of its list, a row or a box checked or not - those of a
     # nested field which holds ``None`` too, as its controls are in the form all the same
-    if listed := tuple(shape.key for shape in form.shapes if shape.many and not shape.sensitive):
+    if listed := tuple(shape.key for shape in form.shapes if shape.listed):
         values[LISTS] = listed
 
     return values
@@ -1546,7 +1553,7 @@ def _read_field(
 
             case Preset(value=preset):
                 # a list whose control sent its key and no value was cleared, not left out
-                if shape.many and shape.key in listed:
+                if shape.listed and shape.key in listed:
                     return leaf.attribute.validate(())
 
                 return preset()

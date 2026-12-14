@@ -203,8 +203,9 @@ Breaking changes of the API are marked **Breaking** under Changed.
     so neither a removal nor a reset takes it), and `form_values` writes there the key of every
     `Sequence` and `Set` field which is not `Sensitive`. `bind_form` reads a list it names (dotted
     for a nested one) which sent no value but blanks as empty, whatever its default; a list without
-    a default still fails as missing, a text naming no list is ignored, and a field sent under
-    `pv-lists` is a `TypeError`.
+    a default still fails as missing, a `Sensitive` one keeps its default, a text naming no list is
+    ignored, and a field sent under `pv-lists` is a `TypeError`. Any request can name a list there,
+    so a list which must not be empty says so with a `Verifier`, which runs on the empty one too.
 
 ### Changed
 
@@ -216,11 +217,13 @@ Breaking changes of the API are marked **Breaking** under Changed.
     `observability`, as its requests are; they logged through a logger named after the job before.
 - `bind_form`, `form_values`, `ui.fields_of` and `ui.model_form`: a field typed as a `State`, which
     raised `TypeError`, is now read as a nested form (see Added).
-- `ui.checkbox_group` writes one more input, a hidden one sending its `name` under `pv-lists`, and
+- **Breaking:** `ui.checkbox_group` writes one more input, a hidden one sending its `name` under
+    `pv-lists` (a key `read_form_values` returns, and the query of a form sent by `GET`), and
     `bind_form` reads a `Sequence` or `Set` sent with its key there and no value as empty instead of
     its default: a list shown with a non-empty default can now be cleared, by removing every row of
     its value list or unchecking every box of its group, and an optional list so sent is empty, not
-    `None` (see Added). `form_values` writes `pv-lists`, so an empty list reads back empty.
+    `None` (see Added). `form_values` writes `pv-lists`, so an empty list reads back empty. A field
+    sent under the key `pv-lists` is now a `TypeError`.
 - `ui.fields_of` and `ui.model_form`: a `Sequence` or `Set` of `str`, `UUID`, `int`, `float`, `date`,
     `time` or `datetime` given no `options` is shown as a `ui.value_list` (one input of the kind of a
     single such field for each value) instead of raising `TypeError`; the `TypeError` remains for a

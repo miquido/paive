@@ -259,3 +259,12 @@ def test_form_values_round_trip_nested_lists(state: Card) -> None:
     # in the form all the same
     assert values["pv-lists"] == ALL_PHONES
     assert bind_form(Card, values) == state
+
+
+class SecretCodes(State):
+    codes: Annotated[Sequence[str], Sensitive] = ("k",)
+
+
+def test_a_secret_list_named_under_the_key_keeps_its_default() -> None:
+    # no form shows a secret, so none sends its key: naming it there clears nothing
+    assert bind_form(SecretCodes, {"pv-lists": "codes"}) == SecretCodes()
