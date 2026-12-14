@@ -13,6 +13,7 @@ from paive.binding import (
     FieldMessage,
     FieldShape,
     FormErrors,
+    Preset,
     field_shapes,
     field_texts,
     form_values,
@@ -153,8 +154,8 @@ def _shown(
             shape.key: texts
             for shape in shapes
             if not shape.sensitive
-            and shape.default is not None
-            and (texts := field_texts(shape, shape.default()))
+            and isinstance(shape.blank, Preset)
+            and (texts := field_texts(shape, shape.blank.value()))
         }
 
     if isinstance(value, kind):
@@ -582,10 +583,11 @@ def fields_of[S: State](
     A field which is itself a ``State`` has no control of its own, and no label or group: each of
     its fields has one, in the order of the fields, by the dotted name in the ``Mapping``
     (``address.street``), sending under the dotted key ``bind_form`` reads, with the id
-    ``pv-address-street``. A field of a nested ``State`` which may be left blank - one with a
-    default, ``None`` included - is never ``required``, as the whole of it may be left blank; one
-    of a nested ``State`` without a default is required by its own rule, as ``bind_form`` refuses
-    it blank. Which nested ``State`` a form can hold is said by ``bind_form``.
+    ``pv-address-street``. A field is ``required`` where ``bind_form`` refuses it blank: never
+    inside a nested field whose default is ``None``, which the whole form may leave blank, nor
+    below a nested field whose default is an instance, which gives a field left blank its value;
+    inside a nested ``State`` without a default, by its own rule. Which nested ``State`` a form
+    can hold is said by ``bind_form``.
 
     What a field is decides its control: a ``str`` or a ``UUID`` a text input (``required`` unless
     it has a default), a ``str`` marked ``Sensitive`` a password input which never holds a value,
@@ -627,11 +629,12 @@ def fields_of[S: State](
     before the controls (``ui.model_form`` places it there), takes the focus instead; a refusal of
     the form alone has no summary and leaves the focus on the field.
 
-    ``value`` fills the controls: ``None`` shows the defaults of ``kind`` - for a nested field with
-    a default, the fields of that default, and nothing for a default of ``None``; an instance,
-    what ``form_values`` gives for it; a mapping - what ``read_form_values`` returned for a refused
-    form - what was typed, as it was typed (a text which is no choice of a select or a group is
-    dropped, a scalar sent twice shows the last one). A secret is shown from none of them.
+    ``value`` fills the controls: ``None`` shows the defaults of ``kind`` - below a nested field
+    whose default is an instance, the values of that instance, and nothing inside one whose default
+    is ``None``; an instance, what ``form_values`` gives for it; a mapping - what
+    ``read_form_values`` returned for a refused form - what was typed, as it was typed (a text which
+    is no choice of a select or a group is dropped, a scalar sent twice shows the last one). A
+    secret is shown from none of them.
     ``errors`` are the messages ``bind_form`` answered (``FormErrors.fields``), by form key or by
     field name - dotted for a field of a nested ``State`` -, each shown under its control.
 
@@ -647,8 +650,8 @@ def fields_of[S: State](
     ``None`` as "keep". What a form shows and sends is what ``form_values`` writes, so a form sent
     back binds to the state it showed but for the exceptions listed there (the fractions of a
     second, a ``datetime`` without a time zone or in an hour the clocks of the zone repeat or skip,
-    an aware ``time``, a blank text, a secret, and the order and repeats of a ``Sequence[str]``
-    given ``options``).
+    an aware ``time``, a blank text, a secret, the order and repeats of a ``Sequence[str]``
+    given ``options``, and what a nested ``State`` which sends nothing reads back as).
 
     Parameters
     ----------

@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from typing import Annotated
 
 import pytest
-from haiway import Alias, Sensitive, State, Verifier
+from haiway import Alias, Default, Sensitive, State, ValidationError, Verifier
 
 from paive import Bounds, Control, FieldError, FormErrors, Length, bind_form, form_values, ui
 from paive.markup import MarkupError, render
@@ -75,14 +75,103 @@ def test_a_nested_state_with_a_default_left_blank_is_its_default() -> None:
     )
 
 
-def test_a_nested_state_with_a_default_filled_in_part_lacks_its_required_fields() -> None:
+def test_a_nested_state_with_a_default_of_none_filled_in_part_lacks_its_required_fields() -> None:
     assert bind_form(Defaulted, {"name": "Ann", "billing.note": "n"}) == FormErrors(
         fields={"billing.street": "Enter a value", "billing.city": "Enter a value"}
     )
-    # a nested default is not a source of the fields left out: they are read from the form alone
-    assert bind_form(Defaulted, {"name": "Ann", "home.street": "New 2"}) == FormErrors(
-        fields={"home.city": "Enter a value"}
+
+
+def test_a_field_left_blank_below_a_default_instance_is_its_value_there() -> None:
+    # ``street`` and ``city`` have no default of their own: blank, they are what ``HOME`` holds
+    assert bind_form(Defaulted, {"name": "Ann", "home.street": "New 2"}) == Defaulted(
+        name="Ann", home=Address(street="New 2", city="Bergen")
     )
+    assert bind_form(Defaulted, {"name": "Ann", "home.city": "Oslo"}) == Defaulted(
+        name="Ann", home=Address(street="Home 1", city="Oslo")
+    )
+
+
+class Box(State):
+    zip_code: Annotated[str, Alias("zip")]
+    city: str = "Oslo"
+
+
+class Post(State):
+    box: Box = Box(zip_code="0150", city="Bergen")
+    spare: Box | None = None
+
+
+def test_a_default_instance_wins_over_the_defaults_of_its_fields() -> None:
+    assert bind_form(Post, {"box.zip": "5003"}) == Post(box=Box(zip_code="5003", city="Bergen"))
+    assert bind_form(Post, {"spare.zip": "1"}) == Post(spare=Box(zip_code="1", city="Oslo"))
+
+
+class Flags(State):
+    news: bool = True
+    digest: bool = False
+    topic: str | None = None
+
+
+class Member(State):
+    flags: Flags = Flags()
+
+
+class Made(State):
+    flags: Flags = Default(factory=lambda: Flags(topic="t"))
+
+
+class Inner(State):
+    code: str
+    flag: bool = True
+
+
+class Middle(State):
+    label: str
+    inner: Inner | None = None
+    other: Inner = Inner(code="o")
+
+
+class Mixed(State):
+    middle: Middle = Middle(label="L", inner=Inner(code="m"), other=Inner(code="x", flag=False))
+    spare: Middle | None = None
+
+
+MIXED_LABELS: Mapping[str, str] = {
+    f"{outer}.{field}": field
+    for outer in ("middle", "spare")
+    for field in ("label", "inner.code", "inner.flag", "other.code", "other.flag")
+}
+
+
+def test_checkboxes_below_a_default_instance_are_false_when_unchecked() -> None:
+    assert bind_form(Member, {}) == Member(flags=Flags(news=False, digest=False))
+    assert bind_form(Member, {"flags.digest": "true"}) == Member(
+        flags=Flags(news=False, digest=True)
+    )
+    # a default factory is an instance as well
+    assert bind_form(Made, {}) == Made(flags=Flags(news=False, topic="t"))
+
+
+def test_the_controls_below_a_default_instance_show_it_and_are_not_required() -> None:
+    post = {
+        name: render(node)
+        for name, node in ui.fields_of(
+            Post,
+            labels={"box.zip": "Z", "box.city": "C", "spare.zip": "SZ", "spare.city": "SC"},
+        ).items()
+    }
+    member = ui.fields_of(
+        Member, labels={"flags.news": "N", "flags.digest": "D", "flags.topic": "T"}
+    )
+
+    assert 'value="0150"' in post["box.zip_code"]
+    assert 'value="Bergen"' in post["box.city"]
+    assert " required" not in post["box.zip_code"]
+    # a nested field which is ``None`` shows nothing, not the defaults of its fields
+    assert "value=" not in post["spare.city"]
+    assert " required" not in post["spare.zip_code"]
+    assert "checked" in render(member["flags.news"])
+    assert "checked" not in render(member["flags.digest"])
 
 
 class Unsure(State):
@@ -243,15 +332,45 @@ class Checked(State):
     address: Annotated[Address, Verifier(_refuse_nowhere)]
 
 
+def _refuse_plainly(value: Address) -> Address:
+    if value.city == "nowhere":
+        raise ValueError("No such place")
+
+    return value
+
+
+def _broken(value: Address) -> Address:
+    raise AttributeError("missing")
+
+
+class Plain(State):
+    address: Annotated[Address, Verifier(_refuse_plainly)]
+
+
+class Broken(State):
+    address: Annotated[Address, Verifier(_broken)]
+
+
 def test_a_failure_of_a_verifier_of_a_nested_field_is_one_of_the_form() -> None:
     sent = {"address.street": "s", "address.city": "nowhere"}
 
     assert bind_form(Checked, sent) == FormErrors(fields={}, form="No such place")
+    # a plain ``ValueError`` is answered too, in the words of ``Texts``
+    assert bind_form(Plain, sent) == FormErrors(fields={}, form="Enter a valid value")
+    # a programming error is not
+    with pytest.raises(ValidationError):
+        bind_form(Broken, sent)
 
 
-class Box(State):
-    zip_code: Annotated[str, Alias("zip")]
-    city: str = "Oslo"
+class Spans(State):
+    first: Span
+    second: Span
+
+
+def test_of_several_failures_of_the_form_the_first_is_answered() -> None:
+    sent = {"first.low": "1", "first.high": "1", "second.low": "-2", "second.high": "1"}
+
+    assert bind_form(Spans, sent) == FormErrors(fields={}, form="An empty span")
 
 
 class Mail(State):
@@ -409,6 +528,11 @@ class Clashing(State):
     address: Address
 
 
+class Crossed(State):
+    address: Annotated[Address, Alias("home")]
+    street: Annotated[str, Alias("address.street")]
+
+
 @pytest.mark.parametrize(
     ("kind", "why"),
     [
@@ -419,6 +543,7 @@ class Clashing(State):
         (Bounded, "marked with Bounds"),
         (Shaped, "marked with Control"),
         (Clashing, "same key: address.street"),
+        (Crossed, "named as another is sent: address.street"),
     ],
 )
 def test_a_nested_state_a_form_cannot_hold_is_refused_in_every_direction(
@@ -441,6 +566,11 @@ def test_a_nested_state_a_form_cannot_hold_is_refused_in_every_direction(
         Defaulted(name="Ann", home=Address(street="x", city="y")),
         Trip(title="t", start=Place(label="l", geo=Geo(lat=0.5, lon=-1.0))),
         Subscriber(prefs=Prefs(news=True)),
+        Member(flags=Flags(news=False)),
+        Member(),
+        Post(box=Box(zip_code="1", city="2"), spare=Box(zip_code="3")),
+        Mixed(),
+        Mixed(middle=Middle(label="M", inner=Inner(code="i")), spare=Middle(label="S")),
     ],
 )
 def test_a_nested_state_round_trips_through_form_values(state: State) -> None:
@@ -613,3 +743,59 @@ def test_a_field_nested_two_levels_takes_its_default_and_requirement_from_the_ou
     assert " required" not in journey["place.label"]
     assert 'value="Home"' in journey["place.label"]
     assert 'value="1.0"' in journey["place.geo.lat"]
+
+
+def test_nested_defaults_compose_level_by_level() -> None:
+    # every field of ``middle`` is its value in the default instance, a checkbox ``False``
+    assert bind_form(Mixed, {}) == Mixed(
+        middle=Middle(
+            label="L", inner=Inner(code="m", flag=False), other=Inner(code="x", flag=False)
+        )
+    )
+    assert bind_form(Mixed, {"middle.inner.code": "new"}) == Mixed(
+        middle=Middle(
+            label="L", inner=Inner(code="new", flag=False), other=Inner(code="x", flag=False)
+        )
+    )
+    # filled in part, ``spare`` reads its own defaults: ``inner`` is ``None`` when blank, ``other``
+    # is the default instance of its field
+    assert bind_form(Mixed, {"spare.label": "S"}) == Mixed(
+        middle=Middle(
+            label="L", inner=Inner(code="m", flag=False), other=Inner(code="x", flag=False)
+        ),
+        spare=Middle(label="S", inner=None, other=Inner(code="o", flag=False)),
+    )
+    assert bind_form(Mixed, {"spare.label": "S", "spare.inner.flag": "true"}) == FormErrors(
+        fields={"spare.inner.code": "Enter a value"}
+    )
+
+
+def test_a_default_instance_which_holds_none_leaves_its_nested_field_none_when_blank() -> None:
+    class Holder(State):
+        inner: Inner | None = Inner(code="own")
+
+    class Wrap(State):
+        holder: Holder = Holder(inner=None)
+
+    assert bind_form(Wrap, {}) == Wrap(holder=Holder(inner=None))
+    assert bind_form(Wrap, {"holder.inner.flag": "true"}) == FormErrors(
+        fields={"holder.inner.code": "Enter a value"}
+    )
+    assert " required" not in render(
+        ui.fields_of(Wrap, labels={"holder.inner.code": "C", "holder.inner.flag": "F"})[
+            "holder.inner.code"
+        ]
+    )
+
+
+def test_the_controls_of_composed_defaults_show_and_require_by_the_same_rules() -> None:
+    fields = {name: render(node) for name, node in ui.fields_of(Mixed, labels=MIXED_LABELS).items()}
+
+    assert 'value="L"' in fields["middle.label"]
+    assert 'value="m"' in fields["middle.inner.code"]
+    assert 'value="x"' in fields["middle.other.code"]
+    assert "checked" in fields["middle.inner.flag"]
+    assert "checked" not in fields["middle.other.flag"]
+    assert "value=" not in fields["spare.other.code"]
+    assert "checked" not in fields["spare.other.flag"]
+    assert not any(" required" in html for html in fields.values())

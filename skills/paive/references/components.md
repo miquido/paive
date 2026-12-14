@@ -213,10 +213,14 @@ Variants: `primary`, `secondary`, `ghost`, `danger`. Sizes: `small`, `medium`.
   A field typed as a `State` (or `State | None`) is a nested form: `bind_form` reads it from dotted keys
   (`address.street`; the alias of each level else its name), `fields_of` returns one control for each leaf by its
   dotted name (id `pv-address-street`; none for the group) and `labels`, `messages`, `autofocus` and `FormErrors.fields`
-  use the dotted names or keys. A nested field with a default whose fields are all blank is its default (`None` for
-  `billing: Address | None = None`), one without a default fails on its required fields, and the leaves of one with a
-  default are never `required` in the HTML. At most 8 levels below the form, no cycles, no `Sequence` of `State`s
-  (`TypeError`). `form_values` writes the dotted keys; a nested `State` of which nothing is sent reads back as its default.
+  use the dotted names or keys. A nested field whose default is `None` (`billing: Address | None = None`) is `None`
+  when all its fields are blank, else fails on its missing required fields; below one whose default is an instance
+  (`prefs: Prefs = Prefs()`) a blank field is its value in that instance (a checkbox is `False` unchecked, as
+  everywhere); one without a default fails on its required fields. The leaves of a nested field with a default are
+  never `required` in the HTML. At most 8 levels below the form, no cycles, no `Sequence` of `State`s, no name of a
+  field which is the key of another (`TypeError`). `form_values` writes the dotted keys; a nested `State` of which
+  nothing is sent reads back as `None` under a default of `None`, a blank field below a default instance as its value
+  there.
 - **`ui.json_editor`** parses the text in the browser shortly after typing stops and marks it
     invalid (a server `error` stays until the first edit); the browser is a help, the server the authority: read the field with
     `parse_json_field(text)` (`paive.components`), which raises `ValueError` (message: reason and

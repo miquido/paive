@@ -1433,21 +1433,32 @@ def read(values: Mapping[str, Sequence[str]]) -> Customer | FormErrors:
 - Each level is read by its keys, the alias else the name (`bill.street` above), and the same dotted
     name or key is used by `messages`, `labels`, `autofocus`, `FormErrors.fields` (and so
     `messages`) and `errors`
-- A nested field with a default whose fields are all blank is its default - `None` for
-    `billing: Address | None = None`. One without a default is read as it is, so its required fields
-    fail. Filled in part, a nested field fails on the required fields of it that are missing
+- A nested field whose default is `None` (`billing: Address | None = None`) is `None` when every
+    field of it is blank - an unchecked checkbox counts as blank; filled in part, it fails on the
+    required fields of it that are missing
+- Below a nested field whose default is an instance (`prefs: Prefs = Prefs()`, or a default
+    factory), a field left blank is its value in that instance - a required one too - but a
+    checkbox, which is `False` when unchecked as everywhere: unchecking every box makes them all
+    `False`. A nested field below it is read by its value there: `None` is `None` when blank
+- A nested field without a default is read as it is, so its required fields fail when blank
 - `ui.fields_of` returns one control for each field of a nested `State`, by its dotted name, with
-    the id `pv-address-street`; the nested field itself has no control and no label. The controls of
-    a nested field with a default are never `required` in the HTML, as the whole of it may be left
-    blank
+    the id `pv-address-street`; the nested field itself has no control and no label. A control is
+    `required` where `bind_form` refuses its field blank: never inside a nested field with a
+    default. With `value=None` the controls below a default instance show its values, and those
+    inside a default of `None` show nothing
 - A `FieldError` raised by the `__init__` of a nested `State` belongs to the dotted key of the field
-    it names, or to the form when it names none
+    it names, or to the form when it names none. A failure of a verifier of the nested field itself
+    is one of the form - a `ValueError` or `TypeError` worded by `invalid` of `Texts.binding` -, and
+    of several failures of the form `FormErrors.form` is the first, in the order of the fields
 - The structure is read from the types alone, never from the keys sent. A nested `State` which holds
     itself, is nested more than 8 levels below the form, is in a `Sequence` or a `Set`, in a union
     with anything but `None`, or is marked `Sensitive`, `Length`, `Bounds` or `Control` (mark its
-    fields instead), and two fields with the same key, are a `TypeError`
-- `form_values(state)` writes the dotted keys and reads back, but for a nested `State` of which
-    nothing is sent (every field blank, `None`, `False` or a secret): it reads back as its default
+    fields instead), two fields with the same key, and the name of one field which is the key of
+    another (`messages` could mean either), are a `TypeError`
+- `form_values(state)` writes the dotted keys and reads back, but for a nested field with a default
+    of `None` of which nothing is sent (every field blank, `None`, `False` or a secret), which reads
+    back as `None`, and a field below a default instance which sends nothing (`None`, a blank text,
+    a secret), which reads back as its value there
 
 `filters`:
 

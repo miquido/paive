@@ -24,11 +24,13 @@ Breaking changes of the API are marked **Breaking** under Changed.
 - Nested `State` forms: a field typed as a `State` (or `State | None`) is bound by `bind_form` from
     dotted keys (`address.street`, the alias of each level else its name), written by `form_values`
     and shown by `ui.fields_of` and `ui.model_form` as one control for each of its fields, by its
-    dotted name (id `pv-address-street`). A nested field with a default whose fields are all blank
-    is its default (`None` for `billing: Address | None = None`); one without a default fails on
-    its required fields. `FormErrors.fields` and `messages` are keyed by the dotted key, and
+    dotted name (id `pv-address-street`). A nested field whose default is `None`
+    (`billing: Address | None = None`) is `None` when its fields are all blank; below one whose
+    default is an instance a blank field is its value in that instance (a checkbox `False`); one
+    without a default fails on its required fields. `FormErrors.fields` and `messages` are keyed by the dotted key, and
     `messages`, `labels` and `autofocus` take dotted names or keys. At most 8 levels below the
-    form, no cycles and no `Sequence` of `State`s: a `TypeError`.
+    form, no cycles, no `Sequence` of `State`s and no name of a field which is the key of another:
+    a `TypeError`.
 - `MediaSources(origins=)` (`paive`, `paive.serving`): a `State` of the context, read as `DownloadSources`
     is, which lists the other origins the audio and video of a page are played from, each exactly
     `scheme://host[:port]` by the same rule; `page_policy` adds them to `media-src`.
