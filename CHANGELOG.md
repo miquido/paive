@@ -13,9 +13,10 @@ main content as separate arguments (with `FieldMessage` and `FormErrors.messages
 New: `MediaSources`, the other origins a page plays audio and video from; `ui.waterfall` with
 running spans and live updates (`live_endpoint=`); chat items which are not messages
 (`ui.chat_step`, `ui.chat_notice`, `ChatPending`) and a live chat log; a streamed reply with a Stop
-control (`ui.chat_stream`); and files attached to chat messages (`ChatAttachments`,
-`ChatAttachment`), with file sizes worded by `Texts` in the chat and in `ui.drop_zone`; and forms
-of nested `State`s (`bind_form`, `form_values`, `ui.fields_of`, `ui.model_form`).
+control (`ui.chat_stream`); files attached to chat messages (`ChatAttachments`,
+`ChatAttachment`), with file sizes worded by `Texts` in the chat and in `ui.drop_zone`; forms of
+nested `State`s (`bind_form`, `form_values`, `ui.fields_of`, `ui.model_form`); and `ui.value_list`,
+an editable list of values, which `ui.fields_of` shows for a sequence without options.
 
 Breaking changes of the API are marked **Breaking** under Changed.
 
@@ -186,6 +187,17 @@ Breaking changes of the API are marked **Breaking** under Changed.
     done, and a reply which grows as Markdown; a message with "slow" in it is answered slowly, one
     with "fail" breaks the reply off, one with "broken" breaks before anything is answered. Its
     `/chat/reply` route is gone.
+- `ui.value_list(label, *, name, values=(), type="text", id=None, required=False, required_text=None,
+    placeholder=None, step=None, autocomplete=None, hint=None, error=None, add_label=None,
+    remove_label=None, item_text=None)`: an editable list of values, a `fieldset` of one input for
+    each, sharing `name`, so a form sends the key once for each row, in order (`read_form_values`, a
+    `Sequence` field of `bind_form`). With the script a button removes a row and one adds an empty
+    row from a template in the page, with no request; without it the form sends the rows shown.
+    `required` writes the mark only, as for `ui.checkbox_group`. New texts: `value_list_add_label`
+    (`"Add"`), `value_list_remove_label` (`"Remove {label} {number}"`), `value_list_item_text`
+    (`"{label} {number}"`), each of the last two with the required `{number}`, the place of the row
+    counted from 1, and `value_list_required_text` (`"required"`). `InputType`, the type of its
+    `type`, is exported by `paive.components`.
 
 ### Changed
 
@@ -197,6 +209,10 @@ Breaking changes of the API are marked **Breaking** under Changed.
     `observability`, as its requests are; they logged through a logger named after the job before.
 - `bind_form`, `form_values`, `ui.fields_of` and `ui.model_form`: a field typed as a `State`, which
     raised `TypeError`, is now read as a nested form (see Added).
+- `ui.fields_of` and `ui.model_form`: a `Sequence` or `Set` of `str`, `UUID`, `int`, `float`, `date`,
+    `time` or `datetime` given no `options` is shown as a `ui.value_list` (one input of the kind of a
+    single such field for each value) instead of raising `TypeError`; the `TypeError` remains for a
+    sequence of anything but texts and choices given `options`.
 - `ui.drop_zone`: the client script gives each listed file name a `title` with the whole name, as a
     long one is cut short.
 - `ui.drop_zone`: the size of a file listed, and the `{limit}` of `drop_zone_too_large`, are written

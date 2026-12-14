@@ -224,6 +224,13 @@ Forms and fields:
     validate_endpoint=, ...)`, `ui.checkbox` (`required=`, `disabled=`),
     `ui.switch` (`value="true"`, sent only while checked; `required=`, `disabled=`, `action=Action(...)` sends it as it changes: `GET`/`DELETE` the switch alone, `POST`/`PUT`/`PATCH` the form around it),
     `ui.checkbox_group(legend, *, name, options, values=())` (repeated `name`),
+    `ui.value_list(label, *, name, values=(), type="text", id=, required=, required_text=, placeholder=,
+    step=, autocomplete=, hint=, error=, add_label=, remove_label=, item_text=)` (a `fieldset` of one
+    input for each value sharing `name`, so a form sends the key once for each row, in order; `type` is
+    an `InputType`, exported by `paive.components`; with script a button removes a row and one adds an
+    empty row, without it the rows shown are sent; `required` writes the mark only, the server checks;
+    `remove_label` and `item_text` are templates with `{label}` and the required `{number}`: `Texts.value_list_add_label`,
+    `value_list_remove_label`, `value_list_item_text`, `value_list_required_text`),
     `ui.combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, id=,
     required=, placeholder=, disabled=, hint=, error=, validate_endpoint=, empty=)` and
     `ui.multi_select(label, *, name, options=(), suggestions=None, values=(), custom=False, id=,
@@ -296,12 +303,14 @@ Forms and fields:
     field (else `TypeError`); the words are never taken from the attributes. `autofocus=` of
     `fields_of`/`model_form` names the one field, by field name or form key, whose control takes
     the focus - an input, a password, a text area or a select - and is a `TypeError` for a name
-    which matches no field or for a checkbox or a group; a `ui.error_summary` with errors of fields,
+    which matches no field or for a checkbox, a group or a value list; a `ui.error_summary` with errors of fields,
     placed before the controls (`model_form` places it there), takes the focus instead. The control follows the type:
     `str`/`UUID` a text input (required without a default), `str` with `Sensitive` a password input
     without a value, `int`/`float` a number input, `bool` a checkbox, `date`/`time`/`datetime` their
     inputs, `Literal` and enumerations a `select` (checkbox group for a `Sequence` or `Set`),
-    `str`/`int`/`UUID` with `options` a `select`, `Sequence[str]` with `options` a checkbox group.
+    `str`/`int`/`UUID` with `options` a `select`, `Sequence[str]` with `options` a checkbox group, a
+    `Sequence`/`Set` of `str`/`UUID`/`int`/`float`/`date`/`time`/`datetime` without `options` a `ui.value_list`
+    (the inputs of a single such field; no `autofocus`, no placeholder for dates and times).
     `value` is `None` (defaults), an instance (`form_values(instance)` is what it shows) or the raw
     submission, shown as typed; a secret is shown from none of them. `Length` gives the control
     `minlength` (no `maxlength`: the browser would cut a longer text, where `bind_form` refuses it
@@ -313,7 +322,7 @@ Forms and fields:
     context as the refusals are, also for a password, never for a select made by `options` (it offers only what the limits
     take); a field without limits (or with
     only a `Length` of `min=0`) gets none, and a given `hint` wins whole, never merged. Controls have the ids `pv-<key>`, with an `id` of
-    the form `<id>-<key>`. What bind_form cannot read, a sequence of non-choices without options,
+    the form `<id>-<key>`. What bind_form cannot read, a sequence of anything but texts and choices given options,
     `Sensitive` on anything but a single text, options which are not the choices of a `Literal` or
     an enumeration, and a marker (`Length`, `Bounds`, `Control`) which does not fit its field are a
     `TypeError`. A blank is the default:
@@ -490,7 +499,7 @@ Layout and content:
 - Types and hook constants (`paive.components`): the literal types of arguments are `Method`,
     `ButtonSize`, `Tone`, `Variant`, `Heading`, `Align`, `Gap`, `Justify`, `Layout`, `LayoutElement`,
     `Anchor`, `Side`, `PageWidth`, `SplitPosition`, `TitleHeading`, `Size`, `HeadingSize`,
-    `TextTone`, `TextWeight`, `TextType`, `InputMode`, `FormMethod`,
+    `TextTone`, `TextWeight`, `TextType`, `InputMode`, `InputType`, `FormMethod`,
     `EditMethod`, `ActionsAlign`, `ImageRatio`, `ImageFit`, `IconName` (`ICON_NAMES`),
     `SheetSide`, `SortOrder`, `Separator`, `MenuVariant`, `TooltipPlacement` and `Orientation`. The
     `data-` markers the client script reads (`TABS`, `MENU`, `TOAST`, `TOOLTIP`, `POPOVER`,
@@ -746,7 +755,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `ui.dialog(close_label=)`, `pagination_status`, `toast_dismiss_label`, `tag_remove_label`
 (`"Remove {label}"`), `combobox_empty`, `multi_select_empty`, `suggested_empty`,
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added_text` (`"{label} added"`),
-`multi_select_removed_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
+`multi_select_removed_text`, `value_list_add_label`, `value_list_remove_label` and `value_list_item_text` (`"Remove {label} {number}"`, `"{label} {number}"`, each with the required `{number}`), `value_list_required_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
 `drop_zone_too_many`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
