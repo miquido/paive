@@ -3,6 +3,9 @@ from haiway import ValidationError
 
 from paive.components import Action, Target
 from paive.components._overlays import (
+    _DIALOG,
+    _SHEETS,
+    _TOOLTIP_TIP,
     DIALOG_LOAD,
     POPOVER,
     STYLES,
@@ -16,7 +19,7 @@ from paive.components._overlays import (
 )
 from paive.markup import MarkupError, render
 from tests._client import client_source
-from tests._helpers import compact
+from tests._helpers import compact, contrast, scheme_values
 
 HOSTILE = '"><script>alert(1)</script>'
 TARGET = Target(id="panel")
@@ -31,7 +34,8 @@ def test_a_sheet_is_a_dialog_with_a_body_to_load_into() -> None:
     assert '<dialog id="panel" aria-labelledby="panel-title"' in html
     assert '<h2 id="panel-title">Filters</h2>' in html
     assert 'command="close" commandfor="panel"' in html
-    assert f'<div id="{dialog_body(TARGET).id}">content</div>' in html
+    assert f'<div id="{dialog_body(TARGET).id}" class="' in html
+    assert ">content</div>" in html
 
 
 def test_every_side_of_a_sheet_has_a_style_of_its_own() -> None:
@@ -88,6 +92,11 @@ def test_the_focus_starts_on_cancel_for_a_danger_and_on_confirm_otherwise() -> N
     danger = render(confirm_dialog(id=TARGET, title="T", message="m", action=_delete()))
     assert danger.count("autofocus") == 1
     assert danger.index("autofocus") < danger.index("Cancel")
+    subtle = render(
+        confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), variant="subtle-danger")
+    )
+    assert subtle.count("autofocus") == 1
+    assert subtle.index("autofocus") < subtle.index("Cancel")
 
     safe = render(
         confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), variant="primary")
@@ -204,7 +213,7 @@ def test_a_tooltip_is_a_manual_popover_the_script_shows() -> None:
     sheets = compact(STYLES)
     # shown by script only: no rule of the style shows it
     assert '[role="tooltip"]{visibility' not in sheets
-    assert "max-width:min(20rem" in sheets
+    assert "max-width:min(15rem" in sheets
     assert "::before" not in sheets
 
 
@@ -291,7 +300,7 @@ def test_a_dialog_id_is_a_text_or_a_target_and_one_rule_checks_it() -> None:
 
 def test_the_buttons_of_a_dialog_are_named_by_labels() -> None:
     html = render(sheet(id=TARGET, title="T", close_label="Zamknij"))
-    assert ">Zamknij</button>" in html
+    assert 'aria-label="Zamknij"' in html
     html = render(
         confirm_dialog(
             id=TARGET,
@@ -328,3 +337,71 @@ def test_a_loading_dialog_button_is_marked_for_the_script_which_empties_the_body
     assert f"data-{DIALOG_LOAD}" not in plain
     assert f"data-{DIALOG_LOAD}" in loading
     assert "replaceChildren(..." in client_source()
+
+
+def test_the_close_button_of_a_dialog_is_a_small_ghost_icon_button_named_by_its_label() -> None:
+    html = render(sheet(id=TARGET, title="T", close_label="Zamknij"))
+    button = html.split("<button")[1].split("</button>")[0]
+    assert 'aria-label="Zamknij"' in button
+    assert 'title="Zamknij"' in button
+    assert "<svg" in button
+    assert ">Zamknij<" not in button
+
+
+def test_a_dialog_is_a_panel_of_the_surface_without_an_edge_or_a_shadow() -> None:
+    css = _DIALOG.css.replace(": ", ":")
+    for declaration in (
+        "background:var(--pv-surface)",
+        "border:none",
+        "border-radius:var(--pv-radius-lg)",
+        "padding:1.5rem",
+        "min-width:min(25rem, calc(100vw - 2rem))",
+        "max-width:min(35rem, calc(100vw - 2rem))",
+        "box-shadow:var(--pv-shadow)",
+    ):
+        assert declaration in css, declaration
+    # the scrim is not a token: WebKit resolves ``light-dark()`` on a backdrop by the system scheme
+    assert "rgba(0, 0, 0, 0.45)" in css
+
+
+def test_a_sheet_is_from_23_75_to_30_rem_wide_and_divides_its_header_from_its_body() -> None:
+    for side in ("end", "start"):
+        css = _SHEETS[side].css.replace(": ", ":")
+        assert "min-width:min(23.75rem, 100vw)" in css
+        assert "max-width:min(30rem, 100vw)" in css
+        assert "height:100%" in css
+        assert "padding:0" in css
+        assert "flex-direction:column" in css
+    sheets = compact(STYLES)
+    assert "border-bottom:1px solid var(--pv-border)" in sheets
+    assert "overflow-y:auto" in sheets
+
+
+def test_a_confirm_dialog_cancels_with_a_secondary_button_and_has_no_close_button() -> None:
+    html = render(confirm_dialog(id=TARGET, title="T", message="m", action=_delete()))
+    assert html.count("<button") == 2
+    assert 'aria-label="Close"' not in html
+
+
+def test_a_popover_has_the_padding_of_the_design() -> None:
+    assert "padding:0.75rem}" in compact(STYLES)
+    assert "padding:0.75rem 1rem" not in compact(STYLES)
+
+
+def test_a_tooltip_is_inverted_small_and_has_no_arrow() -> None:
+    css = _TOOLTIP_TIP.css.replace(": ", ":")
+    for declaration in (
+        "background:var(--pv-text)",
+        "color:var(--pv-surface)",
+        "font-size:0.75rem",
+        "padding:0.25rem 0.5rem",
+        "border-radius:0.25rem",
+        "max-width:min(15rem, calc(100vw - 1rem))",
+    ):
+        assert declaration in css, declaration
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_text_of_a_tooltip_is_readable_on_its_inverted_ground(scheme: int) -> None:
+    colors = scheme_values(scheme)
+    assert contrast(colors["--pv-surface"], colors["--pv-text"]) >= 4.5

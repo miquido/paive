@@ -22,10 +22,11 @@ from paive.components._overlays import (
     dialog_body,
     open_dialog,
 )
-from paive.components._toasts import _TOAST_FADING, toast, toast_region
+from paive.components._toasts import _TOAST_FADING, STYLES, toast, toast_region
 from paive.markup import MarkupError, htmx, render
 from paive.pages import page_head
 from tests._client import client_source
+from tests._helpers import compact, contrast, scheme_values
 
 BOX = Target(id="box")
 
@@ -116,7 +117,7 @@ def test_only_an_alert_toast_has_a_dismiss_button() -> None:
         assert html.count("<button") == 1
         assert 'type="button"' in html
         assert marker in html
-        assert ">Dismiss</button>" in html
+        assert 'aria-label="Dismiss"' in html
     for tone in ("info", "success"):
         html = render(toast("Fine", tone=tone))  # pyright: ignore[reportArgumentType]
         assert "<button" not in html
@@ -125,7 +126,7 @@ def test_only_an_alert_toast_has_a_dismiss_button() -> None:
 
 def test_the_dismiss_button_takes_its_label_from_the_argument() -> None:
     html = render(toast("Oops", tone="error", dismiss_label="Zamknij"))
-    assert ">Zamknij</button>" in html
+    assert 'aria-label="Zamknij"' in html
     assert "Dismiss" not in html
 
 
@@ -167,7 +168,7 @@ def test_a_persistent_toast_of_any_tone_stays_with_a_dismiss_button() -> None:
         assert f"data-{TOAST_DISMISS}" in html
         assert f'data-{TOAST}=""' in html
         assert _TOAST_FADING.name not in html  # pyright: ignore[reportPrivateUsage]
-        assert ">Zamknij</button>" in html
+        assert 'aria-label="Zamknij"' in html
 
 
 def test_an_alert_takes_no_duration_but_none_or_persistent() -> None:
@@ -562,3 +563,58 @@ def test_escape_in_an_open_layer_within_the_form_is_left_to_the_layer() -> None:
     script = client_source()
     assert 'closest?.(":popover-open, dialog[open]")' in script
     assert "form?.contains(layer)" in script
+
+
+def test_a_toast_has_the_icon_of_its_tone_and_one_edge_for_all() -> None:
+    sheet = compact(STYLES)
+    assert "border:1px solid var(--pv-border)" in sheet
+    assert "border-color" not in sheet
+    for tone, color in (
+        ("info", "--pv-icon"),
+        ("success", "--pv-ok"),
+        ("warning", "--pv-warn"),
+        ("error", "--pv-bad"),
+    ):
+        html = render(toast("x", tone=tone))  # pyright: ignore[reportArgumentType]
+        assert "<svg" in html
+        assert 'aria-hidden="true"' in html
+        assert f"color:var({color})" in sheet
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_icon_of_a_toast_is_seen_on_its_surface(scheme: int) -> None:
+    colors = scheme_values(scheme)
+    for token in ("--pv-icon", "--pv-ok", "--pv-warn", "--pv-bad"):
+        assert contrast(colors[token], colors["--pv-surface"]) >= 3, token
+
+
+def test_a_toast_title_is_read_before_its_text_in_the_one_notice() -> None:
+    html = render(toast("Changes apply later.", title="Role saved", tone="success"))
+    assert html.index("Role saved") < html.index("Changes apply later.")
+    # one notice, one announcement: no role or live region of its own for a status
+    assert html.count("Role saved") == 1
+    assert "role=" not in html
+    assert "aria-live" not in html
+    alert = render(toast("Name is taken.", title="Could not save", tone="error"))
+    assert alert.count('role="alert"') == 1
+    assert alert.index("Could not save") < alert.index("Name is taken.")
+
+
+def test_a_toast_without_a_title_writes_none_and_a_blank_one_is_refused() -> None:
+    assert "Role saved" not in render(toast("x"))
+    with pytest.raises(MarkupError, match="toast title"):
+        toast("x", title=" ")
+
+
+def test_a_toast_shows_its_action_before_the_dismiss_button() -> None:
+    link = htmx.a("Retry", href="/retry")
+    html = render(toast("x", tone="error", action=link))
+    assert html.index("Retry") < html.index(f"data-{TOAST_DISMISS}")
+    assert 'href="/retry"' in html
+    assert "Retry" not in render(toast("x", tone="error"))
+    assert "color:var(--pv-accent-fg)" in compact(STYLES)
+
+
+def test_a_toast_takes_its_title_and_action_by_keyword_only() -> None:
+    with pytest.raises(TypeError):
+        toast("x", "Title")  # pyright: ignore[reportCallIssue]

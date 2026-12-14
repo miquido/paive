@@ -4,10 +4,12 @@ from typing import Final, Literal, get_args
 from paive._context import state_of
 from paive._hooks import DIALOG_LOAD, POPOVER, TOOLTIP
 from paive._routing import Address
+from paive.components import _icons
 from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
     HEADINGS,
+    TEXT_STYLES,
     Action,
     ActionAttributes,
     Anchor,
@@ -23,7 +25,12 @@ from paive.components._base import (
     picked,
     plain_name,
 )
-from paive.components._buttons import action_attributes, button_styles, split_data
+from paive.components._buttons import (
+    action_attributes,
+    button_styles,
+    icon_button_styles,
+    split_data,
+)
 from paive.markup import (
     Child,
     MarkupError,
@@ -37,103 +44,145 @@ from paive.texts import Texts
 type SheetSide = Literal["end", "start", "bottom"]
 type TooltipPlacement = Literal["top", "bottom"]
 
-# what a dialog and a sheet look like, apart from where they sit
+# what a dialog and a sheet look like, apart from where they sit: no edge and no shadow, the scrim
+# and the surface separate the layers. The browser draws a border on a dialog and a popover, which
+# is taken back; where forced colors drop the backgrounds one is drawn again, so the box shows
 _SURFACE: Final[Mapping[str, str]] = {
-    "padding": "1rem 1.25rem",
     "color": "var(--pv-text)",
     "background": "var(--pv-surface)",
-    "border": "1px solid var(--pv-border)",
+    "border": "none",
     "box-shadow": "var(--pv-shadow)",
+}
+_FORCED_EDGE: Final[Mapping[str, Mapping[str, str]]] = {
+    "(forced-colors: active)": {"border": "1px solid CanvasText"}
 }
 _BACKDROP: Final[Mapping[str, Mapping[str, str]]] = {
     "::backdrop": {"background": "rgba(0, 0, 0, 0.45)"}
 }
 _DIALOG: Final = htmx.style(
     _SURFACE,
-    width="min(36rem, calc(100vw - 2rem))",
+    padding="1.5rem",
+    min_width="min(25rem, calc(100vw - 2rem))",
+    max_width="min(35rem, calc(100vw - 2rem))",
     max_height="calc(100vh - 2rem)",
-    border_radius="var(--pv-radius)",
+    border_radius="var(--pv-radius-lg)",
     when=_BACKDROP,
+    media=_FORCED_EDGE,
 )
 # a sheet is a modal dialog docked to an edge: the browser centres it by auto margins and caps its
-# size, so both are taken back. The edges are logical, so they follow the direction of the text
+# size, so both are taken back. The edges are logical, so they follow the direction of the text.
+# Its header is divided from the body, which scrolls: the dialog is a column while it is open
+_SHEET: Final[Mapping[str, str]] = {
+    **_SURFACE,
+    "padding": "0",
+    "box-sizing": "border-box",
+}
+_SHEET_OPEN: Final[Mapping[str, Mapping[str, str]]] = {
+    **_BACKDROP,
+    "[open]": {"display": "flex", "flex-direction": "column"},
+}
 _SHEETS: Final[Mapping[SheetSide, Style]] = {
     "end": htmx.style(
-        _SURFACE,
-        width="min(28rem, 100vw)",
+        _SHEET,
+        min_width="min(23.75rem, 100vw)",
+        max_width="min(30rem, 100vw)",
         height="100%",
-        max_width="none",
         max_height="none",
-        box_sizing="border-box",
         margin_block=0,
         margin_inline="auto 0",
-        border_start_start_radius="var(--pv-radius)",
-        border_end_start_radius="var(--pv-radius)",
-        when=_BACKDROP,
+        border_start_start_radius="var(--pv-radius-lg)",
+        border_end_start_radius="var(--pv-radius-lg)",
+        when=_SHEET_OPEN,
+        media=_FORCED_EDGE,
     ),
     "start": htmx.style(
-        _SURFACE,
-        width="min(28rem, 100vw)",
+        _SHEET,
+        min_width="min(23.75rem, 100vw)",
+        max_width="min(30rem, 100vw)",
         height="100%",
-        max_width="none",
         max_height="none",
-        box_sizing="border-box",
         margin_block=0,
         margin_inline="0 auto",
-        border_start_end_radius="var(--pv-radius)",
-        border_end_end_radius="var(--pv-radius)",
-        when=_BACKDROP,
+        border_start_end_radius="var(--pv-radius-lg)",
+        border_end_end_radius="var(--pv-radius-lg)",
+        when=_SHEET_OPEN,
+        media=_FORCED_EDGE,
     ),
     "bottom": htmx.style(
-        _SURFACE,
+        _SHEET,
         width="100%",
         max_width="none",
         max_height="85vh",
-        box_sizing="border-box",
         margin_inline=0,
         margin_block="auto 0",
-        border_start_start_radius="var(--pv-radius)",
-        border_start_end_radius="var(--pv-radius)",
-        when=_BACKDROP,
+        border_start_start_radius="var(--pv-radius-lg)",
+        border_start_end_radius="var(--pv-radius-lg)",
+        when=_SHEET_OPEN,
+        media=_FORCED_EDGE,
     ),
 }
 _DIALOG_HEAD: Final = htmx.style(
     display="flex",
+    align_items="flex-start",
+    justify_content="space-between",
+    gap="var(--pv-gap)",
+    margin="0 0 1rem",
+    when={" > :is(h2, h3, h4, h5, h6)": {**TEXT_STYLES["heading-medium"], "margin": 0}},
+)
+_SHEET_HEAD: Final = htmx.style(
+    display="flex",
     align_items="center",
     justify_content="space-between",
     gap="var(--pv-gap)",
-    margin="0 0 0.75rem",
-    when={" > :is(h2, h3, h4, h5, h6)": {"margin": 0, "font-size": "1.1rem"}},
+    flex="none",
+    padding="1rem 1.25rem",
+    border_bottom="1px solid var(--pv-border)",
+    when={" > :is(h2, h3, h4, h5, h6)": {**TEXT_STYLES["heading-small"], "margin": 0}},
 )
-_CONFIRM_MESSAGE: Final = htmx.style(margin="0 0 1rem")
+_DIALOG_BODY: Final = htmx.style(TEXT_STYLES["paragraph-medium"], color="var(--pv-muted)")
+_SHEET_BODY: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
+    color="var(--pv-muted)",
+    flex="1",
+    min_height=0,
+    overflow_y="auto",
+    padding="1.25rem",
+)
+_CONFIRM_MESSAGE: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"], color="var(--pv-muted)", margin="0 0 1rem"
+)
 _CONFIRM_ACTIONS: Final = htmx.style(
-    display="flex", flex_wrap="wrap", justify_content="flex-end", gap="0.5rem"
+    display="flex",
+    flex_wrap="wrap",
+    justify_content="flex-end",
+    gap="0.5rem",
+    padding_top="0.5rem",
 )
 
 _POPOVER: Final = htmx.style(display="inline-block")
 # the panel is the shared anchored panel of ``_base``, as the list of a menu is
-_POPOVER_PANEL: Final = htmx.style(min_width="12rem", padding="0.75rem 1rem")
+_POPOVER_PANEL: Final = htmx.style(min_width="12rem", padding="0.75rem")
 _POPOVER_TITLE: Final = htmx.style(margin="0 0 0.5rem", font_weight=600)
 # the tip is a manual popover, so it is in the top layer: shown, placed and hidden by the client
 # script (nothing here shows it - without the script it stays closed), which keeps it open while the
 # pointer is over the wrapper or the tip (WCAG 1.4.13). The UA style of a popover is ``inset: 0``
-# with ``margin: auto``, which the script gives up when it places the tip. The border keeps the box
-# visible in the forced colors mode
+# with ``margin: auto``, which the script gives up when it places the tip
 _TOOLTIP: Final = htmx.style(display="inline-block")
+# the tip is inverted: the colour of the text as its ground, the surface as its text. A popover has
+# an edge by default, taken back - the forced colors mode draws one again so the box shows
 _TOOLTIP_TIP: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     margin=0,
     overflow="visible",
     width="max-content",
-    max_width="min(20rem, calc(100vw - 1rem))",
-    padding="0.35rem 0.6rem",
-    font_size="0.8rem",
-    font_weight=400,
-    line_height=1.35,
-    color="var(--pv-text)",
-    background="var(--pv-surface)",
-    border="1px solid var(--pv-border-strong)",
-    border_radius="var(--pv-radius)",
+    max_width="min(15rem, calc(100vw - 1rem))",
+    padding="0.25rem 0.5rem",
+    color="var(--pv-surface)",
+    background="var(--pv-text)",
+    border="none",
+    border_radius="0.25rem",
     box_shadow="var(--pv-shadow)",
+    media=_FORCED_EDGE,
 )
 _TOOLTIP_PLACEMENTS: Final[Sequence[str]] = get_args(TooltipPlacement.__value__)
 
@@ -142,6 +191,9 @@ STYLES: Final = Styles.of(
     _DIALOG,
     _SHEETS.values(),
     _DIALOG_HEAD,
+    _SHEET_HEAD,
+    _DIALOG_BODY,
+    _SHEET_BODY,
     _CONFIRM_MESSAGE,
     _CONFIRM_ACTIONS,
     _POPOVER,
@@ -181,22 +233,27 @@ def _modal(
     close_label: str,
     heading_level: Heading,
     css: Sequence[Style],
+    head: Style,
+    body: Style,
 ) -> Node:
     # the one dialog: its header with the title and the close button, the body a request loads into
     title_id: str = _title_id(element)
+    close_label = accessible_name(close_label, what="The close button of a dialog")
     return htmx.dialog(
         htmx.header(
             HEADINGS[heading_level](accessible_name(title, what="A dialog title"), id=title_id),
             htmx.button(
-                accessible_name(close_label, what="The close button of a dialog"),
+                _icons.icon("x"),
                 type="button",
                 command="close",
                 commandfor=element,
-                css=button_styles("ghost", "small", False),
+                aria_label=close_label,
+                title=close_label,
+                css=icon_button_styles("ghost", "small"),
             ),
-            css=_DIALOG_HEAD,
+            css=head,
         ),
-        htmx.div(*content, id=dialog_body(element).id),
+        htmx.div(*content, id=dialog_body(element).id, css=body),
         id=element,
         aria_labelledby=title_id,
         css=css,
@@ -224,7 +281,8 @@ def dialog(
     title : str
         The heading of the dialog, which it is labelled by.
     close_label : str | None
-        The text of the button which closes the dialog.
+        The name of the button which closes the dialog - an icon, so the name is for assistive
+        technology and its tooltip.
     heading_level : Heading
         The level of the heading of the ``title``, from 2 to 6.
     """
@@ -237,6 +295,8 @@ def dialog(
         close_label=close_label,
         heading_level=heading_level,
         css=[_DIALOG],
+        head=_DIALOG_HEAD,
+        body=_DIALOG_BODY,
     )
 
 
@@ -252,10 +312,10 @@ def sheet(
 
     Everything else is as for ``dialog``, which it is built from - opened by ``open_dialog``,
     closed by its button or Escape, ``content`` in ``dialog_body(id)``. ``side`` is the edge:
-    ``end`` and ``start`` are a panel of the full height, no wider than 28rem - it fills a narrow
-    screen - ``bottom`` a sheet of the full width, at most 85% of the height of the window. The
-    edges follow the direction of the text. It appears without a transition: the style library has
-    no ``@starting-style``.
+    ``end`` and ``start`` are a panel of the full height, from 23.75rem to 30rem wide - it fills a
+    narrow screen - ``bottom`` a sheet of the full width, at most 85% of the height of the window.
+    The edges follow the direction of the text. It appears without a transition: the style library
+    has no ``@starting-style``.
     """
     texts: Texts = state_of(Texts)
     close_label = texts.sheet_close_label if close_label is None else close_label
@@ -266,6 +326,8 @@ def sheet(
         close_label=close_label,
         heading_level=heading_level,
         css=picked(_SHEETS, side, "sheet side"),
+        head=_SHEET_HEAD,
+        body=_SHEET_BODY,
     )
 
 
@@ -284,11 +346,12 @@ def confirm_dialog(
 
     The ``message`` describes the dialog for assistive technology, which reads it when the dialog
     opens. The button ``confirm_label`` sends ``action`` and closes the dialog, ``cancel_label``
-    only closes it. The focus starts on cancel when the ``variant`` is ``danger`` - the safer
-    choice, as the pattern asks - and on confirm otherwise. The click closes the dialog before the
-    answer comes, so the answer is not for the dialog: answer ``action`` with ``update(...)``,
-    which places each view where it belongs and leaves the button alone (the action has no
-    ``target``, and the button asks for no swap), or send it to a ``target`` of the page.
+    only closes it. The focus starts on cancel when the ``variant`` is ``danger`` or
+    ``subtle-danger`` - the safer choice, as the pattern asks - and on confirm otherwise. The
+    click closes the dialog before the answer comes, so the answer is not for the dialog: answer
+    ``action`` with ``update(...)``, which places each view where it belongs and leaves the button
+    alone (the action has no ``target``, and the button asks for no swap), or send it to a
+    ``target`` of the page.
     ``action`` takes no ``confirm``
     (it would ask twice) and disables nothing, as a disabled button does not close the dialog -
     either is a ``MarkupError``.
@@ -312,8 +375,8 @@ def confirm_dialog(
     cancel_label : str | None
         The text of the cancel button.
     variant : Variant
-        The look of the confirm button. ``danger`` marks the action as destructive: the focus
-        starts on cancel, and on confirm for any other variant.
+        The look of the confirm button. ``danger`` and ``subtle-danger`` mark the action as
+        destructive: the focus starts on cancel, and on confirm for any other variant.
     heading_level : Heading
         The level of the heading of the ``title``, from 2 to 6.
     """
@@ -343,6 +406,7 @@ def confirm_dialog(
     title_id: str = _title_id(element)
     message_id: str = f"{element}-message"
     sent: ActionAttributes = action_attributes(action)
+    destructive: bool = variant in ("danger", "subtle-danger")
     if action.target is None:
         # the button is in the dialog which the click closes: nothing of the answer goes into it
         sent["hx_swap"] = "none"
@@ -356,8 +420,8 @@ def confirm_dialog(
                 type="button",
                 command="close",
                 commandfor=element,
-                autofocus=variant == "danger",
-                css=button_styles("ghost", "medium", False),
+                autofocus=destructive,
+                css=button_styles("secondary", "medium", False),
             ),
             # the one button asks and closes: the click runs the command of the invoker, which
             # htmx leaves alone for a button outside of a form, and sends the request
@@ -366,7 +430,7 @@ def confirm_dialog(
                 type="button",
                 command="close",
                 commandfor=element,
-                autofocus=variant != "danger",
+                autofocus=not destructive,
                 css=button_styles(variant, "medium", False),
                 **sent,
             ),
