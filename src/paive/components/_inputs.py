@@ -3,7 +3,14 @@ from typing import Final
 
 from paive._hooks import SEARCH
 from paive._routing import Address
-from paive.components._base import Action, ActionAttributes, Target, accessible_name, focus_ring
+from paive.components._base import (
+    TEXT_STYLES,
+    Action,
+    ActionAttributes,
+    Target,
+    accessible_name,
+    focus_ring,
+)
 from paive.components._buttons import live_attributes, split_data
 from paive.components._fields import (
     FIELD_INPUT,
@@ -41,37 +48,40 @@ _SEARCH: Final = htmx.style(margin=0)
 # rule is on the wrapper, so it wins over the padding of the field whatever the order of the styles
 _SEARCH_FIELD: Final = htmx.style(
     position="relative",
-    when={" > input": {"padding-inline-start": "2.1rem"}},
+    when={" > input": {"padding-inline-start": "2.25rem"}},
 )
 _SEARCH_ICON: Final = htmx.style(
     position="absolute",
-    inset_inline_start="0.7rem",
+    inset_inline_start="0.75rem",
     top="50%",
     display="flex",
-    color="var(--pv-muted)",
+    color="var(--pv-icon)",
     pointer_events="none",
     transform="translateY(-50%)",
 )
-# a segmented control is a row of joined choices; the choice made is told by the weight and the bar
-# under it as well as by the color. Its colors are properties of its own: the forced-colors mode
-# drops background colors and box shadows, so there it opts out of the forced colors and sets
+# a segmented control is a row of choices on a track; the choice made is told by its weight as well
+# as by its fill, the others act as ghost buttons. Its colors are properties of its own: the
+# forced-colors mode drops background colors, so there it opts out of the forced colors and sets
 # system colors by them
 _SEGMENTED: Final = htmx.style(
     display="inline-flex",
     justify_self="start",
+    gap="2px",
     max_width="100%",
-    border="1px solid var(--pv-border-strong)",
+    padding="2px",
+    background="var(--pv-surface-2)",
     border_radius="var(--pv-radius)",
 )
 _SEGMENT: Final = htmx.style(
     {
-        "--seg-bg": "var(--pv-surface)",
-        "--seg-text": "var(--pv-text)",
-        "--seg-on-bg": "var(--pv-accent-soft)",
+        **TEXT_STYLES["label-medium"],
+        "--seg-text": "var(--pv-muted)",
+        "--seg-hover-text": "var(--pv-text)",
+        "--seg-on-bg": "var(--pv-surface)",
         "--seg-on-text": "var(--pv-text)",
-        "--seg-bar": "var(--pv-accent-fg)",
-        "--seg-hover": "var(--pv-surface-2)",
-        "--seg-line": "var(--pv-border-strong)",
+        "--seg-hover": "var(--pv-fill-ghost-hover)",
+        "--seg-press": "var(--pv-fill-ghost-pressed)",
+        "--seg-off": "var(--pv-text-disabled)",
         "--seg-focus": "var(--pv-focus)",
     },
     # the radio is hidden and stays focusable, so the label is what it is placed against
@@ -79,45 +89,44 @@ _SEGMENT: Final = htmx.style(
     display="flex",
     align_items="center",
     justify_content="center",
-    min_height="max(2rem, 24px)",
-    padding="0.25rem 0.9rem",
-    font_size="0.9rem",
+    min_height="max(1.75rem, 24px)",
+    padding="0 0.75rem",
     color="var(--seg-text)",
     cursor="pointer",
-    background="var(--seg-bg)",
+    border_radius="0.25rem",
     when={
-        ":not(:first-child)": {"border-inline-start": "1px solid var(--seg-line)"},
-        ":hover": {"background": "var(--seg-hover)"},
+        ":hover": {"color": "var(--seg-hover-text)", "background": "var(--seg-hover)"},
+        ":active": {"background": "var(--seg-press)"},
+        # of a higher weight than the pointer: the choice made has no states of its own
         ":has(> input:checked)": {
-            "font-weight": 600,
+            "font-weight": 500,
             "color": "var(--seg-on-text)",
             "background": "var(--seg-on-bg)",
-            "box-shadow": "inset 0 -3px 0 var(--seg-bar)",
         },
         ":has(> input:focus-visible)": {
-            **focus_ring(2, color="var(--seg-focus)"),
+            **focus_ring(-2, color="var(--seg-focus)"),
+            "color": "var(--seg-hover-text)",
             "z-index": 1,
         },
-        ":first-child": {
-            "border-start-start-radius": "var(--pv-radius)",
-            "border-end-start-radius": "var(--pv-radius)",
+        # a disabled choice keeps the fill of a choice made, and takes none from the pointer
+        ":has(> input:disabled)": {
+            "--seg-hover": "transparent",
+            "--seg-press": "transparent",
+            "--seg-hover-text": "var(--seg-off)",
+            "color": "var(--seg-off)",
+            "cursor": "not-allowed",
         },
-        ":last-child": {
-            "border-start-end-radius": "var(--pv-radius)",
-            "border-end-end-radius": "var(--pv-radius)",
-        },
-        ":has(> input:disabled)": {"opacity": 0.5, "cursor": "not-allowed"},
     },
     media={
         "(forced-colors: active)": {
             "forced-color-adjust": "none",
-            "--seg-bg": "Canvas",
             "--seg-text": "CanvasText",
+            "--seg-hover-text": "CanvasText",
             "--seg-on-bg": "Highlight",
             "--seg-on-text": "HighlightText",
-            "--seg-bar": "HighlightText",
             "--seg-hover": "Canvas",
-            "--seg-line": "ButtonText",
+            "--seg-press": "Canvas",
+            "--seg-off": "GrayText",
             "--seg-focus": "Highlight",
         },
     },
@@ -174,7 +183,7 @@ def search(
     return htmx.form(
         htmx.label(label, for_=control_id, css=VISUALLY_HIDDEN),
         htmx.div(
-            htmx.span(icon("search"), css=_SEARCH_ICON),
+            htmx.span(icon("search", size="small"), css=_SEARCH_ICON),
             htmx.input(
                 id=control_id,
                 name=name,
@@ -208,8 +217,8 @@ def segmented(
     It is a group of radio buttons named by the ``label`` (a ``fieldset``), so the arrow keys move
     the choice, as they do for any radio group, and it sends ``name`` with a form. The radios are
     hidden by style and stay focusable; the focus shows on the segment. The choice made is shown by
-    its weight and a bar, not by the color alone. ``value`` is the chosen one, which has to be an
-    enabled option. The group has the id ``pv-<name>`` and its options ``pv-<name>-0``,
+    its weight and its fill, not by the color of its text alone. ``value`` is the chosen one, which
+    has to be an enabled option. The group has the id ``pv-<name>`` and its options ``pv-<name>-0``,
     ``pv-<name>-1`` and so on.
 
     With an ``action`` a change sends it, the choice with it; the newest request replaces a

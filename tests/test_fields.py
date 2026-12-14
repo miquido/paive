@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from enum import IntEnum
 from zoneinfo import ZoneInfo
@@ -8,6 +9,8 @@ from haiway import ValidationError, ctx
 from paive import FieldMessage, Formats, ui
 from paive.components import SLIDER_OUTPUT, STYLES, Action, Option, OptionGroup, Target
 from paive.components import _fields as fields
+from paive.components import _inputs as inputs
+from paive.components._base import TEXT_STYLES
 from paive.components._editors import json_editor, markdown_editor
 from paive.components._fields import (
     _FIELD_AUTOGROW,
@@ -34,8 +37,9 @@ from paive.components._fields import (
 )
 from paive.components._forms import error_summary
 from paive.components._inputs import segmented
-from paive.markup import MarkupError, render
+from paive.markup import MarkupError, Style, render
 from paive.texts import Texts
+from tests._helpers import contrast, scheme_values, styles_of
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -275,7 +279,7 @@ def test_the_error_suffix_is_the_one_client_js_reads() -> None:
 
 
 def test_a_choice_target_is_at_least_24_pixels() -> None:
-    for style in (fields._CHOICE_INPUT, fields._CHOICE, fields._SLIDER):  # pyright: ignore[reportPrivateUsage]
+    for style in (fields.CHECKBOX, fields._RADIO, fields._SWITCH, fields._CHOICE, fields._SLIDER):  # pyright: ignore[reportPrivateUsage]
         assert "max(1.5rem, 24px)" in style.css
 
 
@@ -986,3 +990,280 @@ async def test_the_folds_of_one_zone_are_compared_as_moments() -> None:
 
         with pytest.raises(MarkupError, match="min"):
             datetime_field("At", name="at", min=last, max=first)
+
+
+def _rule(style: Style, suffix: str, /) -> str:
+    # the declarations of the rule of ``style`` whose selector ends the class with ``suffix``
+    return style.css.split(f".{style.name}{suffix}{{", 1)[1].split("}", 1)[0].replace(": ", ":")
+
+
+def test_every_font_size_of_the_fields_is_one_of_the_text_styles() -> None:
+    sizes = {str(declarations["font-size"]) for declarations in TEXT_STYLES.values()}
+    for module in (fields, inputs):
+        for style in styles_of(module):
+            for size in re.findall(r"font-size: ?([^;}]+)", style.css):
+                assert size in sizes, (module.__name__, style.name, size)
+
+
+def test_a_field_box_is_a_borderless_fill_of_two_rem() -> None:
+    css = fields.FIELD_INPUT.css.replace(": ", ":")
+    assert "font-size:0.875rem;line-height:calc(16 / 14)" in css
+    assert "background:var(--pv-surface-2)" in css
+    # the edge is transparent, for the forced-colors mode to draw, and the padding takes it in
+    assert "border:1px solid transparent" in css
+    assert "padding:calc(0.5rem - 1px) calc(0.75rem - 1px)" in css
+    assert _rule(fields.FIELD_INPUT, ":is(input, select)") == "height:2rem"
+    assert _rule(fields.FIELD_INPUT, "[type=file]") == "height:auto"
+    assert _rule(fields.FIELD_INPUT, "::placeholder") == "color:var(--pv-muted);opacity:1"
+    assert _rule(fields.FIELD_INPUT, ":hover") == "background:var(--pv-border)"
+    assert _rule(fields.FIELD_INPUT, "[readonly]") == "background:var(--pv-bg)"
+    assert _rule(fields.FIELD_INPUT, ":disabled") == (
+        "color:var(--pv-text-disabled);background:var(--pv-bg);cursor:not-allowed"
+    )
+
+
+def test_the_focus_and_the_error_of_a_field_box_are_a_bar_at_its_bottom() -> None:
+    style = fields.FIELD_INPUT
+    assert _rule(style, '[aria-invalid="true"]') == "box-shadow:inset 0 -2px 0 var(--pv-bad)"
+    # no ring: an outline which only the forced-colors mode draws, as it drops the bar
+    assert _rule(style, ":focus-visible") == (
+        "outline:2px solid transparent;outline-offset:-2px;"
+        "box-shadow:inset 0 -2px 0 var(--pv-focus)"
+    )
+    # rules of one weight: the later wins - a state over the pointer, the focus over an error
+    css = style.css
+    hover = css.index(f".{style.name}:hover{{")
+    for later in ("[readonly]{", ":disabled{", '[aria-invalid="true"]{'):
+        assert hover < css.index(f".{style.name}{later}"), later
+    assert css.index(f'.{style.name}[aria-invalid="true"]{{') < css.index(
+        f".{style.name}:focus-visible{{"
+    )
+
+
+def test_the_label_hint_and_error_of_a_field_are_small_text() -> None:
+    small = "font-size:0.75rem;line-height:calc(16 / 12)"
+    label = fields.FIELD_LABEL.css.replace(": ", ":")
+    assert small in label
+    assert "font-weight:500" in label
+    assert "color:var(--pv-muted)" in label
+    hint = fields._FIELD_HINT.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
+    assert small in hint
+    assert "color:var(--pv-muted)" in hint
+    error = fields.FIELD_ERROR.css.replace(": ", ":")
+    assert small in error
+    assert "color:var(--pv-bad)" in error
+    # the field puts 0.25rem between its label, its box and its notes
+    assert "gap:0.25rem" in fields.FIELD.css.replace(": ", ":")
+    # the label of a disabled control is as quiet as the control
+    assert _rule(fields.FIELD, ":has(> :disabled) :is(label, output)") == (
+        "color:var(--pv-text-disabled)"
+    )
+    assert _rule(fields.FIELD, ":has(> div > select:disabled) > label") == (
+        "color:var(--pv-text-disabled)"
+    )
+
+
+def test_an_error_shows_an_icon_drawn_before_its_text_only_when_it_has_one() -> None:
+    icon = _rule(fields.FIELD_ERROR, ":not(:empty)::before")
+    assert 'content:""' in icon
+    assert "width:1rem;height:1rem" in icon
+    assert "currentColor" in icon
+    assert "url(" not in icon
+    # the icon is no element: the text of the error is all its description says
+    html = render(field("F", name="f", error="Wrong"))
+    assert '<span id="pv-f-error" class="' in html
+    assert ">Wrong</span>" in html
+    assert html.count("<svg") == 0
+
+
+def test_a_select_draws_a_chevron_at_its_end_instead_of_its_own_arrow() -> None:
+    html = render(select("S", name="s", options=("a",)))
+    box = fields._SELECT_BOX  # pyright: ignore[reportPrivateUsage]
+    chevron = fields._SELECT_CHEVRON  # pyright: ignore[reportPrivateUsage]
+    assert f'<div class="{box.name}"><select id="pv-s"' in html
+    assert f'</select><span class="{chevron.name}"><svg' in html
+    assert _rule(box, " > select") == "appearance:none;padding-inline-end:2.25rem"
+    assert _rule(box, ":has(> select:disabled) > span") == "color:var(--pv-text-disabled)"
+    css = chevron.css.replace(": ", ":")
+    assert "color:var(--pv-icon)" in css
+    assert "pointer-events:none" in css
+    assert "inset-inline-end:0.75rem" in css
+
+
+def test_a_text_area_is_at_least_five_rem_high_and_resized_up_and_down() -> None:
+    area = fields._TEXT_AREA  # pyright: ignore[reportPrivateUsage]
+    assert area.name in render(text_area("T", name="t"))
+    assert area.css.replace(": ", ":").endswith("{min-height:5rem;resize:vertical}")
+    css = fields.FIELD_MONOSPACE.css.replace(": ", ":")
+    assert "font-family:var(--pv-mono);font-size:0.8125rem;line-height:calc(20 / 13)" in css
+
+
+def test_a_checkbox_draws_its_box_check_and_mixed_mark_without_images() -> None:
+    style = fields.CHECKBOX
+    css = style.css.replace(": ", ":")
+    assert "appearance:none" in css
+    assert "url(" not in css
+    assert style.name in render(checkbox("C", name="c"))
+    box = _rule(style, "::before")
+    assert "inset:calc(50% - 0.5rem)" in box
+    assert "border:1px solid var(--mark-edge)" in box
+    assert "border-radius:2px" in box
+    assert _rule(style, ":checked::before") == (
+        "border-color:var(--mark-fill);background:var(--mark-fill)"
+    )
+    check = _rule(style, ":checked::after")
+    assert 'content:""' in check
+    assert "background:var(--mark-check)" in check
+    assert "clip-path:polygon(" in check
+    # mixed: the edge of the mark and a 0.5rem square, over a check
+    assert css.index(":checked::after{") < css.index(":indeterminate::after{")
+    mixed = _rule(style, ":indeterminate::after")
+    assert "inset:calc(50% - 0.25rem);border-radius:1px;background:var(--mark-fill)" in mixed
+    assert "clip-path:none" in mixed
+    assert "border-color:var(--mark-fill)" in _rule(style, ":indeterminate::before")
+
+
+@pytest.mark.parametrize("style", [fields.CHECKBOX, fields._RADIO, fields._SWITCH])  # pyright: ignore[reportPrivateUsage]
+def test_a_mark_is_stronger_under_the_pointer_and_pressed_and_quiet_disabled(style: Style) -> None:
+    css = style.css.replace(": ", ":")
+    assert "--mark-rest:var(--pv-border-strong)" in css
+    assert "--mark-on:var(--pv-accent-fg)" in css
+    hover = _rule(style, ":hover:not(:disabled)")
+    assert "--mark-edge:color-mix(in srgb, var(--mark-rest), var(--mark-strong) 48%)" in hover
+    assert "--mark-fill:color-mix(in srgb, var(--mark-on), var(--mark-strong) 25%)" in hover
+    pressed = _rule(style, ":active:not(:disabled)")
+    assert "73%" in pressed
+    assert "45%" in pressed
+    assert "--mark-edge:var(--mark-off)" in _rule(style, ":disabled")
+    assert "cursor:not-allowed" in _rule(style, ":disabled")
+    # the ring goes around the drawn box or track, 2px from it
+    assert _rule(style, ":focus-visible::before") == (
+        "outline:2px solid var(--mark-focus);outline-offset:2px"
+    )
+    forced = css.split("@media (forced-colors:active)", 1)[1]
+    for declaration in (
+        "forced-color-adjust:none",
+        "--mark-rest:ButtonText",
+        "--mark-on:Highlight",
+        "--mark-ground:Canvas",
+        "--mark-focus:Highlight",
+        "--mark-off:GrayText",
+    ):
+        assert declaration in forced, declaration
+
+
+def test_a_radio_is_a_circle_with_a_dot_and_a_group_draws_its_own_kind() -> None:
+    radio = fields._RADIO  # pyright: ignore[reportPrivateUsage]
+    assert "border-radius:50%" in _rule(radio, "::before")
+    assert _rule(radio, ":checked::before") == "border-color:var(--mark-fill)"
+    assert _rule(radio, ":checked::after") == (
+        'content:"";border-radius:50%;background:var(--mark-fill)'
+    )
+    assert "inset:calc(50% - 0.25rem)" in _rule(radio, "::after")
+    radios = render(radio_group("R", name="r", options=("a", "b")))
+    assert radios.count(radio.name) == 2
+    assert fields.CHECKBOX.name not in radios
+    boxes = render(checkbox_group("C", name="c", options=("a", "b")))
+    assert boxes.count(fields.CHECKBOX.name) == 2
+    assert radio.name not in boxes
+
+
+def test_a_choice_row_is_label_text_with_its_mark_lined_up() -> None:
+    choice = fields._CHOICE  # pyright: ignore[reportPrivateUsage]
+    css = choice.css.replace(": ", ":")
+    assert "font-size:0.875rem;line-height:calc(16 / 14)" in css
+    assert "gap:0.5rem" in css
+    assert "color:var(--pv-text)" in css
+    # the 24px input of a checkbox or a radio takes the room around its 16px mark in
+    assert _rule(choice, " > input:not([role=switch])") == "margin:0 -0.25rem"
+    assert "color:var(--pv-text-disabled)" in _rule(choice, ":has(> input:disabled)")
+    # the text of a checkbox is the row's, not a field label
+    assert fields.FIELD_LABEL.name not in render(checkbox("C", name="c"))
+
+
+def test_a_switch_is_a_track_with_a_thumb_which_moves_to_its_end() -> None:
+    style = fields._SWITCH  # pyright: ignore[reportPrivateUsage]
+    css = style.css.replace(": ", ":")
+    assert "width:2.5rem" in css
+    track = _rule(style, "::before")
+    assert "inset:calc(50% - 0.625rem) 0" in track
+    assert "border-radius:0.625rem" in track
+    assert "background:var(--mark-ground)" in track
+    thumb = _rule(style, "::after")
+    assert "width:0.875rem;height:0.875rem" in thumb
+    assert "inset-inline-start:0.1875rem" in thumb
+    assert "background:var(--mark-edge)" in thumb
+    assert "transition:inset-inline-start var(--switch-motion) ease" in thumb
+    assert _rule(style, ":checked::after") == (
+        "inset-inline-start:calc(100% - 1.0625rem);background:var(--mark-check)"
+    )
+    assert "background:var(--mark-fill)" in _rule(style, ":checked::before")
+    assert "@media (prefers-reduced-motion:reduce){" in css
+    assert "--switch-motion:0s" in css
+
+
+def test_a_group_has_a_small_legend_and_its_error_under_its_rows() -> None:
+    group = fields._GROUP  # pyright: ignore[reportPrivateUsage]
+    legend = _rule(group, " > legend")
+    assert "font-size:0.75rem;line-height:calc(16 / 12);font-weight:500" in legend
+    assert "color:var(--pv-muted)" in legend
+    assert "margin-bottom:0.5rem" in legend
+    assert _rule(group, ' > legend + [id$="-hint"]') == "margin:-0.375rem 0 -0.5rem"
+    assert _rule(group, f' > [id$="{fields.ERROR_SUFFIX}"]') == "margin-top:-0.75rem"
+    assert "gap:0.25rem" in fields._CHOICES_STACK.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
+    html = render(checkbox_group("C", name="c", options=("a",), hint="Pick", error="Wrong"))
+    assert html.index('id="pv-c-hint"') < html.index('id="pv-c-0"') < html.index('id="pv-c-error"')
+    assert 'aria-describedby="pv-c-hint pv-c-error"' in html
+
+
+def test_a_slider_draws_its_track_fill_and_thumb_by_the_parts_of_a_range() -> None:
+    style = fields._SLIDER  # pyright: ignore[reportPrivateUsage]
+    css = style.css.replace(": ", ":")
+    assert "appearance:none" in css
+    track = _rule(style, "::-webkit-slider-runnable-track")
+    assert "height:0.25rem;border-radius:2px" in track
+    # filled up to the place of the thumb the client script keeps, with no fill without it
+    assert "var(--slider-fill) calc(var(--slider-value, 0) * 100%), var(--slider-track) 0" in track
+    assert "background:var(--slider-track)" in _rule(style, "::-moz-range-track")
+    assert "background:var(--slider-fill)" in _rule(style, "::-moz-range-progress")
+    for thumb in ("::-webkit-slider-thumb", "::-moz-range-thumb"):
+        declarations = _rule(style, thumb)
+        assert "width:1.25rem;height:1.25rem" in declarations
+        assert "border:5px solid var(--slider-ring)" in declarations
+        assert "background:var(--slider-thumb)" in declarations
+        assert "box-shadow:var(--slider-shadow)" in declarations
+    assert "--slider-ring:var(--pv-accent-fg)" in css
+    assert "--slider-track:var(--pv-border)" in css
+    hover = _rule(style, ":hover:not(:disabled)")
+    assert "--slider-shadow:0 0 0 4px var(--slider-halo)" in hover
+    assert "--slider-halo:color-mix(in srgb, var(--pv-accent) 12%, transparent)" in css
+    assert _rule(style, ":focus-visible") == (
+        "outline:none;--slider-shadow:0 0 0 2px var(--slider-thumb), 0 0 0 4px var(--slider-focus)"
+    )
+    assert "--slider-ring:var(--slider-off)" in _rule(style, ":disabled")
+    forced = css.split("@media (forced-colors:active)", 1)[1]
+    assert "forced-color-adjust:none" in forced
+    assert "--slider-focus:Highlight" in forced
+
+
+def test_the_value_of_a_slider_is_code_beside_its_label() -> None:
+    html = render(slider("Level", name="level", min=0, max=1, step=0.1, value=0.7))
+    label = fields._SLIDER_LABEL  # pyright: ignore[reportPrivateUsage]
+    value = fields._SLIDER_VALUE  # pyright: ignore[reportPrivateUsage]
+    assert f'<label for="pv-level" class="{label.name}">Level</label>' in html
+    assert "font-weight:500" in label.css.replace(": ", ":")
+    css = value.css.replace(": ", ":")
+    assert "font-family:var(--pv-mono);font-size:0.8125rem" in css
+    assert "font-variant-numeric:tabular-nums" in css
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_colours_of_the_fields_are_readable(scheme: int) -> None:
+    colors = scheme_values(scheme)
+    # the text and the placeholder of a field box under the pointer
+    for text in ("--pv-text", "--pv-muted"):
+        assert contrast(colors[text], colors["--pv-border"]) >= 4.5, text
+    # a mark at 3:1 against the surface it is drawn on, and the check against the mark
+    assert contrast(colors["--pv-border-strong"], colors["--pv-surface"]) >= 3
+    assert contrast(colors["--pv-accent-fg"], colors["--pv-surface"]) >= 3
+    assert contrast(colors["--pv-surface"], colors["--pv-accent-fg"]) >= 3

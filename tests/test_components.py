@@ -238,7 +238,7 @@ def test_a_disabled_button_is_flat_and_does_not_answer_to_the_pointer() -> None:
 
 def test_the_focus_ring_of_every_control_is_the_focus_token() -> None:
     assert focus_ring(2) == {"outline": "2px solid var(--pv-focus)", "outline-offset": "2px"}
-    for style, custom in ((_SEGMENT, "--seg-focus"), (_SWITCH, "--switch-focus")):
+    for style, custom in ((_SEGMENT, "--seg-focus"), (_SWITCH, "--mark-focus")):
         assert f"{custom}:var(--pv-focus);" in style.css.replace(": ", ":")
 
 

@@ -53,18 +53,62 @@ _FORM_METHODS: Final[Sequence[str]] = get_args(FormMethod.__value__)
 _FILTERS_TRIGGER: Final = "submit, change target:select, change target:input:read-only"
 _FORM: Final = htmx.style(
     display="grid",
-    gap="0.75rem",
+    gap="1rem",
     margin=0,
     # the submit buttons of a form with a request in flight look pending
     when={'[class~="htmx-request"] button[type="submit"]': {"cursor": "progress", "opacity": 0.7}},
 )
+# the selects of the filters are the buttons of a filter: on the surface with a 1px edge, which
+# stays readable in every state, and a focus ring around them. One with a value chosen - its empty
+# option is not the chosen one - is applied: an edge of the accent and its value in the accent. The
+# rules are of a higher weight than those of the box of a field, which they replace; a disabled one
+# is quiet, applied or not
 _FILTERS: Final = htmx.style(
+    {
+        # Neutral/200 to /400 of the design, and Brand/200, /300 and the mark: steps of the edge
+        "--filter-edge": "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 25%)",
+        "--filter-edge-hover": "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 55%)",
+        "--filter-edge-pressed": "var(--pv-border-strong)",
+        "--filter-on": "color-mix(in srgb, var(--pv-accent-fg) 50%, var(--pv-surface))",
+        "--filter-on-hover": "color-mix(in srgb, var(--pv-accent-fg) 70%, var(--pv-surface))",
+        "--filter-on-pressed": "var(--pv-accent-fg)",
+    },
     display="flex",
     flex_wrap="wrap",
     align_items="end",
-    gap="0.75rem",
+    gap="0.5rem",
     margin=0,
-    when={" > div": {"min-width": "10rem"}},
+    when={
+        " > div": {"min-width": "10rem"},
+        " select": {
+            "color": "var(--pv-accent-fg)",
+            "font-weight": 500,
+            "background": "var(--pv-surface)",
+            "border-color": "var(--filter-on)",
+        },
+        " select:hover": {
+            "background": "var(--pv-surface)",
+            "border-color": "var(--filter-on-hover)",
+        },
+        " select:active": {"border-color": "var(--filter-on-pressed)"},
+        ' select:enabled:has(> option[value=""]:checked)': {
+            "color": "var(--pv-text)",
+            "font-weight": "inherit",
+            "border-color": "var(--filter-edge)",
+        },
+        ' select:enabled:has(> option[value=""]:checked):hover': {
+            "border-color": "var(--filter-edge-hover)"
+        },
+        ' select:enabled:has(> option[value=""]:checked):active': {
+            "border-color": "var(--filter-edge-pressed)"
+        },
+        " select:focus-visible": {**focus_ring(2), "box-shadow": "none"},
+        " select:disabled": {
+            "color": "var(--pv-text-disabled)",
+            "background": "var(--pv-surface)",
+            "border-color": "var(--pv-border)",
+        },
+    },
 )
 _ACTIONS: Final = htmx.style(display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem")
 _ACTIONS_ALIGN: Final[Mapping[ActionsAlign, Style | None]] = {

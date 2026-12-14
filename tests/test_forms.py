@@ -8,7 +8,7 @@ from paive.components import ERROR_SUMMARY, STYLES, Target
 from paive.components import _forms as forms
 from paive.components._base import HEADINGS
 from paive.components._forms import _ACTIONS, error_summary, fieldset, form, form_actions
-from paive.markup import MarkupError, render
+from paive.markup import MarkupError, Style, render
 
 FORM_ENCODING = "application/x-www-form-urlencoded"
 HOSTILE = '"><script>alert(1)</script>'
@@ -229,3 +229,36 @@ def test_a_form_takes_its_own_id_as_a_text_or_a_target() -> None:
 
     with pytest.raises(TypeError):
         form(endpoint="/x", identity=Target(id="f"))  # pyright: ignore[reportCallIssue]
+
+
+def _rule(style: Style, suffix: str, /) -> str:
+    # the declarations of the rule of ``style`` whose selector ends the class with ``suffix``
+    return style.css.split(f".{style.name}{suffix}{{", 1)[1].split("}", 1)[0].replace(": ", ":")
+
+
+def test_the_fields_of_a_form_are_a_rem_apart() -> None:
+    assert "gap:1rem" in forms._FORM.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
+
+
+def test_the_selects_of_filters_are_filter_buttons_applied_once_a_value_is_chosen() -> None:
+    style = forms._FILTERS  # pyright: ignore[reportPrivateUsage]
+    css = style.css.replace(": ", ":")
+    assert "gap:0.5rem" in css
+    # applied: an edge of the accent and the value in the accent, on the surface
+    assert _rule(style, " select") == (
+        "color:var(--pv-accent-fg);font-weight:500;background:var(--pv-surface);"
+        "border-color:var(--filter-on)"
+    )
+    assert "border-color:var(--filter-on-hover)" in _rule(style, " select:hover")
+    assert _rule(style, " select:active") == "border-color:var(--filter-on-pressed)"
+    # not applied: its empty option is the chosen one, and the edge is grey
+    blank = ' select:enabled:has(> option[value=""]:checked)'
+    assert "border-color:var(--filter-edge)" in _rule(style, blank)
+    assert _rule(style, f"{blank}:hover") == "border-color:var(--filter-edge-hover)"
+    assert _rule(style, f"{blank}:active") == "border-color:var(--filter-edge-pressed)"
+    assert _rule(style, " select:focus-visible") == (
+        "outline:2px solid var(--pv-focus);outline-offset:2px;box-shadow:none"
+    )
+    assert "color:var(--pv-text-disabled)" in _rule(style, " select:disabled")
+    for step in ("--filter-edge:", "--filter-edge-hover:", "--filter-on:", "--filter-on-hover:"):
+        assert f"{step}color-mix(in srgb, " in css, step

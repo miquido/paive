@@ -32,6 +32,7 @@ from paive._moments import (
 )
 from paive._routing import Address
 from paive.components._base import (
+    TEXT_STYLES,
     Action,
     ActionAttributes,
     Target,
@@ -71,124 +72,415 @@ _ACCEPTED: Final = re.compile(r"\.[A-Za-z0-9]+|[a-z]+/(?:[a-z0-9][a-z0-9.+_-]*|\
 
 # what the label of a field is called in the refusal of a blank one - the one text for every field
 FIELD_LABEL_WHAT: Final = "A field label"
-FIELD: Final = htmx.style(display="grid", gap="0.25rem", font_size="0.92rem")
-FIELD_LABEL: Final = htmx.style(font_weight=500)
+FIELD: Final = htmx.style(
+    display="grid",
+    gap="0.25rem",
+    # the label (and the value of a slider) of a disabled control is as quiet as the control
+    when={
+        ":has(> :disabled) :is(label, output)": {"color": "var(--pv-text-disabled)"},
+        ":has(> div > select:disabled) > label": {"color": "var(--pv-text-disabled)"},
+    },
+)
+FIELD_LABEL: Final = htmx.style(
+    {**TEXT_STYLES["paragraph-small"], "font-weight": 500}, color="var(--pv-muted)"
+)
 # the mark of a required field, after its label - the native attribute is the signal for assistive
 # technology, so the mark is hidden from it
 _REQUIRED_MARK: Final = htmx.style(color="var(--pv-bad)", margin_left="0.15rem")
-_FIELD_HINT: Final = htmx.style(font_size="0.8rem", color="var(--pv-muted)")
+_FIELD_HINT: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
+# the box of a field: a fill and no visible edge - the edge is transparent, which the forced-colors
+# mode draws. The focus and an error are a bar at the bottom inside the corners; the outline of the
+# focus is transparent, drawn only in the forced-colors mode, which drops the bar. The padding takes
+# the edge in, so a one-line box is 2rem high; a select and an input are held at that height
 FIELD_INPUT: Final = htmx.style(
+    TEXT_STYLES["label-medium"],
     width="100%",
-    padding="0.45rem 0.65rem",
-    font="inherit",
+    padding="calc(0.5rem - 1px) calc(0.75rem - 1px)",
     color="var(--pv-text)",
-    background="var(--pv-surface)",
-    border="1px solid var(--pv-border-strong)",
+    background="var(--pv-surface-2)",
+    border="1px solid transparent",
     border_radius="var(--pv-radius)",
     when={
-        ":focus-visible": focus_ring(-1),
-        '[aria-invalid="true"]': {"border-color": "var(--pv-bad)"},
-        ":disabled": {"opacity": 0.6, "cursor": "not-allowed"},
+        ":is(input, select)": {"height": "2rem"},
+        "[type=file]": {"height": "auto"},
+        "::placeholder": {"color": "var(--pv-muted)", "opacity": 1},
+        # the states below come later than the pointer, of the same weight, so they win over it
+        ":hover": {"background": "var(--pv-border)"},
+        "[readonly]": {"background": "var(--pv-bg)"},
+        ":disabled": {
+            "color": "var(--pv-text-disabled)",
+            "background": "var(--pv-bg)",
+            "cursor": "not-allowed",
+        },
+        ":disabled::placeholder": {"color": "var(--pv-text-disabled)"},
+        '[aria-invalid="true"]': {"box-shadow": "inset 0 -2px 0 var(--pv-bad)"},
+        ":focus-visible": {
+            "outline": "2px solid transparent",
+            "outline-offset": "-2px",
+            "box-shadow": "inset 0 -2px 0 var(--pv-focus)",
+        },
     },
 )
-FIELD_ERROR: Final = htmx.style(font_size="0.8rem", color="var(--pv-bad)")
-FIELD_MONOSPACE: Final = htmx.style(font_family="var(--pv-mono)", font_size="0.85rem")
-# a text area which grows with its text: the browser sizes it, within these bounds
-_FIELD_AUTOGROW: Final = htmx.style(field_sizing="content", min_height="4.5rem", max_height="24rem")
-# a row of a checkbox, a radio or a switch and its text - at least 24px high, a target of WCAG 2.5.8
+# the error of a control, after a 1rem error icon drawn by gradients in the colour of the text: an
+# element of the icon would be lost when a script writes the text of an error, and an empty error
+# shows none
+FIELD_ERROR: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
+    display="flex",
+    align_items="flex-start",
+    gap="0.25rem",
+    color="var(--pv-bad)",
+    when={
+        ":not(:empty)::before": {
+            "content": '""',
+            "flex": "none",
+            "width": "1rem",
+            "height": "1rem",
+            "background-image": (
+                "radial-gradient(circle closest-side, transparent 64%, currentColor 67% 83%, "
+                "transparent 86%), linear-gradient(currentColor 0 0), "
+                "radial-gradient(circle closest-side, currentColor 60%, transparent 100%)"
+            ),
+            "background-size": "100% 100%, 8.5% 19%, 10% 10%",
+            "background-position": "center, 50% 41%, 50% 70%",
+            "background-repeat": "no-repeat",
+        }
+    },
+)
+FIELD_MONOSPACE: Final = htmx.style(TEXT_STYLES["code-medium"])
+_TEXT_AREA: Final = htmx.style(min_height="5rem", resize="vertical")
+# a text area which grows with its text: the browser sizes it, up to this height
+_FIELD_AUTOGROW: Final = htmx.style(field_sizing="content", max_height="24rem")
+# a row of a checkbox, a radio or a switch and its text - at least 24px high, a target of WCAG
+# 2.5.8. A checkbox and a radio draw a 1rem mark in the middle of their 24px: their margins take
+# the room around the mark in, so the mark lines up with the text above and stands 0.5rem from its
+# label
 _CHOICE: Final = htmx.style(
+    TEXT_STYLES["label-medium"],
     display="flex",
     align_items="center",
     gap="0.5rem",
     min_height="max(1.5rem, 24px)",
-    font_size="0.92rem",
-    when={":has(> input:disabled)": {"color": "var(--pv-muted)", "cursor": "not-allowed"}},
-)
-_CHOICE_INPUT: Final = htmx.style(
-    flex_shrink=0,
-    # at least 24px whatever the root size: 1.5rem is less below a 16px root (WCAG 2.5.8)
-    width="max(1.5rem, 24px)",
-    height="max(1.5rem, 24px)",
-    margin=0,
-    accent_color="var(--pv-accent-fg)",
+    color="var(--pv-text)",
     when={
-        ":focus-visible": focus_ring(2),
+        " > input:not([role=switch])": {"margin": "0 -0.25rem"},
+        ":has(> input:disabled)": {"color": "var(--pv-text-disabled)", "cursor": "not-allowed"},
     },
+)
+# the colours of a checkbox, a radio and a switch, as properties of their own: the edge and the mark
+# at rest (``--mark-rest``, ``--mark-on``) and darkened towards ``--mark-strong`` under the pointer
+# and pressed, the ground, the check on the mark and the colours of a disabled one. The
+# forced-colors mode drops the backgrounds which draw them, so there they opt out of the forced
+# colours and set system colours by these properties
+_MARK_COLORS: Final[Mapping[str, str]] = {
+    "--mark-rest": "var(--pv-border-strong)",
+    "--mark-on": "var(--pv-accent-fg)",
+    "--mark-strong": "var(--pv-text)",
+    "--mark-ground": "var(--pv-surface)",
+    "--mark-check": "var(--pv-surface)",
+    "--mark-focus": "var(--pv-focus)",
+    # Neutral/200 of the design, between the decorative and the strong border
+    "--mark-off": "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 25%)",
+    "--mark-off-fill": "var(--pv-border)",
+    "--mark-off-check": "var(--pv-text-disabled)",
+    "--mark-edge": "var(--mark-rest)",
+    "--mark-fill": "var(--mark-on)",
+}
+_MARK_FORCED: Final[Mapping[str, Mapping[str, str]]] = {
+    "(forced-colors: active)": {
+        "forced-color-adjust": "none",
+        "--mark-rest": "ButtonText",
+        "--mark-on": "Highlight",
+        "--mark-strong": "ButtonText",
+        "--mark-ground": "Canvas",
+        "--mark-check": "HighlightText",
+        "--mark-focus": "Highlight",
+        "--mark-off": "GrayText",
+        "--mark-off-fill": "GrayText",
+        "--mark-off-check": "Canvas",
+    },
+}
+# what a checkbox and a radio share: the 24px input draws nothing itself, its ``::before`` the 1rem
+# box in the middle, which the focus ring goes around; under the pointer and pressed the edge and
+# the mark are one and two steps stronger
+_MARK_STATES: Final[Mapping[str, Mapping[str, str]]] = {
+    "::before": {
+        "content": '""',
+        "position": "absolute",
+        "inset": "calc(50% - 0.5rem)",
+        "border": "1px solid var(--mark-edge)",
+        "background": "var(--mark-ground)",
+    },
+    "::after": {"position": "absolute", "inset": "calc(50% - 0.25rem)"},
+    ":hover:not(:disabled)": {
+        "--mark-edge": "color-mix(in srgb, var(--mark-rest), var(--mark-strong) 48%)",
+        "--mark-fill": "color-mix(in srgb, var(--mark-on), var(--mark-strong) 25%)",
+    },
+    ":active:not(:disabled)": {
+        "--mark-edge": "color-mix(in srgb, var(--mark-rest), var(--mark-strong) 73%)",
+        "--mark-fill": "color-mix(in srgb, var(--mark-on), var(--mark-strong) 45%)",
+    },
+    ":focus-visible::before": focus_ring(2, color="var(--mark-focus)"),
+}
+_MARK_INPUT: Final[Mapping[str, str | int]] = {
+    "appearance": "none",
+    "position": "relative",
+    "flex-shrink": 0,
+    # at least 24px whatever the root size: 1.5rem is less below a 16px root (WCAG 2.5.8)
+    "width": "max(1.5rem, 24px)",
+    "height": "max(1.5rem, 24px)",
+    "margin": 0,
+    "background": "none",
+    "border": "none",
+    "cursor": "pointer",
+}
+# a checkbox: a 1rem box with a 2px corner; checked, filled with the mark and a check cut out of a
+# square by ``clip-path`` (the path ``M3.5 7.2l2.3 2.3 4.7-5`` of the design, 1.6 wide, on the 14px
+# inside of the box); partly checked (``indeterminate``), the edge of the mark and a 0.5rem square
+CHECKBOX: Final = htmx.style(
+    {**_MARK_COLORS, **_MARK_INPUT},
+    when={
+        **_MARK_STATES,
+        "::before": {**_MARK_STATES["::before"], "border-radius": "2px"},
+        ":checked::before": {"border-color": "var(--mark-fill)", "background": "var(--mark-fill)"},
+        ":checked::after": {
+            "content": '""',
+            "inset": "calc(50% - 0.5rem)",
+            "background": "var(--mark-check)",
+            "clip-path": (
+                "polygon(31.7% 47.7%, 42.4% 58.4%, 68.2% 31%, 75.5% 37.8%, 42.6% 72.8%, "
+                "24.6% 54.8%)"
+            ),
+        },
+        ":indeterminate::before": {
+            "border-color": "var(--mark-fill)",
+            "background": "var(--mark-ground)",
+        },
+        ":indeterminate::after": {
+            "content": '""',
+            "inset": "calc(50% - 0.25rem)",
+            "border-radius": "1px",
+            "background": "var(--mark-fill)",
+            "clip-path": "none",
+        },
+        ":disabled": {
+            "cursor": "not-allowed",
+            "--mark-edge": "var(--mark-off)",
+            "--mark-fill": "var(--mark-off-fill)",
+            "--mark-check": "var(--mark-off-check)",
+        },
+        ":disabled:indeterminate": {"--mark-fill": "var(--mark-off)"},
+    },
+    media=_MARK_FORCED,
+)
+# a radio: a 1rem circle; chosen, the edge of the mark and a 0.5rem dot
+_RADIO: Final = htmx.style(
+    {**_MARK_COLORS, **_MARK_INPUT, "border-radius": "50%"},
+    when={
+        **_MARK_STATES,
+        "::before": {**_MARK_STATES["::before"], "border-radius": "50%"},
+        ":checked::before": {"border-color": "var(--mark-fill)"},
+        ":checked::after": {
+            "content": '""',
+            "border-radius": "50%",
+            "background": "var(--mark-fill)",
+        },
+        ":disabled": {
+            "cursor": "not-allowed",
+            "--mark-edge": "var(--mark-off)",
+            "--mark-fill": "var(--mark-off)",
+        },
+    },
+    media=_MARK_FORCED,
 )
 _GROUP: Final = htmx.style(
     display="grid",
-    gap="0.5rem",
+    gap="1rem",
     min_width=0,
     margin=0,
     padding=0,
     border="none",
-    font_size="0.92rem",
-    when={" > legend": {"padding": 0, "margin-bottom": "0.25rem", "font-weight": 500}},
+    # the legend is a field label; a hint stands 2px under it, the first row 0.5rem under both - a
+    # row of a checkbox or a radio is 24px high around its 16px mark, so the mark is 0.75rem under
+    # them, as the options are 0.75rem apart. The error is 0.25rem under the last row, as the error
+    # of a field is under its box
+    when={
+        " > legend": {
+            **TEXT_STYLES["paragraph-small"],
+            "font-weight": 500,
+            "color": "var(--pv-muted)",
+            "padding": 0,
+            "margin-bottom": "0.5rem",
+        },
+        ' > legend + [id$="-hint"]': {"margin": "-0.375rem 0 -0.5rem"},
+        f' > [id$="{ERROR_SUFFIX}"]': {"margin-top": "-0.75rem"},
+    },
 )
-_CHOICES_STACK: Final = htmx.style(display="grid", gap="0.35rem")
-_CHOICES_INLINE: Final = htmx.style(display="flex", flex_wrap="wrap", gap="0.35rem 1.25rem")
-# a switch is a checkbox drawn as a track: the thumb is a gradient, and its place - not the color
-# alone - tells whether it is on. Its colors are properties of its own: the forced-colors mode
-# drops gradients, so there it opts out of the forced colors and sets system colors by them
+_CHOICES_STACK: Final = htmx.style(display="grid", gap="0.25rem")
+_CHOICES_INLINE: Final = htmx.style(display="flex", flex_wrap="wrap", gap="0.25rem 1.25rem")
+# a switch is a checkbox drawn as a track: a 2.5rem by 1.25rem track (``::before``) in its 24px
+# input and a 0.875rem thumb (``::after``), whose place - not the colour alone - tells whether it is
+# on. Its colours are those of a checkbox; its motion stops with ``prefers-reduced-motion``
 _SWITCH: Final = htmx.style(
     {
-        "--switch-thumb": "var(--pv-surface)",
-        "--switch-track": "var(--pv-border-strong)",
-        "--switch-on": "var(--pv-accent-fg)",
-        "--switch-focus": "var(--pv-focus)",
+        **_MARK_COLORS,
+        **_MARK_INPUT,
+        "--switch-motion": "0.15s",
+        "width": "2.5rem",
+        "border-radius": "0.625rem",
     },
-    appearance="none",
-    flex_shrink=0,
-    box_sizing="border-box",
-    width="2.75rem",
-    height="1.5rem",
-    min_height="24px",
-    margin=0,
-    cursor="pointer",
-    border="1px solid var(--switch-track)",
-    border_radius="999px",
-    background_color="var(--switch-track)",
-    background_image=(
-        "radial-gradient(circle closest-side, var(--switch-thumb) calc(100% - 1px), "
-        "transparent 100%)"
-    ),
-    background_repeat="no-repeat",
-    background_size="1.125rem 1.125rem",
-    background_position="left 0.1875rem center",
-    transition="background-position 0.15s ease, background-color 0.15s ease",
     when={
-        ":checked": {
-            "background-color": "var(--switch-on)",
-            "border-color": "var(--switch-on)",
-            "background-position": "right 0.1875rem center",
+        "::before": {
+            "content": '""',
+            "position": "absolute",
+            "inset": "calc(50% - 0.625rem) 0",
+            "border": "1px solid var(--mark-edge)",
+            "border-radius": "0.625rem",
+            "background": "var(--mark-ground)",
         },
-        ":focus-visible": focus_ring(2, color="var(--switch-focus)"),
-        '[aria-invalid="true"]': {"border-color": "var(--pv-bad)"},
-        ":disabled": {"opacity": 0.5, "cursor": "not-allowed"},
+        "::after": {
+            "content": '""',
+            "position": "absolute",
+            "top": "calc(50% - 0.4375rem)",
+            "inset-inline-start": "0.1875rem",
+            "width": "0.875rem",
+            "height": "0.875rem",
+            "border-radius": "50%",
+            "background": "var(--mark-edge)",
+            "transition": "inset-inline-start var(--switch-motion) ease",
+        },
+        ":hover:not(:disabled)": _MARK_STATES[":hover:not(:disabled)"],
+        ":active:not(:disabled)": _MARK_STATES[":active:not(:disabled)"],
+        '[aria-invalid="true"]': {"--mark-rest": "var(--pv-bad)"},
+        ":checked::before": {"border-color": "var(--mark-fill)", "background": "var(--mark-fill)"},
+        ":checked::after": {
+            "inset-inline-start": "calc(100% - 1.0625rem)",
+            "background": "var(--mark-check)",
+        },
+        ":focus-visible::before": focus_ring(2, color="var(--mark-focus)"),
+        ":disabled": {
+            "cursor": "not-allowed",
+            "--mark-edge": "var(--mark-off)",
+            "--mark-fill": "var(--mark-off-fill)",
+            "--mark-check": "var(--mark-ground)",
+        },
     },
     media={
-        "(prefers-reduced-motion: reduce)": {"transition": "none"},
-        "(forced-colors: active)": {
-            "forced-color-adjust": "none",
-            "--switch-thumb": "Canvas",
-            "--switch-track": "ButtonText",
-            "--switch-on": "Highlight",
-            "--switch-focus": "Highlight",
-        },
+        "(prefers-reduced-motion: reduce)": {"--switch-motion": "0s"},
+        **_MARK_FORCED,
     },
+)
+# a select draws no arrow of its own: a chevron stands at its end edge, over the room its padding
+# leaves, and lets the pointer through to it
+_SELECT_BOX: Final = htmx.style(
+    position="relative",
+    display="grid",
+    when={
+        " > select": {"appearance": "none", "padding-inline-end": "2.25rem"},
+        ":has(> select:disabled) > span": {"color": "var(--pv-text-disabled)"},
+    },
+)
+_SELECT_CHEVRON: Final = htmx.style(
+    position="absolute",
+    inset_inline_end="0.75rem",
+    top="50%",
+    display="flex",
+    color="var(--pv-icon)",
+    pointer_events="none",
+    transform="translateY(-50%)",
 )
 _SLIDER_HEAD: Final = htmx.style(
     display="flex", justify_content="space-between", align_items="baseline", gap="0.75rem"
 )
-_SLIDER_VALUE: Final = htmx.style(font_weight=500, font_variant_numeric="tabular-nums")
+# the label of a slider is drawn as a label of a choice, at the weight of a button
+_SLIDER_LABEL: Final = htmx.style({**TEXT_STYLES["label-medium"], "font-weight": 500})
+_SLIDER_VALUE: Final = htmx.style(TEXT_STYLES["code-medium"], font_variant_numeric="tabular-nums")
+# a slider: a 4px track filled up to the thumb, a 1.25rem thumb with a 5px ring of the mark. Firefox
+# fills the track by itself (``::-moz-range-progress``); Chromium and WebKit draw it by a gradient
+# up to ``--slider-value`` (0 to 1), which the client script keeps as the thumb moves - without the
+# script the track has no fill. Under the pointer the ring is stronger with a halo of the accent;
+# the focus is a ring around the thumb. The forced-colors mode drops the backgrounds which draw
+# it, so there it opts out of the forced colours and sets system colours
 _SLIDER: Final = htmx.style(
+    {
+        "--slider-ring": "var(--pv-accent-fg)",
+        "--slider-strong": "var(--pv-text)",
+        "--slider-track": "var(--pv-border)",
+        "--slider-thumb": "var(--pv-surface)",
+        "--slider-focus": "var(--pv-focus)",
+        "--slider-halo": "color-mix(in srgb, var(--pv-accent) 12%, transparent)",
+        # Neutral/200 of the design, between the decorative and the strong border
+        "--slider-off": "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 25%)",
+        "--slider-fill": "var(--slider-ring)",
+        "--slider-shadow": "none",
+    },
+    appearance="none",
     width="100%",
     min_height="max(1.5rem, 24px)",
     margin=0,
-    accent_color="var(--pv-accent-fg)",
+    background="none",
+    cursor="pointer",
     when={
-        ":focus-visible": focus_ring(2),
-        ":disabled": {"opacity": 0.6, "cursor": "not-allowed"},
+        "::-webkit-slider-runnable-track": {
+            "height": "0.25rem",
+            "border-radius": "2px",
+            "background": (
+                "linear-gradient(to right, var(--slider-fill) calc(var(--slider-value, 0) * 100%), "
+                "var(--slider-track) 0)"
+            ),
+        },
+        "::-moz-range-track": {
+            "height": "0.25rem",
+            "border-radius": "2px",
+            "background": "var(--slider-track)",
+        },
+        "::-moz-range-progress": {
+            "height": "0.25rem",
+            "border-radius": "2px",
+            "background": "var(--slider-fill)",
+        },
+        "::-webkit-slider-thumb": {
+            "appearance": "none",
+            "width": "1.25rem",
+            "height": "1.25rem",
+            "margin-top": "-0.5rem",
+            "border": "5px solid var(--slider-ring)",
+            "border-radius": "50%",
+            "background": "var(--slider-thumb)",
+            "box-shadow": "var(--slider-shadow)",
+        },
+        "::-moz-range-thumb": {
+            "width": "1.25rem",
+            "height": "1.25rem",
+            "border": "5px solid var(--slider-ring)",
+            "border-radius": "50%",
+            "background": "var(--slider-thumb)",
+            "box-shadow": "var(--slider-shadow)",
+        },
+        ":hover:not(:disabled)": {
+            "--slider-ring": "color-mix(in srgb, var(--pv-accent-fg), var(--slider-strong) 25%)",
+            "--slider-shadow": "0 0 0 4px var(--slider-halo)",
+        },
+        ":focus-visible": {
+            "outline": "none",
+            "--slider-shadow": "0 0 0 2px var(--slider-thumb), 0 0 0 4px var(--slider-focus)",
+        },
+        ":disabled": {
+            "cursor": "not-allowed",
+            "--slider-ring": "var(--slider-off)",
+        },
+    },
+    media={
+        "(forced-colors: active)": {
+            "forced-color-adjust": "none",
+            "--slider-ring": "ButtonText",
+            "--slider-strong": "ButtonText",
+            "--slider-track": "GrayText",
+            "--slider-thumb": "Canvas",
+            "--slider-focus": "Highlight",
+            "--slider-halo": "Highlight",
+            "--slider-off": "GrayText",
+        },
     },
 )
 # a list of values: its rows one under another, each an input and the button which removes it. The
@@ -212,15 +504,20 @@ STYLES: Final = Styles.of(
     _FIELD_HINT,
     FIELD_INPUT,
     FIELD_MONOSPACE,
+    _TEXT_AREA,
     _FIELD_AUTOGROW,
     FIELD_ERROR,
     _CHOICE,
-    _CHOICE_INPUT,
+    CHECKBOX,
+    _RADIO,
     _GROUP,
     _CHOICES_STACK,
     _CHOICES_INLINE,
     _SWITCH,
+    _SELECT_BOX,
+    _SELECT_CHEVRON,
     _SLIDER_HEAD,
+    _SLIDER_LABEL,
     _SLIDER_VALUE,
     _SLIDER,
     _VALUE_LIST,
@@ -1140,14 +1437,10 @@ def _toggle(
                 disabled=disabled,
                 aria_describedby=described(control_id, hint=hint, error=error),
                 aria_invalid=True if error else None,
-                css=_SWITCH if kind == "switch" else _CHOICE_INPUT,
+                css=_SWITCH if kind == "switch" else CHECKBOX,
                 **attributes,
             ),
-            htmx.span(
-                accessible_name(label, what=FIELD_LABEL_WHAT),
-                required_mark(required),
-                css=FIELD_LABEL,
-            ),
+            htmx.span(accessible_name(label, what=FIELD_LABEL_WHAT), required_mark(required)),
             css=_CHOICE,
         ),
         field_notes(control_id, hint=hint, error=error),
@@ -1255,33 +1548,37 @@ def select(  # noqa: PLR0913 - the attributes of a select, each one optional
             for_=control_id,
             css=FIELD_LABEL,
         ),
-        htmx.select(
-            # a select without a chosen value shows the empty option, required or not: the first
-            # option is otherwise selected by the browser and ``required`` could never fail. A
-            # required select whose first option is empty is the "placeholder label option" of
-            # HTML, invalid until another one is chosen
-            None
-            if value is not None and required
-            else htmx.option(placeholder, value="", selected=value is None),
-            [
-                htmx.optgroup(
-                    [_select_option(option, value=value) for option in entry.options],
-                    label=entry.label,
-                )
-                if isinstance(entry, OptionGroup)
-                else _select_option(entry, value=value)
-                for entry in options
-            ],
-            id=control_id,
-            name=name,
-            required=required,
-            autocomplete=autocomplete,
-            autofocus=autofocus,
-            disabled=disabled,
-            aria_describedby=described(control_id, hint=hint, error=error),
-            aria_invalid=True if error else None,
-            css=FIELD_INPUT,
-            **live_validation(validate_endpoint, control_id),
+        htmx.div(
+            htmx.select(
+                # a select without a chosen value shows the empty option, required or not: the
+                # first option is otherwise selected by the browser and ``required`` could never
+                # fail. A required select whose first option is empty is the "placeholder label
+                # option" of HTML, invalid until another one is chosen
+                None
+                if value is not None and required
+                else htmx.option(placeholder, value="", selected=value is None),
+                [
+                    htmx.optgroup(
+                        [_select_option(option, value=value) for option in entry.options],
+                        label=entry.label,
+                    )
+                    if isinstance(entry, OptionGroup)
+                    else _select_option(entry, value=value)
+                    for entry in options
+                ],
+                id=control_id,
+                name=name,
+                required=required,
+                autocomplete=autocomplete,
+                autofocus=autofocus,
+                disabled=disabled,
+                aria_describedby=described(control_id, hint=hint, error=error),
+                aria_invalid=True if error else None,
+                css=FIELD_INPUT,
+                **live_validation(validate_endpoint, control_id),
+            ),
+            htmx.span(icon("chevron-down", size="small"), css=_SELECT_CHEVRON),
+            css=_SELECT_BOX,
         ),
         field_notes(control_id, hint=hint, error=error, live=validate_endpoint is not None),
         id=wrapper_id(validate_endpoint, control_id),
@@ -1399,6 +1696,7 @@ def unlabelled_text_area(  # noqa: PLR0913 - the attributes of a text area, each
             aria_invalid=True if error else None,
             css=[
                 FIELD_INPUT,
+                _TEXT_AREA,
                 *([FIELD_MONOSPACE] if mono else []),
                 *([_FIELD_AUTOGROW] if autogrow else []),
             ],
@@ -1438,8 +1736,10 @@ def field_group(
             if required and required_text
             else None,
         ),
-        None if group_id is None else field_notes(group_id, hint=hint, error=error),
+        None if group_id is None else field_notes(group_id, hint=hint, error=None),
         children,
+        # the error under the rows, as the error of a field is under its box
+        None if group_id is None else field_notes(group_id, hint=None, error=error),
         id=group_id,
         aria_describedby=None if group_id is None else described(group_id, hint=hint, error=error),
         css=_GROUP,
@@ -1493,7 +1793,7 @@ def _choice_group(
                             disabled=option.disabled,
                             required=native_required,
                             aria_invalid=True if error else None,
-                            css=_CHOICE_INPUT,
+                            css=CHECKBOX if kind == "checkbox" else _RADIO,
                         ),
                         htmx.span(accessible_name(option_label(option), what="An option label")),
                         css=_CHOICE,
@@ -1799,7 +2099,7 @@ def slider(
     return htmx.div(
         htmx.div(
             htmx.label(
-                accessible_name(label, what=FIELD_LABEL_WHAT), for_=control_id, css=FIELD_LABEL
+                accessible_name(label, what=FIELD_LABEL_WHAT), for_=control_id, css=_SLIDER_LABEL
             ),
             htmx.output(
                 _plain(value), id=output_id, for_=control_id, aria_live="off", css=_SLIDER_VALUE
