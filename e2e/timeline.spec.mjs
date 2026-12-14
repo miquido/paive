@@ -48,6 +48,18 @@ const grouped = (items) => {
   return new Set(days).size === days.length;
 };
 
+// a page loaded as a reader loads it: the button sends its request once it comes into view
+// (`intersect once`), so a click would race it - the scroll of the click loads the page, the
+// answer replaces the button before the click lands, and each retry scrolls the next button in and
+// loads one page more, until the pages run out. Scrolling is the load; it may find the button
+// already replaced, which is the load done
+const loadByScrolling = async (page) => {
+  await page
+    .getByRole("button", { name: LOAD_MORE })
+    .scrollIntoViewIfNeeded({ timeout: SCROLL_TIMEOUT })
+    .catch(() => undefined);
+};
+
 // the streamed entries have arrived
 const settled = async (page) => {
   await page.goto("/activity");
@@ -92,7 +104,7 @@ test("the newest live entry is announced by a hidden status, the list is no live
 test("paging appends older entries under one heading per day, across the page boundary", async ({
   page,
 }) => {
-  // a short window keeps the button below the fold, so only the click loads a page
+  // a short window keeps the button below the fold, so nothing loads before it is brought in
   await page.setViewportSize({ height: 300, width: 1280 });
   const timeline = await settled(page);
   const before = await children(timeline);
@@ -100,7 +112,7 @@ test("paging appends older entries under one heading per day, across the page bo
     before.filter(({ day, kind }) => kind === "heading" && day === PAGE_BOUNDARY_DAY),
   ).toHaveLength(1);
 
-  await page.getByRole("button", { name: LOAD_MORE }).click();
+  await loadByScrolling(page);
   await expect
     .poll(async () => (await children(timeline)).filter(({ kind }) => kind === "entry").length)
     .toBeGreaterThan(before.filter(({ kind }) => kind === "entry").length);
@@ -140,7 +152,7 @@ test("the timeline has no accessibility violations after live entries and a page
 }) => {
   await page.setViewportSize({ height: 300, width: 1280 });
   await settled(page);
-  await page.getByRole("button", { name: LOAD_MORE }).click();
+  await loadByScrolling(page);
   await expect(page.getByRole("heading", { level: 2, name: "2026-03-09" })).toBeVisible();
   expect(await scan(page)).toEqual([]);
 });
