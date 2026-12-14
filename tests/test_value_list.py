@@ -31,7 +31,8 @@ def template_of(html: str, /) -> str:
 
 
 def inputs_of(html: str, /) -> Sequence[str]:
-    return re.findall(r"<input [^>]*>", html)
+    # the inputs of the rows: not the hidden one which sends the key of the list
+    return re.findall(r'<input (?![^>]*type="hidden")[^>]*>', html)
 
 
 def test_a_value_list_is_a_fieldset_of_rows_which_share_the_name() -> None:

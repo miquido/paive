@@ -71,6 +71,7 @@ export const DROP_ZONE_STATUS = "status";
 export const EDIT_FORM = "edit-form";
 export const EDIT_CANCEL = "edit-cancel";
 export const FORM_RESET = "reset-on-success";
+export const LISTS = "pv-lists";
 export const ERROR_SUMMARY = "error-summary";
 export const AUTOFOCUS = "autofocus";
 export const ERROR_SUFFIX = "-error";

@@ -53,6 +53,7 @@ from haiway import State, ValidationError, Verifier
 from haiway.attributes import Attribute
 
 from paive._context import state_of
+from paive._hooks import LISTS
 from paive._moments import (
     WallClock,
     clock_text,
@@ -929,6 +930,10 @@ def _form(kind: type[State], /) -> _Form:
             f"{kind.__qualname__} has fields named as another is sent: {', '.join(crossed)}"
         )
 
+    # the key the list controls send the keys of their lists under is no field of any form
+    if LISTS in keys:
+        raise TypeError(f"{kind.__qualname__} has a field sent under {LISTS}, the key of the lists")
+
     return _Form(members=members, shapes=shapes)
 
 
@@ -945,8 +950,8 @@ def field_shapes(kind: type[State]) -> Sequence[FieldShape]:
         marker which does not fit it, one marker given twice, or a marker given as its class
         (``Annotated[str, Length]``) instead of a value of it; for a nested ``State`` which holds
         itself, is nested deeper than ``_MOST_NESTED``, is in a sequence, a set or a union with
-        anything but ``None``, or is marked; for two fields sent under the same key; and for a
-        field whose name is the key of another.
+        anything but ``None``, or is marked; for two fields sent under the same key; for a
+        field whose name is the key of another; and for a field sent under ``LISTS``.
     """
     return _form(kind).shapes
 
@@ -1080,7 +1085,10 @@ def form_values(state: State, /) -> Mapping[str, Sequence[str]]:
     A choice in a ``Sequence`` or a ``Set`` is written once, in the order of the choices; any other
     set in the order of its texts. A nested ``State`` writes its fields under their dotted keys
     (``address.street``), as ``bind_form`` reads them; a nested field which holds ``None`` writes
-    nothing.
+    nothing. Under ``pv-lists`` it writes the key of every ``Sequence`` and ``Set`` field which is
+    not ``Sensitive``, in the order of the fields - those inside a nested field which holds
+    ``None`` included -, as the list controls of a form send it: so an empty list reads back empty,
+    whatever its default.
 
     A field marked ``Sensitive`` is left out: a secret is shown by no form. A form which shows it
     sends nothing for it, and ``bind_form`` takes its default.
@@ -1097,6 +1105,8 @@ def form_values(state: State, /) -> Mapping[str, Sequence[str]]:
     - a field which is optional (``X | None``) with a default other than ``None``, holding
       ``None``, which reads back as the default; and one without a default (``X | None`` is
       required), which a form cannot send empty
+    - a ``Sequence`` or ``Set`` which is optional, holding ``None``, which reads back empty; and an
+      empty one without a default, which fails as missing
     - a secret
     - a ``Sequence[str]`` which ``ui.fields_of`` shows as a group given ``options``: the order is
       the one of the options, and a repeated text is sent once
@@ -1125,8 +1135,14 @@ def form_values(state: State, /) -> Mapping[str, Sequence[str]]:
         nested ``State`` which a form cannot hold, or two fields have the same key or the name of
         one is the key of another (see ``bind_form``).
     """
+    form: _Form = _form(type(state))
     values: MutableMapping[str, Sequence[str]] = {}
-    _write(_form(type(state)).members, state, values)
+    _write(form.members, state, values)
+    # every list control sends the key of its list, a row or a box checked or not - those of a
+    # nested field which holds ``None`` too, as its controls are in the form all the same
+    if listed := tuple(shape.key for shape in form.shapes if shape.many and not shape.sensitive):
+        values[LISTS] = listed
+
     return values
 
 
@@ -1506,7 +1522,9 @@ class _Missing(Exception):
     """A required field which the form does not hold."""
 
 
-def _read_field(leaf: _Leaf, value: str | Sequence[str] | None, /, *, strip: bool) -> Any:
+def _read_field(
+    leaf: _Leaf, value: str | Sequence[str] | None, /, *, listed: AbstractSet[str], strip: bool
+) -> Any:
     # the value of the field - raises what bind_form collects as its failure
     shape: FieldShape = leaf.shape
     present: Sequence[str] = submitted_texts(value)
@@ -1527,6 +1545,10 @@ def _read_field(leaf: _Leaf, value: str | Sequence[str] | None, /, *, strip: boo
                 raise _Missing
 
             case Preset(value=preset):
+                # a list whose control sent its key and no value was cleared, not left out
+                if shape.many and shape.key in listed:
+                    return leaf.attribute.validate(())
+
                 return preset()
 
     texts: Sequence[Any] = [_checked(shape, shape.choices.get(text, text)) for text in present]
@@ -1550,12 +1572,17 @@ def _read_leaf(
     /,
     *,
     given: Mapping[str, str],
+    listed: AbstractSet[str],
     strip: bool,
 ) -> Mapping[str, Any] | FormErrors:
     # what a field which is no ``State`` adds to its ``State``, or its failure
     cause: BaseException | None
     try:
-        return {leaf.attribute.name: _read_field(leaf, values.get(leaf.shape.key), strip=strip)}
+        return {
+            leaf.attribute.name: _read_field(
+                leaf, values.get(leaf.shape.key), listed=listed, strip=strip
+            )
+        }
 
     except _Missing:
         cause = None
@@ -1574,19 +1601,23 @@ def _read_nested(
     /,
     *,
     given: Mapping[str, str],
+    listed: AbstractSet[str],
     strip: bool,
 ) -> Mapping[str, Any] | FormErrors:
     # what a nested ``State`` adds to the one which holds it, or the failures of its fields
     match nested.blank:
         case "none":
-            # every field of it blank - an unchecked checkbox included - is ``None``
+            # every field of it blank - an unchecked checkbox included - is ``None``; the keys of
+            # its lists in ``listed`` say nothing of it, as their controls send them always
             if not any(submitted_texts(values.get(shape.key)) for shape in _shapes(nested.members)):
                 return {nested.attribute.name: None}
 
         case "fields":
             pass
 
-    match _bound(nested.kind, nested.members, values, at=nested, given=given, strip=strip):
+    match _bound(
+        nested.kind, nested.members, values, at=nested, given=given, listed=listed, strip=strip
+    ):
         case FormErrors() as errors:
             return errors
 
@@ -1602,6 +1633,7 @@ def _bound[S: State](
     *,
     at: _Nested | None,
     given: Mapping[str, str],
+    listed: AbstractSet[str],
     strip: bool,
 ) -> S | FormErrors:
     # ``kind`` read from the form: the ``State`` of the form, or the one of the nested field ``at``
@@ -1612,11 +1644,11 @@ def _bound[S: State](
         match member:
             case _Leaf():
                 outcome: Mapping[str, Any] | FormErrors = _read_leaf(
-                    member, values, given=given, strip=strip
+                    member, values, given=given, listed=listed, strip=strip
                 )
 
             case _Nested():
-                outcome = _read_nested(member, values, given=given, strip=strip)
+                outcome = _read_nested(member, values, given=given, listed=listed, strip=strip)
 
         match outcome:
             case FormErrors() as errors:
@@ -1658,6 +1690,15 @@ def bind_form[S: State](
     ``False`` when absent, whatever its default. An absent optional field is left out, so its
     default applies.
 
+    A ``Sequence`` or ``Set`` which sent no value but blanks is absent as well, unless the form
+    names it under the key ``pv-lists``, which ``ui.value_list`` and ``ui.checkbox_group`` send
+    with the key of their list beside their rows or boxes: then its rows were removed or its boxes
+    unchecked, and it is empty - even where its default is not, an optional one empty and not
+    ``None`` - while one without a default still fails as missing. A list named by a nested key
+    (``address.phones``) is named so there too. A text of ``pv-lists`` which names no list of
+    ``kind`` is ignored, as a key which is no field is, and so is ``pv-lists`` for whether an
+    optional nested ``State`` was left blank, as the controls of its lists send it always.
+
     An ``int`` is read from ASCII digits with an optional sign, surrounded by whitespace at most:
     ``1_000``, ``٣`` or ``1e3`` are refused. A ``float`` is read from ASCII decimal or exponent
     notation and must be finite: ``nan``, ``inf``, ``1e400`` or ``1_0`` are refused.
@@ -1668,7 +1709,8 @@ def bind_form[S: State](
     other field, and an optional ``bool``, makes the call raise ``TypeError``, as does a key of
     ``messages`` which is no field, a ``Length`` on anything but a single ``str``, ``Bounds`` on
     anything but a single ``int``, ``float``, ``date``, ``time`` or ``datetime`` or of another kind
-    than the field, and a marker given twice to a field. ``bind_form`` does not read a ``Control``:
+    than the field, a marker given twice to a field, and a field sent under ``pv-lists``.
+    ``bind_form`` does not read a ``Control``:
     it reads a value the same with or without one, and whether the control of the field takes it
     is checked by ``ui.fields_of``, which writes the control.
 
@@ -1749,4 +1791,7 @@ def bind_form[S: State](
     """
     form: _Form = _form(kind)
     given: Mapping[str, str] = given_by_field(kind, form.shapes, messages or {}, what="messages")
-    return _bound(kind, form.members, values, at=None, given=given, strip=strip)
+    # the keys of the lists whose controls are in the form; one which names no list is ignored, as
+    # a key which names no field is
+    listed: AbstractSet[str] = frozenset(submitted_texts(values.get(LISTS)))
+    return _bound(kind, form.members, values, at=None, given=given, listed=listed, strip=strip)

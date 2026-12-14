@@ -10,6 +10,7 @@ from haiway import State, Verifier
 from paive._context import state_of
 from paive._hooks import (
     ERROR_SUFFIX,
+    LISTS,
     SLIDER_OUTPUT,
     VALUE_LIST,
     VALUE_LIST_ADD,
@@ -1479,27 +1480,32 @@ def _choice_group(
     group_id: str = field_id(id, name)
     return field_group(
         legend,
-        htmx.div(
-            [
-                htmx.label(
-                    htmx.input(
-                        id=f"{group_id}-{index}",
-                        name=name,
-                        type=kind,
-                        value=option.value,
-                        checked=option.value in selected,
-                        disabled=option.disabled,
-                        required=native_required,
-                        aria_invalid=True if error else None,
-                        css=_CHOICE_INPUT,
-                    ),
-                    htmx.span(accessible_name(option_label(option), what="An option label")),
-                    css=_CHOICE,
-                )
-                for index, option in enumerate(known)
-            ],
-            css=picked(_CHOICE_LAYOUTS, layout, "layout"),
-        ),
+        [
+            htmx.div(
+                [
+                    htmx.label(
+                        htmx.input(
+                            id=f"{group_id}-{index}",
+                            name=name,
+                            type=kind,
+                            value=option.value,
+                            checked=option.value in selected,
+                            disabled=option.disabled,
+                            required=native_required,
+                            aria_invalid=True if error else None,
+                            css=_CHOICE_INPUT,
+                        ),
+                        htmx.span(accessible_name(option_label(option), what="An option label")),
+                        css=_CHOICE,
+                    )
+                    for index, option in enumerate(known)
+                ],
+                css=picked(_CHOICE_LAYOUTS, layout, "layout"),
+            ),
+            # checkboxes send the key of their list, so ``bind_form`` tells none checked from a
+            # group which is not in the form; a radio group holds one value, never a list
+            hidden(name=LISTS, value=name) if kind == "checkbox" else None,
+        ],
         group_id=group_id,
         required=required,
         required_text=None if native_required else required_text,
@@ -1532,7 +1538,9 @@ def checkbox_group(
     from assistive technology, the legend of a required group also says ``required_text`` there,
     ``checkbox_group_required_text`` of ``Texts`` when not given; a ``required_text`` given for a
     group which is not ``required`` is a ``MarkupError``, as nothing would show it. ``layout`` is
-    one option under another, or side by side.
+    one option under another, or side by side. Beside the boxes a hidden input sends ``name`` under
+    the key ``pv-lists``, so ``bind_form`` reads a group with none checked as an empty list - not
+    as absent, which would be the default of its field.
     """
     if isinstance(values, str):
         raise MarkupError("The selected values are a collection of texts, not one text")
@@ -1634,15 +1642,18 @@ def value_list(  # noqa: PLR0913 - the attributes of an input, each one optional
     once for each row, in order (``read_form_values``, a ``Sequence`` field of ``bind_form``).
 
     The ``values`` are the rows shown, as the inputs show them: texts, in order, a repeated one
-    kept; without any there is one empty row, which a form sends as a blank and ``bind_form``
-    drops. The list is a ``fieldset`` named by the ``label`` with the id ``id``, or ``pv-<name>``
-    when not given, which is what ``ui.error_summary`` links to; the ``hint`` and the ``error``
-    describe it, and an ``error`` marks its inputs invalid. ``required`` writes the mark only, as
-    for a ``checkbox_group``: HTML cannot require "at least one" value, so the server checks it;
-    the legend of a required list also says ``required_text`` to assistive technology,
-    ``value_list_required_text`` of ``Texts`` when not given; a ``required_text`` given for a list
-    which is not ``required`` is a ``MarkupError``, as nothing would show it. ``type``,
-    ``placeholder``, ``step`` and ``autocomplete`` are those of every input of the list.
+    kept; without any there is one empty row, which a form sends as a blank and ``bind_form`` drops.
+    Beside the rows a hidden input sends ``name`` under the key ``pv-lists``, which neither a
+    removal nor a reset takes: ``bind_form`` reads a list whose every row is removed or blank as an
+    empty one - not as absent, which would be the default of its field. The list is a ``fieldset``
+    named by the ``label`` with the id ``id``, or ``pv-<name>`` when not given, which is what
+    ``ui.error_summary`` links to; the ``hint`` and the ``error`` describe it, and an ``error``
+    marks its inputs invalid. ``required`` writes the mark only, as for a ``checkbox_group``: HTML
+    cannot require "at least one" value, so the server checks it; the legend of a required list also
+    says ``required_text`` to assistive technology, ``value_list_required_text`` of ``Texts`` when
+    not given; a ``required_text`` given for a list which is not ``required`` is a ``MarkupError``,
+    as nothing would show it. ``type``, ``placeholder``, ``step`` and ``autocomplete`` are those of
+    every input of the list.
 
     With the script each row has a button which removes it, and the button after the list adds an
     empty row from a template in the page, with no request; the focus goes to the new input, and
@@ -1737,6 +1748,9 @@ def value_list(  # noqa: PLR0913 - the attributes of an input, each one optional
                 row(None, item_template, remove_template, hidden=False),
                 data={VALUE_LIST_PART: VALUE_LIST_TEMPLATE},
             ),
+            # outside the rows, so neither a removal nor a reset takes it: ``bind_form`` reads the
+            # list as cleared when every row is removed or blank, not as absent
+            hidden(name=LISTS, value=name),
             data={VALUE_LIST: label},
             css=_VALUE_LIST,
         ),

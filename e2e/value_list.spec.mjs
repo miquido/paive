@@ -4,6 +4,8 @@ import { HTTP, scan, test } from "./fixtures.mjs";
 const LIST = /^Tags/u;
 const SHOWN = ["design", "release"];
 const DESCRIBED_BY_ERROR = /pv-tags-error/u;
+const NICKNAMES = /^Other names/u;
+const NAME = /^Name/u;
 
 // the list of tags of the lab, once the script showed its buttons
 const open = async (page) => {
@@ -128,4 +130,26 @@ test("a list with rows added and an error passes axe", async ({ page }) => {
   await save(page);
   await expect(page.locator("#pv-tags-error")).not.toBeEmpty();
   expect(await scan(page, { scope: "#lab-tags" })).toEqual([]);
+});
+
+test("a list whose every row is removed is saved empty, not as its default", async ({ page }) => {
+  await page.goto("/lab");
+  const form = page.getByRole("form", { name: "Profile" });
+  const names = form.getByRole("group", { name: NICKNAMES });
+  await expect(names.getByRole("button", { exact: true, name: "Add" })).toBeVisible();
+  expect(await valuesOf(names)).toEqual(["Sunny"]);
+
+  await names.getByRole("button", { exact: true, name: "Remove Other names 1" }).click();
+  await expect(names.getByRole("textbox")).toHaveCount(0);
+  await form.getByRole("textbox", { name: NAME }).fill("Ada");
+  await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith("/lab/profile")),
+    form.getByRole("button", { name: "Save profile" }).click(),
+  ]);
+
+  const saved = page.getByRole("form", { name: "Profile" });
+  await expect(saved.getByText("Saved.")).toBeVisible();
+  // the profile saved has no other names - one empty row - where without the key of the list
+  // the form would have been read as not holding them, and saved with the default
+  expect(await valuesOf(saved.getByRole("group", { name: NICKNAMES }))).toEqual([""]);
 });

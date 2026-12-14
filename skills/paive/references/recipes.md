@@ -303,7 +303,8 @@ async def save_account(request):
 
 - `form_values(account)` is the mapping a form showing `account` sends, what `bind_form` reads back;
     a `Sensitive` field is left out, a `bool` is `"true"` while it is `True`, a `datetime` the wall
-    clock of the `time_zone` of the `Formats` (the fractions of a second are lost).
+    clock of the `time_zone` of the `Formats` (the fractions of a second are lost), and the keys of
+    the lists are under `pv-lists`, as their controls send them, so an empty list reads back empty.
 - `fields_of(Account, labels=LABELS)` returns `{"email": node, ...}` in the order of the `State`:
     `ui.form(columns(fields["email"], fields["seats"]), ...)` lays them out; put `ui.error_summary`
     above them yourself, its links go to `pv-<key>`. Two such forms in one page each get a

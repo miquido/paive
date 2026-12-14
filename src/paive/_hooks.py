@@ -143,6 +143,12 @@ EDIT_CANCEL: Final = "edit-cancel"
 # the attribute which marks a form to be cleared once its request succeeded
 FORM_RESET: Final = "reset-on-success"
 
+# the key of the hidden input which ``ui.checkbox_group`` and ``ui.value_list`` write beside their
+# controls, its value the name of the list: a form sends it whether or not any row or box is, so
+# ``bind_form`` reads a list it names which sent no value as empty, not as absent. A form key, not
+# a ``data-`` attribute: the client script does not read it
+LISTS: Final = "pv-lists"
+
 # the attribute of an error summary; the client script moves the focus to the control of a clicked
 # error (a summary asks for the focus by its ``autofocus``, which the script honours in a swap)
 ERROR_SUMMARY: Final = "error-summary"

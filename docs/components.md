@@ -965,7 +965,9 @@ Accessibility, which every field shares:
     ids `<id>-0`, `<id>-1` and so on, all marked invalid with an `error`. HTML cannot require at
     least one checkbox of a group: `required` writes the mark and says `required_text`
     (`checkbox_group_required_text` of `Texts`) to assistive technology in the legend, so the server
-    checks it and answers with an `error`
+    checks it and answers with an `error`. A `checkbox_group` also writes a hidden input which sends
+    its `name` under the key `pv-lists`, so `bind_form` reads it with nothing checked as an empty
+    list, not as absent (see below)
 - `form(label=...)` is its accessible name. `reset=True` clears the form once its own submit
     succeeded (2xx) and nothing in it was edited meanwhile: a refused one keeps what was typed, and
     a request of a control inside it (a live `validate_endpoint`, an editor preview) never resets
@@ -1165,6 +1167,15 @@ async def signup(request):
     sequence takes them all. A `bool` is `True` when it is present, as a checkbox is, `False` when
     absent whatever its default, and is never required; its verifiers run. Verifiers are caught for
     `ValueError`, `TypeError` and `ValidationError` only, any other exception propagates
+- A `Sequence` or `Set` which sent no value but blanks is absent too, unless the form names it under
+    the key `pv-lists`: `ui.value_list` and `ui.checkbox_group` send their `name` there, beside
+    their rows or boxes, so a list whose rows were all removed or whose boxes were all unchecked was
+    cleared. It is empty then, even where its default is not (an optional one is empty, not `None`);
+    one without a default still fails as missing, as a required group of checkboxes with none
+    checked must. A list of a nested `State` is named by its dotted key (`address.phones`). A text
+    of `pv-lists` which names no list of the `State` is ignored, as a key which is no field; a field
+    sent under `pv-lists` itself is a `TypeError`. A form written by hand which sends a list sends
+    its key there too, to be clearable
 - Every failing field is collected, in the order of the fields. The message is the first that
     applies: the message of a `FieldError` raised by a verifier of the field, `messages` of its name
     (the form key or the field name), or a default by the type - "Enter a value" (a missing one),
@@ -1358,7 +1369,8 @@ async def settings(request):
     only what they take; a `hint` of your own is shown as for any control
 - `value` is `None` (the defaults), an instance (shown through `form_values`) or the raw submission
     (what `read_form_values` returned, shown as typed: a text which is no choice of a select or a
-    group is dropped, a scalar sent twice shows the last one). A secret is shown from none of them
+    group is dropped, a scalar sent twice shows the last one, a list sent empty is empty). A secret
+    is shown from none of them
 - `bind_form`, `form_values` and `fields_of` raise `TypeError` for whatever `bind_form` cannot read
     (a nested `State` which a form cannot hold, a mapping, a union, a choice a form sends as a blank
     or as the text of another) and for a marker which does not fit (a `Length` on anything but a
@@ -1377,13 +1389,15 @@ async def settings(request):
     second, the time zone of a `time` (read back without one), a `datetime` without a time zone
     (read back aware, as UTC in the zone of the `Formats`) or in an hour the clocks of the zone
     repeat or skip (`bind_form` refuses it), a blank text, `X | None` holding `None` with a default
-    other than `None`, a secret, and a `Sequence[str]` given `options` (its order is the options',
-    each text once). A choice in a sequence or a set is always written once, in the order of the
-    choices
+    other than `None` (an optional `Sequence` or `Set` holding `None` reads back empty), a secret,
+    and a `Sequence[str]` given `options` (its order is the options', each text once). A choice in a
+    sequence or a set is always written once, in the order of the choices. Under `pv-lists` it
+    writes the key of every `Sequence` and `Set` which is not a secret, in the order of the fields,
+    as the list controls send it, so an empty list reads back empty whatever its default
 - The form is the `State`: `X | None` without a default is required and cannot be sent empty, an
     optional field with a default other than `None` cannot be cleared back to `None` (a blank is the
-    default), a `Sequence` or `Set` field with a non-empty default cannot be cleared (a form sending
-    no row or only blank rows binds the default, as for a group of checkboxes), and a `Sensitive`
+    default), a `Sequence` or `Set` field is cleared by its control whatever its default (no row,
+    only blank rows or no box checked binds an empty one, through `pv-lists`), and a `Sensitive`
     field left blank on editing becomes its default. For a secret which keeps its value when blank,
     declare it `Annotated[str | None, Sensitive] = None` and read `None` as "keep"
 
@@ -1643,7 +1657,10 @@ async def people(request: Request) -> Response:
 fit as there are no options to choose from: tags, addresses, ports. It is a `fieldset` named by the
 `label`, with one input for each of the `values` (texts, in order, a repeated one kept; one empty
 row when there are none), all sharing `name`, so a form sends the key once for each row, in order
-(`read_form_values`, a `Sequence` field of `bind_form`, which drops a blank).
+(`read_form_values`, a `Sequence` field of `bind_form`, which drops a blank). Beside the rows a
+hidden input sends `name` under the key `pv-lists`, which neither a removal nor a reset takes, so
+`bind_form` reads a list whose every row was removed or left blank as empty, not as the default of
+its field.
 
 ```python
 from paive import ui

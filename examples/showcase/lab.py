@@ -282,7 +282,8 @@ class Profile(State):
     age: Annotated[int, Bounds(min=0, max=150)] = 30
     birthday: date | None = None
     role: Literal["admin", "editor", "viewer"] = "viewer"
-    nicknames: Sequence[str] = ()
+    # a default to clear: a list whose every row is removed is saved empty, not as its default
+    nicknames: Sequence[str] = ("Sunny",)
     bio: Annotated[str, Length(max=200), Control(lines=3)] = ""
     newsletter: bool = False
 

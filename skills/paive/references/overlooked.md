@@ -107,7 +107,10 @@ constants are in `paive.components`); verify signatures with `help(...)`.
     `bool | None`); every error is collected. A form built from a `State` is the `State`: an optional
     field with a default other than `None` cannot be cleared back to `None`, and a `Sensitive` field
     left blank on editing becomes its default - declare `Annotated[str | None, Sensitive] = None` and
-    read `None` as "keep". Its words are `labels` (`FieldText`), never the names of the attributes.
+    read `None` as "keep". A `Sequence`/`Set` shown as a `ui.value_list` or a checkbox group can be
+    cleared whatever its default: the control sends its key under `pv-lists`, and a list so named
+    with no value binds empty - a list written by hand without that key reads as absent, so its
+    default. Its words are `labels` (`FieldText`), never the names of the attributes.
     An error of the form as a whole (`FieldError` without `field` from `__init__`) is `errors.form`,
     not in `errors.fields`. Limits are `Annotated[str, Length(...)]` / `Annotated[int, Bounds(...)]` on the
     type (`Annotated` outermost, as haiway requires; `Control(...)` is the marker for a text area

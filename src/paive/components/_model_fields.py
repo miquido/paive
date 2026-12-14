@@ -690,8 +690,8 @@ def fields_of[S: State](
     whose default is an instance, the values of that instance, and nothing inside one whose default
     is ``None``; an instance, what ``form_values`` gives for it; a mapping - what
     ``read_form_values`` returned for a refused form - what was typed, as it was typed (a text which
-    is no choice of a select or a group is dropped, a scalar sent twice shows the last one). A
-    secret is shown from none of them.
+    is no choice of a select or a group is dropped, a scalar sent twice shows the last one, a list
+    sent empty is empty). A secret is shown from none of them.
     ``errors`` are the messages ``bind_form`` answered (``FormErrors.fields``), by form key or by
     field name - dotted for a field of a nested ``State`` -, each shown under its control.
 
@@ -702,15 +702,17 @@ def fields_of[S: State](
 
     A form is the ``State``: ``X | None`` without a default is required, so the form cannot send it
     empty; one with a default other than ``None`` cannot be cleared back to ``None``, as a blank is
-    the default, and so a ``Sequence`` or ``Set`` field with a non-empty default cannot be cleared:
-    a form sending no row or only blank rows binds the default, as for a group of checkboxes; a
-    ``Sensitive`` field left blank on editing becomes its default. Give a field which
+    the default; a ``Sequence`` or ``Set`` can be cleared, whatever its default, as its value list
+    or group of checkboxes sends the key of the list under ``pv-lists`` - no row, only blank rows or
+    no box checked binds an empty one (an optional one too, not ``None``); a ``Sensitive`` field
+    left blank on editing becomes its default. Give a field which
     keeps what it was when blank the type ``Annotated[str | None, Sensitive] = None`` and read
     ``None`` as "keep". What a form shows and sends is what ``form_values`` writes, so a form sent
     back binds to the state it showed but for the exceptions listed there (the fractions of a
     second, a ``datetime`` without a time zone or in an hour the clocks of the zone repeat or skip,
     an aware ``time``, a blank text, a secret, the order and repeats of a ``Sequence[str]``
-    given ``options``, and what a nested ``State`` which sends nothing reads back as).
+    given ``options``, an optional list holding ``None``, and what a nested ``State`` which sends
+    nothing reads back as).
 
     Parameters
     ----------

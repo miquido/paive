@@ -223,12 +223,14 @@ Forms and fields:
     `ui.text_area(label, *, name, rows=4, mono=, autogrow=, autocomplete=None, autofocus=False,
     validate_endpoint=, ...)`, `ui.checkbox` (`required=`, `disabled=`),
     `ui.switch` (`value="true"`, sent only while checked; `required=`, `disabled=`, `action=Action(...)` sends it as it changes: `GET`/`DELETE` the switch alone, `POST`/`PUT`/`PATCH` the form around it),
-    `ui.checkbox_group(legend, *, name, options, values=())` (repeated `name`),
+    `ui.checkbox_group(legend, *, name, options, values=())` (repeated `name`, and `name` under
+    `pv-lists` in a hidden input, so none checked binds an empty list),
     `ui.value_list(label, *, name, values=(), type="text", id=, required=, required_text=, placeholder=,
     step=, autocomplete=, hint=, error=, add_label=, remove_label=, item_text=)` (a `fieldset` of one
     input for each value sharing `name`, so a form sends the key once for each row, in order; `type` is
     an `InputType`, exported by `paive.components`; with script a button removes a row and one adds an
-    empty row, without it the rows shown are sent; `required` writes the mark only, the server checks;
+    empty row, without it the rows shown are sent; a hidden input outside the rows sends `name` under
+    `pv-lists`, so every row removed binds an empty list; `required` writes the mark only, the server checks;
     `remove_label` and `item_text` are templates with `{label}` and the required `{number}`: `Texts.value_list_add_label`,
     `value_list_remove_label`, `value_list_item_text`, `value_list_required_text`),
     `ui.combobox(label, *, name, options=(), suggestions=None, value=None, custom=False, id=,
@@ -327,7 +329,9 @@ Forms and fields:
     an enumeration, and a marker (`Length`, `Bounds`, `Control`) which does not fit its field are a
     `TypeError`. A blank is the default:
     an optional field with a default other than `None` cannot be cleared, and a `Sensitive` left blank becomes its
-    default - declare a secret which is kept when blank as `Annotated[str | None, Sensitive] = None`.
+    default - declare a secret which is kept when blank as `Annotated[str | None, Sensitive] = None`;
+    a `Sequence`/`Set` is cleared by its control whatever its default (through `pv-lists`), and a list
+    sent empty is shown empty.
     A field typed as a `State` (or `State | None`) is a nested form: `bind_form` reads it from dotted keys
     (`address.street`, the alias of each level else its name), `fields_of` returns one control for each leaf
     by its dotted name (id `pv-address-street`, no label or control for the group), and `labels`, `messages`,
@@ -338,7 +342,8 @@ Forms and fields:
     nested field with a default are never `required` in the HTML. The structure comes from the types: at most 8 levels
     below the form, no cycles, no `Sequence` of `State`s, no name of a field which is the key of another (a `TypeError`).
     `form_values` writes the dotted keys; a nested `State` of which nothing is sent reads back as `None` under a default of
-    `None`, and a blank field below a default instance as its value there.
+    `None`, and a blank field below a default instance as its value there. It writes the key of every list which is not
+    `Sensitive` under `pv-lists`, so an empty list reads back empty; an optional list holding `None` reads back empty.
 
     ```python
     from collections.abc import Mapping, Sequence
@@ -1015,7 +1020,11 @@ async def create(request: Request) -> Response:
     `datetime-local` and `ui.datetime_field` send) is the wall clock of the `time_zone` of the
     `Formats` of the context and is bound aware, in that zone (a time the clocks of the zone show
     twice or never is a field error: `BindingText.ambiguous_datetime`, `nonexistent_datetime`). A
-    blank value (empty or whitespace) is absent, a `bool` is a checkbox (`False` when absent),
+    blank value (empty or whitespace) is absent, a `bool` is a checkbox (`False` when absent), a
+    `Sequence`/`Set` with no value but blanks is absent unless its key (dotted when nested) is sent under
+    `pv-lists` - as `ui.value_list` and `ui.checkbox_group` send it -, then empty whatever its default (one
+    without a default is still missing; a text of `pv-lists` naming no list is ignored, a field sent
+    under `pv-lists` is a `TypeError`),
     `int`/`float` take ASCII notation only (finite), only `ValueError`, `TypeError` and
     `ValidationError` of verifiers are collected, every error is collected; a message is the
     `FieldError` of a verifier, else `messages` of the field, else a default by type.

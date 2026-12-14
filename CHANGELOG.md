@@ -198,6 +198,13 @@ Breaking changes of the API are marked **Breaking** under Changed.
     (`"{label} {number}"`), each of the last two with the required `{number}`, the place of the row
     counted from 1, and `value_list_required_text` (`"required"`). `InputType`, the type of its
     `type`, is exported by `paive.components`.
+- The key `pv-lists`, which tells a list sent empty from one not in the form: `ui.value_list` and
+    `ui.checkbox_group` write a hidden input which sends their `name` under it (outside the rows,
+    so neither a removal nor a reset takes it), and `form_values` writes there the key of every
+    `Sequence` and `Set` field which is not `Sensitive`. `bind_form` reads a list it names (dotted
+    for a nested one) which sent no value but blanks as empty, whatever its default; a list without
+    a default still fails as missing, a text naming no list is ignored, and a field sent under
+    `pv-lists` is a `TypeError`.
 
 ### Changed
 
@@ -209,6 +216,11 @@ Breaking changes of the API are marked **Breaking** under Changed.
     `observability`, as its requests are; they logged through a logger named after the job before.
 - `bind_form`, `form_values`, `ui.fields_of` and `ui.model_form`: a field typed as a `State`, which
     raised `TypeError`, is now read as a nested form (see Added).
+- `ui.checkbox_group` writes one more input, a hidden one sending its `name` under `pv-lists`, and
+    `bind_form` reads a `Sequence` or `Set` sent with its key there and no value as empty instead of
+    its default: a list shown with a non-empty default can now be cleared, by removing every row of
+    its value list or unchecking every box of its group, and an optional list so sent is empty, not
+    `None` (see Added). `form_values` writes `pv-lists`, so an empty list reads back empty.
 - `ui.fields_of` and `ui.model_form`: a `Sequence` or `Set` of `str`, `UUID`, `int`, `float`, `date`,
     `time` or `datetime` given no `options` is shown as a `ui.value_list` (one input of the kind of a
     single such field for each value) instead of raising `TypeError`; the `TypeError` remains for a
