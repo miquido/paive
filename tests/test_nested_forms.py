@@ -799,3 +799,21 @@ def test_the_controls_of_composed_defaults_show_and_require_by_the_same_rules() 
     assert "value=" not in fields["spare.other.code"]
     assert "checked" not in fields["spare.other.flag"]
     assert not any(" required" in html for html in fields.values())
+
+
+def _filled(value: str) -> str:
+    if not value:
+        raise ValueError("empty")
+
+    return value
+
+
+class BrokenDefault(State):
+    name: str
+    note: Annotated[str, Verifier(_filled)] = ""
+
+
+def test_a_default_its_own_verifier_refuses_is_a_programming_error_which_propagates() -> None:
+    # not a failure of the form: nothing the user sends can mend it
+    with pytest.raises(ValidationError):
+        bind_form(BrokenDefault, {"name": "n"})

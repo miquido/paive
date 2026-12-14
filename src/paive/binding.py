@@ -1210,8 +1210,15 @@ def _failure(
         failure = _input_failure(error.cause)
 
     if not isinstance(failure, FieldError):
+        # only a verifier of a nested field refuses what the form sent; a value a field of
+        # ``kind`` refuses here is its default, a programming error which propagates
+        nested: bool = any(
+            isinstance(member, _Nested) and member.attribute.name == path for member in members
+        )
         return (
-            None if failure is None else FormErrors(fields={}, form=state_of(Texts).binding.invalid)
+            FormErrors(fields={}, form=state_of(Texts).binding.invalid)
+            if nested and failure is not None
+            else None
         )
 
     shapes: Sequence[FieldShape] = _shapes(members)
