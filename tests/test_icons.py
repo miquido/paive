@@ -177,7 +177,8 @@ def test_an_icon_button_refuses_an_empty_label_and_unknown_icon_or_variant() -> 
         icon_button("x", "x", variant=cast(_buttons.Variant, "nope"))
 
 
-def test_an_icon_button_is_larger_than_a_target_of_24_pixels() -> None:
-    sheet = _buttons.STYLES.stylesheet()
-    assert "min-width:2.25rem;min-height:2.25rem" in sheet
-    assert "min-width:2rem;min-height:2rem" in sheet
+def test_an_icon_button_is_a_target_of_at_least_24_pixels() -> None:
+    sheet = _buttons.STYLES.stylesheet().replace(": ", ":")
+    assert "{padding:0;width:2rem}" in sheet
+    assert "{width:1.5rem}" in sheet
+    assert "height:1.5rem;min-height:24px" in sheet

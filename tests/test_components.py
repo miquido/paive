@@ -6,6 +6,7 @@ from typing import TypeAliasType, get_args, get_origin, get_type_hints
 import pytest
 from haiway import State, ValidationError, ctx
 
+from paive._hooks import SPIN
 from paive.components import (
     LIST,
     MONO,
@@ -20,19 +21,26 @@ from paive.components import (
     Target,
     Tone,
 )
+from paive.components import _buttons as components_buttons
 from paive.components._base import HEADINGS, focus_ring
 from paive.components._buttons import (
     _BUTTON,
     _BUTTON_BLOCK,
     _BUTTON_SIZES,
     _BUTTON_VARIANTS,
+    _ICON_BUTTON,
+    _ICON_BUTTON_SIZES,
     button,
+    copy_button,
+    icon_button,
+    icon_button_styles,
     link_button,
 )
 from paive.components._data import _NUMERIC, code_block, table
 from paive.components._feedback import _BADGE, _BADGE_TONES, badge, lazy, loading, message, skeleton
 from paive.components._fields import _SWITCH, checkbox, field, number_field, select, text_area
 from paive.components._forms import _FORM, filters, form
+from paive.components._icons import _ICON_SIZES
 from paive.components._inputs import _SEGMENT
 from paive.components._layout import card, columns, stat, stats
 from paive.components._navigation import nav_tabs
@@ -73,6 +81,43 @@ def test_plain_button_has_no_request() -> None:
     assert _name(_BUTTON_SIZES["small"]) in html
 
 
+def _hex(color: str, /) -> tuple[int, int, int]:
+    return (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16))
+
+
+def _mixed(first: str, second: str, share: int, /) -> str:
+    # ``color-mix(in srgb, first, second share%)`` of two opaque colours
+    one, two = _hex(first), _hex(second)
+    return "#" + "".join(
+        f"{round(a * (100 - share) / 100 + b * share / 100):02x}"
+        for a, b in zip(one, two, strict=True)
+    )
+
+
+def _color_of(value: str, colors: Mapping[str, str], /) -> str:
+    # a ``var(--token)``, ``black`` or one ``color-mix(in srgb, A, B N%)`` of those, as ``#rrggbb``
+    value = value.strip()
+    if value == "black":
+        return "#000000"
+
+    if (token := re.fullmatch(r"var\((--[\w-]+)\)", value)) is not None:
+        return colors[token.group(1)]
+
+    found = re.fullmatch(r"color-mix\(in srgb, (.+), (.+?) (\d+)%\)", value)
+    assert found is not None, value
+    first, second, share = found.groups()
+    return _mixed(_color_of(first, colors), _color_of(second, colors), int(share))
+
+
+def _rule(style: Style, suffix: str, property_: str, /) -> str:
+    # what ``style`` gives ``property_`` in the state ``suffix`` (``""`` outside of any state)
+    for rule in style.rules:
+        if rule.suffix == suffix and rule.condition is None:
+            return dict(rule.declarations)[property_]
+
+    raise AssertionError((suffix, property_))
+
+
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 def test_the_text_of_a_button_with_a_fill_is_readable_on_it(scheme: int) -> None:
     # the danger button has the fill of its own, --pv-bad-fill, with the white of the button on it
@@ -81,31 +126,79 @@ def test_the_text_of_a_button_with_a_fill_is_readable_on_it(scheme: int) -> None
     danger = _BUTTON_VARIANTS["danger"].css.replace(": ", ":")
     assert ";color:var(--pv-accent-text);" in base
     assert "background:var(--pv-accent);" in base
-    assert danger.split("}")[0].endswith(
-        "{background:var(--pv-bad-fill);border-color:var(--pv-bad-fill)"
-    )
+    assert danger.split("}")[0].endswith("{background:var(--pv-bad-fill)")
     for fill in ("--pv-accent", "--pv-bad-fill"):
         assert contrast(colors["--pv-accent-text"], colors[fill]) >= 4.5, fill
+
+    # and on every fill the pointer and a press bring
+    for variant in ("primary", "danger"):
+        for state in (":not([disabled]):hover", ":not([disabled]):active"):
+            fill = _color_of(_rule(_BUTTON_VARIANTS[variant], state, "background"), colors)
+            assert contrast(colors["--pv-accent-text"], fill) >= 4.5, (variant, state)
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_text_of_the_subtle_danger_button_is_readable_on_its_fills(scheme: int) -> None:
+    colors = scheme_values(scheme)
+    style = _BUTTON_VARIANTS["subtle-danger"]
+    text = _color_of(_rule(style, "", "color"), colors)
+    for state in ("", ":not([disabled]):hover", ":not([disabled]):active"):
+        fill = (
+            _color_of(_rule(style, state, "background"), colors)
+            if state
+            else colors["--pv-bad-soft"]
+        )
+        assert contrast(text, fill) >= 4.5, state
+
+
+def test_the_subtle_danger_button_is_a_tint_with_the_ring_of_a_danger_button() -> None:
+    style = _BUTTON_VARIANTS["subtle-danger"]
+    assert _rule(style, "", "background") == "var(--pv-bad-soft)"
+    assert "var(--pv-focus-danger)" in _rule(style, ":focus-visible", "outline")
+    flat = "[disabled]{color:var(--pv-text-disabled);background:var(--pv-fill-disabled)}"
+    assert flat in style.css.replace(": ", ":")
+    assert "filter" not in style.css
+    assert _name(style) in render(button("Delete", variant="subtle-danger"))
+    assert _name(style) in render(icon_button("trash", "Delete", variant="subtle-danger"))
+    assert _name(style) in render(link_button("Delete", href="/x", variant="subtle-danger"))
+    assert _name(style) in STYLES.stylesheet()
+    with pytest.raises(MarkupError, match="variant"):
+        button("Delete", variant="loud")  # pyright: ignore[reportArgumentType]
+
+
+def test_the_darker_states_of_the_fills_are_mixes_with_black_and_no_filter() -> None:
+    primary = _BUTTON_VARIANTS["primary"]
+    assert _rule(primary, ":not([disabled]):active", "background") == (
+        "color-mix(in srgb, var(--pv-accent-hover), black 23%)"
+    )
+    danger = _BUTTON_VARIANTS["danger"]
+    assert _rule(danger, ":not([disabled]):hover", "background") == (
+        "color-mix(in srgb, var(--pv-bad-fill), black 17%)"
+    )
+    assert _rule(danger, ":not([disabled]):active", "background") == (
+        "color-mix(in srgb, var(--pv-bad-fill), black 31%)"
+    )
+    for style in (_BUTTON, *_BUTTON_VARIANTS.values()):
+        assert "filter" not in style.css
 
 
 def test_only_the_primary_button_fills_with_the_hover_token_under_the_pointer() -> None:
     assert "filter" not in _BUTTON.css
     primary = _BUTTON_VARIANTS["primary"]
-    assert (
-        ":not([disabled]):hover{background:var(--pv-accent-hover);border-color:var(--pv-accent-hover)}"
-        in primary.css.replace(": ", ":")
-    )
-    for variant in ("secondary", "ghost", "danger"):
+    assert _rule(primary, ":not([disabled]):hover", "background") == "var(--pv-accent-hover)"
+    for variant in ("secondary", "ghost", "danger", "subtle-danger"):
         assert "--pv-accent-hover" not in _BUTTON_VARIANTS[variant].css
 
 
 def test_the_secondary_button_is_a_fill_and_the_ghost_one_has_none_at_rest() -> None:
     secondary = _BUTTON_VARIANTS["secondary"].css.replace(": ", ":")
-    assert "{color:var(--pv-text);background:var(--pv-fill);border-color:transparent" in secondary
+    assert "{color:var(--pv-text);background:var(--pv-fill)" in secondary
     assert ":not([disabled]):hover{background:var(--pv-fill-hover)}" in secondary
     assert ":not([disabled]):active{background:var(--pv-fill-pressed)}" in secondary
     ghost = _BUTTON_VARIANTS["ghost"].css.replace(": ", ":")
-    assert "{color:var(--pv-text);background:transparent;border-color:var(--pv-border)" in ghost
+    assert "{color:var(--pv-text);background:transparent}" in ghost
+    # no border at rest: the edge is the transparent one of every button
+    assert "--pv-border" not in ghost
     assert ":not([disabled]):hover{background:var(--pv-fill-ghost-hover)}" in ghost
     assert ":not([disabled]):active{background:var(--pv-fill-ghost-pressed)}" in ghost
     # the fill is the shape and the hover, so neither lightens by a filter
@@ -114,11 +207,8 @@ def test_the_secondary_button_is_a_fill_and_the_ghost_one_has_none_at_rest() -> 
 
 
 def test_a_disabled_button_is_flat_and_does_not_answer_to_the_pointer() -> None:
-    flat = (
-        "[disabled]{color:var(--pv-text-disabled);background:var(--pv-fill-disabled);"
-        "border-color:var(--pv-fill-disabled)}"
-    )
-    for variant in ("primary", "secondary", "danger"):
+    flat = "[disabled]{color:var(--pv-text-disabled);background:var(--pv-fill-disabled)}"
+    for variant in ("primary", "secondary", "danger", "subtle-danger"):
         assert flat in _BUTTON_VARIANTS[variant].css.replace(": ", ":"), variant
 
     assert "[disabled]{color:var(--pv-text-disabled)}" in _BUTTON_VARIANTS["ghost"].css.replace(
@@ -127,7 +217,7 @@ def test_a_disabled_button_is_flat_and_does_not_answer_to_the_pointer() -> None:
     # no dimming of a disabled one, whatever its look
     assert "opacity" not in _BUTTON.css.replace(": ", ":").split("[disabled]{")[1].split("}")[0]
     # every rule of the pointer leaves a disabled button alone
-    for variant in ("primary", "secondary", "ghost", "danger"):
+    for variant in ("primary", "secondary", "ghost", "danger", "subtle-danger"):
         for selector in re.findall(
             r"\.[\w-]+((?::[\w()\[\]-]+)+)\{", _BUTTON_VARIANTS[variant].css
         ):
@@ -363,6 +453,92 @@ def test_the_small_button_keeps_a_target_of_24_pixels() -> None:
     small = _BUTTON_SIZES["small"]
     assert small is not None
     assert "min-height:24px" in small.css.replace(" ", "")
+
+
+def test_a_button_has_the_height_and_padding_of_its_size_with_or_without_an_icon() -> None:
+    # the height is declared, not the sum of a line and a padding, so an icon cannot make it taller
+    small = _BUTTON_SIZES["small"]
+    assert small is not None
+    assert _rule(_BUTTON, "", "height") == "2rem"
+    assert _rule(small, "", "height") == "1.5rem"
+    assert _rule(_BUTTON, "", "box-sizing") == "border-box"
+    # the edge takes 1px of the padding, the width is the label and 12px (8px) on each side
+    assert _rule(_BUTTON, "", "padding") == "0 calc(0.75rem - 1px)"
+    assert _rule(small, "", "padding") == "0 calc(0.5rem - 1px)"
+    assert _rule(_BUTTON, "", "border") == "1px solid transparent"
+    assert (_rule(_BUTTON, "", "gap"), _rule(small, "", "gap")) == ("0.5rem", "0.25rem")
+    assert _rule(_BUTTON, "", "font-size") == "0.875rem"
+    assert _rule(small, "", "font-size") == "0.75rem"
+    assert _rule(_BUTTON, "", "font-weight") == _rule(small, "", "font-weight") == "500"
+    for style in (_BUTTON, small):
+        assert "min-width" not in style.css
+    # the icon is the 1rem of the boards in both sizes (the line box of a text is 16px)
+    icon = _name(_ICON_SIZES["small"])
+    for size in ("small", "medium"):
+        for html in (
+            render(button("Go", icon="plus", size=size)),
+            render(icon_button("plus", "Add", size=size)),
+            render(link_button("Go", href="/x", icon="plus", size=size)),
+            render(copy_button(value="x", size=size)),
+        ):
+            assert icon in html, size
+
+
+def test_an_icon_button_is_a_square_of_the_height_of_a_button() -> None:
+    small = _ICON_BUTTON_SIZES["small"]
+    assert small is not None
+    assert _rule(_ICON_BUTTON, "", "padding") == "0"
+    assert _rule(_ICON_BUTTON, "", "width") == "2rem"
+    assert _rule(small, "", "width") == "1.5rem"
+    for size, side in (("medium", "2rem"), ("small", "1.5rem")):
+        declared = [
+            dict(rule.declarations)
+            for style in icon_button_styles("ghost", size)
+            for rule in style.rules
+            if rule.suffix == "" and rule.condition is None
+        ]
+        # the last word on each side is the one the browser takes
+        height = [rule["height"] for rule in declared if "height" in rule]
+        width = [rule["width"] for rule in declared if "width" in rule]
+        assert height[-1] == width[-1] == side, size
+
+
+def test_a_button_in_flight_shows_a_ring_in_place_of_its_icon_and_keeps_its_label() -> None:
+    selectors = {
+        rule.suffix: dict(rule.declarations) for rule in _BUTTON.rules if rule.condition is None
+    }
+    busy = '[class~="htmx-request"]'
+    assert selectors[busy] == {"cursor": "progress"}
+    assert selectors[f"{busy} > svg"] == {"display": "none"}
+    ring = selectors[f"{busy}::before"]
+    # the ring is as large as the icon, so the width does not jump
+    assert (ring["width"], ring["height"]) == ("1rem", "1rem")
+    assert ring["animation"] == "var(--button-spin)"
+    assert selectors[""]["--button-spin"] == f"{SPIN} 0.8s linear infinite"
+    # with less motion it stands still, and no button is dimmed or filtered
+    reduced = [rule for rule in _BUTTON.rules if rule.condition is not None]
+    assert {rule.condition for rule in reduced} == {"(prefers-reduced-motion: reduce)"}
+    assert [dict(rule.declarations) for rule in reduced] == [{"--button-spin": "none"}]
+    assert "opacity" not in _BUTTON.css
+    # the label is never hidden, and the button is not disabled by a request
+    assert " > span" not in _BUTTON.css
+    assert "disabled" not in render(button("Go", Action(endpoint="x", method="post")))
+
+
+def test_a_button_has_no_literal_font_size() -> None:
+    from pathlib import Path
+
+    source = Path(components_buttons.__file__).read_text()
+    assert "font_size" not in source
+    assert "font-size" not in source
+
+
+def test_a_reset_button_is_a_native_reset_button() -> None:
+    html = render(button("Discard", "reset", variant="ghost"))
+    assert 'type="reset"' in html
+    assert "hx-" not in html
+    assert 'type="submit"' in render(button("Save", "submit"))
+    assert 'type="button"' in render(button("Plain"))
 
 
 def test_table_aligns_numbers_and_marks_the_current_row() -> None:

@@ -50,7 +50,7 @@ from paive.markup import (
 from paive.texts import is_blank
 
 type Method = Literal["get", "post", "put", "patch", "delete"]
-type Variant = Literal["primary", "secondary", "ghost", "danger"]
+type Variant = Literal["primary", "secondary", "ghost", "danger", "subtle-danger"]
 type Size = Literal["small", "medium", "large"]
 type ButtonSize = Literal["small", "medium"]
 type Tone = Literal["info", "success", "warning", "error"]
