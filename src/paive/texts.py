@@ -528,12 +528,12 @@ class Texts(State):
         ``ui.value_list``: the name of the button which removes a row - ``{label}`` is the label of
         the list and ``{number}`` the place of the row, counted from 1, which has to be in it: the
         script writes it again as rows are added and removed, so each button has a name of its own.
-    value_list_item_label : str
+    value_list_item_text : str
         ``ui.value_list``: the name of the input of a row, written as ``value_list_remove_label``
-        is, which no parameter replaces.
+        is.
     value_list_required_text : str
         ``ui.value_list``: said to assistive technology after the legend of a required list, as
-        ``checkbox_group_required_text``; no parameter replaces it.
+        ``checkbox_group_required_text``.
     steps_label : str
         ``ui.steps``: the name of the list.
     steps_done_text : str
@@ -690,7 +690,7 @@ class Texts(State):
     value_list_remove_label: Annotated[
         str, Verifier(_filled_client_template("label", "number", required={"number"}))
     ] = "Remove {label} {number}"
-    value_list_item_label: Annotated[
+    value_list_item_text: Annotated[
         str, Verifier(_filled_client_template("label", "number", required={"number"}))
     ] = "{label} {number}"
     value_list_required_text: Annotated[str, Verifier(_filled)] = "required"

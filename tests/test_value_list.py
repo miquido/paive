@@ -165,7 +165,7 @@ async def test_the_words_are_those_of_the_texts_of_the_context() -> None:
     texts = Texts(
         value_list_add_label="Dodaj",
         value_list_remove_label="Usuń {number}. {label}",
-        value_list_item_label="{number}. {label}",
+        value_list_item_text="{number}. {label}",
         value_list_required_text="wymagane",
     )
     async with ctx.scope("test", texts):
@@ -181,8 +181,35 @@ async def test_the_words_are_those_of_the_texts_of_the_context() -> None:
     assert 'aria-label="Drop 1"' in given
 
 
+def test_the_words_given_are_used_over_those_of_the_texts() -> None:
+    html = render(
+        ui.value_list(
+            "Tags",
+            name="tags",
+            values=["a"],
+            required=True,
+            required_text="needed",
+            item_text="{label}: {number}",
+        )
+    )
+    assert "(needed)" in html
+    assert 'aria-label="Tags: 1"' in rows_of(html)
+    assert 'aria-label="{label}: {number}"' in template_of(html)
+
+
+def test_a_required_text_for_a_list_which_is_not_required_is_refused() -> None:
+    with pytest.raises(MarkupError, match="required_text is given, but it is shown only with"):
+        ui.value_list("Tags", name="tags", required_text="needed")
+
+
+def test_an_item_text_without_its_number_is_refused() -> None:
+    for item_text in ("{label}", "{label} {count} {number}", " "):
+        with pytest.raises(MarkupError):
+            ui.value_list("Tags", name="tags", item_text=item_text)
+
+
 def test_a_name_of_a_row_without_its_number_cannot_be_the_text_of_the_context() -> None:
-    for field in ("value_list_item_label", "value_list_remove_label"):
+    for field in ("value_list_item_text", "value_list_remove_label"):
         with pytest.raises(ValidationError, match=field):
             Texts(**{field: "{label}"})
 
@@ -201,7 +228,7 @@ def test_a_name_of_a_row_without_its_number_cannot_be_the_text_of_the_context() 
 async def test_the_server_and_the_script_write_a_name_alike_braces_and_all() -> None:
     # the server formats the text, the script fills the template: "{{" is a brace for both, and a
     # label which holds a placeholder is not filled again
-    async with ctx.scope("test", Texts(value_list_item_label="{{{number}}} {label}")):
+    async with ctx.scope("test", Texts(value_list_item_text="{{{number}}} {label}")):
         html = render(ui.value_list("{number}", name="n", values=["a"]))
 
     assert 'aria-label="{1} {number}"' in rows_of(html)

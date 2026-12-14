@@ -1613,6 +1613,7 @@ def value_list(  # noqa: PLR0913 - the attributes of an input, each one optional
     type: InputType = "text",  # noqa: A002
     id: str | Target | None = None,  # noqa: A002
     required: bool = False,
+    required_text: str | None = None,
     placeholder: str | None = None,
     step: int | float | Literal["any"] | None = None,
     autocomplete: str | None = None,
@@ -1620,6 +1621,7 @@ def value_list(  # noqa: PLR0913 - the attributes of an input, each one optional
     error: str | None = None,
     add_label: str | None = None,
     remove_label: str | None = None,
+    item_text: str | None = None,
 ) -> Node:
     """An editable list of values - one input for each, sharing ``name``, so the form sends the key
     once for each row, in order (``read_form_values``, a ``Sequence`` field of ``bind_form``).
@@ -1630,32 +1632,36 @@ def value_list(  # noqa: PLR0913 - the attributes of an input, each one optional
     when not given, which is what ``ui.error_summary`` links to; the ``hint`` and the ``error``
     describe it, and an ``error`` marks its inputs invalid. ``required`` writes the mark only, as
     for a ``checkbox_group``: HTML cannot require "at least one" value, so the server checks it;
-    the legend of a required list also says ``value_list_required_text`` of ``Texts`` to
-    assistive technology. ``type``, ``placeholder``, ``step`` and ``autocomplete`` are those of
-    every input of the list.
+    the legend of a required list also says ``required_text`` to assistive technology,
+    ``value_list_required_text`` of ``Texts`` when not given; a ``required_text`` given for a list
+    which is not ``required`` is a ``MarkupError``, as nothing would show it. ``type``,
+    ``placeholder``, ``step`` and ``autocomplete`` are those of every input of the list.
 
     With the script each row has a button which removes it, and the button after the list adds an
     empty row from a template in the page, with no request; the focus goes to the new input, and
     after a removal to the row which took the place of the one removed, else the one before it,
     else the add button. A reset of the form brings back the rows the page was written with.
     Without the script the buttons are hidden and the form sends the rows shown. Each input and
-    each remove button has a name of its own, ``value_list_item_label`` and ``remove_label`` with
-    ``{label}`` the label and ``{number}`` the place of the row, counted from 1 (``Tags 2``,
-    ``Remove Tags 2``), which the script writes again as the rows change. ``add_label`` is the add
-    button; ``None`` is ``value_list_add_label`` and ``value_list_remove_label`` of ``Texts``.
+    each remove button has a name of its own, ``item_text`` and ``remove_label`` with ``{label}``
+    the label and ``{number}`` the place of the row, counted from 1 (``Tags 2``, ``Remove Tags 2``),
+    which the script writes again as the rows change. ``add_label`` is the add button; ``None`` is
+    ``value_list_add_label``, ``value_list_remove_label`` and ``value_list_item_text`` of
+    ``Texts``.
 
     Raises
     ------
     MarkupError
-        When ``values`` is one text, ``step`` is neither a number above zero nor ``"any"``, or a
-        ``remove_label`` is blank, uses another placeholder or lacks ``{number}``.
+        When ``values`` is one text, ``step`` is neither a number above zero nor ``"any"``,
+        ``required_text`` is given without ``required``, or an ``item_text`` or a ``remove_label``
+        is blank, uses another placeholder or lacks ``{number}``.
     """
     if isinstance(values, str):
         raise MarkupError("The values of a value list are a sequence of texts, not one text")
 
+    refuse_unused("required_text", required_text, required, needs="required=True")
     _verified_step(step, "a value list")
     texts: Texts = state_of(Texts)
-    item: str = texts.value_list_item_label
+    item: str = texts.value_list_item_text if item_text is None else item_text
     remove: str = texts.value_list_remove_label if remove_label is None else remove_label
     item_template: str = _row_template(item, "A row of a value list")
     remove_template: str = _row_template(remove, "The remove button of a value list")
@@ -1722,7 +1728,7 @@ def value_list(  # noqa: PLR0913 - the attributes of an input, each one optional
         ),
         group_id=group_id,
         required=required,
-        required_text=texts.value_list_required_text,
+        required_text=texts.value_list_required_text if required_text is None else required_text,
         hint=hint,
         error=error,
     )
