@@ -579,6 +579,14 @@ def fields_of[S: State](
     of one page its own prefix, and its ``ui.error_summary`` the matching ``ids=`` and an ``id=`` of
     its own.
 
+    A field which is itself a ``State`` has no control of its own, and no label or group: each of
+    its fields has one, in the order of the fields, by the dotted name in the ``Mapping``
+    (``address.street``), sending under the dotted key ``bind_form`` reads, with the id
+    ``pv-address-street``. A field of a nested ``State`` which may be left blank - one with a
+    default, ``None`` included - is never ``required``, as the whole of it may be left blank; one
+    of a nested ``State`` without a default is required by its own rule, as ``bind_form`` refuses
+    it blank. Which nested ``State`` a form can hold is said by ``bind_form``.
+
     What a field is decides its control: a ``str`` or a ``UUID`` a text input (``required`` unless
     it has a default), a ``str`` marked ``Sensitive`` a password input which never holds a value,
     an ``int`` a number input of step 1, a ``float`` one of any step, a ``bool`` a checkbox (never
@@ -619,16 +627,18 @@ def fields_of[S: State](
     before the controls (``ui.model_form`` places it there), takes the focus instead; a refusal of
     the form alone has no summary and leaves the focus on the field.
 
-    ``value`` fills the controls: ``None`` shows the defaults of ``kind``; an instance, what
-    ``form_values`` gives for it; a mapping - what ``read_form_values`` returned for a refused
+    ``value`` fills the controls: ``None`` shows the defaults of ``kind`` - for a nested field with
+    a default, the fields of that default, and nothing for a default of ``None``; an instance,
+    what ``form_values`` gives for it; a mapping - what ``read_form_values`` returned for a refused
     form - what was typed, as it was typed (a text which is no choice of a select or a group is
     dropped, a scalar sent twice shows the last one). A secret is shown from none of them.
     ``errors`` are the messages ``bind_form`` answered (``FormErrors.fields``), by form key or by
-    field name, each shown under its control.
+    field name - dotted for a field of a nested ``State`` -, each shown under its control.
 
-    The words are ``labels``, by field name or form key as the ``messages`` of ``bind_form``: a text
-    is the label, a ``FieldText`` adds the hint, the placeholder and the options. Every field has
-    them. Nothing is worded from the attributes of ``kind``.
+    The words are ``labels``, by field name or form key as the ``messages`` of ``bind_form``, dotted
+    for a field of a nested ``State`` (``address.street``): a text is the label, a ``FieldText``
+    adds the hint, the placeholder and the options. Every field has them, and a nested field itself
+    has none. Nothing is worded from the attributes of ``kind``.
 
     A form is the ``State``: ``X | None`` without a default is required, so the form cannot send it
     empty; one with a default other than ``None`` cannot be cleared back to ``None``, as a blank is
@@ -658,23 +668,24 @@ def fields_of[S: State](
     Returns
     -------
     Mapping[str, Node]
-        The control of each field by its name.
+        The control of each field by its name, dotted for a field of a nested ``State``.
 
     Raises
     ------
     TypeError
         When a field has a type ``bind_form`` cannot read (or a choice a form would send as a blank
-        or as the text of another), or none which a control fits (a sequence of anything but texts
-        and choices; a sequence of texts given no options; a ``Sensitive`` which is not a single
-        text); when the options are not the choices of a ``Literal`` or an enumeration; or when
-        ``labels`` or ``errors`` name no field, name one twice (by its name and its key), or
-        ``labels`` lack one; when ``autofocus`` names no field, or one whose control cannot take
-        the focus (a checkbox or a group of them); or when a ``Length`` is on anything but a
-        single ``str``, a ``Bounds`` on anything but a single ``int``, ``float``, ``date``,
-        ``time`` or ``datetime`` or of another kind than the field, or a ``Control`` which the
-        control of its field cannot take (``lines`` on anything but a text area - a password, a
-        select, a field given ``options``, any field but a single ``str`` -, ``autocomplete`` on a
-        checkbox or a group of them), or one marker is given twice to a field.
+        or as the text of another, or is a nested ``State`` which a form cannot hold), or none
+        which a control fits (a sequence of anything but texts and choices; a sequence of texts
+        given no options; a ``Sensitive`` which is not a single text); when the options are not
+        the choices of a ``Literal`` or an enumeration; or when ``labels`` or ``errors`` name no
+        field, name one twice (by its name and its key), or ``labels`` lack one; when
+        ``autofocus`` names no field, or one whose control cannot take the focus (a checkbox or a
+        group of them); or when a ``Length`` is on anything but a single ``str``, a ``Bounds`` on
+        anything but a single ``int``, ``float``, ``date``, ``time`` or ``datetime`` or of another
+        kind than the field, or a ``Control`` which the control of its field cannot take
+        (``lines`` on anything but a text area - a password, a select, a field given ``options``,
+        any field but a single ``str`` -, ``autocomplete`` on a checkbox or a group of them), or
+        one marker is given twice to a field.
     MarkupError
         When the words ask a control for what it has no place for (a placeholder on a checkbox, a
         date or a group of checkboxes, options on a field which takes none or on a password, an
@@ -715,8 +726,9 @@ def model_form[S: State](
     form again, ``value`` the submission and ``errors`` the ``FormErrors`` of it: ``errors.form`` is
     a ``message`` above, ``errors.fields`` an ``error_summary`` linking to each control, and each
     control shows its message. ``labels``, ``value``, ``autofocus`` and the types a field may have
-    are those of ``fields_of``, and so is the hint a field with a ``Length`` or ``Bounds`` and
-    no ``hint`` of its own is given from ``Texts.binding``.
+    are those of ``fields_of`` - a nested ``State`` included, whose fields are controls of the
+    form one under another, as the rest -, and so is the hint a field with a ``Length`` or
+    ``Bounds`` and no ``hint`` of its own is given from ``Texts.binding``.
 
     ``children`` are placed after the generated controls and before the buttons - a ``ui.hidden``
     input, a note.
@@ -731,7 +743,8 @@ def model_form[S: State](
     the one check and says what is wrong in the words of the application; ``method`` and ``label``
     are those of ``form``.
 
-    Controls have the ids ``pv-<key>``. With an ``id`` - the id of the form - they are
+    Controls have the ids ``pv-<key>`` (``pv-address-street`` for the dotted key of a field of a
+    nested ``State``). With an ``id`` - the id of the form - they are
     ``<id>-<key>``, and the summary is ``<id>-error-summary``, so two forms in one page never share
     an id (a key which is itself ``error-summary`` collides with it, as a key of ``name-hint`` would
     with a hint: give such a field another alias). The form is the root of a view, which gives it

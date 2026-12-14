@@ -271,7 +271,7 @@ def test_alias_is_the_form_key() -> None:
 
 
 class Nested(State):
-    inner: Defaults
+    inner: Sequence[Defaults]
 
 
 class Mapped(State):
@@ -827,7 +827,7 @@ async def test_form_values_write_the_wall_clock_of_the_zone() -> None:
 
 
 class Unreadable(State):
-    inner: Account
+    inner: Sequence[Account]
 
 
 class Mixed(State):

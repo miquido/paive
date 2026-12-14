@@ -332,7 +332,7 @@ def test_what_no_control_fits_is_refused() -> None:
         flags: Sequence[bool] = ()
 
     class Nested(State):
-        inner: Kinds
+        inner: Sequence[Kinds]
 
     class Mapped(State):
         data: Mapping[str, str]
@@ -577,7 +577,7 @@ def test_an_unusable_id_of_a_model_form_is_refused() -> None:
 
 def test_a_model_form_of_a_state_which_cannot_be_bound_is_refused() -> None:
     class Nested(State):
-        inner: Signup
+        inner: Sequence[Signup]
 
     with pytest.raises(TypeError):
         ui.model_form(Nested, endpoint="/s", labels={"inner": "I"})

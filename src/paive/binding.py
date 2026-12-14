@@ -27,11 +27,11 @@ a failure of the form as a whole is in ``errors.form``, shown by ``ui.message`` 
 import re
 from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time
 from decimal import Decimal
 from enum import Enum
-from functools import cache
+from functools import cache, partial
 from math import isfinite
 from types import NoneType, UnionType
 from typing import (
@@ -41,6 +41,7 @@ from typing import (
     Literal,
     Self,
     TypeAliasType,
+    TypeIs,
     Union,
     get_args,
     get_origin,
@@ -88,8 +89,11 @@ class FieldError(ValueError):
     message : str
         What the user is told.
     field : str | None
-        The form field the failure belongs to. Used when raised from ``__init__``, where the field
-        is not known otherwise; without it the failure is one of the form as a whole.
+        The form field the failure belongs to, by its name or its form key. Used when raised from
+        ``__init__``, where the field is not known otherwise; without it - or naming no field of
+        the form - the failure is one of the form as a whole. A field of a nested ``State`` is
+        named dotted (``"address.street"``) from the ``__init__`` of the one which holds it, and
+        as it is (``"street"``) from the ``__init__`` of the nested one.
     """
 
     def __init__(
@@ -106,7 +110,8 @@ class FieldError(ValueError):
         message : str
             What the user is told.
         field : str | None
-            The form field the failure belongs to; ``None`` for a failure of the form as a whole.
+            The form field the failure belongs to, dotted for a field of a nested ``State``;
+            ``None`` for a failure of the form as a whole.
         """
         super().__init__(message)
         self.message: str = message
@@ -135,7 +140,9 @@ class FormErrors(State):
     ----------
     fields : Mapping[str, str]
         The message of each failed field by the name of its form field, in the order of the
-        fields of the ``State``. ``messages`` is the same as ``FieldMessage``s.
+        fields of the ``State``; a field of a nested ``State`` by its dotted key
+        (``address.street``), in the place of the nested field. ``messages`` is the same as
+        ``FieldMessage``s.
     form : str | None
         A failure of the form as a whole.
 
@@ -490,7 +497,12 @@ CHECKED: Final = "true"
 
 @dataclass(frozen=True, slots=True)
 class FieldShape:
-    """What a form holds of one field of a ``State`` (internal, shared with the components)."""
+    """What a form holds of one field of a ``State`` (internal, shared with the components).
+
+    In ``field_shapes`` a field of a nested ``State`` has the dotted name and key of its path
+    (``address.street``), and below a nested field with a default its ``default`` is the value it
+    holds in that default - what it is when the form leaves the nested field blank.
+    """
 
     name: str
     key: str
@@ -663,53 +675,195 @@ def _declared_markers(
     return length, bounds, control
 
 
+def _leaf_shape(kind: type[State], attribute: Any, annotation: Any, /) -> FieldShape:
+    resolved: tuple[FieldKind, bool] | None = _kind_of(annotation)
+    if resolved is None:
+        raise TypeError(
+            f"{kind.__qualname__}.{attribute.name} has a type bind_form cannot read from a form"
+        )
+
+    if resolved[0] == "bool" and _optional(annotation):
+        raise TypeError(
+            f"{kind.__qualname__}.{attribute.name} is an optional bool: "
+            "a checkbox has two states, make it a bool"
+        )
+
+    field, many = resolved
+    length, bounds, control = _declared_markers(kind, attribute.name, annotation, field, many=many)
+    return FieldShape(
+        name=attribute.name,
+        key=attribute.key,
+        kind=field,
+        many=many,
+        sensitive=attribute.redaction is not None,
+        default=attribute.default,
+        choices=_choices(kind, attribute.name, annotation),
+        length=length,
+        bounds=bounds,
+        control=control,
+    )
+
+
+# the most ``State``s nested one in another below the one a form is bound to. The fields a form
+# holds come from the types alone, never from what is sent: no input makes a form deeper or wider
+_MOST_NESTED: Final = 8
+
+
+@dataclass(frozen=True, slots=True)
+class _Nested:
+    # a field which is itself a ``State`` (``S``, ``S | None``): the form holds the fields of it,
+    # under the dotted keys ``<key>.<its key>``
+    name: str
+    key: str
+    kind: type[State]
+    # the default of the field, ``None`` when it has none
+    default: Callable[[], Any] | None
+    members: Sequence[FieldShape | _Nested]
+
+
+def _is_state(annotation: Any, /) -> TypeIs[type[State]]:
+    return isinstance(annotation, type) and issubclass(annotation, State)
+
+
+def _nested_kind(kind: type[State], name: str, annotation: Any, /) -> type[State] | None:
+    # the ``State`` a field is, alone or with ``None``; ``None`` for a field of any other type. A
+    # ``State`` which a form could not tell from another type, or hold more of than one, is refused
+    bare: Any = _without_none(annotation)
+    if _is_state(bare):
+        return bare
+
+    if get_origin(bare) in (Union, UnionType) and any(
+        _is_state(_unwrapped(option)) for option in get_args(bare)
+    ):
+        raise TypeError(
+            f"{kind.__qualname__}.{name} is a State or another type, which a form cannot tell apart"
+        )
+
+    if get_origin(bare) in (Sequence, AbstractSet) and any(
+        _is_state(_without_none(item)) for item in get_args(bare)
+    ):
+        raise TypeError(
+            f"{kind.__qualname__}.{name} is a sequence or a set of a State: a form cannot hold it"
+        )
+
+    return None
+
+
+def _members_of(
+    kind: type[State], within: Sequence[type[State]], /
+) -> Sequence[FieldShape | _Nested]:
+    # the fields of ``kind`` as a form holds them; ``within`` are the ``State``s it is nested in,
+    # outermost first
+    hints: Mapping[str, Any] = get_type_hints(kind, include_extras=True)
+    members: MutableSequence[FieldShape | _Nested] = []
+    for attribute in kind.__FIELDS__:
+        annotation: Any = hints.get(attribute.name)
+        nested: type[State] | None = _nested_kind(kind, attribute.name, annotation)
+        if nested is None:
+            members.append(_leaf_shape(kind, attribute, annotation))
+            continue
+
+        where: str = f"{kind.__qualname__}.{attribute.name}"
+        if nested is kind or nested in within:
+            raise TypeError(f"{where} holds a {nested.__qualname__} inside itself: no form ends")
+
+        if len(within) >= _MOST_NESTED:
+            raise TypeError(f"{where} nests States more than {_MOST_NESTED} deep")
+
+        if attribute.redaction is not None:
+            raise TypeError(f"{where} is a State marked Sensitive: mark the fields of it instead")
+
+        extras: Sequence[Any] = _extras(annotation)
+        for marker in (Length, Bounds, Control):
+            if _marked(kind, attribute.name, extras, marker) is not None:
+                raise TypeError(
+                    f"{where} is a State marked with {marker.__name__}: mark the fields of it "
+                    "instead"
+                )
+
+        members.append(
+            _Nested(
+                name=attribute.name,
+                key=attribute.key,
+                kind=nested,
+                default=attribute.default,
+                members=_members_of(nested, (*within, kind)),
+            )
+        )
+
+    return tuple(members)
+
+
+@cache
+def _members(kind: type[State], /) -> Sequence[FieldShape | _Nested]:
+    # the fields of a form bound to ``kind``: the one record of its structure, which
+    # ``field_shapes`` flattens and ``bind_form`` reads level by level
+    return _members_of(kind, ())
+
+
+def _held(value: Any, name: str, /) -> Any:
+    # the field ``name`` (dotted for a nested one) of a ``State``; ``None`` under a nested ``None``
+    for part in name.split("."):
+        if value is None:
+            return None
+
+        value = getattr(value, part)
+
+    return value
+
+
+def _held_by_default(default: Callable[[], Any], name: str, /) -> Any:
+    return _held(default(), name)
+
+
+def _flattened(members: Sequence[FieldShape | _Nested], /) -> Sequence[FieldShape]:
+    # the fields a form holds, a nested one replaced by its fields under dotted names and keys
+    shapes: MutableSequence[FieldShape] = []
+    for member in members:
+        match member:
+            case FieldShape():
+                shapes.append(member)
+
+            case _Nested(default=default):
+                shapes.extend(
+                    replace(
+                        inner,
+                        name=f"{member.name}.{inner.name}",
+                        key=f"{member.key}.{inner.key}",
+                        default=inner.default
+                        if default is None
+                        else partial(_held_by_default, default, inner.name),
+                    )
+                    for inner in _flattened(member.members)
+                )
+
+    return tuple(shapes)
+
+
 @cache
 def field_shapes(kind: type[State]) -> Sequence[FieldShape]:
     """The fields ``bind_form`` reads from a form, in the order of ``kind`` (internal).
+
+    A field which is itself a ``State`` is not one: its fields are, in their order and under
+    dotted names and keys, and so on down.
 
     Raises
     ------
     TypeError
         For a field of a type ``bind_form`` cannot read from a form, a ``Length`` or ``Bounds``
         marker which does not fit it, one marker given twice, or a marker given as its class
-        (``Annotated[str, Length]``) instead of a value of it.
+        (``Annotated[str, Length]``) instead of a value of it; for a nested ``State`` which holds
+        itself, is nested deeper than ``_MOST_NESTED``, is in a sequence, a set or a union with
+        anything but ``None``, or is marked; and for two fields sent under the same key.
     """
-    hints: Mapping[str, Any] = get_type_hints(kind, include_extras=True)
-    shapes: MutableSequence[FieldShape] = []
-    for attribute in kind.__FIELDS__:
-        resolved: tuple[FieldKind, bool] | None = _kind_of(hints.get(attribute.name))
-        if resolved is None:
-            raise TypeError(
-                f"{kind.__qualname__}.{attribute.name} has a type bind_form cannot read from a form"
-            )
-
-        if resolved[0] == "bool" and _optional(hints.get(attribute.name)):
-            raise TypeError(
-                f"{kind.__qualname__}.{attribute.name} is an optional bool: "
-                "a checkbox has two states, make it a bool"
-            )
-
-        field, many = resolved
-        sensitive: bool = attribute.redaction is not None
-        length, bounds, control = _declared_markers(
-            kind, attribute.name, hints[attribute.name], field, many=many
-        )
-        shapes.append(
-            FieldShape(
-                name=attribute.name,
-                key=attribute.key,
-                kind=field,
-                many=many,
-                sensitive=sensitive,
-                default=attribute.default,
-                choices=_choices(kind, attribute.name, hints[attribute.name]),
-                length=length,
-                bounds=bounds,
-                control=control,
-            )
+    shapes: Sequence[FieldShape] = _flattened(_members(kind))
+    keys: Sequence[str] = [shape.key for shape in shapes]
+    if twice := sorted({key for key in keys if keys.count(key) > 1}):
+        raise TypeError(
+            f"{kind.__qualname__} has fields a form sends under the same key: {', '.join(twice)}"
         )
 
-    return tuple(shapes)
+    return shapes
 
 
 def shape_named(shapes: Sequence[FieldShape], name: str, /) -> FieldShape | None:
@@ -833,7 +987,9 @@ def form_values(state: State, /) -> Mapping[str, Sequence[str]]:
     ``Literal`` as the text of its value. A ``bool`` is ``"true"`` while it is ``True`` and left out
     otherwise, as a checkbox sends nothing when unchecked, and so is a field which holds ``None``.
     A choice in a ``Sequence`` or a ``Set`` is written once, in the order of the choices; any other
-    set in the order of its texts.
+    set in the order of its texts. A nested ``State`` writes its fields under their dotted keys
+    (``address.street``), as ``bind_form`` reads them; a nested field which holds ``None`` writes
+    nothing.
 
     A field marked ``Sensitive`` is left out: a secret is shown by no form. A form which shows it
     sends nothing for it, and ``bind_form`` takes its default.
@@ -853,6 +1009,9 @@ def form_values(state: State, /) -> Mapping[str, Sequence[str]]:
     - a secret
     - a ``Sequence[str]`` which ``ui.fields_of`` shows as a group given ``options``: the order is
       the one of the options, and a repeated text is sent once
+    - a nested ``State`` of which nothing is sent - every field of it blank, ``None``, ``False`` or
+      a secret -, which reads back as the default of its field; without one its required fields
+      fail as missing
 
     Parameters
     ----------
@@ -868,15 +1027,15 @@ def form_values(state: State, /) -> Mapping[str, Sequence[str]]:
     ------
     TypeError
         When a field of ``state`` has a type ``bind_form`` cannot read from a form, or a ``Length``
-        or ``Bounds`` marker which does not fit its field, or one marker given twice (see
-        ``bind_form``).
+        or ``Bounds`` marker which does not fit its field, or one marker given twice, or is a
+        nested ``State`` which a form cannot hold (see ``bind_form``).
     """
     values: MutableMapping[str, Sequence[str]] = {}
     for shape in field_shapes(type(state)):
         if shape.sensitive:
             continue
 
-        if texts := field_texts(shape, getattr(state, shape.name)):
+        if texts := field_texts(shape, _held(state, shape.name)):
             values[shape.key] = texts
 
     return values
@@ -907,16 +1066,16 @@ def _checked(shape: FieldShape, text: Any, /) -> Any:
 def _message(
     shape: FieldShape,
     cause: BaseException | None,
-    messages: Mapping[str, str],
+    given: str | None,
 ) -> str:
-    # ``messages`` by the name of the field
+    # ``given``: the message of the call for the field
     if isinstance(cause, ValidationError):
         cause = cause.cause
 
     if isinstance(cause, FieldError):
         return cause.message
 
-    if (given := messages.get(shape.name)) is not None:
+    if given is not None:
         return given
 
     words: BindingText = state_of(Texts).binding
@@ -1271,6 +1430,125 @@ def _read_field(
     return {shape.name: validated}
 
 
+def _read_leaf(
+    shape: FieldShape,
+    attribute: Any,
+    values: Mapping[str, str | Sequence[str]],
+    /,
+    *,
+    name: str,
+    key: str,
+    given: Mapping[str, str],
+    strip: bool,
+) -> Mapping[str, Any] | FormErrors:
+    # what a field which is no ``State`` adds to its ``State``, or its failure
+    cause: BaseException | None
+    try:
+        return _read_field(shape, attribute, values.get(key + shape.key), strip=strip)
+
+    except _Missing:
+        cause = None
+
+    except Exception as exc:
+        if (cause := _input_failure(exc)) is None:
+            raise
+
+    message: str = _message(shape, cause, given.get(name + shape.name))
+    return FormErrors(fields={key + shape.key: message})
+
+
+def _read_nested(
+    nested: _Nested,
+    values: Mapping[str, str | Sequence[str]],
+    /,
+    *,
+    name: str,
+    key: str,
+    given: Mapping[str, str],
+    strip: bool,
+) -> Mapping[str, Any] | FormErrors:
+    # what a nested ``State`` adds to the one which holds it, or the failures of its fields
+    inner: str = f"{key}{nested.key}."
+    # a nested field with a default which the form leaves blank - every field of it, an unchecked
+    # checkbox included - is left out, so its default applies
+    if nested.default is not None and not any(
+        submitted_texts(values.get(inner + shape.key)) for shape in _flattened(nested.members)
+    ):
+        return {}
+
+    match _bound(
+        nested.kind,
+        nested.members,
+        values,
+        name=f"{name}{nested.name}.",
+        key=inner,
+        given=given,
+        strip=strip,
+    ):
+        case FormErrors() as errors:
+            return errors
+
+        case state:
+            return {nested.name: state}
+
+
+def _bound[S: State](
+    kind: type[S],
+    members: Sequence[FieldShape | _Nested],
+    values: Mapping[str, str | Sequence[str]],
+    /,
+    *,
+    name: str,
+    key: str,
+    given: Mapping[str, str],
+    strip: bool,
+) -> S | FormErrors:
+    # ``kind`` read from the form, ``name`` and ``key`` the dotted start of the names and the keys
+    # of its fields: empty for the ``State`` of the form, ``address.`` for its nested ``address``
+    attributes = {attribute.name: attribute for attribute in kind.__FIELDS__}
+    validated: MutableMapping[str, Any] = {}
+    failed: MutableMapping[str, str] = {}
+    form: str | None = None
+    for member in members:
+        match member:
+            case FieldShape() as shape:
+                outcome: Mapping[str, Any] | FormErrors = _read_leaf(
+                    shape,
+                    attributes[shape.name],
+                    values,
+                    name=name,
+                    key=key,
+                    given=given,
+                    strip=strip,
+                )
+
+            case _Nested() as nested:
+                outcome = _read_nested(nested, values, name=name, key=key, given=given, strip=strip)
+
+        match outcome:
+            case FormErrors() as errors:
+                failed.update(errors.fields)
+                form = errors.form if form is None else form
+
+            case read:
+                validated.update(read)
+
+    if failed or form is not None:
+        return FormErrors(fields=failed, form=form)
+
+    try:
+        return kind(**validated)
+
+    except (FieldError, ValidationError) as exc:
+        if (errors := _failure(exc, _flattened(members))) is None:
+            raise
+
+        return FormErrors(
+            fields={key + field: message for field, message in errors.fields.items()},
+            form=errors.form,
+        )
+
+
 def bind_form[S: State](
     kind: type[S],
     values: Mapping[str, str | Sequence[str]],
@@ -1303,6 +1581,23 @@ def bind_form[S: State](
     it reads a value the same with or without one, and whether the control of the field takes it
     is checked by ``ui.fields_of``, which writes the control.
 
+    A field which is itself a ``State`` - ``address: Address``, or optional, ``Address | None``,
+    with a default or without - is read from the fields of it, each under the dotted key of its
+    path: ``address.street`` (the alias of each, else its name: ``Annotated[Address,
+    Alias("addr")]`` is read from ``addr.street``), and so on down, each of them read as any other
+    field. When the form leaves every field of a nested one blank - an unchecked checkbox counts as
+    blank - a nested field with a default is left out, so its default applies (``None`` for
+    ``billing: Address | None = None``); one without a default is read as it is, so its required
+    fields fail as missing. Otherwise the nested ``State`` is built from its fields, and they fail
+    as any other: ``billing.street`` missing when only ``billing.city`` is filled in. What a form
+    holds is read from the types alone, never from the keys sent: no input makes a form deeper or
+    wider. A nested ``State`` raises ``TypeError`` when it holds itself (``child: Node | None`` of a
+    ``Node``, however far down), is nested more than 8 deep below ``kind``, is in a ``Sequence``,
+    a ``Set`` or a union with anything but ``None``, or is marked ``Sensitive``, ``Length``,
+    ``Bounds`` or ``Control`` - mark the fields of it instead -, and so does a form in which two
+    fields have the same key (an alias ``"address.street"`` next to an ``address`` with a
+    ``street``).
+
     A field with a ``Length`` or ``Bounds`` (``Annotated[str, Length(max=80)]``) is refused when
     its value is outside them. A text is checked first, counted in UTF-16 code units with a
     ``"\\r\\n"`` as one, as the browser counts ``minlength`` and ``maxlength``; a value is checked
@@ -1312,17 +1607,24 @@ def bind_form[S: State](
     before the ``Length`` and the verifiers; a secret never is. The server then counts the stripped
     text, while the ``minlength`` of the browser counts what was typed.
 
-    Every failing field is collected. The message of one is, first that applies: the message of
-    a ``FieldError`` raised by a verifier of the field, ``messages`` of its name (the form key or
-    the name of the field), or the ``BindingText`` of ``Texts`` by the kind of the field or the
-    limit (``too_short``, ``too_long``; ``too_small``, ``too_large`` for a number and
-    ``too_early``, ``too_late`` for a date, a time or a datetime). A
-    ``FieldError`` raised by the ``__init__`` of ``kind`` is answered the same way - for its
-    ``field``, else for the form as a whole. A verifier of a field is caught for ``ValueError``,
+    Every failing field is collected, those of nested ``State``s too, in one ``FormErrors`` by
+    the form key of each (``address.street``), in the order of the fields. The message of one is,
+    first that applies: the message of a ``FieldError`` raised by a verifier of the field,
+    ``messages`` of its name (the form key or the name of the field, dotted for a nested one), or
+    the ``BindingText`` of ``Texts`` by the kind of the field or the limit (``too_short``,
+    ``too_long``; ``too_small``, ``too_large`` for a number and ``too_early``, ``too_late`` for a
+    date, a time or a datetime). A ``FieldError`` raised by the ``__init__`` of ``kind`` is
+    answered the same way - for its ``field``, else for the form as a whole; the ``field`` of a
+    nested one is dotted (``"address.street"``). One raised by the ``__init__`` of a nested
+    ``State`` names a field of that one (``"street"``, by its name or its key), answered under its
+    dotted key; one which names no field, or names a nested field itself, and one raised by a
+    verifier of a nested field itself, are failures of the form as a whole. A ``State`` with a
+    failed field is not built, nor is any which holds it; the other fields are still read, so
+    every failure is answered at once. A verifier of a field is caught for ``ValueError``,
     ``TypeError`` and haiway's ``ValidationError`` only - ``bool`` fields included, and the group
-    of them which an optional field fails with - and ``__init__`` of ``kind`` for ``FieldError``
-    and ``ValidationError`` caused by one; any other exception (an ``AttributeError`` of a buggy
-    verifier, say) propagates, as a programming error.
+    of them which an optional field fails with - and the ``__init__`` of ``kind`` and of a nested
+    ``State`` for ``FieldError`` and ``ValidationError`` caused by one; any other exception (an
+    ``AttributeError`` of a buggy verifier, say) propagates, as a programming error.
 
     Parameters
     ----------
@@ -1332,7 +1634,8 @@ def bind_form[S: State](
         What ``read_form``, ``read_form_values`` or ``MultipartForm.fields`` return. A ``str``
         is one value.
     messages : Mapping[str, str] | None
-        Messages to show instead of the defaults, by field.
+        Messages to show instead of the defaults, by field: its name or form key, dotted for a
+        field of a nested ``State``.
     strip : bool
         Whether the texts of the ``str`` fields which are not ``Sensitive`` lose their surrounding
         whitespace.
@@ -1342,39 +1645,7 @@ def bind_form[S: State](
     S | FormErrors
         The state, or the errors to show.
     """
-    shapes: Sequence[FieldShape] = field_shapes(kind)
-    given: Mapping[str, str] = given_by_field(kind, shapes, messages or {}, what="messages")
-
-    attributes = {attribute.name: attribute for attribute in kind.__FIELDS__}
-    validated: MutableMapping[str, Any] = {}
-    failed: MutableMapping[str, str] = {}
-    for shape in shapes:
-        try:
-            outcome: Mapping[str, Any] = _read_field(
-                shape, attributes[shape.name], values.get(shape.key), strip=strip
-            )
-
-        except _Missing:
-            failed[shape.key] = _message(shape, None, given)
-            continue
-
-        except Exception as exc:
-            if (cause := _input_failure(exc)) is None:
-                raise
-
-            failed[shape.key] = _message(shape, cause, given)
-            continue
-
-        validated.update(outcome)
-
-    if failed:
-        return FormErrors(fields=failed)
-
-    try:
-        return kind(**validated)
-
-    except (FieldError, ValidationError) as exc:
-        if (errors := _failure(exc, shapes)) is None:
-            raise
-
-        return errors
+    given: Mapping[str, str] = given_by_field(
+        kind, field_shapes(kind), messages or {}, what="messages"
+    )
+    return _bound(kind, _members(kind), values, name="", key="", given=given, strip=strip)
