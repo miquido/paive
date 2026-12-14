@@ -6,7 +6,7 @@ from typing import Annotated, Final, Literal, NamedTuple
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive.components._base import Target, accessible_name, adopts_id, own_id
+from paive.components._base import TEXT_STYLES, Target, accessible_name, adopts_id, own_id
 from paive.components._data import Column, table
 from paive.components._layout import MUTED
 from paive.components._lists import Orientation
@@ -90,12 +90,12 @@ _SPARK: Final = htmx.style(
     display="inline-block", width="6rem", height="1.5rem", vertical_align="middle"
 )
 _LEGEND: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
     display="grid",
     gap="0.35rem",
     margin=0,
     padding=0,
     list_style="none",
-    font_size="0.875rem",
     when={
         " > li": {"display": "flex", "align-items": "center", "gap": "0.5rem"},
         " > li > span:last-child": {
@@ -111,15 +111,17 @@ _DETAILS: Final = htmx.style(
     when={
         # a target of at least 24px (WCAG 2.5.8) - the text alone is 20px tall
         " > summary": {
+            **TEXT_STYLES["paragraph-medium"],
             "cursor": "pointer",
             "min-block-size": "24px",
-            "font-size": "0.875rem",
             "color": "var(--pv-muted)",
         },
         " > div": {"margin-top": "0.5rem"},
         " > p": {"margin-top": "0.5rem"},
     }
 )
+# the font sizes below are units of the viewBox, scaled with the drawing (see above): no style of
+# the type scale fits them
 _TICK_TEXT: Final = htmx.style(
     fill="var(--pv-muted)", font_size="16px", font_variant_numeric="tabular-nums"
 )

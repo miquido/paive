@@ -34,6 +34,7 @@ from paive._routing import Address, address_for, download_address
 from paive._streams import close_source
 from paive.branding import PULSE
 from paive.components._base import (
+    TEXT_STYLES,
     TONES,
     Target,
     Tone,
@@ -93,7 +94,7 @@ _LOG: Final = htmx.style(
     scrollbar_gutter="stable",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    border_radius="var(--pv-radius-lg)",
     when={":focus-visible": focus_ring(2)},
 )
 # a message is as wide as its text, up to a share of the log, and its words wrap where they must
@@ -108,11 +109,11 @@ _SIDES: Final[Mapping[Side, Style]] = {
     "outgoing": htmx.style(align_self="flex-end", justify_items="end"),
 }
 _MESSAGE_META: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     display="flex",
     flex_wrap="wrap",
     align_items="baseline",
     gap="0.1rem 0.5rem",
-    font_size="0.8rem",
     color="var(--pv-muted)",
     when={" > strong": {"color": "var(--pv-text)", "font-weight": 600}},
 )
@@ -123,7 +124,7 @@ _BUBBLE: Final = htmx.style(
     padding="0.5rem 0.75rem",
     overflow_wrap="anywhere",
     border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    border_radius="0.5rem",
     when={" > :first-child": {"margin-top": 0}, " > :last-child": {"margin-bottom": 0}},
 )
 # a bubble of plain text (a ``str``) keeps the line breaks which were typed; the words which are
@@ -134,10 +135,10 @@ _BUBBLE_SIDES: Final[Mapping[Side, Style]] = {
     "incoming": htmx.style(background="var(--pv-surface-2)"),
     "outgoing": htmx.style(
         background="var(--pv-accent-soft)",
-        border_color="var(--pv-accent-fg)",
+        border_color="var(--pv-focus)",
     ),
 }
-_STATUS: Final = htmx.style(font_size="0.75rem", color="var(--pv-muted)")
+_STATUS: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
 # a status which is not plain (a failure, a warning) takes the colour of its tone and is heavier,
 # so it is not told by the colour alone
 _STATUS_TONES: Final[Mapping[Tone, Style | None]] = {
@@ -145,10 +146,10 @@ _STATUS_TONES: Final[Mapping[Tone, Style | None]] = {
     for tone, (_, paint) in TONES.items()
 }
 _TYPING: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     display="inline-flex",
     align_items="center",
     gap="0.5rem",
-    font_size="0.85rem",
     color="var(--pv-muted)",
 )
 _TYPING_DOTS: Final = htmx.style(display="inline-flex", gap="0.2rem")
@@ -168,9 +169,9 @@ _TYPING_DOT: Final = htmx.style(
 # a step of the work behind a reply is a compact, muted row with a rule at its start - no bubble,
 # no fill; the rule is a border, which forced colors keep
 _STEP: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     min_width=0,
     padding="0.1rem 0 0.1rem 0.75rem",
-    font_size="0.85rem",
     color="var(--pv-muted)",
     border_inline_start="2px solid var(--pv-border)",
     overflow_wrap="anywhere",
@@ -212,13 +213,13 @@ _STEP_BODY: Final = htmx.style(
     when={" > :first-child": {"margin-top": 0}, " > :last-child": {"margin-bottom": 0}},
 )
 _NOTICE: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     display="flex",
     flex_wrap="wrap",
     justify_content="center",
     gap="0 0.5rem",
     margin=0,
     padding="0 0.75rem",
-    font_size="0.8rem",
     text_align="center",
     overflow_wrap="anywhere",
 )
@@ -249,7 +250,7 @@ _ATTACHING: Final = htmx.style(
     gap="0.75rem",
     border_radius="var(--pv-radius)",
     when={
-        **dragged_over({"outline": "2px dashed var(--pv-accent-fg)", "outline-offset": "4px"}),
+        **dragged_over({"outline": "2px dashed var(--pv-focus)", "outline-offset": "4px"}),
         " > [role=alert]:empty": {"position": "absolute"},
     },
 )

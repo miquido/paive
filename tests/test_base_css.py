@@ -142,3 +142,6 @@ def test_the_links_are_the_accent_foreground_and_the_focus_rings_the_focus_token
     )
     assert "solid var(--pv-accent)" not in BASE
     assert _declarations("a[data-skip-link]:focus")["background"] == "var(--pv-accent)"
+    skip = _declarations("a[data-skip-link]:focus")
+    assert skip["outline"] == "2px solid var(--pv-focus)"
+    assert skip["outline-offset"] == "2px"

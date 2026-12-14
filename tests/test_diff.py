@@ -5,7 +5,11 @@ import pytest
 
 from paive.components import STYLES, ui
 from paive.components._diff import (
+    _ADDED_MARK,  # pyright: ignore[reportPrivateUsage]
+    _CHANGED_MARK,  # pyright: ignore[reportPrivateUsage]
     _FOLDED_ROWS,  # pyright: ignore[reportPrivateUsage]
+    _GUTTER,  # pyright: ignore[reportPrivateUsage]
+    _REMOVED_MARK,  # pyright: ignore[reportPrivateUsage]
     _Changed,  # pyright: ignore[reportPrivateUsage]
     _Fold,  # pyright: ignore[reportPrivateUsage]
     _Kept,  # pyright: ignore[reportPrivateUsage]
@@ -14,8 +18,9 @@ from paive.components._diff import (
     text_diff,
 )
 from paive.components._diff import STYLES as DIFF_STYLES
-from paive.markup import MarkupError, render
+from paive.markup import MarkupError, Style, render
 from paive.texts import DiffGutter
+from tests._helpers import contrast, scheme_values
 
 _HEAD = (
     '<thead><tr><th scope="col">Before</th><th scope="col"><span>Line before</span></th>'
@@ -243,6 +248,23 @@ def test_the_diff_is_part_of_ui_and_of_the_styles_of_the_components() -> None:
     assert {style.name for style in DIFF_STYLES.styles} <= {style.name for style in STYLES.styles}
 
 
+def _token(style: Style, property_: str, /) -> str:
+    found = re.search(rf"[{{;] ?{property_}: ?var\((--[\w-]+)\)", style.css)
+    assert found is not None, property_
+    return found.group(1)
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+@pytest.mark.parametrize(
+    "mark", [_ADDED_MARK, _REMOVED_MARK, _CHANGED_MARK], ids=["added", "removed", "changed"]
+)
+def test_the_marks_are_readable_on_the_gutter(scheme: int, mark: Style) -> None:
+    colors = scheme_values(scheme)
+    ground = _token(_GUTTER, "background")
+    assert ground == "--pv-bg"
+    assert contrast(colors[_token(mark, "color")], colors[ground]) >= 4.5
+
+
 def test_the_styles_tint_the_lines_hide_closed_folds_and_keep_the_text_in_place() -> None:
     sheet = DIFF_STYLES.stylesheet()
     # a fold shows its rows once its details open, which hides them before
@@ -264,7 +286,7 @@ def test_the_styles_tint_the_lines_hide_closed_folds_and_keep_the_text_in_place(
     assert "width:50%" in sheet
     assert "width:1%" in sheet
     assert "font-variant-numeric:tabular-nums" in sheet
-    assert "background:var(--pv-surface-2)" in sheet
+    assert "background:var(--pv-bg)" in sheet
 
 
 def test_a_fold_hides_its_rows_in_a_body_of_their_own_after_its_toggle() -> None:

@@ -9,6 +9,7 @@ from paive._hooks import KEEP_OPEN
 from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
+    TEXT_STYLES,
     TONES,
     Action,
     Target,
@@ -60,7 +61,7 @@ _ROW: Final = htmx.style(padding="0.25rem 0.5rem", min_height="2.5rem")
 _DETAILS: Final = htmx.style(
     when={
         " > summary": {"cursor": "pointer", "list-style": "none"},
-        " > summary:hover": {"background": "var(--pv-surface-2)"},
+        " > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
         " > summary:focus-visible": {**focus_ring(-2)},
         " > summary > :first-child::before": {
             "border-inline-end": "2px solid currentcolor",
@@ -82,7 +83,7 @@ _BUTTON: Final = htmx.style(
     border=0,
     cursor="pointer",
     when={
-        ":hover": {"background": "var(--pv-surface-2)"},
+        ":hover": {"background": "var(--pv-fill-ghost-hover)"},
         ":focus-visible": {**focus_ring(-2)},
     },
 )
@@ -130,8 +131,8 @@ _TRACK_TONES: Final[Mapping[Tone, Style | None]] = {
     tone: htmx.style(color=paint.color) if paint else None for tone, (_, paint) in TONES.items()
 }
 _SCALE: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     padding_inline="0.5rem",
-    font_size="0.75rem",
     font_variant_numeric="tabular-nums",
     color="var(--pv-muted)",
 )
