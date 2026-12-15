@@ -13,6 +13,7 @@ from paive.components import (
     Paging,
     Target,
 )
+from paive.components._base import STYLES as TONE_STYLES
 from paive.components._editing import edit_form, editable
 from paive.components._navigation import pagination
 from paive.components._overlays import (
@@ -566,7 +567,7 @@ def test_escape_in_an_open_layer_within_the_form_is_left_to_the_layer() -> None:
 
 
 def test_a_toast_has_the_icon_of_its_tone_and_one_edge_for_all() -> None:
-    sheet = compact(STYLES)
+    sheet = compact(STYLES.merged(TONE_STYLES))
     assert "border:1px solid var(--pv-border)" in sheet
     assert "border-color" not in sheet
     for tone, color in (

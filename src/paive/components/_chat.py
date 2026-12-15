@@ -35,7 +35,7 @@ from paive._streams import close_source
 from paive.branding import PULSE
 from paive.components._base import (
     TEXT_STYLES,
-    TONES,
+    TONE_MARKS,
     Target,
     Tone,
     accessible_name,
@@ -142,10 +142,6 @@ _BUBBLE_SIDES: Final[Mapping[Side, Style]] = {
 _STATUS: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
 # a status which is not plain (a failure, a warning) takes the colour of its tone and is heavier,
 # so it is not told by the colour alone
-_STATUS_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=paint.color, font_weight=600) if paint else None
-    for tone, (_, paint) in TONES.items()
-}
 _TYPING: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     display="inline-flex",
@@ -225,12 +221,8 @@ _NOTICE: Final = htmx.style(
     overflow_wrap="anywhere",
 )
 # the colour is the tone's alone, so no rule of the base can win over it: info is the muted line
-_NOTICE_TONES: Final[Mapping[Tone, Style]] = {
-    tone: htmx.style(color=paint.color, font_weight=600)
-    if paint
-    else htmx.style(color="var(--pv-muted)")
-    for tone, (_, paint) in TONES.items()
-}
+_NOTICE_INFO: Final = htmx.style(color="var(--pv-muted)")
+_NOTICE_TONES: Final[Mapping[Tone, Style | None]] = {**TONE_MARKS, "info": _NOTICE_INFO}
 # Send and Stop of a composer, in the row of its actions: Stop is shown, and Send hidden, while the
 # client script marks them streaming (``CHAT_STREAM``)
 _COMPOSER_BUTTONS: Final = htmx.style(
@@ -269,7 +261,6 @@ STYLES: Final = Styles.of(
     _BUBBLE_TEXT,
     _BUBBLE_SIDES.values(),
     _STATUS,
-    (style for style in _STATUS_TONES.values() if style is not None),
     _TYPING,
     _TYPING_DOTS,
     _TYPING_DOT,
@@ -281,7 +272,7 @@ STYLES: Final = Styles.of(
     _STEP_DETAILS,
     _STEP_BODY,
     _NOTICE,
-    _NOTICE_TONES.values(),
+    _NOTICE_INFO,
     _COMPOSER_BUTTONS,
     _ATTACHING,
     _ATTACH,
@@ -397,7 +388,7 @@ def _progress(status: ChatStatus | ChatPending | None, pending_text: str, /) -> 
         case ChatStatus():
             return htmx.span(
                 status.text,
-                css=styled(_STATUS, _STATUS_TONES, status.tone, "chat status tone"),
+                css=styled(_STATUS, TONE_MARKS, status.tone, "chat status tone"),
             )
 
         case ChatPending():
@@ -416,13 +407,13 @@ def _progress(status: ChatStatus | ChatPending | None, pending_text: str, /) -> 
                     texts.chat_stopped_text,
                     hidden=True,
                     data={CHAT_END: CHAT_STOPPED},
-                    css=styled(_STATUS, _STATUS_TONES, "warning", "chat status tone"),
+                    css=styled(_STATUS, TONE_MARKS, "warning", "chat status tone"),
                 ),
                 htmx.span(
                     texts.chat_interrupted_text,
                     hidden=True,
                     data={CHAT_END: CHAT_INTERRUPTED},
-                    css=styled(_STATUS, _STATUS_TONES, "error", "chat status tone"),
+                    css=styled(_STATUS, TONE_MARKS, "error", "chat status tone"),
                 ),
             )
 

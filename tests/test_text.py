@@ -17,6 +17,7 @@ from paive.branding import (
     TOKENS,
 )
 from paive.components import _text
+from paive.components._base import STYLES as TONE_STYLES
 from paive.components._base import TONES, Action, Size, Tone
 from paive.components._layout import MONO, VISUALLY_HIDDEN
 from paive.components._text import (
@@ -503,7 +504,7 @@ def test_every_style_of_the_module_is_declared() -> None:
     defined = {
         style.name
         for style in styles_of(_text)
-        if style.name not in {VISUALLY_HIDDEN.name, MONO.name}
+        if style.name not in {VISUALLY_HIDDEN.name, MONO.name} and style not in TONE_STYLES.styles
     }
     declared = {style.name for style in _text.STYLES.styles}
     assert defined <= declared

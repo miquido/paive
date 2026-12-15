@@ -713,7 +713,7 @@ def sections(base: str) -> Node:
                     ui.badge("beta", tone="warning"),
                     removable_tag(),
                     ui.avatar_group(
-                        *(ui.avatar(name, size="small") for name in ASSIGNEES[:3]),
+                        *(ui.avatar(name) for name in ASSIGNEES[:3]),
                         label="Reviewers",
                     ),
                     ui.image(

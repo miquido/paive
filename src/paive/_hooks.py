@@ -268,9 +268,12 @@ PAGE_SIDE: Final = "page-side"
 # collapsed, and the key of the browser's local storage which keeps that across pages (``1`` while
 # collapsed, absent otherwise). A part of the button carries ``-when``, the state it is shown in:
 # ``expanded`` or ``collapsed``. The one tip of the side, a manual popover, says the label of the
-# item under the pointer or the focus while the side is collapsed
+# item under the pointer or the focus while the side is collapsed. The script marks a side
+# ``-toggled`` once its button is pressed: only then does the column move, never as a page applies
+# the stored state
 PAGE_SIDE_TOGGLE: Final = "page-side-toggle"
 PAGE_SIDE_COLLAPSED: Final = "page-side-collapsed"
+PAGE_SIDE_TOGGLED: Final = "page-side-toggled"
 PAGE_SIDE_STORED: Final = "paive:page-side-collapsed"
 PAGE_SIDE_WHEN: Final = "page-side-when"
 PAGE_SIDE_EXPANDED_PART: Final = "expanded"

@@ -3,13 +3,11 @@ import time
 
 import pytest
 
-from paive.components import STYLES, ui
+from paive.components import STYLES, Tone, ui
+from paive.components._base import TONE_MARKS
 from paive.components._diff import (
-    _ADDED_MARK,  # pyright: ignore[reportPrivateUsage]
-    _CHANGED_MARK,  # pyright: ignore[reportPrivateUsage]
     _FOLDED_ROWS,  # pyright: ignore[reportPrivateUsage]
     _GUTTER,  # pyright: ignore[reportPrivateUsage]
-    _REMOVED_MARK,  # pyright: ignore[reportPrivateUsage]
     _Changed,  # pyright: ignore[reportPrivateUsage]
     _Fold,  # pyright: ignore[reportPrivateUsage]
     _Kept,  # pyright: ignore[reportPrivateUsage]
@@ -255,11 +253,11 @@ def _token(style: Style, property_: str, /) -> str:
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-@pytest.mark.parametrize(
-    "mark", [_ADDED_MARK, _REMOVED_MARK, _CHANGED_MARK], ids=["added", "removed", "changed"]
-)
-def test_the_marks_are_readable_on_the_gutter(scheme: int, mark: Style) -> None:
+@pytest.mark.parametrize("tone", ["success", "error", "warning"])
+def test_the_marks_are_readable_on_the_gutter(scheme: int, tone: Tone) -> None:
     colors = scheme_values(scheme)
+    mark = TONE_MARKS[tone]
+    assert mark is not None
     ground = _token(_GUTTER, "background")
     assert ground == "--pv-bg"
     assert contrast(colors[_token(mark, "color")], colors[ground]) >= 4.5

@@ -116,11 +116,13 @@ _BREADCRUMBS: Final = htmx.style(
     list_style="none",
     color="var(--pv-muted)",
 )
-# the separator is generated content with an empty alternative text, so it is not read aloud
+# the separator is generated content with an empty alternative text, so it is not read aloud; it
+# stands as far from the item before it as the gap of the list puts the next one
 _BREADCRUMB: Final = htmx.style(
     when={
         ":not(:last-child)::after": {
             "content": '"/" / ""',
+            "margin-inline-start": "0.375rem",
             "color": "var(--pv-text-disabled)",
         },
         " > a": {"color": "var(--pv-muted)", "text-decoration": "none"},

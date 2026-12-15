@@ -10,7 +10,7 @@ from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
     TEXT_STYLES,
-    TONES,
+    TONE_COLORS,
     Action,
     Target,
     Tone,
@@ -127,9 +127,6 @@ _TRACK: Final = htmx.style(
     background="var(--pv-surface-2)",
     border_radius="2px",
 )
-_TRACK_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=paint.color) if paint else None for tone, (_, paint) in TONES.items()
-}
 _SCALE: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     padding_inline="0.5rem",
@@ -159,7 +156,6 @@ STYLES: Final = Styles.of(
     _DURATION,
     _TRACK,
     _EVENT,
-    (style for style in _TRACK_TONES.values() if style is not None),
     _SCALE,
     _MARKS,
     _MARK_INNER,
@@ -415,7 +411,7 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
         ),
         aria_hidden=True,
         focusable="false",
-        css=[_TRACK, *picked(_TRACK_TONES, span.tone, "waterfall tone")],
+        css=[_TRACK, *picked(TONE_COLORS, span.tone, "waterfall tone")],
     )
 
 

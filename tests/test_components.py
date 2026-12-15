@@ -22,7 +22,7 @@ from paive.components import (
     Tone,
 )
 from paive.components import _buttons as components_buttons
-from paive.components._base import HEADINGS, focus_ring
+from paive.components._base import HEADINGS, TONE_TINTS, focus_ring
 from paive.components._buttons import (
     _BUTTON,
     _BUTTON_BLOCK,
@@ -39,9 +39,7 @@ from paive.components._buttons import (
 from paive.components._data import _BULK, _NUMERIC, code_block, table
 from paive.components._feedback import (
     _BADGE,
-    _BADGE_TONES,
     _MESSAGE,
-    _MESSAGE_TONES,
     badge,
     lazy,
     loading,
@@ -54,7 +52,7 @@ from paive.components._icons import _ICON_SIZES
 from paive.components._inputs import _SEGMENT
 from paive.components._layout import card, columns, stat, stats
 from paive.components._navigation import nav_tabs
-from paive.components._text import _TAG, _TAG_TONES
+from paive.components._text import _TAG
 from paive.markup import Child, MarkupError, Style, htmx, render
 from paive.pages import page_head
 from paive.texts import Texts
@@ -281,7 +279,7 @@ def _declared(style: Style, property_: str, /) -> str | None:
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 @pytest.mark.parametrize(
     ("base", "tones"),
-    [(_BADGE, _BADGE_TONES), (_TAG, _TAG_TONES)],
+    [(_BADGE, TONE_TINTS), (_TAG, TONE_TINTS)],
     ids=["badge", "tag"],
 )
 def test_the_text_of_a_badge_and_a_tag_is_readable_on_their_tint(
@@ -302,7 +300,7 @@ def test_the_text_of_a_badge_and_a_tag_is_readable_on_their_tint(
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 def test_the_text_of_a_message_is_readable_on_its_tint(scheme: int) -> None:
     colors = scheme_values(scheme)
-    for tone, style in _MESSAGE_TONES.items():
+    for tone, style in TONE_TINTS.items():
         text = (style and _declared(style, "color")) or _declared(_MESSAGE, "color")
         ground = (style and _declared(style, "background")) or _declared(_MESSAGE, "background")
         assert text is not None
@@ -350,7 +348,7 @@ def test_link_button_and_others() -> None:
     assert 'href="oauth/x"' in render(link_button("Go", href="oauth/x", block=True))
     assert 'role="alert"' in render(message("bad", tone="error"))
     assert 'role="status"' in render(message("ok", tone="success"))
-    assert _name(_BADGE_TONES["warning"]) in render(badge("beta", tone="warning"))
+    assert _name(TONE_TINTS["warning"]) in render(badge("beta", tone="warning"))
     assert "<h3>Title</h3>" in render(card(htmx.p("body"), title="Title"))
 
 
@@ -1123,7 +1121,7 @@ def test_styles_of_the_components_hold_the_styles_of_every_module() -> None:
             found += 1
             assert {style.name for style in own.styles} <= declared, info.name
 
-    assert found == 26
+    assert found == 27
 
 
 def test_filters_and_nav_tabs_keep_the_behaviour_of_toolbar_and_tabs() -> None:

@@ -179,7 +179,7 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     `message` a tint with its tone icon; `progress` a 4px track; `timeline` a 1px line and a 0.5rem
     dot; `ui.text(tone=)` a darker tone text. The `avatar` colour comes from four tinted pairs
     (accent, blue, green, yellow) without a border, so the same name may get another colour than in
-    0.4.0. Headings and texts follow the type scale (`heading(size="xlarge")` stays 1.6rem). Skeleton
+    0.4.0. Its initials are 10, 12 and 16px (small, medium, large), weight 600. Headings and texts follow the type scale (`heading(size="xlarge")` stays 1.6rem). Skeleton
     bars are the faint `--pv-fill` (about 1.2:1), no longer promised 3:1 against the page and the
     surface: they are decoration, hidden from assistive technology.
 - **Breaking:** the look of overlays: dialogs without an edge on `--pv-radius-lg`, 1.5rem padding,

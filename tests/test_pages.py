@@ -598,10 +598,11 @@ def test_the_collapse_refuses_empty_labels() -> None:
 
 def test_the_collapsed_side_is_a_narrow_column_from_900px_only() -> None:
     base = " ".join(asset_text("paive", "base.css").split())
-    wide = base[base.index("@media (min-width: 900px) { body:not([hidden]):has(> [data") :]
+    wide = base[base.index("@media (min-width: 900px) { /* the column moves") :]
     wide = wide[: wide.index("@media", 1)]
+    # the column moves by its button only, never as a page applies the stored state
     assert (
-        "body:not([hidden]):has(> [data-page-side]) {"
+        "body:not([hidden]):has(> [data-page-side][data-page-side-toggled]) {"
         " transition: grid-template-columns 0.18s ease; }"
     ) in wide
     assert (
@@ -610,7 +611,8 @@ def test_the_collapsed_side_is_a_narrow_column_from_900px_only() -> None:
     ) in wide
     assert (
         "@media (min-width: 900px) and (prefers-reduced-motion: reduce) {"
-        " body:not([hidden]):has(> [data-page-side]) { transition: none; } }"
+        " body:not([hidden]):has(> [data-page-side][data-page-side-toggled])"
+        " { transition: none; } }"
     ) in base
     # the button is shown with the script only, and never under 900px
     assert "[data-page-side-toggle], [data-page-side-tip] { display: none; }" in base

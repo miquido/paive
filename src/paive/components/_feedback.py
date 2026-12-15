@@ -1,4 +1,4 @@
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from math import isfinite
 from typing import Final
 
@@ -9,7 +9,7 @@ from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
     TEXT_STYLES,
-    TONES,
+    TONE_TINTS,
     Heading,
     Target,
     Tone,
@@ -23,7 +23,7 @@ from paive.components._base import (
 from paive.components._icons import IconName
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.formatting import decimal, percent
-from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+from paive.markup import Child, MarkupError, Node, Styles, htmx
 from paive.texts import Texts
 
 # the tinted looks: a tone's tint under a text of the tone drawn darker (``TonePaint.text``), info
@@ -40,10 +40,6 @@ _MESSAGE: Final = htmx.style(
     border_radius="0.5rem",
 )
 _MESSAGE_ICON: Final = htmx.style(flex="none", margin_block="0.125rem")
-_MESSAGE_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=paint.text, background=paint.soft) if paint else None
-    for tone, (_, paint) in TONES.items()
-}
 _BADGE: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     display="inline-flex",
@@ -55,10 +51,6 @@ _BADGE: Final = htmx.style(
     border_radius="999px",
     white_space="nowrap",
 )
-_BADGE_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=paint.text, background=paint.soft) if paint else None
-    for tone, (_, paint) in TONES.items()
-}
 
 # the most lines a skeleton draws - a placeholder, not a page
 _MAX_SKELETON_LINES: Final = 50
@@ -198,9 +190,7 @@ _SKELETON_LINE: Final = htmx.style(
 STYLES: Final = Styles.of(
     _MESSAGE,
     _MESSAGE_ICON,
-    (style for style in _MESSAGE_TONES.values() if style is not None),
     _BADGE,
-    (style for style in _BADGE_TONES.values() if style is not None),
     _GAUGE,
     _GAUGE_HEAD,
     _PROGRESS_BAR,
@@ -231,7 +221,7 @@ def message(
         htmx.span(_icons.icon(tone, size="small"), css=_MESSAGE_ICON),
         htmx.span(text),
         id=own_id(id, what="Message id"),
-        css=styled(_MESSAGE, _MESSAGE_TONES, tone, "tone"),
+        css=styled(_MESSAGE, TONE_TINTS, tone, "tone"),
         role=role,
     )
 
@@ -247,7 +237,7 @@ def badge(text: Child, *, tone: Tone = "info") -> Node:
         ``info`` (the plain look), ``success``, ``warning`` or ``error``. It carries no role: a
         badge is part of the content around it, not a notice - use ``message`` for one.
     """
-    return htmx.span(text, css=styled(_BADGE, _BADGE_TONES, tone, "tone"))
+    return htmx.span(text, css=styled(_BADGE, TONE_TINTS, tone, "tone"))
 
 
 def loading(label: str | None = None) -> Node:

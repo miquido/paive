@@ -302,7 +302,8 @@ body > main {
 }
 
 @media (min-width: 900px) {
-  body:not([hidden]):has(> [data-page-side]) {
+  /* the column moves when its button is pressed, not when a page applies the stored state */
+  body:not([hidden]):has(> [data-page-side][data-page-side-toggled]) {
     transition: grid-template-columns 0.18s ease;
   }
 
@@ -366,7 +367,7 @@ body > main {
 }
 
 @media (min-width: 900px) and (prefers-reduced-motion: reduce) {
-  body:not([hidden]):has(> [data-page-side]) {
+  body:not([hidden]):has(> [data-page-side][data-page-side-toggled]) {
     transition: none;
   }
 }

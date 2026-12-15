@@ -219,6 +219,7 @@ test("works without keeping the state where the storage refuses", async ({ page 
 
 test("moves at once under reduced motion", async ({ page }) => {
   await page.goto("/");
+  await collapse(page);
   await expect(page.locator("body")).toHaveCSS("transition-duration", "0s");
 });
 
@@ -243,10 +244,34 @@ for (const { colorScheme, name, query } of MODES) {
 test.describe("with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
-  test("moves the width in 0.18s", async ({ page }) => {
+  test("moves the width in 0.18s, by its button only", async ({ page }) => {
     await page.goto("/");
+    await expect(page.locator("body")).toHaveCSS("transition-duration", "0s");
+    await toggle(page).click();
     await expect(page.locator("body")).toHaveCSS("transition-duration", "0.18s");
     await expect(page.locator("body")).toHaveCSS("transition-property", "grid-template-columns");
+  });
+
+  test("is collapsed as the page loads, without moving", async ({ page }) => {
+    await page.goto("/");
+    await collapse(page);
+    // the side laid out as the parser puts it in, as a browser may draw it: the stored state must
+    // not move it then, and is applied as the parsing ends (after its last observers)
+    await page.addInitScript(() => {
+      globalThis.pvMoved = [];
+      document.addEventListener("transitionrun", (event) => globalThis.pvMoved.push(event.type));
+      const early = () => {
+        globalThis.pvEarly = document.querySelector("[data-page-side-collapsed]") !== null;
+      };
+      document.addEventListener("readystatechange", () => queueMicrotask(early), { once: true });
+      new MutationObserver((records) => {
+        const nodes = records.flatMap((record) => [...record.addedNodes]);
+        nodes.find((node) => node.matches?.("[data-page-side]"))?.getBoundingClientRect();
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.reload();
+    await expectCollapsed(page);
+    expect(await page.evaluate(() => [globalThis.pvEarly, globalThis.pvMoved])).toEqual([true, []]);
   });
 });
 

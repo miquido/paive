@@ -4,6 +4,7 @@ from collections.abc import (
     AsyncIterator,
     Iterator,
     Mapping,
+    MutableMapping,
     MutableSequence,
     MutableSet,
     Sequence,
@@ -1027,6 +1028,40 @@ async def test_no_page_holds_one_id_twice(target: str) -> None:
 
     ids = re.findall(r'\sid="([^"]*)"', content.decode())
     assert len(ids) == len(set(ids)), f"{target}: {sorted({i for i in ids if ids.count(i) > 1})}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "target",
+    [*PAGES, "/authorization", "/authorization/bindings", "/authorization/effective"],
+)
+async def test_the_later_style_of_an_element_is_declared_later(target: str) -> None:
+    # an element is given its base look first and what changes it after: a later style which sets
+    # a property of an earlier one has to stand after it in the stylesheet, or the base wins
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        _, _, sheet = await call(app, "GET", "/assets/paive.css")
+        _, _, content = await call(app, "GET", target)
+
+    position: MutableMapping[str, int] = {}
+    properties: MutableMapping[str, Set[str]] = {}
+    for number, line in enumerate(sheet.decode().splitlines()):
+        if (rule := re.match(r"\.(pv-[0-9a-f]+)\{([^{}]*)\}", line)) is not None:
+            position.setdefault(rule[1], number)
+            properties.setdefault(
+                rule[1], {part.split(":")[0] for part in rule[2].split(";") if ":" in part}
+            )
+
+    wrong: MutableSet[tuple[str, str, str]] = set()
+    for classes in re.findall(r'\sclass="([^"]*)"', content.decode()):
+        styles = [name for name in classes.split() if name in position]
+        for index, earlier in enumerate(styles):
+            for later in styles[index + 1 :]:
+                shared = properties[earlier] & properties[later]
+                if shared and position[later] < position[earlier]:
+                    wrong.add((earlier, later, ",".join(sorted(shared))))
+
+    assert not wrong, f"{target}: {sorted(wrong)}"
 
 
 @pytest.mark.asyncio

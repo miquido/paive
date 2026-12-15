@@ -436,7 +436,10 @@ def test_a_tab_reserves_the_width_of_its_label_in_the_selected_weight() -> None:
 
 def test_the_separator_of_the_crumbs_is_disabled_grey_and_the_links_underline_on_hover() -> None:
     sheet = compact(STYLES)
-    assert '::after{content:"/" / "";color:var(--pv-text-disabled)}' in sheet
+    # 6px on each side: its own margin from the item before it, the gap of the list after it
+    separator = 'content:"/" / "";margin-inline-start:0.375rem;color:var(--pv-text-disabled)'
+    assert f"::after{{{separator}}}" in sheet
+    assert "gap:0.375rem;padding:0;margin:0;list-style:none" in sheet
     assert " > a{color:var(--pv-muted);text-decoration:none}" in sheet
     assert " > a:hover{text-decoration:underline}" in sheet
 

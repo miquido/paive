@@ -10,10 +10,9 @@ from paive.branding import DARK_MEDIA, THEME_DARK, THEME_LIGHT, Branding
 from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
-    SUCCESS_PAINT,
     TEXT_STYLES,
+    TONE_TINTS,
     TONES,
-    WARNING_PAINT,
     Action,
     Heading,
     Size,
@@ -120,10 +119,6 @@ _TAG: Final = htmx.style(
     background="var(--pv-fill)",
     border_radius="0.25rem",
 )
-_TAG_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=paint.text, background=paint.soft) if paint else None
-    for tone, (_, paint) in TONES.items()
-}
 # less padding on the side of the button, whose own target is 24px
 _TAG_REMOVABLE: Final = htmx.style(padding_right="0.25rem")
 # the "x" is drawn 0.75rem, the button around it keeps the 24px target (WCAG 2.5.8)
@@ -166,22 +161,23 @@ _AVATAR: Final = htmx.style(
     vertical_align="middle",
     border_radius="50%",
 )
-_AVATAR_TINTS: Final[Sequence[Style]] = (
+# the pairs of an avatar: two of its own, then the tints of success and warning, declared with the
+# other tone tints
+_AVATAR_OWN_TINTS: Final[Sequence[Style]] = (
     htmx.style(color="var(--pv-accent-fg)", background="var(--pv-accent-soft)"),
     htmx.style(color="var(--pv-avatar)", background="var(--pv-avatar-soft)"),
-    htmx.style(color=SUCCESS_PAINT.text, background="var(--pv-ok-soft)"),
-    htmx.style(color=WARNING_PAINT.text, background="var(--pv-warn-soft)"),
 )
+_AVATAR_TINTS: Final[Sequence[Style]] = (
+    *_AVATAR_OWN_TINTS,
+    *picked(TONE_TINTS, "success", "tone"),
+    *picked(TONE_TINTS, "warning", "tone"),
+)
+# the initials 10, 12 and 16px of the design: two of them in a medium avatar of a group stay clear
+# of the ring of the next
 _AVATAR_SIZES: Final[Mapping[Size, Style]] = {
-    "small": htmx.style(
-        {**TEXT_STYLES["paragraph-small"], "font-weight": 600}, width="1.75rem", height="1.75rem"
-    ),
-    "medium": htmx.style(
-        {**TEXT_STYLES["paragraph-medium"], "font-weight": 600}, width="2.25rem", height="2.25rem"
-    ),
-    "large": htmx.style(
-        {**TEXT_STYLES["heading-medium"], "font-weight": 600}, width="3.25rem", height="3.25rem"
-    ),
+    "small": htmx.style(width="1.75rem", height="1.75rem", font_size="0.625rem", font_weight=600),
+    "medium": htmx.style(width="2.25rem", height="2.25rem", font_size="0.75rem", font_weight=600),
+    "large": htmx.style(width="3.25rem", height="3.25rem", font_size="1rem", font_weight=600),
 }
 # the size in pixels the image is declared with, so it takes its space before it loads
 _AVATAR_PIXELS: Final[Mapping[Size, int]] = {"small": 28, "medium": 36, "large": 52}
@@ -278,11 +274,10 @@ STYLES: Final = Styles.of(
     _DIVIDER,
     _DIVIDER_LABELLED,
     _TAG,
-    (style for style in _TAG_TONES.values() if style is not None),
     _TAG_REMOVABLE,
     _TAG_REMOVE,
     _AVATAR,
-    _AVATAR_TINTS,
+    _AVATAR_OWN_TINTS,
     _AVATAR_SIZES.values(),
     _AVATAR_IMAGE,
     _AVATAR_GROUP,
@@ -457,7 +452,7 @@ def tag(
     """
     refuse_unused("remove_label", remove_label, remove is not None, needs="remove")
     if remove is None:
-        return htmx.span(text, css=styled(_TAG, _TAG_TONES, tone, "tone"))
+        return htmx.span(text, css=styled(_TAG, TONE_TINTS, tone, "tone"))
 
     remove_label = state_of(Texts).tag_remove_label if remove_label is None else remove_label
     remove_label = accessible_name(remove_label, what="The remove button of a tag")
@@ -472,7 +467,7 @@ def tag(
             css=_TAG_REMOVE,
             **action_attributes(remove),
         ),
-        css=[*styled(_TAG, _TAG_TONES, tone, "tone"), _TAG_REMOVABLE],
+        css=[*styled(_TAG, TONE_TINTS, tone, "tone"), _TAG_REMOVABLE],
     )
 
 

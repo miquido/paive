@@ -35,6 +35,7 @@ from paive._hooks import (
 from paive._routing import Address, Endpoint, Handler
 from paive.binding import FieldMessage, FormErrors
 from paive.components import (
+    _base,
     _buttons,
     _charts,
     _chat,
@@ -310,4 +311,6 @@ STYLES: Final[Styles] = _layout.STYLES.merged(
     _timeline.STYLES,
     _graph.STYLES,
     _waterfall.STYLES,
+    # the looks of the tones, after every base look they change - see ``_base.TONE_TINTS``
+    _base.STYLES,
 )

@@ -131,6 +131,7 @@ export const PAGE_MENU = "page-menu";
 export const PAGE_SIDE = "page-side";
 export const PAGE_SIDE_TOGGLE = "page-side-toggle";
 export const PAGE_SIDE_COLLAPSED = "page-side-collapsed";
+export const PAGE_SIDE_TOGGLED = "page-side-toggled";
 export const PAGE_SIDE_STORED = "paive:page-side-collapsed";
 export const PAGE_SIDE_WHEN = "page-side-when";
 export const PAGE_SIDE_EXPANDED_PART = "expanded";

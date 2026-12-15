@@ -9,9 +9,12 @@ from paive._context import state_of
 from paive._hooks import SCROLL_CUE
 from paive.components._base import (
     TEXT_STYLES,
+    TONE_MARKS,
+    Tone,
     accessible_name,
     focus_ring,
     optional_name,
+    picked,
     refuse_unused,
 )
 from paive.components._data import TABLE_WRAP
@@ -102,9 +105,6 @@ _VOID: Final = htmx.style(background="var(--pv-bg)")
 _REMOVED_ROW: Final = htmx.style(background=_mixed("bad", _LINE_TINT))
 _ADDED_ROW: Final = htmx.style(background=_mixed("ok", _LINE_TINT))
 _CHANGED_ROW: Final = htmx.style(background=_mixed("warn", _LINE_TINT))
-_REMOVED_MARK: Final = htmx.style(color="var(--pv-bad)", font_weight=600)
-_ADDED_MARK: Final = htmx.style(color="var(--pv-ok)", font_weight=600)
-_CHANGED_MARK: Final = htmx.style(color="var(--pv-warn)", font_weight=600)
 _FOLD: Final = htmx.style(
     padding=0,
     background="var(--pv-bg)",
@@ -147,9 +147,6 @@ STYLES: Final = Styles.of(
     _REMOVED_ROW,
     _ADDED_ROW,
     _CHANGED_ROW,
-    _REMOVED_MARK,
-    _ADDED_MARK,
-    _CHANGED_MARK,
     _FOLD,
 )
 
@@ -345,11 +342,11 @@ def _number(number: int | None) -> Node:
     return htmx.td(str(number) if number is not None else None, css=_GUTTER)
 
 
-def _marker(glyph: str, word: str, mark: Style) -> Node:
+def _marker(glyph: str, word: str, tone: Tone) -> Node:
     return htmx.td(
         htmx.span(glyph, aria_hidden=True),
         htmx.span(word, css=VISUALLY_HIDDEN),
-        css=[_GUTTER, _MARKER, mark],
+        css=[_GUTTER, _MARKER, *picked(TONE_MARKS, tone, "diff tone")],
     )
 
 
@@ -396,7 +393,7 @@ def _row_node(
             return _line(
                 (row.text,),
                 row.old_no,
-                _marker(_REMOVED_GLYPH, removed, _REMOVED_MARK),
+                _marker(_REMOVED_GLYPH, removed, "error"),
                 None,
                 None,
                 _REMOVED_ROW,
@@ -406,7 +403,7 @@ def _row_node(
             return _line(
                 None,
                 None,
-                _marker(_ADDED_GLYPH, added, _ADDED_MARK),
+                _marker(_ADDED_GLYPH, added, "success"),
                 row.new_no,
                 (row.text,),
                 _ADDED_ROW,
@@ -416,7 +413,7 @@ def _row_node(
             return _line(
                 _parts(row.sides[0], htmx.del_),
                 row.old_no,
-                _marker(_CHANGED_GLYPH, changed, _CHANGED_MARK),
+                _marker(_CHANGED_GLYPH, changed, "warning"),
                 row.new_no,
                 _parts(row.sides[1], htmx.ins),
                 _CHANGED_ROW,

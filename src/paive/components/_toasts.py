@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from math import isfinite
 from typing import Final, Literal
 
@@ -15,7 +15,7 @@ from paive._hooks import (
 from paive.components import _icons
 from paive.components._base import (
     TEXT_STYLES,
-    TONES,
+    TONE_COLORS,
     Target,
     Tone,
     accessible_name,
@@ -27,7 +27,7 @@ from paive.components._base import (
     tone_role,
 )
 from paive.components._buttons import icon_button_styles
-from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+from paive.markup import Child, MarkupError, Node, Styles, htmx
 from paive.texts import Texts
 
 # where toasts are collected - the page holds `toast_region()`, a response sends a `toast` to it
@@ -77,9 +77,6 @@ _TOAST_FADING: Final = htmx.style(
 )
 # the tone is the colour of the icon, the one mark of it: the toast keeps the same edge for all
 _TOAST_ICON: Final = htmx.style(display="flex", flex="none", color="var(--pv-icon)")
-_TOAST_ICON_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=paint.color) if paint else None for tone, (_, paint) in TONES.items()
-}
 _TOAST_BODY: Final = htmx.style(
     display="flex", flex_direction="column", flex="1", min_width=0, gap="0.125rem"
 )
@@ -99,7 +96,6 @@ STYLES: Final = Styles.of(
     _TOAST,
     _TOAST_FADING,
     _TOAST_ICON,
-    (style for style in _TOAST_ICON_TONES.values() if style is not None),
     _TOAST_BODY,
     _TOAST_TITLE,
     _TOAST_TEXT,
@@ -234,7 +230,7 @@ def toast(
     content: Sequence[Child] = (
         htmx.span(
             _icons.icon(tone, size="small"),
-            css=styled(_TOAST_ICON, _TOAST_ICON_TONES, tone, "tone"),
+            css=styled(_TOAST_ICON, TONE_COLORS, tone, "tone"),
         ),
         htmx.div(
             htmx.span(title, css=_TOAST_TITLE) if title is not None else None,

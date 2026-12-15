@@ -20,7 +20,7 @@ PERMISSIONS: Mapping[str, Sequence[str]] = {
     "authorization": ("audit:read", "roles:read", "roles:admin"),
 }
 ALL_PERMISSIONS: Sequence[str] = tuple(key for keys in PERMISSIONS.values() for key in keys)
-NAME_PATTERN = re.compile(r"[a-z0-9-]+")
+NAME_PATTERN = re.compile(r"[a-z0-9\-]+")
 NAME_MAX = 40
 DESCRIPTION_MAX = 120
 

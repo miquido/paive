@@ -41,6 +41,7 @@ from paive.markup import (
     Node,
     Poll,
     Style,
+    Styles,
     Swap,
     SwapStyle,
     Trigger,
@@ -195,6 +196,30 @@ TONES: Final[Mapping[Tone, ToneLook]] = {
     "warning": ToneLook("alert", WARNING_PAINT),
     "error": ToneLook("alert", ERROR_PAINT),
 }
+# the looks a tone gives over the base look of several components, ``None`` for the base look. An
+# equal style is declared once, where the first of them stands: declared by a module, a look would
+# stand before the base look of a module which comes after it. So ``STYLES`` below alone declares
+# them, and ``components`` declares it after the styles of every module
+# a text of the tone on its tint: the tag, the message, the badge, two pairs of the avatar
+TONE_TINTS: Final[Mapping[Tone, Style | None]] = {
+    tone: htmx.style(color=paint.text, background=paint.soft) if paint else None
+    for tone, (_, paint) in TONES.items()
+}
+# the colour of the tone: the icon of a toast, the bar of a waterfall
+TONE_COLORS: Final[Mapping[Tone, Style | None]] = {
+    tone: htmx.style(color=paint.color) if paint else None for tone, (_, paint) in TONES.items()
+}
+# the colour of the tone, bolder: the status and the notice of a chat, the markers of a diff
+TONE_MARKS: Final[Mapping[Tone, Style | None]] = {
+    tone: htmx.style(color=paint.color, font_weight=600) if paint else None
+    for tone, (_, paint) in TONES.items()
+}
+STYLES: Final = Styles.of(
+    style
+    for looks in (TONE_TINTS, TONE_COLORS, TONE_MARKS)
+    for style in looks.values()
+    if style is not None
+)
 
 # what a request does to the activated control: it is dropped while another one runs, never
 # disabled - a disabled control loses the focus

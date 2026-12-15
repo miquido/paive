@@ -187,12 +187,15 @@ globalThis.htmx = {
 _HARNESS = (
     _HTMX_STUB
     + """
+// the side module watches the parser while the page loads
+globalThis.MutationObserver = class { observe() {} disconnect() {} };
 const run = (steps) => {
   const listeners = {};
   const readied = [];
   const body = { hidden: false, dispatchEvent: (event) => readied.push(event.type) };
   const document = {
     readyState: "loading",
+    documentElement: {},
     body: null,
     querySelectorAll: () => [],
     addEventListener: (name, listener) => { (listeners[name] ??= []).push(listener); },
