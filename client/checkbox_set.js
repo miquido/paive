@@ -2,9 +2,8 @@
 // option which is not disabled, and shows whether all of them, some (indeterminate) or none are
 // checked; the count ("-count", whose value is its template with "{checked}" and "{total}") says
 // how many. Both follow the options: after a change in the set, a reset of its form and on new
-// content. The options the head box changes get the "input" and "change" of a click. An option
-// disabled by itself counts in neither; one disabled by its fieldset (the set is disabled) counts
-// as written. The server writes the head box hidden - it does nothing without
+// content. An option disabled by itself counts in neither; one disabled by its fieldset (the set is
+// disabled) counts as written. The server writes the head box hidden - it does nothing without
 // this script - and this script shows it.
 import { filled, onContent } from "./dom.js";
 import { afterReset } from "./forms.js";
@@ -39,26 +38,26 @@ const refresh = (set) => {
   }
 };
 
+const setOf = ({ target }) => target.closest?.(SET) ?? null;
+
+// the head box checks or clears the options on its "input", which a click fires before its
+// "change": every "change" listener - of htmx on the form, of the unsaved status, of the page -
+// finds the options in step, whatever the order of the listeners, and no option is sent an event
+const onInput = (event) => {
+  const set = setOf(event);
+  if (set && event.target.matches(ALL)) {
+    for (const option of optionsOf(set)) {
+      option.checked = event.target.checked;
+    }
+    refresh(set);
+  }
+};
+
 const onChange = (event) => {
-  const { target } = event;
-  const set = target instanceof HTMLInputElement ? target.closest(SET) : null;
-  if (!set) {
-    return;
+  const set = setOf(event);
+  if (set) {
+    refresh(set);
   }
-  // each option the head box changes is told as a click on it would tell it, so the modules which
-  // follow the controls of a form hear of it whatever their order - once all are changed, as the
-  // "change" of an option comes back here and brings the head box up to date with the options
-  if (target.matches(ALL)) {
-    const changed = optionsOf(set).filter((option) => option.checked !== target.checked);
-    for (const option of changed) {
-      option.checked = target.checked;
-    }
-    for (const option of changed) {
-      option.dispatchEvent(new Event("input", { bubbles: true }));
-      option.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-  }
-  refresh(set);
 };
 
 const refreshWithin = (root) => {
@@ -68,6 +67,7 @@ const refreshWithin = (root) => {
 };
 
 export const install = () => {
+  document.addEventListener("input", onInput);
   document.addEventListener("change", onChange);
   afterReset.push(refreshWithin);
   onContent(() => refreshWithin(document));

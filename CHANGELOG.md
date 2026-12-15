@@ -58,8 +58,8 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     option and shows a mixed state when some are checked, with a count of the checked options. Its
     words are `all_label` and `count_text` (`{checked}`, `{total}`), `Texts.checkbox_set_all_label`
     ("Select all") and `Texts.checkbox_set_count_text` ("{checked} of {total}") when not given;
-    `mono` writes the option labels in the monospace font. The head box sends `input` and `change`
-    on each option it changes, as a click would.
+    `mono` writes the option labels in the monospace font. The head box changes the options before
+    its own `change`, so a listener of that event finds them in step.
 - `Option.description`: a line under the label of an option of `ui.checkbox_group`,
     `ui.radio_group` and `ui.checkbox_set`, which describes its input (`aria-describedby`).
 - `ui.unsaved_status(text=None, *, form=None, changed_text=None)`: a status which says how many

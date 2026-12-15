@@ -59,33 +59,25 @@ test("the head box checks and clears every enabled option and never a disabled o
   expect(await sent(page)).toEqual({ listed: true, scopes: [] });
 });
 
-test("the head box tells each option it changes, as a click on it would", async ({ page }) => {
+test("the options are in step before the change of the head box reaches its form", async ({
+  page,
+}) => {
   const set = await open(page);
-  // the events of the options, as they reach the document, so a listener of any module hears them
-  await page.evaluate(() => {
+  // what a listener of the form - as htmx's - finds when the change of the head box reaches it,
+  // and every change of an option, which nothing sends
+  await set.evaluate((fieldset) => {
     globalThis.told = [];
-    for (const type of ["input", "change"]) {
-      document.addEventListener(type, ({ target }) => {
-        if (target.name === "scopes") {
-          globalThis.told.push(`${type} ${target.value} ${target.checked}`);
-        }
-      });
-    }
+    fieldset.closest("form").addEventListener("change", ({ target }) => {
+      const checked = [...fieldset.querySelectorAll("input[name=scopes]:checked")];
+      globalThis.told.push(`${target.name || "head"} ${checked.map(({ value }) => value)}`);
+    });
   });
   const told = () => page.evaluate(() => globalThis.told.splice(0));
 
-  // "repo:read" is checked already: only the other two change
   await head(set).click();
-  expect(await told()).toEqual([
-    "input repo:write true",
-    "change repo:write true",
-    "input workflow true",
-    "change workflow true",
-  ]);
-  await head(set).click();
-  expect(await told()).toEqual(
-    ENABLED.flatMap((value) => [`input ${value} false`, `change ${value} false`]),
-  );
+  expect(await told()).toEqual([`head ${ENABLED}`]);
+  await head(set).press("Space");
+  expect(await told()).toEqual(["head "]);
   await expect(count(set)).toHaveText("0 of 3");
 });
 
