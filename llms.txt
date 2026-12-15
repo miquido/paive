@@ -417,6 +417,9 @@ Forms and fields:
     text with `parse_json_field(text)` (`ValueError` for what is not JSON) and shows the message as
     `error=`. `ui.markdown_editor(label, *, name, preview_endpoint, value=, ...)`: Write and Preview
     tabs; every preview posts the text to `preview_endpoint`, which answers `ui.markdown(text)`.
+    Its toolbar (needs the client script) wraps the selection in bold, italic, a link, a list or
+    code; its buttons are named `bold_label`, `italic_label`, `link_label`, `list_label` and
+    `code_label`.
 
 Layout and content:
 
@@ -454,13 +457,15 @@ Layout and content:
     toast, or make its `target` that element with `swap="delete"`),
     `ui.avatar(name, *, image=None, size="small"|"medium"|"large", decorative=False)` (initials and
     tint, one of four pairs, come from the name),
+    `ui.avatar_group(*avatars, label, id=None)` (a named group of overlapping avatars which keep
+    their own names; at least one),
     `ui.image(src, alt, *, width=, height=, ratio="auto"|"square"|"video"|"wide",
   fit="cover"|"contain", rounded=False, lazy=True)`
     (`alt` required; give `width` and `height`),
     `ui.logo(*, href=None, size="small"|"medium"|"large", id=None)` (the `Logo` of the `Branding`;
     not lazy; with a `dark_src` one image per scheme, by the rules of the tokens, the other
     `display: none`; with `href` a link named by the `alt`; nothing without a logo).
-- `ui.icon(name, *, label=None, size="medium")`: one of 83 stroke icons (`ICON_NAMES`, type
+- `ui.icon(name, *, label=None, size="medium")`: one of 85 stroke icons (`ICON_NAMES`, type
     `IconName`; those after `fit` are drawn after Lucide), `size` `small`, `medium` or `large` at
     the fixed `1rem`, `1.25rem` or `1.5rem`; decoration (hidden from assistive technology) unless
     given a `label`.

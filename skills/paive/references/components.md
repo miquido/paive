@@ -124,7 +124,7 @@ Variants: `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red
 | `ui.hidden(*, name, value)`                                 | A hidden input                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `ui.field_target(control_id)`                               | The `Target` (`<control id>-field`) of a field with `validate_endpoint`                                                                                                                                                                                                                                                                                                                                                    |
 | `ui.json_editor(label, *, name, ...)`                       | `value` (text as typed, or any JSON value written with indent 2), `id`, `rows=12`, `required`, `hint`, `error`, `invalid=None`, `format_label=None`                                                                                                                                                                                                                                     |
-| `ui.markdown_editor(label, *, name, preview_endpoint, ...)` | `preview_endpoint` is the endpoint (`POST`) rendering the text; `value`, `id`, `rows=10`, `required`, `hint`, `error`, `write_label`, `preview_label`, `loading`                                                                                                                                                                                                                                                  |
+| `ui.markdown_editor(label, *, name, preview_endpoint, ...)` | `preview_endpoint` is the endpoint (`POST`) rendering the text; `value`, `id`, `rows=10`, `required`, `hint`, `error`, `write_label`, `preview_label`, `loading`, `bold_label`, `italic_label`, `link_label`, `list_label`, `code_label` (the buttons of its toolbar)                                                                                                                                                                                                                                                  |
 
 - **Ids and labels.** A control has an id: `id`, or `pv-<name>` (other characters of the name become
     `-`: `user.email` is `pv-user-email`). The same `name` twice in a page, or two names that derive
@@ -236,7 +236,11 @@ Variants: `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red
 - **`ui.markdown_editor`** has Write and Preview tabs; every time the preview is shown the text (and
     the other fields of the form) is posted to `preview_endpoint` (always urlencoded, also inside
     `form(multipart=True)`; the `label` is shown above the tabs), which answers the rendered content,
-    usually `ui.markdown(text)`. A `required` area cannot be reported while Preview is shown.
+    usually `ui.markdown(text)`. A `required` area cannot be reported while Preview is shown. Its
+    toolbar (in Write; `role="toolbar"`, one tab stop, arrow keys; needs the client script, hidden
+    without it) edits the selection: Bold `**`, Italic `_`, Code a backtick pair or a fenced block,
+    Link `[text](https://)` with the address selected, List a dash and a space before each line; one undo step,
+    an `input` event, the focus back in the area.
 
 ```python
 from paive import Action, Node, ui, view
@@ -313,9 +317,10 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.divider(label=None)`                      | A line, or a labelled separator                                                                                                                                                                                                         |
 | `ui.tag(text, *, ...)`                        | `tone="info"`, `remove=None` (an `Action`: adds a button; to remove the element answer with `update(Remove(target=...))`, or use `target` and `swap="delete"`), `remove_label=None` (followed by a string text; for other children name what is removed)                         |
 | `ui.avatar(name, *, ...)`                     | `image=None` (else initials on a tinted pair, one of four, which follows the name), `size="medium"` (`small`, `large`), `decorative=False` (hidden from assistive technology; else an image named `name`)                                                    |
+| `ui.avatar_group(*avatars, label, id=None)`   | A `role="group"` named `label` of avatars which overlap by `0.5rem`, ringed in `--pv-surface`; give avatars which are not `decorative` (they keep their names); at least one, no "+N" count                                                                   |
 | `ui.image(src, alt, *, ...)`                  | `width=None`, `height=None` (give both), `ratio="auto"` (`square`, `video`, `wide`), `fit="cover"` or `"contain"`, `rounded=False`, `lazy=True`. `alt=""` marks decoration                                                              |
 | `ui.logo(*, ...)`                             | `href=None` (a link named by the logo's `alt`), `size="medium"` (`small`, `large`: `1.5`, `2`, `3rem` high), `id=None`. Shows `Branding.logo`: not lazy; with a `dark_src` one image per scheme (the other `display: none`, one `alt` read); nothing without a logo. Fits `header_bar(leading=)` |
-| `ui.icon(name, *, label=None, size="medium")` | `name` is one of the 83 in `ICON_NAMES` (`IconName`); `size` `small`, `medium`, `large` (`1rem`, `1.25rem`, `1.5rem`, fixed). Decoration unless given a `label`                                                                                   |
+| `ui.icon(name, *, label=None, size="medium")` | `name` is one of the 85 in `ICON_NAMES` (`IconName`); `size` `small`, `medium`, `large` (`1rem`, `1.25rem`, `1.5rem`, fixed). Decoration unless given a `label`                                                                                   |
 
 ## Lists
 

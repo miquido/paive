@@ -69,9 +69,19 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     `Texts.unsaved_status_changed_text` ("unsaved change") when not given.
 - `ui.form_actions(sticky=)`: the row stays at the bottom of what scrolls, on `--pv-surface` with
     a `--pv-border` divider above, as a sticky `header_bar` stays at the top.
+- `ui.avatar_group(*avatars, label, id=None)`: avatars in a row named as a group, overlapping by
+    0.5rem, each ringed in `--pv-surface`.
+- A toolbar in `ui.markdown_editor` (Bold, Italic, Link, Bulleted list, Code), which edits the
+    selection of the text area, keeps the browser's undo and sends an `input` event; its buttons
+    are named by the new `bold_label`, `italic_label`, `link_label`, `list_label` and `code_label`,
+    `Texts.markdown_editor_bold_label` ("Bold"), `_italic_label` ("Italic"), `_link_label`
+    ("Link"), `_list_label` ("Bulleted list") and `_code_label` ("Code") when not given.
+- Icons `list` and `code` (after Lucide) of `ui.icon`.
 
 ### Changed
 
+- The Write and Preview tabs of `ui.markdown_editor` are drawn as a segmented control; its text
+    area is at least 6rem high.
 - `ui.select`, `ui.combobox`, `ui.multi_select`, `ui.suggested` and `ui.segmented` refuse an
     `Option` with a `description` (a `MarkupError`), as they cannot show it; so do `ui.fields_of`
     and `ui.model_form` for a single choice whose options have one.

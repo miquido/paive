@@ -192,6 +192,16 @@ _AVATAR_IMAGE: Final = htmx.style(
     vertical_align="middle",
     border_radius="50%",
 )
+# the avatars of a group overlap by 8px, each ringed in the surface so the one before it stays told
+# apart
+_AVATAR_GROUP: Final = htmx.style(
+    display="flex",
+    align_items="center",
+    when={
+        " > *": {"box-shadow": "0 0 0 2px var(--pv-surface)"},
+        " > * + *": {"margin-inline-start": "-0.5rem"},
+    },
+)
 
 _IMAGE: Final = htmx.style(max_width="100%", height="auto")
 _IMAGE_RATIOS: Final[Mapping[ImageRatio, Style | None]] = {
@@ -275,6 +285,7 @@ STYLES: Final = Styles.of(
     _AVATAR_TINTS,
     _AVATAR_SIZES.values(),
     _AVATAR_IMAGE,
+    _AVATAR_GROUP,
     _IMAGE,
     (style for style in _IMAGE_RATIOS.values() if style is not None),
     _IMAGE_FITS.values(),
@@ -547,6 +558,40 @@ def avatar(
         aria_label=None if decorative else name,
         aria_hidden=True if decorative else None,
         css=[_AVATAR, _AVATAR_SIZES[size], _AVATAR_TINTS[avatar_tint(name)]],
+    )
+
+
+@adopts_id
+def avatar_group(
+    *avatars: Node,
+    label: str,
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """Avatars in a row which overlap, a group named ``label`` for assistive technology.
+
+    Each avatar after the first overlaps the one before it by ``0.5rem``, and every one is ringed
+    in the colour of the surface, so they stay told apart. The avatars keep their own names: give
+    ``avatar``s which are not ``decorative``, as the group says who they are. ``label`` says what
+    the group is ("Reviewers"). There is no count of the ones which are left out.
+
+    Parameters
+    ----------
+    *avatars : Node
+        The avatars, made by ``avatar``; at least one.
+    label : str
+        Names the group. Must not be empty.
+    id : str | Target | None
+        The identifier of the group. Checked by the one rule of ids.
+    """
+    if not avatars:
+        raise MarkupError("An avatar group needs at least one avatar")
+
+    return htmx.div(
+        *avatars,
+        id=own_id(id, what="Avatar group id"),
+        role="group",
+        aria_label=accessible_name(label, what="An avatar group label"),
+        css=_AVATAR_GROUP,
     )
 
 

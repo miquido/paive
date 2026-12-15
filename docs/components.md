@@ -222,6 +222,7 @@ Accessibility:
 | `divider(label=None)`                                                                                      | A separator between blocks, with a text in the middle of the line when given a label |
 | `tag(text, *, tone="info", remove=None, remove_label=None)`                                                | A chip for a filter, a category or a value, which may be removed                     |
 | `avatar(name, *, image=None, size="medium", decorative=False)`                                             | A round picture of a person: an image, or initials on a tint                         |
+| `avatar_group(*avatars, label, id=None)`                                                                   | Avatars in a row which overlap, as a named group                                     |
 | `image(src, alt, *, width=None, height=None, ratio="auto", fit="cover", rounded=False, lazy=True)`         | A picture, never wider than its container                                            |
 | `logo(*, href=None, size="medium", id=None)`                                                               | The logo of the `Branding`, a link when given an `href`; nothing without a logo      |
 
@@ -244,6 +245,7 @@ ui.flow(
     ui.tag("late", tone="warning"),
 )
 ui.avatar("Ada Lovelace")
+ui.avatar_group(ui.avatar("Ada Lovelace"), ui.avatar("Grace Hopper"), label="Reviewers")
 ui.image(
     "/static/team.jpg", "The team at the office", width=640, height=360, ratio="video", rounded=True
 )
@@ -274,6 +276,11 @@ Accessibility:
     time, a stable hash); the tint is one of four tinted pairs (accent, blue, green and yellow), so
     the text keeps its contrast with the default tokens, in both schemes. An `image` is checked by
     the URL policy
+- `avatar_group` is a `role="group"` named `label` ("Reviewers"); its avatars keep their own names,
+    so give ones which are not `decorative`. Each one after the first overlaps the one before it by
+    `0.5rem`, and every one is ringed in `--pv-surface` to stay told apart. It needs at least one
+    avatar (a `MarkupError` otherwise), and it shows no count of the ones left out. `id` is the id
+    of the group
 - `image` needs an `alt`; an empty one says the picture is decoration. Give `width` and `height`
     both, so the page reserves the space; `lazy=False` for the picture seen first
 - `logo` shows the `Logo` of the `Branding` in the context ([Branding](frontend.md#icon-and-logo)):
@@ -291,7 +298,7 @@ Accessibility:
 | ------------------------------------------ | -------------------------------------------- |
 | `icon(name, *, label=None, size="medium")` | A small drawn icon in the colour of its text |
 
-There are 83 stroke icons, named in `ICON_NAMES` (the literal type is `IconName`). Those up to `fit`
+There are 85 stroke icons, named in `ICON_NAMES` (the literal type is `IconName`). Those up to `fit`
 are the library's own drawings; the rest are drawn after [Lucide](https://lucide.dev) (ISC licence;
 `database`, `square` and `command` derive from Feather, also MIT - the notice ships as
 `src/paive/components/lucide.LICENSE`). `settings` and `sliders` draw the same sliders. The `size`
@@ -2110,11 +2117,11 @@ async def archive(request):
 
 ## Editors
 
-| Component                                                                                                                              | Purpose                                                     |
-| -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `json_editor(label, *, name, value=None, id=None, rows=12, required=False, hint=None, error=None, invalid=, format_label=None)`        | A monospace text area for JSON which says whether it parses |
-| `parse_json_field(text)`                                                                                                               | The value of the text of a `json_editor`, for the server    |
-| `markdown_editor(label, *, name, preview_endpoint, value=None, id=None, rows=10, ..., write_label=None, preview_label=None, loading=)` | A text area for Markdown with a server-rendered preview     |
+| Component                                                                                                                                                                                                                     | Purpose                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `json_editor(label, *, name, value=None, id=None, rows=12, required=False, hint=None, error=None, invalid=, format_label=None)`                                                                                               | A monospace text area for JSON which says whether it parses           |
+| `parse_json_field(text)`                                                                                                                                                                                                      | The value of the text of a `json_editor`, for the server              |
+| `markdown_editor(label, *, name, preview_endpoint, value=None, id=None, rows=10, ..., write_label=None, preview_label=None, loading=, bold_label=None, italic_label=None, link_label=None, list_label=None, code_label=None)` | A text area for Markdown with a toolbar and a server-rendered preview |
 
 ```python
 from paive import fragment_response, read_form, ui
@@ -2164,7 +2171,17 @@ async def preview(request):
     library does not guess what is Markdown. The tabs are those of `tabs`: arrow keys, `Home` and
     `End`, and a newer request replaces the one still running. A `required` text area cannot be
     reported while its tab is hidden, so a form sent from Preview is refused without the message of
-    the field
+    the field. The tab list is drawn as a segmented control
+- Above the text area, in Write, a toolbar (`role="toolbar"`, named by the `label`) edits the
+    selection of the text area: Bold wraps it in `**`, Italic in `_`, Code in a pair of backticks
+    (in a fenced block when it spans lines), Link makes `[selection](https://)` with the address
+    selected for typing over, and List puts a dash and a space (`-`) before each line it touches.
+    With nothing selected the marks are written and the caret is put between them. The edit is one
+    step of the browser's undo (it goes through `insertText`), the text area gets an `input` event
+    and the focus. The toolbar is one stop of the tab order: the arrow keys, `Home` and `End` move
+    between its buttons, `Enter` and `Space` press one. Its buttons are named `bold_label`,
+    `italic_label`, `link_label`, `list_label` and `code_label` (the `Texts` fields
+    `markdown_editor_bold_label` and so on). It needs the client script, and is hidden without it
 
 ## Chat
 

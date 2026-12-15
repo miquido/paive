@@ -670,6 +670,10 @@ class Texts(State):
         ``ui.json_editor``: its Format button.
     markdown_editor_write_label, markdown_editor_preview_label, markdown_editor_loading : str
         ``ui.markdown_editor``: its two tabs and the panel of the preview until it is loaded.
+    markdown_editor_bold_label, markdown_editor_italic_label, markdown_editor_link_label : str
+        ``ui.markdown_editor``: the bold, italic and link buttons of its toolbar.
+    markdown_editor_list_label, markdown_editor_code_label : str
+        ``ui.markdown_editor``: the list and code buttons of its toolbar.
     page_skip_label : str
         ``page``: the skip link.
     page_menu_label : str
@@ -837,6 +841,11 @@ class Texts(State):
     markdown_editor_write_label: Annotated[str, Verifier(_filled)] = "Write"
     markdown_editor_preview_label: Annotated[str, Verifier(_filled)] = "Preview"
     markdown_editor_loading: str = "Loading preview…"
+    markdown_editor_bold_label: Annotated[str, Verifier(_filled)] = "Bold"
+    markdown_editor_italic_label: Annotated[str, Verifier(_filled)] = "Italic"
+    markdown_editor_link_label: Annotated[str, Verifier(_filled)] = "Link"
+    markdown_editor_list_label: Annotated[str, Verifier(_filled)] = "Bulleted list"
+    markdown_editor_code_label: Annotated[str, Verifier(_filled)] = "Code"
     page_skip_label: Annotated[str, Verifier(_filled)] = "Skip to content"
     page_menu_label: Annotated[str, Verifier(_filled)] = "Menu"
     page_side_collapse_label: Annotated[str, Verifier(_filled)] = "Collapse sidebar"

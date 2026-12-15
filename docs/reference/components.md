@@ -145,6 +145,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
       heading: ui.avatar
       show_root_full_path: false
 
+::: paive.components._text.avatar_group
+    options:
+      heading: ui.avatar_group
+      show_root_full_path: false
+
 ::: paive.components._feedback.badge
     options:
       heading: ui.badge

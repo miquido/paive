@@ -89,6 +89,8 @@ type IconName = Literal[
     "arrow-up-down",
     "grip-vertical",
     "tag",
+    "list",
+    "code",
 ]
 
 # the icons have a fixed size, in ``rem`` so that it follows the root and not the text around them;
@@ -551,6 +553,15 @@ _SHAPES: Final[Mapping[IconName, Sequence[Node]]] = {
         ),
         _filled_dot(7.5, 7.5),
     ),
+    "list": (
+        _dot(3, 6),
+        _dot(3, 12),
+        _dot(3, 18),
+        _line(8, 6, 21, 6),
+        _line(8, 12, 21, 12),
+        _line(8, 18, 21, 18),
+    ),
+    "code": (_polyline((16, 18), (22, 12), (16, 6)), _polyline((8, 6), (2, 12), (8, 18))),
 }
 ICON_NAMES: Final[Sequence[IconName]] = get_args(IconName.__value__)
 

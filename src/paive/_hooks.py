@@ -224,6 +224,17 @@ JSON_EDITOR: Final = "json-editor"
 JSON_INVALID: Final = "json-invalid"
 JSON_FORMAT: Final = "json-format"
 
+# the attributes of the toolbar of the Markdown editor: on the toolbar, the id of the text area its
+# buttons edit (written hidden, the client script shows it); on each button, the action it does -
+# one of the values below
+MARKDOWN_EDITOR: Final = "markdown-editor"
+MARKDOWN_ACTION: Final = "markdown-action"
+MARKDOWN_BOLD: Final = "bold"
+MARKDOWN_ITALIC: Final = "italic"
+MARKDOWN_LINK: Final = "link"
+MARKDOWN_LIST: Final = "list"
+MARKDOWN_CODE: Final = "code"
+
 # the attribute of an element which is morphed again and again (a live ``waterfall``): a
 # ``details`` in it which the reader opened stays open when a morph brings it closed - the client
 # script cancels the removal of its ``open``

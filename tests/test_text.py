@@ -21,6 +21,7 @@ from paive.components._base import TONES, Action, Size, Tone
 from paive.components._layout import MONO, VISUALLY_HIDDEN
 from paive.components._text import (
     avatar,
+    avatar_group,
     avatar_tint,
     divider,
     heading,
@@ -403,6 +404,34 @@ def test_the_tints_of_the_avatar_are_four_pairs_and_it_has_no_border() -> None:
     assert "--pv-chart" not in sheet
     declarations = compact(Styles.of(_text._AVATAR, *tints))  # pyright: ignore[reportPrivateUsage]
     assert re.search(r"[{;]border(-width|-style|-color)?:", declarations) is None
+
+
+def test_an_avatar_group_is_a_named_group_of_the_avatars_which_keep_their_names() -> None:
+    html = render(avatar_group(avatar("Ada Lovelace"), avatar("Grace Hopper"), label="Reviewers"))
+    assert html.startswith('<div role="group" aria-label="Reviewers" class="')
+    assert _text._AVATAR_GROUP.name in html  # pyright: ignore[reportPrivateUsage]
+    assert 'role="img" aria-label="Ada Lovelace"' in html
+    assert 'role="img" aria-label="Grace Hopper"' in html
+    assert html.index("Ada Lovelace") < html.index("Grace Hopper")
+    assert render(avatar_group(avatar("A"), label="L", id="team")).startswith('<div id="team"')
+
+
+def test_an_avatar_group_refuses_no_avatars_a_blank_label_and_escapes() -> None:
+    with pytest.raises(MarkupError, match="at least one avatar"):
+        avatar_group(label="Reviewers")
+
+    with pytest.raises(MarkupError, match="needs a name"):
+        avatar_group(avatar("A"), label=" ")
+
+    assert "<script>" not in render(avatar_group(avatar("A"), label=HOSTILE))
+
+
+def test_the_avatars_of_a_group_overlap_by_half_a_rem_ringed_in_the_surface() -> None:
+    css = compact(Styles.of(_text._AVATAR_GROUP))  # pyright: ignore[reportPrivateUsage]
+    assert re.search(r" > \*\{box-shadow:0 0 0 2px var\(--pv-surface\)\}", css)
+    # every avatar but the first: the first keeps its place at the start of the row
+    assert re.search(r" > \* \+ \*\{margin-inline-start:-0\.5rem\}", css)
+    assert _text._AVATAR_GROUP in _text.STYLES.styles  # pyright: ignore[reportPrivateUsage]
 
 
 # image

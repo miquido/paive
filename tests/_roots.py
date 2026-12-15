@@ -32,6 +32,7 @@ OPTIONS = ["a", "b"]
 
 ROOTS: Mapping[str, Callable[[], Node]] = {
     "accordion": lambda: ui.accordion(AccordionItem(title="T", content="C")),
+    "avatar_group": lambda: ui.avatar_group(ui.avatar("A"), label="L"),
     "bar_chart": lambda: ui.bar_chart("T", data=DATA),
     "breadcrumbs": lambda: ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here")),
     "button": lambda: ui.button("Go", GO),

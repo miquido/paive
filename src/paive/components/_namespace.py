@@ -116,7 +116,17 @@ from paive.components._overlays import (
     sheet,
     tooltip,
 )
-from paive.components._text import avatar, divider, heading, image, link, logo, tag, text
+from paive.components._text import (
+    avatar,
+    avatar_group,
+    divider,
+    heading,
+    image,
+    link,
+    logo,
+    tag,
+    text,
+)
 from paive.components._timeline import timeline, timeline_entries
 from paive.components._toasts import toast, toast_region
 from paive.components._waterfall import waterfall
@@ -145,6 +155,7 @@ class ui:
 
     accordion = staticmethod(accordion)
     avatar = staticmethod(avatar)
+    avatar_group = staticmethod(avatar_group)
     badge = staticmethod(badge)
     bar_chart = staticmethod(bar_chart)
     breadcrumbs = staticmethod(breadcrumbs)

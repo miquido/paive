@@ -962,6 +962,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
     expected = {
         "accordion",
         "avatar",
+        "avatar_group",
         "badge",
         "bar_chart",
         "breadcrumbs",
@@ -1345,6 +1346,7 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
         "columns": lambda i: ui.columns(id=i),
         "stats": lambda i: ui.stats(id=i),
         "button_group": lambda i: ui.button_group(label="B", id=i),
+        "avatar_group": lambda i: ui.avatar_group(ui.avatar("A"), label="G", id=i),
         "scroll_area": lambda i: ui.scroll_area(label="S", id=i),
         "vstack": lambda i: ui.vstack(id=i),
         "waterfall": lambda i: ui.waterfall(label="W", id=i),
