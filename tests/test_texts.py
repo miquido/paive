@@ -54,8 +54,6 @@ NOT_ON_A_PAGE = {
     "markdown_table_label",
     "json_view_more",
     "waterfall_more",
-    # the showcase has no path of more than four items to fold
-    "breadcrumbs_more_label",
     # the showcase has failed spans only, no succeeded one and none with a warning
     "waterfall_success_text",
     "waterfall_warning_text",

@@ -9,7 +9,7 @@ from haiway.starlette import ServerContext
 from starlette.applications import Starlette
 from starlette.routing import BaseRoute, Route
 
-from examples.showcase import actions, lab, pages
+from examples.showcase import actions, authorization, lab, pages
 from examples.showcase.common import CHIME_PATH, FAVICON, FILES_ORIGIN
 from examples.showcase.languages import LOCALIZATION
 from examples.showcase.views import LOGO, LOGO_DARK, STYLES
@@ -31,7 +31,7 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
             # the default design: no token is overridden (the quick start of the README shows an
             # override of the accent)
             Branding(),
-            STYLES,
+            STYLES.merged(authorization.STYLES),
             # the origins besides its own the pages save files from: see `common.FILES_ORIGIN`
             DownloadSources(origins=(FILES_ORIGIN,)),
             # and plays media from: the browser test plays a sound of this origin (the sound of
@@ -87,6 +87,16 @@ def routes() -> Sequence[BaseRoute]:
         Route("/chat", pages.chat),
         Route("/chat/send", actions.chat_send, methods=["POST"]),
         Route("/chat/events", pages.chat_events),
+        Route("/authorization", authorization.roles_page),
+        Route("/authorization/new", authorization.new_role),
+        Route("/authorization/bindings", authorization.bindings_page),
+        Route("/authorization/effective", authorization.effective_page),
+        Route("/authorization/panel/{tab}", authorization.panel_of),
+        Route("/authorization/filter", authorization.roles_filter),
+        Route("/authorization/roles", authorization.roles_save, methods=["POST"]),
+        Route("/authorization/roles/{name}", authorization.role_page),
+        Route("/authorization/roles/{name}", authorization.roles_save, methods=["PUT"]),
+        Route("/authorization/roles/{name}", authorization.roles_delete, methods=["DELETE"]),
         Route("/lab", lab.lab),
         Route("/lab/view", lab.view),
         Route("/lab/spans/{key}", lab.examine),
@@ -108,6 +118,7 @@ def routes() -> Sequence[BaseRoute]:
         Route("/lab/notes", lab.add_note, methods=["POST"]),
         Route("/guarded", lab.guarded),
         Route("/lab/notice", lab.notice, methods=["POST"]),
+        Route("/lab/notice/action", lab.notice_with_action, methods=["POST"]),
         Route("/lab/tag", lab.forget_tag, methods=["DELETE"]),
         Route("/lab/refuse", lab.refuse, methods=["POST"]),
         Route(f"/{CHIME_PATH}", lab.chime),

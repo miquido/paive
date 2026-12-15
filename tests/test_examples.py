@@ -19,7 +19,7 @@ from starlette.applications import Starlette
 from starlette.routing import Match, Route
 
 from examples.hello import app as hello
-from examples.showcase import actions, data, lab, pages, views
+from examples.showcase import actions, data, lab, pages, roles, views
 from examples.showcase.app import create_app
 from examples.showcase.languages import ENGLISH
 from paive import Localization, ui
@@ -35,6 +35,7 @@ SSE_END = "event: pv:end\ndata: \n\n"
 @pytest.fixture(autouse=True)
 def fresh_data(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     data.reset()
+    roles.reset()
     monkeypatch.setattr(pages, "PAUSE", 0)
     monkeypatch.setattr(pages, "FLOW_PAUSE", 0)
     monkeypatch.setattr(lab, "TRACE_PAUSE", 0)
@@ -42,6 +43,7 @@ def fresh_data(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(actions, "CHAT_SLOW_PACE", 0)
     yield
     data.reset()
+    roles.reset()
 
 
 @pytest_asyncio.fixture
@@ -170,6 +172,17 @@ async def test_hello_serves_its_page_the_fragment_and_the_assets() -> None:
         "/activity/more?after=10",
         "/activity/more?after=30",
         "/chat",
+        "/authorization",
+        "/authorization?lang=pl",
+        "/authorization/new",
+        "/authorization/roles/editor",
+        "/authorization/bindings",
+        "/authorization/effective",
+        "/authorization/panel/roles",
+        "/authorization/panel/bindings",
+        "/authorization/panel/effective",
+        "/authorization/filter?filter=ed&role=editor",
+        "/authorization/filter",
         "/lab",
         "/guarded",
         "/tasks/suggest-title",
@@ -215,6 +228,7 @@ async def test_a_page_is_whole_and_a_fragment_is_not(showcase: Starlette) -> Non
         "/tasks/list?page=99",
         "/tasks/list?page=x",
         "/activity/more?after=x",
+        "/authorization/roles/nothing",
     ],
 )
 async def test_the_showcase_answers_what_does_not_exist_with_404(
@@ -1118,3 +1132,170 @@ async def test_a_saved_deploy_key_leaves_the_form_and_a_refused_one_is_the_form_
     assert 'value="repo:read" checked' not in refused
     assert 'value="admin:org" checked' not in refused
     assert "data-unsaved=" in refused
+
+
+ROLE = {
+    "name": "support",
+    "description": "Answers the chat",
+    "permissions": ["chat:read", "chat:send"],
+}
+
+
+def role_form(**fields: str | Sequence[str]) -> bytes:
+    return form_of(**{**ROLE, "pv-lists": "permissions", **fields})
+
+
+@pytest.mark.asyncio
+async def test_the_roles_page_counts_what_each_role_holds_and_who_is_bound(
+    showcase: Starlette,
+) -> None:
+    assert len(roles.ALL_PERMISSIONS) == 18
+    assert {name: len(role.permissions) for name, role in roles.ROLES.items()} == {
+        "admin": 18,
+        "editor": 9,
+        "reviewer": 5,
+        "viewer": 6,
+        "auditor": 3,
+    }
+    assert {name: roles.bound(name) for name in roles.ROLES} == {
+        "admin": 1,
+        "editor": 3,
+        "reviewer": 2,
+        "viewer": 4,
+        "auditor": 1,
+    }
+    status, _, body = await request(showcase, "GET", "/authorization/roles/editor")
+    assert status == 200
+    assert "Bindings of this role: 3" in body
+    assert body.count('aria-current="true"') >= 1
+    assert body.count("pv-lists") == len(roles.PERMISSIONS)
+
+
+@pytest.mark.asyncio
+async def test_a_role_is_created_changed_renamed_and_deleted(showcase: Starlette) -> None:
+    status, response, answer = await request(
+        showcase, "POST", "/authorization/roles", headers=FORM, body=role_form()
+    )
+    assert status == 200
+    assert response["hx-replace-url"] == "/authorization/roles/support"
+    assert "Role support saved." in answer
+    assert roles.ROLES["support"].permissions == ("chat:read", "chat:send")
+    assert list(roles.ROLES)[-1] == "support"
+
+    # a rename keeps its place and its bindings
+    roles.BINDINGS.append(roles.Binding(member="Ada Lovelace", role="support"))
+    status, response, _ = await request(
+        showcase,
+        "PUT",
+        "/authorization/roles/support",
+        headers=FORM,
+        body=role_form(name="helpdesk", permissions=["chat:read", "chat:send", "files:read"]),
+    )
+    assert status == 200
+    assert response["hx-replace-url"] == "/authorization/roles/helpdesk"
+    assert list(roles.ROLES)[-1] == "helpdesk"
+    assert "support" not in roles.ROLES
+    assert roles.ROLES["helpdesk"].permissions == ("chat:read", "chat:send", "files:read")
+    assert roles.bound("helpdesk") == 1
+
+    status, response, answer = await request(showcase, "DELETE", "/authorization/roles/helpdesk")
+    assert status == 200
+    assert response["hx-replace-url"] == "/authorization/roles/auditor"
+    assert "Role helpdesk deleted." in answer
+    assert "helpdesk" not in roles.ROLES
+    assert roles.bound("helpdesk") == 0
+
+
+@pytest.mark.asyncio
+async def test_a_set_with_none_checked_is_a_role_with_no_permission(showcase: Starlette) -> None:
+    status, _, _ = await request(
+        showcase,
+        "POST",
+        "/authorization/roles",
+        headers=FORM,
+        body=form_of(name="empty", **{"pv-lists": "permissions"}),
+    )
+    assert status == 200
+    assert roles.ROLES["empty"].permissions == ()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fields", "said"),
+    [
+        ({"name": ""}, "Enter a name"),
+        ({"name": "Bad Name"}, "Use lowercase letters, digits and hyphens"),
+        ({"name": "a" * 41}, "Use at most 40 characters"),
+        ({"name": "editor"}, "A role of this name exists already"),
+        ({"description": "d" * 121}, "Use at most 120 characters"),
+        ({"permissions": ["chat:read", "nothing:at-all"]}, "Choose from the permissions listed"),
+    ],
+)
+async def test_a_role_which_is_refused_is_the_editor_again_with_the_error(
+    showcase: Starlette, fields: Mapping[str, str | Sequence[str]], said: str
+) -> None:
+    status, _, answer = await request(
+        showcase, "POST", "/authorization/roles", headers=FORM, body=role_form(**fields)
+    )
+    assert status == 422
+    assert said in answer
+    assert "<form" in answer
+    assert "nothing:at-all" not in answer
+    assert list(roles.ROLES) == ["admin", "editor", "reviewer", "viewer", "auditor"]
+
+
+@pytest.mark.asyncio
+async def test_a_role_may_keep_its_own_name(showcase: Starlette) -> None:
+    status, _, _ = await request(
+        showcase,
+        "PUT",
+        "/authorization/roles/editor",
+        headers=FORM,
+        body=role_form(name="editor", description="Changed"),
+    )
+    assert status == 200
+    assert roles.ROLES["editor"].description == "Changed"
+
+
+@pytest.mark.asyncio
+async def test_what_is_not_there_or_not_allowed_is_refused_without_a_change(
+    showcase: Starlette,
+) -> None:
+    for method, target in (
+        ("PUT", "/authorization/roles/nothing"),
+        ("DELETE", "/authorization/roles/nothing"),
+    ):
+        status, _, _ = await request(showcase, method, target, headers=FORM, body=role_form())
+        assert status == 404, target
+
+    status, _, answer = await request(showcase, "DELETE", "/authorization/roles/admin")
+    assert status == 409
+    assert "A system role cannot be deleted." in answer
+    assert "admin" in roles.ROLES
+    status, _, _ = await request(showcase, "GET", "/authorization/panel/nothing")
+    assert status == 404
+    status, _, _ = await request(
+        showcase, "POST", "/authorization/roles", headers=FORM, body=b"x" * 20_000
+    )
+    assert status == 413
+
+
+@pytest.mark.asyncio
+async def test_the_filter_keeps_the_role_which_is_open_current(showcase: Starlette) -> None:
+    _, _, answer = await request(showcase, "GET", "/authorization/filter?filter=ED&role=editor")
+    assert "editor" in answer
+    assert "reviewer" not in answer
+    assert 'aria-current="true"' in answer
+    _, _, none = await request(showcase, "GET", "/authorization/filter?filter=zzz")
+    assert "No role matches." in none
+
+
+@pytest.mark.asyncio
+async def test_the_effective_permissions_name_the_roles_which_grant_them(
+    showcase: Starlette,
+) -> None:
+    assert roles.granting("audit:read") == ["admin", "auditor"]
+    roles.ROLES.clear()
+    roles.ROLES["empty"] = roles.Role(name="empty", description="", permissions=())
+    _, _, answer = await request(showcase, "GET", "/authorization/effective")
+    assert "No role" in answer

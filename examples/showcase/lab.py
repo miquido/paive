@@ -43,11 +43,16 @@ from paive import view as view_of
 from paive.components import (
     AccordionItem,
     BulkAction,
+    Crumb,
     DescribedOption,
     FieldText,
+    LazyTab,
+    MenuAction,
+    MenuLink,
     Option,
     Row,
     Selection,
+    Tab,
     Term,
     WaterfallRunning,
     WaterfallSpan,
@@ -731,6 +736,7 @@ def sections(base: str) -> Node:
                     Action(endpoint=view, busy=people_view.target()),
                 ),
                 ui.button("Notify", Action(endpoint=notice, swap="none")),
+                ui.button("Warn, with an action", Action(endpoint=notice_with_action, swap="none")),
                 ui.button(
                     "Refuse",
                     Action(endpoint=refuse, target=REFUSED, swap="innerHTML"),
@@ -743,6 +749,58 @@ def sections(base: str) -> Node:
             ui.message("Nothing was refused.", tone="info", id=REFUSED),
             title="Toasts",
             description="A notice lands in a region of its own",
+        ),
+        ui.section(
+            ui.menu(
+                "Document",
+                MenuAction(
+                    label="Export",
+                    action=Action(endpoint=notice, swap="none"),
+                    shortcut="Control+E",
+                ),
+                MenuLink(label="Open the components", href=lab, shortcut="Control+O"),
+                id="lab-document-menu",
+            ),
+            ui.breadcrumbs(
+                Crumb(label="Home", href=lab),
+                Crumb(label="Projects", href=lab),
+                Crumb(label="Platform", href=lab),
+                Crumb(label="Services", href=lab),
+                Crumb(label="Billing", href=lab),
+                Crumb(label="Invoices"),
+                id="lab-path",
+            ),
+            title="Menu and path",
+            description="Keys shown beside the entries; a long path folds its middle into a menu",
+        ),
+        ui.section(
+            ui.tabs(
+                Tab(
+                    key="summary",
+                    label="Summary",
+                    icon="home",
+                    content=ui.text("What the page is about.", tone="muted"),
+                ),
+                LazyTab(
+                    key="figures",
+                    label="Figures",
+                    icon="gauge",
+                    endpoint=figures,
+                    placeholder=ui.skeleton(2),
+                ),
+                label="Sections",
+                id="lab-tabs",
+            ),
+            title="Tabs with icons",
+        ),
+        ui.section(
+            ui.empty_state(
+                "Nothing has been shared with you yet.",
+                title="No files",
+                icon="folder",
+                heading_level=3,
+            ),
+            title="Nothing to show",
         ),
         ui.section(
             ui.hstack(
@@ -1190,6 +1248,19 @@ async def figures(request: Request) -> Response:
 
 async def notice(request: Request) -> Response:
     return fragment_response(ui.toast("Done.", tone="success", target=NOTICES))
+
+
+async def notice_with_action(request: Request) -> Response:
+    # a toast with an action stays until it is dismissed: a fading one refuses an action
+    return fragment_response(
+        ui.toast(
+            "The report could not be sent.",
+            title="Sending failed",
+            action=ui.link("Open the components", href=lab),
+            tone="warning",
+            target=NOTICES,
+        )
+    )
 
 
 async def forget_tag(request: Request) -> Response:

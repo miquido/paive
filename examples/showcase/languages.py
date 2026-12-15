@@ -85,6 +85,48 @@ class ShowcaseTexts(State):
     unknown_service: str
     no_such_service: str
     no_such_stage: str
+    admin: str  # the group of the side column which holds the authorization page
+    authorization: str
+    profile: str  # the label of the member of the side column
+    authorization_lead: str
+    authorization_views: str  # the label of the tabs
+    tab_roles: str
+    tab_bindings: str
+    tab_effective: str
+    roles: str
+    new_role: str
+    filter_roles: str
+    role: str
+    permissions: str
+    bindings: str
+    member: str
+    granted_by: str
+    no_roles: str  # a permission no role holds
+    system: str
+    system_note: str
+    no_role_match: str
+    role_name: str
+    role_name_hint: str
+    role_description: str
+    role_description_hint: str
+    permissions_hint: str
+    role_used_by: str  # "{count}" bindings
+    role_name_pattern: str
+    role_name_taken: str
+    unknown_permission: str
+    permission_descriptions: Mapping[str, str]  # by permission key
+    delete_role: str
+    delete_role_title: str
+    delete_role_message: str  # "{name}"
+    discard: str
+    save_role: str
+    role_saved: str  # "{name}"
+    role_deleted: str  # "{name}"
+    no_such_role: str
+    system_role_kept: str
+    role_not_found: str
+    to_the_roles: str
+    form_too_large: str
 
 
 ENGLISH = Language(
@@ -181,6 +223,70 @@ ENGLISH = Language(
             unknown_service="Choose one of the services",
             no_such_service="No such service.",
             no_such_stage="No such stage.",
+            admin="Admin",
+            authorization="Authorization",
+            profile="Profile",
+            authorization_lead=(
+                "Who can do what in the showcase: roles, who has them, and the resulting "
+                "permissions."
+            ),
+            authorization_views="Authorization views",
+            tab_roles="Roles",
+            tab_bindings="Bindings",
+            tab_effective="Effective permissions",
+            roles="Roles",
+            new_role="New role",
+            filter_roles="Filter roles",
+            role="Role",
+            permissions="Permissions",
+            bindings="Bindings",
+            member="Member",
+            granted_by="Granted by",
+            no_roles="No role",
+            system="System",
+            system_note="System roles can be edited but not deleted.",
+            no_role_match="No role matches.",
+            role_name="Name",
+            role_name_hint="Lowercase letters, digits and hyphens",
+            role_description="Description",
+            role_description_hint="Shown when the role is bound",
+            permissions_hint="What a holder of the role may do in the showcase.",
+            role_used_by="Bindings of this role: {count}",
+            role_name_pattern="Use lowercase letters, digits and hyphens",
+            role_name_taken="A role of this name exists already",
+            unknown_permission="Choose from the permissions listed",
+            permission_descriptions={
+                "tasks:read": "View tasks and their history",
+                "tasks:write": "Create and edit tasks",
+                "tasks:assign": "Give a task to someone",
+                "tasks:delete": "Delete tasks, one by one or in bulk",
+                "activity:read": "View the activity of the showcase",
+                "activity:export": "Export the activity as a file",
+                "flow:read": "View the release pipeline and the live build",
+                "flow:advance": "Move a stage of the pipeline on",
+                "flow:configure": "Add and remove services",
+                "chat:read": "Read the conversation",
+                "chat:send": "Send messages and attach files",
+                "chat:moderate": "Stop the replies of others",
+                "files:read": "Open the files attached to tasks",
+                "files:upload": "Attach files to tasks",
+                "files:delete": "Remove attached files",
+                "audit:read": "View the audit log",
+                "roles:read": "View roles and bindings",
+                "roles:admin": "Manage roles and bindings",
+            },
+            delete_role="Delete role",
+            delete_role_title="Delete the role?",
+            delete_role_message="{name} and its bindings are removed for good.",
+            discard="Discard",
+            save_role="Save role",
+            role_saved="Role {name} saved.",
+            role_deleted="Role {name} deleted.",
+            no_such_role="No such role.",
+            system_role_kept="A system role cannot be deleted.",
+            role_not_found="Nothing is kept under this address.",
+            to_the_roles="Back to the roles",
+            form_too_large="The form is too large.",
         )
     ],
 )
@@ -213,6 +319,21 @@ POLISH = Language(
         waterfall_warning_text="z ostrzeżeniem",
         waterfall_error_text="nieudany",
         waterfall_more="Pokazano pierwsze {shown} z {total} przedziałów.",
+        checkbox_set_all_label="Zaznacz wszystko",
+        checkbox_set_count_text="{checked} z {total}",
+        unsaved_status_text="Niezapisane zmiany: {count}",
+        unsaved_status_changed_text="niezapisana zmiana",
+        checkbox_group_required_text="wymagane",
+        markdown_editor_bold_label="Pogrubienie",
+        markdown_editor_italic_label="Kursywa",
+        markdown_editor_link_label="Link",
+        markdown_editor_list_label="Lista punktowana",
+        markdown_editor_code_label="Kod",
+        drop_zone_cancel_label="Anuluj wysyłanie {name}",
+        drop_zone_uploading="Wysyłanie",
+        breadcrumbs_more_label="Pokaż ukryte poziomy",
+        confirm_dialog_confirm_label="Potwierdź",
+        confirm_dialog_cancel_label="Anuluj",
         binding=BindingText(
             too_short="Liczba znaków: co najmniej {count}",
             too_long="Liczba znaków: najwyżej {count}",
@@ -340,6 +461,69 @@ POLISH = Language(
             unknown_service="Wybierz jedną z usług",
             no_such_service="Nie ma takiej usługi.",
             no_such_stage="Nie ma takiego etapu.",
+            admin="Administracja",
+            authorization="Uprawnienia",
+            profile="Profil",
+            authorization_lead=(
+                "Kto co może w pokazie: role, kto je ma i wynikające z nich uprawnienia."
+            ),
+            authorization_views="Widoki uprawnień",
+            tab_roles="Role",
+            tab_bindings="Przypisania",
+            tab_effective="Uprawnienia efektywne",
+            roles="Role",
+            new_role="Nowa rola",
+            filter_roles="Filtruj role",
+            role="Rola",
+            permissions="Uprawnienia",
+            bindings="Przypisania",
+            member="Osoba",
+            granted_by="Nadają je",
+            no_roles="Żadna rola",
+            system="Systemowa",
+            system_note="Role systemowe można edytować, ale nie usuwać.",
+            no_role_match="Żadna rola nie pasuje.",
+            role_name="Nazwa",
+            role_name_hint="Małe litery, cyfry i myślniki",
+            role_description="Opis",
+            role_description_hint="Widoczny przy przypisaniu roli",
+            permissions_hint="Co może robić w pokazie posiadacz roli.",
+            role_used_by="Przypisania tej roli: {count}",
+            role_name_pattern="Użyj małych liter, cyfr i myślników",
+            role_name_taken="Rola o tej nazwie już istnieje",
+            unknown_permission="Wybierz jedno z wymienionych uprawnień",
+            permission_descriptions={
+                "tasks:read": "Przeglądanie zadań i ich historii",
+                "tasks:write": "Tworzenie i edycja zadań",
+                "tasks:assign": "Przydzielanie zadania osobie",
+                "tasks:delete": "Usuwanie zadań, pojedynczo i zbiorczo",
+                "activity:read": "Przeglądanie aktywności pokazu",
+                "activity:export": "Eksport aktywności do pliku",
+                "flow:read": "Przeglądanie potoku wydań i budowy na żywo",
+                "flow:advance": "Przesuwanie etapu potoku dalej",
+                "flow:configure": "Dodawanie i usuwanie usług",
+                "chat:read": "Czytanie rozmowy",
+                "chat:send": "Wysyłanie wiadomości i plików",
+                "chat:moderate": "Zatrzymywanie odpowiedzi innych",
+                "files:read": "Otwieranie plików dołączonych do zadań",
+                "files:upload": "Dołączanie plików do zadań",
+                "files:delete": "Usuwanie dołączonych plików",
+                "audit:read": "Przeglądanie dziennika audytu",
+                "roles:read": "Przeglądanie ról i przypisań",
+                "roles:admin": "Zarządzanie rolami i przypisaniami",
+            },
+            delete_role="Usuń rolę",
+            delete_role_title="Usunąć rolę?",
+            delete_role_message="Rola {name} i jej przypisania zostaną usunięte na zawsze.",
+            discard="Odrzuć",
+            save_role="Zapisz rolę",
+            role_saved="Zapisano rolę {name}.",
+            role_deleted="Usunięto rolę {name}.",
+            no_such_role="Nie ma takiej roli.",
+            system_role_kept="Roli systemowej nie można usunąć.",
+            role_not_found="Nic nie ma pod tym adresem.",
+            to_the_roles="Wróć do ról",
+            form_too_large="Formularz jest za duży.",
         )
     ],
 )

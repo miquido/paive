@@ -9,7 +9,7 @@ from haiway import ctx
 from starlette.requests import Request
 from starlette.responses import Response
 
-from examples.showcase import actions, lab, pages
+from examples.showcase import actions, authorization, lab, pages
 from examples.showcase.common import FAVICON_PATH
 from examples.showcase.data import (
     ASSIGNEES,
@@ -83,7 +83,33 @@ from paive.markup import InlineScript, Styles, htmx
 
 # The application's own styles: declared once in `Styles`, applied with `css=`.
 ROW_ACTIONS = htmx.style(display="flex", gap="0.5rem", justify_content="flex-end")
-STYLES = Styles.of(ROW_ACTIONS)
+# the side column: the navigation above and the member below (the column is as tall as the window,
+# less its button and padding, and the member stays in view when the navigation is longer)
+SIDE_COLUMN = htmx.style(
+    display="flex",
+    flex_direction="column",
+    justify_content="space-between",
+    gap="1rem",
+    min_height="calc(100dvh - 6rem)",
+)
+SIDE_MEMBER = htmx.style(position="sticky", bottom=0, background="var(--pv-surface)")
+# the row above the header of a page: the search at its start, the theme and the language at its end
+UTILITIES = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    align_items="center",
+    justify_content="space-between",
+    gap="0.25rem 1.5rem",
+    margin_bottom="-0.5rem",
+)
+UTILITY_SEARCH = htmx.style(flex="1 1 16rem", max_width="24rem")
+# the answer of the search, under the row and out of the gap of the page between its parts
+UTILITY_FOUND = htmx.style(flex="1 0 100%", when={":has(> :empty)": {"display": "none"}})
+STYLES = Styles.of(ROW_ACTIONS, SIDE_COLUMN, SIDE_MEMBER, UTILITIES, UTILITY_SEARCH, UTILITY_FOUND)
+
+# the member whose row ends the side column
+MEMBER_NAME = "Ada Lovelace"
+MEMBER_EMAIL = "ada@example.com"
 
 # What the attachments of a task may be: text, PDF or images, four of them at most, each below a
 # fifth of what the server reads of a form (``actions.UPLOAD_LIMIT``, the other fields included)
@@ -98,7 +124,7 @@ LOGO_PATH = f"logo.svg?v={static_version(LOGO)}"
 LOGO_DARK_PATH = f"logo-dark.svg?v={static_version(LOGO_DARK)}"
 
 BULK = Target(id="tasks-bulk")  # the form of the bulk actions, which the row checkboxes join
-FOUND = Target(id="found")  # the answer of the search of the side menu
+FOUND = Target(id="found")  # the answer of the search above the header
 TONES: Mapping[str, Tone] = {"open": "info", "in progress": "warning", "done": "success"}
 PRIORITY_TONES: Mapping[str, Tone] = {"low": "info", "medium": "warning", "high": "error"}
 
@@ -175,11 +201,43 @@ def _page(
 
     return page(
         words.page_title.format(title=title),
+        # the search and the choices of the page are content which does not fit the strip of a
+        # collapsed side column, so they are here, above the header
+        htmx.div(
+            htmx.div(
+                ui.search(
+                    words.find_task,
+                    name="find",
+                    endpoint=pages.search,
+                    target=FOUND,
+                    placeholder=words.find_task,
+                ),
+                css=UTILITY_SEARCH,
+            ),
+            ui.hstack(
+                ui.flow(
+                    ui.link(words.light, href=theme_link("light")),
+                    ui.link(words.dark, href=theme_link("dark")),
+                    label=words.theme,
+                ),
+                # the same page in each language: `language_address` writes or drops `?lang=`
+                ui.flow(
+                    *(
+                        ui.link(languages[tag].language_name, href=language_address(request, tag))
+                        for tag in ctx.state(Localization).tags
+                    ),
+                    label=words.language,
+                ),
+                gap="large",
+            ),
+            htmx.div(ui.region(id=FOUND), css=UTILITY_FOUND),
+            css=UTILITIES,
+        ),
         ui.header_bar(title, leading=ui.logo(href=pages.dashboard, size="small"), actions=actions),
         ui.breadcrumbs(*crumbs) if crumbs else None,
         *content,
         side=PageSide(
-            content=ui.vstack(
+            content=htmx.div(
                 ui.nav_list(
                     NavItem(label=words.dashboard, href=pages.dashboard, icon=ui.icon("home")),
                     NavSection(
@@ -187,10 +245,22 @@ def _page(
                         items=[
                             NavItem(label=words.tasks, href=pages.tasks, icon=ui.icon("folder")),
                             NavItem(
-                                label=words.activity, href=pages.activity, icon=ui.icon("bell")
+                                label=words.activity,
+                                href=pages.activity,
+                                icon=ui.icon("activity"),
                             ),
-                            NavItem(label=words.flow, href=pages.flow, icon=ui.icon("refresh")),
+                            NavItem(label=words.flow, href=pages.flow, icon=ui.icon("workflow")),
                             NavItem(label=words.chat, href=pages.chat, icon=ui.icon("mail")),
+                        ],
+                    ),
+                    NavSection(
+                        title=words.admin,
+                        items=[
+                            NavItem(
+                                label=words.authorization,
+                                href=authorization.roles_page,
+                                icon=ui.icon("shield-check"),
+                            )
                         ],
                     ),
                     NavSection(
@@ -208,27 +278,18 @@ def _page(
                     id="main-nav",
                     current=current,
                 ),
-                ui.search(
-                    words.find_task,
-                    name="find",
-                    endpoint=pages.search,
-                    target=FOUND,
-                    placeholder=words.find_task,
-                ),
-                ui.region(id=FOUND),
-                ui.flow(
-                    ui.link(words.light, href=theme_link("light")),
-                    ui.link(words.dark, href=theme_link("dark")),
-                    label=words.theme,
-                ),
-                # the same page in each language: `language_address` writes or drops `?lang=`
-                ui.flow(
-                    *(
-                        ui.link(languages[tag].language_name, href=language_address(request, tag))
-                        for tag in ctx.state(Localization).tags
+                htmx.div(
+                    ui.list_view(
+                        ui.list_row(
+                            MEMBER_NAME,
+                            description=MEMBER_EMAIL,
+                            leading=ui.avatar(MEMBER_NAME, decorative=True),
+                        ),
+                        label=words.profile,
                     ),
-                    label=words.language,
+                    css=SIDE_MEMBER,
                 ),
+                css=SIDE_COLUMN,
             ),
             collapse=SideCollapse(),
         ),
