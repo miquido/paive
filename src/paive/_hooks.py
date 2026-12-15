@@ -114,10 +114,12 @@ DIALOG_LOAD: Final = "dialog-load"
 # the attribute which marks the wrapper of a ``drop_zone`` and prefixes the others it carries
 # (``-accept``, ``-max-size``, ``-max-files`` and the texts of the messages) and the parts the
 # client script works with (``-part``); the wrapper carries ``-dragging`` while files are dragged
-# over it. A wrapper with ``-added`` (the text which tells of files added, the composer of a chat)
-# says it in its part ``status`` when files are added other than by the dialog of the input. The
-# size of a file is written by what the wrapper carries too: the steps of a kilobyte and a megabyte,
-# the words of each unit and the marks of a number, the one rule of a size the server writes
+# over it, and ``-uploading`` while a request of the form of its input is in flight (its value is
+# the number of them). A wrapper with ``-added`` (the text which tells of files added, the composer
+# of a chat) says it in its part ``status`` when files are added other than by the dialog of the
+# input. The size of a file is written by what the wrapper carries too: the steps of a kilobyte and
+# a megabyte, the words of each unit and the marks of a number, the one rule of a size the server
+# writes
 DROP_ZONE: Final = "drop-zone"
 DROP_ZONE_PART: Final = f"{DROP_ZONE}-part"
 DROP_ZONE_ACCEPT: Final = f"{DROP_ZONE}-accept"
@@ -135,12 +137,20 @@ DROP_ZONE_MEGABYTES_TEXT: Final = f"{DROP_ZONE}-megabytes-text"
 DROP_ZONE_DECIMAL_MARK: Final = f"{DROP_ZONE}-decimal-mark"
 DROP_ZONE_GROUP_MARK: Final = f"{DROP_ZONE}-group-mark"
 DROP_ZONE_DRAGGING: Final = "dragging"
-# the values of ``DROP_ZONE_PART``
+DROP_ZONE_UPLOADING: Final = f"{DROP_ZONE}-uploading"
+# the values of ``DROP_ZONE_PART``: the list of the files held and the template of its items, and
+# the list of the files refused and the template of its items (a zone without them lists none)
 DROP_ZONE_LIST: Final = "list"
 DROP_ZONE_ITEM: Final = "item"
+DROP_ZONE_REFUSED: Final = "refused"
+DROP_ZONE_REFUSED_ITEM: Final = "refused-item"
+# the parts of an item: the name and the size of a file, why it was refused, and its buttons
 DROP_ZONE_NAME: Final = "name"
 DROP_ZONE_SIZE: Final = "size"
+DROP_ZONE_REASON: Final = "reason"
 DROP_ZONE_REMOVE: Final = "remove"
+DROP_ZONE_CANCEL: Final = "cancel"
+DROP_ZONE_DISMISS: Final = "dismiss"
 DROP_ZONE_STATUS: Final = "status"
 
 # the attribute which marks an edit form; the client script activates the button marked by
@@ -371,10 +381,12 @@ ANCHOR_END: Final = "end"
 # the names of the animations - keyframes of base.css (styles in code cannot hold at-rules), used
 # by the styles of the components. This module owns them: ``branding`` imports this one, not the
 # other way round, and the client script reads ``TOAST_FADE`` from the file generated from here;
-# ``branding`` exports all three. ``TOAST_FADE`` is the one a status toast fades by - the client
-# script reacts to it only, by the name of its keyframes. ``SPIN`` turns a spinner, ``PULSE`` pulses
-# the dots of a typing indicator and the blocks of a skeleton; their styles hold them still under
+# ``branding`` exports the first three. ``TOAST_FADE`` is the one a status toast fades by - the
+# client script reacts to it only, by the name of its keyframes. ``SPIN`` turns a spinner, ``PULSE``
+# pulses the dots of a typing indicator and the blocks of a skeleton, ``SLIDE`` runs the stripe of
+# the bar of an upload (``drop_zone``, internal) across it; their styles hold them still under
 # prefers-reduced-motion
 TOAST_FADE: Final = "pv-toast-fade"
 SPIN: Final = "pv-spin"
 PULSE: Final = "pv-pulse"
+SLIDE: Final = "pv-slide"

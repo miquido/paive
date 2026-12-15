@@ -289,16 +289,19 @@ Forms and fields:
     `min` after its `max` (a range over midnight); the other arguments are those of `field`;
     `ui.file_field(label, *, name, accept=, multiple=)`,
     `ui.drop_zone(label, *, name, accept=None, max_size=None, max_files=1, id=, required=,
-    disabled=, hint=, error=, prompt=None, remove_label=None)`: a real file input in a box files
-    are dragged to, listing the files chosen with a remove button each (without script it is the
+    disabled=, hint=, error=, prompt=None, remove_label=None, cancel_label=None)`: a real file input
+    in a box files are dragged to, listing the files chosen below it with a remove button each, and
+    while the form's request is in flight "Uploading", a bar and a cancel button which aborts that
+    request (without script it is the
     input as it is; the form needs `multipart=True`); `max_files` is the number of files (`1` a
     single file, replaced when chosen again unless the choice is refused; `n > 1` up to `n`; `None`
     any number; `0`, a negative number and a `bool` are refused); the script refuses a file which is
     not of `accept`, above `max_size` bytes or beyond `max_files` and says why in the error of the
-    field - a help, never a check; a size is written as a `ChatAttachment`'s (the
+    field, listing each refused file with its reason and a dismiss button - a help, never a check; a size is written as a `ChatAttachment`'s (the
     `chat_attachment_*_text` words of `Texts`, the marks of the `Formats`); `prompt` and
-    `remove_label` (`{name}`) default
-    to the `Texts` fields `drop_zone_prompt` and `drop_zone_remove_label`, the messages are
+    `remove_label` and `cancel_label` (`{name}`) default
+    to the `Texts` fields `drop_zone_prompt`, `drop_zone_remove_label` and `drop_zone_cancel_label`,
+    the word of a file being sent is `drop_zone_uploading`, the messages are
     `drop_zone_wrong_type`, `drop_zone_too_large` and `drop_zone_too_many`; the hook is
     `DROP_ZONE`; `ui.hidden(*, name, value)`.
 - **Control ids**: the id is `id` or `pv-<name>` (other characters of the name become `-`). Give an
@@ -802,7 +805,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added_text` (`"{label} added"`),
 `multi_select_removed_text`, `value_list_add_label`, `value_list_remove_label` and `value_list_item_text` (`"Remove {label} {number}"`, `"{label} {number}"`, each with the required `{number}`), `value_list_required_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
 (`PageSide(menu_label=)`), `page_side_collapse_label` and `page_side_expand_label` (`SideCollapse(collapse_label=, expand_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
-(`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
+(`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_cancel_label`, `drop_zone_uploading`, `drop_zone_wrong_type`, `drop_zone_too_large`,
 `drop_zone_too_many`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a

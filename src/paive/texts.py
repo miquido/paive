@@ -614,6 +614,12 @@ class Texts(State):
     drop_zone_remove_label : str
         ``ui.drop_zone``: the name of the button which removes a file from the list - ``{name}``
         is the name of the file. A text without it is followed by the name.
+    drop_zone_cancel_label : str
+        ``ui.drop_zone``: the name of the button of a file which cancels the upload of the form
+        while it is sent - ``{name}`` is the name of the file. A text without it is followed by the
+        name.
+    drop_zone_uploading : str
+        ``ui.drop_zone``: what a file listed says while the form is sent.
     drop_zone_wrong_type, drop_zone_too_large, drop_zone_too_many : str
         ``ui.drop_zone``: what the script says of a file which is refused - of a type the zone does
         not accept (``{name}``), above the size it takes (``{name}`` and ``{limit}``, the size as a
@@ -786,6 +792,10 @@ class Texts(State):
     drop_zone_remove_label: Annotated[str, Verifier(_filled_client_template("name"))] = (
         "Remove {name}"
     )
+    drop_zone_cancel_label: Annotated[str, Verifier(_filled_client_template("name"))] = (
+        "Cancel upload {name}"
+    )
+    drop_zone_uploading: Annotated[str, Verifier(_filled)] = "Uploading"
     drop_zone_wrong_type: Annotated[str, Verifier(_filled_client_template("name"))] = (
         "{name} is not a type of file this field takes."
     )

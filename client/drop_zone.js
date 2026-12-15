@@ -4,7 +4,11 @@
 // wrapper says (the types it accepts, the size of a file, the number of files); the ones which pass
 // are put in the input, the others are told in its error element ("<id>-error") and the input
 // is marked invalid until the next choice which is all valid. The files held are listed with their
-// sizes, by the steps, words and marks the wrapper carries, and a button which removes each. Files
+// sizes, by the steps, words and marks the wrapper carries, and a button which removes each; a zone
+// with a list of refused files (DROP_ZONE_REFUSED) lists them too, each with why and a button which
+// dismisses it, until the message is cleared. While a request of the form of its input is in
+// flight the wrapper carries DROP_ZONE_UPLOADING, by which its files show the upload and a button
+// which aborts that request ("htmx:abort" at the form). Files
 // the browser puts back in an input (a page restored from the back-forward cache, a form restored
 // on reload) are listed and checked like a choice when a zone appears and on "pageshow". Without
 // this script the zone is a plain file input. A chat composer with attachments is such a zone too,
@@ -19,7 +23,9 @@ import {
   DROP_ZONE_ACCEPT,
   DROP_ZONE_ADDED,
   DROP_ZONE_BYTES_TEXT,
+  DROP_ZONE_CANCEL,
   DROP_ZONE_DECIMAL_MARK,
+  DROP_ZONE_DISMISS,
   DROP_ZONE_DRAGGING,
   DROP_ZONE_GROUP_MARK,
   DROP_ZONE_ITEM,
@@ -32,11 +38,15 @@ import {
   DROP_ZONE_MEGABYTES_TEXT,
   DROP_ZONE_NAME,
   DROP_ZONE_PART,
+  DROP_ZONE_REASON,
+  DROP_ZONE_REFUSED,
+  DROP_ZONE_REFUSED_ITEM,
   DROP_ZONE_REMOVE,
   DROP_ZONE_SIZE,
   DROP_ZONE_STATUS,
   DROP_ZONE_TOO_LARGE,
   DROP_ZONE_TOO_MANY,
+  DROP_ZONE_UPLOADING,
   DROP_ZONE_WRONG_TYPE,
   ERROR_SUFFIX,
 } from "./hooks.js";
@@ -139,8 +149,29 @@ const notify = (input) => {
   }
 };
 
-// the message of the refused files, or the end of it: the element the input is described by
-const say = (input, messages) => {
+// an item of a list of files, from its template, with the name of a file: shown, and in the names
+// of its buttons
+const itemOf = (template, name) => {
+  const item = template.content.firstElementChild.cloneNode(true);
+  const shown = part(item, DROP_ZONE_NAME);
+  shown.textContent = name;
+  // the whole name, where the look cuts a long one short
+  shown.title = name;
+  for (const button of item.querySelectorAll("button")) {
+    for (const attribute of ["aria-label", "title"]) {
+      button.setAttribute(attribute, filled(button.getAttribute(attribute) ?? "", { name }));
+    }
+  }
+  return item;
+};
+
+// no file refused: what a choice which is all valid, a removal, a reset and a putting back say
+const NOTHING_REFUSED = { messages: [], refused: [] };
+
+// the message of the refused files, or the end of it: the element the input is described by, and
+// the list of the files refused with the reason of each, where the zone has one
+const say = (root, { messages, refused }) => {
+  const input = inputOf(root);
   const slot = document.getElementById(`${input.id}${ERROR_SUFFIX}`);
   if (slot) {
     slot.textContent = messages.join(" ");
@@ -149,6 +180,18 @@ const say = (input, messages) => {
     input.setAttribute("aria-invalid", "true");
   } else {
     input.removeAttribute("aria-invalid");
+  }
+  const list = part(root, DROP_ZONE_REFUSED);
+  const template = part(root, DROP_ZONE_REFUSED_ITEM);
+  if (list && template) {
+    list.replaceChildren(
+      ...refused.map(({ name, reason }) => {
+        const item = itemOf(template, name);
+        part(item, DROP_ZONE_REASON).textContent = reason;
+        return item;
+      }),
+    );
+    list.hidden = refused.length === FIRST;
   }
 };
 
@@ -161,19 +204,8 @@ const render = (root) => {
   }
   list.replaceChildren();
   for (const file of heldBy(input)) {
-    const item = template.content.firstElementChild.cloneNode(true);
-    const name = part(item, DROP_ZONE_NAME);
-    name.textContent = file.name;
-    // the whole name, where the look cuts a long one short
-    name.title = file.name;
+    const item = itemOf(template, file.name);
     part(item, DROP_ZONE_SIZE).textContent = sized(root, file.size);
-    const remove = part(item, DROP_ZONE_REMOVE);
-    for (const attribute of ["aria-label", "title"]) {
-      remove.setAttribute(
-        attribute,
-        filled(remove.getAttribute(attribute) ?? "", { name: file.name }),
-      );
-    }
     list.append(item);
   }
   list.hidden = list.childElementCount === FIRST;
@@ -190,7 +222,8 @@ const tell = (root, before, after) => {
   }
 };
 
-// the files given joined to the ones held, the valid ones only; what is refused is told
+// the files given joined to the ones held, the valid ones only; what is refused is told, once in the
+// message and for each file refused
 const take = (root, incoming) => {
   const input = inputOf(root);
   // not what the dialog just put in the input: that is what is being chosen
@@ -201,42 +234,51 @@ const take = (root, incoming) => {
   const maxFiles = numberOf(root, DROP_ZONE_MAX_FILES);
   const single = maxFiles === 1;
   const messages = [];
+  const refused = [];
+  // the files beyond the number the zone takes, which share one message
+  const beyond = [];
   const kept = single ? [] : [...before];
   const known = new Set(kept.map(keyOf));
-  let tooMany = false;
   for (const file of incoming) {
     if (!accepts(accept, file)) {
-      messages.push(filled(textOf(root, DROP_ZONE_WRONG_TYPE) ?? "", { name: file.name }));
+      const reason = filled(textOf(root, DROP_ZONE_WRONG_TYPE) ?? "", { name: file.name });
+      messages.push(reason);
+      refused.push({ name: file.name, reason });
     } else if (maxSize !== null && file.size > maxSize) {
-      messages.push(
-        filled(textOf(root, DROP_ZONE_TOO_LARGE) ?? "", {
-          limit: sized(root, maxSize),
-          name: file.name,
-        }),
-      );
+      const reason = filled(textOf(root, DROP_ZONE_TOO_LARGE) ?? "", {
+        limit: sized(root, maxSize),
+        name: file.name,
+      });
+      messages.push(reason);
+      refused.push({ name: file.name, reason });
     } else if (!known.has(keyOf(file))) {
       if (maxFiles !== null && kept.length >= maxFiles) {
-        tooMany = true;
+        beyond.push(file.name);
       } else {
         known.add(keyOf(file));
         kept.push(file);
       }
     }
   }
-  if (tooMany) {
-    messages.push(filled(textOf(root, DROP_ZONE_TOO_MANY) ?? "", { limit: String(maxFiles) }));
+  if (beyond.length > FIRST) {
+    const reason = filled(textOf(root, DROP_ZONE_TOO_MANY) ?? "", { limit: String(maxFiles) });
+    messages.push(reason);
+    refused.push(...beyond.map((name) => ({ name, reason })));
   }
   // a choice which gave nothing to hold does not empty a single-file input
-  return { kept: single && kept.length === FIRST ? [...before] : kept, messages };
+  return {
+    kept: single && kept.length === FIRST ? [...before] : kept,
+    told: { messages, refused },
+  };
 };
 
 // what the user chose or dropped, taken in: put in the input, listed, and the refused ones told
 const choose = (root, incoming, { changed }) => {
   const input = inputOf(root);
   const before = [...input.files];
-  const { kept, messages } = take(root, incoming);
+  const { kept, told } = take(root, incoming);
   setFiles(input, kept);
-  say(input, messages);
+  say(root, told);
   render(root);
   // a change of the dialog was already told, with the files it chose; the input, focused, reads
   // them out itself
@@ -317,32 +359,109 @@ const onChange = (event) => {
   }
 };
 
-const onClick = (event) => {
-  const button = event.target.closest?.(`[${PART}="${DROP_ZONE_REMOVE}"]`);
-  const root = button?.closest(ROOT);
-  if (!root) {
-    return;
-  }
+// after a button of a list took its item away: the same button of the item which took its place,
+// else of the last one, else the input
+const refocus = (root, name, index) => {
+  const buttons = [...root.querySelectorAll(`[${PART}="${name}"]`)];
+  (buttons[Math.min(index, buttons.length - 1)] ?? inputOf(root)).focus();
+};
+
+const remove = (root, item) => {
   const input = inputOf(root);
-  const items = [...part(root, DROP_ZONE_LIST).children];
-  const index = items.indexOf(button.closest("li"));
+  const index = [...part(root, DROP_ZONE_LIST).children].indexOf(item);
   const files = heldBy(input).filter((_, at) => at !== index);
   setFiles(input, files);
-  say(input, []);
+  say(root, NOTHING_REFUSED);
   render(root);
-  const buttons = [...root.querySelectorAll(`[${PART}="${DROP_ZONE_REMOVE}"]`)];
-  // the button which took the place of the one removed, else the last one, else the input
-  (buttons[Math.min(index, buttons.length - 1)] ?? input).focus();
+  refocus(root, DROP_ZONE_REMOVE, index);
   notify(input);
+};
+
+// a refused file dismissed: its item only - the message stays until the next choice which is all
+// valid, as what the input is described by
+const dismiss = (root, item) => {
+  const list = part(root, DROP_ZONE_REFUSED);
+  const index = [...list.children].indexOf(item);
+  item.remove();
+  list.hidden = list.childElementCount === FIRST;
+  refocus(root, DROP_ZONE_DISMISS, index);
+};
+
+// the request of the form is aborted; its end shows the files at rest again (onFinallyRequest)
+const cancel = (root) => {
+  inputOf(root).form?.dispatchEvent(new CustomEvent("htmx:abort"));
+};
+
+const ACTIONS = [
+  [DROP_ZONE_REMOVE, remove],
+  [DROP_ZONE_DISMISS, dismiss],
+  [DROP_ZONE_CANCEL, cancel],
+];
+
+const onClick = (event) => {
+  for (const [name, action] of ACTIONS) {
+    const button = event.target.closest?.(`[${PART}="${name}"]`);
+    const root = button?.closest(ROOT);
+    if (root) {
+      action(root, button.closest("li"));
+      return;
+    }
+  }
 };
 
 // a reset empties the input: the list and the message follow
 const onReset = (form) => {
   for (const root of form.querySelectorAll(ROOT)) {
-    const input = inputOf(root);
-    held.delete(input);
-    say(input, []);
+    held.delete(inputOf(root));
+    say(root, NOTHING_REFUSED);
     render(root);
+  }
+};
+
+// the zones whose files a form sends: those of its file inputs
+const zonesOf = (form) =>
+  [...form.elements]
+    .filter((element) => element.type === "file")
+    .map((element) => element.closest(ROOT))
+    .filter((root) => root !== null);
+
+const UPLOADING = `data-${DROP_ZONE_UPLOADING}`;
+
+// a request of a form marks its zones while it is in flight, by the number of its requests in
+// flight: "htmx:finally:request" fires for every request, and one replaced by a newer one ends after
+// the newer began. The zones marked are kept on the request, for its end to unmark the same ones
+const onBeforeRequest = (event) => {
+  const { ctx } = event.detail;
+  if (!(ctx.sourceElement instanceof Element && ctx.sourceElement.matches("form"))) {
+    return;
+  }
+  ctx.pvUploads = zonesOf(ctx.sourceElement);
+  for (const root of ctx.pvUploads) {
+    root.setAttribute(UPLOADING, String(Number(root.getAttribute(UPLOADING) ?? FIRST) + 1));
+  }
+};
+
+// the files of a zone at rest again; a cancel button which held the focus gives it to the remove
+// button of its file - read before the cancel button is hidden, which would leave it on the body
+const rest = (root) => {
+  const focused = document.activeElement?.closest?.(`[${PART}="${DROP_ZONE_CANCEL}"]`);
+  root.removeAttribute(UPLOADING);
+  if (focused && root.contains(focused)) {
+    part(focused.closest("li"), DROP_ZONE_REMOVE)?.focus();
+  }
+};
+
+const onFinallyRequest = (event) => {
+  const { ctx } = event.detail;
+  const roots = ctx.pvUploads ?? [];
+  ctx.pvUploads = null;
+  for (const root of roots) {
+    const count = Number(root.getAttribute(UPLOADING) ?? FIRST) - 1;
+    if (count > FIRST) {
+      root.setAttribute(UPLOADING, String(count));
+    } else {
+      rest(root);
+    }
   }
 };
 
@@ -384,7 +503,7 @@ export const holdFiles = (root, files) => {
   const input = inputOf(root);
   const before = heldBy(input);
   setFiles(input, files);
-  say(input, []);
+  say(root, NOTHING_REFUSED);
   render(root);
   tell(root, before, files);
 };
@@ -400,6 +519,8 @@ export const install = () => {
   document.addEventListener("dragend", onDragEnd);
   document.addEventListener("change", onChange);
   document.addEventListener("click", onClick);
+  document.addEventListener("htmx:before:request", onBeforeRequest);
+  document.addEventListener("htmx:finally:request", onFinallyRequest);
   onContent(restoreAll);
   // the event of a page shown is fired at the document, on its way to the window
   document.addEventListener("pageshow", onPageShow);

@@ -6,7 +6,9 @@ from paive._hooks import (
     DROP_ZONE,
     DROP_ZONE_ACCEPT,
     DROP_ZONE_BYTES_TEXT,
+    DROP_ZONE_CANCEL,
     DROP_ZONE_DECIMAL_MARK,
+    DROP_ZONE_DISMISS,
     DROP_ZONE_DRAGGING,
     DROP_ZONE_GROUP_MARK,
     DROP_ZONE_ITEM,
@@ -19,13 +21,25 @@ from paive._hooks import (
     DROP_ZONE_MEGABYTES_TEXT,
     DROP_ZONE_NAME,
     DROP_ZONE_PART,
+    DROP_ZONE_REASON,
+    DROP_ZONE_REFUSED,
+    DROP_ZONE_REFUSED_ITEM,
     DROP_ZONE_REMOVE,
     DROP_ZONE_SIZE,
     DROP_ZONE_TOO_LARGE,
     DROP_ZONE_TOO_MANY,
+    DROP_ZONE_UPLOADING,
     DROP_ZONE_WRONG_TYPE,
+    SLIDE,
 )
-from paive.components._base import TEXT_STYLES, Target, accessible_name, focus_ring, names_control
+from paive.components._base import (
+    ERROR_PAINT,
+    TEXT_STYLES,
+    Target,
+    accessible_name,
+    focus_ring,
+    names_control,
+)
 from paive.components._buttons import icon_button_styles
 from paive.components._fields import (
     FILE_INPUT,
@@ -35,7 +49,7 @@ from paive.components._fields import (
     field_notes,
     verified_accept,
 )
-from paive.components._icons import icon
+from paive.components._icons import IconName, icon
 from paive.formatting import Formats, number
 from paive.markup import MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts, checked_client_text
@@ -63,7 +77,7 @@ def dragged_over(edge: Mapping[str, str]) -> Mapping[str, Mapping[str, str]]:
 
 
 # the zone is the box the files are dropped in, 8rem high at least: it shows the focus of the input
-# in it, the pointer over it and the files being dragged over it. A disabled one is quiet, and
+# in it, the pointer over it and the files being dragged over its root. A disabled one is quiet, and
 # answers to none of them
 _ZONE: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"],
@@ -81,7 +95,6 @@ _ZONE: Final = htmx.style(
         ":hover": {"background": "var(--pv-bg)", "border-color": "var(--pv-muted)"},
         ":active": {"background": "var(--pv-surface-2)"},
         ":focus-within": focus_ring(2),
-        **dragged_over({"border-color": "var(--pv-accent-fg)"}),
         ":has(input:disabled)": {
             "color": "var(--pv-text-disabled)",
             "background": "var(--pv-surface)",
@@ -91,35 +104,83 @@ _ZONE: Final = htmx.style(
         ":has(input:disabled) label": {"color": "var(--pv-text-disabled)"},
     },
 )
+# the root holds the zone and, below it, the lists of the files held and refused: the box takes the
+# edge of the accent while files are dragged over the root, the one element which carries it
+_ROOT: Final = htmx.style(
+    when={
+        f"{selector} > div": declarations
+        for selector, declarations in dragged_over({"border-color": "var(--pv-accent-fg)"}).items()
+    }
+)
 # the zone shows the focus, so the input shows none of its own
 _INPUT: Final = htmx.style(width="100%", when={":focus-visible": {"outline": "none"}})
-# no display of its own: the list is hidden while it is empty by its ``hidden`` attribute
+# a list 0.5rem below the zone, its files 0.25rem apart, and as far below the list before it while
+# that one is shown; no display of its own: a list is hidden while it is empty by its ``hidden``
 _LIST: Final = htmx.style(
     list_style="none",
-    margin=0,
+    margin="0.5rem 0 0",
     padding=0,
-    when={" > li:not(:last-child)": {"margin-bottom": "0.25rem"}},
+    when={
+        " > li:not(:last-child)": {"margin-bottom": "0.25rem"},
+        ":not([hidden]) ~ ul": {"margin-top": "0.25rem"},
+    },
 )
-# a file: its name over its size, and the button which removes it beside both
-_ITEM: Final = htmx.style(
-    TEXT_STYLES["label-medium"],
-    display="grid",
-    grid_template_columns="1fr auto",
-    align_items="center",
-    column_gap="0.5rem",
+# a file: its icon, its name over a line of what it is - its size, the upload or why it was refused
+# - and its button, at the top of the row
+_ROW: Final = htmx.style(
+    display="flex",
+    align_items="flex-start",
+    gap="0.5rem",
     padding="0.5rem",
     color="var(--pv-text)",
     background="var(--pv-bg)",
     border_radius="var(--pv-radius)",
-    when={" > button": {"grid-column": 2, "grid-row": "1 / span 2"}},
+    when={" > svg": {"flex": "none", "margin-top": "0.125rem", "color": "var(--pv-icon)"}},
 )
-_ITEM_NAME: Final = htmx.style(grid_column=1, min_width=0, overflow_wrap="anywhere")
-# the size of a file, in a list or a chip
+# a file refused: on the tint of an error, its icon in the text colour of an error
+_ROW_REFUSED: Final = htmx.style(
+    background=ERROR_PAINT.soft, when={" > svg": {"color": ERROR_PAINT.text}}
+)
+_ROW_TEXT: Final = htmx.style(display="grid", flex="1", min_width=0)
+_ROW_NAME: Final = htmx.style(TEXT_STYLES["label-medium"], overflow_wrap="anywhere")
+_ROW_REASON: Final = htmx.style(
+    {**TEXT_STYLES["paragraph-small"], "font-weight": 500}, color=ERROR_PAINT.text
+)
+# the size of a file, in a list or a chip, and the muted line under the name of a file uploaded
 FILE_SIZE: Final = htmx.style(
     TEXT_STYLES["paragraph-small"], flex="none", grid_column=1, color="var(--pv-muted)"
 )
 # the button of a file which removes it: a small ghost icon button
 FILE_BUTTON: Final = tuple(icon_button_styles("ghost", "small"))
+# in a row, its corners of 4px and the colour of an icon
+_ROW_BUTTON: Final = htmx.style(flex="none", color="var(--pv-icon)", border_radius="4px")
+# the parts of a file held at rest - its size and its remove button - and those shown while the form
+# is sent: the word of the upload, its bar and the cancel button
+_AT_REST: Final = htmx.style(when={f":is([data-{DROP_ZONE_UPLOADING}] *)": {"display": "none"}})
+_IN_FLIGHT: Final = htmx.style(when={f":not([data-{DROP_ZONE_UPLOADING}] *)": {"display": "none"}})
+# the bar of an upload of no measure: a stripe of the accent running across a track of 4px, 6px
+# under the word, held still for less motion; in forced colours both in colours of the system
+_BAR: Final = htmx.style(
+    display="block",
+    height="0.25rem",
+    margin_top="0.375rem",
+    overflow="hidden",
+    background="var(--pv-border)",
+    border_radius="2px",
+    media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "GrayText"}},
+)
+_BAR_STRIPE: Final = htmx.style(
+    display="block",
+    width="40%",
+    height="100%",
+    background="var(--pv-accent-fg)",
+    border_radius="2px",
+    animation=f"{SLIDE} 1.2s ease-in-out infinite",
+    media={
+        "(prefers-reduced-motion: reduce)": {"animation": "none"},
+        "(forced-colors: active)": {"forced-color-adjust": "none", "background": "Highlight"},
+    },
+)
 # the files as chips: a row which wraps, each file a compact pill whose long name is cut short
 # (the full name is its tooltip, and the name of its button); the list is hidden while it is empty
 _CHIPS: Final = htmx.style(
@@ -155,12 +216,21 @@ _CHIP_NAME: Final = htmx.style(
 )
 STYLES: Final = Styles.of(
     _ZONE,
+    _ROOT,
     _INPUT,
     _LIST,
-    _ITEM,
-    _ITEM_NAME,
+    _ROW,
+    _ROW_REFUSED,
+    _ROW_TEXT,
+    _ROW_NAME,
+    _ROW_REASON,
     FILE_SIZE,
     FILE_BUTTON,
+    _ROW_BUTTON,
+    _AT_REST,
+    _IN_FLIGHT,
+    _BAR,
+    _BAR_STRIPE,
     _CHIPS,
     _CHIP,
     _CHIP_NAME,
@@ -170,7 +240,7 @@ STYLES: Final = Styles.of(
 class FileLook(NamedTuple):
     """The styles of a list of files: the list, a file and its name (internal).
 
-    The size and the button of a file are ``FILE_SIZE`` and ``FILE_BUTTON`` in every look.
+    The size and the button of a file are ``FILE_SIZE`` and ``FILE_BUTTON``.
     """
 
     files: Style
@@ -178,9 +248,7 @@ class FileLook(NamedTuple):
     name: Style
 
 
-# the list of a drop zone, and the chips of the chat - of the files a composer holds and of the
-# ones a message carries
-LIST_LOOK: Final = FileLook(files=_LIST, item=_ITEM, name=_ITEM_NAME)
+# the chips of the chat - of the files a composer holds and of the ones a message carries
 CHIP_LOOK: Final = FileLook(files=_CHIPS, item=_CHIP, name=_CHIP_NAME)
 
 
@@ -229,7 +297,7 @@ def verified_limit(value: int | None, what: str, minimum: int, /) -> None:
 
 
 @names_control
-def drop_zone(
+def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     label: str,
     *,
     name: str,
@@ -243,15 +311,20 @@ def drop_zone(
     error: str | None = None,
     prompt: str | None = None,
     remove_label: str | None = None,
+    cancel_label: str | None = None,
 ) -> Node:
     """A labelled file input to which files are dragged, with a list of the files chosen.
 
     It is a real ``file_field`` - the files are sent with the form, which has to be
     ``form(..., multipart=True)``, and read by the server - and without the script it is exactly
     that. With the script the files can also be dropped on the zone, and the chosen ones are listed
-    with a button which removes each; a file which is not of a type ``accept`` lists, is above
-    ``max_size`` bytes or beyond ``max_files`` is not taken, and the reason is said in the error
-    below the zone. That is a help for the user and never a check: the server checks what it gets.
+    below it with a button which removes each; a file which is not of a type ``accept`` lists, is
+    above ``max_size`` bytes or beyond ``max_files`` is not taken, the reason is said in the error
+    in the zone, and the file is listed with it until it is dismissed or the next choice is all
+    valid. That is a help for the user and never a check: the server checks what it gets. While the
+    form is sent, its files say so, with a bar of no measure and a button which cancels the request
+    in place of the one which removes; when the request ends, the form left in place, they are
+    listed as before.
 
     ``accept`` is as for a ``file_field``. ``max_size`` is the size of one file in bytes, above
     zero. ``max_files`` is the number of files: ``1``, the default, is a single-file input, where
@@ -262,10 +335,12 @@ def drop_zone(
     ``disabled``, ``hint`` and ``error`` are as for a ``file_field``; the error, whose element is
     always there, is ``<id>-error``.
 
-    The texts: ``prompt`` is the invitation shown above the input, and ``remove_label`` names the
+    The texts: ``prompt`` is the invitation shown above the input, ``remove_label`` names the
     button which removes a file - ``{name}`` stands for the name of the file (``Remove notes.txt``),
-    and a text without it is followed by the name. ``None`` is ``drop_zone_prompt`` and
-    ``drop_zone_remove_label`` of ``Texts``, which also holds the messages of the refused files:
+    and a text without it is followed by the name - and ``cancel_label`` the button which cancels
+    the upload, likewise (``Cancel upload notes.txt``). ``None`` is ``drop_zone_prompt``,
+    ``drop_zone_remove_label`` and ``drop_zone_cancel_label`` of ``Texts``, which also holds the
+    word of a file being sent, ``drop_zone_uploading``, and the messages of the refused files:
     ``drop_zone_wrong_type``, ``drop_zone_too_large`` and ``drop_zone_too_many``. The size of a
     file listed, and the limit of a file too large, are written as the size of a
     ``ChatAttachment``: bytes, else kilobytes or megabytes of 1000 with one decimal at most, in
@@ -283,14 +358,34 @@ def drop_zone(
         texts.drop_zone_prompt if prompt is None else prompt, what="The prompt of a drop zone"
     )
     notes: str | None = described(control_id, hint=hint, error=error, error_slot=True)
+    remove: str = _named_label(
+        texts.drop_zone_remove_label if remove_label is None else remove_label,
+        what="The remove button of a drop zone",
+    )
+    cancel: str = _named_label(
+        texts.drop_zone_cancel_label if cancel_label is None else cancel_label,
+        what="The cancel button of a drop zone",
+    )
     held: HeldFiles = held_files(
         control_id,
         name=name,
         accept=accept,
         max_size=max_size,
         max_files=max_files,
-        remove_label=remove_label,
-        look=LIST_LOOK,
+        files_css=_LIST,
+        item=htmx.li(
+            icon("file", size="small"),
+            htmx.span(
+                htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=_ROW_NAME),
+                htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=[FILE_SIZE, _AT_REST]),
+                htmx.span(texts.drop_zone_uploading, css=[FILE_SIZE, _IN_FLIGHT]),
+                htmx.span(htmx.span(css=_BAR_STRIPE), css=[_BAR, _IN_FLIGHT]),
+                css=_ROW_TEXT,
+            ),
+            _file_button("trash", remove, DROP_ZONE_REMOVE, _AT_REST),
+            _file_button("x", cancel, DROP_ZONE_CANCEL, _IN_FLIGHT),
+            css=_ROW,
+        ),
         input_css=[FILE_INPUT, _INPUT],
         described_by=f"{prompt_id} {notes}",
         required=required,
@@ -298,13 +393,82 @@ def drop_zone(
         invalid=bool(error),
     )
     return htmx.div(
-        field_label(label, control_id, required=required),
-        htmx.span(prompt_text, id=prompt_id),
-        held.input,
+        htmx.div(
+            field_label(label, control_id, required=required),
+            htmx.span(prompt_text, id=prompt_id),
+            held.input,
+            field_notes(control_id, hint=hint, error=error, error_slot=True),
+            css=_ZONE,
+        ),
         held.files,
-        field_notes(control_id, hint=hint, error=error, error_slot=True),
+        # the files the script refused, each with why, until dismissed or the next valid choice
+        htmx.ul(
+            hidden=True,
+            id=f"{control_id}-refused",
+            data={DROP_ZONE_PART: DROP_ZONE_REFUSED},
+            css=_LIST,
+        ),
+        htmx.template(
+            htmx.li(
+                icon("error", size="small"),
+                htmx.span(
+                    htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=_ROW_NAME),
+                    htmx.span(data={DROP_ZONE_PART: DROP_ZONE_REASON}, css=_ROW_REASON),
+                    css=_ROW_TEXT,
+                ),
+                _file_button("trash", remove, DROP_ZONE_DISMISS),
+                css=[_ROW, _ROW_REFUSED],
+            ),
+            data={DROP_ZONE_PART: DROP_ZONE_REFUSED_ITEM},
+        ),
         data=held.data,
-        css=_ZONE,
+        css=_ROOT,
+    )
+
+
+def _file_button(shape: IconName, label: str, part: str, *shown: Style) -> Node:
+    # a button of a row of the list of a zone, named by ``label`` - the script fills its ``{name}``
+    return htmx.button(
+        icon(shape, size="small"),
+        type="button",
+        aria_label=label,
+        title=label,
+        data={DROP_ZONE_PART: part},
+        css=[*FILE_BUTTON, _ROW_BUTTON, *shown],
+    )
+
+
+def _named_label(label: str, /, *, what: str) -> str:
+    """The name of a button of a file, as the template the client script fills.
+
+    Not blank, checked as a text of the client with ``{name}`` alone, which stands for the name of
+    the file; a text without it is followed by the name.
+    """
+    named: str = checked_client_text(accessible_name(label, what=what), frozenset({_NAME}))
+    return named if f"{{{_NAME}}}" in named else f"{named} {{{_NAME}}}"
+
+
+def chip_item() -> Node:
+    """A file held as a chip - its name, its size and the button which removes it (internal).
+
+    The item of ``held_files`` for the composer of a chat, the button named by
+    ``drop_zone_remove_label`` of ``Texts``.
+    """
+    remove: str = _named_label(
+        state_of(Texts).drop_zone_remove_label, what="The remove button of a drop zone"
+    )
+    return htmx.li(
+        htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=CHIP_LOOK.name),
+        htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=FILE_SIZE),
+        htmx.button(
+            icon("x", size="small"),
+            type="button",
+            aria_label=remove,
+            title=remove,
+            data={DROP_ZONE_PART: DROP_ZONE_REMOVE},
+            css=FILE_BUTTON,
+        ),
+        css=CHIP_LOOK.item,
     )
 
 
@@ -315,8 +479,8 @@ def held_files(
     accept: Sequence[str] | None,
     max_size: int | None,
     max_files: int | None,
-    remove_label: str | None,
-    look: FileLook,
+    files_css: Style,
+    item: Node,
     input_css: Style | Sequence[Style],
     described_by: str | None,
     required: bool = False,
@@ -327,22 +491,14 @@ def held_files(
 
     Internal: the one writer of the parts of ``ui.drop_zone`` and of the attachments of
     ``ui.chat_composer``. The limits are checked by the caller (``verified_accept``,
-    ``verified_limit``); ``remove_label`` and the messages of refused files are the texts of the
-    call or of ``Texts``, and the sizes of the files are written by the rule of ``size_text``. The
-    error of the input, ``<control_id>-error``, is written by the caller.
+    ``verified_limit``); the messages of refused files are the texts of ``Texts``, and the sizes of
+    the files are written by the rule of ``size_text``. ``item`` is what the script fills for each
+    file held, in the list of ``files_css``: its parts ``DROP_ZONE_NAME``, ``DROP_ZONE_SIZE`` and
+    the buttons named as templates of ``{name}``. The error of the input, ``<control_id>-error``,
+    is written by the caller.
     """
     texts: Texts = state_of(Texts)
     formats: Formats = state_of(Formats)
-    remove: str = checked_client_text(
-        accessible_name(
-            texts.drop_zone_remove_label if remove_label is None else remove_label,
-            what="The remove button of a drop zone",
-        ),
-        frozenset({_NAME}),
-    )
-    if f"{{{_NAME}}}" not in remove:
-        remove = f"{remove} {{{_NAME}}}"
-
     carried: Mapping[str, str | None] = {
         DROP_ZONE: "",
         DROP_ZONE_ACCEPT: ",".join(accept) if accept else None,
@@ -385,23 +541,8 @@ def held_files(
                 hidden=True,
                 id=f"{control_id}-files",
                 data={DROP_ZONE_PART: DROP_ZONE_LIST},
-                css=look.files,
+                css=files_css,
             ),
-            htmx.template(
-                htmx.li(
-                    htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=look.name),
-                    htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=FILE_SIZE),
-                    htmx.button(
-                        icon("x", size="small"),
-                        type="button",
-                        aria_label=remove,
-                        title=remove,
-                        data={DROP_ZONE_PART: DROP_ZONE_REMOVE},
-                        css=FILE_BUTTON,
-                    ),
-                    css=look.item,
-                ),
-                data={DROP_ZONE_PART: DROP_ZONE_ITEM},
-            ),
+            htmx.template(item, data={DROP_ZONE_PART: DROP_ZONE_ITEM}),
         ),
     )

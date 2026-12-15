@@ -77,9 +77,17 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     `Texts.markdown_editor_bold_label` ("Bold"), `_italic_label` ("Italic"), `_link_label`
     ("Link"), `_list_label` ("Bulleted list") and `_code_label` ("Code") when not given.
 - Icons `list` and `code` (after Lucide) of `ui.icon`.
+- `ui.drop_zone(cancel_label=)`: while the request of its form is in flight, each file listed
+    shows "Uploading" with an indeterminate bar and a button which cancels the request (the files
+    stay held); `Texts.drop_zone_cancel_label` ("Cancel upload {name}") and
+    `Texts.drop_zone_uploading` ("Uploading"). No progress is measured.
 
 ### Changed
 
+- `ui.drop_zone` lists its files below the dashed zone, no longer inside it, as `--pv-bg` rows
+    with the size and a bin-icon Remove button; a file the script refuses is listed too, on
+    `--pv-bad-soft` with its reason and a button which dismisses the row (the error text of the
+    zone stays as before). The chips of `ui.chat_composer` are unchanged.
 - The Write and Preview tabs of `ui.markdown_editor` are drawn as a segmented control; its text
     area is at least 6rem high.
 - `ui.select`, `ui.combobox`, `ui.multi_select`, `ui.suggested` and `ui.segmented` refuse an

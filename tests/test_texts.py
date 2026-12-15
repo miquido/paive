@@ -126,6 +126,8 @@ OUTSIDE_UI = {
     "drop_zone_wrong_type",
     "drop_zone_too_large",
     "drop_zone_too_many",
+    # the word of a file of a drop zone while its form is sent, which no parameter replaces
+    "drop_zone_uploading",
     "page_skip_label",
     "page_menu_label",
     "page_side_collapse_label",

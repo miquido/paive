@@ -60,6 +60,7 @@ from paive.components._drop_zone import (
     FILE_BUTTON,
     FILE_SIZE,
     HeldFiles,
+    chip_item,
     dragged_over,
     held_files,
     size_text,
@@ -924,8 +925,8 @@ def _attaching(
         accept=attachments.accept,
         max_size=attachments.max_size,
         max_files=attachments.max_files,
-        remove_label=None,
-        look=CHIP_LOOK,
+        files_css=CHIP_LOOK.files,
+        item=chip_item(),
         input_css=VISUALLY_HIDDEN,
         described_by=described(files_id, hint=None, error=None, error_slot=True),
     )

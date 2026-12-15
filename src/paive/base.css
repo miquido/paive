@@ -399,8 +399,9 @@ body > main {
   }
 }
 
-/* the spinner turns and the dots of a typing indicator and the blocks of a skeleton pulse (SPIN and
-   PULSE in _hooks.py name them); their styles hold them still under prefers-reduced-motion */
+/* the spinner turns, the dots of a typing indicator and the blocks of a skeleton pulse and the
+   stripe of an upload, 40% of its bar, runs across it (SPIN, PULSE and SLIDE in _hooks.py name
+   them); their styles hold them still under prefers-reduced-motion */
 @keyframes pv-spin {
   to {
     transform: rotate(360deg);
@@ -415,6 +416,16 @@ body > main {
 
   50% {
     opacity: 1;
+  }
+}
+
+@keyframes pv-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
   }
 }
 

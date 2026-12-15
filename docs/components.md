@@ -1847,9 +1847,10 @@ ui.week_field("Sprint", name="sprint", value=date(2026, 3, 9), step=2)
 ### Files
 
 `file_field` is the plain file input. `drop_zone` is the same input, a real `<input type="file">`,
-in a box to which files are dragged, with the files chosen listed with their size and a button which
-removes each. The files go with the form as they do for a `file_field` (`form(..., multipart=True)`,
-read with `read_multipart`), and without the script the zone is exactly that input.
+in a box to which files are dragged, with the files chosen listed below it with their size and a
+button which removes each. The files go with the form as they do for a `file_field`
+(`form(..., multipart=True)`, read with `read_multipart`), and without the script the zone is
+exactly that input.
 
 ```python
 from paive import ui
@@ -1876,17 +1877,25 @@ ui.form(
     several without a limit; `0`, a negative number and a `bool` are refused
 - The script checks the files dropped and chosen against `accept`, `max_size` and `max_files`: those
     which pass are taken, and for those which do not the error of the field says why, until the next
-    choice which is all valid. That is a help for the user and never a check - the server checks
-    what it gets
+    choice which is all valid. Each refused file is also listed below the files taken, with its
+    reason and a button which dismisses it (the error stays). That is a help for the user and never
+    a check - the server checks what it gets
+- While the request of the form is in flight, each file listed says `Uploading` with a bar of no
+    measure (it stands still for `prefers-reduced-motion`) and has a button which cancels the
+    request in place of its remove button; when the request ends with the form in place - cancelled,
+    or answered without replacing it - the files are listed as before, still held
 - `id`, `required`, `disabled`, `hint` and `error` are as for a `file_field`; the element of the
     error is always there, `<id>-error`. The input has the focus ring of the zone and the invitation
-    describes it (`aria-describedby`), and the remove buttons are named by `remove_label`
+    describes it (`aria-describedby`), and the remove buttons are named by `remove_label`, the
+    cancel buttons by `cancel_label`
 - Texts: `prompt` (`drop_zone_prompt` of `Texts`) is the invitation above the input, `remove_label`
     (`drop_zone_remove_label`) names the button which removes a file - `{name}` is the name of the
-    file, and a text without it is followed by the name. The messages of a refused file are
-    `drop_zone_wrong_type` (`{name}`), `drop_zone_too_large` (`{name}`, `{limit}`) and
-    `drop_zone_too_many` (`{limit}`); `{limit}` is the size, or the number of files. `None` is the
-    field of `Texts`, a given text wins. The wrapper has the hook `DROP_ZONE` (`data-drop-zone`)
+    file, and a text without it is followed by the name; `cancel_label` (`drop_zone_cancel_label`,
+    `Cancel upload {name}`) names the button which cancels the upload, likewise. The word of a file
+    being sent is `drop_zone_uploading`. The messages of a refused file are `drop_zone_wrong_type`
+    (`{name}`), `drop_zone_too_large` (`{name}`, `{limit}`) and `drop_zone_too_many` (`{limit}`);
+    `{limit}` is the size, or the number of files. `None` is the field of `Texts`, a given text
+    wins. The wrapper has the hook `DROP_ZONE` (`data-drop-zone`)
 - The size of a file listed, and the `{limit}` of a file too large, are written as the size of a
     `ChatAttachment`: bytes, else kilobytes or megabytes of 1000 with one decimal at most, rounded
     half up, in the words of `file_size_bytes_text`, `file_size_kilobytes_text` and
