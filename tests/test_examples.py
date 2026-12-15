@@ -1088,3 +1088,33 @@ async def test_a_refused_note_is_the_form_with_a_422_and_a_saved_one_the_list_an
     assert "Kept" not in saved.split('id="lab-note-form"')[1]
     assert "There is a problem" not in saved
     assert [note.title for note in data.NOTES] == ["Kept"]
+
+
+@pytest.mark.asyncio
+async def test_a_saved_deploy_key_leaves_the_form_and_a_refused_one_is_the_form_as_sent(
+    showcase: Starlette,
+) -> None:
+    sent = {"name": "Robot", "expiry": "never", "environment": "production", "pv-lists": "scopes"}
+    status, _, saved = await request(
+        showcase, "POST", "/lab/key", headers=FORM, body=form_of(**sent, scopes=["workflow"])
+    )
+    assert status == 200
+    # a toast alone: the form stays in the page as it is, and counts from what it sent
+    assert "Key saved." in saved
+    assert 'id="lab-key"' not in saved
+
+    status, _, refused = await request(
+        showcase,
+        "POST",
+        "/lab/key",
+        headers=FORM,
+        body=form_of(**{**sent, "name": ""}, scopes=["workflow", "admin:org", "other"]),
+    )
+    assert status == 422
+    assert 'id="lab-key"' in refused
+    assert 'value="production" checked' in refused
+    # what was sent of the scopes, as far as an enabled option has it
+    assert 'value="workflow" checked' in refused
+    assert 'value="repo:read" checked' not in refused
+    assert 'value="admin:org" checked' not in refused
+    assert "data-unsaved=" in refused

@@ -2,7 +2,7 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from typing import Final, Literal, cast, get_args
 
 from paive._context import state_of
-from paive._hooks import ERROR_SUMMARY, FORM_RESET
+from paive._hooks import ERROR_SUMMARY, FORM_RESET, UNSAVED, UNSAVED_CHANGED, UNSAVED_FORM
 from paive._routing import Address, address_for
 from paive.binding import FieldMessage
 from paive.components._base import (
@@ -26,6 +26,7 @@ from paive.components._base import (
 )
 from paive.components._buttons import action_attributes, pending_rules, split_data
 from paive.components._fields import ERROR_ICON, field_group, field_id
+from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import (
     Child,
     Element,
@@ -41,7 +42,7 @@ from paive.markup import (
     htmx,
 )
 from paive.markup._nodes import flatten
-from paive.texts import Texts
+from paive.texts import Texts, checked_client_text
 
 type ActionsAlign = Literal["start", "end", "between"]
 type FormMethod = Literal["post", "put", "patch", "delete"]
@@ -119,6 +120,47 @@ _ACTIONS_ALIGN: Final[Mapping[ActionsAlign, Style | None]] = {
     "end": htmx.style(justify_content="flex-end"),
     "between": htmx.style(justify_content="space-between"),
 }
+# a sticky row stays at the bottom of what scrolls, on the surface with a divider above, as a sticky
+# ``header_bar`` stays at the top
+_ACTIONS_STICKY: Final = htmx.style(
+    position="sticky",
+    bottom=0,
+    z_index=10,
+    gap="0.75rem",
+    padding="0.75rem 1.25rem",
+    background="var(--pv-surface)",
+    border_top="1px solid var(--pv-border)",
+)
+# the status of the unsaved changes: the small label text in the warning colour after a 6px dot,
+# hidden while nothing differs - the rule of ``[hidden]`` is of a higher weight than ``display``.
+# The dots are borders, which the forced-colors mode keeps where it drops a background
+_UNSAVED_DOT: Final[Mapping[str, str | int]] = {
+    "flex": "none",
+    "width": 0,
+    "height": 0,
+    "border": "3px solid var(--pv-warn)",
+    "border-radius": "3px",
+}
+_UNSAVED: Final = htmx.style(
+    {**TEXT_STYLES["paragraph-small"], "font-weight": 500},
+    display="inline-flex",
+    align_items="center",
+    gap="0.375rem",
+    margin=0,
+    padding="0.25rem 0.5rem",
+    color="var(--pv-warn)",
+    border_radius="0.25rem",
+    when={"::before": {**_UNSAVED_DOT, "content": '""'}, "[hidden]": {"display": "none"}},
+)
+# the mark of a changed choice: the dot after its label, which holds the hidden word
+_UNSAVED_MARK: Final = htmx.style(
+    _UNSAVED_DOT,
+    position="relative",
+    display="inline-block",
+    align_self="center",
+    margin_inline_start="0.375rem",
+    vertical_align="middle",
+)
 # an 8% tint of the danger fill and the darker error text: the underline of the links and the bold
 # title are the signal beside the color. The 1rem error icon of a field error stands before the
 # title, in the first column of a grid whose second holds the title and the links
@@ -152,7 +194,10 @@ STYLES: Final = Styles.of(
     _FILTERS,
     _ACTIONS,
     *(style for style in _ACTIONS_ALIGN.values() if style is not None),
+    _ACTIONS_STICKY,
     _ERROR_SUMMARY,
+    _UNSAVED,
+    _UNSAVED_MARK,
 )
 
 
@@ -340,9 +385,82 @@ def fieldset(
     )
 
 
-def form_actions(*children: Child, align: ActionsAlign = "start") -> Node:
-    """The row of the buttons of a form, ``align``ed to its start, its end or spread between."""
-    return htmx.div(*children, css=styled(_ACTIONS, _ACTIONS_ALIGN, align, "alignment"))
+def form_actions(*children: Child, align: ActionsAlign = "start", sticky: bool = False) -> Node:
+    """The row of the buttons of a form, ``align``ed to its start, its end or spread between.
+
+    A ``sticky`` row stays at the bottom of what scrolls while the form goes on below it, on the
+    surface with a divider above and padding around the buttons, as a sticky ``header_bar`` stays
+    at the top. It sticks within its parent, so it is the last child of the form, and the form is
+    in the element which scrolls (a ``scroll_area``, a ``sheet``, the page) - give the fields
+    ``scroll-margin-bottom`` of its height where they are reached by the keyboard, for the row not
+    to cover what has the focus.
+    """
+    return htmx.div(
+        *children,
+        css=[
+            *styled(_ACTIONS, _ACTIONS_ALIGN, align, "alignment"),
+            *([_ACTIONS_STICKY] if sticky else []),
+        ],
+    )
+
+
+_UNSAVED_COUNTED: Final = frozenset({"count"})
+
+
+def unsaved_status(
+    text: str | None = None,
+    *,
+    form: Target | None = None,
+    changed_text: str | None = None,
+) -> Node:
+    """A status which says how many changes of a form are not saved, hidden while there are none.
+
+    The client script counts the controls of the form which differ from what the form was given
+    - their values as the page wrote them - at each change, and writes ``text`` with ``{count}``,
+    ``unsaved_status_text`` of ``Texts`` when not given. A control counts when it has a name, is
+    enabled and is not hidden, a file input does not; a group of radio buttons is one control.
+    The form is the one the status is in, or the one whose id is ``form``. A checkbox or a radio
+    button which differs gets a dot after its label, which says ``changed_text`` to assistive
+    technology (``unsaved_status_changed_text``) as part of its name.
+
+    A reset of the form hides the status. Once a request of the form itself succeeds (2xx), what
+    it sent is what the form was given - the status counts from there - unless the form is cleared
+    on success (``form(reset=True)``), or the answer replaces it. The status is a ``role="status"``
+    line, read out as its count changes. Without the script it stays hidden.
+
+    Raises
+    ------
+    MarkupError
+        When ``text`` or ``changed_text`` is blank, or ``text`` uses another placeholder than
+        ``{count}``.
+    """
+    texts: Texts = state_of(Texts)
+    template: str = checked_client_text(
+        accessible_name(
+            texts.unsaved_status_text if text is None else text,
+            what="The text of an unsaved status",
+        ),
+        _UNSAVED_COUNTED,
+    )
+    word: str = accessible_name(
+        texts.unsaved_status_changed_text if changed_text is None else changed_text,
+        what="The changed text of an unsaved status",
+    )
+    return htmx.p(
+        # the text, written by the script; the template is not part of it
+        htmx.span(),
+        htmx.template(
+            htmx.span(
+                htmx.span(word, css=VISUALLY_HIDDEN),
+                data={UNSAVED_CHANGED: ""},
+                css=_UNSAVED_MARK,
+            )
+        ),
+        role="status",
+        hidden=True,
+        data={UNSAVED: template, **({} if form is None else {UNSAVED_FORM: form.id})},
+        css=_UNSAVED,
+    )
 
 
 @adopts_id

@@ -542,6 +542,13 @@ class Texts(State):
         ``ui.checkbox_set``: the count beside its legend - ``{checked}`` the options checked, which
         has to be in it, and ``{total}`` the options which can be checked; the script writes it
         again as options are checked. A text which reads right for any count.
+    unsaved_status_text : str
+        ``ui.unsaved_status``: the changes of its form which are not saved - ``{count}``, the
+        controls which differ from what the form was given; the script writes it as they change. A
+        text which reads right for any count; not empty.
+    unsaved_status_changed_text : str
+        ``ui.unsaved_status``: said to assistive technology after the label of a checkbox or a radio
+        button which differs from what the form was given, with the dot which marks it; not empty.
     value_list_add_label : str
         ``ui.value_list``: the button which adds a row.
     value_list_remove_label : str
@@ -716,6 +723,10 @@ class Texts(State):
     checkbox_set_count_text: Annotated[
         str, Verifier(_filled_client_template("checked", "total", required={"checked"}))
     ] = "{checked} of {total}"
+    unsaved_status_text: Annotated[str, Verifier(_filled_client_template("count"))] = (
+        "Unsaved changes: {count}"
+    )
+    unsaved_status_changed_text: Annotated[str, Verifier(_filled)] = "unsaved change"
     value_list_add_label: Annotated[str, Verifier(_filled)] = "Add"
     value_list_remove_label: Annotated[
         str, Verifier(_filled_client_template("label", "number", required={"number"}))

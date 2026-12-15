@@ -310,6 +310,28 @@ SCOPES: Sequence[Option] = (
 )
 
 
+class DeployKey(State):
+    """The settings of a deploy key: its name, how long it lasts, where it deploys and what it may
+    do - the scopes are those of an access key."""
+
+    name: Annotated[str, Length(min=1, max=40)]
+    expiry: Literal["30 days", "90 days", "never"] = "30 days"
+    environment: Literal["staging", "production"] = "staging"
+    scopes: Sequence[Literal["repo:read", "repo:write", "workflow"]] = ("repo:read",)
+    note: Annotated[str, Control(lines=3)] = ""
+
+
+DEPLOY_KEY = DeployKey(name="Release bot")
+ENVIRONMENTS: Sequence[str] = ("staging", "production")
+KEY_LABELS: Mapping[str, str | FieldText] = {
+    "name": "Name",
+    "expiry": "Expires after",
+    "environment": "Environment",
+    "scopes": "Permissions",
+    "note": "Note",
+}
+
+
 PROFILE_LABELS: Mapping[str, str | FieldText] = {
     "name": FieldText(
         label="Name",
@@ -483,6 +505,73 @@ def scopes_form(
         else ui.message(f"Scopes: {', '.join(saved.scopes) or 'none'}", tone="success"),
         id=scopes_form.target(),
         live="off",
+    )
+
+
+@view_of(name="lab-key")
+def key_form(
+    sent: Mapping[str, Sequence[str]] | None = None,
+    errors: FormErrors | None = None,
+    /,
+) -> Node:
+    """The settings of a deploy key in an area which scrolls, its buttons pinned to the bottom with
+    the status of what is not saved. A saved form stays as it is - a toast says so - and a refused
+    one is this form again with what was sent and the errors."""
+    fields = ui.fields_of(
+        DeployKey,
+        labels=KEY_LABELS,
+        value=DEPLOY_KEY if sent is None else sent,
+        errors=None if errors is None else errors.fields,
+        prefix="lab-key",
+    )
+    # what was sent of the choices written by hand, as far as they are among the options
+    environment = (
+        DEPLOY_KEY.environment
+        if sent is None
+        else next((value for value in sent.get("environment", ()) if value in ENVIRONMENTS), None)
+    )
+    known = {option.value for option in SCOPES if not option.disabled}
+    scopes = (
+        DEPLOY_KEY.scopes
+        if sent is None
+        else [value for value in sent.get("scopes", ()) if value in known]
+    )
+    return ui.scroll_area(
+        ui.form(
+            fields["name"],
+            fields["expiry"],
+            ui.radio_group(
+                "Environment",
+                name="environment",
+                id="lab-key-environment",
+                options=ENVIRONMENTS,
+                value=environment,
+                layout="inline",
+            ),
+            ui.checkbox_set(
+                "Permissions",
+                name="scopes",
+                id="lab-key-scopes",
+                options=SCOPES,
+                values=scopes,
+                mono=True,
+            ),
+            fields["note"],
+            ui.form_actions(
+                ui.button(
+                    "Delete key", Action(endpoint=notice, swap="none"), variant="subtle-danger"
+                ),
+                ui.spacer(),
+                ui.unsaved_status(),
+                ui.button("Discard", "reset", variant="secondary"),
+                ui.button("Save key", "submit"),
+                sticky=True,
+            ),
+            endpoint=save_key,
+            label="Deploy key",
+            native_validation=False,
+        ),
+        label="Deploy key settings",
     )
 
 
@@ -817,6 +906,11 @@ def sections(base: str) -> Node:
             description="The controls come from the fields of one State",
         ),
         ui.section(
+            key_form(),
+            title="Unsaved changes",
+            description="What differs from the saved settings is counted; the buttons stay in view",
+        ),
+        ui.section(
             note_form(),
             notes_view(),
             title="A form which adds to a list",
@@ -1016,6 +1110,21 @@ async def save_scopes(request: Request) -> Response:
 
         case saved:
             return update(scopes_form(saved.scopes, saved))
+
+
+async def save_key(request: Request) -> Response:
+    """The settings of the deploy key: saved, the form stays as it is and a toast says so; refused,
+    the form again with what was sent and the errors, as ``422``."""
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(DeployKey, values):
+        case FormErrors() as refused:
+            return update(key_form(values, refused), status_code=422)
+
+        case _:
+            return update(ui.toast("Key saved.", tone="success"))
 
 
 async def add_note(request: Request) -> Response:

@@ -104,6 +104,7 @@ def routes() -> Sequence[BaseRoute]:
         Route("/lab/profile", lab.save_profile, methods=["POST"]),
         Route("/lab/tags", lab.save_tags, methods=["POST"]),
         Route("/lab/scopes", lab.save_scopes, methods=["POST"]),
+        Route("/lab/key", lab.save_key, methods=["POST"]),
         Route("/lab/notes", lab.add_note, methods=["POST"]),
         Route("/guarded", lab.guarded),
         Route("/lab/notice", lab.notice, methods=["POST"]),

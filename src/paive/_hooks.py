@@ -328,6 +328,16 @@ TOOLTIP: Final = "tooltip"
 TOOLTIP_TOP: Final = "top"
 TOOLTIP_BOTTOM: Final = "bottom"
 
+# the attribute of an ``unsaved_status``, its value the template of its text (with ``{count}``): the
+# client script counts the controls of its form which differ from their defaults, writes the text
+# into the ``span`` of the status and shows it while there are any. The form is the one the status
+# sits in, or the one of the id in ``-form``. The ``template`` of the status holds the mark of a
+# changed choice, ``-changed``, which the script copies into the label of each checkbox and radio
+# button which differs from its default, and takes out of it again
+UNSAVED: Final = "unsaved"
+UNSAVED_FORM: Final = f"{UNSAVED}-form"
+UNSAVED_CHANGED: Final = f"{UNSAVED}-changed"
+
 # the attribute which marks the root of a ``value_list``, the one the client script adds rows to and
 # removes them from; its value is the label of the list, which the names of the rows are written
 # with. Its parts carry ``-part``: the list of ``rows``, each ``row``, the ``remove`` button of a

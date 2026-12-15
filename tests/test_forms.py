@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 
 import pytest
 
@@ -7,9 +8,16 @@ from paive.branding import asset_text
 from paive.components import ERROR_SUMMARY, STYLES, Target
 from paive.components import _forms as forms
 from paive.components._base import ERROR_PAINT, HEADINGS
-from paive.components._forms import _ACTIONS, error_summary, fieldset, form, form_actions
+from paive.components._forms import (
+    _ACTIONS,
+    error_summary,
+    fieldset,
+    form,
+    form_actions,
+    unsaved_status,
+)
 from paive.markup import MarkupError, Style, render
-from tests._helpers import contrast, scheme_values
+from tests._helpers import compact, contrast, scheme_values
 from tests._mixes import resolved
 
 FORM_ENCODING = "application/x-www-form-urlencoded"
@@ -93,6 +101,67 @@ def test_form_actions_align_the_buttons() -> None:
     assert _ACTIONS.name in render(form_actions("x"))
     with pytest.raises(MarkupError, match="alignment"):
         form_actions("x", align="center")  # pyright: ignore[reportArgumentType]
+
+
+def test_a_sticky_row_of_buttons_has_the_sticky_style_besides_its_alignment() -> None:
+    sticky = render(form_actions("x", align="end", sticky=True))
+    plain = render(form_actions("x", align="end"))
+    assert forms._ACTIONS_STICKY.name in sticky  # pyright: ignore[reportPrivateUsage]
+    assert forms._ACTIONS_STICKY.name not in plain  # pyright: ignore[reportPrivateUsage]
+    # the same row, aligned as it is, with the sticky style after the others
+    sticky_name = forms._ACTIONS_STICKY.name  # pyright: ignore[reportPrivateUsage]
+    assert sticky.replace(f" {sticky_name}", "") == plain
+    sheet = compact(STYLES)
+    assert "position:sticky;bottom:0" in sheet
+    assert "border-top:1px solid var(--pv-border)" in sheet
+
+
+def test_an_unsaved_status_is_hidden_with_its_template_and_the_mark_of_a_choice() -> None:
+    html = render(unsaved_status())
+    assert html.startswith('<p role="status" hidden data-unsaved="Unsaved changes: {count}"')
+    # the text is written by the script into the span; the mark is copied from the template
+    assert "<span></span><template><span data-unsaved-changed" in html
+    assert ">unsaved change</span></span></template></p>" in html
+    assert "data-unsaved-form" not in html
+
+
+def test_an_unsaved_status_names_the_form_it_counts_by_its_id() -> None:
+    html = render(unsaved_status(form=Target(id="settings")))
+    assert 'data-unsaved-form="settings"' in html
+
+
+def test_the_texts_of_an_unsaved_status_are_its_own_or_the_ones_of_the_context() -> None:
+    html = render(unsaved_status("{count} not saved, {{really}}", changed_text="changed"))
+    # the client fills "{count}"; literal braces are single braces for it
+    assert 'data-unsaved="{count} not saved, {really}"' in html
+    assert ">changed</span>" in html
+    assert 'data-unsaved="Not saved"' in render(unsaved_status("Not saved"))
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: unsaved_status(" "),
+        lambda: unsaved_status(changed_text=""),
+        lambda: unsaved_status("{total} changes"),
+        lambda: unsaved_status("{count:>3}"),
+    ],
+)
+def test_an_unsaved_status_refuses_a_blank_text_and_another_placeholder(
+    call: Callable[[], object],
+) -> None:
+    with pytest.raises(MarkupError):
+        call()
+
+
+def test_the_unsaved_status_shows_a_dot_before_its_text_in_the_warning_colour() -> None:
+    sheet = compact(STYLES)
+    status = forms._UNSAVED.name  # pyright: ignore[reportPrivateUsage]
+    mark = forms._UNSAVED_MARK.name  # pyright: ignore[reportPrivateUsage]
+    assert f".{status}[hidden]{{display:none}}" in sheet
+    assert f".{status}::before{{" in sheet
+    assert "border:3px solid var(--pv-warn)" in sheet
+    assert f".{mark}{{" in sheet
 
 
 def test_an_error_summary_links_each_error_to_its_control() -> None:

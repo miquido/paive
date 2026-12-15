@@ -1077,6 +1077,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "toolbar",
         "tooltip",
         "typing",
+        "unsaved_status",
         "value_list",
         "vstack",
         "waterfall",

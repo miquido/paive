@@ -259,6 +259,7 @@ def components() -> Mapping[str, str]:
     )
     written["load_more"] = render(ui.load_more(endpoint="/m"))
     written["error_summary"] = render(ui.error_summary(FieldMessage(field="a", message="Wrong")))
+    written["unsaved_status"] = render(ui.unsaved_status())
     written["loading"] = render(ui.loading())
     written["spinner"] = render(ui.spinner())
     written["skeleton"] = render(ui.skeleton())

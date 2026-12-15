@@ -83,6 +83,7 @@ from paive.components._forms import (
     filters,
     form,
     form_actions,
+    unsaved_status,
 )
 from paive.components._graph import graph
 from paive.components._icons import icon
@@ -259,6 +260,7 @@ class ui:
     toolbar = staticmethod(toolbar)
     tooltip = staticmethod(tooltip)
     typing = staticmethod(typing)
+    unsaved_status = staticmethod(unsaved_status)
     value_list = staticmethod(value_list)
     vstack = staticmethod(vstack)
     waterfall = staticmethod(waterfall)

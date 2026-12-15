@@ -61,6 +61,14 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     `mono` writes the option labels in the monospace font.
 - `Option.description`: a line under the label of an option of `ui.checkbox_group`,
     `ui.radio_group` and `ui.checkbox_set`, which describes its input (`aria-describedby`).
+- `ui.unsaved_status(text=None, *, form=None, changed_text=None)`: a status which says how many
+    controls of its form (the one it is in, or the one whose id is the `Target` `form`) differ from
+    the values the page wrote, hidden while none do; a changed checkbox or radio button gets a dot
+    after its label. A reset hides it, and a successful request of the form makes what it sent the
+    new start. Its words are `Texts.unsaved_status_text` ("Unsaved changes: {count}") and
+    `Texts.unsaved_status_changed_text` ("unsaved change") when not given.
+- `ui.form_actions(sticky=)`: the row stays at the bottom of what scrolls, on `--pv-surface` with
+    a `--pv-border` divider above, as a sticky `header_bar` stays at the top.
 
 ### Changed
 

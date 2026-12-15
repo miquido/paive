@@ -891,16 +891,17 @@ htmx.ul(
 
 ## Forms and Validation
 
-| Component                                                                                                                                                              | Purpose                                                             |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `form(*children, endpoint, method="post", target=None, swap=None, disable=None, label=None, id=None, reset=False, multipart=False, native_validation=True, data=None)` | Sends its fields                                                    |
-| `form_actions(*children, align="start")`                                                                                                                               | The row of a form's buttons; `align` is `start`, `end` or `between` |
-| `fieldset(legend, *children, id=None, hint=None, error=None)`                                                                                                          | A group of fields named by its legend                               |
-| `error_summary(*errors, title=, heading_level=2, ids=None, id=None)`                                                                                                   | The errors of a form as links to the control of each                |
-| `model_form(kind, *children, endpoint, labels, submit_label=None, value=None, errors=None, autofocus=None, method="post", label=None, actions=None, id=None)`          | A form built from a `State`, which `bind_form` reads                |
-| `fields_of(kind, *, labels, value=None, errors=None, autofocus=None, prefix=None)`                                                                                     | The controls of a `State` by field name, for a layout of your own   |
-| `filters(*children, endpoint, target, label, trigger=)`                                                                                                                | A `GET` form which sends its fields when one changes                |
-| `hidden(*, name, value)`                                                                                                                                               | A hidden input                                                      |
+| Component                                                                                                                                                              | Purpose                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `form(*children, endpoint, method="post", target=None, swap=None, disable=None, label=None, id=None, reset=False, multipart=False, native_validation=True, data=None)` | Sends its fields                                                                                                        |
+| `form_actions(*children, align="start", sticky=False)`                                                                                                                 | The row of a form's buttons; `align` is `start`, `end` or `between`; a `sticky` row stays at the bottom of what scrolls |
+| `unsaved_status(text=None, *, form=None, changed_text=None)`                                                                                                           | How many changes of a form are not saved, hidden while there are none                                                   |
+| `fieldset(legend, *children, id=None, hint=None, error=None)`                                                                                                          | A group of fields named by its legend                                                                                   |
+| `error_summary(*errors, title=, heading_level=2, ids=None, id=None)`                                                                                                   | The errors of a form as links to the control of each                                                                    |
+| `model_form(kind, *children, endpoint, labels, submit_label=None, value=None, errors=None, autofocus=None, method="post", label=None, actions=None, id=None)`          | A form built from a `State`, which `bind_form` reads                                                                    |
+| `fields_of(kind, *, labels, value=None, errors=None, autofocus=None, prefix=None)`                                                                                     | The controls of a `State` by field name, for a layout of your own                                                       |
+| `filters(*children, endpoint, target, label, trigger=)`                                                                                                                | A `GET` form which sends its fields when one changes                                                                    |
+| `hidden(*, name, value)`                                                                                                                                               | A hidden input                                                                                                          |
 
 Fields:
 
@@ -1027,6 +1028,49 @@ Accessibility, which every field shares:
     is in, and a form of another encoding sends only the names of the files, so a `form` holding a
     file input without `multipart=True` is a `MarkupError`. `accept` is a hint to the user's dialog,
     never a check
+
+Unsaved changes:
+
+- `unsaved_status` is a `role="status"` line which the client script fills at each change of its
+    form - the one it is in, or the one whose id is the `Target` `form` - with `text`
+    (`unsaved_status_text` of `Texts`, "Unsaved changes: {count}"), `{count}` being the controls
+    which differ from what the page wrote: their default values, checks and selections, which the
+    browser keeps. A control counts when it has a name, is enabled and is not hidden; a group of
+    radio buttons is one control, each checkbox of a `checkbox_set` its own (its head box, which has
+    no name, none), and a file input does not count. The status is hidden while nothing differs, and
+    without the script. A checkbox or a radio button which differs gets a 6px dot after its label,
+    with `changed_text` (`unsaved_status_changed_text`, "unsaved change") hidden in it, so its name
+    says it
+- A reset of the form hides it. Once a request of the form itself succeeds (2xx), what it sent is
+    what the form was given, and the count starts again from there, unless the form is `reset=True`
+    (its reset brings back the defaults) or the answer replaces it: a form swapped in counts from
+    the values it was written with
+- `form_actions(sticky=True)` pins the row of the buttons to the bottom of the element which scrolls
+    (a `scroll_area`, a `sheet`, the page), on the surface with a divider above, while the form goes
+    on below it; it is the last child of the form. Give the fields `scroll-margin-bottom` of its
+    height where they are reached by the keyboard, for the row not to cover what has the focus
+
+```python
+from paive import ui
+
+ui.scroll_area(
+    ui.form(
+        ui.field("Name", name="name", value="Release bot"),
+        ui.checkbox_set("Permissions", name="scopes", options=["read", "write"], values=["read"]),
+        ui.form_actions(
+            ui.button("Delete", variant="subtle-danger"),
+            ui.spacer(),
+            ui.unsaved_status(),
+            ui.button("Discard", "reset", variant="secondary"),
+            ui.button("Save", "submit"),
+            sticky=True,
+        ),
+        endpoint="key",
+        label="Deploy key",
+    ),
+    label="Deploy key settings",
+)
+```
 
 Validation:
 

@@ -690,6 +690,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
       heading: ui.typing
       show_root_full_path: false
 
+::: paive.components._forms.unsaved_status
+    options:
+      heading: ui.unsaved_status
+      show_root_full_path: false
+
 ::: paive.components._layout.vstack
     options:
       heading: ui.vstack

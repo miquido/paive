@@ -31,6 +31,7 @@ import { install as installTabs } from "./tabs.js";
 import { install as installTimeline } from "./timeline.js";
 import { install as installToasts } from "./toasts.js";
 import { install as installTooltip } from "./tooltip.js";
+import { install as installUnsaved } from "./unsaved.js";
 import { install as installValueList } from "./value_list.js";
 
 installReady();
@@ -57,6 +58,9 @@ installJsonEditor();
 installDropZone();
 installValueList();
 installCheckboxSet();
+// after the checkbox set, which checks the options of a head box on the same "change" and brings
+// them back after a reset: the changes are counted once the options are in step
+installUnsaved();
 installChat();
 installEditing();
 installCopy();
