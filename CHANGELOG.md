@@ -38,8 +38,9 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
 - `icon=` on `Tab`, `LazyTab` and `NavTab`: an icon before the label of the tab.
 - `shortcut=` on `MenuAction` and `MenuLink`: a text shown at the end of the entry and written as
     `aria-keyshortcuts` (display only, the library binds no key).
-- `ui.breadcrumbs(id=, more_label=)`: more than four items fold the middle ones into a menu behind
-    a "more" button, named by `more_label` (`Texts.breadcrumbs_more_label`, "Show hidden levels").
+- `ui.breadcrumbs(id=, more_label=)`: with an `id`, more than four items fold the middle ones into
+    a menu behind a "more" button, named by `more_label` (`Texts.breadcrumbs_more_label`, "Show
+    hidden levels"); without an `id` every item is shown, as before.
 - `ui.empty_state(icon=)`: an icon tile above the title.
 - `ui.toast(title=, action=)`: a title above the text and an action (a `ui.link`, say) before the
     dismiss button; a toast which fades takes no `action`, as it is gone before a keyboard or
@@ -87,7 +88,6 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     dimmed to 70% opacity. The status text of `copy_button` is 12/16.
 - `ui.badge` and `ui.tag` of the `success`, `warning` and `error` tones sit on their tone's soft
     token (`--pv-ok-soft`, `--pv-warn-soft`, `--pv-bad-soft`), not on `--pv-surface-2`.
-- **Breaking:** more than four items of `ui.breadcrumbs` without an `id` raise `MarkupError`.
 - **Breaking:** the look of the fields: a borderless `--pv-surface-2` box 2rem high, with a 2px
     `--pv-focus` bar at the bottom on focus and a `--pv-bad` bar on error; labels, hints and errors
     12/16 (an error shows an icon); checkboxes and radios drawn (a 16px box on a 24px target), the
@@ -117,7 +117,7 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     weight 500 with a 2px `--pv-accent-fg` indicator, the focus ring inside); menu items 2rem high
     with a ghost hover; breadcrumbs 14/20 with a `--pv-text-disabled` "/"; `pagination` as small
     ghost buttons with chevrons; `load_more` a full-width secondary button; the current item of
-    `nav_list` a `--pv-accent-soft` tint with `--pv-accent-fg` text and no bar, its group titles
+    `nav_list` a `--pv-accent-soft` tint with bold `--pv-accent-fg` text and no bar, its group titles
     12/16 at weight 500 (not uppercase); list rows and steps on the type scale.
 - **Breaking:** the look of data and feedback: `badge` a 1.25rem pill; `tag` 1.5rem on `--pv-fill`
     without an edge; `table` with 7x10 cells, a 12/16 head and the sort chevron before the label of
@@ -126,7 +126,8 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     dot; `ui.text(tone=)` a darker tone text. The `avatar` colour comes from four tinted pairs
     (accent, blue, green, yellow) without a border, so the same name may get another colour than in
     0.4.0. Headings and texts follow the type scale (`heading(size="xlarge")` stays 1.6rem). Skeleton
-    bars stay `--pv-border-strong`.
+    bars are the faint `--pv-fill` (about 1.2:1), no longer promised 3:1 against the page and the
+    surface: they are decoration, hidden from assistive technology.
 - **Breaking:** the look of overlays: dialogs without an edge on `--pv-radius-lg`, 1.5rem padding,
     25 to 35rem wide, the cancel of a `confirm_dialog` a secondary button; a sheet 23.75 to 30rem
     wide (was at most 28rem) with a divided header; a popover padded 0.75rem; the tooltip inverted

@@ -17,7 +17,6 @@ from paive.components._feedback import (
     spinner,
 )
 from paive.markup import MarkupError, render
-from tests._helpers import contrast, scheme_values
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -253,6 +252,7 @@ def test_a_spinner_is_a_row_of_its_own() -> None:
 
 def test_the_blocks_of_a_skeleton_have_the_shape_of_the_design() -> None:
     css = _SKELETON_LINE.css.replace(": ", ":")
+    assert "background:var(--pv-fill)" in css
     assert "border-radius:0.25rem" in css
     assert "height:0.75rem" in css
     # the first line is a title
@@ -260,14 +260,6 @@ def test_the_blocks_of_a_skeleton_have_the_shape_of_the_design() -> None:
     # a block is seen in forced colors by a border, and stands still under reduced motion
     assert "border:1px solid GrayText" in css
     assert "(prefers-reduced-motion:reduce){" in css
-
-
-def test_the_bars_of_a_skeleton_are_seen_against_the_page_and_its_surface() -> None:
-    assert "background:var(--pv-border-strong)" in _SKELETON_LINE.css.replace(": ", ":")
-    for scheme in (0, 1):
-        colors = scheme_values(scheme)
-        for ground in ("--pv-bg", "--pv-surface"):
-            assert contrast(colors["--pv-border-strong"], colors[ground]) >= 3, (scheme, ground)
 
 
 def test_the_value_of_a_meter_is_written_by_decimal() -> None:

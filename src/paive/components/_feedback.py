@@ -153,12 +153,12 @@ _EMPTY_ICON: Final = htmx.style(
     border_radius="0.5rem",
 )
 _SKELETON: Final = htmx.style(display="grid", gap="0.625rem", margin="0 0 0.75rem")
-# the blocks give way to a border where forced colors drop their background. The bars are
-# --pv-border-strong: decorative, but they have to be seen, 3:1 against --pv-bg and --pv-surface in
-# both schemes (the board draws the --pv-fill of the design, 1.2:1, which would not be seen)
+# the blocks give way to a border where forced colors drop their background. The blocks are the
+# faint --pv-fill of the design, about 1.2:1: a placeholder is decorative and hidden from assistive
+# technology, and its status carries the meaning
 _SKELETON_LINE: Final = htmx.style(
     height="0.75rem",
-    background="var(--pv-border-strong)",
+    background="var(--pv-fill)",
     border_radius="0.25rem",
     animation=f"{PULSE} 1.4s ease-in-out infinite",
     when={":first-child": {"height": "1rem"}, ":last-child": {"width": "60%"}},

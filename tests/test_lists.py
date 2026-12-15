@@ -225,10 +225,10 @@ def test_a_nav_item_is_a_32px_row_with_the_ghost_hover_and_the_ring_inside() -> 
     assert " a:focus-visible{outline:2px solid var(--pv-focus);outline-offset:-2px}" in sheet
 
 
-def test_the_current_nav_item_is_an_accent_fill_without_a_bar() -> None:
+def test_the_current_nav_item_is_a_bold_accent_fill_without_a_bar() -> None:
     sheet = _sheet()
     assert (
-        ' a[aria-current="page"]{font-weight:500;color:var(--pv-accent-fg);'
+        ' a[aria-current="page"]{font-weight:600;color:var(--pv-accent-fg);'
         "background:var(--pv-accent-soft)}"
     ) in sheet
     assert "border-inline-start:3px" not in sheet

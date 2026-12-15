@@ -537,8 +537,8 @@ Navigation, overlays and updates:
     an in-page ARIA tab widget; a `LazyTab` fetches its panel when first shown; the panel gets the
     event `pv:show` (`SHOW`).
 - `ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here"), label=None, id=None,
-  more_label=None)`: more than four items fold the middle ones into a menu behind a "more" button
-    and then need an `id` (a `MarkupError` without one).
+  more_label=None)`: with an `id`, more than four items fold the middle ones into a menu behind a
+    "more" button; without one every item is shown.
 - `Paging(total=, per_page=, number=1)`: `count`, `slice(items)`, `previous`, `next`; a page beyond
     the last raises (answer `404`).
     `ui.pagination(paging, *, endpoint, target, id=None, param="page", previous_label=, next_label=,

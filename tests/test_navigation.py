@@ -525,9 +525,15 @@ def test_the_menu_of_the_folded_crumbs_has_ids_derived_from_the_one_of_the_bread
     assert 'id="trail-more" role="menu" aria-labelledby="trail-more-button"' in html
 
 
-def test_over_four_crumbs_without_an_id_are_refused_and_say_why() -> None:
-    with pytest.raises(MarkupError, match="need an id to fold"):
-        _path(5)
+def test_over_four_crumbs_without_an_id_are_all_shown() -> None:
+    html = _path(6)
+    assert "<nav " in html
+    assert ' id="' not in html
+    assert 'role="menu"' not in html
+    assert html.count("<li") == 6
+    for number in range(5):
+        assert f">L{number}</a>" in html
+    assert ">Here</span>" in html
 
     with pytest.raises(MarkupError, match="Breadcrumbs id"):
         _path(5, id="a b")

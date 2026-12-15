@@ -698,10 +698,10 @@ def breadcrumbs(
     The last item is the current page - marked ``aria-current="page"`` and not a link, so its
     ``href`` is not used and may be ``None``. Every item before it needs an ``href``.
 
-    A path of more than four items is folded: the first item and the last two stay, the ones
-    between them go into a ``menu`` of links, in order, behind a small button of three dots - which
-    is why such a path needs an ``id``, and a ``MarkupError`` is raised without one. Up to four
-    items are all shown.
+    A path of more than four items with an ``id`` is folded: the first item and the last two stay,
+    the ones between them go into a ``menu`` of links, in order, behind a small button of three
+    dots (the menu needs the ``id`` for its own). Without an ``id``, and up to four items, every
+    item is shown.
 
     Parameters
     ----------
@@ -712,10 +712,10 @@ def breadcrumbs(
     id : str | Target | None
         The identifier of the navigation, written on it - and, for a folded path, the prefix of
         the ids of the menu of the folded items (``<id>-more``, its button ``<id>-more-button``).
-        Required when there are more than four items. Checked by the one rule of ids.
+        Folding a path of more than four items needs it. Checked by the one rule of ids.
     more_label : str | None
         Names the button which opens the folded items - the accessible name and the tooltip of it.
-        It is used only when the path folds (more than four items).
+        It is used only when the path folds (more than four items and an ``id``).
     """
     texts: Texts = state_of(Texts)
     label = accessible_name(
@@ -736,18 +736,15 @@ def breadcrumbs(
         raise MarkupError("Every breadcrumb before the last one needs an address")
 
     nav_id: str | None = own_id(id, what="Breadcrumbs id")
-    if len(items) > _CRUMBS_SHOWN and nav_id is None:
-        raise MarkupError(
-            f"Breadcrumbs of more than {_CRUMBS_SHOWN} items need an id to fold the middle ones "
-            "into a menu"
-        )
 
     def link(step: tuple[str, Address], /) -> Node:
         text, href = step
         return htmx.li(htmx.a(text, href=address_for(href, "get")), css=_BREADCRUMB)
 
     # the first step and the last two (the one before the current page, and the page) stay shown
-    folded: Sequence[tuple[str, Address]] = steps[1:-1] if len(items) > _CRUMBS_SHOWN else []
+    folded: Sequence[tuple[str, Address]] = (
+        steps[1:-1] if len(items) > _CRUMBS_SHOWN and nav_id is not None else []
+    )
     shown: Sequence[Node] = (
         [link(step) for step in steps]
         if not folded

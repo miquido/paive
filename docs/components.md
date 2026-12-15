@@ -689,12 +689,12 @@ Accessibility:
     no controls into `leading`. A row is at least 3rem high. `current=True` needs an `href`: the
     link is `aria-current="page"`, with a border and a bold title as well
 - `nav_list` is a `nav` named by `label`. `current` is the `href` of the item which leads to the
-    page shown (`aria-current="page"`, with an accent tint and accent text, no bar), none when not
-    given; a `current` which no item has, or more than one does, is a `MarkupError`. The `icon` of a
-    `NavItem` is hidden from assistive technology, so the label is the name of the link. A
-    `NavSection` is a group named by its title, plain text: a heading would put the entries of a
-    menu into the outline of the page. The sections are named through `<id>-section-<index>`, `id`
-    is required with a section and is unique in the page
+    page shown (`aria-current="page"`, with an accent tint, accent text and a bold label, no bar),
+    none when not given; a `current` which no item has, or more than one does, is a `MarkupError`.
+    The `icon` of a `NavItem` is hidden from assistive technology, so the label is the name of the
+    link. A `NavSection` is a group named by its title, plain text: a heading would put the entries
+    of a menu into the outline of the page. The sections are named through `<id>-section-<index>`,
+    `id` is required with a section and is unique in the page
 - `steps` marks the `current` step (an index from 0) with `aria-current="step"` and a bold label;
     steps before it are done and show a check mark, and say `done_text` in text for assistive
     technology, so no state is told by colour alone. A `current` outside the steps is a
@@ -816,10 +816,10 @@ ui.nav_tabs(
 
 - `Crumb(label, href=None)`. The last item is the current page: `aria-current="page"`, not a link,
     its address may be `None`. Every item before it needs an address. `label` names the navigation.
-    A path of more than four items is folded: the first item, a "more" button, the item before the
-    current page and the current page are shown, and the items between go into a menu of links
-    behind the button. Such a path needs an `id` (the prefix of the ids of the menu, `<id>-more`,
-    and of its button): without one it is a `MarkupError`. `more_label` names the button
+    A path of more than four items with an `id` is folded: the first item, a "more" button, the item
+    before the current page and the current page are shown, and the items between go into a menu of
+    links behind the button (the `id` is the prefix of the ids of the menu, `<id>-more`, and of its
+    button). Without an `id` every item is shown. `more_label` names the button
     (`Texts.breadcrumbs_more_label`, "Show hidden levels")
 
 `pagination`:
