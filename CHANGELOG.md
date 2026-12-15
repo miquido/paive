@@ -18,7 +18,7 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     `--pv-focus-danger` (the ring of a destructive button); `--pv-bad-fill` (the danger button);
     `--pv-avatar` and `--pv-avatar-soft` (a blue avatar). All in `Token` and `TOKENS`.
 - 38 icons of `ui.icon`: `sliders` (the drawing of `settings`, which stays) and 37 drawn after
-    Lucide (ISC licence; `database`, `square` and `command`, derived from Feather, also MIT; shipped
+    Lucide (ISC licence; `database`, `square`, `command` and `code`, derived from Feather, also MIT; shipped
     as `paive/components/lucide.LICENSE`): `scroll-text`, `brain`,
     `database`, `message-square-code`, `scan-search`, `activity`, `flask`, `shield-check`,
     `app-window`, `code-xml`, `bot`, `workflow`, `route`, `wrench`, `cpu`, `sparkles`, `plug`,
@@ -140,7 +140,7 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     an `icon_button` a 2rem or 1.5rem square (was 2.25rem and 2rem), and a button with a request in
     flight shows a spinner ring in place of its icon (before the label when it has none), no longer
     dimmed to 70% opacity. The status text of `copy_button` is 12/16.
-- `ui.badge` and `ui.tag` of the `success`, `warning` and `error` tones sit on their tone's soft
+- **Breaking:** `ui.badge` and `ui.tag` of the `success`, `warning` and `error` tones sit on their tone's soft
     token (`--pv-ok-soft`, `--pv-warn-soft`, `--pv-bad-soft`), not on `--pv-surface-2`.
 - **Breaking:** the look of the fields: a borderless `--pv-surface-2` box 2rem high, with a 2px
     `--pv-focus` bar at the bottom on focus and a `--pv-bad` bar on error; labels, hints and errors
@@ -187,7 +187,7 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     wide (was at most 28rem) with a divided header; a popover padded 0.75rem; the tooltip inverted
     (`--pv-text` background, `--pv-surface` text); a toast 22.5rem wide with a tone icon and one
     `--pv-border` edge, no longer a tone-coloured one.
-- Chat, charts, graph, waterfall, diff and markdown follow the type scale (diff code 13/20, inline
+- **Breaking:** chat, charts, graph, waterfall, diff and markdown follow the type scale (diff code 13/20, inline
     code 12/16, markdown headings 24/20/16 and a body line height of 20/14, was 1.6); the gutter of
     a diff sits on `--pv-bg`; the drag-over outline of the chat and the focus ring of the skip link
     use `--pv-focus`.

@@ -2,10 +2,11 @@ The icons of `ui.icon` named scroll-text, brain, database, message-square-code, 
 activity, flask, shield-check, app-window, code-xml, bot, workflow, route, wrench, cpu, sparkles,
 plug, key-round, play, pause, square, loader-circle, history, git-branch, rotate-ccw, thumbs-up,
 thumbs-down, gauge, panel-left-close, panel-left-open, chevrons-up-down, command, arrow-up-down,
-grip-vertical and tag are drawings of Lucide (https://lucide.dev, release 1.91.0), rewritten with
-absolute path coordinates. `flask` is Lucide's flask-conical and `history` its rotate-ccw-clock.
-Lucide is licensed as follows; of these icons, database, square and command are derived from the
-Feather project and are also under the MIT licence below.
+grip-vertical, tag, list and code are drawings of Lucide (https://lucide.dev, release 1.91.0),
+rewritten with absolute path coordinates. `flask` is Lucide's flask-conical and `history` its
+rotate-ccw-clock. Lucide is licensed as follows; of these icons, database, square, command and code
+are derived from the Feather project, and list follows the drawing of Feather's list; these five are
+also under the MIT licence below.
 
 ISC License
 

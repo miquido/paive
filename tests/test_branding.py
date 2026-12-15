@@ -155,17 +155,19 @@ def test_the_border_of_controls_and_the_icons_are_visible_on_the_surfaces(scheme
     assert not _failing(scheme_values(scheme), VISIBLE, 3)
 
 
-# the accent of the quick start of the README: the fill, its hover, the foreground and the tint,
-# each a text for every scheme or a ``LightDark``
+# the accent of the quick start of the README: the fill, its hover, the foreground, the tint and
+# the focus ring, each a text for every scheme or a ``LightDark``
 _ACCENT_TOKENS: Sequence[Token] = (
     "--pv-accent",
     "--pv-accent-hover",
     "--pv-accent-fg",
     "--pv-accent-soft",
+    "--pv-focus",
 )
 _VALUE: str = r'"(#[0-9a-f]{6}|rgb\([0-9 ./]+\))"'
 _ACCENT_ENTRY: re.Pattern[str] = re.compile(
-    rf'"(--pv-accent(?:-[a-z]+)?)": (?:{_VALUE}|LightDark\(light={_VALUE}, dark={_VALUE}\))'
+    rf'"(--pv-accent(?:-[a-z]+)?|--pv-focus)": '
+    rf"(?:{_VALUE}|LightDark\(light={_VALUE}, dark={_VALUE}\))"
 )
 
 

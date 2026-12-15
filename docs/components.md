@@ -301,7 +301,7 @@ Accessibility:
 
 There are 85 stroke icons, named in `ICON_NAMES` (the literal type is `IconName`). Those up to `fit`
 are the library's own drawings; the rest are drawn after [Lucide](https://lucide.dev) (ISC licence;
-`database`, `square` and `command` derive from Feather, also MIT - the notice ships as
+`database`, `square`, `command` and `code` derive from Feather, also MIT - the notice ships as
 `src/paive/components/lucide.LICENSE`). `settings` and `sliders` draw the same sliders. The `size`
 is a `Size`: `small`, `medium` or `large`, `1rem`, `1.25rem` or `1.5rem` - fixed sizes, which follow
 the root font size of the page and not the text around the icon. An unknown name is a `MarkupError`.
@@ -434,9 +434,10 @@ Accessibility:
     or reversed, is refused. The value beside the label is `format(value)`; without a `format` it is
     a percentage (`82%`, `formatting.percent`, halves rounded away from zero as in `progress`) for
     the range 0 to 1 and the number otherwise (`decimal`, up to 3 decimals), never the raw float
-- `skeleton`, `spinner` and `loading` are statuses: the blocks and the ring are decoration and the
-    `label` is read. One which is on the page before its text is known to the reader is announced; a
-    fragment swapped in with one may not be
+- `skeleton`, `spinner` and `loading` are statuses: the blocks and the ring are decoration (the
+    blocks are the faint `--pv-fill`, no contrast is promised) and the `label` is read. One which is
+    on the page before its text is known to the reader is announced; a fragment swapped in with one
+    may not be
 - `spinner` stands still and `skeleton` stops pulsing under `prefers-reduced-motion`
 - `lazy` is marked `aria-busy` while it asks, and shows a `loading` notice (the text of `Texts`)
     when it is given no placeholder

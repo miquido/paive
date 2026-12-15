@@ -48,7 +48,7 @@ served, so a page is written only within a handler, under the routing middleware
     `None` does not collapse) adds a button at the top of the side which collapses the column to
     3.5rem from 900px: the icons of a `ui.nav_list` and the leading content of a `ui.list_row` only,
     the label in a tip on hover and focus, the group titles as dividers. The browser's local storage
-    keeps the choice for the origin (nothing where it refuses); the page script applies it on each
+    keeps the choice for the origin under `paive:page-side-collapsed` (nothing where it refuses); the page script applies it on each
     page and after a boosted swap. `collapse_label`/`expand_label` default to
     `page_side_collapse_label`/`page_side_expand_label` of `Texts` (not blank). The button is not
     shown under 900px (the drawer) nor without scripting; collapsed, it says `expand_label` in the

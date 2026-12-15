@@ -486,7 +486,7 @@ elements the id `pv-q`; give one another name or an `id`. Rendering refuses a re
     boosted swap of the body replaces the side and so closes the drawer, while a link which swaps
     only a part of the page leaves an open drawer open. Any `width` works with a side: the `main`
     fills the column beside it, up to that width.
-    `PageSide(collapse=SideCollapse(collapse_label=None,   expand_label=None))` (`SideCollapse` is
+    `PageSide(collapse=SideCollapse(collapse_label=None, expand_label=None))` (`SideCollapse` is
     exported by `paive` and `paive.pages`; `collapse=None`, the default, is a column which does not
     collapse) puts a button at the top of the side which collapses the column from 900px to 3.5rem:
     an item of a `ui.nav_list` shows its icon alone and a `ui.list_row` its leading content, the
@@ -494,15 +494,15 @@ elements the id `pv-q`; give one another name or an `id`. Rendering refuses a re
     focus (Escape hides it), and the titles of the groups are dividers; the button shows its icon
     and `expand_label` in the same tip. Give every item an icon (a row its leading content):
     collapsed, an item without one shows nothing but its tip. The browser keeps the choice in its
-    local storage, one key for the origin, and the page script applies it on each page and after a
-    boosted swap of the body; a storage which refuses (a private window) keeps nothing. The text of
-    the button is `collapse_label` (`page_side_collapse_label` of `Texts` by default), its name
-    while collapsed `expand_label` (`page_side_expand_label`); neither may be blank. The button is
-    not shown under 900px, where the drawer stays as it is, nor without scripting, where the side
-    stays expanded. Other content of the side (a search field, links) is not collapsed and is
-    clipped to the strip of 3.5rem, so it belongs outside a side which collapses. Without `side` the
-    page has neither the side column nor the Menu button. `ui.split_view` is for a side pane within
-    the content
+    local storage, under the key `paive:page-side-collapsed` for the origin, and the page script
+    applies it on each page and after a boosted swap of the body; a storage which refuses (a private
+    window) keeps nothing. The text of the button is `collapse_label` (`page_side_collapse_label` of
+    `Texts` by default), its name while collapsed `expand_label` (`page_side_expand_label`); neither
+    may be blank. The button is not shown under 900px, where the drawer stays as it is, nor without
+    scripting, where the side stays expanded. Other content of the side (a search field, links) is
+    not collapsed and is clipped to the strip of 3.5rem, so it belongs outside a side which
+    collapses. Without `side` the page has neither the side column nor the Menu button.
+    `ui.split_view` is for a side pane within the content
 - `page_head(title, *, base, script=None, guard=None, htmx_config=HtmxLoading(), meta=PageMeta())`
     is the `head` alone, for a document of another shape which is built with `htmx.document` and
     sent with `page_response`: `meta charset`, `meta viewport`, `title`, the tags of `meta`,
@@ -646,11 +646,13 @@ from paive import Branding, LightDark
 Branding(
     variables={
         "--pv-radius": "4px",  # every scheme
-        # the accent: the fill and its hover, the accent as a text and a mark, and its tint
+        # the accent: the fill and its hover, the accent as a text and a mark, its tint and the
+        # focus ring
         "--pv-accent": "#15803d",
         "--pv-accent-hover": "#166534",
         "--pv-accent-fg": LightDark(light="#166534", dark="#4ade80"),  # one value per scheme
         "--pv-accent-soft": LightDark(light="#dcfce7", dark="rgb(21 128 61 / 0.2)"),
+        "--pv-focus": LightDark(light="#166534", dark="#4ade80"),
     }
 )
 ```
@@ -664,14 +666,14 @@ Branding(
 A text is the value of the token in every scheme. `LightDark(light=..., dark=...)` gives each scheme
 its own value; both are required and checked as CSS values when it is made. An application which
 overrides a colour keeps the [contrast promise](#design-tokens) of the tokens in both schemes, so a
-colour readable only on the light surfaces is given as a `LightDark`. The accent is four tokens,
+colour readable only on the light surfaces is given as a `LightDark`. The accent is four tokens
 overridden together: `--pv-accent` is a fill (the primary button, the skip link, a done step) with
 `--pv-accent-text` on it (override that one too when white is not readable on the fill),
 `--pv-accent-hover` the fill under the pointer, `--pv-accent-fg` the accent as a text, a link, an
 indicator or a mark, and `--pv-accent-soft` the tint of a selected or current item and of a date
-range band. The ring of the keyboard focus is `--pv-focus`, a token of its own. Overriding
-`--pv-accent` alone changes only the primary button and the other fills above, and leaves the links
-in the default accent.
+range band. The ring of the keyboard focus is `--pv-focus`, a token of its own: override it with the
+accent, or the ring stays in the default purple. Overriding `--pv-accent` alone changes only the
+primary button and the other fills above, and leaves the links and the ring in the default accent.
 
 Invalid variable names or values are rejected when the value is created. `Branding.stylesheet()`
 renders the stylesheet of the tokens, which follows the font faces in `assets/paive.css`. The base
@@ -836,7 +838,10 @@ its own soft token (`--pv-ok-soft`...). At 3:1 or more, for what is not text: `-
 the boundary of form controls, and `--pv-icon`, `--pv-focus` and `--pv-focus-danger` on `--pv-bg`,
 `--pv-surface` and `--pv-surface-2`. A translucent colour, as the dark `--pv-accent-soft`, is
 checked over the page and the surface it sits on. Other pairs are not promised: the colour of a tone
-on `--pv-surface-2`, for one, may fall below 4.5:1.
+on `--pv-surface-2`, for one, may fall below 4.5:1. The box of a field, `--pv-surface-2` without a
+border, is 1.08:1 to 1.32:1 against the page and the card: a gap the design accepts, which the 2px
+`--pv-focus` bar of a focused field and the `--pv-bad` bar of an invalid one make up for in state,
+not in boundary. The skeleton bars, `--pv-fill` (about 1.2:1), are decoration and promised nothing.
 
 The chart colours are the categorical palette of the charts, in an order which alternates dark and
 light so neighbours differ in luminance as well as in hue; each is at least 3:1 against `--pv-bg`
@@ -844,10 +849,10 @@ and `--pv-surface`. Charts also tell series apart by dash patterns and marker sh
 should keep neighbours distinguishable.
 
 Styles in code cannot hold at-rules, so the `@keyframes` are written in `base.css` with the other
-base styles, and named by constants of `paive.branding`: `TOAST_FADE` (`pv-toast-fade`, a status
-toast fading out), `SPIN` (`pv-spin`, the ring of `spinner`) and `PULSE` (`pv-pulse`, the blocks of
-`skeleton` and the dots of `typing`). The styles which use `SPIN` and `PULSE` hold them still under
-`prefers-reduced-motion`.
+base styles, and the public ones are named by constants of `paive.branding`: `TOAST_FADE`
+(`pv-toast-fade`, a status toast fading out), `SPIN` (`pv-spin`, the ring of `spinner`) and `PULSE`
+(`pv-pulse`, the blocks of `skeleton` and the dots of `typing`). The styles which use `SPIN` and
+`PULSE` hold them still under `prefers-reduced-motion`.
 
 ## Styles in Code
 

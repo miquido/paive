@@ -100,6 +100,7 @@ BRANDING = Branding(
         "--pv-accent-hover": "#166534",
         "--pv-accent-fg": LightDark(light="#166534", dark="#4ade80"),
         "--pv-accent-soft": LightDark(light="#dcfce7", dark="rgb(21 128 61 / 0.2)"),
+        "--pv-focus": LightDark(light="#166534", dark="#4ade80"),
     }
 )
 ```
@@ -139,11 +140,13 @@ from paive import Branding, LightDark
 BRANDING = Branding(
     variables={
         "--pv-radius": "4px",  # every scheme
-        # the accent: the fill and its hover, the accent as a text and a mark, and its tint
+        # the accent: the fill and its hover, the accent as a text and a mark, its tint and the
+        # focus ring
         "--pv-accent": "#15803d",
         "--pv-accent-hover": "#166534",
         "--pv-accent-fg": LightDark(light="#166534", dark="#4ade80"),  # one value per scheme
         "--pv-accent-soft": LightDark(light="#dcfce7", dark="rgb(21 128 61 / 0.2)"),
+        "--pv-focus": LightDark(light="#166534", dark="#4ade80"),
     }
 )
 css = BRANDING.stylesheet()
@@ -195,7 +198,8 @@ css = BRANDING.stylesheet()
     `--pv-fill`, `--pv-fill-hover` and `--pv-fill-pressed`; `--pv-ok`, `--pv-warn`, `--pv-bad` on
     `--pv-surface`, `--pv-bg` and their own soft token. 3:1 for `--pv-border-strong`, `--pv-icon`,
     `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`. Nothing else is promised (a tone colour on `--pv-surface-2` may be below
-    4.5:1). Keep these pairs when you override a colour; a colour readable only in one scheme is a
+    4.5:1; the borderless field box, `--pv-surface-2`, is 1.08:1 to 1.32:1 against the page and the
+    card, an accepted gap, and the skeleton bars are decoration). Keep these pairs when you override a colour; a colour readable only in one scheme is a
     `LightDark`.
 
 | Token                                                               | Use                                                    | Light                                                            | Dark                                                             |

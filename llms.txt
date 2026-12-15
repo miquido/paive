@@ -75,13 +75,15 @@ async def greet(request: Request) -> Response:
     return update(greeting(ui.message("Hello from the server.", tone="success")))
 
 
-# a green accent: the fill of a primary button and its hover, the accent as a text, and its tint
+# a green accent: the fill of a primary button and its hover, the accent as a text, its tint
+# and the focus ring
 BRANDING = Branding(
     variables={
         "--pv-accent": "#15803d",
         "--pv-accent-hover": "#166534",
         "--pv-accent-fg": LightDark(light="#166534", dark="#4ade80"),
         "--pv-accent-soft": LightDark(light="#dcfce7", dark="rgb(21 128 61 / 0.2)"),
+        "--pv-focus": LightDark(light="#166534", dark="#4ade80"),
     }
 )
 
@@ -563,7 +565,7 @@ Navigation, overlays and updates:
     an in-page ARIA tab widget; a `LazyTab` fetches its panel when first shown; the panel gets the
     event `pv:show` (`SHOW`).
 - `ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here"), label=None, id=None,
-  more_label=None)`: with an `id`, more than four items fold the middle ones into a menu behind a
+    more_label=None)`: with an `id`, more than four items fold the middle ones into a menu behind a
     "more" button; without one every item is shown.
 - `Paging(total=, per_page=, number=1)`: `count`, `slice(items)`, `previous`, `next`; a page beyond
     the last raises (answer `404`).
@@ -660,7 +662,7 @@ Navigation, overlays and updates:
     the endpoint answers the next items **and a new `load_more`** (items alone at the end); the
     answer replaces the wrapper. `container="li"` as the last child of a `ul`.
 - `ui.toast(text, *, title=None, action=None, tone="info", target=TOASTS, dismiss_label=None,
-  duration=None)` (a `title` above the text, an `action` such as a `ui.link` before the dismiss
+    duration=None)` (a `title` above the text, an `action` such as a `ui.link` before the dismiss
     button) in any
     htmx response moves into the region out of band (`ui.toast_region()` is part of every
     `page(...)`, write it only in a hand-built document). `duration=None` is the default of the
@@ -1185,7 +1187,7 @@ async def create(request: Request) -> Response:
     works with a side. `PageSide(collapse=SideCollapse())` (`paive`, `paive.pages`; default `None`,
     no collapse) adds a button at the top of the side which collapses the column to 3.5rem from 900px
     (icons of a `ui.nav_list` and leading content of a `ui.list_row` only, the label in a tip on hover
-    and focus, group titles as dividers), kept in the browser's local storage for the origin and
+    and focus, group titles as dividers), kept in the browser's local storage under `paive:page-side-collapsed` for the origin and
     applied on each page and after a boosted swap; `collapse_label`/`expand_label` default to
     `page_side_collapse_label`/`page_side_expand_label` of `Texts` (not blank). Not shown under
     900px (the drawer) nor without scripting; collapsed, the button says `expand_label` in the same
@@ -1244,7 +1246,9 @@ htmx.div("...", css=[CARD, DANGER])                # one style or a list, merged
     a space), `:not()`, `:is()`, `:where()`, `:has()` one level deep, a final `::before` (of the
     vendor pseudo-elements only `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`,
     `::-moz-range-thumb`, `::-moz-range-track`, `::-moz-range-progress`,
-    `::-webkit-progress-bar`, `::-webkit-progress-value`, `::-moz-progress-bar`). `media`
+    `::-webkit-progress-bar`, `::-webkit-progress-value`, `::-moz-progress-bar`,
+    `::-webkit-meter-bar`, `::-webkit-meter-optimum-value`, `::-webkit-meter-suboptimum-value`,
+    `::-webkit-meter-even-less-good-value`). `media`
     keys are conditions such as `(max-width: 600px)`.
 - A `Style` is a value named by a hash of its content: equal styles are one rule, constants are
     fine, there is no registry.
@@ -1265,11 +1269,13 @@ from paive import Branding, LightDark
 Branding(
     variables={
         "--pv-radius": "4px",                                           # every scheme
-        # the accent: the fill and its hover, the accent as a text and a mark, and its tint
+        # the accent: the fill and its hover, the accent as a text and a mark, its tint and the
+        # focus ring
         "--pv-accent": "#15803d",
         "--pv-accent-hover": "#166534",
         "--pv-accent-fg": LightDark(light="#166534", dark="#4ade80"),   # one value per scheme
         "--pv-accent-soft": LightDark(light="#dcfce7", dark="rgb(21 128 61 / 0.2)"),
+        "--pv-focus": LightDark(light="#166534", dark="#4ade80"),
     }
 )
 ```
@@ -1312,7 +1318,8 @@ Branding(
     `--pv-fill`, `--pv-fill-hover` and `--pv-fill-pressed`; `--pv-ok`, `--pv-warn`, `--pv-bad` on
     `--pv-surface`, `--pv-bg` and their own soft token. 3:1 for `--pv-border-strong`, `--pv-icon`,
     `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`. Nothing else is promised (a tone colour on `--pv-surface-2` may be below
-    4.5:1). Keep these pairs when you override a colour; a colour readable only in one scheme is a
+    4.5:1; the borderless field box, `--pv-surface-2`, is 1.08:1 to 1.32:1 against the page and the
+    card, an accepted gap, and the skeleton bars are decoration). Keep these pairs when you override a colour; a colour readable only in one scheme is a
     `LightDark`.
 - An invalid value of a `LightDark` raises `ValidationError` when the `LightDark` is made, an
     unknown token name or an invalid text when the `Branding` is made.
