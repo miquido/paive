@@ -32,7 +32,7 @@ _LIST_INSET: Final = htmx.style(
     border="1px solid var(--pv-border)",
     border_radius="var(--pv-radius)",
 )
-# a row is at least 3rem (45px) high for a finger, and the positioning context of the stretched link
+# a row is at least 3rem (48px) high for a finger, and the positioning context of the stretched link
 _ROW: Final = htmx.style(
     position="relative",
     display="flex",

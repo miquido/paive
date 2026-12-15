@@ -184,7 +184,6 @@ _TOOLS: Final = htmx.style(
     border_radius="0.5rem",
     box_shadow="var(--pv-shadow)",
     when={
-        " [aria-disabled=true]": {"opacity": 0.4, "cursor": "default"},
         f" [data-{GRAPH_LEVEL}]": {
             **TEXT_STYLES["paragraph-small"],
             "min-width": "3.25rem",
