@@ -116,10 +116,11 @@ _NAV: Final = htmx.style(
     }
 )
 _NAV_ICON: Final = htmx.style(display="inline-flex", flex="none", align_items="center")
-_NAV_BADGE: Final = htmx.style(
+# the badge of a link stands at its end. A text or a number is given the look of a quiet tag; an
+# element (a ``badge``, a ``tag``) brings its own box, so it is only placed - one label, one box
+_NAV_BADGE: Final = htmx.style(flex="none", margin_inline_start="auto")
+_NAV_BADGE_TEXT: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
-    flex="none",
-    margin_inline_start="auto",
     padding="0 0.25rem",
     color="var(--pv-muted)",
     background="var(--pv-fill)",
@@ -215,6 +216,7 @@ STYLES: Final = Styles.of(
     _NAV_ORIENTATIONS.values(),
     _NAV_ICON,
     _NAV_BADGE,
+    _NAV_BADGE_TEXT,
     _NAV_GROUP_TITLE,
     _STEPS,
     _STEP,
@@ -315,7 +317,9 @@ class NavItem(State):
         A decorative mark before the label - hidden from assistive technology, so the label is
         the name of the link.
     badge : Child
-        A count or a state after the label, at the end of the link.
+        A count or a state after the label, at the end of the link. A text or a number is shown
+        in a quiet box; an element - a ``ui.badge`` or a ``ui.tag`` - is placed as it is, in its
+        own box only.
     """
 
     label: Annotated[str, Verifier(named("A navigation item label"))]
@@ -347,7 +351,12 @@ def _nav_item(item: NavItem, link: str, current: str | None) -> Node:
             if item.icon is not None
             else None,
             htmx.span(item.label, data={SIDE_LABEL: ""}),
-            htmx.span(item.badge, css=_NAV_BADGE) if item.badge is not None else None,
+            htmx.span(
+                item.badge,
+                css=[_NAV_BADGE, *([_NAV_BADGE_TEXT] if isinstance(item.badge, str | int) else [])],
+            )
+            if item.badge is not None
+            else None,
             href=link,
             aria_current="page" if current is not None and comparable(link) == current else None,
             data={SIDE_ITEM: ""},

@@ -60,9 +60,14 @@ _FORCED_EDGE: Final[Mapping[str, Mapping[str, str]]] = {
 _BACKDROP: Final[Mapping[str, Mapping[str, str]]] = {
     "::backdrop": {"background": "rgba(0, 0, 0, 0.45)"}
 }
+# a modal dialog scrolls (``overflow: auto`` of the user agent), which clips its corners: what is in
+# it is told its end padding, which a sticky ``form_actions`` is pinned past, and the form which
+# ends its body the padding the row reaches across (``_forms._ACTIONS_STICKY``), as in a
+# ``scroll_area``
+_DIALOG_PADDING: Final = "1.5rem"
 _DIALOG: Final = htmx.style(
-    _SURFACE,
-    padding="1.5rem",
+    {**_SURFACE, "--pvi-scroll-inset": _DIALOG_PADDING},
+    padding=_DIALOG_PADDING,
     min_width="min(25rem, calc(100vw - 2rem))",
     max_width="min(35rem, calc(100vw - 2rem))",
     max_height="calc(100vh - 2rem)",
@@ -140,14 +145,31 @@ _SHEET_HEAD: Final = htmx.style(
     border_bottom="1px solid var(--pv-border)",
     when={" > :is(h2, h3, h4, h5, h6)": {**TEXT_STYLES["heading-small"], "margin": 0}},
 )
-_DIALOG_BODY: Final = htmx.style(TEXT_STYLES["paragraph-medium"], color="var(--pv-muted)")
-_SHEET_BODY: Final = htmx.style(
+_DIALOG_BODY: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"],
+    color="var(--pv-muted)",
+    when={
+        " > form:last-child": {
+            "--pvi-bleed-inline": _DIALOG_PADDING,
+            "--pvi-bleed-end": _DIALOG_PADDING,
+        }
+    },
+)
+# the body of a sheet is what scrolls, as a ``scroll_area`` does
+_SHEET_PADDING: Final = "1.25rem"
+_SHEET_BODY: Final = htmx.style(
+    {**TEXT_STYLES["paragraph-medium"], "--pvi-scroll-inset": _SHEET_PADDING},
     color="var(--pv-muted)",
     flex="1",
     min_height=0,
     overflow_y="auto",
-    padding="1.25rem",
+    padding=_SHEET_PADDING,
+    when={
+        " > form:last-child": {
+            "--pvi-bleed-inline": _SHEET_PADDING,
+            "--pvi-bleed-end": _SHEET_PADDING,
+        }
+    },
 )
 _CONFIRM_MESSAGE: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"], color="var(--pv-muted)", margin="0 0 1rem"

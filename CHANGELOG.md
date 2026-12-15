@@ -73,6 +73,9 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     given.
 - `ui.form_actions(sticky=)`: the row stays at the bottom of what scrolls, on `--pv-surface` with
     a `--pv-border` divider above, as a sticky `header_bar` stays at the top.
+    In a `card`, `scroll_area`, `dialog`, `sheet` or the page `main` whose last child is its form,
+    the row lies flush with their bottom and side edges (across their padding, pinned past the end
+    padding of what scrolls), so nothing scrolls into view below or beside it.
 - `ui.avatar_group(*avatars, label, id=None)`: avatars in a row named as a group, overlapping by
     0.5rem, each ringed in `--pv-surface`.
 - A toolbar in `ui.markdown_editor` (Bold, Italic, Link, Bulleted list, Code), which edits the
@@ -98,6 +101,8 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     radius, filled by where the value falls (optimum `--pv-ok`, suboptimum `--pv-warn`,
     even-less-good `--pv-bad`); Firefox draws the same track with its own fill colours. The value
     beside the label of a progress bar and a meter is in `--pv-text`, 6px above the bar.
+- `NavItem.badge`: a text or a number keeps its quiet box; an element (`ui.badge`, `ui.tag`) is
+    placed as it is, without a second box around it.
 - **Breaking:** the items of `ui.nav_list` write their label in a `span` marked `data-side-label`,
     their link marked `data-side-item`, and the group titles `data-side-title`; `ui.list_row` marks
     its item `data-side-item` and its title `data-side-label`. A collapsed side hides by these

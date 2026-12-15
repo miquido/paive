@@ -102,7 +102,7 @@ def test_a_nav_list_and_a_row_mark_what_a_collapsed_side_hides() -> None:
     )
     assert re.search(
         r'<a href="/" data-side-item=""><span aria-hidden="true" class="pv-\w+">\*</span>'
-        r'<span data-side-label="">Home</span><span class="pv-\w+">3</span></a>',
+        r'<span data-side-label="">Home</span><span class="pv-\w+ pv-\w+">3</span></a>',
         html,
     )
     assert '<span id="nav-section-1" data-side-title="" class=' in html
@@ -271,3 +271,20 @@ def test_a_row_is_hovered_by_the_ghost_fill_and_its_text_follows_the_scale() -> 
     assert ":hover{background:var(--pv-fill-ghost-hover)}" in sheet
     assert "font-size:0.85rem" not in sheet
     assert "font-size:0.8rem" not in sheet
+
+
+def test_the_badge_of_a_link_is_one_box_a_text_in_a_quiet_tag_an_element_as_it_is() -> None:
+    from paive.components import _lists as lists
+    from paive.components import ui
+
+    place = lists._NAV_BADGE.name  # pyright: ignore[reportPrivateUsage]
+    look = lists._NAV_BADGE_TEXT.name  # pyright: ignore[reportPrivateUsage]
+    assert "background" not in lists._NAV_BADGE.css  # pyright: ignore[reportPrivateUsage]
+    assert "background" in lists._NAV_BADGE_TEXT.css  # pyright: ignore[reportPrivateUsage]
+    for given in ("3", 3):
+        html = render(nav_list(NavItem(label="Home", href="/", badge=given), label="Main"))
+        assert f'<span class="{place} {look}">3</span>' in html
+    for given in (ui.badge("new"), ui.tag("new")):
+        html = render(nav_list(NavItem(label="Home", href="/", badge=given), label="Main"))
+        assert f'<span class="{place}">{render(given)}</span>' in html
+        assert look not in html

@@ -170,3 +170,20 @@ for (const { path } of PAGES) {
     await expect(main).toHaveCount(1);
   });
 }
+
+test("the badge of a link of the side is one box, not a box in a box", async ({ page }) => {
+  await page.goto("/");
+  const link = side(page).getByRole("link", { name: "Components" });
+  const label = link.getByText("new", { exact: true });
+  // the elements from the text of the badge up to the link which paint a background
+  const painted = await label.evaluate((element) => {
+    const found = [];
+    for (let at = element; at && at.localName !== "a"; at = at.parentElement) {
+      if (getComputedStyle(at).backgroundColor !== "rgba(0, 0, 0, 0)") {
+        found.push(at.outerHTML);
+      }
+    }
+    return found;
+  });
+  expect(painted).toHaveLength(1);
+});

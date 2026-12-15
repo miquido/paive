@@ -1,5 +1,5 @@
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 import pytest
 
@@ -7,6 +7,8 @@ from paive import FieldMessage
 from paive.branding import asset_text
 from paive.components import ERROR_SUMMARY, STYLES, Target
 from paive.components import _forms as forms
+from paive.components import _layout as layout
+from paive.components import _overlays as overlays
 from paive.components._base import ERROR_PAINT, HEADINGS
 from paive.components._forms import (
     _ACTIONS,
@@ -112,8 +114,46 @@ def test_a_sticky_row_of_buttons_has_the_sticky_style_besides_its_alignment() ->
     sticky_name = forms._ACTIONS_STICKY.name  # pyright: ignore[reportPrivateUsage]
     assert sticky.replace(f" {sticky_name}", "") == plain
     sheet = compact(STYLES)
-    assert "position:sticky;bottom:0" in sheet
+    assert "position:sticky;bottom:calc(-1 * var(--pvi-scroll-inset, 0px))" in sheet
     assert "border-top:1px solid var(--pv-border)" in sheet
+
+
+def _declared(css: str, selector: str) -> Mapping[str, str]:
+    # the declarations of the rule of the class of ``css`` followed by ``selector``
+    found = re.search(r"\.pv-[0-9a-f]+" + re.escape(selector) + r"\{([^}]*)\}", css)
+    assert found is not None, selector
+    return dict(part.split(":", 1) for part in found.group(1).split(";"))
+
+
+@pytest.mark.parametrize(
+    ("padded", "told", "scrolls"),
+    [
+        (layout._CARD, layout._CARD, None),  # pyright: ignore[reportPrivateUsage]
+        (layout._SCROLL_AREA, layout._SCROLL_AREA, layout._SCROLL_AREA),  # pyright: ignore[reportPrivateUsage]
+        (overlays._DIALOG, overlays._DIALOG_BODY, overlays._DIALOG),  # pyright: ignore[reportPrivateUsage]
+        (overlays._SHEET_BODY, overlays._SHEET_BODY, overlays._SHEET_BODY),  # pyright: ignore[reportPrivateUsage]
+    ],
+)
+def test_a_container_tells_its_last_form_its_padding_for_a_sticky_row_to_reach_across(
+    padded: Style, told: Style, scrolls: Style | None
+) -> None:
+    # the row lies flush with the edges: it reaches across the padding of the container, and is
+    # pinned past the end padding of what scrolls, within which browsers keep a sticky element
+    block, _, inline = _declared(padded.css, "")["padding"].partition(" ")
+    bleed = _declared(told.css, " > form:last-child")
+    assert bleed["--pvi-bleed-inline"] == (inline or block)
+    assert bleed["--pvi-bleed-end"] == block
+    if scrolls is not None:
+        assert _declared(scrolls.css, "")["--pvi-scroll-inset"] == block
+
+
+def test_the_main_of_a_page_tells_its_last_form_its_padding() -> None:
+    base = asset_text("paive", "base.css")
+    assert "padding: var(--pv-gap) var(--pvi-main-inline) var(--pvi-main-end);" in base
+    assert (
+        "body > main > form:last-child {\n  --pvi-bleed-inline: var(--pvi-main-inline);\n"
+        "  --pvi-bleed-end: var(--pvi-main-end);\n}"
+    ) in base
 
 
 def test_an_unsaved_status_is_an_empty_live_region_with_the_template_of_its_mark() -> None:

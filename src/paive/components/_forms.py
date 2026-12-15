@@ -121,15 +121,24 @@ _ACTIONS_ALIGN: Final[Mapping[ActionsAlign, Style | None]] = {
     "between": htmx.style(justify_content="space-between"),
 }
 # a sticky row stays at the bottom of what scrolls, on the surface with a divider above, as a sticky
-# ``header_bar`` stays at the top
+# ``header_bar`` stays at the top. Browsers pin it inside the end padding of the element which
+# scrolls, which would leave what scrolls under it showing below: it is pinned past that padding,
+# ``--pvi-scroll-inset`` (a ``scroll_area``, a dialog, the body of a sheet). It reaches across the
+# padding of the container of its form, ``--pvi-bleed-inline`` and ``--pvi-bleed-end`` (a ``card``,
+# a ``scroll_area``, a dialog, a sheet, the ``main`` of a page), and takes its corners,
+# ``--pvi-bleed-radius``, to lie flush with its edges, its buttons in line with the content above
 _ACTIONS_STICKY: Final = htmx.style(
     position="sticky",
-    bottom=0,
+    bottom="calc(-1 * var(--pvi-scroll-inset, 0px))",
     z_index=10,
     gap="0.75rem",
-    padding="0.75rem 1.25rem",
+    margin_inline="calc(-1 * var(--pvi-bleed-inline, 0px))",
+    margin_bottom="calc(-1 * var(--pvi-bleed-end, 0px))",
+    padding="0.75rem var(--pvi-bleed-inline, 1.25rem)",
     background="var(--pv-surface)",
     border_top="1px solid var(--pv-border)",
+    border_end_start_radius="var(--pvi-bleed-radius, 0)",
+    border_end_end_radius="var(--pvi-bleed-radius, 0)",
 )
 # the status of the unsaved changes: the small label text in the warning colour after a 6px dot.
 # While nothing differs its text is empty, and it draws nothing and takes no room - out of the flow,
@@ -398,7 +407,9 @@ def form_actions(*children: Child, align: ActionsAlign = "start", sticky: bool =
     at the top. It sticks within its parent, so it is the last child of the form, and the form is
     in the element which scrolls (a ``scroll_area``, a ``sheet``, the page) - give the fields
     ``scroll-margin-bottom`` of its height where they are reached by the keyboard, for the row not
-    to cover what has the focus.
+    to cover what has the focus. A form which is the last child of a ``card``, a ``scroll_area``,
+    a ``dialog``, a ``sheet`` or the ``main`` of a page has the row reach across its padding, flush
+    with its bottom and side edges, so nothing which scrolls shows below or beside it.
     """
     return htmx.div(
         *children,

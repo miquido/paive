@@ -117,14 +117,23 @@ a[data-skip-link]:focus {
   border-radius: var(--pv-radius);
 }
 
-/* the page layout - the content of a page is the main element, directly in the body */
+/* the page layout - the content of a page is the main element, directly in the body. The form
+   which ends it is told the padding, which a sticky form_actions reaches across to lie flush
+   with the edges of the main */
 body > main {
+  --pvi-main-inline: var(--pv-gap);
+  --pvi-main-end: var(--pv-gap);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: calc(var(--pv-gap) * 1.25);
   max-width: 72rem;
-  padding: var(--pv-gap);
+  padding: var(--pv-gap) var(--pvi-main-inline) var(--pvi-main-end);
   margin-inline: auto;
+}
+
+body > main > form:last-child {
+  --pvi-bleed-inline: var(--pvi-main-inline);
+  --pvi-bleed-end: var(--pvi-main-end);
 }
 
 /* the side column of a page (paive.pages.page, side=): under 900px a drawer from the inline-start
@@ -179,7 +188,9 @@ body > main {
 @media (min-width: 900px) {
   /* 28 32 40 at the default gap */
   body > main {
-    padding: calc(var(--pv-gap) * 1.75) calc(var(--pv-gap) * 2) calc(var(--pv-gap) * 2.5);
+    --pvi-main-inline: calc(var(--pv-gap) * 2);
+    --pvi-main-end: calc(var(--pv-gap) * 2.5);
+    padding-top: calc(var(--pv-gap) * 1.75);
   }
 
   /* the side column is a column beside the main: sticky and as tall as the window. The rules of

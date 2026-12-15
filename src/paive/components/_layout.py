@@ -59,9 +59,12 @@ PANEL: Final = htmx.style(
 _AFTER_TITLE: Final = (
     " > :where(" + ", ".join(f"h{level}:first-child + *" for level in range(2, 7)) + ")"
 )
-# a card has no border: it stands out of the page by its surface
+# a card has no border: it stands out of the page by its surface. The form which ends it is told
+# the padding and the corners, which a sticky ``form_actions`` reaches across to lie flush with the
+# edges (``_forms._ACTIONS_STICKY``)
+_CARD_PADDING: Final = "1.5rem"
 _CARD: Final = htmx.style(
-    padding="1.5rem",
+    padding=_CARD_PADDING,
     background="var(--pv-surface)",
     border_radius="var(--pv-radius-lg)",
     box_shadow="var(--pv-shadow)",
@@ -76,6 +79,11 @@ _CARD: Final = htmx.style(
         # part under the title keeps the title's margin alone
         " > :where(* + *)": {"margin-top": "var(--pv-gap)"},
         _AFTER_TITLE: {"margin-top": 0},
+        " > form:last-child": {
+            "--pvi-bleed-inline": _CARD_PADDING,
+            "--pvi-bleed-end": _CARD_PADDING,
+            "--pvi-bleed-radius": "var(--pv-radius-lg)",
+        },
     },
 )
 _STATS: Final = htmx.style(
@@ -109,13 +117,19 @@ _BUTTON_GROUP: Final = htmx.style(
     display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem"
 )
 # a region which scrolls has its own surface and border, so clipped content does not run into the
-# next block, and a padding for the text to keep off the edge and the scrollbar
+# next block, and a padding for the text to keep off the edge and the scrollbar. Browsers pin a
+# sticky element inside that padding: everything in the area is told its end padding, which a
+# sticky ``form_actions`` is pinned past, and the form which ends it the padding the row reaches
+# across, to lie flush with the edges (``_forms._ACTIONS_STICKY``); the overflow clips its corners
+_SCROLL_PADDING_BLOCK: Final = "0.75rem"
+_SCROLL_PADDING_INLINE: Final = "1rem"
 _SCROLL_AREA: Final = htmx.style(
+    {"--pvi-scroll-inset": _SCROLL_PADDING_BLOCK},
     position="relative",
     overflow="auto",
     overscroll_behavior="contain",
     scrollbar_gutter="stable",
-    padding="0.75rem 1rem",
+    padding=f"{_SCROLL_PADDING_BLOCK} {_SCROLL_PADDING_INLINE}",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
     border_radius="var(--pv-radius)",
@@ -123,6 +137,10 @@ _SCROLL_AREA: Final = htmx.style(
         " > :first-child": {"margin-top": 0},
         " > :last-child": {"margin-bottom": 0},
         ":focus-visible": focus_ring(2),
+        " > form:last-child": {
+            "--pvi-bleed-inline": _SCROLL_PADDING_INLINE,
+            "--pvi-bleed-end": _SCROLL_PADDING_BLOCK,
+        },
     },
 )
 _SCROLL_HEIGHTS: Final[Mapping[Size, Style]] = {
