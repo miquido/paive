@@ -17,6 +17,8 @@ from paive._hooks import (
     SELECTION_SCOPE,
 )
 from paive.components._base import (
+    SUCCESS_PAINT,
+    TEXT_STYLES,
     Action,
     ActionAttributes,
     Requested,
@@ -32,6 +34,7 @@ from paive.components._base import (
     selectable_key,
 )
 from paive.components._buttons import action_attributes, button_styles, copy_row
+from paive.components._fields import CHECKBOX
 from paive.components._icons import icon
 from paive.components._layout import MUTED
 from paive.markup import Child, JsonValue, MarkupError, Node, Style, Styles, htmx
@@ -46,40 +49,44 @@ type SelectionScope = Literal["shown", "all"]
 # reach beyond the region and widen the scroll of the whole page
 TABLE_WRAP: Final = htmx.style(position="relative", overflow_x="auto", max_width="100%")
 TABLE: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
     width="100%",
     border_collapse="collapse",
-    font_size="0.875rem",
     when={
         " th": {
-            "padding": "0.45rem 0.6rem",
+            **TEXT_STYLES["paragraph-small"],
+            "padding": "0.4375rem 0.625rem",
             "border-bottom": "1px solid var(--pv-border)",
             "text-align": "left",
             "vertical-align": "bottom",
             "font-weight": 600,
             "color": "var(--pv-muted)",
-            "font-size": "0.8rem",
             "white-space": "nowrap",
         },
         " td": {
-            "padding": "0.45rem 0.6rem",
+            "padding": "0.4375rem 0.625rem",
             "border-bottom": "1px solid var(--pv-border)",
             "vertical-align": "top",
         },
         # the head of a row, the first cell of each when asked for: the look of a cell, not of a
         # column head
         " tbody th": {
+            **TEXT_STYLES["paragraph-medium"],
             "font-weight": 500,
-            "font-size": "inherit",
             "color": "var(--pv-text)",
             "vertical-align": "top",
             "white-space": "normal",
         },
         # a rule of the table beats the class of a numeric head, so the head is marked as well
         " th[data-numeric]": {"text-align": "right"},
-        " tbody tr:hover": {"background": "var(--pv-surface-2)"},
+        # the hover is grey and the selection and the current row are tinted, so the two never
+        # look alike: a current row keeps its tint under the pointer
+        ' tbody tr:not([aria-current="true"]):hover': {"background": "var(--pv-fill-ghost-hover)"},
         ' tr[aria-current="true"]': {"background": "var(--pv-accent-soft)"},
         # not by colour alone: a bar at the start of the row
-        ' tr[aria-current="true"] > :first-child': {"box-shadow": "inset 3px 0 0 var(--pv-accent)"},
+        ' tr[aria-current="true"] > :first-child': {
+            "box-shadow": "inset 3px 0 0 var(--pv-accent-fg)"
+        },
     },
 )
 # a table with a selection: a row selected for the bulk actions - the checked box tells it, the
@@ -93,30 +100,21 @@ _SELECTABLE: Final = htmx.style(
 )
 # the cell of the checkboxes of a selection: as narrow as the box
 _SELECT_CELL: Final = htmx.style(width="1%")
-# a checkbox of a selection, at least 24px whatever the root size (WCAG 2.5.8)
-_SELECT_INPUT: Final = htmx.style(
-    display="block",
-    width="max(1.5rem, 24px)",
-    height="max(1.5rem, 24px)",
-    margin=0,
-    accent_color="var(--pv-accent)",
-    when={":focus-visible": focus_ring(2)},
-)
+# a checkbox of a selection is the ``CHECKBOX`` of the fields - its 16px box stands on a target of
+# at least 24px whatever the root size (WCAG 2.5.8) - as a block, so it adds no line to its cell
+_SELECT_INPUT: Final = htmx.style(display="block")
 # the bar of the bulk actions: the count, the buttons, the clear button. A button without a
-# selection is dimmed by aria-disabled - it keeps the focus, and the client script drops its request
+# selection is ``aria-disabled`` - the flat disabled look of a button, it keeps the focus, and the
+# client script drops its request
 _BULK: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
     align_items="center",
     gap="0.5rem",
     padding_block="0.5rem",
-    when={
-        ' button[aria-disabled="true"]': {"cursor": "not-allowed", "opacity": 0.6},
-        ' button[aria-disabled="true"]:hover': {"filter": "none"},
-    },
 )
 _BULK_COUNT: Final = htmx.style(
-    margin=0, margin_inline_end="0.5rem", font_size="0.875rem", color="var(--pv-muted)"
+    TEXT_STYLES["paragraph-medium"], margin=0, margin_inline_end="0.5rem", color="var(--pv-muted)"
 )
 _NUMERIC: Final = htmx.style(text_align="right", font_variant_numeric="tabular-nums")
 # the button of a sortable column head: it looks like the head, with the focus ring and a target of
@@ -139,10 +137,9 @@ _SORT: Final = htmx.style(
     },
 )
 _CODE: Final = htmx.style(
+    TEXT_STYLES["code-medium"],
     margin=0,
     padding="0.6rem 0.75rem",
-    font_family="var(--pv-mono)",
-    font_size="0.8rem",
     white_space="pre-wrap",
     overflow_wrap="anywhere",
     max_height="24rem",
@@ -158,10 +155,8 @@ _CODE: Final = htmx.style(
 _CODE_COPYABLE: Final = htmx.style(display="grid", gap="0.35rem", min_width=0)
 
 _JSON_VIEW: Final = htmx.style(
+    TEXT_STYLES["code-medium"],
     padding="0.6rem 0.75rem",
-    font_family="var(--pv-mono)",
-    font_size="0.8rem",
-    line_height=1.5,
     max_height="24rem",
     overflow="auto",
     background="var(--pv-surface-2)",
@@ -179,22 +174,32 @@ _JSON_VIEW: Final = htmx.style(
 # a leaf is a key and its value, which wraps where it must
 _JSON_ROW: Final = htmx.style(overflow_wrap="anywhere")
 _JSON_KEY: Final = htmx.style(font_family="var(--pv-mono)", font_weight=500)
-# the type is told by the form as well as by the color: quotes, a word, digits
+# the type is told by the form as well as by the color: quotes, a word, digits. The green is the
+# darker one of a text on a tint - the strings sit on the second surface, where --pv-ok is not
+# promised readable
 _JSON_STRING: Final = htmx.style(
-    color="var(--pv-ok)", white_space="pre-wrap", overflow_wrap="anywhere"
+    color=SUCCESS_PAINT.text, white_space="pre-wrap", overflow_wrap="anywhere"
 )
-_JSON_NUMBER: Final = htmx.style(color="var(--pv-accent)", font_variant_numeric="tabular-nums")
+_JSON_NUMBER: Final = htmx.style(color="var(--pv-accent-fg)", font_variant_numeric="tabular-nums")
 _JSON_LITERAL: Final = htmx.style(color="var(--pv-bad)", font_style="italic", font_weight=600)
+# the name is the small muted label of the design, the value the text of the page
+_KEY_NAME: Final = {
+    **TEXT_STYLES["paragraph-small"],
+    "font-weight": 500,
+    "color": "var(--pv-muted)",
+    "overflow-wrap": "anywhere",
+}
 _KEY_VALUES: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
     display="grid",
-    grid_template_columns="minmax(8rem, 14rem) minmax(0, 1fr)",
+    grid_template_columns="minmax(8rem, 12rem) minmax(0, 1fr)",
     gap="0.4rem 1rem",
     margin=0,
     # the name is smaller than the value: both sit on the baseline of the first line of the row,
     # not the top of their cells
     align_items="baseline",
     when={
-        " > dt": {"color": "var(--pv-muted)", "font-size": "0.85rem", "overflow-wrap": "anywhere"},
+        " > dt": _KEY_NAME,
         " > dd": {"margin": 0, "min-width": 0, "overflow-wrap": "anywhere"},
     },
     media={
@@ -203,13 +208,14 @@ _KEY_VALUES: Final = htmx.style(
 )
 # side by side, a pair under its name - as many columns as fit
 _KEY_VALUES_COLUMNS: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
     display="grid",
     grid_template_columns="repeat(auto-fit, minmax(12rem, 1fr))",
     gap="0.75rem 1.5rem",
     margin=0,
     when={
         " > div": {"display": "grid", "gap": "0.1rem", "align-content": "start", "min-width": 0},
-        " dt": {"color": "var(--pv-muted)", "font-size": "0.85rem", "overflow-wrap": "anywhere"},
+        " dt": _KEY_NAME,
         " dd": {"margin": 0, "min-width": 0, "overflow-wrap": "anywhere"},
     },
 )
@@ -411,13 +417,16 @@ _SORT_ICONS: Final[Mapping[SortOrder, Literal["chevron-up", "chevron-down"] | No
 }
 
 
-def _sort_button(name: str, sort: ColumnSort, /) -> Node:
-    # the order is told by ``aria-sort`` of the head, so the chevron is decoration
+def _sort_button(column: Column, sort: ColumnSort, /) -> Node:
+    # the order is told by ``aria-sort`` of the head, so the chevron is decoration. In a column of
+    # numbers, aligned to the right, the chevron comes first: the label ends on the edge of the
+    # numbers
     chevron = _SORT_ICONS[sort.order]
+    shown: Node = None if chevron is None else icon(chevron, size="small")
+    # a blank head is fine for a column of actions, not for the button which sorts by it
+    label: str = accessible_name(column.name, what="The name of a sortable column")
     return htmx.button(
-        # a blank head is fine for a column of actions, not for the button which sorts by it
-        accessible_name(name, what="The name of a sortable column"),
-        None if chevron is None else icon(chevron, size="small"),
+        *((shown, label) if column.numeric else (label, shown)),
         type="button",
         css=_SORT,
         **action_attributes(sort.action),
@@ -508,7 +517,7 @@ def _row_node(
                 aria_label=select_label,
                 aria_labelledby=f"{own} {first_id}" if row.cells else None,
                 data={SELECTION: SELECTION_ROW},
-                css=_SELECT_INPUT,
+                css=[CHECKBOX, _SELECT_INPUT],
             ),
             css=_SELECT_CELL,
         )
@@ -646,7 +655,7 @@ def table(
                             checked=all(row.key in selection.selected for row in shown),
                             aria_label=select_all,
                             data={SELECTION: SELECTION_ALL},
-                            css=_SELECT_INPUT,
+                            css=[CHECKBOX, _SELECT_INPUT],
                         ),
                         scope="col",
                         css=_SELECT_CELL,
@@ -655,7 +664,7 @@ def table(
                         htmx.th(
                             column.name
                             if column.sort is None
-                            else _sort_button(column.name, column.sort),
+                            else _sort_button(column, column.sort),
                             scope="col",
                             aria_sort=None
                             if column.sort is None or column.sort.order == "none"

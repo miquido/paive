@@ -17,10 +17,12 @@ from paive.branding import (
     TOKENS,
 )
 from paive.components import _text
-from paive.components._base import Action, Size, Tone
+from paive.components._base import STYLES as TONE_STYLES
+from paive.components._base import TONES, Action, Size, Tone
 from paive.components._layout import MONO, VISUALLY_HIDDEN
 from paive.components._text import (
     avatar,
+    avatar_group,
     avatar_tint,
     divider,
     heading,
@@ -33,24 +35,13 @@ from paive.components._text import (
 )
 from paive.markup import MarkupError, Styles, render
 from tests._helpers import compact, contrast, styles_of
+from tests._mixes import resolved
 
 HOSTILE = '"><script>alert(1)</script>'
 
 
 def _colors(scheme: int) -> Mapping[str, str]:
     return {name: values[scheme] or values[0] for name, values in TOKENS.items()}
-
-
-def _mixed(front: str, back: str, share: float) -> str:
-    # what ``color-mix(in srgb, front share%, back)`` is, as a hex colour
-    channels = (
-        round(
-            int(front[index : index + 2], 16) * share
-            + int(back[index : index + 2], 16) * (1 - share)
-        )
-        for index in (1, 3, 5)
-    )
-    return "#" + "".join(f"{channel:02x}" for channel in channels)
 
 
 # the heading
@@ -124,15 +115,36 @@ def test_text_refuses_unknown_options() -> None:
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 def test_the_tones_of_text_are_readable_on_the_page_and_the_surfaces(scheme: int) -> None:
     colors = _colors(scheme)
+    surface = colors["--pv-surface"]
+    tones = _text._TEXT_TONES  # pyright: ignore[reportPrivateUsage]
+    plain = ("muted", "accent")
     used: MutableSet[str] = set()
-    for style in _text._TEXT_TONES.values():  # pyright: ignore[reportPrivateUsage]
-        if style is not None:
-            used.update(re.findall(r"color:var\((--pv-[a-z-]+)\)", Styles.of(style).stylesheet()))
+    for tone in plain:
+        style = tones[tone]
+        assert style is not None
+        used.update(re.findall(r"color:var\((--pv-[a-z-]+)\)", Styles.of(style).stylesheet()))
 
-    assert used == {"--pv-muted", "--pv-ok", "--pv-warn", "--pv-bad", "--pv-accent"}
+    assert used == {"--pv-muted", "--pv-accent-fg"}
+    # the promise of the tokens: these on the page and the surfaces
     for token in used | {"--pv-text"}:
-        for surface in ("--pv-bg", "--pv-surface", "--pv-surface-2"):
-            assert contrast(colors[token], colors[surface]) >= 4.5, (token, surface)
+        for ground in ("--pv-bg", "--pv-surface", "--pv-surface-2"):
+            assert contrast(colors[token], colors[ground]) >= 4.5, (token, ground)
+
+    # the colours of the tones are the text of their tints: readable on the page, the surfaces, the
+    # tint of the tone and ``--pv-accent-soft`` - a text in a selected or a current row of a table
+    for tone, (_, paint) in TONES.items():
+        if paint is None:
+            continue
+
+        style = tones[tone]
+        assert style is not None
+        assert f"color:{paint.text}" in compact(Styles.of(style))
+        foreground = resolved(paint.text, colors, surface)
+        for ground in ("var(--pv-bg)", "var(--pv-surface)", "var(--pv-surface-2)", paint.soft):
+            assert contrast(foreground, resolved(ground, colors, surface)) >= 4.5, (tone, ground)
+
+        selected = resolved("var(--pv-accent-soft)", colors, surface)
+        assert contrast(foreground, selected) >= 4.5, tone
 
 
 # link
@@ -240,8 +252,9 @@ def test_a_removable_tag_can_remove_its_target_by_the_delete_swap() -> None:
 
 def test_the_tones_of_text_and_tags_are_those_of_tone() -> None:
     sheet = compact(_text.STYLES)
-    for color in ("var(--pv-ok)", "var(--pv-warn)", "var(--pv-bad)"):
-        assert f"color:{color}" in sheet
+    for _, paint in TONES.values():
+        if paint is not None:
+            assert f"color:{paint.text}" in sheet
     assert render(text("x", tone="info")) == render(text("x"))
     with pytest.raises(MarkupError):
         text("x", tone="good")  # pyright: ignore[reportArgumentType]
@@ -349,8 +362,8 @@ def test_the_name_of_an_avatar_is_escaped() -> None:
 
 def test_the_tint_follows_the_name_and_not_the_case() -> None:
     assert avatar_tint("Ada Lovelace") == avatar_tint("  ada lovelace")
-    assert 0 <= avatar_tint("x") < 6
-    assert len({avatar_tint(f"person {number}") for number in range(60)}) == 6
+    assert 0 <= avatar_tint("x") < 4
+    assert len({avatar_tint(f"person {number}") for number in range(60)}) == 4
 
 
 def test_the_tint_is_the_same_in_every_process() -> None:
@@ -375,19 +388,51 @@ def test_the_tint_is_the_same_in_every_process() -> None:
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 def test_the_initials_are_readable_on_every_tint(scheme: int) -> None:
     colors = _colors(scheme)
-    for number in range(1, 7):
-        tint = _mixed(
-            colors[f"--pv-chart-{number}"],
-            colors["--pv-surface"],
-            _text._AVATAR_TINT / 100,  # pyright: ignore[reportPrivateUsage]
-        )
-        assert contrast(colors["--pv-text"], tint) >= 4.5, (number, tint)
+    for number, style in enumerate(_text._AVATAR_TINTS):  # pyright: ignore[reportPrivateUsage]
+        sheet = compact(Styles.of(style))
+        found = re.search(r"\{color:(?P<text>.+);background:(?P<ground>var\(--[\w-]+\))\}", sheet)
+        assert found is not None, number
+        ground = resolved(found["ground"], colors, colors["--pv-surface"])
+        assert contrast(resolved(found["text"], colors, ground), ground) >= 4.5, (number, ground)
 
 
-def test_the_tints_of_the_avatar_are_the_chart_tokens() -> None:
-    sheet = Styles.of(*_text._AVATAR_TINTS).stylesheet()  # pyright: ignore[reportPrivateUsage]
-    for number in range(1, 7):
-        assert f"var(--pv-chart-{number})" in sheet
+def test_the_tints_of_the_avatar_are_four_pairs_and_it_has_no_border() -> None:
+    tints = _text._AVATAR_TINTS  # pyright: ignore[reportPrivateUsage]
+    assert len(tints) == 4
+    sheet = Styles.of(*tints).stylesheet()
+    for token in ("--pv-accent-soft", "--pv-avatar-soft", "--pv-ok-soft", "--pv-warn-soft"):
+        assert f"background:var({token})" in compact(Styles.of(*tints))
+    assert "--pv-chart" not in sheet
+    declarations = compact(Styles.of(_text._AVATAR, *tints))  # pyright: ignore[reportPrivateUsage]
+    assert re.search(r"[{;]border(-width|-style|-color)?:", declarations) is None
+
+
+def test_an_avatar_group_is_a_named_group_of_the_avatars_which_keep_their_names() -> None:
+    html = render(avatar_group(avatar("Ada Lovelace"), avatar("Grace Hopper"), label="Reviewers"))
+    assert html.startswith('<div role="group" aria-label="Reviewers" class="')
+    assert _text._AVATAR_GROUP.name in html  # pyright: ignore[reportPrivateUsage]
+    assert 'role="img" aria-label="Ada Lovelace"' in html
+    assert 'role="img" aria-label="Grace Hopper"' in html
+    assert html.index("Ada Lovelace") < html.index("Grace Hopper")
+    assert render(avatar_group(avatar("A"), label="L", id="team")).startswith('<div id="team"')
+
+
+def test_an_avatar_group_refuses_no_avatars_a_blank_label_and_escapes() -> None:
+    with pytest.raises(MarkupError, match="at least one avatar"):
+        avatar_group(label="Reviewers")
+
+    with pytest.raises(MarkupError, match="needs a name"):
+        avatar_group(avatar("A"), label=" ")
+
+    assert "<script>" not in render(avatar_group(avatar("A"), label=HOSTILE))
+
+
+def test_the_avatars_of_a_group_overlap_by_half_a_rem_ringed_in_the_surface() -> None:
+    css = compact(Styles.of(_text._AVATAR_GROUP))  # pyright: ignore[reportPrivateUsage]
+    assert re.search(r" > \*\{box-shadow:0 0 0 2px var\(--pv-surface\)\}", css)
+    # every avatar but the first: the first keeps its place at the start of the row
+    assert re.search(r" > \* \+ \*\{margin-inline-start:-0\.5rem\}", css)
+    assert _text._AVATAR_GROUP in _text.STYLES.styles  # pyright: ignore[reportPrivateUsage]
 
 
 # image
@@ -459,7 +504,7 @@ def test_every_style_of_the_module_is_declared() -> None:
     defined = {
         style.name
         for style in styles_of(_text)
-        if style.name not in {VISUALLY_HIDDEN.name, MONO.name}
+        if style.name not in {VISUALLY_HIDDEN.name, MONO.name} and style not in TONE_STYLES.styles
     }
     declared = {style.name for style in _text.STYLES.styles}
     assert defined <= declared

@@ -63,7 +63,7 @@ def test_a_disclosure_draws_a_chevron_which_turns_and_does_not_animate() -> None
     sheet = _sheet()
     assert "[open] > summary::before{transform:rotate(45deg)}" in sheet
     assert "list-style:none" in sheet
-    assert "outline:2px solid var(--pv-accent)" in sheet
+    assert "outline:2px solid var(--pv-focus)" in sheet
     assert "transition" not in sheet
 
 

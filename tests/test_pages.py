@@ -25,6 +25,7 @@ from paive.pages import (
     HtmxSettings,
     PageMeta,
     PageSide,
+    SideCollapse,
     changed,
     no_script_notice,
     on_changed,
@@ -33,6 +34,7 @@ from paive.pages import (
 )
 from paive.serving import main_css_src, main_js_src
 from tests._asgi import served
+from tests._client import CLIENT as CLIENT_DIR
 from tests._client import client_source
 from tests._helpers import compact
 
@@ -535,3 +537,96 @@ def test_the_icon_of_the_page_wins_over_the_one_of_the_branding(
 
     assert head.count('rel="icon"') == 1
     assert f'<link rel="icon" href="{expected}">' in head
+
+
+def _collapsible(collapse: SideCollapse = SideCollapse(), /) -> str:  # noqa: B008
+    side = PageSide(
+        content=htmx.nav(htmx.a("Home", href="/"), aria_label="Main"), collapse=collapse
+    )
+    return bytes(page("T", htmx.p("x"), side=side).body).decode()
+
+
+def test_a_side_which_collapses_starts_with_its_button_and_ends_with_its_tip() -> None:
+    body = _collapsible()
+    side = body[body.index('<header id="side"') : body.index("</header>")]
+    button = side[side.index("<button") : side.index("</button>")]
+    assert side.startswith(
+        '<header id="side" popover="auto" data-page-side=""><button type="button"'
+    )
+    assert 'aria-controls="side" aria-expanded="true" data-page-side-toggle=""' in button
+    # the icon and the text of each state, the text of the collapsed one hidden but in the name
+    assert button.count('data-page-side-when="expanded"') == 2
+    assert button.count('data-page-side-when="collapsed"') == 2
+    assert button.index("Collapse sidebar") < button.index("Expand sidebar")
+    assert button.count("<svg") == 2
+    assert side.index("</button>") < side.index('<nav aria-label="Main">')
+    tip = side[side.index('<nav aria-label="Main">') :]
+    assert '<span popover="manual" aria-hidden="true" data-page-side-tip="" class="pv-' in tip
+    assert tip.endswith("></span>")
+    # the side holds no collapsed state: the page script applies the one the browser keeps
+    assert "data-page-side-collapsed" not in body
+
+
+def test_a_side_without_collapse_has_no_button_and_no_tip() -> None:
+    body = _body_of(side=htmx.p("s"))
+    assert "data-page-side-toggle" not in body
+    assert "data-page-side-tip" not in body
+    assert '<header id="side" popover="auto" data-page-side=""><p>s</p></header>' in body
+    assert PageSide(content=htmx.p("s")).collapse is None
+
+
+@pytest.mark.asyncio
+async def test_the_collapse_button_takes_its_words_from_the_texts_or_the_side() -> None:
+    own = SideCollapse(collapse_label="Zwiń", expand_label="Rozwiń")
+    assert "Zwiń" in _collapsible(own) and "Rozwiń" in _collapsible(own)
+    async with ctx.scope(
+        "test", Texts(page_side_collapse_label="Fold", page_side_expand_label="Unfold")
+    ):
+        body = _collapsible()
+        assert "Fold</span>" in body and "Unfold</span>" in body
+        assert "Collapse sidebar" not in body
+        assert "Zwiń" in _collapsible(own)
+
+
+def test_the_collapse_refuses_empty_labels() -> None:
+    for field in ("collapse_label", "expand_label"):
+        with pytest.raises(ValidationError):
+            SideCollapse(**{field: " "})
+
+    assert SideCollapse() == SideCollapse(collapse_label=None, expand_label=None)
+
+
+def test_the_collapsed_side_is_a_narrow_column_from_900px_only() -> None:
+    base = " ".join(asset_text("paive", "base.css").split())
+    wide = base[base.index("@media (min-width: 900px) { /* the column moves") :]
+    wide = wide[: wide.index("@media", 1)]
+    # the column moves by its button only, never as a page applies the stored state
+    assert (
+        "body:not([hidden]):has(> [data-page-side][data-page-side-toggled]) {"
+        " transition: grid-template-columns 0.18s ease; }"
+    ) in wide
+    assert (
+        "body:not([hidden]):has(> [data-page-side][data-page-side-collapsed]) {"
+        " --pvi-side-width: 3.5rem; }"
+    ) in wide
+    assert (
+        "@media (min-width: 900px) and (prefers-reduced-motion: reduce) {"
+        " body:not([hidden]):has(> [data-page-side][data-page-side-toggled])"
+        " { transition: none; } }"
+    ) in base
+    # the button is shown with the script only, and never under 900px
+    assert "[data-page-side-toggle], [data-page-side-tip] { display: none; }" in base
+    assert "@media (min-width: 900px) and (scripting: enabled) { " in base
+    # what hides of an item keeps no room and no clip, so a stretched link stays whole
+    hidden = base[base.index("[data-side-item] > [data-side-label],") :]
+    hidden = hidden[: hidden.index("}")]
+    assert "width: 0;" in hidden and "overflow: hidden;" in hidden
+    assert "clip" not in hidden and "display" not in hidden
+
+
+def test_the_client_keeps_the_collapse_under_the_one_key_of_the_hooks() -> None:
+    from paive._hooks import PAGE_SIDE_STORED
+
+    assert PAGE_SIDE_STORED == "paive:page-side-collapsed"
+    side = (CLIENT_DIR / "side.js").read_text(encoding="utf-8")
+    assert "PAGE_SIDE_STORED" in side and PAGE_SIDE_STORED not in side

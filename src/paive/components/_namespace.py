@@ -59,6 +59,7 @@ from paive.components._feedback import (
 from paive.components._fields import (
     checkbox,
     checkbox_group,
+    checkbox_set,
     date_field,
     datetime_field,
     field,
@@ -82,6 +83,7 @@ from paive.components._forms import (
     filters,
     form,
     form_actions,
+    unsaved_status,
 )
 from paive.components._graph import graph
 from paive.components._icons import icon
@@ -114,7 +116,17 @@ from paive.components._overlays import (
     sheet,
     tooltip,
 )
-from paive.components._text import avatar, divider, heading, image, link, logo, tag, text
+from paive.components._text import (
+    avatar,
+    avatar_group,
+    divider,
+    heading,
+    image,
+    link,
+    logo,
+    tag,
+    text,
+)
 from paive.components._timeline import timeline, timeline_entries
 from paive.components._toasts import toast, toast_region
 from paive.components._waterfall import waterfall
@@ -143,6 +155,7 @@ class ui:
 
     accordion = staticmethod(accordion)
     avatar = staticmethod(avatar)
+    avatar_group = staticmethod(avatar_group)
     badge = staticmethod(badge)
     bar_chart = staticmethod(bar_chart)
     breadcrumbs = staticmethod(breadcrumbs)
@@ -158,6 +171,7 @@ class ui:
     chat_stream = staticmethod(chat_stream)
     checkbox = staticmethod(checkbox)
     checkbox_group = staticmethod(checkbox_group)
+    checkbox_set = staticmethod(checkbox_set)
     code_block = staticmethod(code_block)
     copy_button = staticmethod(copy_button)
     columns = staticmethod(columns)
@@ -257,6 +271,7 @@ class ui:
     toolbar = staticmethod(toolbar)
     tooltip = staticmethod(tooltip)
     typing = staticmethod(typing)
+    unsaved_status = staticmethod(unsaved_status)
     value_list = staticmethod(value_list)
     vstack = staticmethod(vstack)
     waterfall = staticmethod(waterfall)

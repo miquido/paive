@@ -2,12 +2,15 @@ from collections.abc import Mapping, MutableSequence, Sequence
 from typing import Final, Literal, cast, get_args
 
 from paive._context import state_of
-from paive._hooks import ERROR_SUMMARY, FORM_RESET
+from paive._hooks import ERROR_SUMMARY, FORM_RESET, UNSAVED, UNSAVED_CHANGED, UNSAVED_FORM
 from paive._routing import Address, address_for
 from paive.binding import FieldMessage
 from paive.components._base import (
+    ERROR_PAINT,
     HEADINGS,
+    NEUTRAL_EDGE,
     SYNC_REPLACE,
+    TEXT_STYLES,
     Action,
     ActionAttributes,
     Heading,
@@ -21,8 +24,9 @@ from paive.components._base import (
     styled,
     target_selector,
 )
-from paive.components._buttons import action_attributes, split_data
-from paive.components._fields import field_group, field_id
+from paive.components._buttons import action_attributes, pending_rules, split_data
+from paive.components._fields import ERROR_ICON, field_group, field_id
+from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import (
     Child,
     Element,
@@ -38,7 +42,7 @@ from paive.markup import (
     htmx,
 )
 from paive.markup._nodes import flatten
-from paive.texts import Texts
+from paive.texts import Texts, checked_client_text
 
 type ActionsAlign = Literal["start", "end", "between"]
 type FormMethod = Literal["post", "put", "patch", "delete"]
@@ -53,18 +57,62 @@ _FORM_METHODS: Final[Sequence[str]] = get_args(FormMethod.__value__)
 _FILTERS_TRIGGER: Final = "submit, change target:select, change target:input:read-only"
 _FORM: Final = htmx.style(
     display="grid",
-    gap="0.75rem",
+    gap="1rem",
     margin=0,
-    # the submit buttons of a form with a request in flight look pending
-    when={'[class~="htmx-request"] button[type="submit"]': {"cursor": "progress", "opacity": 0.7}},
+    # the submit buttons of a form with a request in flight show the ring of a button's own request
+    when=pending_rules(' button[type="submit"]'),
 )
+# the selects of the filters are the buttons of a filter: on the surface with a 1px edge, which
+# stays readable in every state, and a focus ring around them. One with a value chosen - its empty
+# option is not the chosen one - is applied: an edge of the accent and its value in the accent. The
+# rules are of a higher weight than those of the box of a field, which they replace; a disabled one
+# is quiet, applied or not
 _FILTERS: Final = htmx.style(
+    {
+        # Neutral/200 to /400 of the design, and Brand/200, /300 and the mark: steps of the edge
+        "--filter-edge": NEUTRAL_EDGE,
+        "--filter-edge-hover": "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 55%)",
+        "--filter-edge-pressed": "var(--pv-border-strong)",
+        "--filter-on": "color-mix(in srgb, var(--pv-accent-fg) 50%, var(--pv-surface))",
+        "--filter-on-hover": "color-mix(in srgb, var(--pv-accent-fg) 70%, var(--pv-surface))",
+        "--filter-on-pressed": "var(--pv-accent-fg)",
+    },
     display="flex",
     flex_wrap="wrap",
     align_items="end",
-    gap="0.75rem",
+    gap="0.5rem",
     margin=0,
-    when={" > div": {"min-width": "10rem"}},
+    when={
+        " > div": {"min-width": "10rem"},
+        " select": {
+            "color": "var(--pv-accent-fg)",
+            "font-weight": 500,
+            "background": "var(--pv-surface)",
+            "border-color": "var(--filter-on)",
+        },
+        " select:hover": {
+            "background": "var(--pv-surface)",
+            "border-color": "var(--filter-on-hover)",
+        },
+        " select:active": {"border-color": "var(--filter-on-pressed)"},
+        ' select:enabled:has(> option[value=""]:checked)': {
+            "color": "var(--pv-text)",
+            "font-weight": "inherit",
+            "border-color": "var(--filter-edge)",
+        },
+        ' select:enabled:has(> option[value=""]:checked):hover': {
+            "border-color": "var(--filter-edge-hover)"
+        },
+        ' select:enabled:has(> option[value=""]:checked):active': {
+            "border-color": "var(--filter-edge-pressed)"
+        },
+        " select:focus-visible": {**focus_ring(2), "box-shadow": "none"},
+        " select:disabled": {
+            "color": "var(--pv-text-disabled)",
+            "background": "var(--pv-surface)",
+            "border-color": "var(--pv-border)",
+        },
+    },
 )
 _ACTIONS: Final = htmx.style(display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem")
 _ACTIONS_ALIGN: Final[Mapping[ActionsAlign, Style | None]] = {
@@ -72,16 +120,85 @@ _ACTIONS_ALIGN: Final[Mapping[ActionsAlign, Style | None]] = {
     "end": htmx.style(justify_content="flex-end"),
     "between": htmx.style(justify_content="space-between"),
 }
-# the border and the bold links are the signal beside the color
+# a sticky row stays at the bottom of what scrolls, on the surface with a divider above, as a sticky
+# ``header_bar`` stays at the top. Browsers pin it inside the end padding of the element which
+# scrolls, which would leave what scrolls under it showing below: it is pinned past that padding,
+# ``--pvi-scroll-inset`` (a ``scroll_area``, a dialog, the body of a sheet). It reaches across the
+# padding of the container of its form, ``--pvi-bleed-inline`` and ``--pvi-bleed-end`` (a ``card``,
+# a ``scroll_area``, a dialog, a sheet, the ``main`` of a page), and takes its corners,
+# ``--pvi-bleed-radius``, to lie flush with its edges, its buttons in line with the content above
+_ACTIONS_STICKY: Final = htmx.style(
+    position="sticky",
+    bottom="calc(-1 * var(--pvi-scroll-inset, 0px))",
+    z_index=10,
+    gap="0.75rem",
+    margin_inline="calc(-1 * var(--pvi-bleed-inline, 0px))",
+    margin_bottom="calc(-1 * var(--pvi-bleed-end, 0px))",
+    padding="0.75rem var(--pvi-bleed-inline, 1.25rem)",
+    background="var(--pv-surface)",
+    border_top="1px solid var(--pv-border)",
+    border_end_start_radius="var(--pvi-bleed-radius, 0)",
+    border_end_end_radius="var(--pvi-bleed-radius, 0)",
+)
+# the status of the unsaved changes: the small label text in the warning colour after a 6px dot.
+# While nothing differs its text is empty, and it draws nothing and takes no room - out of the flow,
+# without its dot and padding - yet stays in the page, so its first count is read out. The dots
+# are borders, which the forced-colors mode keeps where it drops a background
+_UNSAVED_DOT: Final[Mapping[str, str | int]] = {
+    "flex": "none",
+    "width": 0,
+    "height": 0,
+    "border": "3px solid var(--pv-warn)",
+    "border-radius": "3px",
+}
+_UNSAVED: Final = htmx.style(
+    {**TEXT_STYLES["paragraph-small"], "font-weight": 500},
+    display="inline-flex",
+    align_items="center",
+    gap="0.375rem",
+    margin=0,
+    padding="0.25rem 0.5rem",
+    color="var(--pv-warn)",
+    border_radius="0.25rem",
+    when={
+        "::before": {**_UNSAVED_DOT, "content": '""'},
+        ":has(> span:empty)": {"position": "absolute", "padding": 0},
+        ":has(> span:empty)::before": {"display": "none"},
+    },
+)
+# the mark of a changed choice: the dot after its label, which holds the hidden word
+_UNSAVED_MARK: Final = htmx.style(
+    _UNSAVED_DOT,
+    position="relative",
+    display="inline-block",
+    align_self="center",
+    margin_inline_start="0.375rem",
+    vertical_align="middle",
+)
+# an 8% tint of the danger fill and the darker error text: the underline of the links and the bold
+# title are the signal beside the color. The 1rem error icon of a field error stands before the
+# title, in the first column of a grid whose second holds the title and the links
 _ERROR_SUMMARY: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
+    display="grid",
+    grid_template_columns="1rem 1fr",
+    column_gap="0.5rem",
     padding="0.75rem 1rem",
-    border="2px solid var(--pv-bad)",
+    color=ERROR_PAINT.text,
+    outline="1px solid transparent",
+    background="color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)",
     border_radius="var(--pv-radius)",
     when={
+        "::before": {**ERROR_ICON, "content": '""', "margin-top": "0.125rem"},
         ":focus-visible": focus_ring(2),
-        " > :is(h2, h3, h4, h5, h6)": {"margin": "0 0 0.5rem", "font-size": "1.05rem"},
-        " > ul": {"margin": 0, "padding-left": "1.25rem"},
-        " a": {"color": "var(--pv-bad)", "font-weight": 600},
+        " > :is(h2, h3, h4, h5, h6)": {
+            **TEXT_STYLES["paragraph-medium"],
+            "grid-column": 2,
+            "margin": 0,
+            "font-weight": 600,
+        },
+        " > ul": {"grid-column": 2, "margin": 0, "padding-left": "1.25rem"},
+        " a": {"color": "inherit", "text-decoration": "underline"},
     },
 )
 
@@ -91,7 +208,10 @@ STYLES: Final = Styles.of(
     _FILTERS,
     _ACTIONS,
     *(style for style in _ACTIONS_ALIGN.values() if style is not None),
+    _ACTIONS_STICKY,
     _ERROR_SUMMARY,
+    _UNSAVED,
+    _UNSAVED_MARK,
 )
 
 
@@ -279,9 +399,85 @@ def fieldset(
     )
 
 
-def form_actions(*children: Child, align: ActionsAlign = "start") -> Node:
-    """The row of the buttons of a form, ``align``ed to its start, its end or spread between."""
-    return htmx.div(*children, css=styled(_ACTIONS, _ACTIONS_ALIGN, align, "alignment"))
+def form_actions(*children: Child, align: ActionsAlign = "start", sticky: bool = False) -> Node:
+    """The row of the buttons of a form, ``align``ed to its start, its end or spread between.
+
+    A ``sticky`` row stays at the bottom of what scrolls while the form goes on below it, on the
+    surface with a divider above and padding around the buttons, as a sticky ``header_bar`` stays
+    at the top. It sticks within its parent, so it is the last child of the form, and the form is
+    in the element which scrolls (a ``scroll_area``, a ``sheet``, the page) - give the fields
+    ``scroll-margin-bottom`` of its height where they are reached by the keyboard, for the row not
+    to cover what has the focus. A form which is the last child of a ``card``, a ``scroll_area``,
+    a ``dialog``, a ``sheet`` or the ``main`` of a page has the row reach across its padding, flush
+    with its bottom and side edges, so nothing which scrolls shows below or beside it.
+    """
+    return htmx.div(
+        *children,
+        css=[
+            *styled(_ACTIONS, _ACTIONS_ALIGN, align, "alignment"),
+            *([_ACTIONS_STICKY] if sticky else []),
+        ],
+    )
+
+
+_UNSAVED_COUNTED: Final = frozenset({"count"})
+
+
+def unsaved_status(
+    text: str | None = None,
+    *,
+    form: Target | None = None,
+    changed_text: str | None = None,
+) -> Node:
+    """A status which says how many changes of a form are not saved, empty while there are none.
+
+    The client script counts the controls of the form which differ from what the form was given
+    - their values as the page wrote them - at each change, and writes ``text`` with ``{count}``,
+    ``unsaved_status_text`` of ``Texts`` when not given. A control counts when it has a name, is
+    enabled and is not hidden, a file input does not; a group of radio buttons is one control.
+    The form is the one the status is in, or the one whose id is ``form``. A checkbox or a radio
+    button which differs gets a dot after its label, which says ``changed_text`` to assistive
+    technology (``unsaved_status_changed_text``) as part of its name.
+
+    A reset of the form empties the status. Once a request of the form itself succeeds (2xx), what
+    it sent is what the form was given - the status counts from there - unless the form is cleared
+    on success (``form(reset=True)``; one edited while it was sent is not cleared, and counts from
+    what it sent), or the answer replaces it. The status is a ``role="status"`` line, always in
+    the page and read out as its count changes; while it is empty it shows nothing and takes no
+    room. Without the script it stays empty, so nothing is shown.
+
+    Raises
+    ------
+    MarkupError
+        When ``text`` or ``changed_text`` is blank, or ``text`` uses another placeholder than
+        ``{count}``.
+    """
+    texts: Texts = state_of(Texts)
+    template: str = checked_client_text(
+        accessible_name(
+            texts.unsaved_status_text if text is None else text,
+            what="The text of an unsaved status",
+        ),
+        _UNSAVED_COUNTED,
+    )
+    word: str = accessible_name(
+        texts.unsaved_status_changed_text if changed_text is None else changed_text,
+        what="The changed text of an unsaved status",
+    )
+    return htmx.p(
+        # the text, written by the script; the template is not part of it
+        htmx.span(),
+        htmx.template(
+            htmx.span(
+                htmx.span(word, css=VISUALLY_HIDDEN),
+                data={UNSAVED_CHANGED: ""},
+                css=_UNSAVED_MARK,
+            )
+        ),
+        role="status",
+        data={UNSAVED: template, **({} if form is None else {UNSAVED_FORM: form.id})},
+        css=_UNSAVED,
+    )
 
 
 @adopts_id

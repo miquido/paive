@@ -4,6 +4,7 @@ from collections.abc import (
     AsyncIterator,
     Iterator,
     Mapping,
+    MutableMapping,
     MutableSequence,
     MutableSet,
     Sequence,
@@ -19,7 +20,7 @@ from starlette.applications import Starlette
 from starlette.routing import Match, Route
 
 from examples.hello import app as hello
-from examples.showcase import actions, data, lab, pages, views
+from examples.showcase import actions, data, lab, pages, roles, views
 from examples.showcase.app import create_app
 from examples.showcase.languages import ENGLISH
 from paive import Localization, ui
@@ -35,6 +36,7 @@ SSE_END = "event: pv:end\ndata: \n\n"
 @pytest.fixture(autouse=True)
 def fresh_data(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     data.reset()
+    roles.reset()
     monkeypatch.setattr(pages, "PAUSE", 0)
     monkeypatch.setattr(pages, "FLOW_PAUSE", 0)
     monkeypatch.setattr(lab, "TRACE_PAUSE", 0)
@@ -42,6 +44,7 @@ def fresh_data(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setattr(actions, "CHAT_SLOW_PACE", 0)
     yield
     data.reset()
+    roles.reset()
 
 
 @pytest_asyncio.fixture
@@ -170,6 +173,17 @@ async def test_hello_serves_its_page_the_fragment_and_the_assets() -> None:
         "/activity/more?after=10",
         "/activity/more?after=30",
         "/chat",
+        "/authorization",
+        "/authorization?lang=pl",
+        "/authorization/new",
+        "/authorization/roles/editor",
+        "/authorization/bindings",
+        "/authorization/effective",
+        "/authorization/panel/roles",
+        "/authorization/panel/bindings",
+        "/authorization/panel/effective",
+        "/authorization/filter?filter=ed&role=editor",
+        "/authorization/filter",
         "/lab",
         "/guarded",
         "/tasks/suggest-title",
@@ -215,6 +229,7 @@ async def test_a_page_is_whole_and_a_fragment_is_not(showcase: Starlette) -> Non
         "/tasks/list?page=99",
         "/tasks/list?page=x",
         "/activity/more?after=x",
+        "/authorization/roles/nothing",
     ],
 )
 async def test_the_showcase_answers_what_does_not_exist_with_404(
@@ -811,9 +826,10 @@ async def test_the_refusals_of_the_services_are_polish(showcase: Starlette) -> N
 
 
 @pytest.mark.asyncio
-async def test_a_notice_goes_to_its_own_region(showcase: Starlette) -> None:
+async def test_a_notice_goes_to_the_region_of_the_page(showcase: Starlette) -> None:
     status, _, answer = await request(showcase, "POST", "/lab/notice")
-    assert (status, "lab-notices" in answer) == (200, True)
+    # a page holds one region: the notice of the lab goes to the one of the page
+    assert (status, "#toasts" in answer, "lab-notices" in answer) == (200, True, False)
 
 
 @pytest.mark.asyncio
@@ -847,12 +863,24 @@ def ui_names_used(directory: Path, /) -> Set[str]:
     return names
 
 
+# what `page` writes on every page itself, so a page of the showcase never calls it: a page holds
+# one toast region, as a second one in the same corner would overlap it
+WRITTEN_BY_PAGE: Set[str] = {"toast_region"}
+
+
 def test_the_showcase_uses_every_component() -> None:
     public = {name for name in vars(ui) if not name.startswith("_")}
-    assert sorted(public - ui_names_used(SHOWCASE)) == [], (
+    assert sorted(public - WRITTEN_BY_PAGE - ui_names_used(SHOWCASE)) == [], (
         "a component without an example: use it in examples/showcase"
     )
     assert sorted(ui_names_used(SHOWCASE) - public) == []
+
+
+@pytest.mark.asyncio
+async def test_every_page_of_the_showcase_holds_the_one_toast_region(showcase: Starlette) -> None:
+    for path in ("/", "/tasks", "/lab", "/authorization"):
+        _, _, answer = await request(showcase, "GET", path)
+        assert answer.count("data-toast-region") == 1, path
 
 
 # Every address the markup holds, by the attribute and the method it asks with
@@ -1016,6 +1044,40 @@ async def test_no_page_holds_one_id_twice(target: str) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "target",
+    [*PAGES, "/authorization", "/authorization/bindings", "/authorization/effective"],
+)
+async def test_the_later_style_of_an_element_is_declared_later(target: str) -> None:
+    # an element is given its base look first and what changes it after: a later style which sets
+    # a property of an earlier one has to stand after it in the stylesheet, or the base wins
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        _, _, sheet = await call(app, "GET", "/assets/paive.css")
+        _, _, content = await call(app, "GET", target)
+
+    position: MutableMapping[str, int] = {}
+    properties: MutableMapping[str, Set[str]] = {}
+    for number, line in enumerate(sheet.decode().splitlines()):
+        if (rule := re.match(r"\.(pv-[0-9a-f]+)\{([^{}]*)\}", line)) is not None:
+            position.setdefault(rule[1], number)
+            properties.setdefault(
+                rule[1], {part.split(":")[0] for part in rule[2].split(";") if ":" in part}
+            )
+
+    wrong: MutableSet[tuple[str, str, str]] = set()
+    for classes in re.findall(r'\sclass="([^"]*)"', content.decode()):
+        styles = [name for name in classes.split() if name in position]
+        for index, earlier in enumerate(styles):
+            for later in styles[index + 1 :]:
+                shared = properties[earlier] & properties[later]
+                if shared and position[later] < position[earlier]:
+                    wrong.add((earlier, later, ",".join(sorted(shared))))
+
+    assert not wrong, f"{target}: {sorted(wrong)}"
+
+
+@pytest.mark.asyncio
 async def test_the_showcase_is_in_polish_when_asked_to(showcase: Starlette) -> None:
     status, _, polish = await request(showcase, "GET", "/?lang=pl")
     assert status == 200
@@ -1088,3 +1150,200 @@ async def test_a_refused_note_is_the_form_with_a_422_and_a_saved_one_the_list_an
     assert "Kept" not in saved.split('id="lab-note-form"')[1]
     assert "There is a problem" not in saved
     assert [note.title for note in data.NOTES] == ["Kept"]
+
+
+@pytest.mark.asyncio
+async def test_a_saved_deploy_key_leaves_the_form_and_a_refused_one_is_the_form_as_sent(
+    showcase: Starlette,
+) -> None:
+    sent = {"name": "Robot", "expiry": "never", "environment": "production", "pv-lists": "scopes"}
+    status, _, saved = await request(
+        showcase, "POST", "/lab/key", headers=FORM, body=form_of(**sent, scopes=["workflow"])
+    )
+    assert status == 200
+    # a toast alone: the form stays in the page as it is, and counts from what it sent
+    assert "Key saved." in saved
+    assert 'id="lab-key"' not in saved
+
+    status, _, refused = await request(
+        showcase,
+        "POST",
+        "/lab/key",
+        headers=FORM,
+        body=form_of(**{**sent, "name": ""}, scopes=["workflow", "admin:org", "other"]),
+    )
+    assert status == 422
+    assert 'id="lab-key"' in refused
+    assert 'value="production" checked' in refused
+    # what was sent of the scopes, as far as an enabled option has it
+    assert 'value="workflow" checked' in refused
+    assert 'value="repo:read" checked' not in refused
+    assert 'value="admin:org" checked' not in refused
+    assert "data-unsaved=" in refused
+
+
+ROLE = {
+    "name": "support",
+    "description": "Answers the chat",
+    "permissions": ["chat:read", "chat:send"],
+}
+
+
+def role_form(**fields: str | Sequence[str]) -> bytes:
+    return form_of(**{**ROLE, "pv-lists": "permissions", **fields})
+
+
+@pytest.mark.asyncio
+async def test_the_roles_page_counts_what_each_role_holds_and_who_is_bound(
+    showcase: Starlette,
+) -> None:
+    assert len(roles.ALL_PERMISSIONS) == 18
+    assert {name: len(role.permissions) for name, role in roles.ROLES.items()} == {
+        "admin": 18,
+        "editor": 9,
+        "reviewer": 5,
+        "viewer": 6,
+        "auditor": 3,
+    }
+    assert {name: roles.bound(name) for name in roles.ROLES} == {
+        "admin": 1,
+        "editor": 3,
+        "reviewer": 2,
+        "viewer": 4,
+        "auditor": 1,
+    }
+    status, _, body = await request(showcase, "GET", "/authorization/roles/editor")
+    assert status == 200
+    assert "Bindings of this role: 3" in body
+    assert body.count('aria-current="true"') >= 1
+    assert body.count("pv-lists") == len(roles.PERMISSIONS)
+
+
+@pytest.mark.asyncio
+async def test_a_role_is_created_changed_renamed_and_deleted(showcase: Starlette) -> None:
+    status, response, answer = await request(
+        showcase, "POST", "/authorization/roles", headers=FORM, body=role_form()
+    )
+    assert status == 200
+    assert response["hx-replace-url"] == "/authorization/roles/support"
+    assert "Role support saved." in answer
+    assert roles.ROLES["support"].permissions == ("chat:read", "chat:send")
+    assert list(roles.ROLES)[-1] == "support"
+
+    # a rename keeps its place and its bindings
+    roles.BINDINGS.append(roles.Binding(member="Ada Lovelace", role="support"))
+    status, response, _ = await request(
+        showcase,
+        "PUT",
+        "/authorization/roles/support",
+        headers=FORM,
+        body=role_form(name="helpdesk", permissions=["chat:read", "chat:send", "files:read"]),
+    )
+    assert status == 200
+    assert response["hx-replace-url"] == "/authorization/roles/helpdesk"
+    assert list(roles.ROLES)[-1] == "helpdesk"
+    assert "support" not in roles.ROLES
+    assert roles.ROLES["helpdesk"].permissions == ("chat:read", "chat:send", "files:read")
+    assert roles.bound("helpdesk") == 1
+
+    status, response, answer = await request(showcase, "DELETE", "/authorization/roles/helpdesk")
+    assert status == 200
+    assert response["hx-replace-url"] == "/authorization/roles/auditor"
+    assert "Role helpdesk deleted." in answer
+    assert "helpdesk" not in roles.ROLES
+    assert roles.bound("helpdesk") == 0
+
+
+@pytest.mark.asyncio
+async def test_a_set_with_none_checked_is_a_role_with_no_permission(showcase: Starlette) -> None:
+    status, _, _ = await request(
+        showcase,
+        "POST",
+        "/authorization/roles",
+        headers=FORM,
+        body=form_of(name="empty", **{"pv-lists": "permissions"}),
+    )
+    assert status == 200
+    assert roles.ROLES["empty"].permissions == ()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fields", "said"),
+    [
+        ({"name": ""}, "Enter a name"),
+        ({"name": "Bad Name"}, "Use lowercase letters, digits and hyphens"),
+        ({"name": "a" * 41}, "Use at most 40 characters"),
+        ({"name": "editor"}, "A role of this name exists already"),
+        ({"description": "d" * 121}, "Use at most 120 characters"),
+        ({"permissions": ["chat:read", "nothing:at-all"]}, "Choose from the permissions listed"),
+    ],
+)
+async def test_a_role_which_is_refused_is_the_editor_again_with_the_error(
+    showcase: Starlette, fields: Mapping[str, str | Sequence[str]], said: str
+) -> None:
+    status, _, answer = await request(
+        showcase, "POST", "/authorization/roles", headers=FORM, body=role_form(**fields)
+    )
+    assert status == 422
+    assert said in answer
+    assert "<form" in answer
+    assert "nothing:at-all" not in answer
+    assert list(roles.ROLES) == ["admin", "editor", "reviewer", "viewer", "auditor"]
+
+
+@pytest.mark.asyncio
+async def test_a_role_may_keep_its_own_name(showcase: Starlette) -> None:
+    status, _, _ = await request(
+        showcase,
+        "PUT",
+        "/authorization/roles/editor",
+        headers=FORM,
+        body=role_form(name="editor", description="Changed"),
+    )
+    assert status == 200
+    assert roles.ROLES["editor"].description == "Changed"
+
+
+@pytest.mark.asyncio
+async def test_what_is_not_there_or_not_allowed_is_refused_without_a_change(
+    showcase: Starlette,
+) -> None:
+    for method, target in (
+        ("PUT", "/authorization/roles/nothing"),
+        ("DELETE", "/authorization/roles/nothing"),
+    ):
+        status, _, _ = await request(showcase, method, target, headers=FORM, body=role_form())
+        assert status == 404, target
+
+    status, _, answer = await request(showcase, "DELETE", "/authorization/roles/admin")
+    assert status == 409
+    assert "A system role cannot be deleted." in answer
+    assert "admin" in roles.ROLES
+    status, _, _ = await request(showcase, "GET", "/authorization/panel/nothing")
+    assert status == 404
+    status, _, _ = await request(
+        showcase, "POST", "/authorization/roles", headers=FORM, body=b"x" * 20_000
+    )
+    assert status == 413
+
+
+@pytest.mark.asyncio
+async def test_the_filter_keeps_the_role_which_is_open_current(showcase: Starlette) -> None:
+    _, _, answer = await request(showcase, "GET", "/authorization/filter?filter=ED&role=editor")
+    assert "editor" in answer
+    assert "reviewer" not in answer
+    assert 'aria-current="true"' in answer
+    _, _, none = await request(showcase, "GET", "/authorization/filter?filter=zzz")
+    assert "No role matches." in none
+
+
+@pytest.mark.asyncio
+async def test_the_effective_permissions_name_the_roles_which_grant_them(
+    showcase: Starlette,
+) -> None:
+    assert roles.granting("audit:read") == ["admin", "auditor"]
+    roles.ROLES.clear()
+    roles.ROLES["empty"] = roles.Role(name="empty", description="", permissions=())
+    _, _, answer = await request(showcase, "GET", "/authorization/effective")
+    assert "No role" in answer

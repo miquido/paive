@@ -35,9 +35,9 @@ from paive.components import (
     Target,
     ui,
 )
+from paive.components._base import TONE_MARKS
 from paive.components._chat import (
     _BUBBLE,  # pyright: ignore[reportPrivateUsage]
-    _STATUS_TONES,  # pyright: ignore[reportPrivateUsage]
     chat_composer,
     chat_log,
     chat_message,
@@ -405,7 +405,7 @@ def test_a_failed_step_is_heavier_and_coloured_by_its_tone() -> None:
     plain = render(chat_step("x", status=ChatStatus(text="Done")))
     failed = render(chat_step("x", status=ChatStatus(text="Failed", tone="error")))
     assert plain != failed.replace("Failed", "Done")
-    error = _STATUS_TONES["error"]
+    error = TONE_MARKS["error"]
     assert error is not None
     assert error.name in failed
     assert error.name not in plain
@@ -697,7 +697,7 @@ def test_a_pending_item_writes_its_end_texts_hidden_after_its_pending_line(item:
     assert f">{Texts().chat_stopped_text}</span>" in html[stopped:]
     assert f">{Texts().chat_interrupted_text}</span>" in html[interrupted:]
     # the tones of a status: stopped is a warning, interrupted an error
-    warning, error = _STATUS_TONES["warning"], _STATUS_TONES["error"]
+    warning, error = TONE_MARKS["warning"], TONE_MARKS["error"]
     assert warning is not None
     assert error is not None
     assert warning.name in html[stopped:interrupted]

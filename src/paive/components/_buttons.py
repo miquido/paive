@@ -1,14 +1,16 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from typing import Final, Literal, cast
 
 from paive._context import state_of
 from paive._download_sources import CheckedDownload
-from paive._hooks import COPY, COPY_FROM, COPY_TEXT, DOWNLOAD_FRAME
+from paive._hooks import COPY, COPY_FROM, COPY_TEXT, DOWNLOAD_FRAME, SPIN
 from paive._routing import Address, address_for, download_address
 from paive.components import _icons
 from paive.components._base import (
+    ERROR_PAINT,
     SYNC_DROP,
     SYNC_REPLACE,
+    TEXT_STYLES,
     Action,
     ActionAttributes,
     ButtonSize,
@@ -30,70 +32,185 @@ from paive.components._icons import IconName
 from paive.markup import Child, HxAttributes, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts
 
+
+def pending_rules(within: str = "", /) -> Mapping[str, Mapping[str, str]]:
+    """The rules of a button whose request is in flight, for the styles which carry them (internal).
+
+    htmx puts its class on the element which sends the request, matched as an attribute because the
+    grammar of selectors has no classes. The button is not disabled, which would take the focus from
+    it, so this is how it shows: a ring turns where the icon was, the label stays, and a button
+    without an icon gets the ring before its label. ``within`` is the selector of the button below
+    the element in flight, none for the button which sends it; the ring turns by ``--button-spin``,
+    which the button declares.
+    """
+    flight: str = f'[class~="htmx-request"]{within}'
+    return {
+        flight: {"cursor": "progress"},
+        f"{flight} > svg": {"display": "none"},
+        f"{flight}::before": {
+            "content": '""',
+            "box-sizing": "border-box",
+            "flex": "none",
+            "width": "1rem",
+            "height": "1rem",
+            "border": "2px solid currentcolor",
+            "border-right-color": "transparent",
+            "border-radius": "50%",
+            "animation": "var(--button-spin)",
+        },
+    }
+
+
+# a disabled button is flat: the fill of a disabled one and the text colour of one, no dimming. It
+# is a ``disabled`` button or one which says it by ``aria-disabled`` (a button which keeps the
+# focus, as the bulk actions without a selection). The rules of the pointer name ``_ENABLED``, so a
+# disabled button does not answer to them
+_ENABLED: Final = ':not([disabled]):not([aria-disabled="true"])'
+_DISABLED_FILL: Final[Mapping[str, str]] = {
+    "color": "var(--pv-text-disabled)",
+    "background": "var(--pv-fill-disabled)",
+}
+
+
+def _when_disabled(look: Mapping[str, str], /) -> Mapping[str, Mapping[str, str]]:
+    return {"[disabled]": look, '[aria-disabled="true"]': look}
+
+
 # styles are plain values - the application declares them as `Styles` state, see `STYLES`
+# the edge is transparent, never a colour: a translucent fill under a coloured edge shows twice
+# there, and the transparent edge is what forced colours draw. It takes 1px of the side padding, so
+# the width is the label and the padding of the board
 _BUTTON: Final = htmx.style(
+    {
+        **TEXT_STYLES["label-medium"],
+        "font-weight": 500,
+        # the spinner of a request in flight, which stands still with less motion
+        "--button-spin": f"{SPIN} 0.8s linear infinite",
+    },
     display="inline-flex",
     align_items="center",
     justify_content="center",
-    gap="0.4rem",
-    padding="0.5rem 0.9rem",
-    font="inherit",
-    font_size="0.9rem",
-    font_weight=500,
-    line_height=1.2,
+    box_sizing="border-box",
+    height="2rem",
+    gap="0.5rem",
+    padding="0 calc(0.75rem - 1px)",
+    font_family="inherit",
     color="var(--pv-accent-text)",
     text_decoration="none",
     white_space="nowrap",
     cursor="pointer",
     background="var(--pv-accent)",
-    border="1px solid var(--pv-accent)",
+    border="1px solid transparent",
     border_radius="var(--pv-radius)",
     when={
-        ":hover": {"text-decoration": "none", "filter": "brightness(1.08)"},
+        ":hover": {"text-decoration": "none"},
         ":focus-visible": focus_ring(2),
-        "[disabled]": {"cursor": "not-allowed", "opacity": 0.6},
-        # a request in flight (htmx puts its class on the element, matched as an attribute because
-        # the grammar of selectors has no classes) - the button is not disabled, which would take
-        # the focus from it, so this is how it shows
-        '[class~="htmx-request"]': {"cursor": "progress", "opacity": 0.7},
+        **_when_disabled({"cursor": "not-allowed"}),
+        **pending_rules(),
     },
+    media={"(prefers-reduced-motion: reduce)": {"--button-spin": "none"}},
 )
-_BUTTON_VARIANTS: Final[Mapping[Variant, Style | None]] = {
-    "primary": None,
-    "secondary": htmx.style(color="var(--pv-accent)", background="transparent"),
-    "ghost": htmx.style(
-        color="var(--pv-text)", background="transparent", border_color="var(--pv-border)"
+# a state "a step or two darker" than the fill it starts from is that fill mixed with black, so the
+# dark scheme follows by itself
+_BUTTON_VARIANTS: Final[Mapping[Variant, Style]] = {
+    # the fill under the pointer is its own token, the pressed one a darker mix of it
+    "primary": htmx.style(
+        when={
+            f"{_ENABLED}:hover": {"background": "var(--pv-accent-hover)"},
+            f"{_ENABLED}:active": {
+                "background": "color-mix(in srgb, var(--pv-accent-hover), black 23%)"
+            },
+            **_when_disabled(_DISABLED_FILL),
+        }
     ),
-    "danger": htmx.style(background="var(--pv-bad)", border_color="var(--pv-bad)"),
+    # the translucent fill is the shape
+    "secondary": htmx.style(
+        color="var(--pv-text)",
+        background="var(--pv-fill)",
+        when={
+            f"{_ENABLED}:hover": {"background": "var(--pv-fill-hover)"},
+            f"{_ENABLED}:active": {"background": "var(--pv-fill-pressed)"},
+            **_when_disabled(_DISABLED_FILL),
+        },
+    ),
+    # no fill at rest, one under the pointer and pressed
+    "ghost": htmx.style(
+        color="var(--pv-text)",
+        background="transparent",
+        when={
+            f"{_ENABLED}:hover": {"background": "var(--pv-fill-ghost-hover)"},
+            f"{_ENABLED}:active": {"background": "var(--pv-fill-ghost-pressed)"},
+            **_when_disabled({"color": "var(--pv-text-disabled)"}),
+        },
+    ),
+    # --pv-bad is a text colour, too light a fill for white in the dark scheme: the fill is its
+    # own token, with the white of the button on it, darker under the pointer and pressed
+    "danger": htmx.style(
+        background="var(--pv-bad-fill)",
+        when={
+            f"{_ENABLED}:hover": {
+                "background": "color-mix(in srgb, var(--pv-bad-fill), black 17%)"
+            },
+            f"{_ENABLED}:active": {
+                "background": "color-mix(in srgb, var(--pv-bad-fill), black 31%)"
+            },
+            ":focus-visible": focus_ring(2, color="var(--pv-focus-danger)"),
+            **_when_disabled(_DISABLED_FILL),
+        },
+    ),
+    # a quiet destructive button: the tint of an error and the text of an error on a tint (--pv-bad
+    # drawn towards --pv-text, which darkens it in the light scheme and lightens it in the dark
+    # one), the fill growing towards --pv-bad under the pointer and pressed
+    "subtle-danger": htmx.style(
+        color=ERROR_PAINT.text,
+        background="var(--pv-bad-soft)",
+        when={
+            f"{_ENABLED}:hover": {
+                "background": "color-mix(in srgb, var(--pv-bad-soft), var(--pv-bad) 10%)"
+            },
+            f"{_ENABLED}:active": {
+                "background": "color-mix(in srgb, var(--pv-bad-soft), var(--pv-bad) 20%)"
+            },
+            ":focus-visible": focus_ring(2, color="var(--pv-focus-danger)"),
+            **_when_disabled(_DISABLED_FILL),
+        },
+    ),
 }
+# the variants which mark an action as destructive
+DESTRUCTIVE_VARIANTS: Final[Set[Variant]] = frozenset({"danger", "subtle-danger"})
 _BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
     "medium": None,
     # the minimum height keeps the target at 24px whatever the root size is
-    "small": htmx.style(padding="0.25rem 0.55rem", font_size="0.8rem", min_height="24px"),
+    "small": htmx.style(
+        {**TEXT_STYLES["paragraph-small"], "font-weight": 500},
+        height="1.5rem",
+        min_height="24px",
+        gap="0.25rem",
+        padding="0 calc(0.5rem - 1px)",
+    ),
 }
 _BUTTON_BLOCK: Final = htmx.style(display="flex", width="100%")
-# a button of an icon alone: a square, well beyond the 24px of a target
-_ICON_BUTTON: Final = htmx.style(
-    padding="0.5rem", min_width="2.25rem", min_height="2.25rem", font_size="1rem", line_height=1
-)
+# a button of an icon alone: a square as high as the button is
+_ICON_BUTTON: Final = htmx.style(padding="0", width="2rem")
 _ICON_BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
     "medium": None,
-    "small": htmx.style(padding="0.25rem", min_width="2rem", min_height="2rem"),
+    # the minimum width keeps the target at 24px whatever the root size is
+    "small": htmx.style(width="1.5rem", min_width="24px"),
 }
 # the row of a copy button and its status (the muted text which says it copied)
 _COPY_ROW: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     display="inline-flex",
     justify_self="start",
     align_items="center",
     gap="0.5rem",
-    font_size="0.85rem",
     color="var(--pv-muted)",
 )
 
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     _BUTTON,
-    (style for style in _BUTTON_VARIANTS.values() if style is not None),
+    _BUTTON_VARIANTS.values(),
     (style for style in _BUTTON_SIZES.values() if style is not None),
     _BUTTON_BLOCK,
     _ICON_BUTTON,
@@ -135,7 +252,7 @@ def download_data(
 
 
 def action_attributes(
-    action: Action | Literal["submit"] | None,
+    action: Action | Literal["submit", "reset"] | None,
     /,
     *,
     sent: Requested | None = None,
@@ -188,7 +305,7 @@ def live_attributes(
 @adopts_id
 def button(
     label: Child,
-    action: Action | Literal["submit"] | None = None,
+    action: Action | Literal["submit", "reset"] | None = None,
     *,
     variant: Variant = "primary",
     size: ButtonSize = "medium",
@@ -204,11 +321,13 @@ def button(
     ----------
     label : Child
         What the button says.
-    action : Action | Literal["submit"] | None
-        A ``Action`` to send on click, ``"submit"`` for the form the button is in, or ``None``
+    action : Action | Literal["submit", "reset"] | None
+        A ``Action`` to send on click, ``"submit"`` for the form the button is in, ``"reset"`` for
+        the button which puts the fields of its form back to what they were loaded with, or ``None``
         for a plain button, which scripts react to through ``data``.
     variant : Variant
-        Look of the button: ``primary``, ``secondary``, ``ghost`` or ``danger``.
+        Look of the button: ``primary``, ``secondary``, ``ghost``, ``danger`` or ``subtle-danger``
+        (the quiet destructive one, for a delete next to a save).
     size : ButtonSize
         ``medium`` or ``small``.
     block : bool
@@ -220,7 +339,8 @@ def button(
         ``data-*`` attributes.
     disabled : bool
         The button cannot be used - it is shown with the cursor ``not-allowed``. Not what a request
-        does meanwhile: that never disables it.
+        does meanwhile: that never disables it, it shows a turning ring in place of its icon (before
+        its label when it has none).
     icon : IconName | None
         An icon before the label, decoration - the label says what the button does.
 
@@ -228,10 +348,10 @@ def button(
     """
     sent, written = split_data(action_attributes(action, data=data))
     return htmx.button(
-        None if icon is None else _icons.icon(icon),
+        None if icon is None else _icons.icon(icon, size="small"),
         plain_name(label, what="A button label"),
         id=own_id(id, what="Button id"),
-        type="submit" if action == "submit" else "button",
+        type=action if isinstance(action, str) else "button",
         css=button_styles(variant, size, block),
         data=written,
         disabled=disabled,
@@ -261,11 +381,11 @@ def icon_button(
         What the button does - its accessible name and its tooltip (``title``), required because
         the icon is no name.
     action : Action | Literal["submit"] | None
-        As for ``button``.
+        As for ``button``, except that it does not take ``"reset"``.
     variant : Variant
         Look of the button, ``ghost`` when not given.
     size : ButtonSize
-        ``medium`` (2.25rem) or ``small`` (2rem) - both beyond the 24px of a target.
+        ``medium`` (2rem) or ``small`` (1.5rem) - the 24px of a target at least.
     id : str | Target | None
         Identifier of the button.
     data : Mapping[str, str] | None
@@ -279,7 +399,7 @@ def icon_button(
 
     sent, written = split_data(action_attributes(action, data=data))
     return htmx.button(
-        _icons.icon(icon),
+        _icons.icon(icon, size="small"),
         id=own_id(id, what="Button id"),
         type="submit" if action == "submit" else "button",
         aria_label=label,
@@ -311,7 +431,7 @@ def link_button(
     ``icon``, ``id`` and ``data`` are as for ``button``. A link has no ``disabled``.
     """
     return htmx.a(
-        None if icon is None else _icons.icon(icon),
+        None if icon is None else _icons.icon(icon, size="small"),
         plain_name(label, what="A button label"),
         href=address_for(href, "get"),
         id=own_id(id, what="Button id"),
@@ -396,7 +516,7 @@ def copy_button(
     )
     return copy_row(
         htmx.button(
-            _icons.icon("copy"),
+            _icons.icon("copy", size="small"),
             label,
             type="button",
             data={COPY: copied_label, **source},
@@ -435,7 +555,7 @@ def download_button(
     """
     checked: CheckedDownload = download_address(endpoint)
     return htmx.a(
-        None if icon is None else _icons.icon(icon),
+        None if icon is None else _icons.icon(icon, size="small"),
         plain_name(label, what="A button label"),
         href=checked.address,
         download=True,

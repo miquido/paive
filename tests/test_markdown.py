@@ -8,7 +8,8 @@ import html5lib
 import pytest
 
 from paive.components import PROSE, STYLES, ui
-from paive.components._markdown import markdown
+from paive.components._fields import CHECKBOX
+from paive.components._markdown import _TASK_CHECKBOX, markdown
 from paive.markup import MarkupError, render
 
 REL = 'rel="nofollow noopener noreferrer"'
@@ -19,7 +20,7 @@ WRAP = '<div data-scroll-cue="" role="region" aria-label="Table" tabindex="0">'
 def _html(text: str, *, heading_offset: int = 1, images: bool = False, breaks: bool = False) -> str:
     # the markup inside the container, without the generated class names
     written = re.sub(
-        r' class="pv-[0-9a-f]+"',
+        r' class="pv-[0-9a-f]+(?: pv-[0-9a-f]+)*"',
         "",
         render(markdown(text, heading_offset=heading_offset, images=images, breaks=breaks)),
     )
@@ -542,3 +543,24 @@ def test_a_fenced_code_block_has_a_copy_row_only_with_copy() -> None:
 def test_every_fenced_code_block_of_a_text_has_its_own_copy_row() -> None:
     html = render(markdown("```\na\n```\n\n> ```\n> b\n> ```", copy=True))
     assert html.count("<button") == 2
+
+
+def test_a_task_checkbox_is_drawn_as_the_checkbox_of_the_fields_by_the_root() -> None:
+    # the rules of ``CHECKBOX`` for the inputs of the items, written once on the root, so a text of
+    # tasks carries no class on each of them
+    written = render(markdown("- [x] a\n- [ ] b"))
+    assert written.startswith(f'<div class="{PROSE.name} {_TASK_CHECKBOX.name}">')
+    assert written.count("class=") == 1
+    assert len(_TASK_CHECKBOX.rules) == len(CHECKBOX.rules)
+    for task, own in zip(_TASK_CHECKBOX.rules, CHECKBOX.rules, strict=True):
+        assert task.suffix == f' li[data-task="true"] input{own.suffix}'
+        assert task.declarations == own.declarations
+        assert task.condition == own.condition
+
+    # declared before the margin of the prose, which the box of the checkbox would overwrite
+    names = [style.name for style in STYLES.styles]
+    assert names.index(_TASK_CHECKBOX.name) < names.index(PROSE.name)
+    # a class named by its hash, written once into the stylesheet - a rule for each of the rules
+    assert re.fullmatch(r"pv-[0-9a-f]{16}", _TASK_CHECKBOX.name)
+    assert names.count(_TASK_CHECKBOX.name) == 1
+    assert STYLES.stylesheet().count(f".{_TASK_CHECKBOX.name} li") == len(CHECKBOX.rules)

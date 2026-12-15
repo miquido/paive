@@ -31,10 +31,22 @@ const onBefore = (event) => {
   }
 };
 
+// whether the form a request succeeded for is reset: decided once, by the first listener of its
+// end which asks - this module, which resets it, or unsaved.js, which settles what was sent when it
+// is not - and kept on the request, so neither depends on the order the listeners run in, and the
+// reset itself does not change the answer
+const resetsOnSuccess = (ctx) => {
+  ctx.pvFormResets ??=
+    resetting(ctx.sourceElement) &&
+    ctx.response.raw.ok &&
+    snapshot(ctx.sourceElement) === ctx.pvFormSnapshot;
+  return ctx.pvFormResets;
+};
+
 const onAfter = (event) => {
-  const { response, sourceElement, pvFormSnapshot } = event.detail.ctx;
-  if (resetting(sourceElement) && response.raw.ok && snapshot(sourceElement) === pvFormSnapshot) {
-    sourceElement.reset();
+  const { ctx } = event.detail;
+  if (resetsOnSuccess(ctx)) {
+    ctx.sourceElement.reset();
   }
 };
 
@@ -55,4 +67,4 @@ const install = () => {
   document.addEventListener("reset", onReset);
 };
 
-export { afterReset, install };
+export { afterReset, install, resetsOnSuccess };

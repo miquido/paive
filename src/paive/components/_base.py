@@ -41,6 +41,7 @@ from paive.markup import (
     Node,
     Poll,
     Style,
+    Styles,
     Swap,
     SwapStyle,
     Trigger,
@@ -50,12 +51,51 @@ from paive.markup import (
 from paive.texts import is_blank
 
 type Method = Literal["get", "post", "put", "patch", "delete"]
-type Variant = Literal["primary", "secondary", "ghost", "danger"]
+type Variant = Literal["primary", "secondary", "ghost", "danger", "subtle-danger"]
 type Size = Literal["small", "medium", "large"]
 type ButtonSize = Literal["small", "medium"]
 type Tone = Literal["info", "success", "warning", "error"]
 type Heading = Literal[2, 3, 4, 5, 6]
 type Anchor = Literal["start", "end"]
+type TextStyle = Literal[
+    "heading-large",
+    "heading-medium",
+    "heading-small",
+    "paragraph-medium",
+    "label-medium",
+    "paragraph-small",
+    "code-small",
+    "code-medium",
+]
+
+# the type scale of the design: the size, the line height and the weight of each text style. Sizes
+# are in rem (16px at the default root); a line height is a unitless ratio ``calc(line / size)``, so
+# a text set larger than its style (a heading of another size) keeps its proportion instead of
+# overlapping. ``base.css`` writes h1-h3 and the body by the same values (tests compare them); its
+# h4-h6 are the body size at a heavier weight and are not a style here
+TEXT_STYLES: Final[Mapping[TextStyle, Mapping[str, str | int]]] = {
+    "heading-large": {"font-size": "1.5rem", "line-height": "calc(32 / 24)", "font-weight": 500},
+    "heading-medium": {"font-size": "1.25rem", "line-height": "calc(28 / 20)", "font-weight": 500},
+    "heading-small": {"font-size": "1rem", "line-height": "calc(24 / 16)", "font-weight": 500},
+    "paragraph-medium": {
+        "font-size": "0.875rem",
+        "line-height": "calc(20 / 14)",
+        "font-weight": 400,
+    },
+    # the weight is the one of its place: 500 on a button
+    "label-medium": {"font-size": "0.875rem", "line-height": "calc(16 / 14)"},
+    "paragraph-small": {"font-size": "0.75rem", "line-height": "calc(16 / 12)", "font-weight": 400},
+    "code-small": {
+        "font-family": "var(--pv-mono)",
+        "font-size": "0.75rem",
+        "line-height": "calc(16 / 12)",
+    },
+    "code-medium": {
+        "font-family": "var(--pv-mono)",
+        "font-size": "0.8125rem",
+        "line-height": "calc(20 / 13)",
+    },
+}
 
 # the popover of a menu or a ``popover`` is placed by the browser next to its invoker (its implicit
 # anchor, as the invoker names it by ``commandfor`` or ``popovertarget``), flipping to the other
@@ -69,7 +109,7 @@ ANCHORED_PANEL: Final = htmx.style(
     color="var(--pv-text)",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    border_radius="0.5rem",
     box_shadow="var(--pv-shadow)",
     position_try_fallbacks="flip-block, flip-inline",
 )
@@ -81,7 +121,7 @@ ANCHOR_AREAS: Final[Mapping[Anchor, Style]] = {
 }
 
 
-def focus_ring(offset: int, /, *, color: str = "var(--pv-accent)") -> Mapping[str, str]:
+def focus_ring(offset: int, /, *, color: str = "var(--pv-focus)") -> Mapping[str, str]:
     """The declarations of the focus outline: 2px of ``color``, ``offset`` pixels from the box."""
     return {"outline": f"2px solid {color}", "outline-offset": f"{offset}px"}
 
@@ -110,13 +150,76 @@ HEADINGS: Final[Mapping[Heading, Callable[..., Node]]] = _Headings(
 # keys of a view and of the nodes of a graph
 KEY_TEXT: Final = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
-# what a tone is - how it is announced and its color, the base look for no color
-TONES: Final[Mapping[Tone, tuple[Literal["alert", "status"], str | None]]] = {
-    "info": ("status", None),
-    "success": ("status", "var(--pv-ok)"),
-    "warning": ("alert", "var(--pv-warn)"),
-    "error": ("alert", "var(--pv-bad)"),
+
+# Neutral/200 of the design - the edge of a control at rest, between the decorative border and the
+# strong one - which the palette has no token for
+NEUTRAL_EDGE: Final = "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 25%)"
+
+
+def _readable_on(color: str, /) -> str:
+    # the tone colour drawn toward the page text: darker in light, lighter in dark - the text of the
+    # tinted looks (a badge, a message), 4.5:1 or more on the tint, the surface, the page and
+    # ``--pv-accent-soft`` in both schemes (the tests prove it)
+    return f"color-mix(in srgb, {color} 70%, var(--pv-text))"
+
+
+class TonePaint(NamedTuple):
+    """The colour of a tone, the tint under a text of that colour and the text for the tint.
+
+    A text of ``color`` is readable on the surface, the page and its own ``soft`` tint, not on the
+    second surface or ``--pv-accent-soft``. A ``text`` is readable on all of them, and so is the
+    text to write on a tint or in a selected row.
+    """
+
+    color: str
+    soft: str
+    text: str
+
+
+class ToneLook(NamedTuple):
+    """What a tone is: how it is announced and its paint, ``None`` for the base look."""
+
+    role: Literal["alert", "status"]
+    paint: TonePaint | None
+
+
+# the paint of each tone, whose ``text`` is the one readable text on a tint: the badge, the message,
+# the avatar pairs, the strings of JSON, the error summary and the subtle-danger button read it
+SUCCESS_PAINT: Final = TonePaint("var(--pv-ok)", "var(--pv-ok-soft)", _readable_on("var(--pv-ok)"))
+WARNING_PAINT: Final = TonePaint(
+    "var(--pv-warn)", "var(--pv-warn-soft)", _readable_on("var(--pv-warn)")
+)
+ERROR_PAINT: Final = TonePaint("var(--pv-bad)", "var(--pv-bad-soft)", _readable_on("var(--pv-bad)"))
+TONES: Final[Mapping[Tone, ToneLook]] = {
+    "info": ToneLook("status", None),
+    "success": ToneLook("status", SUCCESS_PAINT),
+    "warning": ToneLook("alert", WARNING_PAINT),
+    "error": ToneLook("alert", ERROR_PAINT),
 }
+# the looks a tone gives over the base look of several components, ``None`` for the base look. An
+# equal style is declared once, where the first of them stands: declared by a module, a look would
+# stand before the base look of a module which comes after it. So ``STYLES`` below alone declares
+# them, and ``components`` declares it after the styles of every module
+# a text of the tone on its tint: the tag, the message, the badge, two pairs of the avatar
+TONE_TINTS: Final[Mapping[Tone, Style | None]] = {
+    tone: htmx.style(color=paint.text, background=paint.soft) if paint else None
+    for tone, (_, paint) in TONES.items()
+}
+# the colour of the tone: the icon of a toast, the bar of a waterfall
+TONE_COLORS: Final[Mapping[Tone, Style | None]] = {
+    tone: htmx.style(color=paint.color) if paint else None for tone, (_, paint) in TONES.items()
+}
+# the colour of the tone, bolder: the status and the notice of a chat, the markers of a diff
+TONE_MARKS: Final[Mapping[Tone, Style | None]] = {
+    tone: htmx.style(color=paint.color, font_weight=600) if paint else None
+    for tone, (_, paint) in TONES.items()
+}
+STYLES: Final = Styles.of(
+    style
+    for looks in (TONE_TINTS, TONE_COLORS, TONE_MARKS)
+    for style in looks.values()
+    if style is not None
+)
 
 # what a request does to the activated control: it is dropped while another one runs, never
 # disabled - a disabled control loses the focus
@@ -152,7 +255,7 @@ def tone_role(tone: Tone) -> Literal["alert", "status"]:
     if tone not in TONES:
         raise MarkupError(f"Unknown tone: {tone!r}")
 
-    return TONES[tone][0]
+    return TONES[tone].role
 
 
 # what `#id` selects as written - other characters of an identifier would need escaping

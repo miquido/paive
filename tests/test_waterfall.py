@@ -178,7 +178,7 @@ def test_the_tone_is_a_class_which_sets_the_colour() -> None:
     assert plain != failed
     sheet = STYLES.stylesheet()
     assert "color:var(--pv-bad)" in sheet
-    assert "color:var(--pv-accent)" in sheet
+    assert "color:var(--pv-accent-fg)" in sheet
     assert "style=" not in failed
 
 

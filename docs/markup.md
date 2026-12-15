@@ -321,10 +321,11 @@ refuses most of it before the code runs.
     backslashes, `@`, comments, functions which load something (listed in
     [What Is Accepted](frontend.md#what-is-accepted)), unbalanced brackets or quotes, selectors
     outside a closed grammar of states, attributes, descendants, `:not/:is/:where/:has` one level
-    deep and a final pseudo-element, and media conditions which are not balanced. Also styles which
-    browsers would drop: properties CSS does not have, numbers without a unit where one is needed
-    (`width=100`), unquoted attribute values which are not identifiers (`[data-x=1]`) and anything
-    after a pseudo-element
+    deep and a final pseudo-element (of the vendor ones, only the twelve of a range, a progress bar
+    and a meter, such as `::-webkit-slider-thumb`, `::-moz-progress-bar` and `::-webkit-meter-bar`),
+    and media conditions which are not balanced. Also styles which browsers would drop: properties
+    CSS does not have, numbers without a unit where one is needed (`width=100`), unquoted attribute
+    values which are not identifiers (`[data-x=1]`) and anything after a pseudo-element
 - Control characters in text, enumerations outside their values, numbers out of range, and invisible
     characters (bidirectional controls, zero width) in names and addresses. Text itself may hold
     them

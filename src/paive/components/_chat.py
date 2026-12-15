@@ -34,7 +34,8 @@ from paive._routing import Address, address_for, download_address
 from paive._streams import close_source
 from paive.branding import PULSE
 from paive.components._base import (
-    TONES,
+    TEXT_STYLES,
+    TONE_MARKS,
     Target,
     Tone,
     accessible_name,
@@ -59,6 +60,7 @@ from paive.components._drop_zone import (
     FILE_BUTTON,
     FILE_SIZE,
     HeldFiles,
+    chip_item,
     dragged_over,
     held_files,
     size_text,
@@ -93,7 +95,7 @@ _LOG: Final = htmx.style(
     scrollbar_gutter="stable",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    border_radius="var(--pv-radius-lg)",
     when={":focus-visible": focus_ring(2)},
 )
 # a message is as wide as its text, up to a share of the log, and its words wrap where they must
@@ -108,11 +110,11 @@ _SIDES: Final[Mapping[Side, Style]] = {
     "outgoing": htmx.style(align_self="flex-end", justify_items="end"),
 }
 _MESSAGE_META: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     display="flex",
     flex_wrap="wrap",
     align_items="baseline",
     gap="0.1rem 0.5rem",
-    font_size="0.8rem",
     color="var(--pv-muted)",
     when={" > strong": {"color": "var(--pv-text)", "font-weight": 600}},
 )
@@ -123,7 +125,7 @@ _BUBBLE: Final = htmx.style(
     padding="0.5rem 0.75rem",
     overflow_wrap="anywhere",
     border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    border_radius="0.5rem",
     when={" > :first-child": {"margin-top": 0}, " > :last-child": {"margin-bottom": 0}},
 )
 # a bubble of plain text (a ``str``) keeps the line breaks which were typed; the words which are
@@ -134,21 +136,17 @@ _BUBBLE_SIDES: Final[Mapping[Side, Style]] = {
     "incoming": htmx.style(background="var(--pv-surface-2)"),
     "outgoing": htmx.style(
         background="var(--pv-accent-soft)",
-        border_color="var(--pv-accent)",
+        border_color="var(--pv-focus)",
     ),
 }
-_STATUS: Final = htmx.style(font_size="0.75rem", color="var(--pv-muted)")
+_STATUS: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
 # a status which is not plain (a failure, a warning) takes the colour of its tone and is heavier,
 # so it is not told by the colour alone
-_STATUS_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=color, font_weight=600) if color else None
-    for tone, (_, color) in TONES.items()
-}
 _TYPING: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     display="inline-flex",
     align_items="center",
     gap="0.5rem",
-    font_size="0.85rem",
     color="var(--pv-muted)",
 )
 _TYPING_DOTS: Final = htmx.style(display="inline-flex", gap="0.2rem")
@@ -168,9 +166,9 @@ _TYPING_DOT: Final = htmx.style(
 # a step of the work behind a reply is a compact, muted row with a rule at its start - no bubble,
 # no fill; the rule is a border, which forced colors keep
 _STEP: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     min_width=0,
     padding="0.1rem 0 0.1rem 0.75rem",
-    font_size="0.85rem",
     color="var(--pv-muted)",
     border_inline_start="2px solid var(--pv-border)",
     overflow_wrap="anywhere",
@@ -212,21 +210,19 @@ _STEP_BODY: Final = htmx.style(
     when={" > :first-child": {"margin-top": 0}, " > :last-child": {"margin-bottom": 0}},
 )
 _NOTICE: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     display="flex",
     flex_wrap="wrap",
     justify_content="center",
     gap="0 0.5rem",
     margin=0,
     padding="0 0.75rem",
-    font_size="0.8rem",
     text_align="center",
     overflow_wrap="anywhere",
 )
 # the colour is the tone's alone, so no rule of the base can win over it: info is the muted line
-_NOTICE_TONES: Final[Mapping[Tone, Style]] = {
-    tone: htmx.style(color=color, font_weight=600) if color else htmx.style(color="var(--pv-muted)")
-    for tone, (_, color) in TONES.items()
-}
+_NOTICE_INFO: Final = htmx.style(color="var(--pv-muted)")
+_NOTICE_TONES: Final[Mapping[Tone, Style | None]] = {**TONE_MARKS, "info": _NOTICE_INFO}
 # Send and Stop of a composer, in the row of its actions: Stop is shown, and Send hidden, while the
 # client script marks them streaming (``CHAT_STREAM``)
 _COMPOSER_BUTTONS: Final = htmx.style(
@@ -247,7 +243,7 @@ _ATTACHING: Final = htmx.style(
     gap="0.75rem",
     border_radius="var(--pv-radius)",
     when={
-        **dragged_over({"outline": "2px dashed var(--pv-accent)", "outline-offset": "4px"}),
+        **dragged_over({"outline": "2px dashed var(--pv-focus)", "outline-offset": "4px"}),
         " > [role=alert]:empty": {"position": "absolute"},
     },
 )
@@ -265,7 +261,6 @@ STYLES: Final = Styles.of(
     _BUBBLE_TEXT,
     _BUBBLE_SIDES.values(),
     _STATUS,
-    (style for style in _STATUS_TONES.values() if style is not None),
     _TYPING,
     _TYPING_DOTS,
     _TYPING_DOT,
@@ -277,7 +272,7 @@ STYLES: Final = Styles.of(
     _STEP_DETAILS,
     _STEP_BODY,
     _NOTICE,
-    _NOTICE_TONES.values(),
+    _NOTICE_INFO,
     _COMPOSER_BUTTONS,
     _ATTACHING,
     _ATTACH,
@@ -393,7 +388,7 @@ def _progress(status: ChatStatus | ChatPending | None, pending_text: str, /) -> 
         case ChatStatus():
             return htmx.span(
                 status.text,
-                css=styled(_STATUS, _STATUS_TONES, status.tone, "chat status tone"),
+                css=styled(_STATUS, TONE_MARKS, status.tone, "chat status tone"),
             )
 
         case ChatPending():
@@ -412,13 +407,13 @@ def _progress(status: ChatStatus | ChatPending | None, pending_text: str, /) -> 
                     texts.chat_stopped_text,
                     hidden=True,
                     data={CHAT_END: CHAT_STOPPED},
-                    css=styled(_STATUS, _STATUS_TONES, "warning", "chat status tone"),
+                    css=styled(_STATUS, TONE_MARKS, "warning", "chat status tone"),
                 ),
                 htmx.span(
                     texts.chat_interrupted_text,
                     hidden=True,
                     data={CHAT_END: CHAT_INTERRUPTED},
-                    css=styled(_STATUS, _STATUS_TONES, "error", "chat status tone"),
+                    css=styled(_STATUS, TONE_MARKS, "error", "chat status tone"),
                 ),
             )
 
@@ -921,8 +916,8 @@ def _attaching(
         accept=attachments.accept,
         max_size=attachments.max_size,
         max_files=attachments.max_files,
-        remove_label=None,
-        look=CHIP_LOOK,
+        files_css=CHIP_LOOK.files,
+        item=chip_item(),
         input_css=VISUALLY_HIDDEN,
         described_by=described(files_id, hint=None, error=None, error_slot=True),
     )

@@ -2,10 +2,11 @@ import pytest
 from haiway import ValidationError
 
 from paive.components import MENU, STYLES, Action, MenuAction, MenuLink
-from paive.components._menus import menu
+from paive.components._menus import _MENU_DANGER, menu
 from paive.markup import MarkupError, render
 from tests._client import client_source
-from tests._helpers import compact
+from tests._helpers import GROUNDS, compact, composited, contrast, scheme_values
+from tests._mixes import resolved
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -144,3 +145,111 @@ def test_a_menu_id_is_a_text_or_a_target_and_one_rule_checks_it() -> None:
 
     with pytest.raises(TypeError):
         menu("a", id="m", items=[_edit()])  # pyright: ignore[reportCallIssue]
+
+
+def test_an_entry_is_32px_high_and_shows_hover_and_focus_by_the_ghost_fill() -> None:
+    sheet = compact(STYLES)
+    assert "min-height:2rem;padding:0 0.5rem" in sheet
+    assert "border-radius:0.25rem" in sheet
+    assert ":hover{background:var(--pv-fill-ghost-hover);text-decoration:none}" in sheet
+    assert ":focus{background:var(--pv-fill-ghost-hover)}" in sheet
+    # keyboard focus also draws the ring, inside the entry
+    assert ":focus-visible{outline:2px solid var(--pv-focus);outline-offset:-2px}" in sheet
+    assert '[aria-disabled="true"]{color:var(--pv-text-disabled);cursor:default}' in sheet
+    assert " svg{flex:none;color:var(--pv-icon)}" in sheet
+
+
+def test_a_danger_entry_is_red_with_a_red_tint_under_the_pointer() -> None:
+    plain = render(menu("a", _edit(), "separator", _delete(), id="m"))
+    sheet = compact(STYLES)
+    assert "color:var(--pv-bad);" in sheet
+    assert " svg{color:var(--pv-bad)}" in sheet
+    assert ":hover{background:color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)}" in sheet
+    danger = render(
+        menu(
+            "a",
+            MenuAction(
+                label="Drop", action=Action(endpoint="/d", method="delete"), variant="danger"
+            ),
+            id="m",
+        )
+    )
+    assert _MENU_DANGER.name in danger
+    assert _MENU_DANGER.name not in plain
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_text_of_a_danger_entry_is_readable_on_its_tint(scheme: int) -> None:
+    colors = scheme_values(scheme)
+    red = colors["--pv-bad-fill"]
+    channels = " ".join(str(int(red[index : index + 2], 16)) for index in (1, 3, 5))
+    for ground in GROUNDS:
+        tint = composited(f"rgb({channels} / 0.08)", colors[ground])
+        assert contrast(colors["--pv-bad"], tint) >= 4.5, ground
+
+
+def test_the_entries_are_2px_apart_and_a_separator_has_4px_above_and_below() -> None:
+    sheet = compact(STYLES)
+    assert '[role="menuitem"] + [role="menuitem"]{margin-top:2px}' in sheet
+    assert "min-width:10rem;padding:0.25rem" in sheet
+    assert "margin:0.25rem 0;background:var(--pv-border)" in sheet
+
+
+def test_a_shortcut_is_shown_at_the_end_of_the_entry_and_written_as_its_key_shortcut() -> None:
+    html = render(
+        menu(
+            "a",
+            MenuLink(label="Open", href="/open", shortcut="Control+O"),
+            MenuAction(
+                label="Save", action=Action(endpoint="/save", method="post"), shortcut="Control+S"
+            ),
+            id="m",
+        )
+    )
+    assert html.count("aria-keyshortcuts=") == 2
+    assert 'aria-keyshortcuts="Control+O"' in html
+    assert 'aria-keyshortcuts="Control+S"' in html
+    # after the label, and out of the accessible name: the keys are announced by the attribute
+    assert 'Open<span aria-hidden="true"' in html
+    assert ">Control+O</span></a>" in html
+    assert ">Control+S</span></button>" in html
+
+
+def test_an_entry_without_a_shortcut_writes_none() -> None:
+    html = render(menu("a", _edit(), _delete(), id="m"))
+    assert "aria-keyshortcuts" not in html
+    assert "aria-hidden" not in html
+
+
+def test_a_shortcut_is_escaped_and_a_blank_one_is_refused() -> None:
+    html = render(menu("a", MenuLink(label="x", href="/x", shortcut=HOSTILE), id="m"))
+    assert "<script>" not in html
+    for blank in ("", "  "):
+        with pytest.raises(ValidationError, match="menu shortcut"):
+            MenuLink(label="x", href="/x", shortcut=blank)
+
+        with pytest.raises(ValidationError, match="menu shortcut"):
+            MenuAction(label="x", action=Action(endpoint="/x", method="post"), shortcut=blank)
+
+
+def test_a_disabled_entry_still_shows_its_shortcut() -> None:
+    html = render(menu("a", MenuLink(label="x", href="/x", disabled=True, shortcut="Q"), id="m"))
+    assert 'aria-keyshortcuts="Q"' in html
+    assert ">Q</span>" in html
+
+
+def test_the_shortcut_is_12_16_muted_and_pushed_to_the_end() -> None:
+    sheet = compact(STYLES)
+    assert (
+        "font-size:0.75rem;line-height:calc(16 / 12);font-weight:400;margin-inline-start:auto;"
+        "padding-inline-start:0.5rem;white-space:nowrap;color:var(--pv-muted)" in sheet
+    )
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_shortcut_is_readable_on_the_panel_and_on_the_hover_fill(scheme: int) -> None:
+    colors = scheme_values(scheme)
+    surface = colors["--pv-surface"]
+    hover = resolved(colors["--pv-fill-ghost-hover"], colors, surface)
+    assert contrast(colors["--pv-muted"], surface) >= 4.5
+    assert contrast(colors["--pv-muted"], hover) >= 4.5

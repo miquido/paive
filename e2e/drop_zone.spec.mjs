@@ -13,14 +13,41 @@ const TEXT = "text/plain";
 
 const file = (name, text = name) => ({ buffer: Buffer.from(text), mimeType: TEXT, name });
 
-const open = async (page) => {
-  await page.goto("/tasks/new");
+// the list 0.5rem under the zone, its files 0.25rem apart
+const BELOW_THE_ZONE = 8;
+const BETWEEN_FILES = 4;
+const NO_CONTENT = 204;
+const TAKEN = 4;
+const BOTH_REFUSED = /not a type of file.*larger than 1 MB/u;
+const NEW_TASK = /\/tasks\/new$/u;
+
+const open = async (page, query = "") => {
+  await page.goto(`/tasks/new${query}`);
   return {
     error: page.locator("#pv-attachments-error"),
     input: page.getByLabel("Attachments"),
     list: page.locator("#pv-attachments-files"),
+    refused: page.locator("#pv-attachments-refused"),
     zone: page.locator("[data-drop-zone]"),
   };
+};
+
+// the request of the form held until the test lets it go - answered with nothing, which leaves the
+// form in place - or the browser aborts it
+const holdTheForm = async (page) => {
+  const held = Promise.withResolvers();
+  const sent = Promise.withResolvers();
+  await page.route("**/tasks", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.fallback();
+      return;
+    }
+    sent.resolve(route.request());
+    await held.promise;
+    // an aborted request cannot be answered any more
+    await route.fulfill({ body: "", status: NO_CONTENT }).catch(() => undefined);
+  });
+  return { release: () => held.resolve(), sent: sent.promise };
 };
 
 // a drop of files made in the page, as a browser makes it when they come from the desktop
@@ -245,3 +272,252 @@ test("files the browser put back in the input are listed on a restore, once", as
   await expect(items).toHaveCount(1);
   expect(await names(input)).toEqual(["forward.txt"]);
 });
+
+test("the files are listed below the zone, a file a row with its size and remove", async ({
+  page,
+}) => {
+  const { input, list, zone } = await open(page);
+  await input.setInputFiles([file("one.txt"), file("two.txt", "two two")]);
+  const rows = list.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+
+  const box = await zone.locator("> div").boundingBox();
+  const first = await rows.first().boundingBox();
+  const second = await rows.nth(1).boundingBox();
+  expect(first.y - (box.y + box.height)).toBeCloseTo(BELOW_THE_ZONE, 0);
+  expect(second.y - (first.y + first.height)).toBeCloseTo(BETWEEN_FILES, 0);
+  expect(first.width).toBeCloseTo(box.width, 0);
+
+  await expect(rows.nth(1)).toContainText("7 byte");
+  await expect(rows.nth(1).getByRole("button", { name: "Remove two.txt" })).toBeVisible();
+  await expect(rows.nth(1).getByRole("button", { name: "Cancel upload two.txt" })).toBeHidden();
+  await expect(rows.nth(1).getByText("Uploading")).toBeHidden();
+});
+
+test("a refused file is listed with why, until dismissed or the next valid choice", async ({
+  page,
+}) => {
+  const { error, input, list, refused, zone } = await open(page);
+  await input.setInputFiles([file("ok.txt")]);
+  await drop(zone, [
+    { name: "run.exe", text: "x", type: "application/x-msdownload" },
+    { name: "huge.txt", text: "x".repeat(OVER_A_MEGABYTE), type: TEXT },
+  ]);
+
+  const rows = refused.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("run.exe");
+  await expect(rows.first()).toContainText(NOT_TAKEN);
+  await expect(rows.nth(1)).toContainText(TOO_LARGE);
+  // under the files held, as one file follows another
+  const held = await list.getByRole("listitem").boundingBox();
+  const first = await rows.first().boundingBox();
+  expect(first.y - (held.y + held.height)).toBeCloseTo(BETWEEN_FILES, 0);
+  // the message and the invalid mark are what the input is described by, as before
+  await expect(error).toHaveText(BOTH_REFUSED);
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+
+  await rows.first().getByRole("button", { name: "Remove run.exe" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(refused.getByRole("button", { name: "Remove huge.txt" })).toBeFocused();
+  await expect(error).toHaveText(TOO_LARGE);
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  expect(await names(input)).toEqual(["ok.txt"]);
+
+  await drop(zone, [{ name: "bad.exe", text: "x", type: "application/x-msdownload" }]);
+  await expect(rows).toHaveCount(1);
+  await input.setInputFiles([file("more.txt")]);
+  await expect(refused).toBeHidden();
+  await expect(error).toHaveText(NO_MESSAGE);
+  expect(await names(input)).toEqual(["ok.txt", "more.txt"]);
+});
+
+test("the last refused file dismissed hides the list and gives the focus to the input", async ({
+  page,
+}) => {
+  const { input, refused, zone } = await open(page);
+  await drop(zone, [{ name: "run.exe", text: "x", type: "application/x-msdownload" }]);
+  await refused.getByRole("button", { name: "Remove run.exe" }).click();
+  await expect(refused).toBeHidden();
+  await expect(input).toBeFocused();
+});
+
+test("too many files are each listed as refused", async ({ page }) => {
+  const { input, list, refused } = await open(page);
+  await input.setInputFiles(["a", "b", "c", "d", "e", "f"].map((name) => file(`${name}.txt`)));
+  await expect(list.getByRole("listitem")).toHaveCount(TAKEN);
+  const rows = refused.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("e.txt");
+  await expect(rows.nth(1)).toContainText(TOO_MANY);
+});
+
+test("while the form is sent its files show the upload, and cancel aborts the request", async ({
+  page,
+}) => {
+  const { input, list } = await open(page);
+  const { sent } = await holdTheForm(page);
+  await input.setInputFiles([file("one.txt"), file("two.txt")]);
+  const rows = list.getByRole("listitem");
+  await page.getByRole("button", { name: "Save" }).click();
+  const request = await sent;
+
+  await expect(rows.first().getByText("Uploading")).toBeVisible();
+  await expect(rows.first()).not.toContainText("3 byte");
+  await expect(rows.first().getByRole("button", { name: "Remove one.txt" })).toBeHidden();
+  const cancel = rows.nth(1).getByRole("button", { name: "Cancel upload two.txt" });
+  await expect(cancel).toBeVisible();
+
+  const failed = page.waitForEvent("requestfailed", (failure) => failure === request);
+  await cancel.click();
+  await failed;
+  await expect(rows.first().getByText("Uploading")).toBeHidden();
+  await expect(rows.first()).toContainText("7 byte");
+  await expect(rows.nth(1).getByRole("button", { name: "Remove two.txt" })).toBeFocused();
+  expect(await names(input)).toEqual(["one.txt", "two.txt"]);
+  await expect(page).toHaveURL(NEW_TASK);
+});
+
+test("cancel works from the keyboard", async ({ page }) => {
+  const { input, list } = await open(page);
+  const { sent } = await holdTheForm(page);
+  await input.setInputFiles([file("one.txt")]);
+  await page.getByRole("button", { name: "Save" }).click();
+  const request = await sent;
+
+  const cancel = list.getByRole("button", { name: "Cancel upload one.txt" });
+  await cancel.focus();
+  const failed = page.waitForEvent("requestfailed", (failure) => failure === request);
+  await page.keyboard.press("Enter");
+  await failed;
+  await expect(list.getByRole("button", { name: "Remove one.txt" })).toBeFocused();
+  expect(await names(input)).toEqual(["one.txt"]);
+});
+
+test("once the answer comes, cancel does nothing and says so, until the request ends", async ({
+  page,
+}) => {
+  const { input, list } = await open(page);
+  const { release, sent } = await holdTheForm(page);
+  await input.setInputFiles([file("one.txt")]);
+  await page.getByRole("button", { name: "Save" }).click();
+  await sent;
+  const cancel = list.getByRole("button", { name: "Cancel upload one.txt" });
+  await expect(cancel).toHaveAttribute("aria-disabled", "false");
+  // the cancel button as the answer comes, clicked then: the answer is still swapped
+  await page.evaluate(() => {
+    const button = document.querySelector('[data-drop-zone-part="cancel"]');
+    globalThis.trace = [];
+    document.addEventListener(
+      "htmx:before:response",
+      () => {
+        globalThis.trace.push(`disabled ${button.getAttribute("aria-disabled")}`);
+        button.click();
+      },
+      { once: true },
+    );
+    document.addEventListener(
+      "htmx:after:request",
+      ({ detail }) => globalThis.trace.push(`answered ${detail.ctx.response.status}`),
+      { once: true },
+    );
+  });
+
+  const answered = page.waitForResponse((response) => response.status() === NO_CONTENT);
+  release();
+  await answered;
+  await expect(list.getByText("Uploading")).toBeHidden();
+  expect(await page.evaluate(() => globalThis.trace)).toEqual([
+    "disabled true",
+    `answered ${NO_CONTENT}`,
+  ]);
+  await expect(cancel).toBeHidden();
+  expect(await names(input)).toEqual(["one.txt"]);
+});
+
+test("the files are at rest again when the request ends with the form in place", async ({
+  page,
+}) => {
+  const { input, list } = await open(page);
+  const { release, sent } = await holdTheForm(page);
+  await input.setInputFiles([file("one.txt")]);
+  await page.getByRole("button", { name: "Save" }).click();
+  await sent;
+  await expect(list.getByText("Uploading")).toBeVisible();
+
+  const answered = page.waitForResponse((response) => response.status() === NO_CONTENT);
+  release();
+  await answered;
+  await expect(list.getByText("Uploading")).toBeHidden();
+  await expect(list.getByRole("button", { name: "Remove one.txt" })).toBeVisible();
+  expect(await names(input)).toEqual(["one.txt"]);
+});
+
+// a request of the form which does not carry its files: a check sent by GET, whose body is the
+// query, and a POST whose files an extension took out of the body before it is sent
+for (const { method, name, withoutFiles } of [
+  { method: "GET", name: "a check sent by GET", withoutFiles: false },
+  { method: "POST", name: "a save without the files", withoutFiles: true },
+]) {
+  test(`${name} leaves the files at rest`, async ({ page }) => {
+    const { input, list, zone } = await open(page);
+    await input.setInputFiles([file("one.txt")]);
+    const held = Promise.withResolvers();
+    const sent = Promise.withResolvers();
+    await page.route("**/tasks/check**", async (route) => {
+      sent.resolve(route.request());
+      await held.promise;
+      await route.fulfill({ body: "", status: NO_CONTENT });
+    });
+    await input.evaluate(
+      (element, [verb, strip]) => {
+        if (strip) {
+          document.addEventListener(
+            "htmx:config:request",
+            ({ detail }) => detail.ctx.request.body.delete(element.name),
+            { once: true },
+          );
+        }
+        globalThis.htmx.ajax(verb, "/tasks/check", { source: element.form, swap: "none" });
+      },
+      [method, withoutFiles],
+    );
+    const request = await sent.promise;
+    expect(request.method()).toBe(method);
+    expect(request.postData() ?? "").not.toContain("one.txt");
+
+    await expect(zone).not.toHaveAttribute("data-drop-zone-uploading");
+    await expect(list.getByText("Uploading")).toBeHidden();
+    await expect(list.getByRole("button", { name: "Cancel upload one.txt" })).toBeHidden();
+    await expect(list.getByRole("button", { name: "Remove one.txt" })).toBeVisible();
+
+    const answered = page.waitForResponse((response) => response.status() === NO_CONTENT);
+    held.resolve();
+    await answered;
+    expect(await names(input)).toEqual(["one.txt"]);
+  });
+}
+
+for (const { colorScheme, name, query, scheme } of [
+  { colorScheme: "light", name: "light", query: "", scheme: "light" },
+  { colorScheme: "light", name: "dark by the address", query: "?theme=dark", scheme: "dark" },
+  { colorScheme: "dark", name: "dark by the system", query: "", scheme: "dark" },
+]) {
+  test.describe(`the rows pass axe, ${name}`, () => {
+    test.use({ colorScheme });
+
+    test("held, refused and uploading", async ({ page }) => {
+      const { input, list, zone } = await open(page, query);
+      await expect(page.locator("html")).toHaveCSS("color-scheme", scheme);
+      await input.setInputFiles([file("a.txt")]);
+      await drop(zone, [{ name: "run.exe", text: "x", type: "application/x-msdownload" }]);
+      expect(await scan(page)).toEqual([]);
+
+      const { sent } = await holdTheForm(page);
+      await page.getByRole("button", { name: "Save" }).click();
+      await sent;
+      await expect(list.getByText("Uploading")).toBeVisible();
+      expect(await scan(page)).toEqual([]);
+    });
+  });
+}

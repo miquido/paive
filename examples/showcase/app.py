@@ -9,14 +9,13 @@ from haiway.starlette import ServerContext
 from starlette.applications import Starlette
 from starlette.routing import BaseRoute, Route
 
-from examples.showcase import actions, lab, pages
+from examples.showcase import actions, authorization, lab, pages
 from examples.showcase.common import CHIME_PATH, FAVICON, FILES_ORIGIN
 from examples.showcase.languages import LOCALIZATION
 from examples.showcase.views import LOGO, LOGO_DARK, STYLES
 from paive import (
     Branding,
     DownloadSources,
-    LightDark,
     Localization,
     MediaSources,
     application,
@@ -29,15 +28,10 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
     return application(
         # The context holds what every request needs: the look (`Branding`, `Styles`).
         ServerContext(
-            Branding(
-                # the colours are given for both schemes: the dark ones are lighter, to keep
-                # their contrast with the dark background
-                variables={
-                    "--pv-accent": LightDark(light="#0b7a5c", dark="#34c79a"),
-                    "--pv-accent-soft": LightDark(light="#e3f4ee", dark="#16322a"),
-                },
-            ),
-            STYLES,
+            # the default design: no token is overridden (the quick start of the README shows an
+            # override of the accent)
+            Branding(),
+            STYLES.merged(authorization.STYLES),
             # the origins besides its own the pages save files from: see `common.FILES_ORIGIN`
             DownloadSources(origins=(FILES_ORIGIN,)),
             # and plays media from: the browser test plays a sound of this origin (the sound of
@@ -93,6 +87,16 @@ def routes() -> Sequence[BaseRoute]:
         Route("/chat", pages.chat),
         Route("/chat/send", actions.chat_send, methods=["POST"]),
         Route("/chat/events", pages.chat_events),
+        Route("/authorization", authorization.roles_page),
+        Route("/authorization/new", authorization.new_role),
+        Route("/authorization/bindings", authorization.bindings_page),
+        Route("/authorization/effective", authorization.effective_page),
+        Route("/authorization/panel/{tab}", authorization.panel_of),
+        Route("/authorization/filter", authorization.roles_filter),
+        Route("/authorization/roles", authorization.roles_save, methods=["POST"]),
+        Route("/authorization/roles/{name}", authorization.role_page),
+        Route("/authorization/roles/{name}", authorization.roles_save, methods=["PUT"]),
+        Route("/authorization/roles/{name}", authorization.roles_delete, methods=["DELETE"]),
         Route("/lab", lab.lab),
         Route("/lab/view", lab.view),
         Route("/lab/spans/{key}", lab.examine),
@@ -109,9 +113,12 @@ def routes() -> Sequence[BaseRoute]:
         Route("/lab/reviewer", lab.check_reviewer, methods=["POST"]),
         Route("/lab/profile", lab.save_profile, methods=["POST"]),
         Route("/lab/tags", lab.save_tags, methods=["POST"]),
+        Route("/lab/scopes", lab.save_scopes, methods=["POST"]),
+        Route("/lab/key", lab.save_key, methods=["POST"]),
         Route("/lab/notes", lab.add_note, methods=["POST"]),
         Route("/guarded", lab.guarded),
         Route("/lab/notice", lab.notice, methods=["POST"]),
+        Route("/lab/notice/action", lab.notice_with_action, methods=["POST"]),
         Route("/lab/tag", lab.forget_tag, methods=["DELETE"]),
         Route("/lab/refuse", lab.refuse, methods=["POST"]),
         Route(f"/{CHIME_PATH}", lab.chime),

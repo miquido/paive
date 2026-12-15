@@ -35,6 +35,7 @@ from paive._hooks import (
 from paive._routing import Address, Endpoint, Handler
 from paive.binding import FieldMessage, FormErrors
 from paive.components import (
+    _base,
     _buttons,
     _charts,
     _chat,
@@ -96,6 +97,7 @@ from paive.components._data import (
 from paive.components._editing import EditMethod
 from paive.components._editors import parse_json_field
 from paive.components._fields import (
+    DescribedOption,
     InputMode,
     InputType,
     Layout,
@@ -214,6 +216,7 @@ __all__ = (
     "ColumnSort",
     "Crumb",
     "Datum",
+    "DescribedOption",
     "DiffGutter",
     "EditMethod",
     "Endpoint",
@@ -308,4 +311,6 @@ STYLES: Final[Styles] = _layout.STYLES.merged(
     _timeline.STYLES,
     _graph.STYLES,
     _waterfall.STYLES,
+    # the looks of the tones, after every base look they change - see ``_base.TONE_TINTS``
+    _base.STYLES,
 )

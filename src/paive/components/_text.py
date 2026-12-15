@@ -10,6 +10,8 @@ from paive.branding import DARK_MEDIA, THEME_DARK, THEME_LIGHT, Branding
 from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
+    TEXT_STYLES,
+    TONE_TINTS,
     TONES,
     Action,
     Heading,
@@ -35,26 +37,42 @@ type TextWeight = Literal["normal", "medium", "bold"]
 type ImageRatio = Literal["auto", "square", "video", "wide"]
 type ImageFit = Literal["cover", "contain"]
 
+# the sizes of a heading are the heading styles of the type scale; ``xlarge`` is larger than any of
+# them, a size the design does not name, so it keeps its own
 _HEADING_SIZES: Final[Mapping[HeadingSize, Style]] = {
-    "small": htmx.style(font_size="1rem"),
-    "medium": htmx.style(font_size="1.1rem"),
-    "large": htmx.style(font_size="1.3rem"),
+    "small": htmx.style(TEXT_STYLES["heading-small"]),
+    "medium": htmx.style(TEXT_STYLES["heading-medium"]),
+    "large": htmx.style(TEXT_STYLES["heading-large"]),
     "xlarge": htmx.style(font_size="1.6rem"),
 }
 
+# the size and the line of a text style, the weight left to the ``weight`` of the text
 _TEXT_SIZES: Final[Mapping[Size, Style | None]] = {
-    "small": htmx.style(font_size="0.8rem"),
+    "small": htmx.style(
+        {
+            name: value
+            for name, value in TEXT_STYLES["paragraph-small"].items()
+            if name != "font-weight"
+        }
+    ),
     "medium": None,
-    "large": htmx.style(font_size="1.15rem"),
+    "large": htmx.style(
+        {
+            name: value
+            for name, value in TEXT_STYLES["heading-small"].items()
+            if name != "font-weight"
+        }
+    ),
 }
 # the colours of the tokens which are text colours: each is 4.5:1 or more against the page and the
-# surfaces in both schemes (the tests of the branding check it)
+# surface in both schemes; the colours of the tones are the text of their tints
+# (``TonePaint.text``), which read on ``--pv-accent-soft`` too - a text in a selected or current row
 _TEXT_TONES: Final[Mapping[TextTone, Style | None]] = {
     "default": None,
     "muted": MUTED,
-    "accent": htmx.style(color="var(--pv-accent)"),
+    "accent": htmx.style(color="var(--pv-accent-fg)"),
     # the colours of ``Tone``, from the one definition of them; ``info`` is the plain look
-    **{tone: htmx.style(color=color) if color else None for tone, (_, color) in TONES.items()},
+    **{tone: htmx.style(color=paint.text) if paint else None for tone, (_, paint) in TONES.items()},
 }
 _TEXT_WEIGHTS: Final[Mapping[TextWeight, Style | None]] = {
     "normal": None,
@@ -77,12 +95,12 @@ _DIVIDER: Final = htmx.style(
     border_top="1px solid var(--pv-border)",
 )
 _DIVIDER_LABELLED: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     display="flex",
     align_items="center",
     gap="0.75rem",
     margin="1rem 0",
     color="var(--pv-muted)",
-    font_size="0.85rem",
     when={
         "::before": {"content": '""', "flex": "1 1 0", "border-top": "1px solid var(--pv-border)"},
         "::after": {"content": '""', "flex": "1 1 0", "border-top": "1px solid var(--pv-border)"},
@@ -90,24 +108,20 @@ _DIVIDER_LABELLED: Final = htmx.style(
 )
 
 _TAG: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     display="inline-flex",
     align_items="center",
-    gap="0.15rem",
+    gap="0.25rem",
     max_width="100%",
-    padding="0.15rem 0.65rem",
-    font_size="0.85rem",
-    line_height=1.3,
+    height="1.5rem",
+    padding="0 0.5rem",
     color="var(--pv-text)",
-    background="var(--pv-surface-2)",
-    border="1px solid var(--pv-border)",
-    border_radius="999px",
+    background="var(--pv-fill)",
+    border_radius="0.25rem",
 )
-_TAG_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=color, border_color=color) if color else None
-    for tone, (_, color) in TONES.items()
-}
 # less padding on the side of the button, whose own target is 24px
-_TAG_REMOVABLE: Final = htmx.style(padding_right="0.15rem")
+_TAG_REMOVABLE: Final = htmx.style(padding_right="0.25rem")
+# the "x" is drawn 0.75rem, the button around it keeps the 24px target (WCAG 2.5.8)
 _TAG_REMOVE: Final = htmx.style(
     display="inline-flex",
     align_items="center",
@@ -116,27 +130,24 @@ _TAG_REMOVE: Final = htmx.style(
     min_width="24px",
     min_height="24px",
     padding=0,
-    margin="-0.15rem 0",
-    color="inherit",
+    color="var(--pv-muted)",
     font="inherit",
     background="transparent",
     border=0,
-    border_radius="50%",
+    border_radius="0.25rem",
     cursor="pointer",
     when={
-        ":hover": {"background": "var(--pv-border)"},
+        " > svg": {"width": "0.75rem", "height": "0.75rem"},
+        ":hover": {"background": "var(--pv-fill)"},
         ":focus-visible": focus_ring(1),
         '[class~="htmx-request"]': {"cursor": "progress", "opacity": 0.7},
     },
     media={"(forced-colors: active)": {"border": "1px solid ButtonText"}},
 )
 
-# the avatars take the tint of one of the chart tokens, by the name. Text is the colour of the page
-# text on a surface only tinted by the token (a fifth of it) - 4.5:1 or more in both schemes
-# whatever the application sets the token to, which text on the token itself could not promise: the
-# six tokens are dark in light and light in dark, no one text colour reads on all of them. The
-# border is the token whole, for the eye
-_AVATAR_TINT: Final = 20
+# the avatars take one of four tinted pairs, by the name: the soft token with its text, each 4.5:1
+# or more in both schemes (the tests prove it). No red and no orange: they read as an error and a
+# warning; the avatar has no border
 _AVATAR: Final = htmx.style(
     display="inline-flex",
     align_items="center",
@@ -144,27 +155,29 @@ _AVATAR: Final = htmx.style(
     flex="none",
     overflow="hidden",
     box_sizing="border-box",
-    color="var(--pv-text)",
-    font_weight=600,
     line_height=1,
     text_transform="uppercase",
     user_select="none",
     vertical_align="middle",
     border_radius="50%",
 )
-_AVATAR_TINTS: Final[Sequence[Style]] = tuple(
-    htmx.style(
-        background=(
-            f"color-mix(in srgb, var(--pv-chart-{number}) {_AVATAR_TINT}%, var(--pv-surface))"
-        ),
-        border=f"2px solid var(--pv-chart-{number})",
-    )
-    for number in range(1, 7)
+# the pairs of an avatar: two of its own, then the tints of success and warning, declared with the
+# other tone tints
+_AVATAR_OWN_TINTS: Final[Sequence[Style]] = (
+    htmx.style(color="var(--pv-accent-fg)", background="var(--pv-accent-soft)"),
+    htmx.style(color="var(--pv-avatar)", background="var(--pv-avatar-soft)"),
 )
+_AVATAR_TINTS: Final[Sequence[Style]] = (
+    *_AVATAR_OWN_TINTS,
+    *picked(TONE_TINTS, "success", "tone"),
+    *picked(TONE_TINTS, "warning", "tone"),
+)
+# the initials 10, 12 and 16px of the design: two of them in a medium avatar of a group stay clear
+# of the ring of the next
 _AVATAR_SIZES: Final[Mapping[Size, Style]] = {
-    "small": htmx.style(width="1.75rem", height="1.75rem", font_size="0.7rem"),
-    "medium": htmx.style(width="2.25rem", height="2.25rem", font_size="0.85rem"),
-    "large": htmx.style(width="3.25rem", height="3.25rem", font_size="1.2rem"),
+    "small": htmx.style(width="1.75rem", height="1.75rem", font_size="0.625rem", font_weight=600),
+    "medium": htmx.style(width="2.25rem", height="2.25rem", font_size="0.75rem", font_weight=600),
+    "large": htmx.style(width="3.25rem", height="3.25rem", font_size="1rem", font_weight=600),
 }
 # the size in pixels the image is declared with, so it takes its space before it loads
 _AVATAR_PIXELS: Final[Mapping[Size, int]] = {"small": 28, "medium": 36, "large": 52}
@@ -174,6 +187,16 @@ _AVATAR_IMAGE: Final = htmx.style(
     object_fit="cover",
     vertical_align="middle",
     border_radius="50%",
+)
+# the avatars of a group overlap by 8px, each ringed in the surface so the one before it stays told
+# apart
+_AVATAR_GROUP: Final = htmx.style(
+    display="flex",
+    align_items="center",
+    when={
+        " > *": {"box-shadow": "0 0 0 2px var(--pv-surface)"},
+        " > * + *": {"margin-inline-start": "-0.5rem"},
+    },
 )
 
 _IMAGE: Final = htmx.style(max_width="100%", height="auto")
@@ -251,13 +274,13 @@ STYLES: Final = Styles.of(
     _DIVIDER,
     _DIVIDER_LABELLED,
     _TAG,
-    (style for style in _TAG_TONES.values() if style is not None),
     _TAG_REMOVABLE,
     _TAG_REMOVE,
     _AVATAR,
-    _AVATAR_TINTS,
+    _AVATAR_OWN_TINTS,
     _AVATAR_SIZES.values(),
     _AVATAR_IMAGE,
+    _AVATAR_GROUP,
     _IMAGE,
     (style for style in _IMAGE_RATIOS.values() if style is not None),
     _IMAGE_FITS.values(),
@@ -315,7 +338,8 @@ def text(
     *content : Child
         The text and inline elements.
     size : Size
-        ``0.8rem``, the size of the page or ``1.15rem``.
+        ``12px`` (``paragraph-small``), the size of the page (14px) or ``16px``
+        (``heading-small``).
     tone : TextTone
         The colour, a text colour of the design - 4.5:1 or more on the page and the surfaces, in
         both schemes: ``default``, ``muted``, ``accent`` or a ``Tone`` (``info`` is the plain look).
@@ -428,7 +452,7 @@ def tag(
     """
     refuse_unused("remove_label", remove_label, remove is not None, needs="remove")
     if remove is None:
-        return htmx.span(text, css=styled(_TAG, _TAG_TONES, tone, "tone"))
+        return htmx.span(text, css=styled(_TAG, TONE_TINTS, tone, "tone"))
 
     remove_label = state_of(Texts).tag_remove_label if remove_label is None else remove_label
     remove_label = accessible_name(remove_label, what="The remove button of a tag")
@@ -443,7 +467,7 @@ def tag(
             css=_TAG_REMOVE,
             **action_attributes(remove),
         ),
-        css=[*styled(_TAG, _TAG_TONES, tone, "tone"), _TAG_REMOVABLE],
+        css=[*styled(_TAG, TONE_TINTS, tone, "tone"), _TAG_REMOVABLE],
     )
 
 
@@ -532,8 +556,42 @@ def avatar(
     )
 
 
+@adopts_id
+def avatar_group(
+    *avatars: Node,
+    label: str,
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """Avatars in a row which overlap, a group named ``label`` for assistive technology.
+
+    Each avatar after the first overlaps the one before it by ``0.5rem``, and every one is ringed
+    in the colour of the surface, so they stay told apart. The avatars keep their own names: give
+    ``avatar``s which are not ``decorative``, as the group says who they are. ``label`` says what
+    the group is ("Reviewers"). There is no count of the ones which are left out.
+
+    Parameters
+    ----------
+    *avatars : Node
+        The avatars, made by ``avatar``; at least one.
+    label : str
+        Names the group. Must not be empty.
+    id : str | Target | None
+        The identifier of the group. Checked by the one rule of ids.
+    """
+    if not avatars:
+        raise MarkupError("An avatar group needs at least one avatar")
+
+    return htmx.div(
+        *avatars,
+        id=own_id(id, what="Avatar group id"),
+        role="group",
+        aria_label=accessible_name(label, what="An avatar group label"),
+        css=_AVATAR_GROUP,
+    )
+
+
 def avatar_tint(name: str, /) -> int:
-    """The index (0 to 5) of the chart token tinting the avatar of ``name`` - stable across runs."""
+    """The index (0 to 3) of the tinted pair of the avatar of ``name`` - stable across runs."""
     return crc32(name.strip().casefold().encode()) % len(_AVATAR_TINTS)
 
 

@@ -1,5 +1,209 @@
 # Changelog
 
+## 0.5.0
+
+A redesign of the look: new design tokens, a 16 px root with 14 px body text, the accent split
+into a fill and a foreground, and new icons.
+
+New: `ui.checkbox_set` with `DescribedOption`, `ui.unsaved_status` and `form_actions(sticky=)`,
+`ui.avatar_group`, a collapsible page side (`SideCollapse`), a toolbar in `ui.markdown_editor`,
+upload rows in `ui.drop_zone`, the `subtle-danger` variant and `button(label, "reset")`, icons on
+tabs, shortcuts on menu items, folding breadcrumbs, `empty_state(icon=)` and
+`toast(title=, action=)`.
+
+Breaking changes of the API and of the look are marked **Breaking** under Changed.
+
+### Added
+
+- Design tokens `--pv-text-tertiary` (helper text on `--pv-surface`), `--pv-text-disabled`,
+    `--pv-icon`, `--pv-accent-fg` (the accent as a text, a ring or a mark), `--pv-accent-hover`,
+    `--pv-ok-soft`, `--pv-warn-soft`, `--pv-bad-soft` and `--pv-radius-lg` (12px); the fills of
+    buttons `--pv-fill`, `--pv-fill-hover`, `--pv-fill-pressed`, `--pv-fill-ghost-hover`,
+    `--pv-fill-ghost-pressed` and `--pv-fill-disabled` (translucent over what is under them);
+    `--pv-focus` (the focus ring of every control and the focus bar of a field) and
+    `--pv-focus-danger` (the ring of a destructive button); `--pv-bad-fill` (the danger button);
+    `--pv-avatar` and `--pv-avatar-soft` (a blue avatar). All in `Token` and `TOKENS`.
+- 38 icons of `ui.icon`: `sliders` (the drawing of `settings`, which stays) and 37 drawn after
+    Lucide (ISC licence; `database`, `square`, `command` and `code`, derived from Feather, and `list`, after Feather's
+    drawing, also MIT; shipped
+    as `paive/components/lucide.LICENSE`): `scroll-text`, `brain`,
+    `database`, `message-square-code`, `scan-search`, `activity`, `flask`, `shield-check`,
+    `app-window`, `code-xml`, `bot`, `workflow`, `route`, `wrench`, `cpu`, `sparkles`, `plug`,
+    `key-round`, `play`, `pause`, `square`, `loader-circle`, `history`, `git-branch`, `rotate-ccw`,
+    `thumbs-up`, `thumbs-down`, `gauge`, `panel-left-close`, `panel-left-open`, `chevrons-up-down`,
+    `command`, `arrow-up-down`, `grip-vertical`, `tag`, `list`, `code`. The package licence is now
+    `MIT AND 0BSD AND OFL-1.1 AND ISC`.
+- `htmx.style(when=)` accepts the vendor pseudo-elements of a range, a progress bar and a meter,
+    a closed list: `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`,
+    `::-moz-range-thumb`, `::-moz-range-track`, `::-moz-range-progress`, `::-webkit-progress-bar`,
+    `::-webkit-progress-value`, `::-moz-progress-bar`, `::-webkit-meter-bar`,
+    `::-webkit-meter-optimum-value`, `::-webkit-meter-suboptimum-value`,
+    `::-webkit-meter-even-less-good-value`. No other vendor pseudo-element is accepted.
+- The `subtle-danger` button variant (a `--pv-bad-soft` fill with `--pv-bad` drawn toward
+    `--pv-text` as its text - darker in the light scheme, lighter in the dark one - and a
+    `--pv-focus-danger` ring), accepted wherever `Variant` is; a `confirm_dialog` with it starts its
+    focus on Cancel, as with `danger`.
+- `ui.button(label, "reset")`: `action` also takes `"reset"`, a native reset button of its form.
+- `icon=` on `Tab`, `LazyTab` and `NavTab`: an icon before the label of the tab.
+- `shortcut=` on `MenuAction` and `MenuLink`: a text shown at the end of the entry and written as
+    `aria-keyshortcuts` (display only, the library binds no key).
+- `ui.breadcrumbs(id=, more_label=)`: with an `id`, more than four items fold the middle ones into
+    a menu behind a "more" button, named by `more_label` (`Texts.breadcrumbs_more_label`, "Show
+    hidden levels"); without an `id` every item is shown, as before.
+- `ui.empty_state(icon=)`: an icon tile above the title.
+- `ui.toast(title=, action=)`: a title above the text and an action (a `ui.link`, say) before the
+    dismiss button; a toast which fades takes no `action`, as it is gone before a keyboard or
+    screen-reader reader can reach it (a `MarkupError`).
+- `SideCollapse` (`paive`, `paive.pages`) and `PageSide(collapse=)`: a button at the top of the side
+    column collapses it to a 3.5rem strip of icons from 900px, with the label of a collapsed item
+    (and the expand label of the button) shown in a tip beside it; the choice is kept in the
+    browser's local storage under the key `paive:page-side-collapsed`, for every page of the origin.
+    Its words are `collapse_label` and `expand_label`, `Texts.page_side_collapse_label` ("Collapse
+    sidebar") and `Texts.page_side_expand_label` ("Expand sidebar") when not given. Without
+    `collapse` the side is as before.
+- `ui.checkbox_set`: a group of checkboxes under a head box which checks or clears every enabled
+    option and shows a mixed state when some are checked, with a count of the checked options. Its
+    words are `all_label` and `count_text` (`{checked}`, `{total}`), `Texts.checkbox_set_all_label`
+    ("Select all") and `Texts.checkbox_set_count_text` ("{checked} of {total}") when not given;
+    `mono` writes the option labels in the monospace font. The head box changes the options before
+    its own `change`, so a listener of that event finds them in step.
+- `DescribedOption`: an option with a required `description`, a line under its label which
+    describes its input (`aria-describedby`), taken only by `ui.checkbox_group`, `ui.radio_group`
+    and `ui.checkbox_set`.
+- `ui.unsaved_status(text=None, *, form=None, changed_text=None)`: a status which says how many
+    controls of its form (the one it is in, or the one whose id is the `Target` `form`) differ from
+    the values the page wrote, an empty live region which draws nothing while none do; a changed
+    checkbox or radio button gets a dot after its label. A reset empties it, and a successful
+    request of the form makes what it sent the new start (also for a `form(reset=True)` edited while
+    its request was in flight, which is then not cleared). Its words are `Texts.unsaved_status_text`
+    ("Unsaved changes: {count}") and `Texts.unsaved_status_changed_text` ("unsaved change") when not
+    given.
+- `ui.form_actions(sticky=)`: the row stays at the bottom of what scrolls, on `--pv-surface` with
+    a `--pv-border` divider above, as a sticky `header_bar` stays at the top.
+    In a `card`, `scroll_area`, `dialog`, `sheet` or the page `main` whose last child is its form,
+    the row lies flush with their bottom and side edges (across their padding, pinned past the end
+    padding of what scrolls), so nothing scrolls into view below or beside it.
+- `ui.avatar_group(*avatars, label, id=None)`: avatars in a row named as a group, overlapping by
+    0.5rem, each ringed in `--pv-surface`.
+- A toolbar in `ui.markdown_editor` (Bold, Italic, Link, Bulleted list, Code), which edits the
+    selection of the text area, keeps the browser's undo and sends an `input` event; its buttons
+    are named by the new `bold_label`, `italic_label`, `link_label`, `list_label` and `code_label`,
+    `Texts.markdown_editor_bold_label` ("Bold"), `_italic_label` ("Italic"), `_link_label`
+    ("Link"), `_list_label` ("Bulleted list") and `_code_label` ("Code") when not given.
+- `ui.drop_zone(cancel_label=)`: while a request of its form which sends the files is in flight,
+    each file listed shows "Uploading" with an indeterminate bar and a button which cancels the
+    request (the files stay held; the button is disabled once the answer arrives);
+    `Texts.drop_zone_cancel_label` ("Cancel upload {name}") and `Texts.drop_zone_uploading`
+    ("Uploading"). No progress is measured.
+
+### Changed
+
+- **Breaking:** `ui.drop_zone` lists its files below the dashed zone, no longer inside it, as
+    `--pv-bg` rows with the size and a bin-icon Remove button; a file the script refuses is listed
+    too, on `--pv-bad-soft` with its reason and a button which dismisses the row (the error text of
+    the zone stays as before). The chips of `ui.chat_composer` are unchanged.
+- **Breaking:** the Write and Preview tabs of `ui.markdown_editor` are drawn as a segmented control;
+    its text area is at least 6rem high.
+- **Breaking:** `ui.meter` is drawn as `ui.progress` is: a 4px `--pv-border` track with a 2px
+    radius, filled by where the value falls (optimum `--pv-ok`, suboptimum `--pv-warn`,
+    even-less-good `--pv-bad`); Firefox draws the same track with its own fill colours. The value
+    beside the label of a progress bar and a meter is in `--pv-text`, 6px above the bar.
+- `NavItem.badge`: a text or a number keeps its quiet box; an element (`ui.badge`, `ui.tag`) is
+    placed as it is, without a second box around it.
+- **Breaking:** the items of `ui.nav_list` write their label in a `span` marked `data-side-label`,
+    their link marked `data-side-item`, and the group titles `data-side-title`; `ui.list_row` marks
+    its item `data-side-item` and its title `data-side-label`. A collapsed side hides by these
+    marks.
+- **Breaking:** new default values of the colour tokens (`--pv-bg`, `--pv-surface`,
+    `--pv-surface-2`, `--pv-border`, `--pv-border-strong`, `--pv-text`, `--pv-muted`, `--pv-accent`
+    `#5524df`, `--pv-accent-text` (white in dark too), `--pv-accent-soft` (translucent in dark),
+    `--pv-ok`, `--pv-warn`, `--pv-bad`); `--pv-shadow` is `none` in both schemes; the panels of
+    menus, popovers and the list of a combobox have a radius of `0.5rem` (8px), no longer
+    `--pv-radius`. The chart tokens are unchanged.
+- **Breaking:** `--pv-size` is `100%` (was `93.75%`), so `1rem` is 16px by default and every size
+    in `rem`, the application's own included, grows by about 7%. The text of a page is `0.875rem`
+    (14px) on a 20/14 line height, the headings follow a new type scale (h1 24/32, h2 20/28,
+    h3 16/24 at weight 500; h4 to h6 14/20 at 600), the main area has new paddings and gap, and the
+    side column no border.
+- **Breaking:** `--pv-accent` is a fill only (the primary button, the skip link, a done step).
+    Links, indicators, the bars of current items, outlines, borders and the `accent-color` of
+    checkboxes, switches, sliders and gauges use `--pv-accent-fg`; focus rings use `--pv-focus`. An
+    application which overrides only `--pv-accent` keeps the default accent on those: rebrand with
+    `--pv-accent`, `--pv-accent-hover`, `--pv-accent-fg`, `--pv-accent-soft` and `--pv-focus` (and
+    `--pv-accent-text` where white is not readable on the fill).
+- **Breaking:** the contrast promise of the tokens is narrowed to the pairs the design uses (see
+    Design tokens in `docs/frontend.md`): `--pv-ok`, `--pv-warn` and `--pv-bad` are readable on
+    `--pv-surface`, `--pv-bg` and their own soft token, no longer on `--pv-surface-2` or
+    `--pv-accent-soft`; the new `--pv-text-tertiary` is promised on `--pv-surface` only.
+- **Breaking:** the sizes of `ui.icon` are fixed: `small`, `medium` and `large` are `1rem`,
+    `1.25rem` and `1.5rem` (were `1em`, `1.25em` and `1.5em`, following the text around them), and
+    an icon in a line of text is centred on its lowercase letters (`vertical-align: middle`).
+- **Breaking:** the chart colours are promised 3:1 against `--pv-bg` and `--pv-surface` only, no
+    longer against `--pv-surface-2`; the colours are unchanged.
+- **Breaking:** the look of the buttons: the primary button fills with `--pv-accent-hover` under the
+    pointer; the secondary button is a `--pv-fill` (hover `--pv-fill-hover`, pressed
+    `--pv-fill-pressed`) with `--pv-text` and no visible border; the ghost button has no fill at rest
+    and `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` under the pointer; the danger button
+    fills with `--pv-bad-fill`, writes its label in `--pv-accent-text` and has a `--pv-focus-danger`
+    focus ring; a disabled button is flat (`--pv-fill-disabled`, `--pv-text-disabled`, no opacity)
+    and does not change under the pointer. No button brightens with a filter any more: the pressed
+    primary and the hovered and pressed danger button are darker fills. A button has no visible edge
+    on any variant; `medium` is 2rem high and `small` 1.5rem (14/16 and 12/16 text at weight 500),
+    an `icon_button` a 2rem or 1.5rem square (was 2.25rem and 2rem), and a button with a request in
+    flight shows a spinner ring in place of its icon (before the label when it has none), no longer
+    dimmed to 70% opacity. The status text of `copy_button` is 12/16.
+- **Breaking:** `ui.badge` and `ui.tag` of the `success`, `warning` and `error` tones sit on their tone's soft
+    token (`--pv-ok-soft`, `--pv-warn-soft`, `--pv-bad-soft`), not on `--pv-surface-2`.
+- **Breaking:** the look of the fields: a borderless `--pv-surface-2` box 2rem high, with a 2px
+    `--pv-focus` bar at the bottom on focus and a `--pv-bad` bar on error; labels, hints and errors
+    12/16 (an error shows an icon); checkboxes and radios drawn (a 16px box on a 24px target), the
+    switch 40x20, the slider drawn through the range pseudo-elements (a 4px track, a 20px thumb; the
+    page script keeps the fill of the track, `--slider-value`, and without it Chromium and WebKit
+    draw the track without a fill), a
+    chevron icon on the select, form fields 1rem apart, fieldset legends 12/16. The segmented control
+    is a track of ghost segments, the chosen one a surface fill at weight 500 (no bar), and a filter
+    select looks like a filter button (an accent edge and the value when one is chosen). The combobox
+    and the multi-select take the field box with its bars, 2rem options and 1.5rem chips; the drop
+    zone is 8rem high with a dashed `--pv-border-strong` edge on `--pv-radius-lg` and its file rows
+    are `--pv-bg` tiles; the file input of `file_field` and `drop_zone` is drawn as a secondary
+    button with the file name beside it; the error summary is an 8% tint of `--pv-bad-fill`
+    without an edge, with the error icon; the JSON editor and the text of the markdown editor sit
+    on `--pv-bg`; the selection boxes of a table and the task boxes of `markdown` are the drawn
+    checkbox; the submit buttons of a form with a request in flight show the spinner ring instead
+    of dimming.
+- **Breaking:** the markup of some components changed, for the selectors and tests of
+    applications: `ui.select` wraps its `select` in a `div` with the chevron; the group error of
+    `checkbox_group`, `radio_group`, `fieldset` and `value_list` follows the options; the close
+    button of a dialog and a sheet and the dismiss button of a toast are icon buttons, so
+    `close_label`, `dialog_close_label`, `sheet_close_label` and `toast_dismiss_label` are now their
+    accessible name and tooltip, no longer a visible text; `ui.stat` writes the label before the
+    value; `ui.message` writes its tone icon and wraps the text in a `span`; a tab button carries a
+    `data-label`; `ui.markdown_editor` wraps its tabs in one more `div`.
+- **Breaking:** the look of the navigation: tabs and `nav_tabs` (muted text, a selected tab at
+    weight 500 with a 2px `--pv-accent-fg` indicator, the focus ring inside); menu items 2rem high
+    with a ghost hover; breadcrumbs 14/20 with a `--pv-text-disabled` "/"; `pagination` as small
+    ghost buttons with chevrons; `load_more` a full-width secondary button; the current item of
+    `nav_list` a `--pv-accent-soft` tint with bold `--pv-accent-fg` text and no bar, its group titles
+    12/16 at weight 500 (not uppercase); list rows and steps on the type scale.
+- **Breaking:** the look of data and feedback: `badge` a 1.25rem pill; `tag` 1.5rem on `--pv-fill`
+    without an edge; `table` with 7x10 cells, a 12/16 head and the sort chevron before the label of
+    a numeric column; `card` without an edge on `--pv-radius-lg`, padded 1.5rem; `stat` on `--pv-bg`;
+    `message` a tint with its tone icon; `progress` a 4px track; `timeline` a 1px line and a 0.5rem
+    dot; `ui.text(tone=)` a darker tone text. The `avatar` colour comes from four tinted pairs
+    (accent, blue, green, yellow) without a border, so the same name may get another colour than in
+    0.4.0. Its initials are 10, 12 and 16px (small, medium, large), weight 600. Headings and texts follow the type scale (`heading(size="xlarge")` stays 1.6rem). Skeleton
+    bars are the faint `--pv-fill` (about 1.2:1), no longer promised 3:1 against the page and the
+    surface: they are decoration, hidden from assistive technology.
+- **Breaking:** the look of overlays: dialogs without an edge on `--pv-radius-lg`, 1.5rem padding,
+    25 to 35rem wide, the cancel of a `confirm_dialog` a secondary button; a sheet 23.75 to 30rem
+    wide (was at most 28rem) with a divided header; a popover padded 0.75rem; the tooltip inverted
+    (`--pv-text` background, `--pv-surface` text); a toast 22.5rem wide with a tone icon and one
+    `--pv-border` edge, no longer a tone-coloured one.
+- **Breaking:** chat, charts, graph, waterfall, diff and markdown follow the type scale (diff code 13/20, inline
+    code 12/16, markdown headings 24/20/16 and a body line height of 20/14, was 1.6); the gutter of
+    a diff sits on `--pv-bg`; the drag-over outline of the chat and the focus ring of the skip link
+    use `--pv-focus`.
+
 ## 0.4.0
 
 An API pass toward an application-like API, and new chat, media and waterfall features.

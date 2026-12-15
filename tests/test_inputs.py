@@ -3,8 +3,18 @@ from collections.abc import Sequence
 import pytest
 
 from paive.components import Action, Option, Target
-from paive.components._inputs import SEARCH, STYLES, search, segmented
-from paive.markup import MarkupError, render
+from paive.components._icons import icon
+from paive.components._inputs import (
+    _SEARCH_FIELD,  # pyright: ignore[reportPrivateUsage]
+    _SEARCH_ICON,  # pyright: ignore[reportPrivateUsage]
+    _SEGMENT,  # pyright: ignore[reportPrivateUsage]
+    _SEGMENTED,  # pyright: ignore[reportPrivateUsage]
+    SEARCH,
+    STYLES,
+    search,
+    segmented,
+)
+from paive.markup import MarkupError, Style, render
 from tests._helpers import compact
 
 HOSTILE = '"><script>alert(1)</script>'
@@ -90,15 +100,54 @@ def test_the_radios_of_a_segmented_control_are_hidden_but_not_removed() -> None:
     assert "display:none" not in STYLES.stylesheet().replace(" ", "")
 
 
+def _rule(style: Style, suffix: str, /) -> str:
+    # the declarations of the rule of ``style`` whose selector ends the class with ``suffix``
+    return style.css.split(f".{style.name}{suffix}{{", 1)[1].split("}", 1)[0].replace(": ", ":")
+
+
 def test_a_segmented_control_shows_the_choice_beyond_color_and_the_focus() -> None:
     sheets = compact(STYLES)
-    assert ":has(> input:checked)" in sheets
-    assert "font-weight:600" in sheets
-    assert "box-shadow:inset 0 -3px 0" in sheets
-    assert ":has(> input:focus-visible)" in sheets
-    assert "min-height:max(2rem, 24px)" in sheets
+    assert _rule(_SEGMENT, ":has(> input:checked)") == (
+        "font-weight:500;color:var(--seg-on-text);background:var(--seg-on-bg)"
+    )
+    assert "box-shadow" not in sheets
+    assert _rule(_SEGMENT, ":has(> input:focus-visible)") == (
+        "outline:2px solid var(--seg-focus);outline-offset:-2px;"
+        "color:var(--seg-hover-text);z-index:1"
+    )
+    assert "min-height:max(1.75rem, 24px)" in sheets
     assert "@media (forced-colors:active)" in sheets
     assert "--seg-on-bg:Highlight" in sheets
+
+
+def test_a_segmented_control_is_a_track_of_ghost_segments() -> None:
+    track = _SEGMENTED.css.replace(": ", ":")
+    assert "gap:2px;max-width:100%;padding:2px;background:var(--pv-surface-2)" in track
+    assert "border-radius:var(--pv-radius)" in track
+    segment = _SEGMENT.css.replace(": ", ":")
+    assert "font-size:0.875rem;line-height:calc(16 / 14)" in segment
+    assert "padding:0 0.75rem" in segment
+    assert "border-radius:0.25rem" in segment
+    assert "--seg-text:var(--pv-muted)" in segment
+    assert "--seg-on-bg:var(--pv-surface)" in segment
+    assert "--seg-hover:var(--pv-fill-ghost-hover)" in segment
+    assert "--seg-press:var(--pv-fill-ghost-pressed)" in segment
+    assert _rule(_SEGMENT, ":hover") == "color:var(--seg-hover-text);background:var(--seg-hover)"
+    assert _rule(_SEGMENT, ":active") == "background:var(--seg-press)"
+    # the choice made outweighs the pointer; a disabled one takes nothing from it
+    assert segment.index(":hover{") < segment.index(":has(> input:checked){")
+    disabled = _rule(_SEGMENT, ":has(> input:disabled)")
+    assert "--seg-hover:transparent;--seg-press:transparent" in disabled
+    assert "color:var(--seg-off)" in disabled
+    assert "--seg-off:var(--pv-text-disabled)" in segment
+
+
+def test_a_search_shows_its_icon_in_the_icon_colour_past_which_the_text_starts() -> None:
+    html = render(search("Find", name="q", endpoint="/s", target="#r"))
+    assert render(icon("search", size="small")) in html
+    assert "color:var(--pv-icon)" in _SEARCH_ICON.css.replace(": ", ":")
+    assert "inset-inline-start:0.75rem" in _SEARCH_ICON.css.replace(": ", ":")
+    assert _rule(_SEARCH_FIELD, " > input") == "padding-inline-start:2.25rem"
 
 
 def test_a_segmented_control_honours_disabled_options() -> None:

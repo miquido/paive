@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from math import isfinite
 from typing import Final, Literal
 
@@ -12,19 +12,22 @@ from paive._hooks import (
     TOAST_REGION,
     TOAST_STATUSES,
 )
+from paive.components import _icons
 from paive.components._base import (
-    TONES,
+    TEXT_STYLES,
+    TONE_COLORS,
     Target,
     Tone,
     accessible_name,
     element_id,
+    optional_name,
     refuse_unused,
     styled,
     target_selector,
     tone_role,
 )
-from paive.components._buttons import button_styles
-from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
+from paive.components._buttons import icon_button_styles
+from paive.markup import Child, MarkupError, Node, Styles, htmx
 from paive.texts import Texts
 
 # where toasts are collected - the page holds `toast_region()`, a response sends a `toast` to it
@@ -42,19 +45,22 @@ _TOAST_REGION: Final = htmx.style(
     bottom="1rem",
     z_index=1000,
     display="grid",
-    width="min(24rem, calc(100vw - 2rem))",
+    width="min(22.5rem, calc(100vw - 2rem))",
     pointer_events="none",
 )
 # the toasts of the two parts of the region stack by their margin - the status child holds none of
-# its own, so the gap does not depend on whether it is empty
+# its own, so the gap does not depend on whether it is empty. The icon, the text block, the action
+# and the dismiss button sit on the middle line of the toast
 _TOAST: Final = htmx.style(
+    display="flex",
+    align_items="center",
+    gap="0.75rem",
     margin_top="0.5rem",
-    padding="0.6rem 0.9rem",
-    font_size="0.9rem",
+    padding="0.75rem 0.75rem 0.75rem 1rem",
     color="var(--pv-text)",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    border_radius="0.5rem",
     box_shadow="var(--pv-shadow)",
     pointer_events="auto",
 )
@@ -69,32 +75,44 @@ _TOAST_FADING: Final = htmx.style(
         ":focus-within": {"animation-play-state": "paused"},
     },
 )
-_TOAST_ALERT: Final = htmx.style(
-    display="flex", align_items="center", justify_content="space-between", gap="0.75rem"
+# the tone is the colour of the icon, the one mark of it: the toast keeps the same edge for all
+_TOAST_ICON: Final = htmx.style(display="flex", flex="none", color="var(--pv-icon)")
+_TOAST_BODY: Final = htmx.style(
+    display="flex", flex_direction="column", flex="1", min_width=0, gap="0.125rem"
 )
-_TOAST_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(border_color=color) if color else None for tone, (_, color) in TONES.items()
-}
+_TOAST_TITLE: Final = htmx.style(
+    {**TEXT_STYLES["label-medium"], "font-weight": 500}, color="var(--pv-text)"
+)
+_TOAST_TEXT: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
+_TOAST_ACTION: Final = htmx.style(
+    {**TEXT_STYLES["label-medium"], "font-weight": 500},
+    white_space="nowrap",
+    when={" a": {"color": "var(--pv-accent-fg)"}},
+)
 
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     _TOAST_REGION,
     _TOAST,
     _TOAST_FADING,
-    _TOAST_ALERT,
-    (style for style in _TOAST_TONES.values() if style is not None),
+    _TOAST_ICON,
+    _TOAST_BODY,
+    _TOAST_TITLE,
+    _TOAST_TEXT,
+    _TOAST_ACTION,
 )
 
 
 def toast_region(*, id: str | Target = TOASTS) -> Node:  # noqa: A002
     """The place toasts appear in - a fixed stack in a corner, announced politely.
 
-    A page holds one (``page`` writes it). The container has no live role of its own, as an alert
-    inside a polite live region is a nested one, which browsers announce inconsistently. It holds
-    one polite live region for the status toasts, ``aria-live="polite"``, present from the start
-    (a live region announces what is inserted into it, not one which appears with its content);
-    alerts are put into the container itself, beside it, and carry their own ``role="alert"``.
-    Status toasts come first, alerts after them, each in the order they arrived.
+    A page holds one (``page`` writes it): every region is fixed in the same corner, so two on one
+    page overlap - send every toast to the one region, ``TOASTS``. The container has no live role
+    of its own, as an alert inside a polite live region is a nested one, which browsers announce
+    inconsistently. It holds one polite live region for the status toasts, ``aria-live="polite"``,
+    present from the start (a live region announces what is inserted into it, not one which appears
+    with its content); alerts are put into the container itself, beside it, and carry their own
+    ``role="alert"``. Status toasts come first, alerts after them, each in the order they arrived.
 
     With ``DownloadSources`` in the context the region also holds, inert, the error toast of
     ``Texts.download_failed_text``: the page script copies it into the region when a file of
@@ -128,6 +146,8 @@ def toast_region(*, id: str | Target = TOASTS) -> Node:  # noqa: A002
 def toast(
     text: Child,
     *,
+    title: str | None = None,
+    action: Child = None,
     tone: Tone = "info",
     target: str | Target = TOASTS,
     dismiss_label: str | None = None,
@@ -151,10 +171,19 @@ def toast(
     Parameters
     ----------
     text : Child
-        What the toast says.
+        What the toast says. Without a ``title`` it is shown in the look of one.
+    title : str | None
+        A short heading above ``text``. It is part of the toast, which is announced as a whole, so
+        a screen reader reads the title and then the text once.
+    action : Child
+        What the reader can do about the notice, shown before the dismiss button - a ``ui.link``
+        (in the accent colour) or a small button the caller makes. It is the caller's content: no
+        ``Texts`` word stands behind it. Nothing when not given. A toast which fades is gone
+        after seconds, before a keyboard or screen-reader reader can reach the action, so an
+        ``action`` given for it is a ``MarkupError``.
     tone : Tone
-        ``info``, ``success``, ``warning`` or ``error`` - the border color, and what decides how
-        it is announced and whether it stays.
+        ``info``, ``success``, ``warning`` or ``error`` - the icon and its color, and what decides
+        how it is announced and whether it stays.
     target : str | Target
         The region to put the toast in - a ``toast_region``: a text is a CSS selector, a ``Target``
         the element with its id. ``TOASTS`` when not given. A status toast is sent to the polite
@@ -164,8 +193,8 @@ def toast(
         the out-of-band swap at the colon and a status toast is sent to a descendant of the target,
         which a list would apply to its last selector only - an element id always works.
     dismiss_label : str | None
-        The text of the button which removes a toast that stays. A toast which fades has no such
-        button, so a ``dismiss_label`` given for it is a ``MarkupError``.
+        The name of the button (an icon) which removes a toast that stays. A toast which fades has
+        no such button, so a ``dismiss_label`` given for it is a ``MarkupError``.
     duration : float | Literal["persistent"] | None
         How long a status toast stays before it fades out, in seconds, from 1 to 600 (else a
         ``MarkupError``) - hovering or focusing it holds the fade. ``None`` is the default of
@@ -176,8 +205,10 @@ def toast(
         the page, from the milliseconds in the toast.
     """
     role = tone_role(tone)
+    title = optional_name(title, what="A toast title")
     fades: bool = role == "status" and duration != "persistent"
     refuse_unused("dismiss_label", dismiss_label, not fades, needs="a toast which stays")
+    refuse_unused("action", action, not fades, needs="a toast which stays")
     texts: Texts = state_of(Texts)
     dismiss_label = accessible_name(
         texts.toast_dismiss_label if dismiss_label is None else dismiss_label,
@@ -197,7 +228,18 @@ def toast(
             "(its id)"
         )
 
-    styles: Sequence[Style] = styled(_TOAST, _TOAST_TONES, tone, "tone")
+    content: Sequence[Child] = (
+        htmx.span(
+            _icons.icon(tone, size="small"),
+            css=styled(_TOAST_ICON, TONE_COLORS, tone, "tone"),
+        ),
+        htmx.div(
+            htmx.span(title, css=_TOAST_TITLE) if title is not None else None,
+            htmx.span(text, css=_TOAST_TEXT if title is not None else _TOAST_TITLE),
+            css=_TOAST_BODY,
+        ),
+        htmx.span(action, css=_TOAST_ACTION) if action is not None else None,
+    )
     if fades:
         seconds: float = (
             _TOAST_SECONDS if duration is None or duration == "persistent" else duration
@@ -212,23 +254,25 @@ def toast(
 
         # the polite part of the region announces a status - a role of its own would say it twice
         notice: Node = htmx.div(
-            text,
+            content,
             data={TOAST: str(round(seconds * 1000))},
-            css=[*styles, _TOAST_FADING],
+            css=[_TOAST, _TOAST_FADING],
         )
 
     else:
         notice = htmx.div(
-            htmx.span(text),
+            content,
             htmx.button(
-                dismiss_label,
+                _icons.icon("x"),
                 type="button",
+                aria_label=dismiss_label,
+                title=dismiss_label,
                 data={TOAST_DISMISS: ""},
-                css=button_styles("ghost", "small", False),
+                css=icon_button_styles("ghost", "small"),
             ),
             role="alert" if role == "alert" else None,
             data={TOAST: ""},
-            css=[*styles, _TOAST_ALERT],
+            css=_TOAST,
         )
 
     # a status goes into the polite child of the region, an alert into the region itself

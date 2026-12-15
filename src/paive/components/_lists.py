@@ -4,8 +4,10 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._hooks import SIDE_ITEM, SIDE_LABEL, SIDE_TITLE
 from paive._routing import Address, address, address_for, comparable
 from paive.components._base import (
+    TEXT_STYLES,
     Target,
     accessible_name,
     adopts_id,
@@ -31,7 +33,7 @@ _LIST_INSET: Final = htmx.style(
     border="1px solid var(--pv-border)",
     border_radius="var(--pv-radius)",
 )
-# a row is at least 3rem (45px) high for a finger, and the positioning context of the stretched link
+# a row is at least 3rem (48px) high for a finger, and the positioning context of the stretched link
 _ROW: Final = htmx.style(
     position="relative",
     display="flex",
@@ -41,13 +43,13 @@ _ROW: Final = htmx.style(
     padding="0.5rem 0.75rem",
 )
 _ROW_LINK: Final = htmx.style(
-    when={":hover": {"background": "var(--pv-surface-2)"}},
+    when={":hover": {"background": "var(--pv-fill-ghost-hover)"}},
 )
 # the current row marks itself by a border and a bold title, not by a colour alone; the padding
 # makes up for the border, so the content does not move
 _ROW_CURRENT: Final = htmx.style(
     padding_inline_start="calc(0.75rem - 4px)",
-    border_inline_start="4px solid var(--pv-accent)",
+    border_inline_start="4px solid var(--pv-accent-fg)",
     background="var(--pv-accent-soft)",
 )
 _ROW_SLOT: Final = htmx.style(display="flex", flex="none", align_items="center")
@@ -61,13 +63,14 @@ _ROW_TRAILING: Final = htmx.style(
     gap="0.5rem",
 )
 _ROW_BODY: Final = htmx.style(display="grid", flex="1 1 0", min_width=0)
-_ROW_TITLE: Final = htmx.style(overflow_wrap="anywhere")
+_ROW_TITLE: Final = htmx.style(TEXT_STYLES["label-medium"], overflow_wrap="anywhere")
 _ROW_DESCRIPTION: Final = htmx.style(
-    overflow_wrap="anywhere", font_size="0.85rem", color="var(--pv-muted)"
+    TEXT_STYLES["paragraph-small"], overflow_wrap="anywhere", color="var(--pv-muted)"
 )
 # the ``::after`` of the link covers the whole row, so a click anywhere on it follows the link; the
 # focus ring is drawn on it too, round the row
 _ROW_ANCHOR: Final = htmx.style(
+    TEXT_STYLES["label-medium"],
     font_weight=500,
     color="inherit",
     text_decoration="none",
@@ -79,59 +82,57 @@ _ROW_ANCHOR: Final = htmx.style(
     },
 )
 
-_NAV_VERTICAL: Final = htmx.style(
-    when={
-        " ul": {"display": "grid", "gap": "0.125rem"},
-        ' a[aria-current="page"]': {
-            "padding-inline-start": "calc(0.75rem - 3px)",
-            "border-inline-start": "3px solid var(--pv-accent)",
-        },
-    }
-)
+_NAV_VERTICAL: Final = htmx.style(when={" ul": {"display": "grid", "gap": "0.125rem"}})
 _NAV_HORIZONTAL: Final = htmx.style(
     when={
         " ul": {"display": "flex", "flex-wrap": "wrap", "align-items": "center", "gap": "0.25rem"},
-        ' a[aria-current="page"]': {
-            "padding-bottom": "calc(0.4rem - 3px)",
-            "border-bottom": "3px solid var(--pv-accent)",
-        },
     }
 )
 _NAV: Final = htmx.style(
     when={
         " ul": {"list-style": "none", "margin": 0, "padding": 0},
         " a": {
+            **TEXT_STYLES["label-medium"],
             "display": "flex",
             "align-items": "center",
-            "gap": "0.6rem",
-            "min-height": "2.5rem",
-            "padding": "0.4rem 0.75rem",
+            "gap": "0.5rem",
+            "padding": "0.5rem",
             "color": "var(--pv-text)",
             "text-decoration": "none",
-            "border-radius": "calc(var(--pv-radius) / 2)",
+            "border-radius": "var(--pv-radius)",
         },
-        " a:hover": {"background": "var(--pv-surface-2)"},
+        " a svg": {"color": "var(--pv-icon)"},
+        " a:hover": {"background": "var(--pv-fill-ghost-hover)"},
+        " a:hover svg": {"color": "inherit"},
         " a:focus-visible": focus_ring(-2),
+        # the current item is told by its fill, a colour and a bold weight - no bar; the weight is
+        # the cue which does not rest on colour
         ' a[aria-current="page"]': {
             "font-weight": 600,
+            "color": "var(--pv-accent-fg)",
             "background": "var(--pv-accent-soft)",
         },
+        ' a[aria-current="page"] svg': {"color": "inherit"},
     }
 )
 _NAV_ICON: Final = htmx.style(display="inline-flex", flex="none", align_items="center")
-_NAV_BADGE: Final = htmx.style(
-    flex="none", margin_inline_start="auto", font_size="0.8rem", color="var(--pv-muted)"
+# the badge of a link stands at its end. A text or a number is given the look of a quiet tag; an
+# element (a ``badge``, a ``tag``) brings its own box, so it is only placed - one label, one box
+_NAV_BADGE: Final = htmx.style(flex="none", margin_inline_start="auto")
+_NAV_BADGE_TEXT: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
+    padding="0 0.25rem",
+    color="var(--pv-muted)",
+    background="var(--pv-fill)",
+    border_radius="0.25rem",
 )
 # the title of a group is plain text, not a heading: a heading would fill the outline of the page
-# with the entries of its navigation
+# with the entries of its navigation; the side is the surface, where the tertiary text is allowed
 _NAV_GROUP_TITLE: Final = htmx.style(
+    {**TEXT_STYLES["paragraph-small"], "font-weight": 500},
     display="block",
-    padding="0.5rem 0.75rem 0.25rem",
-    font_size="0.75rem",
-    font_weight=600,
-    letter_spacing="0.04em",
-    text_transform="uppercase",
-    color="var(--pv-muted)",
+    padding="1rem 0.5rem 0.25rem",
+    color="var(--pv-text-tertiary)",
 )
 _NAV_ORIENTATIONS: Final[Mapping[Orientation, Style]] = {
     "vertical": _NAV_VERTICAL,
@@ -166,7 +167,7 @@ _STEP: Final = htmx.style(
             "justify-content": "center",
             "width": "1.75rem",
             "height": "1.75rem",
-            "font-size": "0.85rem",
+            **TEXT_STYLES["paragraph-small"],
             "font-variant-numeric": "tabular-nums",
             "border": "2px solid var(--pv-border-strong)",
             "border-radius": "50%",
@@ -179,7 +180,7 @@ _STEP_STATES: Final[Mapping[StepState, Style | None]] = {
     "current": htmx.style(
         color="var(--pv-text)",
         font_weight=600,
-        when={"::before": {"border-color": "var(--pv-accent)", "border-width": "3px"}},
+        when={"::before": {"border-color": "var(--pv-accent-fg)", "border-width": "3px"}},
     ),
     # a check mark in place of the number - the shape differs, not only the colour
     "done": htmx.style(
@@ -215,6 +216,7 @@ STYLES: Final = Styles.of(
     _NAV_ORIENTATIONS.values(),
     _NAV_ICON,
     _NAV_BADGE,
+    _NAV_BADGE_TEXT,
     _NAV_GROUP_TITLE,
     _STEPS,
     _STEP,
@@ -268,13 +270,14 @@ def list_row(
     the row is one big target - the ``trailing`` content stays above it and clickable, and so
     does nothing else: put no controls into ``leading``. The ``current`` row (one which needs an
     ``href``) is marked ``aria-current="page"``, and by a border and a bold title as well. A row
-    is at least 45px high.
+    is at least 3rem high.
     """
     if current and href is None:
         raise MarkupError("A current row needs an href - it is the link which is current")
 
     link: str | None = None if href is None else address_for(href, "get")
 
+    # in a collapsed side column of a page the row shows its leading content alone (base.css)
     return htmx.li(
         htmx.div(leading, css=_ROW_SLOT) if leading is not None else None,
         htmx.div(
@@ -282,14 +285,16 @@ def list_row(
                 title,
                 href=link,
                 aria_current="page" if current else None,
+                data={SIDE_LABEL: ""},
                 css=_ROW_ANCHOR,
             )
             if link is not None
-            else htmx.span(title, css=_ROW_TITLE),
+            else htmx.span(title, data={SIDE_LABEL: ""}, css=_ROW_TITLE),
             htmx.span(description, css=_ROW_DESCRIPTION) if description is not None else None,
             css=_ROW_BODY,
         ),
         htmx.div(trailing, css=_ROW_TRAILING) if trailing is not None else None,
+        data={SIDE_ITEM: ""},
         css=[
             _ROW,
             *([_ROW_LINK] if link is not None else []),
@@ -312,7 +317,9 @@ class NavItem(State):
         A decorative mark before the label - hidden from assistive technology, so the label is
         the name of the link.
     badge : Child
-        A count or a state after the label, at the end of the link.
+        A count or a state after the label, at the end of the link. A text or a number is shown
+        in a quiet box; an element - a ``ui.badge`` or a ``ui.tag`` - is placed as it is, in its
+        own box only.
     """
 
     label: Annotated[str, Verifier(named("A navigation item label"))]
@@ -337,15 +344,22 @@ class NavSection(State):
 
 
 def _nav_item(item: NavItem, link: str, current: str | None) -> Node:
+    # in a collapsed side column of a page the link shows its icon alone (base.css)
     return htmx.li(
         htmx.a(
             htmx.span(item.icon, aria_hidden=True, css=_NAV_ICON)
             if item.icon is not None
             else None,
-            item.label,
-            htmx.span(item.badge, css=_NAV_BADGE) if item.badge is not None else None,
+            htmx.span(item.label, data={SIDE_LABEL: ""}),
+            htmx.span(
+                item.badge,
+                css=[_NAV_BADGE, *([_NAV_BADGE_TEXT] if isinstance(item.badge, str | int) else [])],
+            )
+            if item.badge is not None
+            else None,
             href=link,
             aria_current="page" if current is not None and comparable(link) == current else None,
+            data={SIDE_ITEM: ""},
         )
     )
 
@@ -361,8 +375,8 @@ def nav_list(
     """Links in a ``nav`` landmark named ``label`` - a side menu or, ``horizontal``, a top bar.
 
     ``current`` is the ``href`` of the item which leads to the page shown, none when not given:
-    that item is marked ``aria-current="page"``, by a border and a bold label as well. It is an
-    address, compared as text with the ``href`` of each item as resolved - a handler matches the
+    that item is marked ``aria-current="page"``, by a tint and a bold label (600) as well. It is
+    an address, compared as text with the ``href`` of each item as resolved - a handler matches the
     same handler, or the root-absolute address it resolves to (with mount and root path), and
     never a relative text address such as ``"tasks"``. The parameter of the language, which the
     address of a handler carries in a request of a ``Localization`` (see ``address``), is left out
@@ -418,6 +432,7 @@ def nav_list(
             htmx.span(
                 entry.title,
                 id=title_id,
+                data={SIDE_TITLE: ""},
                 css=_NAV_GROUP_TITLE,
             ),
             htmx.ul(

@@ -11,16 +11,21 @@ html {
   font-size: var(--pv-size);
 }
 
+/* the text of the page is 14/20 (paragraph-medium of TEXT_STYLES in components/_base.py): the line
+   height a ratio, so a larger text below keeps its own proportion */
 body {
   margin: 0;
   font-family: var(--pv-font);
+  font-size: 0.875rem;
   color: var(--pv-text);
   background: var(--pv-bg);
-  line-height: 1.5;
+  line-height: calc(20 / 14);
   overflow-wrap: break-word;
   -webkit-text-size-adjust: 100%;
 }
 
+/* the headings by the text styles of TEXT_STYLES in components/_base.py (a test compares them):
+   heading-large, -medium and -small, and below them the body size, set apart by its weight */
 h1,
 h2,
 h3,
@@ -29,26 +34,32 @@ h5,
 h6 {
   margin: 0 0 0.5em;
   font-family: var(--pv-font);
-  font-weight: 600;
-  line-height: 1.25;
 }
 
 h1 {
-  font-size: 1.6rem;
+  font-size: 1.5rem;
+  font-weight: 500;
+  line-height: calc(32 / 24);
 }
 
 h2 {
-  font-size: 1.3rem;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: calc(28 / 20);
 }
 
 h3 {
-  font-size: 1.1rem;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: calc(24 / 16);
 }
 
 h4,
 h5,
 h6 {
-  font-size: 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: calc(20 / 14);
 }
 
 code,
@@ -63,7 +74,7 @@ pre {
 }
 
 a {
-  color: var(--pv-accent);
+  color: var(--pv-accent-fg);
 }
 
 button,
@@ -100,20 +111,29 @@ a[data-skip-link]:focus {
   padding: 0.5rem 0.9rem;
   color: var(--pv-accent-text);
   text-decoration: none;
-  outline: 2px solid var(--pv-text);
+  outline: 2px solid var(--pv-focus);
   outline-offset: 2px;
   background: var(--pv-accent);
   border-radius: var(--pv-radius);
 }
 
-/* the page layout - the content of a page is the main element, directly in the body */
+/* the page layout - the content of a page is the main element, directly in the body. The form
+   which ends it is told the padding, which a sticky form_actions reaches across to lie flush
+   with the edges of the main */
 body > main {
+  --pvi-main-inline: var(--pv-gap);
+  --pvi-main-end: var(--pv-gap);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--pv-gap);
+  gap: calc(var(--pv-gap) * 1.25);
   max-width: 72rem;
-  padding: var(--pv-gap);
+  padding: var(--pv-gap) var(--pvi-main-inline) var(--pvi-main-end);
   margin-inline: auto;
+}
+
+body > main > form:last-child {
+  --pvi-bleed-inline: var(--pvi-main-inline);
+  --pvi-bleed-end: var(--pvi-main-end);
 }
 
 /* the side column of a page (paive.pages.page, side=): under 900px a drawer from the inline-start
@@ -134,7 +154,7 @@ body > main {
 }
 
 [data-page-menu]:focus-visible {
-  outline: 2px solid var(--pv-accent);
+  outline: 2px solid var(--pv-focus);
   outline-offset: 2px;
 }
 
@@ -157,7 +177,6 @@ body > main {
     color: var(--pv-text);
     background: var(--pv-surface);
     border: 0;
-    border-inline-end: 1px solid var(--pv-border);
     box-shadow: var(--pv-shadow);
   }
 
@@ -167,8 +186,11 @@ body > main {
 }
 
 @media (min-width: 900px) {
+  /* 28 32 40 at the default gap */
   body > main {
-    padding: calc(var(--pv-gap) * 2);
+    --pvi-main-inline: calc(var(--pv-gap) * 2);
+    --pvi-main-end: calc(var(--pv-gap) * 2.5);
+    padding-top: calc(var(--pv-gap) * 1.75);
   }
 
   /* the side column is a column beside the main: sticky and as tall as the window. The rules of
@@ -203,7 +225,6 @@ body > main {
     color: inherit;
     background: var(--pv-surface);
     border: 0;
-    border-inline-end: 1px solid var(--pv-border);
     box-shadow: none;
   }
 
@@ -228,6 +249,137 @@ body > main {
     grid-row: 1;
     grid-column: 2;
     width: 100%;
+  }
+}
+
+/* the collapse of the side column (paive.pages.SideCollapse): from 900px the button at the top of
+   the side narrows the column to its icons. The page script puts data-page-side-collapsed on the
+   side while it is collapsed; without scripting, and under 900px, where the side is the drawer,
+   the button is not shown and nothing collapses. The tip of the side, which says the label of a
+   collapsed item, is shown from 900px only */
+[data-page-side-toggle],
+[data-page-side-tip] {
+  display: none;
+}
+
+/* each part of the button is displayed in its own state only, so the name of the button is the text
+   of the state: the visible one expanded, the hidden one collapsed */
+[data-page-side]:not([data-page-side-collapsed]) [data-page-side-when="collapsed"],
+[data-page-side][data-page-side-collapsed] [data-page-side-when="expanded"] {
+  display: none;
+}
+
+/* without scripting the button stays hidden */
+@media (min-width: 900px) and (scripting: enabled) {
+  /* a row like an item of a nav_list: 32px high, the text 14/16 and the icon 16px */
+  [data-page-side-toggle] {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    width: 100%;
+    padding: 0.5rem;
+    margin: 0 0 0.25rem;
+    font-size: 0.875rem;
+    line-height: calc(16 / 14);
+    color: var(--pv-text);
+    text-align: start;
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    border-radius: var(--pv-radius);
+  }
+
+  [data-page-side-toggle] > span {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  [data-page-side-toggle] svg {
+    color: var(--pv-icon);
+  }
+
+  [data-page-side-toggle]:hover {
+    background: var(--pv-fill-ghost-hover);
+  }
+
+  [data-page-side-toggle]:hover svg {
+    color: inherit;
+  }
+
+  [data-page-side-toggle]:focus-visible {
+    outline: 2px solid var(--pv-focus);
+    outline-offset: -2px;
+  }
+}
+
+@media (min-width: 900px) {
+  /* the column moves when its button is pressed, not when a page applies the stored state */
+  body:not([hidden]):has(> [data-page-side][data-page-side-toggled]) {
+    transition: grid-template-columns 0.18s ease;
+  }
+
+  /* 3.5rem: the icons of 1rem in the middle of items of 2.5rem */
+  body:not([hidden]):has(> [data-page-side][data-page-side-collapsed]) {
+    --pvi-side-width: 3.5rem;
+  }
+
+  body:not([hidden]) > [data-page-side][data-page-side-collapsed][popover] {
+    padding-inline: 0.5rem;
+    overflow-x: hidden;
+  }
+
+  [data-page-side][data-page-side-collapsed] [data-page-side-toggle],
+  [data-page-side][data-page-side-collapsed] [data-side-item] {
+    gap: 0;
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  /* the label of an item and what follows it (a badge, the description and the trailing content of
+     a row) take no room and show nothing, yet stay in the page: the label is still the name of the
+     link. Not clipped (a clip would clip the stretched link of a row too), but of no width and with
+     its overflow hidden, which leaves the link of a row, positioned by the row, as it is */
+  [data-page-side][data-page-side-collapsed] [data-side-item] > [data-side-label],
+  [data-page-side][data-page-side-collapsed] [data-side-item] > :has([data-side-label]),
+  [data-page-side][data-page-side-collapsed] [data-side-item] > [data-side-label] ~ *,
+  [data-page-side][data-page-side-collapsed] [data-side-item] > :has([data-side-label]) ~ * {
+    flex: none;
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* the title of a group is a divider, but at the top of its list; its text stays the name of the
+     group */
+  [data-page-side][data-page-side-collapsed] [data-side-title] {
+    height: 0;
+    padding: 0;
+    margin: 0.5rem 0.25rem;
+    overflow: hidden;
+    font-size: 0;
+    border-block-start: 1px solid var(--pv-border);
+  }
+
+  [data-page-side][data-page-side-collapsed] li:first-child > [data-side-title] {
+    margin-block-start: 0;
+    border-block-start: 0;
+  }
+
+  /* biome-ignore lint/suspicious/useBaseline: the tip is a popover by design; shown by the script,
+     which needs popovers too */
+  [data-page-side][data-page-side-collapsed] [data-page-side-tip]:popover-open {
+    display: block;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 900px) and (prefers-reduced-motion: reduce) {
+  body:not([hidden]):has(> [data-page-side][data-page-side-toggled]) {
+    transition: none;
   }
 }
 
@@ -259,8 +411,9 @@ body > main {
   }
 }
 
-/* the spinner turns and the dots of a typing indicator and the blocks of a skeleton pulse (SPIN and
-   PULSE in _hooks.py name them); their styles hold them still under prefers-reduced-motion */
+/* the spinner turns, the dots of a typing indicator and the blocks of a skeleton pulse and the
+   stripe of an upload, 40% of its bar, runs across it (SPIN, PULSE and SLIDE in _hooks.py name
+   them); their styles hold them still under prefers-reduced-motion */
 @keyframes pv-spin {
   to {
     transform: rotate(360deg);
@@ -275,6 +428,16 @@ body > main {
 
   50% {
     opacity: 1;
+  }
+}
+
+@keyframes pv-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
   }
 }
 
@@ -381,7 +544,7 @@ body > main {
   /* the mask would clip an outline around the region: it sits inside, as wide as the strips above */
   [data-scroll-cue]:focus-visible {
     --pvi-scroll-edge: 2px;
-    outline: var(--pvi-scroll-edge) solid var(--pv-accent);
+    outline: var(--pvi-scroll-edge) solid var(--pv-focus);
     outline-offset: calc(-1 * var(--pvi-scroll-edge));
   }
 }

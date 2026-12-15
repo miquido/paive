@@ -829,3 +829,11 @@ def test_a_button_which_can_go_no_further_is_marked_by_the_script_alone() -> Non
     html = render(_graph(viewport=GraphViewport()))
     assert "aria-disabled" not in html
     assert "disabled" not in html.replace("aria-disabled", "")
+
+
+def test_a_disabled_zoom_button_has_the_flat_look_of_a_button_without_dimming() -> None:
+    # the buttons of the tools are buttons, whose own style draws aria-disabled flat
+    from paive.components._graph import _TOOLS
+
+    assert "aria-disabled" not in _TOOLS.css
+    assert "opacity" not in _TOOLS.css

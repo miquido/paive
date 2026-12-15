@@ -37,6 +37,7 @@ from paive._hooks import (
 from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
+    TEXT_STYLES,
     TONES,
     Size,
     Target,
@@ -109,12 +110,12 @@ _GRAPH: Final = htmx.style(
         f" {_PATH}[data-{GRAPH_LINE}=dashed]": {"stroke-dasharray": "6 4"},
         f" {_HEAD}": {"fill": "var(--pv-border-strong)", "stroke": "none"},
         f" {_TEXT}": {
+            **TEXT_STYLES["paragraph-small"],
             "fill": "var(--pv-muted)",
             "stroke": "var(--pv-bg)",
             "stroke-width": "6",
             "stroke-linejoin": "round",
             "paint-order": "stroke",
-            "font-size": "0.75rem",
             "text-anchor": "middle",
             "dominant-baseline": "central",
         },
@@ -162,7 +163,7 @@ _VIEWPORT: Final = htmx.style(
     grid_template_rows="minmax(0, 1fr)",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    border_radius="var(--pv-radius-lg)",
 )
 _VIEWPORT_VIEW: Final = htmx.style(
     display="flex",
@@ -180,14 +181,13 @@ _TOOLS: Final = htmx.style(
     padding="0.125rem",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    border_radius="0.5rem",
     box_shadow="var(--pv-shadow)",
     when={
-        " [aria-disabled=true]": {"opacity": 0.4, "cursor": "default"},
         f" [data-{GRAPH_LEVEL}]": {
+            **TEXT_STYLES["paragraph-small"],
             "min-width": "3.25rem",
             "text-align": "center",
-            "font-size": "0.75rem",
             "font-variant-numeric": "tabular-nums",
             "color": "var(--pv-muted)",
         },
@@ -227,9 +227,9 @@ _ZOOM: Final = htmx.style(
 )
 _GRAPH_TONES: Final = htmx.style(
     when={
-        selector: {property_: color}
-        for tone, (_, color) in TONES.items()
-        if color is not None
+        selector: {property_: paint.color}
+        for tone, (_, paint) in TONES.items()
+        if paint is not None
         for selector, property_ in (
             (f" {_PATH}[data-{GRAPH_TONE}={tone}]", "stroke"),
             (f" {_HEAD}[data-{GRAPH_TONE}={tone}]", "fill"),
@@ -277,7 +277,7 @@ _NODE: Final = htmx.style(
     padding="0.75rem 1rem",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius)",
+    border_radius="0.5rem",
 )
 _WAYPOINT: Final = htmx.style(
     flex="none",

@@ -187,12 +187,15 @@ globalThis.htmx = {
 _HARNESS = (
     _HTMX_STUB
     + """
+// the side module watches the parser while the page loads
+globalThis.MutationObserver = class { observe() {} disconnect() {} };
 const run = (steps) => {
   const listeners = {};
   const readied = [];
   const body = { hidden: false, dispatchEvent: (event) => readied.push(event.type) };
   const document = {
     readyState: "loading",
+    documentElement: {},
     body: null,
     querySelectorAll: () => [],
     addEventListener: (name, listener) => { (listeners[name] ??= []).push(listener); },
@@ -348,14 +351,17 @@ def test_the_licences_of_what_the_wheel_ships_are_declared() -> None:
     import tomllib
 
     project = tomllib.loads((PACKAGE.parent.parent / "pyproject.toml").read_text())["project"]
-    # the library, the vendored htmx (0BSD) and the bundled fonts (OFL 1.1)
-    assert project["license"] == "MIT AND 0BSD AND OFL-1.1"
+    # the library, the vendored htmx (0BSD), the bundled fonts (OFL 1.1) and the icons drawn by
+    # Lucide (ISC, those derived from Feather MIT)
+    assert project["license"] == "MIT AND 0BSD AND OFL-1.1 AND ISC"
     root = PACKAGE.parent.parent
     for name in project["license-files"]:
         assert (root / name).is_file(), name
 
     assert "src/paive/htmx.LICENSE" in project["license-files"]
     assert "Zero-Clause BSD" in (PACKAGE / "htmx.LICENSE").read_text()
+    assert "src/paive/components/lucide.LICENSE" in project["license-files"]
+    assert "ISC License" in (PACKAGE / "components" / "lucide.LICENSE").read_text()
     for name in LICENCES:
         assert f"src/paive/fonts/{name}" in project["license-files"]
 
@@ -450,7 +456,8 @@ class Element {
     if (selector === ":scope > [role=tooltip]") return this.tip ?? null;
     return this.focusables[0] ?? null;
   }
-  querySelectorAll() { return []; }
+  // the controls of a panel, as the focus looks for the first one shown
+  querySelectorAll(selector) { return selector.includes("a[href]") ? this.focusables : []; }
   showPopover() { this.open = true; }
   hidePopover() { this.open = false; }
   focus() { this.focused += 1; document.activeElement = this; }
@@ -619,6 +626,8 @@ direction = "ltr";
     rect: { left: 100, right: 160, top: 300, bottom: 330 } });
   const tip = new Element({ attrs: { role: "tooltip" }, size: [80, 30], parent: wrapper });
   wrapper.tip = tip;
+  // seen while it is open: the harness has no styles which would hide it
+  tip.checkVisibility = () => tip.open;
   document.querySelectorAll = (selector) => (selector === "[data-tooltip]" ? [wrapper] : []);
   const escape = () => fire("keydown", { key: "Escape" });
   const first = escape();

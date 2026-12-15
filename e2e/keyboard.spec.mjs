@@ -118,3 +118,23 @@ test("typing in the search and pressing Enter sends the query once", async ({ pa
     .poll(() => searches.map((url) => new URL(url).searchParams.get("find")))
     .toEqual([title, `${title}x`]);
 });
+
+test("the answer region of the search is in the accessibility tree before its first answer", async ({
+  page,
+}) => {
+  await page.goto("/tasks");
+  const found = page.locator("#found");
+  await expect(found).toBeEmpty();
+  await expect(found).toHaveAttribute("aria-live", "polite");
+  // a live region hidden until its first answer is not announced as it is filled
+  const hidden = await found.evaluate((region) => {
+    for (let at = region; at; at = at.parentElement) {
+      const style = getComputedStyle(at);
+      if (style.display === "none" || style.visibility === "hidden") {
+        return true;
+      }
+    }
+    return false;
+  });
+  expect(hidden).toBe(false);
+});

@@ -41,6 +41,22 @@ const horizontal = (anchor, width, area, invoker) => {
   return Math.max(MARGIN, Math.min(left, viewWidth - width - MARGIN));
 };
 
+// beside the anchor on its end edge (ANCHOR_END: the right in a left-to-right text), "gap" away and
+// at its vertical middle, within MARGIN of the edges of the viewport - for the tip of an item of a
+// narrow column (tooltip.js), which has the room beside it and not above or below
+const beside = (anchor, panel, gap, invoker) => {
+  const { offsetWidth: width, offsetHeight: height } = panel;
+  const rtl = globalThis.getComputedStyle(invoker).direction === "rtl";
+  const left = rtl ? anchor.left - gap - width : anchor.right + gap;
+  const viewWidth = document.documentElement.clientWidth;
+  const top = anchor.top + (anchor.height - height) / 2;
+  return {
+    left: Math.max(MARGIN, Math.min(left, viewWidth - width - MARGIN)),
+    limit: null,
+    top: Math.max(MARGIN, Math.min(top, window.innerHeight - height - MARGIN)),
+  };
+};
+
 // The placement is not written to the panel: where the settle delay is above 0 (paive sets it to
 // 0, but an application may not, and a control may ask for one with "settle:") htmx copies the
 // "style" attribute (and "class", "width", "height") of an element onto the one of the same id
@@ -104,12 +120,12 @@ const perFrame = (run) => {
   };
 };
 
-// the panel is placed on the "side" of the invoker ("bottom" or "top"), "gap" pixels away, and
-// MARGIN away from the edges of the viewport. The placement of an earlier call is dropped before the
-// panel is measured, "minWidth" (pixels) staying. The UA style of a popover is "inset: 0", so
-// "right" and "bottom" are given up for the panel not to be over-constrained, and the fallbacks of
-// the component's anchor positioning ("position-try-fallbacks") are turned off with it, so a
-// browser which knows them does not flip the placement made here
+// the panel is placed on the "side" of the invoker ("bottom", "top" or ANCHOR_END), "gap" pixels
+// away, and MARGIN away from the edges of the viewport. The placement of an earlier call is dropped
+// before the panel is measured, "minWidth" (pixels) staying. The UA style of a popover is
+// "inset: 0", so "right" and "bottom" are given up for the panel not to be over-constrained, and
+// the fallbacks of the component's anchor positioning ("position-try-fallbacks") are turned off
+// with it, so a browser which knows them does not flip the placement made here
 const place = (
   panel,
   invoker,
@@ -118,8 +134,13 @@ const place = (
   const style = panel.id ? (ensureSheet(), prune(panel.id), ruleOf(panel.id).style) : panel.style;
   style.cssText = minWidth === null ? "" : `min-width: ${minWidth}px;`;
   const anchor = invoker.getBoundingClientRect();
-  const { top, limit } = vertical(anchor, panel.offsetHeight, side, gap);
-  const left = horizontal(anchor, panel.offsetWidth, area, invoker);
+  const { left, top, limit } =
+    side === ANCHOR_END
+      ? beside(anchor, panel, gap, invoker)
+      : {
+          ...vertical(anchor, panel.offsetHeight, side, gap),
+          left: horizontal(anchor, panel.offsetWidth, area, invoker),
+        };
   style.setProperty("position-area", "none");
   style.setProperty("position-try-fallbacks", "none");
   style.margin = "0";

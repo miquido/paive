@@ -7,27 +7,36 @@ from typing import Final, NamedTuple
 
 from paive._context import state_of
 from paive._hooks import SCROLL_CUE
-from paive.components._base import accessible_name
+from paive.components._base import TEXT_STYLES, accessible_name
 from paive.components._data import TABLE, TABLE_WRAP, code_block
-from paive.markup import Child, MarkupError, Node, Styles, check_url, htmx
+from paive.components._fields import CHECKBOX
+from paive.markup import Child, MarkupError, Node, Rule, Style, Styles, check_url, htmx
 from paive.texts import Texts
+
+_TASK_INPUT: Final = 'li[data-task="true"] input'
 
 # the look of rendered Markdown: a flowing text with the rhythm of a document. Lists, quotes,
 # code and tables take the look of the other components; alignment of table cells is set by the
 # attribute, which is more specific than the rule of the table
 PROSE: Final = htmx.style(
-    line_height=1.6,
+    TEXT_STYLES["paragraph-medium"],
     overflow_wrap="anywhere",
     when={
         " > :first-child": {"margin-top": 0},
         " > :last-child": {"margin-bottom": 0},
         " p": {"margin": "0 0 0.75rem"},
-        " h1": {"font-size": "1.6rem", "margin": "1.25rem 0 0.5rem", "line-height": 1.25},
-        " h2": {"font-size": "1.35rem", "margin": "1.25rem 0 0.5rem", "line-height": 1.25},
-        " h3": {"font-size": "1.15rem", "margin": "1rem 0 0.4rem", "line-height": 1.3},
-        " h4": {"font-size": "1rem", "margin": "1rem 0 0.4rem"},
-        " h5": {"font-size": "0.9rem", "margin": "1rem 0 0.4rem"},
-        " h6": {"font-size": "0.85rem", "margin": "1rem 0 0.4rem", "color": "var(--pv-muted)"},
+        " h1": {**TEXT_STYLES["heading-large"], "margin": "1.25rem 0 0.5rem"},
+        " h2": {**TEXT_STYLES["heading-medium"], "margin": "1.25rem 0 0.5rem"},
+        " h3": {**TEXT_STYLES["heading-small"], "margin": "1rem 0 0.4rem"},
+        # below the third level the heading is the body size, set apart by its weight (as base.css)
+        " h4": {**TEXT_STYLES["paragraph-medium"], "font-weight": 600, "margin": "1rem 0 0.4rem"},
+        " h5": {**TEXT_STYLES["paragraph-medium"], "font-weight": 600, "margin": "1rem 0 0.4rem"},
+        " h6": {
+            **TEXT_STYLES["paragraph-medium"],
+            "font-weight": 600,
+            "margin": "1rem 0 0.4rem",
+            "color": "var(--pv-muted)",
+        },
         " ul": {"margin": "0 0 0.75rem", "padding-left": "1.5rem"},
         " ol": {"margin": "0 0 0.75rem", "padding-left": "1.75rem"},
         " li > ul": {"margin-bottom": 0},
@@ -41,27 +50,49 @@ PROSE: Final = htmx.style(
         },
         " hr": {"border": 0, "border-top": "1px solid var(--pv-border)", "margin": "1.25rem 0"},
         " code": {
-            "font-family": "var(--pv-mono)",
-            "font-size": "0.875em",
+            **TEXT_STYLES["code-small"],
             "padding": "0.1em 0.3em",
             "background": "var(--pv-surface-2)",
-            "border-radius": "calc(var(--pv-radius) / 2)",
+            "border-radius": "0.25rem",
         },
         " pre": {"margin": "0 0 0.75rem"},
-        " pre code": {"padding": 0, "background": "none", "font-size": "inherit"},
-        " a": {"color": "var(--pv-accent)", "text-decoration": "underline"},
+        " pre code": {
+            "padding": 0,
+            "background": "none",
+            "font-size": "inherit",
+            "line-height": "inherit",
+        },
+        " a": {"color": "var(--pv-accent-fg)", "text-decoration": "underline"},
         " img": {"max-width": "100%", "height": "auto"},
         " table": {"margin": 0},
         ' [data-align="right"]': {"text-align": "right", "font-variant-numeric": "tabular-nums"},
         ' [data-align="center"]': {"text-align": "center"},
         ' li[data-task="true"]': {"list-style": "none", "margin-left": "-1.25rem"},
-        ' li[data-task="true"] input': {"margin": "0 0.4rem 0 0"},
+        f" {_TASK_INPUT}": {
+            "margin": "-0.25rem 0.25rem -0.25rem -0.25rem",
+            "vertical-align": "middle",
+        },
         " del": {"color": "var(--pv-muted)"},
     },
 )
 
+# the checkbox of a task list item is the ``CHECKBOX`` of the fields. A class on each item is more
+# than a text of tasks only could afford (see the limit of ``markdown``), so the rules of
+# ``CHECKBOX`` are written once for the inputs of the items, on the root of what ``markdown`` makes
+# and before the margin of ``PROSE``, which they would overwrite
+_TASK_CHECKBOX: Final = Style(
+    rules=tuple(
+        Rule(
+            declarations=rule.declarations,
+            suffix=f" {_TASK_INPUT}{rule.suffix}",
+            condition=rule.condition,
+        )
+        for rule in CHECKBOX.rules
+    )
+)
+
 # every style above, for the application to declare them
-STYLES: Final = Styles.of(PROSE)
+STYLES: Final = Styles.of(_TASK_CHECKBOX, PROSE)
 
 # at most this many nested quotes and lists - what is nested deeper is text; the nesting of
 # elements stays far below what the renderer allows
@@ -1127,4 +1158,4 @@ def markdown(
         copy=copy,
     )
     blocks, _ = document.blocks(_normalized(text), 0)
-    return htmx.div(*(document.build(block) for block in blocks), css=PROSE)
+    return htmx.div(*(document.build(block) for block in blocks), css=[PROSE, _TASK_CHECKBOX])

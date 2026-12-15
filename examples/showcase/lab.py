@@ -43,10 +43,16 @@ from paive import view as view_of
 from paive.components import (
     AccordionItem,
     BulkAction,
+    Crumb,
+    DescribedOption,
     FieldText,
+    LazyTab,
+    MenuAction,
+    MenuLink,
     Option,
     Row,
     Selection,
+    Tab,
     Term,
     WaterfallRunning,
     WaterfallSpan,
@@ -55,7 +61,6 @@ from paive.markup import htmx
 from paive.pages import RELEASE
 
 REFUSED = Target(id="lab-refused")  # what the refused action targets, which a refusal leaves be
-NOTICES = Target(id="lab-notices")  # a toast region of its own, besides the one of the page
 PEOPLE_BAR = Target(id="lab-people-bar")
 CHOSEN = Target(id="lab-chosen")  # what the actions of the bar answer
 # the people of the table: the first ones are shown, the rest is added by a request
@@ -294,6 +299,44 @@ class Tagged(State):
     tags: Sequence[str]
 
 
+class Scoped(State):
+    """The scopes of an access key, from a checkbox set: none checked is an empty list - not the
+    default, which is for a form without the set - and one which is not offered is refused."""
+
+    scopes: Sequence[Literal["repo:read", "repo:write", "workflow"]] = ("repo:read",)
+
+
+# the scopes of an access key: names of code, so the set writes them in the monospace font
+SCOPES: Sequence[Option | DescribedOption] = (
+    DescribedOption(value="repo:read", description="Read the code and the issues"),
+    DescribedOption(value="repo:write", description="Push commits and open pull requests"),
+    Option(value="workflow"),
+    DescribedOption(value="admin:org", description="Only an owner may grant it", disabled=True),
+)
+
+
+class DeployKey(State):
+    """The settings of a deploy key: its name, how long it lasts, where it deploys and what it may
+    do - the scopes are those of an access key."""
+
+    name: Annotated[str, Length(min=1, max=40)]
+    expiry: Literal["30 days", "90 days", "never"] = "30 days"
+    environment: Literal["staging", "production"] = "staging"
+    scopes: Sequence[Literal["repo:read", "repo:write", "workflow"]] = ("repo:read",)
+    note: Annotated[str, Control(lines=3)] = ""
+
+
+DEPLOY_KEY = DeployKey(name="Release bot")
+ENVIRONMENTS: Sequence[str] = ("staging", "production")
+KEY_LABELS: Mapping[str, str | FieldText] = {
+    "name": "Name",
+    "expiry": "Expires after",
+    "environment": "Environment",
+    "scopes": "Permissions",
+    "note": "Note",
+}
+
+
 PROFILE_LABELS: Mapping[str, str | FieldText] = {
     "name": FieldText(
         label="Name",
@@ -435,6 +478,108 @@ def tags_form(
     )
 
 
+@view_of(name="lab-scopes")
+def scopes_form(
+    sent: Sequence[str] = ("repo:read",),
+    saved: Scoped | None = None,
+    error: str | None = None,
+    /,
+) -> Node:
+    """A checkbox set in a form: the head box checks or clears every scope it may, and the answer
+    says what ``bind_form`` read - or the form again, with what was sent and the error."""
+    return ui.region(
+        ui.form(
+            ui.checkbox_set(
+                "Scopes",
+                name="scopes",
+                options=SCOPES,
+                values=sent,
+                mono=True,
+                hint="What the key may do",
+                error=error,
+            ),
+            ui.hstack(
+                ui.button("Save scopes", "submit"),
+                ui.button("Reset", "reset", variant="secondary"),
+            ),
+            endpoint=save_scopes,
+            label="Access key",
+        ),
+        None
+        if saved is None
+        else ui.message(f"Scopes: {', '.join(saved.scopes) or 'none'}", tone="success"),
+        id=scopes_form.target(),
+        live="off",
+    )
+
+
+@view_of(name="lab-key")
+def key_form(
+    sent: Mapping[str, Sequence[str]] | None = None,
+    errors: FormErrors | None = None,
+    /,
+) -> Node:
+    """The settings of a deploy key in an area which scrolls, its buttons pinned to the bottom with
+    the status of what is not saved. A saved form stays as it is - a toast says so - and a refused
+    one is this form again with what was sent and the errors."""
+    fields = ui.fields_of(
+        DeployKey,
+        labels=KEY_LABELS,
+        value=DEPLOY_KEY if sent is None else sent,
+        errors=None if errors is None else errors.fields,
+        prefix="lab-key",
+    )
+    # what was sent of the choices written by hand, as far as they are among the options
+    environment = (
+        DEPLOY_KEY.environment
+        if sent is None
+        else next((value for value in sent.get("environment", ()) if value in ENVIRONMENTS), None)
+    )
+    known = {option.value for option in SCOPES if not option.disabled}
+    scopes = (
+        DEPLOY_KEY.scopes
+        if sent is None
+        else [value for value in sent.get("scopes", ()) if value in known]
+    )
+    return ui.scroll_area(
+        ui.form(
+            fields["name"],
+            fields["expiry"],
+            ui.radio_group(
+                "Environment",
+                name="environment",
+                id="lab-key-environment",
+                options=ENVIRONMENTS,
+                value=environment,
+                layout="inline",
+            ),
+            ui.checkbox_set(
+                "Permissions",
+                name="scopes",
+                id="lab-key-scopes",
+                options=SCOPES,
+                values=scopes,
+                mono=True,
+            ),
+            fields["note"],
+            ui.form_actions(
+                ui.button(
+                    "Delete key", Action(endpoint=notice, swap="none"), variant="subtle-danger"
+                ),
+                ui.spacer(),
+                ui.unsaved_status(),
+                ui.button("Discard", "reset", variant="secondary"),
+                ui.button("Save key", "submit"),
+                sticky=True,
+            ),
+            endpoint=save_key,
+            label="Deploy key",
+            native_validation=False,
+        ),
+        label="Deploy key settings",
+    )
+
+
 def reviewer_field(name: str, sent: str, /) -> Node:
     """The reviewer, checked live: ``reviewer`` is in a form, ``approver`` is outside of one."""
     return ui.combobox(
@@ -566,6 +711,10 @@ def sections(base: str) -> Node:
                     ui.icon("star", label="Starred"),
                     ui.badge("beta", tone="warning"),
                     removable_tag(),
+                    ui.avatar_group(
+                        *(ui.avatar(name) for name in ASSIGNEES[:3]),
+                        label="Reviewers",
+                    ),
                     ui.image(
                         f"{base}{FAVICON_PATH}", "The logo of the application", width=32, height=32
                     ),
@@ -586,6 +735,7 @@ def sections(base: str) -> Node:
                     Action(endpoint=view, busy=people_view.target()),
                 ),
                 ui.button("Notify", Action(endpoint=notice, swap="none")),
+                ui.button("Warn, with an action", Action(endpoint=notice_with_action, swap="none")),
                 ui.button(
                     "Refuse",
                     Action(endpoint=refuse, target=REFUSED, swap="innerHTML"),
@@ -594,10 +744,61 @@ def sections(base: str) -> Node:
                 label="Actions",
                 actions=ui.link_button("Docs", href="https://example.com", icon="external"),
             ),
-            ui.toast_region(id=NOTICES),
             ui.message("Nothing was refused.", tone="info", id=REFUSED),
             title="Toasts",
-            description="A notice lands in a region of its own",
+            description="Notices, warnings and refusals share the one region of the page",
+        ),
+        ui.section(
+            ui.menu(
+                "Document",
+                MenuAction(
+                    label="Export",
+                    action=Action(endpoint=notice, swap="none"),
+                    shortcut="Control+E",
+                ),
+                MenuLink(label="Open the components", href=lab, shortcut="Control+O"),
+                id="lab-document-menu",
+            ),
+            ui.breadcrumbs(
+                Crumb(label="Home", href=lab),
+                Crumb(label="Projects", href=lab),
+                Crumb(label="Platform", href=lab),
+                Crumb(label="Services", href=lab),
+                Crumb(label="Billing", href=lab),
+                Crumb(label="Invoices"),
+                id="lab-path",
+            ),
+            title="Menu and path",
+            description="Keys shown beside the entries; a long path folds its middle into a menu",
+        ),
+        ui.section(
+            ui.tabs(
+                Tab(
+                    key="summary",
+                    label="Summary",
+                    icon="home",
+                    content=ui.text("What the page is about.", tone="muted"),
+                ),
+                LazyTab(
+                    key="figures",
+                    label="Figures",
+                    icon="gauge",
+                    endpoint=figures,
+                    placeholder=ui.skeleton(2),
+                ),
+                label="Sections",
+                id="lab-tabs",
+            ),
+            title="Tabs with icons",
+        ),
+        ui.section(
+            ui.empty_state(
+                "Nothing has been shared with you yet.",
+                title="No files",
+                icon="folder",
+                heading_level=3,
+            ),
+            title="Nothing to show",
         ),
         ui.section(
             ui.hstack(
@@ -742,6 +943,7 @@ def sections(base: str) -> Node:
                 values=["Email"],
                 layout="inline",
             ),
+            scopes_form(),
             ui.combobox(
                 "Fruit",
                 name="fruit",
@@ -763,6 +965,11 @@ def sections(base: str) -> Node:
             profile_form(),
             title="A form from a State",
             description="The controls come from the fields of one State",
+        ),
+        ui.section(
+            key_form(),
+            title="Unsaved changes",
+            description="What differs from the saved settings is counted; the buttons stay in view",
         ),
         ui.section(
             note_form(),
@@ -950,6 +1157,37 @@ async def save_tags(request: Request) -> Response:
             return update(tags_form(saved.tags, saved))
 
 
+async def save_scopes(request: Request) -> Response:
+    """The scopes of the checkbox set: what ``bind_form`` read, or the form again as ``422``."""
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(Scoped, values):
+        case FormErrors() as refused:
+            known = {option.value for option in SCOPES if not option.disabled}
+            sent = [value for value in values.get("scopes", ()) if value in known]
+            return update(scopes_form(sent, None, refused.fields.get("scopes")), status_code=422)
+
+        case saved:
+            return update(scopes_form(saved.scopes, saved))
+
+
+async def save_key(request: Request) -> Response:
+    """The settings of the deploy key: saved, the form stays as it is and a toast says so; refused,
+    the form again with what was sent and the errors, as ``422``."""
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(DeployKey, values):
+        case FormErrors() as refused:
+            return update(key_form(values, refused), status_code=422)
+
+        case _:
+            return update(ui.toast("Key saved.", tone="success"))
+
+
 async def add_note(request: Request) -> Response:
     """Save a note: the list of notes, or the form again with the errors, as ``422``."""
     values = await read_form_values(request, limit=LIMIT)
@@ -1007,7 +1245,19 @@ async def figures(request: Request) -> Response:
 
 
 async def notice(request: Request) -> Response:
-    return fragment_response(ui.toast("Done.", tone="success", target=NOTICES))
+    return fragment_response(ui.toast("Done.", tone="success"))
+
+
+async def notice_with_action(request: Request) -> Response:
+    # a toast with an action stays until it is dismissed: a fading one refuses an action
+    return fragment_response(
+        ui.toast(
+            "The report could not be sent.",
+            title="Sending failed",
+            action=ui.link("Open the components", href=lab),
+            tone="warning",
+        )
+    )
 
 
 async def forget_tag(request: Request) -> Response:

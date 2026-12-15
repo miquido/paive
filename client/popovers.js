@@ -8,7 +8,7 @@
 // too and gets the same "aria-expanded" and focus, but no placement: base.css lays it out.
 
 import { invokersOf, reset, settle } from "./anchor.js";
-import { FOCUSABLE, focusScripted } from "./dom.js";
+import { FOCUSABLE, focusScripted, isHidden } from "./dom.js";
 import { PAGE_SIDE, POPOVER } from "./hooks.js";
 
 const PANEL = `[data-${POPOVER}]`;
@@ -51,12 +51,13 @@ const onBeforeToggle = (event) => {
   reset(panel);
 };
 
-// the first control of the panel, or the panel itself when it has none, which a script may focus
+// the first control of the panel the user can see (the drawer of a side does not show the button
+// which collapses the column), or the panel itself when it has none, which a script may focus
 const focusInto = (panel) => {
   if (panel.contains(document.activeElement)) {
     return;
   }
-  const first = panel.querySelector(FOCUSABLE);
+  const first = [...panel.querySelectorAll(FOCUSABLE)].find((element) => !isHidden(element));
   if (first) {
     first.focus();
     return;

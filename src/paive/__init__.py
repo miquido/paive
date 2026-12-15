@@ -20,7 +20,16 @@ from paive.branding import Branding, LightDark, Logo
 from paive.components import TOASTS, Action, PageWidth, Paging, Target, ui
 from paive.formatting import Formats
 from paive.markup import Child, Node
-from paive.pages import Guard, HtmxLoading, HtmxSettings, PageMeta, PageSide, Theme, page
+from paive.pages import (
+    Guard,
+    HtmxLoading,
+    HtmxSettings,
+    PageMeta,
+    PageSide,
+    SideCollapse,
+    Theme,
+    page,
+)
 from paive.serving import (
     CSS,
     JS,
@@ -99,6 +108,7 @@ __all__ = (
     "Remove",
     "SameOrigin",
     "ServerEvent",
+    "SideCollapse",
     "Target",
     "Texts",
     "Theme",

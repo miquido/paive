@@ -67,6 +67,7 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "divider": ui.divider,
     "tag remove": lambda name: ui.tag("t", remove=_ACTION, remove_label=name),
     "avatar": ui.avatar,
+    "avatar_group": lambda name: ui.avatar_group(ui.avatar("A"), label=name),
     "link new tab": lambda name: ui.link("l", href="/x", external=True, new_tab_text=name),
     "code_block": lambda name: ui.code_block("x", label=name),
     "code_block copy": lambda name: ui.code_block("x", copy=True, copy_label=name),
@@ -144,6 +145,21 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     ),
     "markdown_editor preview": lambda name: ui.markdown_editor(
         "l", name="n", preview_endpoint="/x", preview_label=name
+    ),
+    "markdown_editor bold": lambda name: ui.markdown_editor(
+        "l", name="n", preview_endpoint="/x", bold_label=name
+    ),
+    "markdown_editor italic": lambda name: ui.markdown_editor(
+        "l", name="n", preview_endpoint="/x", italic_label=name
+    ),
+    "markdown_editor link": lambda name: ui.markdown_editor(
+        "l", name="n", preview_endpoint="/x", link_label=name
+    ),
+    "markdown_editor list": lambda name: ui.markdown_editor(
+        "l", name="n", preview_endpoint="/x", list_label=name
+    ),
+    "markdown_editor code": lambda name: ui.markdown_editor(
+        "l", name="n", preview_endpoint="/x", code_label=name
     ),
     "editable": lambda name: ui.editable("v", id="e", endpoint="/x", edit_label=name),
     "edit_form save": lambda name: ui.edit_form(

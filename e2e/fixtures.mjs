@@ -11,6 +11,7 @@ const FAILED_RESOURCE =
 // the statuses a spec names
 const HTTP = {
   badRequest: 400,
+  conflict: 409,
   notFound: 404,
   ok: 200,
   serverError: 500,
@@ -143,6 +144,7 @@ const PAGES = [
   { h1: "Activity", path: "/activity" },
   { h1: "Flow", path: "/flow" },
   { h1: "Chat", path: "/chat" },
+  { h1: "Authorization", path: "/authorization" },
   { h1: "Components", path: "/lab" },
   { h1: "A guarded page", path: "/guarded" },
   { h1: "Edit Write the release notes #1", path: "/tasks/1/edit" },

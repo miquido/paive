@@ -21,7 +21,10 @@ A small admin of tasks, kept in memory, which uses every component of the `ui` n
 once and the main features of the library:
 
 - navigation: `nav_list` in the side column of the page (`page(side=PageSide(...))`, collapsed
-    behind a Menu button on narrow screens), `breadcrumbs`, `nav_tabs`, a side `search`
+    behind a Menu button on narrow screens, and to its icons by its button from 900px:
+    `collapse=SideCollapse()`), `breadcrumbs`, `nav_tabs`, a `search` above the header with the theme
+    and language links (content which does not fit the strip of a collapsing side column), and a
+    member row (`list_row` with an `avatar`) at the bottom of the side column
 - a list with `filters`, a sortable `table`, `pagination`, and an activity `timeline` grouped by
     day, with older entries paged in (`more_endpoint`) and new ones streamed (`live_endpoint`)
 - `/activity` also exports: `download_button` saves the whole activity as CSV (`download_response`) while
@@ -53,6 +56,12 @@ once and the main features of the library:
     `autocomplete` on its name, a text area for the bio by `Control(lines=3)`, a `Bounds` on the
     age), and the notes form, a `ui.model_form` whose
     saved answer is `update(notes_view(), note_form())` and whose refusal is the form with a `422`
+- `/authorization` (`authorization.py`, its in-memory data `roles.py`): `nav_tabs` of whole pages (Roles,
+    Bindings, Effective permissions, each with an icon and an address of its own), a `table` of roles
+    with a live `search` filter and the open role current, and an editor which is a `form` of one
+    `checkbox_set` for each group of permissions (`DescribedOption`, a head box and a count), a
+    sticky `form_actions` with a `confirm_dialog` to delete, an `unsaved_status` and a Discard button,
+    saved with `bind_form` and answered with `update(...)` of the list and the editor
 - a form answered with a `422` of a summary and the form (`bind_form`), a field checked live
     (`validate_endpoint`), a due date (`date_field`), attachments dragged in (`drop_zone`,
     `read_multipart`), a title edited in place (`editable`, `edit_form`)
@@ -86,7 +95,8 @@ paive installed from PyPI, copy the `showcase` directory and run `pip install pa
 
 The modules are short on purpose: `app.py` holds the routes, `pages.py` and `actions.py` the
 handlers (what is read, what changes), `views.py` what several pages share, `data.py` the tasks and
-`lab.py` the rest of the components.
+`roles.py` the roles (the handlers and views of that page are `authorization.py`), and `lab.py` the
+rest of the components.
 
 ## Browser tests
 

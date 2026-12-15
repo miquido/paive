@@ -18,6 +18,7 @@ from paive._moments import local_moment
 from paive._routing import Address, address_for
 from paive.components._base import (
     HEADINGS,
+    TEXT_STYLES,
     TONES,
     Heading,
     Target,
@@ -35,7 +36,7 @@ from paive.formatting import day, time_of
 from paive.markup import Child, Node, Style, Styles, htmx
 
 _ICON_SIZE: Final = "1.5rem"
-_DOT_SIZE: Final = "0.75rem"
+_DOT_SIZE: Final = "0.5rem"
 
 # a vertical line at the centre of the markers, behind them; the list is the positioning context
 # of it. The day headings are written by the server and by the client script alike, so they carry
@@ -51,8 +52,8 @@ _TIMELINE: Final = htmx.style(
             "content": '""',
             "position": "absolute",
             "inset-block": 0,
-            "inset-inline-start": f"calc({_ICON_SIZE} / 2 - 1px)",
-            "width": "2px",
+            "inset-inline-start": f"calc({_ICON_SIZE} / 2 - 0.5px)",
+            "width": "1px",
             "background": "var(--pv-border)",
         },
         f" > [data-{TIMELINE_DAY_HEADING}]": {
@@ -61,8 +62,8 @@ _TIMELINE: Final = htmx.style(
             "padding-block": "0.25rem 0.5rem",
         },
         f" > [data-{TIMELINE_DAY_HEADING}] > *": {
+            **TEXT_STYLES["paragraph-small"],
             "margin": 0,
-            "font-size": "0.8rem",
             "font-weight": 600,
             "letter-spacing": "0.04em",
             "text-transform": "uppercase",
@@ -100,13 +101,18 @@ _MARKER: Final = htmx.style(
 # no icon: a small dot, centred on the line like the icon marker
 _MARKER_DOT: Final = htmx.style(
     inset_inline_start=f"calc(({_ICON_SIZE} - {_DOT_SIZE}) / 2)",
-    inset_block_start="0.4rem",
+    inset_block_start="0.375rem",
     width=_DOT_SIZE,
     height=_DOT_SIZE,
+    # the dot is the colour of the marker: the Neutral/200 of the design, the colour of the tone
+    # when it has one (the tone styles come after this one)
+    color="color-mix(in srgb, var(--pv-border), var(--pv-border-strong))",
+    background="currentcolor",
+    border=0,
 )
 _MARKER_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=color, border_color=color) if color else None
-    for tone, (_, color) in TONES.items()
+    tone: htmx.style(color=paint.color, border_color=paint.color) if paint else None
+    for tone, (_, paint) in TONES.items()
 }
 _BODY: Final = htmx.style(display="grid", gap="0.125rem", min_width=0, overflow_wrap="anywhere")
 _HEAD: Final = htmx.style(
@@ -116,8 +122,8 @@ _HEAD: Final = htmx.style(
     column_gap="0.75rem",
     row_gap="0",
 )
-_TITLE: Final = htmx.style(font_weight=600)
-_META: Final = htmx.style(font_size="0.85rem", color="var(--pv-muted)")
+_TITLE: Final = htmx.style({**TEXT_STYLES["paragraph-medium"], "font-weight": 600})
+_META: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
 _CONTENT: Final = htmx.style(margin_block_start="0.25rem")
 
 STYLES: Final = Styles.of(

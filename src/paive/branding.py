@@ -26,20 +26,40 @@ type Token = Literal[
     "--pv-mono",
     "--pv-size",
     "--pv-radius",
+    "--pv-radius-lg",
     "--pv-gap",
     "--pv-bg",
     "--pv-surface",
     "--pv-surface-2",
     "--pv-border",
     "--pv-border-strong",
+    "--pv-fill",
+    "--pv-fill-hover",
+    "--pv-fill-pressed",
+    "--pv-fill-ghost-hover",
+    "--pv-fill-ghost-pressed",
+    "--pv-fill-disabled",
+    "--pv-focus",
+    "--pv-focus-danger",
     "--pv-text",
     "--pv-muted",
+    "--pv-text-tertiary",
+    "--pv-text-disabled",
+    "--pv-icon",
     "--pv-accent",
+    "--pv-accent-hover",
     "--pv-accent-text",
+    "--pv-accent-fg",
     "--pv-accent-soft",
     "--pv-ok",
+    "--pv-ok-soft",
     "--pv-warn",
+    "--pv-warn-soft",
     "--pv-bad",
+    "--pv-bad-soft",
+    "--pv-bad-fill",
+    "--pv-avatar",
+    "--pv-avatar-soft",
     "--pv-chart-1",
     "--pv-chart-2",
     "--pv-chart-3",
@@ -57,31 +77,69 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     # them, so a branding overriding these never downloads them
     "--pv-font": ('"Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', None),
     "--pv-mono": ('"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', None),
-    "--pv-size": ("93.75%", None),
+    # the font size of the root, the size of 1rem: the one the reader chose in the browser
+    "--pv-size": ("100%", None),
     "--pv-radius": ("6px", None),
+    # the corners of the larger boxes, a dialog or a drop zone
+    "--pv-radius-lg": ("12px", None),
     "--pv-gap": ("1rem", None),
-    "--pv-bg": ("#f6f7f9", "#13161a"),
-    "--pv-surface": ("#ffffff", "#1b1f24"),
-    "--pv-surface-2": ("#f0f2f5", "#23282f"),
-    "--pv-border": ("#d9dde3", "#343b44"),
+    "--pv-bg": ("#f7f7f7", "#090909"),
+    "--pv-surface": ("#ffffff", "#171717"),
+    "--pv-surface-2": ("#eeeeee", "#262626"),
+    "--pv-border": ("#e2e2e2", "#404040"),
     # the boundary of form controls - 3:1 against bg, surface and surface-2, which the decorative
     # border lacks
-    "--pv-border-strong": ("#808996", "#6b7480"),
-    "--pv-text": ("#1d232b", "#e3e7ec"),
-    "--pv-muted": ("#5f6874", "#929ba6"),
-    "--pv-accent": ("#2264d7", "#6b9cf0"),
-    "--pv-accent-text": ("#ffffff", "#0d1117"),
-    "--pv-accent-soft": ("#e5eefc", "#1e2b40"),
-    "--pv-ok": ("#1b7a44", "#4cc27f"),
-    "--pv-warn": ("#915f18", "#e0a84a"),
-    "--pv-bad": ("#c53030", "#f06b6b"),
+    "--pv-border-strong": ("#737373", "#737373"),
+    # the translucent fills of a button which is no accent: a secondary one at rest, under the
+    # pointer and pressed, a ghost one under the pointer and pressed (it has none at rest) and a
+    # disabled one - each is read over the page or the surface it sits on
+    "--pv-fill": ("rgb(9 9 9 / 0.08)", "rgb(255 255 255 / 0.1)"),
+    "--pv-fill-hover": ("rgb(9 9 9 / 0.12)", "rgb(255 255 255 / 0.15)"),
+    "--pv-fill-pressed": ("rgb(9 9 9 / 0.18)", "rgb(255 255 255 / 0.22)"),
+    "--pv-fill-ghost-hover": ("rgb(9 9 9 / 0.04)", "rgb(255 255 255 / 0.05)"),
+    "--pv-fill-ghost-pressed": ("rgb(9 9 9 / 0.1)", "rgb(255 255 255 / 0.12)"),
+    "--pv-fill-disabled": ("rgb(9 9 9 / 0.05)", "rgb(255 255 255 / 0.07)"),
+    # the keyboard focus ring of every control (2px, with a 2px gap) and the focus bar of a field,
+    # and the ring of a destructive button - 3:1 against bg, surface and surface-2
+    "--pv-focus": ("#461db8", "#a498fe"),
+    "--pv-focus-danger": ("#9b2219", "#fa796f"),
+    "--pv-text": ("#090909", "#ffffff"),
+    "--pv-muted": ("#525252", "#c6c6c6"),
+    # a grey for helper text, readable on the surface only - the components write --pv-muted
+    "--pv-text-tertiary": ("#737373", "#a3a3a3"),
+    # the text of a disabled control, which needs no contrast
+    "--pv-text-disabled": ("#a3a3a3", "#525252"),
+    # the colour for an icon beside a text - 3:1 against bg, surface and surface-2
+    "--pv-icon": ("#525252", "#a3a3a3"),
+    # the accent is a fill (a primary button, a chosen item) with --pv-accent-text on it, and
+    # --pv-accent-hover is the fill under the pointer; --pv-accent-fg is the accent as a text, a
+    # link or a mark, readable on the page, the surfaces and --pv-accent-soft, the tint of a
+    # selected or current item and of a date range band
+    "--pv-accent": ("#5524df", "#5524df"),
+    "--pv-accent-hover": ("#461db8", "#461db8"),
+    "--pv-accent-text": ("#ffffff", "#ffffff"),
+    "--pv-accent-fg": ("#461db8", "#a498fe"),
+    "--pv-accent-soft": ("#ecebff", "rgb(85 36 223 / 0.2)"),
+    # the colour of a tone is readable on the page, the surface and its own soft tint
+    "--pv-ok": ("#17803d", "#17a34a"),
+    "--pv-ok-soft": ("#dcfce7", "#052e16"),
+    "--pv-warn": ("#9d530f", "#f79009"),
+    "--pv-warn-soft": ("#fff7d4", "#442106"),
+    "--pv-bad": ("#bb251a", "#fa796f"),
+    "--pv-bad-soft": ("#fef3f2", "#460d09"),
+    # the fill of a destructive button, with --pv-accent-text on it: --pv-bad is a text colour,
+    # too light a fill for white in the dark scheme
+    "--pv-bad-fill": ("#bb251a", "#bb251a"),
+    # the blue avatar: its text on its background, readable
+    "--pv-avatar": ("#0c66cc", "#cce4ff"),
+    "--pv-avatar-soft": ("#ebf4ff", "#00438f"),
     # the categorical palette of the charts, Okabe-Ito hues (blue, orange, bluish green, reddish
     # purple, vermillion, sky blue / yellow) in an order which alternates dark and light, so
     # neighbours differ in luminance as well as in hue - bars of a stack and slices of a ring stay
     # apart in grayscale. WCAG relative luminance, light: 0.088, 0.257, 0.074, 0.244, 0.071, 0.256;
     # dark: 0.210, 0.510, 0.195, 0.509, 0.216, 0.623 - the ratio of each to the next (the sixth to
     # the first too) is 2.2 to 2.5 in light and 2.1 to 2.6 in dark. Each is 3:1 or more against
-    # --pv-surface and --pv-surface-2 (light 3.05 to 8.65, dark 3.47 to 10.6). Charts add a dash
+    # --pv-bg and --pv-surface (light 3.20 to 8.65, dark 4.19 to 12.77). Charts add a dash
     # pattern and marker shapes besides colour, for the pairs of a similar luminance
     "--pv-chart-1": ("#00588a", "#3d7fd6"),
     "--pv-chart-2": ("#c47a00", "#f2b233"),
@@ -89,7 +147,8 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     "--pv-chart-4": ("#c9669f", "#f2a6d4"),
     "--pv-chart-5": ("#8f2410", "#d9553a"),
     "--pv-chart-6": ("#4b8fcf", "#d9d44a"),
-    "--pv-shadow": ("0 1px 2px rgb(0 0 0 / 0.05)", "none"),
+    # flat by default; an application brings shadows back by giving one
+    "--pv-shadow": ("none", None),
 }
 
 # Which colour scheme is active - the one owner of the rule, which ``stylesheet()`` writes the
@@ -225,8 +284,9 @@ class Branding(State):
     variables : Mapping[Token, str | LightDark]
         Overrides of the tokens. A text is the value in every color scheme, e.g.
         ``{"--pv-radius": "4px"}``; a ``LightDark`` gives one value to each scheme, e.g.
-        ``{"--pv-accent": LightDark(light="#007652", dark="#3dc9a0")}``, also to a token
-        without a dark value of its own (the fonts, ``--pv-size``, ``--pv-radius``, ``--pv-gap``).
+        ``{"--pv-accent-fg": LightDark(light="#166534", dark="#4ade80")}``, also to a token
+        without a dark value of its own (the fonts, ``--pv-size``, ``--pv-radius``,
+        ``--pv-radius-lg``, ``--pv-gap``, ``--pv-shadow``).
     icon : str | None
         Address of the favicon, written as ``<link rel="icon">`` by every page which does not
         give its own (``PageMeta.icon``). No ``type`` is written - browsers read it from the

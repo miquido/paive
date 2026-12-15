@@ -536,6 +536,19 @@ class Texts(State):
         ``ui.toast``: the dismiss button.
     checkbox_group_required_text : str
         ``ui.checkbox_group``: said to assistive technology after the legend of a required group.
+    checkbox_set_all_label : str
+        ``ui.checkbox_set``: the name of the head box, which checks or clears every option.
+    checkbox_set_count_text : str
+        ``ui.checkbox_set``: the count beside its legend - ``{checked}`` the options checked, which
+        has to be in it, and ``{total}`` the options which can be checked; the script writes it
+        again as options are checked. A text which reads right for any count.
+    unsaved_status_text : str
+        ``ui.unsaved_status``: the changes of its form which are not saved - ``{count}``, the
+        controls which differ from what the form was given; the script writes it as they change. A
+        text which reads right for any count; not empty.
+    unsaved_status_changed_text : str
+        ``ui.unsaved_status``: said to assistive technology after the label of a checkbox or a radio
+        button which differs from what the form was given, with the dot which marks it; not empty.
     value_list_add_label : str
         ``ui.value_list``: the button which adds a row.
     value_list_remove_label : str
@@ -601,6 +614,12 @@ class Texts(State):
     drop_zone_remove_label : str
         ``ui.drop_zone``: the name of the button which removes a file from the list - ``{name}``
         is the name of the file. A text without it is followed by the name.
+    drop_zone_cancel_label : str
+        ``ui.drop_zone``: the name of the button of a file which cancels the upload of the form
+        while it is sent - ``{name}`` is the name of the file. A text without it is followed by the
+        name.
+    drop_zone_uploading : str
+        ``ui.drop_zone``: what a file listed says while the form is sent.
     drop_zone_wrong_type, drop_zone_too_large, drop_zone_too_many : str
         ``ui.drop_zone``: what the script says of a file which is refused - of a type the zone does
         not accept (``{name}``), above the size it takes (``{name}`` and ``{limit}``, the size as a
@@ -634,6 +653,9 @@ class Texts(State):
         ``ui.tabs``: a panel of a ``LazyTab`` until it is loaded.
     breadcrumbs_label, load_more_label : str
         ``ui.breadcrumbs`` (the name of the navigation) and ``ui.load_more`` (its button).
+    breadcrumbs_more_label : str
+        ``ui.breadcrumbs`` of more than four items: the name of the button which opens the folded
+        levels; not empty.
     error_summary_title : str
         ``ui.error_summary``.
     loading_label, spinner_label, skeleton_label : str
@@ -654,10 +676,17 @@ class Texts(State):
         ``ui.json_editor``: its Format button.
     markdown_editor_write_label, markdown_editor_preview_label, markdown_editor_loading : str
         ``ui.markdown_editor``: its two tabs and the panel of the preview until it is loaded.
+    markdown_editor_bold_label, markdown_editor_italic_label, markdown_editor_link_label : str
+        ``ui.markdown_editor``: the bold, italic and link buttons of its toolbar.
+    markdown_editor_list_label, markdown_editor_code_label : str
+        ``ui.markdown_editor``: the list and code buttons of its toolbar.
     page_skip_label : str
         ``page``: the skip link.
     page_menu_label : str
         ``page``: the button which opens the side column on a narrow screen; not empty.
+    page_side_collapse_label, page_side_expand_label : str
+        ``SideCollapse``: the button which collapses the side column of a page, and its name
+        while the column is collapsed; not empty.
     guard_no_script : str
         ``Guard``, ``no_script_notice``: what a browser without JavaScript is told; not empty.
     chart : ChartText
@@ -700,6 +729,14 @@ class Texts(State):
     toast_dismiss_label: Annotated[str, Verifier(_filled)] = "Dismiss"
     download_failed_text: Annotated[str, Verifier(_filled)] = "The file could not be downloaded."
     checkbox_group_required_text: Annotated[str, Verifier(_filled)] = "required"
+    checkbox_set_all_label: Annotated[str, Verifier(_filled)] = "Select all"
+    checkbox_set_count_text: Annotated[
+        str, Verifier(_filled_client_template("checked", "total", required={"checked"}))
+    ] = "{checked} of {total}"
+    unsaved_status_text: Annotated[str, Verifier(_filled_client_template("count"))] = (
+        "Unsaved changes: {count}"
+    )
+    unsaved_status_changed_text: Annotated[str, Verifier(_filled)] = "unsaved change"
     value_list_add_label: Annotated[str, Verifier(_filled)] = "Add"
     value_list_remove_label: Annotated[
         str, Verifier(_filled_client_template("label", "number", required={"number"}))
@@ -755,6 +792,10 @@ class Texts(State):
     drop_zone_remove_label: Annotated[str, Verifier(_filled_client_template("name"))] = (
         "Remove {name}"
     )
+    drop_zone_cancel_label: Annotated[str, Verifier(_filled_client_template("name"))] = (
+        "Cancel upload {name}"
+    )
+    drop_zone_uploading: Annotated[str, Verifier(_filled)] = "Uploading"
     drop_zone_wrong_type: Annotated[str, Verifier(_filled_client_template("name"))] = (
         "{name} is not a type of file this field takes."
     )
@@ -788,6 +829,7 @@ class Texts(State):
     )
     tabs_loading: str = "Loading…"
     breadcrumbs_label: Annotated[str, Verifier(_filled)] = "Breadcrumb"
+    breadcrumbs_more_label: Annotated[str, Verifier(_filled)] = "Show hidden levels"
     load_more_label: Annotated[str, Verifier(_filled)] = "Load more"
     error_summary_title: str = "There is a problem"
     loading_label: Annotated[str, Verifier(_filled)] = "Loading…"
@@ -809,8 +851,15 @@ class Texts(State):
     markdown_editor_write_label: Annotated[str, Verifier(_filled)] = "Write"
     markdown_editor_preview_label: Annotated[str, Verifier(_filled)] = "Preview"
     markdown_editor_loading: str = "Loading preview…"
+    markdown_editor_bold_label: Annotated[str, Verifier(_filled)] = "Bold"
+    markdown_editor_italic_label: Annotated[str, Verifier(_filled)] = "Italic"
+    markdown_editor_link_label: Annotated[str, Verifier(_filled)] = "Link"
+    markdown_editor_list_label: Annotated[str, Verifier(_filled)] = "Bulleted list"
+    markdown_editor_code_label: Annotated[str, Verifier(_filled)] = "Code"
     page_skip_label: Annotated[str, Verifier(_filled)] = "Skip to content"
     page_menu_label: Annotated[str, Verifier(_filled)] = "Menu"
+    page_side_collapse_label: Annotated[str, Verifier(_filled)] = "Collapse sidebar"
+    page_side_expand_label: Annotated[str, Verifier(_filled)] = "Expand sidebar"
     guard_no_script: Annotated[str, Verifier(_filled)] = "JavaScript is required to use this page."
     chart: ChartText = ChartText()
     binding: BindingText = BindingText()

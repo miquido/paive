@@ -44,6 +44,17 @@ served, so a page is written only within a handler, under the routing middleware
     Its links are meant to be full or boosted navigations (a boosted body swap replaces the side and
     closes the drawer; a link which swaps only part of the page leaves an open drawer open). Put the
     main navigation there, not in a `ui.split_view`, which is for a side pane within the content.
+    `PageSide(collapse=SideCollapse())` (`SideCollapse` is in `paive` and `paive.pages`; the default
+    `None` does not collapse) adds a button at the top of the side which collapses the column to
+    3.5rem from 900px: the icons of a `ui.nav_list` and the leading content of a `ui.list_row` only,
+    the label in a tip on hover and focus, the group titles as dividers. The browser's local storage
+    keeps the choice for the origin under `paive:page-side-collapsed` (nothing where it refuses); the page script applies it on each
+    page and after a boosted swap. `collapse_label`/`expand_label` default to
+    `page_side_collapse_label`/`page_side_expand_label` of `Texts` (not blank). The button is not
+    shown under 900px (the drawer) nor without scripting; collapsed, it says `expand_label` in the
+    same tip. An item without an icon shows nothing but its tip, so give every item one; other
+    content of the side (a search field, links) is not collapsed and is clipped to the strip, so
+    keep it out of a side which collapses.
 - `theme` is `"system"` (follows the preference of the user's system), `"light"` or `"dark"`; the
     last two write `data-theme` on `<html>`.
 - `script` is an `htmx.inline_script(text, data=...)`, written after the library's. There is no

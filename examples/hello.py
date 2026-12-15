@@ -26,7 +26,16 @@ async def greet(request: Request) -> Response:
     return update(greeting(ui.message("Hello from the server.", tone="success")))
 
 
-app = application(
-    ServerContext(Branding(variables={"--pv-accent": LightDark(light="#007652", dark="#3dc9a0")})),
-    routes=(Route("/", home), Route("/greet", greet)),
+# a green accent: the fill of a primary button and its hover, the accent as a text, its tint
+# and the focus ring
+BRANDING = Branding(
+    variables={
+        "--pv-accent": "#15803d",
+        "--pv-accent-hover": "#166534",
+        "--pv-accent-fg": LightDark(light="#166534", dark="#4ade80"),
+        "--pv-accent-soft": LightDark(light="#dcfce7", dark="rgb(21 128 61 / 0.2)"),
+        "--pv-focus": LightDark(light="#166534", dark="#4ade80"),
+    }
 )
+
+app = application(ServerContext(BRANDING), routes=(Route("/", home), Route("/greet", greet)))

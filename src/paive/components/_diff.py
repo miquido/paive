@@ -7,9 +7,18 @@ from haiway import State, Verifier
 
 from paive._context import state_of
 from paive._hooks import SCROLL_CUE
-from paive.components._base import accessible_name, focus_ring, optional_name, refuse_unused
+from paive.components._base import (
+    TEXT_STYLES,
+    TONE_MARKS,
+    Tone,
+    accessible_name,
+    focus_ring,
+    optional_name,
+    picked,
+    refuse_unused,
+)
 from paive.components._data import TABLE_WRAP
-from paive.components._layout import MONO, MUTED, VISUALLY_HIDDEN
+from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import DiffGutter, Texts, checked_text
 
@@ -34,10 +43,11 @@ def _mixed(token: str, percent: int) -> str:
 
 
 _DIFF: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     width="100%",
     border_collapse="collapse",
-    font_size="0.8rem",
     table_layout="auto",
+    background="var(--pv-surface)",
     when={
         " th": {
             "padding": "0.4rem 0.6rem",
@@ -48,7 +58,7 @@ _DIFF: Final = htmx.style(
             "color": "var(--pv-muted)",
             "white-space": "nowrap",
         },
-        " td": {"vertical-align": "top", "line-height": 1.6},
+        " td": {"vertical-align": "top"},
         # a fold is closed until its details open - no script, the rows follow the toggle. The
         # grammar of the selectors has no ``:not`` within ``:has``, so the rows are hidden by their
         # own style and shown by the open details before them (the rule is inverted for that)
@@ -68,12 +78,15 @@ _DIFF: Final = htmx.style(
     },
 )
 _TEXT: Final = htmx.style(
+    TEXT_STYLES["code-medium"],
     width="50%",
     padding="0 0.6rem",
     white_space="pre-wrap",
     overflow_wrap="anywhere",
 )
-# the old numbers, the markers and the new numbers: tight, apart from the text
+# the old numbers, the markers and the new numbers: tight, apart from the text. The gutter is on
+# ``--pv-bg``, where the colours of the marks (``--pv-ok``, ``--pv-bad``, ``--pv-warn``) are
+# promised readable, not on ``--pv-surface-2``
 _GUTTER: Final = htmx.style(
     width="1%",
     padding="0 0.6rem",
@@ -81,23 +94,20 @@ _GUTTER: Final = htmx.style(
     text_align="right",
     font_variant_numeric="tabular-nums",
     color="var(--pv-muted)",
-    background="var(--pv-surface-2)",
+    background="var(--pv-bg)",
     border_inline="1px solid var(--pv-border)",
 )
 _MARKER: Final = htmx.style(text_align="center")
 # the rows of a fold, until its details open
 _FOLDED_ROWS: Final = htmx.style(display="none")
 # the side of a line which is not there
-_VOID: Final = htmx.style(background="var(--pv-surface-2)")
+_VOID: Final = htmx.style(background="var(--pv-bg)")
 _REMOVED_ROW: Final = htmx.style(background=_mixed("bad", _LINE_TINT))
 _ADDED_ROW: Final = htmx.style(background=_mixed("ok", _LINE_TINT))
 _CHANGED_ROW: Final = htmx.style(background=_mixed("warn", _LINE_TINT))
-_REMOVED_MARK: Final = htmx.style(color="var(--pv-bad)", font_weight=600)
-_ADDED_MARK: Final = htmx.style(color="var(--pv-ok)", font_weight=600)
-_CHANGED_MARK: Final = htmx.style(color="var(--pv-warn)", font_weight=600)
 _FOLD: Final = htmx.style(
     padding=0,
-    background="var(--pv-surface-2)",
+    background="var(--pv-bg)",
     color="var(--pv-muted)",
     when={
         " details > summary": {
@@ -137,9 +147,6 @@ STYLES: Final = Styles.of(
     _REMOVED_ROW,
     _ADDED_ROW,
     _CHANGED_ROW,
-    _REMOVED_MARK,
-    _ADDED_MARK,
-    _CHANGED_MARK,
     _FOLD,
 )
 
@@ -335,11 +342,11 @@ def _number(number: int | None) -> Node:
     return htmx.td(str(number) if number is not None else None, css=_GUTTER)
 
 
-def _marker(glyph: str, word: str, mark: Style) -> Node:
+def _marker(glyph: str, word: str, tone: Tone) -> Node:
     return htmx.td(
         htmx.span(glyph, aria_hidden=True),
         htmx.span(word, css=VISUALLY_HIDDEN),
-        css=[_GUTTER, _MARKER, mark],
+        css=[_GUTTER, _MARKER, *picked(TONE_MARKS, tone, "diff tone")],
     )
 
 
@@ -347,7 +354,7 @@ def _text_cell(children: Sequence[Child] | None) -> Node:
     if children is None:
         return htmx.td(css=_VOID)
 
-    return htmx.td(children, css=[MONO, _TEXT])
+    return htmx.td(children, css=_TEXT)
 
 
 def _line(
@@ -386,7 +393,7 @@ def _row_node(
             return _line(
                 (row.text,),
                 row.old_no,
-                _marker(_REMOVED_GLYPH, removed, _REMOVED_MARK),
+                _marker(_REMOVED_GLYPH, removed, "error"),
                 None,
                 None,
                 _REMOVED_ROW,
@@ -396,7 +403,7 @@ def _row_node(
             return _line(
                 None,
                 None,
-                _marker(_ADDED_GLYPH, added, _ADDED_MARK),
+                _marker(_ADDED_GLYPH, added, "success"),
                 row.new_no,
                 (row.text,),
                 _ADDED_ROW,
@@ -406,7 +413,7 @@ def _row_node(
             return _line(
                 _parts(row.sides[0], htmx.del_),
                 row.old_no,
-                _marker(_CHANGED_GLYPH, changed, _CHANGED_MARK),
+                _marker(_CHANGED_GLYPH, changed, "warning"),
                 row.new_no,
                 _parts(row.sides[1], htmx.ins),
                 _CHANGED_ROW,

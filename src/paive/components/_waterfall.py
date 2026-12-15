@@ -9,7 +9,8 @@ from paive._hooks import KEEP_OPEN
 from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
-    TONES,
+    TEXT_STYLES,
+    TONE_COLORS,
     Action,
     Target,
     Tone,
@@ -60,7 +61,7 @@ _ROW: Final = htmx.style(padding="0.25rem 0.5rem", min_height="2.5rem")
 _DETAILS: Final = htmx.style(
     when={
         " > summary": {"cursor": "pointer", "list-style": "none"},
-        " > summary:hover": {"background": "var(--pv-surface-2)"},
+        " > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
         " > summary:focus-visible": {**focus_ring(-2)},
         " > summary > :first-child::before": {
             "border-inline-end": "2px solid currentcolor",
@@ -82,7 +83,7 @@ _BUTTON: Final = htmx.style(
     border=0,
     cursor="pointer",
     when={
-        ":hover": {"background": "var(--pv-surface-2)"},
+        ":hover": {"background": "var(--pv-fill-ghost-hover)"},
         ":focus-visible": {**focus_ring(-2)},
     },
 )
@@ -122,16 +123,13 @@ _TRACK: Final = htmx.style(
     width="100%",
     height="1rem",
     overflow="visible",
-    color="var(--pv-accent)",
+    color="var(--pv-accent-fg)",
     background="var(--pv-surface-2)",
     border_radius="2px",
 )
-_TRACK_TONES: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=color) if color else None for tone, (_, color) in TONES.items()
-}
 _SCALE: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
     padding_inline="0.5rem",
-    font_size="0.75rem",
     font_variant_numeric="tabular-nums",
     color="var(--pv-muted)",
 )
@@ -158,7 +156,6 @@ STYLES: Final = Styles.of(
     _DURATION,
     _TRACK,
     _EVENT,
-    (style for style in _TRACK_TONES.values() if style is not None),
     _SCALE,
     _MARKS,
     _MARK_INNER,
@@ -414,7 +411,7 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
         ),
         aria_hidden=True,
         focusable="false",
-        css=[_TRACK, *picked(_TRACK_TONES, span.tone, "waterfall tone")],
+        css=[_TRACK, *picked(TONE_COLORS, span.tone, "waterfall tone")],
     )
 
 

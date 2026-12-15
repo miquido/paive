@@ -35,6 +35,14 @@ CHAT_STOP: Final = "chat-stop"
 CHAT_STREAM: Final = "chat-stream"
 CHAT_STREAMING: Final = "streaming"
 
+# the attribute of the fieldset of a ``checkbox_set``, whose options the client script keeps in step
+# with its head box (``-all``, which checks or clears them all and shows whether all, some or none
+# are checked) and its count (``-count``, whose value is the template of the count, with
+# ``{checked}`` and ``{total}``)
+CHECKBOX_SET: Final = "checkbox-set"
+CHECKBOX_SET_ALL: Final = f"{CHECKBOX_SET}-all"
+CHECKBOX_SET_COUNT: Final = f"{CHECKBOX_SET}-count"
+
 # the attribute of the wrapper of a combobox or a multi-select, which the client script enhances;
 # its value is the kind - ``select`` (a ``select`` and the widget which stands for it),
 # ``multiple`` (the same, of a ``select multiple``) or ``input`` (a text input of a ``datalist``).
@@ -106,10 +114,12 @@ DIALOG_LOAD: Final = "dialog-load"
 # the attribute which marks the wrapper of a ``drop_zone`` and prefixes the others it carries
 # (``-accept``, ``-max-size``, ``-max-files`` and the texts of the messages) and the parts the
 # client script works with (``-part``); the wrapper carries ``-dragging`` while files are dragged
-# over it. A wrapper with ``-added`` (the text which tells of files added, the composer of a chat)
-# says it in its part ``status`` when files are added other than by the dialog of the input. The
-# size of a file is written by what the wrapper carries too: the steps of a kilobyte and a megabyte,
-# the words of each unit and the marks of a number, the one rule of a size the server writes
+# over it, and ``-uploading`` while a request of the form of its input is in flight (its value is
+# the number of them). A wrapper with ``-added`` (the text which tells of files added, the composer
+# of a chat) says it in its part ``status`` when files are added other than by the dialog of the
+# input. The size of a file is written by what the wrapper carries too: the steps of a kilobyte and
+# a megabyte, the words of each unit and the marks of a number, the one rule of a size the server
+# writes
 DROP_ZONE: Final = "drop-zone"
 DROP_ZONE_PART: Final = f"{DROP_ZONE}-part"
 DROP_ZONE_ACCEPT: Final = f"{DROP_ZONE}-accept"
@@ -127,12 +137,20 @@ DROP_ZONE_MEGABYTES_TEXT: Final = f"{DROP_ZONE}-megabytes-text"
 DROP_ZONE_DECIMAL_MARK: Final = f"{DROP_ZONE}-decimal-mark"
 DROP_ZONE_GROUP_MARK: Final = f"{DROP_ZONE}-group-mark"
 DROP_ZONE_DRAGGING: Final = "dragging"
-# the values of ``DROP_ZONE_PART``
+DROP_ZONE_UPLOADING: Final = f"{DROP_ZONE}-uploading"
+# the values of ``DROP_ZONE_PART``: the list of the files held and the template of its items, and
+# the list of the files refused and the template of its items (a zone without them lists none)
 DROP_ZONE_LIST: Final = "list"
 DROP_ZONE_ITEM: Final = "item"
+DROP_ZONE_REFUSED: Final = "refused"
+DROP_ZONE_REFUSED_ITEM: Final = "refused-item"
+# the parts of an item: the name and the size of a file, why it was refused, and its buttons
 DROP_ZONE_NAME: Final = "name"
 DROP_ZONE_SIZE: Final = "size"
+DROP_ZONE_REASON: Final = "reason"
 DROP_ZONE_REMOVE: Final = "remove"
+DROP_ZONE_CANCEL: Final = "cancel"
+DROP_ZONE_DISMISS: Final = "dismiss"
 DROP_ZONE_STATUS: Final = "status"
 
 # the attribute which marks an edit form; the client script activates the button marked by
@@ -216,6 +234,17 @@ JSON_EDITOR: Final = "json-editor"
 JSON_INVALID: Final = "json-invalid"
 JSON_FORMAT: Final = "json-format"
 
+# the attributes of the toolbar of the Markdown editor: on the toolbar, the id of the text area its
+# buttons edit (written hidden, the client script shows it); on each button, the action it does -
+# one of the values below
+MARKDOWN_EDITOR: Final = "markdown-editor"
+MARKDOWN_ACTION: Final = "markdown-action"
+MARKDOWN_BOLD: Final = "bold"
+MARKDOWN_ITALIC: Final = "italic"
+MARKDOWN_LINK: Final = "link"
+MARKDOWN_LIST: Final = "list"
+MARKDOWN_CODE: Final = "code"
+
 # the attribute of an element which is morphed again and again (a live ``waterfall``): a
 # ``details`` in it which the reader opened stays open when a morph brings it closed - the client
 # script cancels the removal of its ``open``
@@ -234,6 +263,30 @@ MENU: Final = "menu"
 PAGE_SKIP_LINK: Final = "skip-link"
 PAGE_MENU: Final = "page-menu"
 PAGE_SIDE: Final = "page-side"
+# the collapse of the side column from 900px (``PageSide(collapse=...)``): the button at its top
+# which collapses and expands it, the attribute the client script puts on the side while it is
+# collapsed, and the key of the browser's local storage which keeps that across pages (``1`` while
+# collapsed, absent otherwise). A part of the button carries ``-when``, the state it is shown in:
+# ``expanded`` or ``collapsed``. The one tip of the side, a manual popover, says the label of the
+# item under the pointer or the focus while the side is collapsed. The script marks a side
+# ``-toggled`` once its button is pressed: only then does the column move, never as a page applies
+# the stored state
+PAGE_SIDE_TOGGLE: Final = "page-side-toggle"
+PAGE_SIDE_COLLAPSED: Final = "page-side-collapsed"
+PAGE_SIDE_TOGGLED: Final = "page-side-toggled"
+PAGE_SIDE_STORED: Final = "paive:page-side-collapsed"
+PAGE_SIDE_WHEN: Final = "page-side-when"
+PAGE_SIDE_EXPANDED_PART: Final = "expanded"
+PAGE_SIDE_COLLAPSED_PART: Final = "collapsed"
+PAGE_SIDE_TIP: Final = "page-side-tip"
+# what a collapsed side shows of an item (a link of ``nav_list``, a ``list_row``, the button which
+# collapses the side): the item marked ``SIDE_ITEM`` keeps what comes before its ``SIDE_LABEL`` (an
+# icon, a leading avatar) and hides the label and all after it; the text of the label is what the
+# tip of the side says. The title of a group of ``nav_list`` is marked ``SIDE_TITLE`` and is a
+# divider while the side is collapsed
+SIDE_ITEM: Final = "side-item"
+SIDE_LABEL: Final = "side-label"
+SIDE_TITLE: Final = "side-title"
 
 # the attribute which marks the panel of a ``popover``; its value is where the panel is placed, for
 # the browsers without CSS anchor positioning, as for ``MENU``
@@ -265,6 +318,9 @@ SLIDER_OUTPUT: Final = "slider-output"
 
 # the attribute which marks the tablist of ``tabs``
 TABS: Final = "tabs"
+# the attribute which repeats a tab's label for the hidden bold copy of it, drawn by the style of a
+# tab (``attr(data-label)``); the script does not read it
+TAB_LABEL: Final = "label"
 
 # the attribute which marks the list of ``timeline``, the one the client script keeps the day
 # headings of, and announces the live entries of; its entries carry their day (``-day``, and
@@ -297,6 +353,16 @@ TOOLTIP: Final = "tooltip"
 TOOLTIP_TOP: Final = "top"
 TOOLTIP_BOTTOM: Final = "bottom"
 
+# the attribute of an ``unsaved_status``, its value the template of its text (with ``{count}``): the
+# client script counts the controls of its form which differ from their defaults, writes the text
+# into the ``span`` of the status and shows it while there are any. The form is the one the status
+# sits in, or the one of the id in ``-form``. The ``template`` of the status holds the mark of a
+# changed choice, ``-changed``, which the script copies into the label of each checkbox and radio
+# button which differs from its default, and takes out of it again
+UNSAVED: Final = "unsaved"
+UNSAVED_FORM: Final = f"{UNSAVED}-form"
+UNSAVED_CHANGED: Final = f"{UNSAVED}-changed"
+
 # the attribute which marks the root of a ``value_list``, the one the client script adds rows to and
 # removes them from; its value is the label of the list, which the names of the rows are written
 # with. Its parts carry ``-part``: the list of ``rows``, each ``row``, the ``remove`` button of a
@@ -319,10 +385,12 @@ ANCHOR_END: Final = "end"
 # the names of the animations - keyframes of base.css (styles in code cannot hold at-rules), used
 # by the styles of the components. This module owns them: ``branding`` imports this one, not the
 # other way round, and the client script reads ``TOAST_FADE`` from the file generated from here;
-# ``branding`` exports all three. ``TOAST_FADE`` is the one a status toast fades by - the client
-# script reacts to it only, by the name of its keyframes. ``SPIN`` turns a spinner, ``PULSE`` pulses
-# the dots of a typing indicator and the blocks of a skeleton; their styles hold them still under
+# ``branding`` exports the first three. ``TOAST_FADE`` is the one a status toast fades by - the
+# client script reacts to it only, by the name of its keyframes. ``SPIN`` turns a spinner, ``PULSE``
+# pulses the dots of a typing indicator and the blocks of a skeleton, ``SLIDE`` runs the stripe of
+# the bar of an upload (``drop_zone``, internal) across it; their styles hold them still under
 # prefers-reduced-motion
 TOAST_FADE: Final = "pv-toast-fade"
 SPIN: Final = "pv-spin"
 PULSE: Final = "pv-pulse"
+SLIDE: Final = "pv-slide"

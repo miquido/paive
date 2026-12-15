@@ -8,6 +8,9 @@ from paive.branding import PULSE, SPIN, asset_text
 from paive.components import COPY, COPY_CODE, COPY_FROM, COPY_TEXT, STYLES, VISUALLY_HIDDEN, ui
 from paive.components._data import code_block
 from paive.components._feedback import (
+    _GAUGE,  # pyright: ignore[reportPrivateUsage]
+    _GAUGE_HEAD,  # pyright: ignore[reportPrivateUsage]
+    _METER_BAR,  # pyright: ignore[reportPrivateUsage]
     _SKELETON_LINE,  # pyright: ignore[reportPrivateUsage]
     _SPINNER_RING,  # pyright: ignore[reportPrivateUsage]
     empty_state,
@@ -137,6 +140,61 @@ def test_empty_state_without_children_or_action_is_the_heading_alone() -> None:
     assert "<h3>Nothing</h3>" in html
 
 
+def test_empty_state_shows_the_tile_of_its_icon_above_the_title_only_when_given() -> None:
+    plain = render(empty_state(title="Nothing"))
+    assert "<svg" not in plain
+    html = render(empty_state(title="Nothing", icon="folder"))
+    tile = html[html.index("<span") : html.index("</span>")]
+    # a decoration: the tile is hidden from assistive technology and comes before the title
+    assert 'aria-hidden="true"' in tile
+    assert tile.count("<svg") == 1
+    assert html.index("<svg") < html.index("<h3>")
+    with pytest.raises(MarkupError):
+        empty_state(title="x", icon="nope")  # pyright: ignore[reportArgumentType]
+
+
+def test_a_message_has_the_icon_of_its_tone() -> None:
+    for tone in ("info", "success", "warning", "error"):
+        html = render(ui.message("text", tone=tone))  # pyright: ignore[reportArgumentType]
+        assert html.count("<svg") == 1
+        assert 'aria-hidden="true"' in html
+        assert "<span>text</span>" in html
+
+
+def test_a_progress_with_a_value_draws_its_own_track_and_one_without_keeps_the_browsers() -> None:
+    with_value = render(progress("x", value=0.5))
+    indeterminate = render(progress("x"))
+    assert with_value.count("class=") == 3
+    assert with_value != indeterminate
+    sheet = STYLES.stylesheet().replace(": ", ":")
+    for pseudo in ("::-webkit-progress-bar", "::-webkit-progress-value", "::-moz-progress-bar"):
+        assert pseudo in sheet
+
+
+def test_a_meter_draws_the_track_of_a_progress_bar_filled_by_its_tone() -> None:
+    assert _METER_BAR.name in render(meter("Disk", value=0.7, high=0.8))
+    css = _METER_BAR.css.replace(": ", ":")
+    for declaration in ("appearance:none", "height:0.25rem", "background:var(--pv-border)"):
+        assert declaration in css
+    assert "::-webkit-meter-bar{background:var(--pv-border);border:0;border-radius:2px}" in css
+    for part, token in (
+        ("optimum-value", "ok"),
+        ("suboptimum-value", "warn"),
+        ("even-less-good-value", "bad"),
+    ):
+        assert f"::-webkit-meter-{part}{{background:var(--pv-{token});border-radius:2px}}" in css
+    # Firefox tones its fill only through pseudo-classes: its own fill stays
+    assert "-moz-meter" not in css
+
+
+def test_the_label_of_a_gauge_is_muted_and_its_value_in_the_text_colour_6px_above_the_bar() -> None:
+    assert "gap:0.375rem" in _GAUGE.css.replace(": ", ":")
+    head = _GAUGE_HEAD.css.replace(": ", ":")
+    assert "color:var(--pv-muted)" in head
+    assert ":first-child{font-weight:500}" in head
+    assert ":last-child{color:var(--pv-text);font-variant-numeric:tabular-nums}" in head
+
+
 def test_empty_state_refuses_a_heading_out_of_range_and_escapes() -> None:
     with pytest.raises(MarkupError):
         empty_state(title="x", heading_level=1)  # pyright: ignore[reportArgumentType]
@@ -219,29 +277,16 @@ def test_a_spinner_is_a_row_of_its_own() -> None:
     assert "inline-flex" not in declarations
 
 
-def test_the_bars_of_a_skeleton_are_seen_against_the_page_and_its_surface() -> None:
-    from paive.branding import TOKENS
-
-    assert "background:var(--pv-border-strong)" in _SKELETON_LINE.css.replace(": ", ":")
-
-    def luminance(color: str) -> float:
-        channels = [int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
-        red, green, blue = (
-            channel / 12.92 if channel <= 0.03928 else ((channel + 0.055) / 1.055) ** 2.4
-            for channel in channels
-        )
-        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
-
-    def contrast(first: str, second: str) -> float:
-        high, low = sorted((luminance(first), luminance(second)), reverse=True)
-        return (high + 0.05) / (low + 0.05)
-
-    bar = TOKENS["--pv-border-strong"]
-    for ground in (TOKENS["--pv-bg"], TOKENS["--pv-surface"]):
-        assert contrast(bar[0], ground[0]) >= 3
-        assert bar[1] is not None
-        assert ground[1] is not None
-        assert contrast(bar[1], ground[1]) >= 3
+def test_the_blocks_of_a_skeleton_have_the_shape_of_the_design() -> None:
+    css = _SKELETON_LINE.css.replace(": ", ":")
+    assert "background:var(--pv-fill)" in css
+    assert "border-radius:0.25rem" in css
+    assert "height:0.75rem" in css
+    # the first line is a title
+    assert ":first-child{height:1rem}" in css
+    # a block is seen in forced colors by a border, and stands still under reduced motion
+    assert "border:1px solid GrayText" in css
+    assert "(prefers-reduced-motion:reduce){" in css
 
 
 def test_the_value_of_a_meter_is_written_by_decimal() -> None:

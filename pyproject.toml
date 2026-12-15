@@ -5,12 +5,13 @@ build-backend = "uv_build"
 [project]
 name = "paive"
 description = "Opinionated server-rendered htmx frontends for haiway/Starlette applications."
-version = "0.4.0"
+version = "0.5.0"
 readme = "README.md"
-license = "MIT AND 0BSD AND OFL-1.1"
+license = "MIT AND 0BSD AND OFL-1.1 AND ISC"
 license-files = [
   "LICENSE",
   "src/paive/htmx.LICENSE",
+  "src/paive/components/lucide.LICENSE",
   "src/paive/fonts/OFL-FiraSans.txt",
   "src/paive/fonts/OFL-FiraCode.txt",
 ]

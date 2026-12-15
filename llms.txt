@@ -75,10 +75,19 @@ async def greet(request: Request) -> Response:
     return update(greeting(ui.message("Hello from the server.", tone="success")))
 
 
-app = application(
-    ServerContext(Branding(variables={"--pv-accent": LightDark(light="#007652", dark="#3dc9a0")})),
-    routes=(Route("/", home), Route("/greet", greet)),
+# a green accent: the fill of a primary button and its hover, the accent as a text, its tint
+# and the focus ring
+BRANDING = Branding(
+    variables={
+        "--pv-accent": "#15803d",
+        "--pv-accent-hover": "#166534",
+        "--pv-accent-fg": LightDark(light="#166534", dark="#4ade80"),
+        "--pv-accent-soft": LightDark(light="#dcfce7", dark="rgb(21 128 61 / 0.2)"),
+        "--pv-focus": LightDark(light="#166534", dark="#4ade80"),
+    }
 )
+
+app = application(ServerContext(BRANDING), routes=(Route("/", home), Route("/greet", greet)))
 ```
 
 - `application(context=None, /, *, routes=(), middleware=(), origin_check=same_origin(),
@@ -168,8 +177,9 @@ Buttons and menus:
 
 - `ui.button(label, action=None, *, variant="primary", size="medium", block=False,
       id=None, data=None, disabled=False, icon=None)`:
-    `action` is an `Action`, `"submit"` or nothing. Variants `primary`, `secondary`, `ghost`,
-    `danger`; sizes `small`, `medium`. `ui.link_button(label, *, href, ..., id=None, data=None, icon=None)` leaves the
+    `action` is an `Action`, `"submit"`, `"reset"` (a native reset button of its form; `button` only)
+    or nothing. Variants `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red fill
+    for a destructive action which should not shout); sizes `small`, `medium`. `ui.link_button(label, *, href, ..., id=None, data=None, icon=None)` leaves the
     page. `ui.download_button(label, *, endpoint, ..., icon="download")` saves a file the server names and leaves it.
     `ui.copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`:
     copies `value` (a text, or a `Target`: the element by id whose text content is copied) to the
@@ -190,8 +200,9 @@ Buttons and menus:
 - `Target(id="notes")`: `.id` for the element, `.selector` for the request, used on both sides;
     `target=` takes a `Target` or a selector text. The id follows the rule of ids above.
 - `ui.menu(label, *items, id, variant="secondary", size="medium", align="start")`: `items` are
-    `MenuAction(label=, action=, variant="default", disabled=False)`, `MenuLink(label=, href=)` and
-    `"separator"`; `id` is required and unique (one per row).
+    `MenuAction(label=, action=, variant="default", disabled=False, shortcut=None)`,
+    `MenuLink(label=, href=)` (also with `shortcut=`: the keys as `aria-keyshortcuts`, shown at the
+    end of the entry, bound to nothing) and `"separator"`; `id` is required and unique (one per row).
 
 Forms and fields:
 
@@ -204,8 +215,17 @@ Forms and fields:
     input in a form without it raises `MarkupError`); `native_validation=False` leaves the checks to
     the server. `ui.filters(*children, endpoint, target, label, trigger=)` is a `GET` form (`role="search"`):
     choices send on change, text fields on Enter; `trigger` is a text, a `Trigger` or a `Poll`.
-    `ui.fieldset(legend, *children, id=, hint=, error=)`, `ui.form_actions(*buttons, align="start")`
-    (`start|end|between`).
+    `ui.fieldset(legend, *children, id=, hint=, error=)`, `ui.form_actions(*buttons, align="start",
+    sticky=False)` (`start|end|between`; `sticky=True` pins the row to the bottom of what scrolls,
+    as the last child of the form). `ui.unsaved_status(text=None, *, form=None, changed_text=None)`:
+    a `role="status"` line, always in the page but empty while nothing differs (and without
+    script), saying how many
+    named, enabled, not hidden controls of its form (the one it is in, or the `Target` `form`)
+    differ from what the page wrote - `text` with `{count}` (`Texts.unsaved_status_text`); a radio
+    group counts once, a file input never; a changed checkbox or radio gets a dot after its label
+    and `changed_text` in its name (`Texts.unsaved_status_changed_text`). A reset empties it; a 2xx
+    answer to the form's own request starts the count again from what was sent (not when a
+    `reset=True` form is reset; one edited while it was sent is not reset).
 - `ui.field(label, *, name, id=None, type="text", required=False, hint=None, error=None,
       value=None, validate_endpoint=None, ...)`:
     `type` is a text type (`text`, `password`, `email`, `search`, `url`, `tel`); `pattern`,
@@ -219,12 +239,21 @@ Forms and fields:
     no `pattern`, lengths, `input_mode` or `suggestions`.
     `ui.select(label, *, name, options, value=, required=, placeholder=None, autocomplete=None,
     autofocus=False, validate_endpoint=, ...)`
-    (`str`, `Option(value=, label=, disabled=)`, `OptionGroup(label=, options=)`),
+    (`str`, `Option(value=, label=, disabled=)`, `OptionGroup(label=, options=)`; `checkbox_group`,
+    `radio_group` and `checkbox_set` also take `DescribedOption(value=, description=, label=,
+    disabled=)`, its description shown under the label - the other controls refuse it by type),
     `ui.text_area(label, *, name, rows=4, mono=, autogrow=, autocomplete=None, autofocus=False,
     validate_endpoint=, ...)`, `ui.checkbox` (`required=`, `disabled=`),
     `ui.switch` (`value="true"`, sent only while checked; `required=`, `disabled=`, `action=Action(...)` sends it as it changes: `GET`/`DELETE` the switch alone, `POST`/`PUT`/`PATCH` the form around it),
     `ui.checkbox_group(legend, *, name, options, values=())` (repeated `name`, and `name` under
     `pv-lists` in a hidden input, so none checked binds an empty list),
+    `ui.checkbox_set(legend, *, name, options, values=(), id=, all_label=None, count_text=None,
+    mono=False, disabled=False, hint=, error=)` (a `checkbox_group` drawn as a tile, with a head box in
+    its legend which checks or clears every enabled option and shows all, some (mixed) or none checked,
+    and a count `count_text` with the required `{checked}` and `{total}` (enabled options); the head box
+    sends nothing and is hidden without script; `mono` writes the option labels in the monospace font;
+    `disabled` disables the whole set, which then sends nothing: `Texts.checkbox_set_all_label`,
+    `checkbox_set_count_text`),
     `ui.value_list(label, *, name, values=(), type="text", id=, required=, required_text=, placeholder=,
     step=, autocomplete=, hint=, error=, add_label=, remove_label=, item_text=)` (a `fieldset` of one
     input for each value sharing `name`, so a form sends the key once for each row, in order; `type` is
@@ -263,16 +292,19 @@ Forms and fields:
     `min` after its `max` (a range over midnight); the other arguments are those of `field`;
     `ui.file_field(label, *, name, accept=, multiple=)`,
     `ui.drop_zone(label, *, name, accept=None, max_size=None, max_files=1, id=, required=,
-    disabled=, hint=, error=, prompt=None, remove_label=None)`: a real file input in a box files
-    are dragged to, listing the files chosen with a remove button each (without script it is the
+    disabled=, hint=, error=, prompt=None, remove_label=None, cancel_label=None)`: a real file input
+    in a box files are dragged to, listing the files chosen below it with a remove button each, and
+    while a request of the form which sends the files is in flight "Uploading", a bar and a cancel button which aborts that
+    request (without script it is the
     input as it is; the form needs `multipart=True`); `max_files` is the number of files (`1` a
     single file, replaced when chosen again unless the choice is refused; `n > 1` up to `n`; `None`
     any number; `0`, a negative number and a `bool` are refused); the script refuses a file which is
     not of `accept`, above `max_size` bytes or beyond `max_files` and says why in the error of the
-    field - a help, never a check; a size is written as a `ChatAttachment`'s (the
+    field, listing each refused file with its reason and a dismiss button - a help, never a check; a size is written as a `ChatAttachment`'s (the
     `chat_attachment_*_text` words of `Texts`, the marks of the `Formats`); `prompt` and
-    `remove_label` (`{name}`) default
-    to the `Texts` fields `drop_zone_prompt` and `drop_zone_remove_label`, the messages are
+    `remove_label` and `cancel_label` (`{name}`) default
+    to the `Texts` fields `drop_zone_prompt`, `drop_zone_remove_label` and `drop_zone_cancel_label`,
+    the word of a file being sent is `drop_zone_uploading`, the messages are
     `drop_zone_wrong_type`, `drop_zone_too_large` and `drop_zone_too_many`; the hook is
     `DROP_ZONE`; `ui.hidden(*, name, value)`.
 - **Control ids**: the id is `id` or `pv-<name>` (other characters of the name become `-`). Give an
@@ -391,6 +423,9 @@ Forms and fields:
     text with `parse_json_field(text)` (`ValueError` for what is not JSON) and shows the message as
     `error=`. `ui.markdown_editor(label, *, name, preview_endpoint, value=, ...)`: Write and Preview
     tabs; every preview posts the text to `preview_endpoint`, which answers `ui.markdown(text)`.
+    Its toolbar (needs the client script) wraps the selection in bold, italic, a link, a list or
+    code; its buttons are named `bold_label`, `italic_label`, `link_label`, `list_label` and
+    `code_label`.
 
 Layout and content:
 
@@ -427,15 +462,19 @@ Layout and content:
     (`remove` is an `Action`; to remove an element answer with `update(Remove(target=...))` and a
     toast, or make its `target` that element with `swap="delete"`),
     `ui.avatar(name, *, image=None, size="small"|"medium"|"large", decorative=False)` (initials and
-    tint come from the name),
+    tint, one of four pairs, come from the name),
+    `ui.avatar_group(*avatars, label, id=None)` (a named group of overlapping avatars which keep
+    their own names; at least one),
     `ui.image(src, alt, *, width=, height=, ratio="auto"|"square"|"video"|"wide",
   fit="cover"|"contain", rounded=False, lazy=True)`
     (`alt` required; give `width` and `height`),
     `ui.logo(*, href=None, size="small"|"medium"|"large", id=None)` (the `Logo` of the `Branding`;
     not lazy; with a `dark_src` one image per scheme, by the rules of the tokens, the other
     `display: none`; with `href` a link named by the `alt`; nothing without a logo).
-- `ui.icon(name, *, label=None, size="medium")`: one of 47 original stroke icons (`ICON_NAMES`, type
-    `IconName`); decoration (hidden from assistive technology) unless given a `label`.
+- `ui.icon(name, *, label=None, size="medium")`: one of 85 stroke icons (`ICON_NAMES`, type
+    `IconName`; those after `fit` are drawn after Lucide), `size` `small`, `medium` or `large` at
+    the fixed `1rem`, `1.25rem` or `1.5rem`; decoration (hidden from assistive technology) unless
+    given a `label`.
 - Lists: `ui.list_view(*rows, label=None, divided=True, inset=False, id=None)` of
     `ui.list_row(title, *, description=None, leading=None, trailing=None, href=None, current=False)`
     (an `href` makes the title a link which covers the row; put no controls in `leading`; `current`
@@ -499,7 +538,8 @@ Layout and content:
     `ui.skeleton(lines=3)`, `ui.progress(label, *, value=None, max=1.0, show_value=True)`,
     `ui.meter(label, *, value, min=, max=, ..., format=None)` (the written value is `format(value)`:
     a percentage for 0 to 1, else the number),
-    `ui.empty_state(*children, title, heading_level=3, actions=None, id=None)`. Write the outcome in words:
+    `ui.empty_state(*children, title, heading_level=3, icon=None, actions=None, id=None)`
+    (`icon` is an icon tile above the title). Write the outcome in words:
     the colour is a hint.
 - Types and hook constants (`paive.components`): the literal types of arguments are `Method`,
     `ButtonSize`, `Tone`, `Variant`, `Heading`, `Align`, `Gap`, `Justify`, `Layout`, `LayoutElement`,
@@ -519,11 +559,14 @@ Navigation, overlays and updates:
     server-loaded navigation, `aria-current` on the tab whose `endpoint` (or `push_url`) is `current`;
     answer each endpoint with tabs and panel. `NavTab(push_url=address)` pushes the address of the
     tab's page into the history: that route must render the whole page with the tab `current`.
+    `Tab`, `LazyTab` and `NavTab` take `icon=None` (an icon before the label).
     `ui.tabs(*Tab(key=, label=, content=) | LazyTab(key=, label=, endpoint=endpoint), label, id,
   current=None)`:
     an in-page ARIA tab widget; a `LazyTab` fetches its panel when first shown; the panel gets the
     event `pv:show` (`SHOW`).
-- `ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here"), label=)`.
+- `ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here"), label=None, id=None,
+    more_label=None)`: with an `id`, more than four items fold the middle ones into a menu behind a
+    "more" button; without one every item is shown.
 - `Paging(total=, per_page=, number=1)`: `count`, `slice(items)`, `previous`, `next`; a page beyond
     the last raises (answer `404`).
     `ui.pagination(paging, *, endpoint, target, id=None, param="page", previous_label=, next_label=,
@@ -618,14 +661,17 @@ Navigation, overlays and updates:
 - `ui.load_more(*, endpoint, label=None, auto=True, container="div"|"li"|"tr", columns=1)`:
     the endpoint answers the next items **and a new `load_more`** (items alone at the end); the
     answer replaces the wrapper. `container="li"` as the last child of a `ul`.
-- `ui.toast(text, *, tone="info", target=TOASTS, dismiss_label=None, duration=None)` in any
+- `ui.toast(text, *, title=None, action=None, tone="info", target=TOASTS, dismiss_label=None,
+    duration=None)` (a `title` above the text, an `action` such as a `ui.link` before the dismiss
+    button) in any
     htmx response moves into the region out of band (`ui.toast_region()` is part of every
-    `page(...)`, write it only in a hand-built document). `duration=None` is the default of the
+    `page(...)`, write it only in a hand-built document; a page holds one region, as every region is
+    fixed in the same corner and a second would overlap it). `duration=None` is the default of the
     tone: a status toast (`info`, `success`) fades after 8 seconds and carries no role (the polite
     live region inside the toast region announces it), an error or warning is a `role="alert"` put into the region itself, outside that one (no nested live regions), which stays until dismissed. A
     number of seconds (1 to 600) sets the fade of a status toast and raises `MarkupError` for an
     error or warning; `duration="persistent"` keeps a toast of any tone until dismissed (with a
-    Dismiss button; `dismiss_label` for a fading toast is a `MarkupError`). A `target` given as
+    dismiss icon button; `dismiss_label` or `action` for a fading toast is a `MarkupError`). A `target` given as
     text must be a `ui.toast_region` (a status toast sent to another element is dropped) and must not hold a `:` or a `,` (htmx 4 cuts the swap there; a status toast goes to a child of the target): a `MarkupError`, use a `Target`. A
     toast-only answer is `update(ui.toast(...))`; with `fragment_response` the request needs
     `swap="none"`. To remove an element and say so, answer with
@@ -636,14 +682,15 @@ Navigation, overlays and updates:
     `ui.open_dialog(label, *, target, load_endpoint=None, variant="primary", size="medium", id=None, data=None)`: with `load_endpoint=...` a `GET`
     request fills the body of the dialog.
     `ui.sheet(*content, id, title=, side="end"|"start"|"bottom", close_label=, heading_level=)` is a
-    dialog docked to an edge (a side panel fills a narrow screen), opened the same way.
+    dialog docked to an edge (a side panel fills a narrow screen), opened the same way. The close
+    button is an icon button: `close_label` is its accessible name and tooltip.
     `ui.confirm_dialog(*, id, title=, message=, action=Action, confirm_label=None,
   cancel_label=None, variant="danger", heading_level=2)`:
     confirm sends `action` and closes (an `action` with `confirm` or `disable` raises `MarkupError`;
     one without a `target` is answered with `update(...)`: the confirm button swaps nothing, and a
     swap other than `none` without a `target` is a `MarkupError`; to remove an element answer with
     `update(Remove(target=...), toast)`, or target it with `swap="delete"` and answer with a
-    toast); with the `danger` variant the focus starts on Cancel.
+    toast); with the `danger` or `subtle-danger` variant the focus starts on Cancel.
     `ui.popover(label, *content, id=, variant=, size=, align="start"|"end", title=None)`: a
     non-modal panel which may hold controls, its button carries `aria-expanded`.
     `ui.tooltip(label, text, *, id=, placement="top"|"bottom", action=None)`: it makes the button
@@ -653,7 +700,7 @@ Navigation, overlays and updates:
     search form with a search icon (on typing after `delay` seconds, 0 to 5, and on Enter, without a
     second request for the same query; make `target` a live region).
     `ui.segmented(label, *, name, options, value=None, action=None)`: a choice of one option (`str`
-    or `Option`, as for `select`) as joined buttons (radios), sending `name`; an `action` is sent on
+    or `Option`, as for `select`) as a segmented track (radios), sending `name`; an `action` is sent on
     change.
 - `ui.editable(display, *, id, endpoint, edit_label=None)` and
     `ui.edit_form(*fields, id, endpoint, cancel_endpoint, method="put", ...)`: answer `endpoint` of
@@ -761,8 +808,8 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 (`"Remove {label}"`), `combobox_empty`, `multi_select_empty`, `suggested_empty`,
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added_text` (`"{label} added"`),
 `multi_select_removed_text`, `value_list_add_label`, `value_list_remove_label` and `value_list_item_text` (`"Remove {label} {number}"`, `"{label} {number}"`, each with the required `{number}`), `value_list_required_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
-(`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
-(`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
+(`PageSide(menu_label=)`), `page_side_collapse_label` and `page_side_expand_label` (`SideCollapse(collapse_label=, expand_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
+(`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_cancel_label`, `drop_zone_uploading`, `drop_zone_wrong_type`, `drop_zone_too_large`,
 `drop_zone_too_many`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
 (see Serving and CSP). `chart` is a
@@ -1138,8 +1185,16 @@ async def create(request: Request) -> Response:
     column from 900px, a drawer (native popover) behind a Menu button (`menu_label`,
     default `page_menu_label` of `Texts`) under 900px; its links are meant to be full or boosted
     navigations (a link swapping only part of the page leaves an open drawer open), and any `width`
-    works with a side. Put the main navigation there, not in a `split_view`. There is no stylesheet
-    parameter.
+    works with a side. `PageSide(collapse=SideCollapse())` (`paive`, `paive.pages`; default `None`,
+    no collapse) adds a button at the top of the side which collapses the column to 3.5rem from 900px
+    (icons of a `ui.nav_list` and leading content of a `ui.list_row` only, the label in a tip on hover
+    and focus, group titles as dividers), kept in the browser's local storage under `paive:page-side-collapsed` for the origin and
+    applied on each page and after a boosted swap; `collapse_label`/`expand_label` default to
+    `page_side_collapse_label`/`page_side_expand_label` of `Texts` (not blank). Not shown under
+    900px (the drawer) nor without scripting; collapsed, the button says `expand_label` in the same
+    tip. Give every item an icon (an item without one shows nothing but its tip); other content of
+    the side (a search field, links) is not collapsed and is clipped to the strip. Put the
+    main navigation there, not in a `split_view`. There is no stylesheet parameter.
 - `meta=PageMeta(...)` (`paive`, `paive.pages`) of `page` and `page_head`: `description`, `icon`
     (the default stays the empty `data:,` icon), `canonical` (absolute `http`/`https`), `image`
     (absolute `https`: `og:image` and `twitter:image`), `site_name` and `indexed` (`False` writes
@@ -1189,7 +1244,12 @@ htmx.div("...", css=[CARD, DANGER])                # one style or a list, merged
     use CSS names (`"box-shadow"`). A property given both in `declarations` and as a keyword, or by
     two keywords which CSS writes the same (`font_size`, `font_size_`), raises `MarkupError`.
 - `when` keys are what follows the class: `:hover`, `[disabled]`, `" > li"` (descendants start with
-    a space), `:not()`, `:is()`, `:where()`, `:has()` one level deep, a final `::before`. `media`
+    a space), `:not()`, `:is()`, `:where()`, `:has()` one level deep, a final `::before` (of the
+    vendor pseudo-elements only `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`,
+    `::-moz-range-thumb`, `::-moz-range-track`, `::-moz-range-progress`,
+    `::-webkit-progress-bar`, `::-webkit-progress-value`, `::-moz-progress-bar`,
+    `::-webkit-meter-bar`, `::-webkit-meter-optimum-value`, `::-webkit-meter-suboptimum-value`,
+    `::-webkit-meter-even-less-good-value`). `media`
     keys are conditions such as `(max-width: 600px)`.
 - A `Style` is a value named by a hash of its content: equal styles are one rule, constants are
     fine, there is no registry.
@@ -1209,24 +1269,59 @@ from paive import Branding, LightDark
 
 Branding(
     variables={
-        "--pv-radius": "4px",                                        # every scheme
-        "--pv-accent": LightDark(light="#007652", dark="#3dc9a0"),   # one value per scheme
+        "--pv-radius": "4px",                                           # every scheme
+        # the accent: the fill and its hover, the accent as a text and a mark, its tint and the
+        # focus ring
+        "--pv-accent": "#15803d",
+        "--pv-accent-hover": "#166534",
+        "--pv-accent-fg": LightDark(light="#166534", dark="#4ade80"),   # one value per scheme
+        "--pv-accent-soft": LightDark(light="#dcfce7", dark="rgb(21 128 61 / 0.2)"),
+        "--pv-focus": LightDark(light="#166534", dark="#4ade80"),
     }
 )
 ```
 
-- Tokens: `--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius`, `--pv-gap`, and the colours
-    `--pv-bg`, `--pv-surface`, `--pv-surface-2`, `--pv-border`, `--pv-border-strong`, `--pv-text`,
-    `--pv-muted`, `--pv-accent`, `--pv-accent-text`, `--pv-accent-soft`, `--pv-ok`, `--pv-warn`,
-    `--pv-bad`, `--pv-shadow`, and the chart palette `--pv-chart-1` to `--pv-chart-6`. `TOKENS` in
-    `paive/branding.py` is their only definition.
+- Tokens: `--pv-font`, `--pv-mono`, `--pv-size` (`100%`: 1rem is the reader's font size, 16px by
+    default; the page text is `0.875rem`), `--pv-radius`, `--pv-radius-lg`, `--pv-gap`,
+    `--pv-shadow` (`none`), the colours `--pv-bg`, `--pv-surface`, `--pv-surface-2`,
+    `--pv-border`, `--pv-border-strong`, `--pv-fill`, `--pv-fill-hover`, `--pv-fill-pressed`,
+    `--pv-fill-ghost-hover`, `--pv-fill-ghost-pressed`, `--pv-fill-disabled`, `--pv-focus`,
+    `--pv-focus-danger`, `--pv-text`, `--pv-muted`, `--pv-text-tertiary`,
+    `--pv-text-disabled`, `--pv-icon`, `--pv-accent`, `--pv-accent-hover`, `--pv-accent-text`,
+    `--pv-accent-fg`, `--pv-accent-soft`, `--pv-ok`, `--pv-ok-soft`, `--pv-warn`,
+    `--pv-warn-soft`, `--pv-bad`, `--pv-bad-soft`, `--pv-bad-fill`, `--pv-avatar`,
+    `--pv-avatar-soft`, and the chart palette `--pv-chart-1` to
+    `--pv-chart-6`. `TOKENS` in `paive/branding.py` is their only definition.
 - A value is a text, for every scheme, or `LightDark(light=, dark=)` (both required, both checked
-    as CSS), for any token. The colours and `--pv-shadow` have a dark value of their own, written in
-    the dark scheme either way (the override's, or else the default); `--pv-font`, `--pv-mono`,
-    `--pv-size`, `--pv-radius` and `--pv-gap` are written there only when a `LightDark` gives them a
-    dark value. The dark scheme follows the system and `data-theme="dark"`.
-- When you override `--pv-accent` or any other colour, give it as a `LightDark` and keep a contrast
-    of at least 4.5:1 between text and its background in both schemes.
+    as CSS), for any token. The colours have a dark value of their own, written in the dark scheme
+    either way (the override's, or else the default); `--pv-font`, `--pv-mono`, `--pv-size`,
+    `--pv-radius`, `--pv-radius-lg`, `--pv-gap` and `--pv-shadow` are written there only when a
+    `LightDark` gives them a dark value. The dark scheme follows the system and `data-theme="dark"`.
+- The accent is a fill, `--pv-accent` (the primary button, the skip link, a done step) with `--pv-accent-text` on
+    it and `--pv-accent-hover` under the pointer; `--pv-accent-fg` is the accent as a text, a link,
+    an indicator or a mark, and `--pv-accent-soft` the tint of a selected or current item and of a
+    date range band. The keyboard focus ring is `--pv-focus`, not the accent: override it with
+    the accent, or the ring stays purple. Override the accent tokens together (and `--pv-accent-text` when white is not readable on the fill): `--pv-accent`
+    alone changes only the primary button and the other fills above, and leaves the links in the
+    default accent.
+- Roles beyond the names: `--pv-surface-2` is for fields, the segmented track and tonal groups;
+    `--pv-text-tertiary` for helpers on white, not on grey fills; `--pv-fill`, `--pv-fill-hover` and
+    `--pv-fill-pressed` are the secondary button at rest, under the pointer and pressed,
+    `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` the ghost button (no fill at rest),
+    `--pv-fill-disabled` every disabled button with a fill (translucent, over the page or the
+    surface); `--pv-focus` the ring of every control (2px, 2px gap) and the focus bar of fields,
+    `--pv-focus-danger` the ring of a destructive button, `--pv-bad-fill` its fill with
+    `--pv-accent-text` on it; `--pv-avatar` on `--pv-avatar-soft` the blue avatar.
+- The contrast promise, in both schemes: 4.5:1 for `--pv-text`, `--pv-muted` and `--pv-accent-fg`
+    on `--pv-bg`, `--pv-surface`, `--pv-surface-2` and `--pv-accent-soft`; `--pv-text-tertiary` on
+    `--pv-surface` only (use `--pv-muted` for helper text elsewhere); `--pv-accent-text` on
+    `--pv-accent` and `--pv-bad-fill`; `--pv-avatar` on `--pv-avatar-soft`; `--pv-text` on
+    `--pv-fill`, `--pv-fill-hover` and `--pv-fill-pressed`; `--pv-ok`, `--pv-warn`, `--pv-bad` on
+    `--pv-surface`, `--pv-bg` and their own soft token. 3:1 for `--pv-border-strong`, `--pv-icon`,
+    `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`. Nothing else is promised (a tone colour on `--pv-surface-2` may be below
+    4.5:1; the borderless field box, `--pv-surface-2`, is 1.08:1 to 1.32:1 against the page and the
+    card, an accepted gap, and the skeleton bars are decoration). Keep these pairs when you override a colour; a colour readable only in one scheme is a
+    `LightDark`.
 - An invalid value of a `LightDark` raises `ValidationError` when the `LightDark` is made, an
     unknown token name or an invalid text when the `Branding` is made.
 - `Branding(icon="/favicon.svg?v=...")` is the favicon of every page which gives no `PageMeta.icon`

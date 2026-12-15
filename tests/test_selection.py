@@ -19,6 +19,7 @@ from paive.components import (
     Selection,
     Target,
 )
+from paive.components._fields import CHECKBOX
 from paive.markup import MarkupError, render
 from tests._asgi import call
 
@@ -286,3 +287,16 @@ def test_a_row_is_current_not_selected() -> None:
     assert html.count('aria-current="true"') == 1
     with pytest.raises(TypeError, match="selected"):
         Row(cells=["x"], selected=True)  # pyright: ignore[reportCallIssue]
+
+
+def test_the_selection_checkboxes_are_the_checkbox_of_the_fields_on_a_target_of_24_pixels() -> None:
+    html = render(
+        ui.table(HEAD, rows("a"), label="T", selection=Selection(form=FORM, selected=set()))
+    )
+    found = inputs_of(html)
+    assert len(found) == 2
+    assert all(CHECKBOX.name in one for one in found)
+    css = CHECKBOX.css.replace(": ", ":")
+    assert "width:max(1.5rem, 24px);height:max(1.5rem, 24px)" in css
+    # the half-selected head box, which the client script sets, is drawn
+    assert any(rule.suffix == ":indeterminate::before" for rule in CHECKBOX.rules)
