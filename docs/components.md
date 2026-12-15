@@ -301,10 +301,11 @@ Accessibility:
 
 There are 85 stroke icons, named in `ICON_NAMES` (the literal type is `IconName`). Those up to `fit`
 are the library's own drawings; the rest are drawn after [Lucide](https://lucide.dev) (ISC licence;
-`database`, `square`, `command` and `code` derive from Feather, also MIT - the notice ships as
-`src/paive/components/lucide.LICENSE`). `settings` and `sliders` draw the same sliders. The `size`
-is a `Size`: `small`, `medium` or `large`, `1rem`, `1.25rem` or `1.5rem` - fixed sizes, which follow
-the root font size of the page and not the text around the icon. An unknown name is a `MarkupError`.
+`database`, `square`, `command` and `code` derive from Feather and `list` follows its drawing, also
+MIT - the notice ships as `src/paive/components/lucide.LICENSE`). `settings` and `sliders` draw the
+same sliders. The `size` is a `Size`: `small`, `medium` or `large`, `1rem`, `1.25rem` or `1.5rem` -
+fixed sizes, which follow the root font size of the page and not the text around the icon. An
+unknown name is a `MarkupError`.
 
 ```python
 from paive import ui
@@ -649,14 +650,14 @@ ui.button("Delete", Action(endpoint="orders/7", method="delete", target="#order-
 
 ## Lists
 
-| Component                                                                                                                                                                                       | Purpose                                                                                                     |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `list_view(*rows, label=None, divided=True, inset=False, id=None)`                                                                                                                              | A list of rows: `list_row`s, or any `li`                                                                    |
-| `list_row(title, *, description=None, leading=None, trailing=None, href=None, current=False)`                                                                                                   | A row: `leading` (an avatar or an icon), a title with its description, `trailing` content                   |
-| `nav_list(*entries, label, current=None, orientation="vertical", id=None)`, `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                       | Links in a `nav` landmark: a side menu or, `horizontal`, a top bar                                          |
-| `steps(*labels, current, label=None, done_text=None)`                                                                                                                                           | The progress of a process of several steps - a wizard, a checkout; `current="finished"` is all done         |
-| `timeline(*entries, label, id=None, heading_level=3, more_endpoint=None, live_endpoint=None)`, `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info", content=None)` | Dated entries, newest first, grouped by day; older ones paged in, new ones streamed                         |
-| `timeline_entries(*entries, more_endpoint=None)`                                                                                                                                                | The entries of a timeline alone: what a request for older ones answers, and each message of its live stream |
+| Component                                                                                                                                                                                       | Purpose                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_view(*rows, label=None, divided=True, inset=False, id=None)`                                                                                                                              | A list of rows: `list_row`s, or any `li`                                                                                                                   |
+| `list_row(title, *, description=None, leading=None, trailing=None, href=None, current=False)`                                                                                                   | A row: `leading` (an avatar or an icon), a title with its description, `trailing` content                                                                  |
+| `nav_list(*entries, label, current=None, orientation="vertical", id=None)`, `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                       | Links in a `nav` landmark: a side menu or, `horizontal`, a top bar; a text or number `badge` gets a quiet box, a `ui.badge` or `ui.tag` is placed as it is |
+| `steps(*labels, current, label=None, done_text=None)`                                                                                                                                           | The progress of a process of several steps - a wizard, a checkout; `current="finished"` is all done                                                        |
+| `timeline(*entries, label, id=None, heading_level=3, more_endpoint=None, live_endpoint=None)`, `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info", content=None)` | Dated entries, newest first, grouped by day; older ones paged in, new ones streamed                                                                        |
+| `timeline_entries(*entries, more_endpoint=None)`                                                                                                                                                | The entries of a timeline alone: what a request for older ones answers, and each message of its live stream                                                |
 
 ```python
 from paive import ui
@@ -1060,7 +1061,9 @@ Unsaved changes:
 - `form_actions(sticky=True)` pins the row of the buttons to the bottom of the element which scrolls
     (a `scroll_area`, a `sheet`, the page), on the surface with a divider above, while the form goes
     on below it; it is the last child of the form. Give the fields `scroll-margin-bottom` of its
-    height where they are reached by the keyboard, for the row not to cover what has the focus
+    height where they are reached by the keyboard, for the row not to cover what has the focus. In a
+    `card`, `scroll_area`, `dialog`, `sheet` or the page `main` whose last child is the form, the
+    row lies flush with their bottom and side edges, across their padding
 
 ```python
 from paive import ui

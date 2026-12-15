@@ -18,7 +18,8 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     `--pv-focus-danger` (the ring of a destructive button); `--pv-bad-fill` (the danger button);
     `--pv-avatar` and `--pv-avatar-soft` (a blue avatar). All in `Token` and `TOKENS`.
 - 38 icons of `ui.icon`: `sliders` (the drawing of `settings`, which stays) and 37 drawn after
-    Lucide (ISC licence; `database`, `square`, `command` and `code`, derived from Feather, also MIT; shipped
+    Lucide (ISC licence; `database`, `square`, `command` and `code`, derived from Feather, and `list`, after Feather's
+    drawing, also MIT; shipped
     as `paive/components/lucide.LICENSE`): `scroll-text`, `brain`,
     `database`, `message-square-code`, `scan-search`, `activity`, `flask`, `shield-check`,
     `app-window`, `code-xml`, `bot`, `workflow`, `route`, `wrench`, `cpu`, `sparkles`, `plug`,

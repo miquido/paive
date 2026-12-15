@@ -18,6 +18,7 @@ from paive import (
     FormErrors,
     Node,
     Target,
+    Texts,
     address,
     bind_form,
     read_form_values,
@@ -113,6 +114,8 @@ def roles_list(selected: str | None, text: str, /) -> Node:
             row_headers=True,
         ),
         id=roles_list.target(),
+        # a filter, a save or a delete rebuilds the whole table: not to be read out each time
+        live="off",
     )
 
 
@@ -415,7 +418,7 @@ async def panel_of(request: Request) -> Response:
             return update(authorization_views("effective", None))
 
         case _:
-            return refusal(ctx.state(ShowcaseTexts).no_such_role, status_code=404)
+            return refusal(ctx.state(Texts).errors.not_found.message, status_code=404)
 
 
 async def roles_filter(request: Request) -> Response:

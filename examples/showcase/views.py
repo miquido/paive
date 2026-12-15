@@ -103,8 +103,9 @@ UTILITIES = htmx.style(
     margin_bottom="-0.5rem",
 )
 UTILITY_SEARCH = htmx.style(flex="1 1 16rem", max_width="24rem")
-# the answer of the search, under the row and out of the gap of the page between its parts
-UTILITY_FOUND = htmx.style(flex="1 0 100%", when={":has(> :empty)": {"display": "none"}})
+# the answer of the search, under the row; while empty it is out of the flow (taking no room) but
+# stays in the accessibility tree, so its first answer is announced as a live region
+UTILITY_FOUND = htmx.style(flex="1 0 100%", when={":has(> :empty)": {"position": "absolute"}})
 STYLES = Styles.of(ROW_ACTIONS, SIDE_COLUMN, SIDE_MEMBER, UTILITIES, UTILITY_SEARCH, UTILITY_FOUND)
 
 # the member whose row ends the side column

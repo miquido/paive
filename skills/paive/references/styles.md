@@ -179,8 +179,8 @@ css = BRANDING.stylesheet()
 - The accent is a fill, `--pv-accent` (the primary button, the skip link, a done step) with `--pv-accent-text` on
     it and `--pv-accent-hover` under the pointer; `--pv-accent-fg` is the accent as a text, a link,
     an indicator or a mark, and `--pv-accent-soft` the tint of a selected or current item and of a
-    date range band. The keyboard focus ring is `--pv-focus`, not the accent. Override
-    them together (and `--pv-accent-text` when white is not readable on the fill): `--pv-accent`
+    date range band. The keyboard focus ring is `--pv-focus`, not the accent: override it with
+    the accent, or the ring stays purple. Override the accent tokens together (and `--pv-accent-text` when white is not readable on the fill): `--pv-accent`
     alone changes only the primary button and the other fills above, and leaves the links in the
     default accent.
 - Roles beyond the names: `--pv-surface-2` is for fields, the segmented track and tonal groups;

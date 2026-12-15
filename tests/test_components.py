@@ -1372,3 +1372,13 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
         for bad in ("1a", "a.b", "a b"):
             with pytest.raises(MarkupError, match=r"\w"):
                 build(bad)
+
+
+def test_the_looks_of_the_tones_come_after_every_base_look() -> None:
+    # a tone changes the colours of its component's base look: declared before it, the base wins
+    from paive.components import STYLES, _base
+
+    styles = list(STYLES.styles)
+    tones = list(_base.STYLES.styles)
+    assert tones
+    assert styles[-len(tones) :] == tones
