@@ -17,14 +17,14 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     `--pv-focus` (the focus ring of every control and the focus bar of a field) and
     `--pv-focus-danger` (the ring of a destructive button); `--pv-bad-fill` (the danger button);
     `--pv-avatar` and `--pv-avatar-soft` (a blue avatar). All in `Token` and `TOKENS`.
-- 36 icons of `ui.icon`: `sliders` (the drawing of `settings`, which stays) and 35 drawn after
+- 38 icons of `ui.icon`: `sliders` (the drawing of `settings`, which stays) and 37 drawn after
     Lucide (ISC licence; `database`, `square` and `command`, derived from Feather, also MIT; shipped
     as `paive/components/lucide.LICENSE`): `scroll-text`, `brain`,
     `database`, `message-square-code`, `scan-search`, `activity`, `flask`, `shield-check`,
     `app-window`, `code-xml`, `bot`, `workflow`, `route`, `wrench`, `cpu`, `sparkles`, `plug`,
     `key-round`, `play`, `pause`, `square`, `loader-circle`, `history`, `git-branch`, `rotate-ccw`,
     `thumbs-up`, `thumbs-down`, `gauge`, `panel-left-close`, `panel-left-open`, `chevrons-up-down`,
-    `command`, `arrow-up-down`, `grip-vertical`, `tag`. The package licence is now
+    `command`, `arrow-up-down`, `grip-vertical`, `tag`, `list`, `code`. The package licence is now
     `MIT AND 0BSD AND OFL-1.1 AND ISC`.
 - `htmx.style(when=)` accepts the vendor pseudo-elements of a range, a progress bar and a meter,
     a closed list: `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`,
@@ -76,7 +76,6 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     are named by the new `bold_label`, `italic_label`, `link_label`, `list_label` and `code_label`,
     `Texts.markdown_editor_bold_label` ("Bold"), `_italic_label` ("Italic"), `_link_label`
     ("Link"), `_list_label` ("Bulleted list") and `_code_label` ("Code") when not given.
-- Icons `list` and `code` (after Lucide) of `ui.icon`.
 - `ui.drop_zone(cancel_label=)`: while the request of its form is in flight, each file listed
     shows "Uploading" with an indeterminate bar and a button which cancels the request (the files
     stay held); `Texts.drop_zone_cancel_label` ("Cancel upload {name}") and
@@ -84,22 +83,23 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
 
 ### Changed
 
-- `ui.drop_zone` lists its files below the dashed zone, no longer inside it, as `--pv-bg` rows
-    with the size and a bin-icon Remove button; a file the script refuses is listed too, on
-    `--pv-bad-soft` with its reason and a button which dismisses the row (the error text of the
-    zone stays as before). The chips of `ui.chat_composer` are unchanged.
-- The Write and Preview tabs of `ui.markdown_editor` are drawn as a segmented control; its text
-    area is at least 6rem high.
-- `ui.select`, `ui.combobox`, `ui.multi_select`, `ui.suggested` and `ui.segmented` refuse an
-    `Option` with a `description` (a `MarkupError`), as they cannot show it; so do `ui.fields_of`
-    and `ui.model_form` for a single choice whose options have one.
-- `ui.meter` is drawn as `ui.progress` is: a 4px `--pv-border` track with a 2px radius, filled by
-    where the value falls (optimum `--pv-ok`, suboptimum `--pv-warn`, even-less-good `--pv-bad`);
-    Firefox draws the same track with its own fill colours. The value beside the label of a
-    progress bar and a meter is in `--pv-text`, 6px above the bar.
-- The items of `ui.nav_list` write their label in a `span` marked `data-side-label`, their link
-    marked `data-side-item`, and the group titles `data-side-title`; `ui.list_row` marks its item
-    and title the same way. A collapsed side hides by these marks.
+- **Breaking:** `ui.drop_zone` lists its files below the dashed zone, no longer inside it, as
+    `--pv-bg` rows with the size and a bin-icon Remove button; a file the script refuses is listed
+    too, on `--pv-bad-soft` with its reason and a button which dismisses the row (the error text of
+    the zone stays as before). The chips of `ui.chat_composer` are unchanged.
+- **Breaking:** the Write and Preview tabs of `ui.markdown_editor` are drawn as a segmented control;
+    its text area is at least 6rem high.
+- **Breaking:** `ui.select`, `ui.combobox`, `ui.multi_select`, `ui.suggested` and `ui.segmented`
+    refuse an `Option` with a `description` (a `MarkupError`), as they cannot show it; so do
+    `ui.fields_of` and `ui.model_form` for a single choice whose options have one.
+- **Breaking:** `ui.meter` is drawn as `ui.progress` is: a 4px `--pv-border` track with a 2px
+    radius, filled by where the value falls (optimum `--pv-ok`, suboptimum `--pv-warn`,
+    even-less-good `--pv-bad`); Firefox draws the same track with its own fill colours. The value
+    beside the label of a progress bar and a meter is in `--pv-text`, 6px above the bar.
+- **Breaking:** the items of `ui.nav_list` write their label in a `span` marked `data-side-label`,
+    their link marked `data-side-item`, and the group titles `data-side-title`; `ui.list_row` marks
+    its item `data-side-item` and its title `data-side-label`. A collapsed side hides by these
+    marks.
 - **Breaking:** new default values of the colour tokens (`--pv-bg`, `--pv-surface`,
     `--pv-surface-2`, `--pv-border`, `--pv-border-strong`, `--pv-text`, `--pv-muted`, `--pv-accent`
     `#5524df`, `--pv-accent-text` (white in dark too), `--pv-accent-soft` (translucent in dark),
