@@ -491,13 +491,16 @@ elements the id `pv-q`; give one another name or an `id`. Rendering refuses a re
     collapse) puts a button at the top of the side which collapses the column from 900px to 3.5rem:
     an item of a `ui.nav_list` shows its icon alone and a `ui.list_row` its leading content, the
     label staying the accessible name and shown in a tip beside the item on hover and on keyboard
-    focus (Escape hides it), and the titles of the groups are dividers. The browser keeps the choice
-    in its local storage, one key for the origin, and the page script applies it on each page and
-    after a boosted swap of the body; a storage which refuses (a private window) keeps nothing. The
-    text of the button is `collapse_label` (`page_side_collapse_label` of `Texts` by default), its
-    name while collapsed `expand_label` (`page_side_expand_label`); neither may be blank. The button
-    is not shown under 900px, where the drawer stays as it is, nor without scripting, where the side
-    stays expanded; other content of the side is left as it is by the collapse. Without `side` the
+    focus (Escape hides it), and the titles of the groups are dividers; the button shows its icon
+    and `expand_label` in the same tip. Give every item an icon (a row its leading content):
+    collapsed, an item without one shows nothing but its tip. The browser keeps the choice in its
+    local storage, one key for the origin, and the page script applies it on each page and after a
+    boosted swap of the body; a storage which refuses (a private window) keeps nothing. The text of
+    the button is `collapse_label` (`page_side_collapse_label` of `Texts` by default), its name
+    while collapsed `expand_label` (`page_side_expand_label`); neither may be blank. The button is
+    not shown under 900px, where the drawer stays as it is, nor without scripting, where the side
+    stays expanded. Other content of the side (a search field, links) is not collapsed and is
+    clipped to the strip of 3.5rem, so it belongs outside a side which collapses. Without `side` the
     page has neither the side column nor the Menu button. `ui.split_view` is for a side pane within
     the content
 - `page_head(title, *, base, script=None, guard=None, htmx_config=HtmxLoading(), meta=PageMeta())`

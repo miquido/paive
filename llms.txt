@@ -216,13 +216,14 @@ Forms and fields:
     `ui.fieldset(legend, *children, id=, hint=, error=)`, `ui.form_actions(*buttons, align="start",
     sticky=False)` (`start|end|between`; `sticky=True` pins the row to the bottom of what scrolls,
     as the last child of the form). `ui.unsaved_status(text=None, *, form=None, changed_text=None)`:
-    a `role="status"` line, hidden while nothing differs (and without script), saying how many
+    a `role="status"` line, always in the page but empty while nothing differs (and without
+    script), saying how many
     named, enabled, not hidden controls of its form (the one it is in, or the `Target` `form`)
     differ from what the page wrote - `text` with `{count}` (`Texts.unsaved_status_text`); a radio
     group counts once, a file input never; a changed checkbox or radio gets a dot after its label
-    and `changed_text` in its name (`Texts.unsaved_status_changed_text`). A reset hides it; a 2xx
-    answer to the form's own request starts the count again from what was sent (not with
-    `reset=True`).
+    and `changed_text` in its name (`Texts.unsaved_status_changed_text`). A reset empties it; a 2xx
+    answer to the form's own request starts the count again from what was sent (not when a
+    `reset=True` form is reset; one edited while it was sent is not reset).
 - `ui.field(label, *, name, id=None, type="text", required=False, hint=None, error=None,
       value=None, validate_endpoint=None, ...)`:
     `type` is a text type (`text`, `password`, `email`, `search`, `url`, `tel`); `pattern`,
@@ -1187,7 +1188,9 @@ async def create(request: Request) -> Response:
     and focus, group titles as dividers), kept in the browser's local storage for the origin and
     applied on each page and after a boosted swap; `collapse_label`/`expand_label` default to
     `page_side_collapse_label`/`page_side_expand_label` of `Texts` (not blank). Not shown under
-    900px (the drawer) nor without scripting; other content of the side is left as it is. Put the
+    900px (the drawer) nor without scripting; collapsed, the button says `expand_label` in the same
+    tip. Give every item an icon (an item without one shows nothing but its tip); other content of
+    the side (a search field, links) is not collapsed and is clipped to the strip. Put the
     main navigation there, not in a `split_view`. There is no stylesheet parameter.
 - `meta=PageMeta(...)` (`paive`, `paive.pages`) of `page` and `page_head`: `description`, `icon`
     (the default stays the empty `data:,` icon), `canonical` (absolute `http`/`https`), `image`

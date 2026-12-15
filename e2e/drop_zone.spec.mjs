@@ -394,6 +394,47 @@ test("cancel works from the keyboard", async ({ page }) => {
   expect(await names(input)).toEqual(["one.txt"]);
 });
 
+test("once the answer comes, cancel does nothing and says so, until the request ends", async ({
+  page,
+}) => {
+  const { input, list } = await open(page);
+  const { release, sent } = await holdTheForm(page);
+  await input.setInputFiles([file("one.txt")]);
+  await page.getByRole("button", { name: "Save" }).click();
+  await sent;
+  const cancel = list.getByRole("button", { name: "Cancel upload one.txt" });
+  await expect(cancel).toHaveAttribute("aria-disabled", "false");
+  // the cancel button as the answer comes, clicked then: the answer is still swapped
+  await page.evaluate(() => {
+    const button = document.querySelector('[data-drop-zone-part="cancel"]');
+    globalThis.trace = [];
+    document.addEventListener(
+      "htmx:before:response",
+      () => {
+        globalThis.trace.push(`disabled ${button.getAttribute("aria-disabled")}`);
+        button.click();
+      },
+      { once: true },
+    );
+    document.addEventListener(
+      "htmx:after:request",
+      ({ detail }) => globalThis.trace.push(`answered ${detail.ctx.response.status}`),
+      { once: true },
+    );
+  });
+
+  const answered = page.waitForResponse((response) => response.status() === NO_CONTENT);
+  release();
+  await answered;
+  await expect(list.getByText("Uploading")).toBeHidden();
+  expect(await page.evaluate(() => globalThis.trace)).toEqual([
+    "disabled true",
+    `answered ${NO_CONTENT}`,
+  ]);
+  await expect(cancel).toBeHidden();
+  expect(await names(input)).toEqual(["one.txt"]);
+});
+
 test("the files are at rest again when the request ends with the form in place", async ({
   page,
 }) => {

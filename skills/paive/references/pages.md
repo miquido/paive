@@ -51,8 +51,10 @@ served, so a page is written only within a handler, under the routing middleware
     keeps the choice for the origin (nothing where it refuses); the page script applies it on each
     page and after a boosted swap. `collapse_label`/`expand_label` default to
     `page_side_collapse_label`/`page_side_expand_label` of `Texts` (not blank). The button is not
-    shown under 900px (the drawer) nor without scripting; other content of the side is left as it
-    is, so give a side which collapses items with icons.
+    shown under 900px (the drawer) nor without scripting; collapsed, it says `expand_label` in the
+    same tip. An item without an icon shows nothing but its tip, so give every item one; other
+    content of the side (a search field, links) is not collapsed and is clipped to the strip, so
+    keep it out of a side which collapses.
 - `theme` is `"system"` (follows the preference of the user's system), `"light"` or `"dark"`; the
     last two write `data-theme` on `<html>`.
 - `script` is an `htmx.inline_script(text, data=...)`, written after the library's. There is no

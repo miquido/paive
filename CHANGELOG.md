@@ -47,26 +47,29 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
 - `ui.toast(title=, action=)`: a title above the text and an action (a `ui.link`, say) before the
     dismiss button; a toast which fades takes no `action`, as it is gone before a keyboard or
     screen-reader reader can reach it (a `MarkupError`).
-- `SideCollapse` (`paive`, `paive.pages`) and `PageSide(collapse=)`: a button at the top of the
-    side column collapses it to a 3.5rem strip of icons from 900px, with the label of a collapsed
-    item shown in a tip beside it; the choice is kept in the browser's local storage under the key
-    `paive:page-side-collapsed`, for every page of the origin. Its words are `collapse_label` and
-    `expand_label`, `Texts.page_side_collapse_label` ("Collapse sidebar") and
-    `Texts.page_side_expand_label` ("Expand sidebar") when not given. Without `collapse` the side
-    is as before.
+- `SideCollapse` (`paive`, `paive.pages`) and `PageSide(collapse=)`: a button at the top of the side
+    column collapses it to a 3.5rem strip of icons from 900px, with the label of a collapsed item
+    (and the expand label of the button) shown in a tip beside it; the choice is kept in the
+    browser's local storage under the key `paive:page-side-collapsed`, for every page of the origin.
+    Its words are `collapse_label` and `expand_label`, `Texts.page_side_collapse_label` ("Collapse
+    sidebar") and `Texts.page_side_expand_label` ("Expand sidebar") when not given. Without
+    `collapse` the side is as before.
 - `ui.checkbox_set`: a group of checkboxes under a head box which checks or clears every enabled
     option and shows a mixed state when some are checked, with a count of the checked options. Its
     words are `all_label` and `count_text` (`{checked}`, `{total}`), `Texts.checkbox_set_all_label`
     ("Select all") and `Texts.checkbox_set_count_text` ("{checked} of {total}") when not given;
-    `mono` writes the option labels in the monospace font.
+    `mono` writes the option labels in the monospace font. The head box sends `input` and `change`
+    on each option it changes, as a click would.
 - `Option.description`: a line under the label of an option of `ui.checkbox_group`,
     `ui.radio_group` and `ui.checkbox_set`, which describes its input (`aria-describedby`).
 - `ui.unsaved_status(text=None, *, form=None, changed_text=None)`: a status which says how many
     controls of its form (the one it is in, or the one whose id is the `Target` `form`) differ from
-    the values the page wrote, hidden while none do; a changed checkbox or radio button gets a dot
-    after its label. A reset hides it, and a successful request of the form makes what it sent the
-    new start. Its words are `Texts.unsaved_status_text` ("Unsaved changes: {count}") and
-    `Texts.unsaved_status_changed_text` ("unsaved change") when not given.
+    the values the page wrote, an empty live region which draws nothing while none do; a changed
+    checkbox or radio button gets a dot after its label. A reset empties it, and a successful
+    request of the form makes what it sent the new start (also for a `form(reset=True)` edited while
+    its request was in flight, which is then not cleared). Its words are `Texts.unsaved_status_text`
+    ("Unsaved changes: {count}") and `Texts.unsaved_status_changed_text` ("unsaved change") when not
+    given.
 - `ui.form_actions(sticky=)`: the row stays at the bottom of what scrolls, on `--pv-surface` with
     a `--pv-border` divider above, as a sticky `header_bar` stays at the top.
 - `ui.avatar_group(*avatars, label, id=None)`: avatars in a row named as a group, overlapping by
@@ -76,10 +79,10 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     are named by the new `bold_label`, `italic_label`, `link_label`, `list_label` and `code_label`,
     `Texts.markdown_editor_bold_label` ("Bold"), `_italic_label` ("Italic"), `_link_label`
     ("Link"), `_list_label` ("Bulleted list") and `_code_label` ("Code") when not given.
-- `ui.drop_zone(cancel_label=)`: while the request of its form is in flight, each file listed
-    shows "Uploading" with an indeterminate bar and a button which cancels the request (the files
-    stay held); `Texts.drop_zone_cancel_label` ("Cancel upload {name}") and
-    `Texts.drop_zone_uploading` ("Uploading"). No progress is measured.
+- `ui.drop_zone(cancel_label=)`: while the request of its form is in flight, each file listed shows
+    "Uploading" with an indeterminate bar and a button which cancels the request (the files stay
+    held; the button is disabled once the answer arrives); `Texts.drop_zone_cancel_label` ("Cancel
+    upload {name}") and `Texts.drop_zone_uploading` ("Uploading"). No progress is measured.
 
 ### Changed
 

@@ -1,21 +1,22 @@
-// a drop zone (DROP_ZONE): the wrapper "[data-drop-zone]" holds a real
-// file input, which sends the files with the form, and the parts "[data-drop-zone-part]". Files
-// dropped on the zone and files chosen in the dialog of the input are checked against what the
-// wrapper says (the types it accepts, the size of a file, the number of files); the ones which pass
-// are put in the input, the others are told in its error element ("<id>-error") and the input
-// is marked invalid until the next choice which is all valid. The files held are listed with their
+// a drop zone (DROP_ZONE): the wrapper "[data-drop-zone]" holds a real file input, which sends the
+// files with the form, and the parts "[data-drop-zone-part]". Files dropped on the zone and files
+// chosen in the dialog of the input are checked against what the wrapper says (the types it
+// accepts, the size of a file, the number of files); the ones which pass are put in the input, the
+// others are told in its error element ("<id>-error") and the input is marked invalid until the
+// next choice which is all valid or a file held is removed. The files held are listed with their
 // sizes, by the steps, words and marks the wrapper carries, and a button which removes each; a zone
 // with a list of refused files (DROP_ZONE_REFUSED) lists them too, each with why and a button which
-// dismisses it, until the message is cleared. While a request of the form of its input is in
-// flight the wrapper carries DROP_ZONE_UPLOADING, by which its files show the upload and a button
-// which aborts that request ("htmx:abort" at the form). Files
-// the browser puts back in an input (a page restored from the back-forward cache, a form restored
-// on reload) are listed and checked like a choice when a zone appears and on "pageshow". Without
-// this script the zone is a plain file input. A chat composer with attachments is such a zone too,
-// whose files chat.js takes out, puts back and adds to through the functions exported at the end,
-// so the files held have this module as their one owner. A zone with a text of files added (the
-// composer) says it in its status of the files a drop, a paste or a putting back adds, by their
-// names: only those, not the whole list again.
+// dismisses it, until the message is cleared. While a request of the form of its input is in flight
+// the wrapper carries DROP_ZONE_UPLOADING, by which its files show the upload and a button which
+// aborts that request ("htmx:abort" at the form), until its answer comes: the upload took effect by
+// then, so the button says it does nothing (aria-disabled) until the request ends. Files the
+// browser puts back in an input (a page restored from the back-forward cache, a form restored on
+// reload) are listed and checked like a choice when a zone appears and on "pageshow". Without this
+// script the zone is a plain file input. A chat composer with attachments is such a zone too, whose
+// files chat.js takes out, puts back and adds to through the functions exported at the end, so the
+// files held have this module as their one owner. A zone with a text of files added (the composer)
+// says it in its status of the files a drop, a paste or a putting back adds, by their names: only
+// those, not the whole list again.
 import { announce, part as domPart, filled, onContent } from "./dom.js";
 import { afterReset } from "./forms.js";
 import {
@@ -378,7 +379,7 @@ const remove = (root, item) => {
 };
 
 // a refused file dismissed: its item only - the message stays until the next choice which is all
-// valid, as what the input is described by
+// valid or a removal, as what the input is described by
 const dismiss = (root, item) => {
   const list = part(root, DROP_ZONE_REFUSED);
   const index = [...list.children].indexOf(item);
@@ -387,9 +388,24 @@ const dismiss = (root, item) => {
   refocus(root, DROP_ZONE_DISMISS, index);
 };
 
-// the request of the form is aborted; its end shows the files at rest again (onFinallyRequest)
-const cancel = (root) => {
-  inputOf(root).form?.dispatchEvent(new CustomEvent("htmx:abort"));
+const CANCEL = `[${PART}="${DROP_ZONE_CANCEL}"]`;
+
+// the request of the form is aborted, unless its answer came; its end shows the files at rest
+// again (onFinallyRequest)
+const cancel = (root, item) => {
+  if (part(item, DROP_ZONE_CANCEL).getAttribute("aria-disabled") !== "true") {
+    inputOf(root).form?.dispatchEvent(new CustomEvent("htmx:abort"));
+  }
+};
+
+// whether the cancel buttons of the zones of a request do nothing, as its answer came - kept in
+// place, so one which holds the focus keeps it until the end of the request gives it on (rest)
+const answered = (roots, done) => {
+  for (const root of roots) {
+    for (const button of root.querySelectorAll(CANCEL)) {
+      button.setAttribute("aria-disabled", String(done));
+    }
+  }
 };
 
 const ACTIONS = [
@@ -436,15 +452,20 @@ const onBeforeRequest = (event) => {
     return;
   }
   ctx.pvUploads = zonesOf(ctx.sourceElement);
+  answered(ctx.pvUploads, false);
   for (const root of ctx.pvUploads) {
     root.setAttribute(UPLOADING, String(Number(root.getAttribute(UPLOADING) ?? FIRST) + 1));
   }
 };
 
+const onBeforeResponse = (event) => {
+  answered(event.detail.ctx.pvUploads ?? [], true);
+};
+
 // the files of a zone at rest again; a cancel button which held the focus gives it to the remove
 // button of its file - read before the cancel button is hidden, which would leave it on the body
 const rest = (root) => {
-  const focused = document.activeElement?.closest?.(`[${PART}="${DROP_ZONE_CANCEL}"]`);
+  const focused = document.activeElement?.closest?.(CANCEL);
   root.removeAttribute(UPLOADING);
   if (focused && root.contains(focused)) {
     part(focused.closest("li"), DROP_ZONE_REMOVE)?.focus();
@@ -520,6 +541,7 @@ export const install = () => {
   document.addEventListener("change", onChange);
   document.addEventListener("click", onClick);
   document.addEventListener("htmx:before:request", onBeforeRequest);
+  document.addEventListener("htmx:before:response", onBeforeResponse);
   document.addEventListener("htmx:finally:request", onFinallyRequest);
   onContent(restoreAll);
   // the event of a page shown is fired at the document, on its way to the window

@@ -116,9 +116,10 @@ def test_a_sticky_row_of_buttons_has_the_sticky_style_besides_its_alignment() ->
     assert "border-top:1px solid var(--pv-border)" in sheet
 
 
-def test_an_unsaved_status_is_hidden_with_its_template_and_the_mark_of_a_choice() -> None:
+def test_an_unsaved_status_is_an_empty_live_region_with_the_template_of_its_mark() -> None:
     html = render(unsaved_status())
-    assert html.startswith('<p role="status" hidden data-unsaved="Unsaved changes: {count}"')
+    # never hidden: a live region which enters the page with its first text is often not read out
+    assert html.startswith('<p role="status" data-unsaved="Unsaved changes: {count}"')
     # the text is written by the script into the span; the mark is copied from the template
     assert "<span></span><template><span data-unsaved-changed" in html
     assert ">unsaved change</span></span></template></p>" in html
@@ -158,8 +159,11 @@ def test_the_unsaved_status_shows_a_dot_before_its_text_in_the_warning_colour() 
     sheet = compact(STYLES)
     status = forms._UNSAVED.name  # pyright: ignore[reportPrivateUsage]
     mark = forms._UNSAVED_MARK.name  # pyright: ignore[reportPrivateUsage]
-    assert f".{status}[hidden]{{display:none}}" in sheet
     assert f".{status}::before{{" in sheet
+    # empty, it shows nothing and takes no room, yet stays in the page for assistive technology
+    assert f".{status}:has(> span:empty){{position:absolute;padding:0}}" in sheet
+    assert f".{status}:has(> span:empty)::before{{display:none}}" in sheet
+    assert "[hidden]" not in forms._UNSAVED.css  # pyright: ignore[reportPrivateUsage]
     assert "border:3px solid var(--pv-warn)" in sheet
     assert f".{mark}{{" in sheet
 

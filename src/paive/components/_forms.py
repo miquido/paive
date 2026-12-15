@@ -131,9 +131,10 @@ _ACTIONS_STICKY: Final = htmx.style(
     background="var(--pv-surface)",
     border_top="1px solid var(--pv-border)",
 )
-# the status of the unsaved changes: the small label text in the warning colour after a 6px dot,
-# hidden while nothing differs - the rule of ``[hidden]`` is of a higher weight than ``display``.
-# The dots are borders, which the forced-colors mode keeps where it drops a background
+# the status of the unsaved changes: the small label text in the warning colour after a 6px dot.
+# While nothing differs its text is empty, and it draws nothing and takes no room - out of the flow,
+# without its dot and padding - yet stays in the page, so its first count is read out. The dots
+# are borders, which the forced-colors mode keeps where it drops a background
 _UNSAVED_DOT: Final[Mapping[str, str | int]] = {
     "flex": "none",
     "width": 0,
@@ -150,7 +151,11 @@ _UNSAVED: Final = htmx.style(
     padding="0.25rem 0.5rem",
     color="var(--pv-warn)",
     border_radius="0.25rem",
-    when={"::before": {**_UNSAVED_DOT, "content": '""'}, "[hidden]": {"display": "none"}},
+    when={
+        "::before": {**_UNSAVED_DOT, "content": '""'},
+        ":has(> span:empty)": {"position": "absolute", "padding": 0},
+        ":has(> span:empty)::before": {"display": "none"},
+    },
 )
 # the mark of a changed choice: the dot after its label, which holds the hidden word
 _UNSAVED_MARK: Final = htmx.style(
@@ -413,7 +418,7 @@ def unsaved_status(
     form: Target | None = None,
     changed_text: str | None = None,
 ) -> Node:
-    """A status which says how many changes of a form are not saved, hidden while there are none.
+    """A status which says how many changes of a form are not saved, empty while there are none.
 
     The client script counts the controls of the form which differ from what the form was given
     - their values as the page wrote them - at each change, and writes ``text`` with ``{count}``,
@@ -423,10 +428,12 @@ def unsaved_status(
     button which differs gets a dot after its label, which says ``changed_text`` to assistive
     technology (``unsaved_status_changed_text``) as part of its name.
 
-    A reset of the form hides the status. Once a request of the form itself succeeds (2xx), what
+    A reset of the form empties the status. Once a request of the form itself succeeds (2xx), what
     it sent is what the form was given - the status counts from there - unless the form is cleared
-    on success (``form(reset=True)``), or the answer replaces it. The status is a ``role="status"``
-    line, read out as its count changes. Without the script it stays hidden.
+    on success (``form(reset=True)``; one edited while it was sent is not cleared, and counts from
+    what it sent), or the answer replaces it. The status is a ``role="status"`` line, always in
+    the page and read out as its count changes; while it is empty it shows nothing and takes no
+    room. Without the script it stays empty, so nothing is shown.
 
     Raises
     ------
@@ -457,7 +464,6 @@ def unsaved_status(
             )
         ),
         role="status",
-        hidden=True,
         data={UNSAVED: template, **({} if form is None else {UNSAVED_FORM: form.id})},
         css=_UNSAVED,
     )

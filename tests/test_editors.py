@@ -30,6 +30,8 @@ from paive.components import (
     ui,
 )
 from paive.components import _editors as editors
+from paive.components import _inputs as inputs
+from paive.components._buttons import icon_button_styles
 from paive.components._editors import json_editor, markdown_editor, parse_json_field
 from paive.components._icons import icon
 from paive.components._navigation import tab_panel_id, tabs
@@ -438,16 +440,32 @@ def test_the_toolbar_is_a_row_of_ghost_squares_of_24_pixels_with_an_inset_focus_
     assert "border-bottom:1px solid var(--pv-border)}" in tools
     # written hidden, and hidden by its own style too, whose display would show it otherwise
     assert "[hidden]{display:none}" in tools
+    # a small ghost icon button, of 24px, in the colour of icons, its corners of 4px, its ring inset
+    html = render(markdown_editor("Body", name="body", preview_endpoint="/p"))
+    classes = " ".join(
+        style.name for style in [*icon_button_styles("ghost", "small"), editors._MARKDOWN_TOOL]
+    )
+    assert html.count(f'class="{classes}"') == 5
     tool = compact(Styles.of(editors._MARKDOWN_TOOL))
     for declaration in (
-        "width:1.5rem;min-width:24px;height:1.5rem;min-height:24px;",
         "color:var(--pv-icon);",
-        "background:transparent;border:1px solid transparent;border-radius:0.25rem",
-        ":not(:disabled):hover{background:var(--pv-fill-ghost-hover)}",
-        ":not(:disabled):active{background:var(--pv-fill-ghost-pressed)}",
+        "border-radius:0.25rem",
         ":focus-visible{outline:2px solid var(--pv-focus);outline-offset:-2px}",
     ):
         assert declaration in tool, declaration
+
+
+def test_the_markdown_tabs_and_the_segmented_control_read_one_palette() -> None:
+    box = compact(Styles.of(editors._MARKDOWN_BOX))
+    segment = compact(Styles.of(inputs._SEGMENT))
+    for sheet in (box, segment):
+        plain, forced = sheet.split("@media (forced-colors:active)")
+        for name, value in inputs.SEGMENT_COLOURS.items():
+            assert f"{name}:{value}" in plain, name
+        for name, value in inputs.SEGMENT_FORCED_COLOURS.items():
+            assert f"{name}:{value}" in forced, name
+    assert inputs.SEGMENT_COLOURS["--seg-on-bg"] == "var(--pv-surface)"
+    assert inputs.SEGMENT_FORCED_COLOURS["--seg-on-bg"] == "Highlight"
 
 
 def test_the_tabs_of_the_markdown_editor_are_a_segmented_control() -> None:
@@ -468,16 +486,13 @@ def test_the_tabs_of_the_markdown_editor_are_a_segmented_control() -> None:
         "padding:0 0.5rem",
         "border:none",
         "border-radius:0.25rem",
-        "color:var(--md-segment-text)",
+        "color:var(--seg-text)",
     ):
         assert declaration in shape, declaration
-    assert f"{segment}:hover{{color:var(--md-segment-hover-text);" in box
+    assert f"{segment}:hover{{color:var(--seg-hover-text);" in box
     selected = f'{segment}[aria-selected="true"]{{font-weight:500;'
     assert selected in box
     # the selected segment comes after the pointer, of the same weight, so it keeps its fill
     assert box.index(selected) > box.index(f"{segment}:hover")
-    assert "--md-segment-on:var(--pv-surface);" in box
-    assert "--md-segment-hover:var(--pv-fill-ghost-hover);" in box
-    assert "--md-segment-on:Highlight;" in box.split("forced-colors")[1]
     # the text area: 13/20 mono on the page ground, at least 6rem high
     assert "min-height:6rem;background:var(--pv-bg)}" in box

@@ -25,7 +25,7 @@ from paive.components._base import (
     focus_ring,
     names_control,
 )
-from paive.components._buttons import button_styles, live_attributes
+from paive.components._buttons import button_styles, icon_button_styles, live_attributes
 from paive.components._feedback import loading as loading_placeholder
 from paive.components._fields import (
     FIELD,
@@ -41,6 +41,7 @@ from paive.components._fields import (
     unlabelled_text_area,
 )
 from paive.components._icons import icon
+from paive.components._inputs import SEGMENT_COLOURS, SEGMENT_FORCED_COLOURS
 from paive.components._navigation import SHOW, Tab, tab_panel_id, tabs
 from paive.markup import JsonValue, Node, Styles, htmx
 from paive.markup._values import parsed_json, readable_json
@@ -58,24 +59,16 @@ _CODE_SURFACE: Final = htmx.style(
 # control by the box around them: by the roles of the elements, as ``tabs`` makes them, through the
 # child combinators, so no tabs of the preview are reached, and of a higher weight than the rules of
 # the tab, which they replace - its states too (the focus ring, inset, is the tab's). The track is
-# the translucent fill, which reads on the second surface. The colours of the segments are
-# properties of the box: the forced-colors mode drops background colours, so there the segments opt
-# out of the forced colours and take system colours by them, as the segments of ``segmented`` do
+# the translucent fill, which reads on the second surface. The colours of the segments are the
+# palette of ``segmented``, properties of the box, which the segments take in the forced-colors
+# mode too, opting out of the forced colours
 _TAB_LIST: Final = ' > div > [role="tablist"]'
 _SEGMENT: Final = f'{_TAB_LIST} > [role="tab"]'
 # the Markdown editor stands on the second surface with its tabs, its text area on the page ground
 # in the mono of the code; rules of the text area by its tag, as its box is made by ``text_area``.
 # The panel is closer to the tab list than the panel of ``tabs``: the toolbar is its first row
 _MARKDOWN_BOX: Final = htmx.style(
-    {
-        "--md-segment-text": "var(--pv-muted)",
-        "--md-segment-hover-text": "var(--pv-text)",
-        "--md-segment-hover": "var(--pv-fill-ghost-hover)",
-        "--md-segment-press": "var(--pv-fill-ghost-pressed)",
-        "--md-segment-on": "var(--pv-surface)",
-        "--md-segment-on-text": "var(--pv-text)",
-        "--md-segment-focus": "var(--pv-focus)",
-    },
+    SEGMENT_COLOURS,
     background="var(--pv-surface-2)",
     border_radius="var(--pv-radius)",
     when={
@@ -97,22 +90,22 @@ _MARKDOWN_BOX: Final = htmx.style(
             "min-height": "24px",
             "padding": "0 0.5rem",
             "margin": 0,
-            "color": "var(--md-segment-text)",
+            "color": "var(--seg-text)",
             "border": "none",
             "border-radius": "0.25rem",
             "forced-color-adjust": "none",
         },
         f"{_SEGMENT}:hover": {
-            "color": "var(--md-segment-hover-text)",
-            "background": "var(--md-segment-hover)",
+            "color": "var(--seg-hover-text)",
+            "background": "var(--seg-hover)",
         },
-        f"{_SEGMENT}:active": {"background": "var(--md-segment-press)"},
-        f"{_SEGMENT}:focus-visible": {"outline-color": "var(--md-segment-focus)"},
+        f"{_SEGMENT}:active": {"background": "var(--seg-press)"},
+        f"{_SEGMENT}:focus-visible": {"outline-color": "var(--seg-focus)"},
         # after the pointer, of the same weight: the selected segment has no states of its own
         f'{_SEGMENT}[aria-selected="true"]': {
             "font-weight": 500,
-            "color": "var(--md-segment-on-text)",
-            "background": "var(--md-segment-on)",
+            "color": "var(--seg-on-text)",
+            "background": "var(--seg-on-bg)",
         },
         ' > div > [role="tabpanel"]': {"padding-top": "0.5rem"},
         " textarea": {
@@ -122,17 +115,7 @@ _MARKDOWN_BOX: Final = htmx.style(
         },
         " textarea:hover": {"background": "var(--pv-bg)"},
     },
-    media={
-        "(forced-colors: active)": {
-            "--md-segment-text": "CanvasText",
-            "--md-segment-hover-text": "CanvasText",
-            "--md-segment-hover": "Canvas",
-            "--md-segment-press": "Canvas",
-            "--md-segment-on": "Highlight",
-            "--md-segment-on-text": "HighlightText",
-            "--md-segment-focus": "Highlight",
-        },
-    },
+    media={"(forced-colors: active)": SEGMENT_FORCED_COLOURS},
 )
 # the toolbar above the text area, with the divider under it; written hidden, as its buttons work
 # only with the script, which shows it
@@ -144,31 +127,13 @@ _MARKDOWN_TOOLS: Final = htmx.style(
     border_bottom="1px solid var(--pv-border)",
     when={"[hidden]": {"display": "none"}},
 )
-# a button of the toolbar: a ghost square of 24px in the colour of icons, its focus ring inset; the
-# edge is transparent, which the forced-colors mode draws
+# a button of the toolbar: a small ghost icon button (a square of 24px) in the colour of icons, its
+# letters of the weight around it, its corners of 4px and its focus ring inset
 _MARKDOWN_TOOL: Final = htmx.style(
-    TEXT_STYLES["label-medium"],
-    display="inline-flex",
-    align_items="center",
-    justify_content="center",
-    box_sizing="border-box",
-    width="1.5rem",
-    min_width="24px",
-    height="1.5rem",
-    min_height="24px",
-    padding=0,
-    font_family="inherit",
+    {**TEXT_STYLES["label-medium"], "font-weight": "inherit"},
     color="var(--pv-icon)",
-    cursor="pointer",
-    background="transparent",
-    border="1px solid transparent",
     border_radius="0.25rem",
-    when={
-        ":not(:disabled):hover": {"background": "var(--pv-fill-ghost-hover)"},
-        ":not(:disabled):active": {"background": "var(--pv-fill-ghost-pressed)"},
-        ":focus-visible": focus_ring(-2),
-        ":disabled": {"color": "var(--pv-text-disabled)", "cursor": "not-allowed"},
-    },
+    when={":focus-visible": focus_ring(-2)},
 )
 # the glyphs of the bold and italic buttons are letters in the look they give - Fira Sans has no
 # 700 nor an italic, so the bold one is the heaviest bundled weight and the italic a slant
@@ -480,5 +445,5 @@ def _tool(action: str, label: str, glyph: Node, /, *, first: bool = False) -> No
         title=name,
         tabindex=0 if first else -1,
         data={MARKDOWN_ACTION: action},
-        css=_MARKDOWN_TOOL,
+        css=[*icon_button_styles("ghost", "small"), _MARKDOWN_TOOL],
     )

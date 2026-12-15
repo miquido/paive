@@ -56,6 +56,11 @@ const CASES = [
   { after: ["```\none\ntwo\n```\n", 4, 11], before: ["one\ntwo\n", 0, 8], button: "Code" },
   { after: ["see [docs](https://)", 11, 19], before: ["see docs", 4, 8], button: "Link" },
   { after: ["see [](https://)", 5, 5], before: ["see ", 4, 4], button: "Link" },
+  // a line selected with its break (a triple click): the break stays out of the marks
+  { after: ["**abc**\ndef", 2, 5], before: ["abc\ndef", 0, 4], button: "Bold" },
+  { after: ["_abc_\ndef", 1, 4], before: ["abc\ndef", 0, 4], button: "Italic" },
+  { after: ["`abc`\ndef", 1, 4], before: ["abc\ndef", 0, 4], button: "Code" },
+  { after: ["[abc](https://)\ndef", 6, 14], before: ["abc\ndef", 0, 4], button: "Link" },
   {
     after: ["- one\n- two\nthree", 0, 11],
     before: ["one\ntwo\nthree", 2, 6],

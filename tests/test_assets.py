@@ -623,6 +623,8 @@ direction = "ltr";
     rect: { left: 100, right: 160, top: 300, bottom: 330 } });
   const tip = new Element({ attrs: { role: "tooltip" }, size: [80, 30], parent: wrapper });
   wrapper.tip = tip;
+  // seen while it is open: the harness has no styles which would hide it
+  tip.checkVisibility = () => tip.open;
   document.querySelectorAll = (selector) => (selector === "[data-tooltip]" ? [wrapper] : []);
   const escape = () => fire("keydown", { key: "Escape" });
   const first = escape();

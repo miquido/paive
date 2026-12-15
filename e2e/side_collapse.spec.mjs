@@ -124,6 +124,65 @@ test("says the label of a collapsed item in a tip on hover", async ({ page }) =>
   await expect(tip(page)).toHaveText("Chat");
 });
 
+test("closes the tip of an item which a swap or a script takes out", async ({ page }) => {
+  await page.goto("/");
+  await collapse(page);
+  await page.mouse.move(AWAY, AWAY);
+  await sideLink(page, "Tasks").focus();
+  await expect(tip(page)).toHaveText("Tasks");
+  // the navigation swapped for a new one, which takes the focused item out of the page
+  await page.evaluate(() =>
+    globalThis.htmx.ajax("GET", "/", {
+      select: "[data-page-side] nav",
+      swap: "outerHTML",
+      target: "[data-page-side] nav",
+    }),
+  );
+  await expect(tip(page)).toBeHidden();
+
+  await page.mouse.move(AWAY, AWAY);
+  await sideLink(page, "Chat").hover();
+  await expect(tip(page)).toHaveText("Chat");
+  // taken out by a script, which no event tells of: Escape still closes its tip
+  await sideLink(page, "Chat").evaluate((link) => link.remove());
+  await expect(tip(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tip(page)).toBeHidden();
+});
+
+test("says the name of the collapse button in a tip while collapsed", async ({ page }) => {
+  await page.goto("/");
+  await toggle(page).hover();
+  await expect(tip(page)).toBeHidden();
+  await collapse(page);
+  await page.mouse.move(AWAY, AWAY);
+  await toggle(page).hover();
+  await expect(tip(page)).toHaveText("Expand sidebar");
+  await expect(tip(page)).toBeVisible();
+  const button = await toggle(page).boundingBox();
+  const box = await tip(page).boundingBox();
+  expect(box.x).toBeCloseTo(button.x + button.width + TIP_GAP, 0);
+  // expanded by its click, the button has no tip, and Escape is left to the page
+  await toggle(page).click();
+  await expect(tip(page)).toBeHidden();
+  const escaped = page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        document.addEventListener("keydown", (event) => resolve(event.key), { once: true });
+      }),
+  );
+  await page.keyboard.press("Escape");
+  expect(await escaped).toBe("Escape");
+  // and the keyboard focus shows the tip as well, collapsed
+  await page.mouse.move(AWAY, AWAY);
+  await toggle(page).click();
+  await page.mouse.move(AWAY, AWAY);
+  await toggle(page).blur();
+  await toggle(page).focus();
+  await expect(tip(page)).toHaveText("Expand sidebar");
+  await expect(tip(page)).toBeVisible();
+});
+
 test("says the label of a collapsed item in a tip on keyboard focus", async ({ page }) => {
   await page.goto("/");
   await collapse(page);

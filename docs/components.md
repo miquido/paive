@@ -902,7 +902,7 @@ htmx.ul(
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `form(*children, endpoint, method="post", target=None, swap=None, disable=None, label=None, id=None, reset=False, multipart=False, native_validation=True, data=None)` | Sends its fields                                                                                                        |
 | `form_actions(*children, align="start", sticky=False)`                                                                                                                 | The row of a form's buttons; `align` is `start`, `end` or `between`; a `sticky` row stays at the bottom of what scrolls |
-| `unsaved_status(text=None, *, form=None, changed_text=None)`                                                                                                           | How many changes of a form are not saved, hidden while there are none                                                   |
+| `unsaved_status(text=None, *, form=None, changed_text=None)`                                                                                                           | How many changes of a form are not saved, empty while there are none                                                    |
 | `fieldset(legend, *children, id=None, hint=None, error=None)`                                                                                                          | A group of fields named by its legend                                                                                   |
 | `error_summary(*errors, title=, heading_level=2, ids=None, id=None)`                                                                                                   | The errors of a form as links to the control of each                                                                    |
 | `model_form(kind, *children, endpoint, labels, submit_label=None, value=None, errors=None, autofocus=None, method="post", label=None, actions=None, id=None)`          | A form built from a `State`, which `bind_form` reads                                                                    |
@@ -1044,14 +1044,16 @@ Unsaved changes:
     which differ from what the page wrote: their default values, checks and selections, which the
     browser keeps. A control counts when it has a name, is enabled and is not hidden; a group of
     radio buttons is one control, each checkbox of a `checkbox_set` its own (its head box, which has
-    no name, none), and a file input does not count. The status is hidden while nothing differs, and
-    without the script. A checkbox or a radio button which differs gets a 6px dot after its label,
-    with `changed_text` (`unsaved_status_changed_text`, "unsaved change") hidden in it, so its name
-    says it
-- A reset of the form hides it. Once a request of the form itself succeeds (2xx), what it sent is
+    no name, none), and a file input does not count. The status is always in the page, so its first
+    count is read out like the others; while nothing differs, and without the script, it is empty
+    and shows nothing nor takes room. A checkbox or a radio button which differs gets a 6px dot
+    after its label, with `changed_text` (`unsaved_status_changed_text`, "unsaved change") hidden in
+    it, so its name says it
+- A reset of the form empties it. Once a request of the form itself succeeds (2xx), what it sent is
     what the form was given, and the count starts again from there, unless the form is `reset=True`
-    (its reset brings back the defaults) or the answer replaces it: a form swapped in counts from
-    the values it was written with
+    and is reset (its reset brings back the defaults; one edited while it was sent is not reset, and
+    counts from what it sent) or the answer replaces it: a form swapped in counts from the values it
+    was written with
 - `form_actions(sticky=True)` pins the row of the buttons to the bottom of the element which scrolls
     (a `scroll_area`, a `sheet`, the page), on the surface with a divider above, while the form goes
     on below it; it is the last child of the form. Give the fields `scroll-margin-bottom` of its
@@ -1877,9 +1879,10 @@ ui.form(
     several without a limit; `0`, a negative number and a `bool` are refused
 - The script checks the files dropped and chosen against `accept`, `max_size` and `max_files`: those
     which pass are taken, and for those which do not the error of the field says why, until the next
-    choice which is all valid. Each refused file is also listed below the files taken, with its
-    reason and a button which dismisses it (the error stays). That is a help for the user and never
-    a check - the server checks what it gets
+    choice which is all valid or the removal of a file taken, which also clear the list of the
+    refused files. Each refused file is also listed below the files taken, with its reason and a
+    button which dismisses it (the error stays). That is a help for the user and never a check - the
+    server checks what it gets
 - While the request of the form is in flight, each file listed says `Uploading` with a bar of no
     measure (it stands still for `prefers-reduced-motion`) and has a button which cancels the
     request in place of its remove button; when the request ends with the form in place - cancelled,

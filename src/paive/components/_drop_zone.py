@@ -320,11 +320,12 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     that. With the script the files can also be dropped on the zone, and the chosen ones are listed
     below it with a button which removes each; a file which is not of a type ``accept`` lists, is
     above ``max_size`` bytes or beyond ``max_files`` is not taken, the reason is said in the error
-    in the zone, and the file is listed with it until it is dismissed or the next choice is all
-    valid. That is a help for the user and never a check: the server checks what it gets. While the
-    form is sent, its files say so, with a bar of no measure and a button which cancels the request
-    in place of the one which removes; when the request ends, the form left in place, they are
-    listed as before.
+    in the zone, and the file is listed with it until it is dismissed, a file chosen is removed or
+    the next choice is all valid - the removal and the valid choice clear the error too. That is a
+    help for the user and never a check: the server checks what it gets. While the form is sent,
+    its files say so, with a bar of no measure and a button which cancels the request in place of
+    the one which removes; when the request ends, the form left in place, they are listed as
+    before.
 
     ``accept`` is as for a ``file_field``. ``max_size`` is the size of one file in bytes, above
     zero. ``max_files`` is the number of files: ``1``, the default, is a single-file input, where
@@ -401,7 +402,8 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
             css=_ZONE,
         ),
         held.files,
-        # the files the script refused, each with why, until dismissed or the next valid choice
+        # the files the script refused, each with why, until dismissed, a removal or the next valid
+        # choice
         htmx.ul(
             hidden=True,
             id=f"{control_id}-refused",

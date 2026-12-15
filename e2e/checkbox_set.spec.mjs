@@ -59,6 +59,36 @@ test("the head box checks and clears every enabled option and never a disabled o
   expect(await sent(page)).toEqual({ listed: true, scopes: [] });
 });
 
+test("the head box tells each option it changes, as a click on it would", async ({ page }) => {
+  const set = await open(page);
+  // the events of the options, as they reach the document, so a listener of any module hears them
+  await page.evaluate(() => {
+    globalThis.told = [];
+    for (const type of ["input", "change"]) {
+      document.addEventListener(type, ({ target }) => {
+        if (target.name === "scopes") {
+          globalThis.told.push(`${type} ${target.value} ${target.checked}`);
+        }
+      });
+    }
+  });
+  const told = () => page.evaluate(() => globalThis.told.splice(0));
+
+  // "repo:read" is checked already: only the other two change
+  await head(set).click();
+  expect(await told()).toEqual([
+    "input repo:write true",
+    "change repo:write true",
+    "input workflow true",
+    "change workflow true",
+  ]);
+  await head(set).click();
+  expect(await told()).toEqual(
+    ENABLED.flatMap((value) => [`input ${value} false`, `change ${value} false`]),
+  );
+  await expect(count(set)).toHaveText("0 of 3");
+});
+
 test("some options checked show the mixed state, all of them the checked one", async ({ page }) => {
   const set = await open(page);
   await option(set, "repo:read").uncheck();

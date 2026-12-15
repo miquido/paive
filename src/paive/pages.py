@@ -18,6 +18,8 @@ from paive._hooks import (
     PAGE_SIDE_TOGGLE,
     PAGE_SIDE_WHEN,
     PAGE_SKIP_LINK,
+    SIDE_ITEM,
+    SIDE_LABEL,
 )
 from paive._responses import mount_base, page_response
 from paive._routing import current_request
@@ -291,10 +293,12 @@ class SideCollapse(State):
     nothing: the side is expanded on each page). Collapsed, an item of a ``ui.nav_list`` or a
     ``ui.list_row`` in the side shows its icon or its leading content alone - the label stays its
     accessible name and is shown in a tip beside it on hover and on keyboard focus, which Escape
-    hides - and the title of a group of ``ui.nav_list`` is a divider. Under 900px the side is the
-    drawer, never collapsed, and the button is not shown; nor is it without scripting, where the
-    side stays expanded. Other content of the side is left as it is: keep it out of a side which
-    collapses, or use content which fits 2.5rem.
+    hides - and the title of a group of ``ui.nav_list`` is a divider; the button shows its icon,
+    and ``expand_label`` in the same tip. Give each item an icon (or a row its leading content):
+    collapsed, an item without one shows nothing but its tip. Under 900px the side is the drawer,
+    never collapsed, and the button is not shown; nor is it without scripting, where the side stays
+    expanded. Other content of the side (a search field, links) is not collapsed, and is clipped to
+    the strip: keep it out of a side which collapses, or use content which fits 2.5rem.
 
     Parameters
     ----------
@@ -346,7 +350,8 @@ class PageSide(State):
 def _side_toggle(collapse: SideCollapse, /) -> Node:
     # what is shown in each state is chosen by the styles from the attribute the page script puts
     # on the side (base.css); the script keeps aria-expanded. The name is the visible text while
-    # expanded and the hidden one while collapsed, as only the part of the state is displayed
+    # expanded and the hidden one while collapsed, as only the part of the state is displayed.
+    # It is an item of the side too, whose label - the hidden text - the tip of the side says
     texts: Texts = state_of(Texts)
     expanded: Mapping[str, str] = {PAGE_SIDE_WHEN: PAGE_SIDE_EXPANDED_PART}
     collapsed: Mapping[str, str] = {PAGE_SIDE_WHEN: PAGE_SIDE_COLLAPSED_PART}
@@ -363,13 +368,13 @@ def _side_toggle(collapse: SideCollapse, /) -> Node:
             texts.page_side_expand_label
             if collapse.expand_label is None
             else collapse.expand_label,
-            data=collapsed,
+            data={**collapsed, SIDE_LABEL: ""},
             css=VISUALLY_HIDDEN,
         ),
         type="button",
         aria_controls=_SIDE_ID,
         aria_expanded=True,
-        data={PAGE_SIDE_TOGGLE: ""},
+        data={PAGE_SIDE_TOGGLE: "", SIDE_ITEM: ""},
     )
 
 

@@ -7,16 +7,17 @@
 // Escape hides it without moving the focus, until the pointer and the focus have both left; the
 // key is taken only when a tip was open, so a dialog or a popover around the tooltip stays open
 // on this Escape, and is not swallowed otherwise.
-// An item of a collapsed side column (SIDE_ITEM, paive.pages.SideCollapse) is a wrapper too: its
+// An item of a side column (SIDE_ITEM, paive.pages.SideCollapse) is a wrapper too: collapsed, its
 // label is hidden, so the one tip of the side (PAGE_SIDE_TIP), outside the item, says it - beside
-// the item, the side being narrow. The tip is shown for one item at a time, and counts as a part of
-// that item while it is shown for it, so the pointer can travel to it as well.
+// the item, the side being narrow. base.css shows that tip only while the side is collapsed. The
+// tip is shown for one item at a time, and counts as a part of that item while it is shown for it,
+// so the pointer can travel to it as well. A tip whose wrapper left the page (a swap, a script) is
+// closed after a swap, on Escape and when another tip is shown.
 import { perFrame, place, reset } from "./anchor.js";
-import { composing } from "./dom.js";
+import { composing, onContent } from "./dom.js";
 import {
   ANCHOR_END,
   PAGE_SIDE,
-  PAGE_SIDE_COLLAPSED,
   PAGE_SIDE_TIP,
   SIDE_ITEM,
   SIDE_LABEL,
@@ -34,22 +35,21 @@ const SIDE_GAP = 8;
 const OWN = `[data-${TOOLTIP}]`;
 const SIDE = `[data-${PAGE_SIDE}]`;
 const SIDE_TIP = `[data-${PAGE_SIDE_TIP}]`;
-const WRAPPER = `${OWN}, ${SIDE}[data-${PAGE_SIDE_COLLAPSED}] [data-${SIDE_ITEM}]`;
+const WRAPPER = `${OWN}, ${SIDE} [data-${SIDE_ITEM}]`;
 
 const hovered = new WeakSet();
 const dismissed = new WeakSet();
 const timers = new WeakMap();
-// the wrappers whose tip is open, for it to follow the page when it scrolls
-const opened = new Set();
-// the wrapper an open tip is shown for - the tip of a side is shared by its items
-const owners = new WeakMap();
+// the open tips, each with the wrapper it is shown for (the tip of a side is shared by its items),
+// for them to follow the page when it scrolls
+const shown = new Map();
 
 const tipOf = (wrapper) =>
   wrapper.matches(OWN)
     ? wrapper.querySelector(":scope > [role=tooltip]")
     : (wrapper.closest(SIDE)?.querySelector(SIDE_TIP) ?? null);
 const isOpen = (tip) => tip?.matches(":popover-open") ?? false;
-const shownFor = (wrapper, tip) => isOpen(tip) && owners.get(tip) === wrapper;
+const shownFor = (wrapper, tip) => isOpen(tip) && shown.get(tip) === wrapper;
 const wanted = (wrapper) => hovered.has(wrapper) || wrapper.contains(document.activeElement);
 // the tip of a side is outside the item it is shown for
 const partOf = (wrapper, node) =>
@@ -68,11 +68,20 @@ const position = (wrapper, tip) => {
   place(tip, wrapper, { gap: GAP, side });
 };
 
-// a wrapper which a swap removed is not kept until the next scroll
+// a tip goes, through the tip itself: its wrapper may have left the page
+const close = (tip) => {
+  if (isOpen(tip)) {
+    tip.hidePopover();
+  }
+  reset(tip);
+  shown.delete(tip);
+};
+
+// a tip whose wrapper a swap or a script removed is closed, not kept until the next scroll
 const forget = () => {
-  for (const wrapper of opened) {
-    if (!wrapper.isConnected) {
-      opened.delete(wrapper);
+  for (const [tip, wrapper] of shown) {
+    if (!(wrapper.isConnected && isOpen(tip))) {
+      close(tip);
     }
   }
 };
@@ -91,40 +100,36 @@ const show = (wrapper) => {
   }
   // the tip of a side moves from the item it was shown for to this one
   if (isOpen(tip)) {
-    opened.delete(owners.get(tip));
-    tip.hidePopover();
+    close(tip);
   }
   if (ofSide) {
     tip.textContent = label;
   }
   tip.showPopover();
-  // base.css shows the tip of a side from 900px only: under it the side is the drawer, whose
-  // labels are shown, and a tip left open there would take the Escape which closes the drawer
+  // base.css shows the tip of a side only while it is collapsed, from 900px: under it the side is
+  // the drawer, whose labels are shown, and a tip left open there would take the Escape which
+  // closes the drawer
   if (ofSide && !tip.checkVisibility()) {
     tip.hidePopover();
     return;
   }
-  owners.set(tip, wrapper);
-  opened.add(wrapper);
+  shown.set(tip, wrapper);
   position(wrapper, tip);
 };
 
-// a tip shown for another wrapper by now is left to it
+// the tip shown for the wrapper, if it still is: one shown for another wrapper by now is left to it
 const hide = (wrapper) => {
-  const tip = tipOf(wrapper);
-  if (tip && owners.get(tip) === wrapper) {
-    if (isOpen(tip)) {
-      tip.hidePopover();
+  for (const [tip, owner] of shown) {
+    if (owner === wrapper) {
+      close(tip);
     }
-    reset(tip);
-    owners.delete(tip);
   }
-  opened.delete(wrapper);
 };
 
-// once neither the pointer nor the focus is on it, the tip goes and may be shown again
+// once neither the pointer nor the focus is on it, or it left the page, the tip goes and may be
+// shown again
 const settle = (wrapper) => {
-  if (!wrapper.isConnected || wanted(wrapper)) {
+  if (wrapper.isConnected && wanted(wrapper)) {
     return;
   }
   hide(wrapper);
@@ -146,7 +151,7 @@ const wrapperOf = (event) => {
     return wrapper;
   }
   const tip = event.target.closest?.(SIDE_TIP);
-  return tip ? (owners.get(tip) ?? null) : null;
+  return tip ? (shown.get(tip) ?? null) : null;
 };
 
 const onPointerOver = (event) => {
@@ -193,15 +198,17 @@ const onKeyDown = (event) => {
   ) {
     return;
   }
-  let hidden = false;
-  for (const wrapper of [...opened]) {
-    if (shownFor(wrapper, tipOf(wrapper))) {
+  // only a tip which was seen is dismissed and takes the key: not the one of a side which was
+  // expanded meanwhile, which base.css does not show, and which is closed all the same
+  let seen = false;
+  for (const [tip, wrapper] of shown) {
+    if (isOpen(tip) && tip.checkVisibility()) {
       dismissed.add(wrapper);
-      hide(wrapper);
-      hidden = true;
+      seen = true;
     }
+    close(tip);
   }
-  if (hidden) {
+  if (seen) {
     event.preventDefault();
     event.stopPropagation();
   }
@@ -209,13 +216,9 @@ const onKeyDown = (event) => {
 
 // a tip in the top layer is fixed to the viewport, so it is placed again when the page scrolls
 const follow = perFrame(() => {
-  for (const wrapper of opened) {
-    const tip = tipOf(wrapper);
-    if (wrapper.isConnected && isOpen(tip)) {
-      position(wrapper, tip);
-    } else {
-      opened.delete(wrapper);
-    }
+  forget();
+  for (const [tip, wrapper] of shown) {
+    position(wrapper, tip);
   }
 });
 
@@ -227,4 +230,5 @@ export const install = () => {
   document.addEventListener("focusin", onFocusIn);
   document.addEventListener("focusout", onFocusOut);
   document.addEventListener("scroll", follow, { capture: true, passive: true });
+  onContent(forget);
 };

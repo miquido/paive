@@ -48,34 +48,36 @@ const fenced = (value, start, end) => {
 // that text which is selected afterwards (relative to the start of the range)
 const editOf = (action, value, selectionStart, selectionEnd) => {
   const selected = value.slice(selectionStart, selectionEnd);
-  const range = { end: selectionEnd, start: selectionStart };
+  // a line break which ends the selection (a triple click selects a line with it) stays out of
+  // the edit: out of the marks and the block, and its next line out of the list
+  const range = {
+    end: selected.endsWith("\n") ? selectionEnd - 1 : selectionEnd,
+    start: selectionStart,
+  };
+  const inner = value.slice(range.start, range.end);
   switch (action) {
     case MARKDOWN_BOLD:
-      return { ...range, ...wrapped(selected, "**") };
+      return { ...range, ...wrapped(inner, "**") };
     case MARKDOWN_ITALIC:
-      return { ...range, ...wrapped(selected, "_") };
-    case MARKDOWN_CODE: {
-      // a line break which ends the selection stays out of the block
-      const end = selected.endsWith("\n") ? selectionEnd - 1 : selectionEnd;
-      return value.slice(selectionStart, end).includes("\n")
-        ? { end, start: selectionStart, ...fenced(value, selectionStart, end) }
-        : { ...range, ...wrapped(selected, "`") };
-    }
-    case MARKDOWN_LINK: {
-      const text = `[${selected}](${ADDRESS})`;
-      const address = selected.length + "[](".length;
+      return { ...range, ...wrapped(inner, "_") };
+    case MARKDOWN_CODE:
       return {
         ...range,
-        select: selected === "" ? [1, 1] : [address, address + ADDRESS.length],
+        ...(inner.includes("\n") ? fenced(value, range.start, range.end) : wrapped(inner, "`")),
+      };
+    case MARKDOWN_LINK: {
+      const text = `[${inner}](${ADDRESS})`;
+      const address = inner.length + "[](".length;
+      return {
+        ...range,
+        select: inner === "" ? [1, 1] : [address, address + ADDRESS.length],
         text,
       };
     }
     case MARKDOWN_LIST: {
-      // whole lines, from the one the selection starts on to the one it ends on - not the line
-      // after a selection which ends with its break
+      // whole lines, from the one the selection starts on to the one it ends on
       const start = selectionStart === 0 ? 0 : value.lastIndexOf("\n", selectionStart - 1) + 1;
-      const last = selected.endsWith("\n") ? selectionEnd - 1 : selectionEnd;
-      const breakAt = value.indexOf("\n", last);
+      const breakAt = value.indexOf("\n", range.end);
       const end = breakAt === -1 ? value.length : breakAt;
       const text = value
         .slice(start, end)

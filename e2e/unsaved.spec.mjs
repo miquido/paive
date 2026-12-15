@@ -42,6 +42,11 @@ const saved = (page) => page.waitForResponse((response) => response.url().endsWi
 test("the status is hidden until something differs, and counts each change", async ({ page }) => {
   const form = await open(page);
   await expect(status(form)).toBeHidden();
+  // the live region is in the page all along, empty and of no size, so its first count is read out
+  await expect(form.getByRole("status")).toHaveText("");
+  expect(await status(form).boundingBox()).toEqual(
+    expect.objectContaining({ height: 0, width: 0 }),
+  );
 
   await name(form).fill("Release robot");
   await expect(status(form)).toBeVisible();
@@ -56,6 +61,7 @@ test("the status is hidden until something differs, and counts each change", asy
   await expect(status(form)).toHaveText("Unsaved changes: 1");
   await form.getByRole("combobox", { name: "Expires after" }).selectOption("30 days");
   await expect(status(form)).toBeHidden();
+  await expect(form.getByRole("status")).toHaveText("");
 });
 
 test("a changed choice is marked after its label, in its name", async ({ page }) => {
@@ -127,6 +133,38 @@ test("a saved form counts from what it sent", async ({ page }) => {
   await expect(status(form)).toBeHidden();
   await expect(name(form)).toHaveValue("Release robot");
   await expect(choice(form, "radio", PRODUCTION)).toBeChecked();
+});
+
+test("a form cleared on success, edited while it is sent, counts from what it sent", async ({
+  page,
+}) => {
+  const form = await open(page);
+  // the form of the lab marked as one which is cleared on success (form(reset=True))
+  await form.evaluate((element) => element.setAttribute("data-reset-on-success", ""));
+  const held = Promise.withResolvers();
+  const sent = Promise.withResolvers();
+  await page.route("**/lab/key", async (route) => {
+    sent.resolve();
+    await held.promise;
+    await route.continue();
+  });
+  await name(form).fill("Release robot");
+  await expect(status(form)).toHaveText("Unsaved changes: 1");
+
+  const answered = saved(page);
+  await form.getByRole("button", { name: "Save key" }).click();
+  await sent.promise;
+  await note(form).fill("Rotate yearly");
+  held.resolve();
+  await answered;
+  await expect(page.getByText("Key saved.")).toBeVisible();
+  // not cleared, as something was typed meanwhile: the name was saved, the note was not
+  await expect(name(form)).toHaveValue("Release robot");
+  await expect(status(form)).toHaveText("Unsaved changes: 1");
+  await form.getByRole("button", { exact: true, name: "Discard" }).click();
+  await expect(name(form)).toHaveValue("Release robot");
+  await expect(note(form)).toHaveValue("");
+  await expect(status(form)).toBeHidden();
 });
 
 test("a form swapped in counts from what it was written with", async ({ page }) => {

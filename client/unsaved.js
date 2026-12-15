@@ -1,15 +1,17 @@
 // the status of the unsaved changes of a form (UNSAVED): how many of its controls differ from what
 // the form was given - their default values, checks and selections, which the browser keeps - is
-// counted at each "input" and "change" in the form, once a reset of it is done (after the checkbox
-// set, which brings its options in step on the same events) and on new content. Nothing is kept
+// counted at each "input" and "change" in the form, once a reset of it is done and on new content.
+// The status stays in the page, empty while nothing differs, so its first count is read out like
+// the others (its look draws nothing while it is empty). Nothing is kept
 // between the events: the page is read each time, so a swap which replaces the form or the status
 // leaves nothing stale. A checkbox or a radio button which differs gets the mark of the status (in
 // its template) after its label - in its name for assistive technology. Once a request of the form
 // itself succeeds, what it sent becomes what the form was given, unless the form is cleared on
-// success (FORM_RESET), whose reset brings back what it was given.
+// success (FORM_RESET) and is reset, which brings back what it was given (a form edited while it
+// was sent is not reset: forms.js).
 import { filled, onContent } from "./dom.js";
-import { afterReset } from "./forms.js";
-import { FORM_RESET, UNSAVED, UNSAVED_CHANGED, UNSAVED_FORM } from "./hooks.js";
+import { afterReset, resetsOnSuccess } from "./forms.js";
+import { UNSAVED, UNSAVED_CHANGED, UNSAVED_FORM } from "./hooks.js";
 
 const STATUS = `[data-${UNSAVED}]`;
 const MARK = `[data-${UNSAVED_CHANGED}]`;
@@ -88,7 +90,6 @@ const refresh = (form) => {
   const changed = statuses.length === 0 ? [] : controlsOf(form).filter(differs);
   const count = changesOf(changed);
   for (const status of statuses) {
-    status.hidden = count === 0;
     const line = status.querySelector(":scope > span");
     const text =
       count === 0 ? "" : filled(status.getAttribute(`data-${UNSAVED}`), { count: `${count}` });
@@ -141,10 +142,7 @@ const settle = ({ control, selected, checked, value }) => {
   }
 };
 
-const counted = (source) =>
-  source?.localName === "form" &&
-  !source.hasAttribute(`data-${FORM_RESET}`) &&
-  statusesOf(source).length > 0;
+const counted = (source) => source?.localName === "form" && statusesOf(source).length > 0;
 
 const onBefore = (event) => {
   const { ctx } = event.detail;
@@ -155,8 +153,9 @@ const onBefore = (event) => {
 
 // before the answer is swapped: a form it replaces brings defaults of its own
 const onAfter = (event) => {
-  const { response, sourceElement, pvUnsavedSent } = event.detail.ctx;
-  if (pvUnsavedSent && response.raw.ok) {
+  const { ctx } = event.detail;
+  const { response, sourceElement, pvUnsavedSent } = ctx;
+  if (pvUnsavedSent && response.raw.ok && !resetsOnSuccess(ctx)) {
     for (const sent of pvUnsavedSent) {
       if (sent.control.form === sourceElement) {
         settle(sent);

@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Final
 
 from paive._hooks import SEARCH
@@ -59,10 +59,33 @@ _SEARCH_ICON: Final = htmx.style(
     pointer_events="none",
     transform="translateY(-50%)",
 )
+# the colours of a segment, as properties of its own: its text, under the pointer, of the choice
+# made, its fills under the pointer and pressed, of a disabled choice and of the focus ring; and
+# the system colours the forced-colors mode gives them - that mode drops background colours, so
+# there a segment opts out of the forced colours and takes these. The one palette of the segments
+# of ``segmented`` and of the tabs of the Markdown editor, drawn as segments
+SEGMENT_COLOURS: Final[Mapping[str, str]] = {
+    "--seg-text": "var(--pv-muted)",
+    "--seg-hover-text": "var(--pv-text)",
+    "--seg-on-bg": "var(--pv-surface)",
+    "--seg-on-text": "var(--pv-text)",
+    "--seg-hover": "var(--pv-fill-ghost-hover)",
+    "--seg-press": "var(--pv-fill-ghost-pressed)",
+    "--seg-off": "var(--pv-text-disabled)",
+    "--seg-focus": "var(--pv-focus)",
+}
+SEGMENT_FORCED_COLOURS: Final[Mapping[str, str]] = {
+    "--seg-text": "CanvasText",
+    "--seg-hover-text": "CanvasText",
+    "--seg-on-bg": "Highlight",
+    "--seg-on-text": "HighlightText",
+    "--seg-hover": "Canvas",
+    "--seg-press": "Canvas",
+    "--seg-off": "GrayText",
+    "--seg-focus": "Highlight",
+}
 # a segmented control is a row of choices on a track; the choice made is told by its weight as well
-# as by its fill, the others act as ghost buttons. Its colors are properties of its own: the
-# forced-colors mode drops background colors, so there it opts out of the forced colors and sets
-# system colors by them
+# as by its fill, the others act as ghost buttons, in the colours of the palette above
 _SEGMENTED: Final = htmx.style(
     display="inline-flex",
     justify_self="start",
@@ -73,17 +96,7 @@ _SEGMENTED: Final = htmx.style(
     border_radius="var(--pv-radius)",
 )
 _SEGMENT: Final = htmx.style(
-    {
-        **TEXT_STYLES["label-medium"],
-        "--seg-text": "var(--pv-muted)",
-        "--seg-hover-text": "var(--pv-text)",
-        "--seg-on-bg": "var(--pv-surface)",
-        "--seg-on-text": "var(--pv-text)",
-        "--seg-hover": "var(--pv-fill-ghost-hover)",
-        "--seg-press": "var(--pv-fill-ghost-pressed)",
-        "--seg-off": "var(--pv-text-disabled)",
-        "--seg-focus": "var(--pv-focus)",
-    },
+    {**TEXT_STYLES["label-medium"], **SEGMENT_COLOURS},
     # the radio is hidden and stays focusable, so the label is what it is placed against
     position="relative",
     display="flex",
@@ -117,19 +130,7 @@ _SEGMENT: Final = htmx.style(
             "cursor": "not-allowed",
         },
     },
-    media={
-        "(forced-colors: active)": {
-            "forced-color-adjust": "none",
-            "--seg-text": "CanvasText",
-            "--seg-hover-text": "CanvasText",
-            "--seg-on-bg": "Highlight",
-            "--seg-on-text": "HighlightText",
-            "--seg-hover": "Canvas",
-            "--seg-press": "Canvas",
-            "--seg-off": "GrayText",
-            "--seg-focus": "Highlight",
-        },
-    },
+    media={"(forced-colors: active)": {"forced-color-adjust": "none", **SEGMENT_FORCED_COLOURS}},
 )
 
 # every style above, for the application to declare them

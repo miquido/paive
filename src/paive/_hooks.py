@@ -276,10 +276,11 @@ PAGE_SIDE_WHEN: Final = "page-side-when"
 PAGE_SIDE_EXPANDED_PART: Final = "expanded"
 PAGE_SIDE_COLLAPSED_PART: Final = "collapsed"
 PAGE_SIDE_TIP: Final = "page-side-tip"
-# what a collapsed side shows of an item (a link of ``nav_list``, a ``list_row``): the item marked
-# ``SIDE_ITEM`` keeps what comes before its ``SIDE_LABEL`` (an icon, a leading avatar) and hides
-# the label and all after it; the text of the label is what the tip of the side says. The title of
-# a group of ``nav_list`` is marked ``SIDE_TITLE`` and is a divider while the side is collapsed
+# what a collapsed side shows of an item (a link of ``nav_list``, a ``list_row``, the button which
+# collapses the side): the item marked ``SIDE_ITEM`` keeps what comes before its ``SIDE_LABEL`` (an
+# icon, a leading avatar) and hides the label and all after it; the text of the label is what the
+# tip of the side says. The title of a group of ``nav_list`` is marked ``SIDE_TITLE`` and is a
+# divider while the side is collapsed
 SIDE_ITEM: Final = "side-item"
 SIDE_LABEL: Final = "side-label"
 SIDE_TITLE: Final = "side-title"
