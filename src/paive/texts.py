@@ -536,6 +536,12 @@ class Texts(State):
         ``ui.toast``: the dismiss button.
     checkbox_group_required_text : str
         ``ui.checkbox_group``: said to assistive technology after the legend of a required group.
+    checkbox_set_all_label : str
+        ``ui.checkbox_set``: the name of the head box, which checks or clears every option.
+    checkbox_set_count_text : str
+        ``ui.checkbox_set``: the count beside its legend - ``{checked}`` the options checked, which
+        has to be in it, and ``{total}`` the options which can be checked; the script writes it
+        again as options are checked. A text which reads right for any count.
     value_list_add_label : str
         ``ui.value_list``: the button which adds a row.
     value_list_remove_label : str
@@ -706,6 +712,10 @@ class Texts(State):
     toast_dismiss_label: Annotated[str, Verifier(_filled)] = "Dismiss"
     download_failed_text: Annotated[str, Verifier(_filled)] = "The file could not be downloaded."
     checkbox_group_required_text: Annotated[str, Verifier(_filled)] = "required"
+    checkbox_set_all_label: Annotated[str, Verifier(_filled)] = "Select all"
+    checkbox_set_count_text: Annotated[
+        str, Verifier(_filled_client_template("checked", "total", required={"checked"}))
+    ] = "{checked} of {total}"
     value_list_add_label: Annotated[str, Verifier(_filled)] = "Add"
     value_list_remove_label: Annotated[
         str, Verifier(_filled_client_template("label", "number", required={"number"}))

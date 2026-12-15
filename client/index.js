@@ -5,6 +5,7 @@
 // of forms.js is filled in this order.
 import { install as installBusy } from "./busy.js";
 import { install as installChat } from "./chat.js";
+import { install as installCheckboxSet } from "./checkbox_set.js";
 import { install as installCombobox } from "./combobox.js";
 import { install as installCopy } from "./copy.js";
 import { install as installDialogs } from "./dialogs.js";
@@ -55,6 +56,7 @@ installErrorSummary();
 installJsonEditor();
 installDropZone();
 installValueList();
+installCheckboxSet();
 installChat();
 installEditing();
 installCopy();

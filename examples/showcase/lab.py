@@ -294,6 +294,22 @@ class Tagged(State):
     tags: Sequence[str]
 
 
+class Scoped(State):
+    """The scopes of an access key, from a checkbox set: none checked is an empty list - not the
+    default, which is for a form without the set - and one which is not offered is refused."""
+
+    scopes: Sequence[Literal["repo:read", "repo:write", "workflow"]] = ("repo:read",)
+
+
+# the scopes of an access key: names of code, so the set writes them in the monospace font
+SCOPES: Sequence[Option] = (
+    Option(value="repo:read", description="Read the code and the issues"),
+    Option(value="repo:write", description="Push commits and open pull requests"),
+    Option(value="workflow"),
+    Option(value="admin:org", description="Only an owner may grant it", disabled=True),
+)
+
+
 PROFILE_LABELS: Mapping[str, str | FieldText] = {
     "name": FieldText(
         label="Name",
@@ -431,6 +447,41 @@ def tags_form(
         ),
         None if saved is None else ui.message(f"Tags: {', '.join(saved.tags)}", tone="success"),
         id=tags_form.target(),
+        live="off",
+    )
+
+
+@view_of(name="lab-scopes")
+def scopes_form(
+    sent: Sequence[str] = ("repo:read",),
+    saved: Scoped | None = None,
+    error: str | None = None,
+    /,
+) -> Node:
+    """A checkbox set in a form: the head box checks or clears every scope it may, and the answer
+    says what ``bind_form`` read - or the form again, with what was sent and the error."""
+    return ui.region(
+        ui.form(
+            ui.checkbox_set(
+                "Scopes",
+                name="scopes",
+                options=SCOPES,
+                values=sent,
+                mono=True,
+                hint="What the key may do",
+                error=error,
+            ),
+            ui.hstack(
+                ui.button("Save scopes", "submit"),
+                ui.button("Reset", "reset", variant="secondary"),
+            ),
+            endpoint=save_scopes,
+            label="Access key",
+        ),
+        None
+        if saved is None
+        else ui.message(f"Scopes: {', '.join(saved.scopes) or 'none'}", tone="success"),
+        id=scopes_form.target(),
         live="off",
     )
 
@@ -742,6 +793,7 @@ def sections(base: str) -> Node:
                 values=["Email"],
                 layout="inline",
             ),
+            scopes_form(),
             ui.combobox(
                 "Fruit",
                 name="fruit",
@@ -948,6 +1000,22 @@ async def save_tags(request: Request) -> Response:
 
         case saved:
             return update(tags_form(saved.tags, saved))
+
+
+async def save_scopes(request: Request) -> Response:
+    """The scopes of the checkbox set: what ``bind_form`` read, or the form again as ``422``."""
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(Scoped, values):
+        case FormErrors() as refused:
+            known = {option.value for option in SCOPES if not option.disabled}
+            sent = [value for value in values.get("scopes", ()) if value in known]
+            return update(scopes_form(sent, None, refused.fields.get("scopes")), status_code=422)
+
+        case saved:
+            return update(scopes_form(saved.scopes, saved))
 
 
 async def add_note(request: Request) -> Response:

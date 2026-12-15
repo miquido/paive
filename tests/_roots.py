@@ -43,6 +43,7 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "chat_step": lambda: ui.chat_step("Looked up"),
     "checkbox": lambda: ui.checkbox("L", name="n"),
     "checkbox_group": lambda: ui.checkbox_group("L", name="n", options=OPTIONS),
+    "checkbox_set": lambda: ui.checkbox_set("L", name="n", options=OPTIONS),
     "columns": lambda: ui.columns("x"),
     "combobox": lambda: ui.combobox("L", name="n", options=OPTIONS),
     "copy_button": lambda: ui.copy_button(value="x"),

@@ -54,9 +54,19 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     `expand_label`, `Texts.page_side_collapse_label` ("Collapse sidebar") and
     `Texts.page_side_expand_label` ("Expand sidebar") when not given. Without `collapse` the side
     is as before.
+- `ui.checkbox_set`: a group of checkboxes under a head box which checks or clears every enabled
+    option and shows a mixed state when some are checked, with a count of the checked options. Its
+    words are `all_label` and `count_text` (`{checked}`, `{total}`), `Texts.checkbox_set_all_label`
+    ("Select all") and `Texts.checkbox_set_count_text` ("{checked} of {total}") when not given;
+    `mono` writes the option labels in the monospace font.
+- `Option.description`: a line under the label of an option of `ui.checkbox_group`,
+    `ui.radio_group` and `ui.checkbox_set`, which describes its input (`aria-describedby`).
 
 ### Changed
 
+- `ui.select`, `ui.combobox`, `ui.multi_select`, `ui.suggested` and `ui.segmented` refuse an
+    `Option` with a `description` (a `MarkupError`), as they cannot show it; so do `ui.fields_of`
+    and `ui.model_form` for a single choice whose options have one.
 - `ui.meter` is drawn as `ui.progress` is: a 4px `--pv-border` track with a 2px radius, filled by
     where the value falls (optimum `--pv-ok`, suboptimum `--pv-warn`, even-less-good `--pv-bad`);
     Firefox draws the same track with its own fill colours. The value beside the label of a

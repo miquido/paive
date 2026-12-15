@@ -52,6 +52,7 @@ from paive.components._fields import (
     option_label,
     required_mark,
     resolved_options,
+    undescribed_options,
     wrapper_id,
 )
 from paive.components._icons import icon
@@ -236,7 +237,7 @@ def _list_id(control_id: str, /) -> str:
 
 
 def _single(entry: str | Option, /) -> Option:
-    return resolved_options((entry,))[0]
+    return undescribed_options((entry,))[0]
 
 
 def _first_of_each(values: Sequence[str | Option], /) -> Sequence[Option]:
@@ -259,7 +260,7 @@ def _chosen(
     # the options, and the chosen values which are none of them. A value outside of the options is
     # only possible where the user may pick one - by typing it (``custom``) or from what the server
     # suggests - and then it carries its own label
-    known: Sequence[Option] = resolved_options(options)
+    known: Sequence[Option] = undescribed_options(options)
     by_value: Mapping[str, Option] = {option.value: option for option in known}
     outside: MutableSequence[Option] = []
     for entry in chosen:
@@ -765,7 +766,7 @@ def suggested(*options: str | Option, empty: str | None = None) -> Node:
     The client script gives them their ids and marks the chosen ones. Where there is nothing to
     offer the answer says ``empty``, ``None`` being ``suggested_empty`` of ``Texts``.
     """
-    known: Sequence[Option] = resolved_options(options)
+    known: Sequence[Option] = undescribed_options(options)
     if not known:
         text: str | None = _verified_text(
             state_of(Texts).suggested_empty if empty is None else empty, "empty"

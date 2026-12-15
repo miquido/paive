@@ -35,6 +35,14 @@ CHAT_STOP: Final = "chat-stop"
 CHAT_STREAM: Final = "chat-stream"
 CHAT_STREAMING: Final = "streaming"
 
+# the attribute of the fieldset of a ``checkbox_set``, whose options the client script keeps in step
+# with its head box (``-all``, which checks or clears them all and shows whether all, some or none
+# are checked) and its count (``-count``, whose value is the template of the count, with
+# ``{checked}`` and ``{total}``)
+CHECKBOX_SET: Final = "checkbox-set"
+CHECKBOX_SET_ALL: Final = f"{CHECKBOX_SET}-all"
+CHECKBOX_SET_COUNT: Final = f"{CHECKBOX_SET}-count"
+
 # the attribute of the wrapper of a combobox or a multi-select, which the client script enhances;
 # its value is the kind - ``select`` (a ``select`` and the widget which stands for it),
 # ``multiple`` (the same, of a ``select multiple``) or ``input`` (a text input of a ``datalist``).

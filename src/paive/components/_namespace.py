@@ -59,6 +59,7 @@ from paive.components._feedback import (
 from paive.components._fields import (
     checkbox,
     checkbox_group,
+    checkbox_set,
     date_field,
     datetime_field,
     field,
@@ -158,6 +159,7 @@ class ui:
     chat_stream = staticmethod(chat_stream)
     checkbox = staticmethod(checkbox)
     checkbox_group = staticmethod(checkbox_group)
+    checkbox_set = staticmethod(checkbox_set)
     code_block = staticmethod(code_block)
     copy_button = staticmethod(copy_button)
     columns = staticmethod(columns)

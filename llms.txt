@@ -228,12 +228,21 @@ Forms and fields:
     no `pattern`, lengths, `input_mode` or `suggestions`.
     `ui.select(label, *, name, options, value=, required=, placeholder=None, autocomplete=None,
     autofocus=False, validate_endpoint=, ...)`
-    (`str`, `Option(value=, label=, disabled=)`, `OptionGroup(label=, options=)`),
+    (`str`, `Option(value=, label=, disabled=, description=None)`, `OptionGroup(label=, options=)`;
+    a `description` is shown under the label by `checkbox_group`, `radio_group` and `checkbox_set`,
+    and refused with a `MarkupError` by `select`, `combobox`, `multi_select`, `suggested`, `segmented`),
     `ui.text_area(label, *, name, rows=4, mono=, autogrow=, autocomplete=None, autofocus=False,
     validate_endpoint=, ...)`, `ui.checkbox` (`required=`, `disabled=`),
     `ui.switch` (`value="true"`, sent only while checked; `required=`, `disabled=`, `action=Action(...)` sends it as it changes: `GET`/`DELETE` the switch alone, `POST`/`PUT`/`PATCH` the form around it),
     `ui.checkbox_group(legend, *, name, options, values=())` (repeated `name`, and `name` under
     `pv-lists` in a hidden input, so none checked binds an empty list),
+    `ui.checkbox_set(legend, *, name, options, values=(), id=, all_label=None, count_text=None,
+    mono=False, disabled=False, hint=, error=)` (a `checkbox_group` drawn as a tile, with a head box in
+    its legend which checks or clears every enabled option and shows all, some (mixed) or none checked,
+    and a count `count_text` with the required `{checked}` and `{total}` (enabled options); the head box
+    sends nothing and is hidden without script; `mono` writes the option labels in the monospace font;
+    `disabled` disables the whole set, which then sends nothing: `Texts.checkbox_set_all_label`,
+    `checkbox_set_count_text`),
     `ui.value_list(label, *, name, values=(), type="text", id=, required=, required_text=, placeholder=,
     step=, autocomplete=, hint=, error=, add_label=, remove_label=, item_text=)` (a `fieldset` of one
     input for each value sharing `name`, so a form sends the key once for each row, in order; `type` is
