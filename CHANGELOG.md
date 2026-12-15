@@ -1,9 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 A redesign of the look: new design tokens, a 16 px root with 14 px body text, the accent split
 into a fill and a foreground, and new icons.
+
+New: `ui.checkbox_set` with `DescribedOption`, `ui.unsaved_status` and `form_actions(sticky=)`,
+`ui.avatar_group`, a collapsible page side (`SideCollapse`), a toolbar in `ui.markdown_editor`,
+upload rows in `ui.drop_zone`, the `subtle-danger` variant and `button(label, "reset")`, icons on
+tabs, shortcuts on menu items, folding breadcrumbs, `empty_state(icon=)` and
+`toast(title=, action=)`.
 
 Breaking changes of the API and of the look are marked **Breaking** under Changed.
 
