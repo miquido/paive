@@ -13,6 +13,7 @@ Pages, page metadata and the events of the client script.
         - HtmxSettings
         - PageMeta
         - PageSide
+        - SideCollapse
         - Theme
         - changed
         - no_script_notice

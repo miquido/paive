@@ -21,7 +21,8 @@ A small admin of tasks, kept in memory, which uses every component of the `ui` n
 once and the main features of the library:
 
 - navigation: `nav_list` in the side column of the page (`page(side=PageSide(...))`, collapsed
-    behind a Menu button on narrow screens), `breadcrumbs`, `nav_tabs`, a side `search`
+    behind a Menu button on narrow screens, and to its icons by its button from 900px:
+    `collapse=SideCollapse()`), `breadcrumbs`, `nav_tabs`, a side `search`
 - a list with `filters`, a sortable `table`, `pagination`, and an activity `timeline` grouped by
     day, with older entries paged in (`more_endpoint`) and new ones streamed (`live_endpoint`)
 - `/activity` also exports: `download_button` saves the whole activity as CSV (`download_response`) while

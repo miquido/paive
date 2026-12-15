@@ -47,7 +47,7 @@ knows every element, attribute and CSS property: let it correct you.
     `Action`, `Target`, `Paging`, `TOASTS`,
     `Node`, `Child`, `LightDark`, `Address`, `Endpoint`, `Handler`, `address`, `current_request`, `routing`, `application`, `same_origin`, `SameOrigin`,
     `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `ErrorWording`, `Theme`, `Guard`, `Branding`, `Logo`,
-    `PageMeta`, `PageSide`, `bind_form`, `form_values`, `FormErrors`,
+    `PageMeta`, `PageSide`, `SideCollapse`, `bind_form`, `form_values`, `FormErrors`,
     `FieldError`, `Length`, `Bounds`, `Control`, `Formats`, `Language`, `Localization`, `language_address`, `localization_middleware`,
     `Texts`, `BindingText`, `ServerEvent`, `STREAM_END`, `Download`, `DownloadSources`, `MediaSources`, `download_response`, `event_stream_response`, `MultipartForm`, `UploadedFile`, `CSS`,
     `JS`, `MAIN_CSS`, `MAIN_JS`, `changed`, `on_changed`, `HtmxLoading`, `HtmxSettings`, `PageWidth`, `fragment_response`, `page_response`, `page_policy`, `shared_routes`, `static_route`,
@@ -226,7 +226,8 @@ paged and live), `ui.graph` (a directed graph of nodes with any content, laid ou
 drawn by the script, live; `viewport=` frames it to scroll and zoom), `ui.waterfall` (nested spans of time on one axis - traces; a row opens or sends an action; spans still running, live), `ui.number_field`, `ui.date_field`/`ui.time_field`/`ui.datetime_field`/`ui.month_field`/`ui.week_field`, `ui.value_list` (an editable list of values, one input for each, sent as a repeated key), `ui.model_form`/`ui.fields_of`, `ui.drop_zone`,
 `paive.application`, `refusal`, `changed`/`on_changed`,
 `read_form`/`read_form_values`/`read_multipart`, `bind_form`, `event_stream_response`,
-`PageMeta`, `PageSide` (`page(side=...)`: the main navigation, outside `main`),
+`PageMeta`, `PageSide` (`page(side=...)`: the main navigation, outside `main`; `collapse=SideCollapse()`
+for a column which collapses to its icons),
 `static_route`/`static_version`, `check_url`, and `paive.formatting`; at the lower level `htmx.respond`
 (with `navigate=PushUrl(...)`, `ReplaceUrl(...)` or `"keep"` for the address) and `htmx.place`. Scan
 `references/overlooked.md` before writing a form widget, a refresh mechanism, an inline script, a

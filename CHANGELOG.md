@@ -45,9 +45,19 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
 - `ui.toast(title=, action=)`: a title above the text and an action (a `ui.link`, say) before the
     dismiss button; a toast which fades takes no `action`, as it is gone before a keyboard or
     screen-reader reader can reach it (a `MarkupError`).
+- `SideCollapse` (`paive`, `paive.pages`) and `PageSide(collapse=)`: a button at the top of the
+    side column collapses it to a 3.5rem strip of icons from 900px, with the label of a collapsed
+    item shown in a tip beside it; the choice is kept in the browser's local storage under the key
+    `paive:page-side-collapsed`, for every page of the origin. Its words are `collapse_label` and
+    `expand_label`, `Texts.page_side_collapse_label` ("Collapse sidebar") and
+    `Texts.page_side_expand_label` ("Expand sidebar") when not given. Without `collapse` the side
+    is as before.
 
 ### Changed
 
+- The items of `ui.nav_list` write their label in a `span` marked `data-side-label`, their link
+    marked `data-side-item`, and the group titles `data-side-title`; `ui.list_row` marks its item
+    and title the same way. A collapsed side hides by these marks.
 - **Breaking:** new default values of the colour tokens (`--pv-bg`, `--pv-surface`,
     `--pv-surface-2`, `--pv-border`, `--pv-border-strong`, `--pv-text`, `--pv-muted`, `--pv-accent`
     `#5524df`, `--pv-accent-text` (white in dark too), `--pv-accent-soft` (translucent in dark),

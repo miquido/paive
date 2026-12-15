@@ -170,8 +170,9 @@ _POPOVER_TITLE: Final = htmx.style(margin="0 0 0.5rem", font_weight=600)
 # with ``margin: auto``, which the script gives up when it places the tip
 _TOOLTIP: Final = htmx.style(display="inline-block")
 # the tip is inverted: the colour of the text as its ground, the surface as its text. A popover has
-# an edge by default, taken back - the forced colors mode draws one again so the box shows
-_TOOLTIP_TIP: Final = htmx.style(
+# an edge by default, taken back - the forced colors mode draws one again so the box shows. The tip
+# of a collapsed side column (``pages``) is this one too
+TOOLTIP_TIP: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     margin=0,
     overflow="visible",
@@ -203,7 +204,7 @@ STYLES: Final = Styles.of(
     _POPOVER_PANEL,
     _POPOVER_TITLE,
     _TOOLTIP,
-    _TOOLTIP_TIP,
+    TOOLTIP_TIP,
 )
 
 
@@ -539,7 +540,7 @@ def tooltip(
             id=tip_id,
             role="tooltip",
             popover="manual",
-            css=_TOOLTIP_TIP,
+            css=TOOLTIP_TIP,
         ),
         data={TOOLTIP: placement},
         css=_TOOLTIP,

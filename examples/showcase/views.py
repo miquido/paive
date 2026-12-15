@@ -47,6 +47,7 @@ from paive import (
     PageMeta,
     PageSide,
     Paging,
+    SideCollapse,
     Target,
     Theme,
     language_address,
@@ -195,7 +196,12 @@ def _page(
                     NavSection(
                         title=words.reference,
                         items=[
-                            NavItem(label=words.components, href=lab.lab, badge=ui.badge("new"))
+                            NavItem(
+                                label=words.components,
+                                href=lab.lab,
+                                icon=ui.icon("flask"),
+                                badge=ui.badge("new"),
+                            )
                         ],
                     ),
                     label=words.main,
@@ -223,7 +229,8 @@ def _page(
                     ),
                     label=words.language,
                 ),
-            )
+            ),
+            collapse=SideCollapse(),
         ),
         width="full",
         theme=theme_of(request),

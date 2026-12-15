@@ -5,11 +5,11 @@ from paive.components import Action, Target
 from paive.components._overlays import (
     _DIALOG,
     _SHEETS,
-    _TOOLTIP_TIP,
     DIALOG_LOAD,
     POPOVER,
     STYLES,
     TOOLTIP,
+    TOOLTIP_TIP,
     confirm_dialog,
     dialog_body,
     open_dialog,
@@ -389,7 +389,7 @@ def test_a_popover_has_the_padding_of_the_design() -> None:
 
 
 def test_a_tooltip_is_inverted_small_and_has_no_arrow() -> None:
-    css = _TOOLTIP_TIP.css.replace(": ", ":")
+    css = TOOLTIP_TIP.css.replace(": ", ":")
     for declaration in (
         "background:var(--pv-text)",
         "color:var(--pv-surface)",

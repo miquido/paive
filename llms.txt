@@ -779,7 +779,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 (`"Remove {label}"`), `combobox_empty`, `multi_select_empty`, `suggested_empty`,
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added_text` (`"{label} added"`),
 `multi_select_removed_text`, `value_list_add_label`, `value_list_remove_label` and `value_list_item_text` (`"Remove {label} {number}"`, `"{label} {number}"`, each with the required `{number}`), `value_list_required_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
-(`PageSide(menu_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
+(`PageSide(menu_label=)`), `page_side_collapse_label` and `page_side_expand_label` (`SideCollapse(collapse_label=, expand_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_wrong_type`, `drop_zone_too_large`,
 `drop_zone_too_many`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
@@ -1156,8 +1156,14 @@ async def create(request: Request) -> Response:
     column from 900px, a drawer (native popover) behind a Menu button (`menu_label`,
     default `page_menu_label` of `Texts`) under 900px; its links are meant to be full or boosted
     navigations (a link swapping only part of the page leaves an open drawer open), and any `width`
-    works with a side. Put the main navigation there, not in a `split_view`. There is no stylesheet
-    parameter.
+    works with a side. `PageSide(collapse=SideCollapse())` (`paive`, `paive.pages`; default `None`,
+    no collapse) adds a button at the top of the side which collapses the column to 3.5rem from 900px
+    (icons of a `ui.nav_list` and leading content of a `ui.list_row` only, the label in a tip on hover
+    and focus, group titles as dividers), kept in the browser's local storage for the origin and
+    applied on each page and after a boosted swap; `collapse_label`/`expand_label` default to
+    `page_side_collapse_label`/`page_side_expand_label` of `Texts` (not blank). Not shown under
+    900px (the drawer) nor without scripting; other content of the side is left as it is. Put the
+    main navigation there, not in a `split_view`. There is no stylesheet parameter.
 - `meta=PageMeta(...)` (`paive`, `paive.pages`) of `page` and `page_head`: `description`, `icon`
     (the default stays the empty `data:,` icon), `canonical` (absolute `http`/`https`), `image`
     (absolute `https`: `og:image` and `twitter:image`), `site_name` and `indexed` (`False` writes

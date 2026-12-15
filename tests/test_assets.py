@@ -453,7 +453,8 @@ class Element {
     if (selector === ":scope > [role=tooltip]") return this.tip ?? null;
     return this.focusables[0] ?? null;
   }
-  querySelectorAll() { return []; }
+  // the controls of a panel, as the focus looks for the first one shown
+  querySelectorAll(selector) { return selector.includes("a[href]") ? this.focusables : []; }
   showPopover() { this.open = true; }
   hidePopover() { this.open = false; }
   focus() { this.focused += 1; document.activeElement = this; }

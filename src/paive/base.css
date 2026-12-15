@@ -241,6 +241,136 @@ body > main {
   }
 }
 
+/* the collapse of the side column (paive.pages.SideCollapse): from 900px the button at the top of
+   the side narrows the column to its icons. The page script puts data-page-side-collapsed on the
+   side while it is collapsed; without scripting, and under 900px, where the side is the drawer,
+   the button is not shown and nothing collapses. The tip of the side, which says the label of a
+   collapsed item, is shown from 900px only */
+[data-page-side-toggle],
+[data-page-side-tip] {
+  display: none;
+}
+
+/* each part of the button is displayed in its own state only, so the name of the button is the text
+   of the state: the visible one expanded, the hidden one collapsed */
+[data-page-side]:not([data-page-side-collapsed]) [data-page-side-when="collapsed"],
+[data-page-side][data-page-side-collapsed] [data-page-side-when="expanded"] {
+  display: none;
+}
+
+/* without scripting the button stays hidden */
+@media (min-width: 900px) and (scripting: enabled) {
+  /* a row like an item of a nav_list: 32px high, the text 14/16 and the icon 16px */
+  [data-page-side-toggle] {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    width: 100%;
+    padding: 0.5rem;
+    margin: 0 0 0.25rem;
+    font-size: 0.875rem;
+    line-height: calc(16 / 14);
+    color: var(--pv-text);
+    text-align: start;
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    border-radius: var(--pv-radius);
+  }
+
+  [data-page-side-toggle] > span {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  [data-page-side-toggle] svg {
+    color: var(--pv-icon);
+  }
+
+  [data-page-side-toggle]:hover {
+    background: var(--pv-fill-ghost-hover);
+  }
+
+  [data-page-side-toggle]:hover svg {
+    color: inherit;
+  }
+
+  [data-page-side-toggle]:focus-visible {
+    outline: 2px solid var(--pv-focus);
+    outline-offset: -2px;
+  }
+}
+
+@media (min-width: 900px) {
+  body:not([hidden]):has(> [data-page-side]) {
+    transition: grid-template-columns 0.18s ease;
+  }
+
+  /* 3.5rem: the icons of 1rem in the middle of items of 2.5rem */
+  body:not([hidden]):has(> [data-page-side][data-page-side-collapsed]) {
+    --pvi-side-width: 3.5rem;
+  }
+
+  body:not([hidden]) > [data-page-side][data-page-side-collapsed][popover] {
+    padding-inline: 0.5rem;
+    overflow-x: hidden;
+  }
+
+  [data-page-side][data-page-side-collapsed] [data-page-side-toggle],
+  [data-page-side][data-page-side-collapsed] [data-side-item] {
+    gap: 0;
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  /* the label of an item and what follows it (a badge, the description and the trailing content of
+     a row) take no room and show nothing, yet stay in the page: the label is still the name of the
+     link. Not clipped (a clip would clip the stretched link of a row too), but of no width and with
+     its overflow hidden, which leaves the link of a row, positioned by the row, as it is */
+  [data-page-side][data-page-side-collapsed] [data-side-item] > [data-side-label],
+  [data-page-side][data-page-side-collapsed] [data-side-item] > :has([data-side-label]),
+  [data-page-side][data-page-side-collapsed] [data-side-item] > [data-side-label] ~ *,
+  [data-page-side][data-page-side-collapsed] [data-side-item] > :has([data-side-label]) ~ * {
+    flex: none;
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* the title of a group is a divider, but at the top of its list; its text stays the name of the
+     group */
+  [data-page-side][data-page-side-collapsed] [data-side-title] {
+    height: 0;
+    padding: 0;
+    margin: 0.5rem 0.25rem;
+    overflow: hidden;
+    font-size: 0;
+    border-block-start: 1px solid var(--pv-border);
+  }
+
+  [data-page-side][data-page-side-collapsed] li:first-child > [data-side-title] {
+    margin-block-start: 0;
+    border-block-start: 0;
+  }
+
+  /* biome-ignore lint/suspicious/useBaseline: the tip is a popover by design; shown by the script,
+     which needs popovers too */
+  [data-page-side][data-page-side-collapsed] [data-page-side-tip]:popover-open {
+    display: block;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 900px) and (prefers-reduced-motion: reduce) {
+  body:not([hidden]):has(> [data-page-side]) {
+    transition: none;
+  }
+}
+
 /* the indicators of htmx - the rules htmx adds itself, which the page asks it not to
    (includeIndicatorCSS), so that all styling is in this stylesheet */
 .htmx-indicator {

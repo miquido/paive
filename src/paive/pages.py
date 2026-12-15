@@ -1,5 +1,5 @@
 import json
-from collections.abc import Sequence, Set
+from collections.abc import Mapping, Sequence, Set
 from typing import Annotated, Final, Literal, get_args
 from urllib.parse import SplitResult, urlsplit
 
@@ -9,7 +9,16 @@ from starlette.responses import Response
 from paive._assets import main_css_src, main_js_src
 from paive._context import state_of
 from paive._events import ON_READY, READY, RELEASE, changed, on_changed
-from paive._hooks import PAGE_MENU, PAGE_SIDE, PAGE_SKIP_LINK
+from paive._hooks import (
+    PAGE_MENU,
+    PAGE_SIDE,
+    PAGE_SIDE_COLLAPSED_PART,
+    PAGE_SIDE_EXPANDED_PART,
+    PAGE_SIDE_TIP,
+    PAGE_SIDE_TOGGLE,
+    PAGE_SIDE_WHEN,
+    PAGE_SKIP_LINK,
+)
 from paive._responses import mount_base, page_response
 from paive._routing import current_request
 from paive._verifiers import verified_url
@@ -18,6 +27,8 @@ from paive.components._base import is_empty, picked
 from paive.components._containers import PAGE_WIDTHS, PageWidth
 from paive.components._feedback import message
 from paive.components._icons import icon
+from paive.components._layout import VISUALLY_HIDDEN
+from paive.components._overlays import TOOLTIP_TIP
 from paive.components._toasts import toast_region
 from paive.markup import (
     Child,
@@ -42,6 +53,7 @@ __all__ = (
     "HtmxSettings",
     "PageMeta",
     "PageSide",
+    "SideCollapse",
     "Theme",
     "changed",
     "no_script_notice",
@@ -259,11 +271,44 @@ def _verified_side_content(value: Child) -> Child:
     return value
 
 
-def _verified_menu_label(value: str | None) -> str | None:
-    if value is not None and is_blank(value):
-        raise ValueError("The menu label of a page cannot be empty")
+def _verified_label(what: str, /) -> Verifying[str | None]:
+    def verify(value: str | None) -> str | None:
+        if value is not None and is_blank(value):
+            raise ValueError(f"The {what} of a page cannot be empty")
 
-    return value
+        return value
+
+    return verify
+
+
+class SideCollapse(State):
+    """The collapse of the side column of a page from 900px, to a strip of its icons.
+
+    Given to ``PageSide`` as ``collapse``, it puts a button at the top of the side which collapses
+    the column from 16rem to 3.5rem and expands it again; the browser keeps the choice in its local
+    storage, the same for every page of the origin, and the page script applies it on each page and
+    after a boosted swap of the body (a storage which refuses, as in a private window, keeps
+    nothing: the side is expanded on each page). Collapsed, an item of a ``ui.nav_list`` or a
+    ``ui.list_row`` in the side shows its icon or its leading content alone - the label stays its
+    accessible name and is shown in a tip beside it on hover and on keyboard focus, which Escape
+    hides - and the title of a group of ``ui.nav_list`` is a divider. Under 900px the side is the
+    drawer, never collapsed, and the button is not shown; nor is it without scripting, where the
+    side stays expanded. Other content of the side is left as it is: keep it out of a side which
+    collapses, or use content which fits 2.5rem.
+
+    Parameters
+    ----------
+    collapse_label : str | None
+        The text of the button while the side is expanded, which is its name, in the language of
+        the page; not empty. ``None`` is ``page_side_collapse_label`` of ``Texts`` where the page
+        is rendered.
+    expand_label : str | None
+        The name of the button while the side is collapsed (it shows only its icon then); not
+        empty. ``None`` is ``page_side_expand_label`` of ``Texts``.
+    """
+
+    collapse_label: Annotated[str | None, Verifier(_verified_label("collapse label"))] = None
+    expand_label: Annotated[str | None, Verifier(_verified_label("expand label"))] = None
 
 
 class PageSide(State):
@@ -288,10 +333,60 @@ class PageSide(State):
     menu_label : str | None
         The text of the Menu button, in the language of the page; not empty. ``None`` is
         ``page_menu_label`` of ``Texts`` where the page is rendered.
+    collapse : SideCollapse | None
+        The button which collapses the column from 900px, see ``SideCollapse``; ``None`` is a
+        column which does not collapse.
     """
 
     content: Annotated[Child, Verifier(_verified_side_content)]
-    menu_label: Annotated[str | None, Verifier(_verified_menu_label)] = None
+    menu_label: Annotated[str | None, Verifier(_verified_label("menu label"))] = None
+    collapse: SideCollapse | None = None
+
+
+def _side_toggle(collapse: SideCollapse, /) -> Node:
+    # what is shown in each state is chosen by the styles from the attribute the page script puts
+    # on the side (base.css); the script keeps aria-expanded. The name is the visible text while
+    # expanded and the hidden one while collapsed, as only the part of the state is displayed
+    texts: Texts = state_of(Texts)
+    expanded: Mapping[str, str] = {PAGE_SIDE_WHEN: PAGE_SIDE_EXPANDED_PART}
+    collapsed: Mapping[str, str] = {PAGE_SIDE_WHEN: PAGE_SIDE_COLLAPSED_PART}
+    return htmx.button(
+        htmx.span(icon("panel-left-close", size="small"), data=expanded),
+        htmx.span(icon("panel-left-open", size="small"), data=collapsed),
+        htmx.span(
+            texts.page_side_collapse_label
+            if collapse.collapse_label is None
+            else collapse.collapse_label,
+            data=expanded,
+        ),
+        htmx.span(
+            texts.page_side_expand_label
+            if collapse.expand_label is None
+            else collapse.expand_label,
+            data=collapsed,
+            css=VISUALLY_HIDDEN,
+        ),
+        type="button",
+        aria_controls=_SIDE_ID,
+        aria_expanded=True,
+        data={PAGE_SIDE_TOGGLE: ""},
+    )
+
+
+def _side(side: PageSide, /) -> Node:
+    if side.collapse is None:
+        return htmx.header(side.content, id=_SIDE_ID, popover="auto", data={PAGE_SIDE: ""})
+
+    return htmx.header(
+        _side_toggle(side.collapse),
+        side.content,
+        # the label of a collapsed item, written by the page script; hidden from assistive
+        # technology, which has the label as the name of the item
+        htmx.span(popover="manual", aria_hidden=True, data={PAGE_SIDE_TIP: ""}, css=TOOLTIP_TIP),
+        id=_SIDE_ID,
+        popover="auto",
+        data={PAGE_SIDE: ""},
+    )
 
 
 def no_script_notice(text: str | None = None) -> Node:
@@ -390,9 +485,7 @@ def _document(
             )
             if side is not None
             else None,
-            htmx.header(side.content, id=_SIDE_ID, popover="auto", data={PAGE_SIDE: ""})
-            if side is not None
-            else None,
+            _side(side) if side is not None else None,
             htmx.main(*content, id=_MAIN_ID, css=picked(PAGE_WIDTHS, width, "page width")),
             # after the content in the DOM order, so a keyboard user reaches the page first; it
             # stays in the corner by its fixed position

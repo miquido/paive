@@ -114,8 +114,9 @@ they always were. The texts of the charts are the `chart` field (a `ChartText`, 
 `text=` of a chart) and those of `bind_form` the `binding` field (a `BindingText`, one message by
 what went wrong) and those of the answers to a failed request the `errors` field (an `ErrorText`,
 see [Error Pages and Toasts](#error-pages-and-toasts)); `page_skip_label` is the skip link of
-`page`, `page_menu_label` its Menu button (the one of `PageSide`) and `guard_no_script` the notice
-of a `Guard`. The message of a field of `bind_form` is, first that applies: the `FieldError` of its
+`page`, `page_menu_label` its Menu button (the one of `PageSide`), `page_side_collapse_label` and
+`page_side_expand_label` the button of a `SideCollapse` and `guard_no_script` the notice of a
+`Guard`. The message of a field of `bind_form` is, first that applies: the `FieldError` of its
 verifier, `messages=` of the call, then `Texts.binding`.
 
 A text with placeholders in braces (`{count}`, `{number}`, `{label}`) is a template: it may use only
@@ -484,8 +485,21 @@ elements the id `pv-q`; give one another name or an `id`. Rendering refuses a re
     and an empty `menu_label`. The links of the side are meant to be full or boosted navigations: a
     boosted swap of the body replaces the side and so closes the drawer, while a link which swaps
     only a part of the page leaves an open drawer open. Any `width` works with a side: the `main`
-    fills the column beside it, up to that width. Without `side` the page has neither the side column
-    nor the Menu button. `ui.split_view` is for a side pane within the content
+    fills the column beside it, up to that width.
+    `PageSide(collapse=SideCollapse(collapse_label=None,   expand_label=None))` (`SideCollapse` is
+    exported by `paive` and `paive.pages`; `collapse=None`, the default, is a column which does not
+    collapse) puts a button at the top of the side which collapses the column from 900px to 3.5rem:
+    an item of a `ui.nav_list` shows its icon alone and a `ui.list_row` its leading content, the
+    label staying the accessible name and shown in a tip beside the item on hover and on keyboard
+    focus (Escape hides it), and the titles of the groups are dividers. The browser keeps the choice
+    in its local storage, one key for the origin, and the page script applies it on each page and
+    after a boosted swap of the body; a storage which refuses (a private window) keeps nothing. The
+    text of the button is `collapse_label` (`page_side_collapse_label` of `Texts` by default), its
+    name while collapsed `expand_label` (`page_side_expand_label`); neither may be blank. The button
+    is not shown under 900px, where the drawer stays as it is, nor without scripting, where the side
+    stays expanded; other content of the side is left as it is by the collapse. Without `side` the
+    page has neither the side column nor the Menu button. `ui.split_view` is for a side pane within
+    the content
 - `page_head(title, *, base, script=None, guard=None, htmx_config=HtmxLoading(), meta=PageMeta())`
     is the `head` alone, for a document of another shape which is built with `htmx.document` and
     sent with `page_response`: `meta charset`, `meta viewport`, `title`, the tags of `meta`,

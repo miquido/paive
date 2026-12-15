@@ -234,6 +234,26 @@ MENU: Final = "menu"
 PAGE_SKIP_LINK: Final = "skip-link"
 PAGE_MENU: Final = "page-menu"
 PAGE_SIDE: Final = "page-side"
+# the collapse of the side column from 900px (``PageSide(collapse=...)``): the button at its top
+# which collapses and expands it, the attribute the client script puts on the side while it is
+# collapsed, and the key of the browser's local storage which keeps that across pages (``1`` while
+# collapsed, absent otherwise). A part of the button carries ``-when``, the state it is shown in:
+# ``expanded`` or ``collapsed``. The one tip of the side, a manual popover, says the label of the
+# item under the pointer or the focus while the side is collapsed
+PAGE_SIDE_TOGGLE: Final = "page-side-toggle"
+PAGE_SIDE_COLLAPSED: Final = "page-side-collapsed"
+PAGE_SIDE_STORED: Final = "paive:page-side-collapsed"
+PAGE_SIDE_WHEN: Final = "page-side-when"
+PAGE_SIDE_EXPANDED_PART: Final = "expanded"
+PAGE_SIDE_COLLAPSED_PART: Final = "collapsed"
+PAGE_SIDE_TIP: Final = "page-side-tip"
+# what a collapsed side shows of an item (a link of ``nav_list``, a ``list_row``): the item marked
+# ``SIDE_ITEM`` keeps what comes before its ``SIDE_LABEL`` (an icon, a leading avatar) and hides
+# the label and all after it; the text of the label is what the tip of the side says. The title of
+# a group of ``nav_list`` is marked ``SIDE_TITLE`` and is a divider while the side is collapsed
+SIDE_ITEM: Final = "side-item"
+SIDE_LABEL: Final = "side-label"
+SIDE_TITLE: Final = "side-title"
 
 # the attribute which marks the panel of a ``popover``; its value is where the panel is placed, for
 # the browsers without CSS anchor positioning, as for ``MENU``

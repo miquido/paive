@@ -4,6 +4,7 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier
 
 from paive._context import state_of
+from paive._hooks import SIDE_ITEM, SIDE_LABEL, SIDE_TITLE
 from paive._routing import Address, address, address_for, comparable
 from paive.components._base import (
     TEXT_STYLES,
@@ -274,6 +275,7 @@ def list_row(
 
     link: str | None = None if href is None else address_for(href, "get")
 
+    # in a collapsed side column of a page the row shows its leading content alone (base.css)
     return htmx.li(
         htmx.div(leading, css=_ROW_SLOT) if leading is not None else None,
         htmx.div(
@@ -281,14 +283,16 @@ def list_row(
                 title,
                 href=link,
                 aria_current="page" if current else None,
+                data={SIDE_LABEL: ""},
                 css=_ROW_ANCHOR,
             )
             if link is not None
-            else htmx.span(title, css=_ROW_TITLE),
+            else htmx.span(title, data={SIDE_LABEL: ""}, css=_ROW_TITLE),
             htmx.span(description, css=_ROW_DESCRIPTION) if description is not None else None,
             css=_ROW_BODY,
         ),
         htmx.div(trailing, css=_ROW_TRAILING) if trailing is not None else None,
+        data={SIDE_ITEM: ""},
         css=[
             _ROW,
             *([_ROW_LINK] if link is not None else []),
@@ -336,15 +340,17 @@ class NavSection(State):
 
 
 def _nav_item(item: NavItem, link: str, current: str | None) -> Node:
+    # in a collapsed side column of a page the link shows its icon alone (base.css)
     return htmx.li(
         htmx.a(
             htmx.span(item.icon, aria_hidden=True, css=_NAV_ICON)
             if item.icon is not None
             else None,
-            item.label,
+            htmx.span(item.label, data={SIDE_LABEL: ""}),
             htmx.span(item.badge, css=_NAV_BADGE) if item.badge is not None else None,
             href=link,
             aria_current="page" if current is not None and comparable(link) == current else None,
+            data={SIDE_ITEM: ""},
         )
     )
 
@@ -417,6 +423,7 @@ def nav_list(
             htmx.span(
                 entry.title,
                 id=title_id,
+                data={SIDE_TITLE: ""},
                 css=_NAV_GROUP_TITLE,
             ),
             htmx.ul(

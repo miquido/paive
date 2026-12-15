@@ -47,7 +47,7 @@ def test_a_row_without_a_link_has_no_anchor() -> None:
 
 def test_a_row_with_a_link_is_stretched_over_the_row_and_keeps_the_trailing_above() -> None:
     html = render(list_row("Title", href="/p/1", trailing="T"))
-    assert '<a href="/p/1" class=' in html
+    assert '<a href="/p/1" data-side-label="" class=' in html
     sheet = _sheet()
     assert '::after{content:"";position:absolute;inset:0}' in sheet
     assert "position:relative" in sheet
@@ -85,9 +85,31 @@ def test_a_nav_list_is_a_named_nav_of_links_with_the_current_one_marked() -> Non
     assert html.startswith('<nav aria-label="Main" class=')
     assert '<ul role="list">' in html
     assert html.count('aria-current="page"') == 1
-    assert '<a href="/" aria-current="page">' in html
+    assert '<a href="/" aria-current="page" data-side-item="">' in html
     assert 'aria-hidden="true"' in html
     assert ">3</span>" in html
+
+
+def test_a_nav_list_and_a_row_mark_what_a_collapsed_side_hides() -> None:
+    # the item keeps what comes before its label: the icon of a link, the leading content of a row
+    html = render(
+        nav_list(
+            NavItem(label="Home", href="/", icon="*", badge="3"),
+            NavSection(title="Admin", items=[NavItem(label="Users", href="/u")]),
+            label="Main",
+            id="nav",
+        )
+    )
+    assert re.search(
+        r'<a href="/" data-side-item=""><span aria-hidden="true" class="pv-\w+">\*</span>'
+        r'<span data-side-label="">Home</span><span class="pv-\w+">3</span></a>',
+        html,
+    )
+    assert '<span id="nav-section-1" data-side-title="" class=' in html
+    assert html.count("data-side-item") == html.count("data-side-label") == 2
+    row = render(list_row("Title", description="Sub", leading="L", trailing="T"))
+    assert row.startswith('<li data-side-item="" class=')
+    assert row.index(">L<") < row.index('<span data-side-label="" class=') < row.index("Sub")
 
 
 def test_the_sections_of_a_nav_list_are_lists_named_by_their_titles() -> None:
@@ -132,7 +154,7 @@ def test_a_nav_list_marks_the_current_item_even_in_a_section() -> None:
         )
     )
     assert html.count('aria-current="page"') == 1
-    assert '<a href="/b" aria-current="page">' in html
+    assert '<a href="/b" aria-current="page" data-side-item="">' in html
 
 
 def test_a_nav_list_without_a_current_marks_none() -> None:

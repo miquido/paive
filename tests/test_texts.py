@@ -128,6 +128,8 @@ OUTSIDE_UI = {
     "drop_zone_too_many",
     "page_skip_label",
     "page_menu_label",
+    "page_side_collapse_label",
+    "page_side_expand_label",
     # the toast the client script shows of a file of another origin which could not be saved
     "download_failed_text",
     "guard_no_script",
@@ -491,6 +493,8 @@ def test_a_text_which_names_a_control_or_is_a_message_is_not_blank() -> None:
         "pagination_previous_label",
         "load_more_label",
         "page_skip_label",
+        "page_side_collapse_label",
+        "page_side_expand_label",
         "toast_dismiss_label",
         "download_failed_text",
         "waterfall_success_text",
