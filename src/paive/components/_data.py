@@ -17,6 +17,7 @@ from paive._hooks import (
     SELECTION_SCOPE,
 )
 from paive.components._base import (
+    SUCCESS_PAINT,
     TEXT_STYLES,
     Action,
     ActionAttributes,
@@ -28,7 +29,6 @@ from paive.components._base import (
     named,
     optional_name,
     own_id,
-    readable_on,
     refuse_unused,
     requested,
     selectable_key,
@@ -104,17 +104,14 @@ _SELECT_CELL: Final = htmx.style(width="1%")
 # at least 24px whatever the root size (WCAG 2.5.8) - as a block, so it adds no line to its cell
 _SELECT_INPUT: Final = htmx.style(display="block")
 # the bar of the bulk actions: the count, the buttons, the clear button. A button without a
-# selection is dimmed by aria-disabled - it keeps the focus, and the client script drops its request
+# selection is ``aria-disabled`` - the flat disabled look of a button, it keeps the focus, and the
+# client script drops its request
 _BULK: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
     align_items="center",
     gap="0.5rem",
     padding_block="0.5rem",
-    when={
-        ' button[aria-disabled="true"]': {"cursor": "not-allowed", "opacity": 0.6},
-        ' button[aria-disabled="true"]:hover': {"filter": "none"},
-    },
 )
 _BULK_COUNT: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"], margin=0, margin_inline_end="0.5rem", color="var(--pv-muted)"
@@ -181,7 +178,7 @@ _JSON_KEY: Final = htmx.style(font_family="var(--pv-mono)", font_weight=500)
 # darker one of a text on a tint - the strings sit on the second surface, where --pv-ok is not
 # promised readable
 _JSON_STRING: Final = htmx.style(
-    color=readable_on("var(--pv-ok)"), white_space="pre-wrap", overflow_wrap="anywhere"
+    color=SUCCESS_PAINT.text, white_space="pre-wrap", overflow_wrap="anywhere"
 )
 _JSON_NUMBER: Final = htmx.style(color="var(--pv-accent-fg)", font_variant_numeric="tabular-nums")
 _JSON_LITERAL: Final = htmx.style(color="var(--pv-bad)", font_style="italic", font_weight=600)

@@ -1013,7 +1013,8 @@ def test_a_field_box_is_a_borderless_fill_of_two_rem() -> None:
     assert "border:1px solid transparent" in css
     assert "padding:calc(0.5rem - 1px) calc(0.75rem - 1px)" in css
     assert _rule(fields.FIELD_INPUT, ":is(input, select)") == "height:2rem"
-    assert _rule(fields.FIELD_INPUT, "[type=file]") == "height:auto"
+    # a file input has a style of its own, so the box has no rule for it
+    assert "[type=file]" not in css
     assert _rule(fields.FIELD_INPUT, "::placeholder") == "color:var(--pv-muted);opacity:1"
     assert _rule(fields.FIELD_INPUT, ":hover") == "background:var(--pv-border)"
     assert _rule(fields.FIELD_INPUT, "[readonly]") == "background:var(--pv-bg)"
@@ -1224,6 +1225,8 @@ def test_a_slider_draws_its_track_fill_and_thumb_by_the_parts_of_a_range() -> No
     assert "height:0.25rem;border-radius:2px" in track
     # filled up to the place of the thumb the client script keeps, with no fill without it
     assert "var(--slider-fill) calc(var(--slider-value, 0) * 100%), var(--slider-track) 0" in track
+    # from the start of the track: the script sets --slider-to to left on a right-to-left page
+    assert "linear-gradient(to var(--slider-to, right), var(--slider-fill)" in track
     assert "background:var(--slider-track)" in _rule(style, "::-moz-range-track")
     assert "background:var(--slider-fill)" in _rule(style, "::-moz-range-progress")
     for thumb in ("::-webkit-slider-thumb", "::-moz-range-thumb"):

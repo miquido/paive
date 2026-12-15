@@ -265,6 +265,9 @@ SLIDER_OUTPUT: Final = "slider-output"
 
 # the attribute which marks the tablist of ``tabs``
 TABS: Final = "tabs"
+# the attribute which repeats a tab's label for the hidden bold copy of it, drawn by the style of a
+# tab (``attr(data-label)``); the script does not read it
+TAB_LABEL: Final = "label"
 
 # the attribute which marks the list of ``timeline``, the one the client script keeps the day
 # headings of, and announces the live entries of; its entries carry their day (``-day``, and

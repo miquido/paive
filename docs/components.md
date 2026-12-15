@@ -44,9 +44,9 @@ What every component shares:
     node is not looked into). A text which overrides what a setting shows - `copy_label` without
     `copy=True`, `new_tab_text` without `external=True`, `remove_label` without `remove`,
     `select_label` without a `selection`, `required_text` without `required=True`, `dismiss_label`
-    of a toast which fades, `folded` of a `text_diff` with `context=None` - is a `MarkupError`,
-    never silently ignored. A text parameter which is `None` for "absent" (the optional `label` of
-    `vstack`, `card`'s `title`, `select`'s `placeholder`) has no `Texts` field
+    or `action` of a toast which fades, `folded` of a `text_diff` with `context=None` - is a
+    `MarkupError`, never silently ignored. A text parameter which is `None` for "absent" (the
+    optional `label` of `vstack`, `card`'s `title`, `select`'s `placeholder`) has no `Texts` field
 - **Addresses are handlers.** Every address a component takes (`endpoint`, `<what>_endpoint`,
     `href`, `current`) is an `Address`: the handler of a route, or
     `Endpoint(handler, task_id=7, query={"tab": "history"})` for path parameters and a query, with
@@ -272,7 +272,8 @@ Accessibility:
 - `avatar` is an image named `name`, or with `decorative=True` hidden from assistive technology, for
     one beside the name in text. The initials and the tint come from the name (the same one every
     time, a stable hash); the tint is one of four tinted pairs (accent, blue, green and yellow), so
-    the text keeps its contrast whatever the tokens are. An `image` is checked by the URL policy
+    the text keeps its contrast with the default tokens, in both schemes. An `image` is checked by
+    the URL policy
 - `image` needs an `alt`; an empty one says the picture is decoration. Give `width` and `height`
     both, so the page reserves the space; `lazy=False` for the picture seen first
 - `logo` shows the `Logo` of the `Branding` in the context ([Branding](frontend.md#icon-and-logo)):
@@ -320,8 +321,9 @@ ui.icon("warning", label="Late")
 | `download_button(label, *, endpoint, variant="secondary", size="medium", block=False, id=None, data=None, icon="download")`   | A link which looks like a button and saves the file a route sends with `download_response`, without leaving the page |
 | `button_group(*buttons, label)`                                                                                               | Buttons which belong together, in a row, as a named group                                                            |
 
-Variants are `primary`, `secondary`, `ghost`, `danger` and `subtle-danger` (a soft red fill with a
-darker red text, for a destructive action which should not shout); sizes `small` and `medium`.
+Variants are `primary`, `secondary`, `ghost`, `danger` and `subtle-danger` (a soft red fill with red
+text drawn toward the page text - darker in the light scheme, lighter in the dark one - for a
+destructive action which should not shout); sizes `small` and `medium`.
 
 ```python
 from paive import Action, ui
@@ -574,11 +576,12 @@ accessible name and tooltip) removes them. The rest are statuses: they carry no 
 as the polite live region announces them, and they fade away by CSS after `duration` seconds - 8
 when `duration` is `None`, else a number from 1 to 600 (anything else is a `MarkupError`), waiting
 while hovered or focused. A `title` is a short line above the `text` and an `action` (a `ui.link`,
-say) stands before the dismiss button; a toast without a `title` shows its text in the look of one.
-A duration other than the default is applied by the client script, as a style attribute is not
-allowed by the content security policy: a status toast which fades carries its duration in
-milliseconds (`data-toast`) and the script times the fade; the value is empty on an alert and on a
-persistent toast. An alert always stays, so a number for one is a `MarkupError`.
+say) stands before the dismiss button, so a toast which fades takes none (a `MarkupError`: it is
+gone before a keyboard or screen-reader reader can reach it); a toast without a `title` shows its
+text in the look of one. A duration other than the default is applied by the client script, as a
+style attribute is not allowed by the content security policy: a status toast which fades carries
+its duration in milliseconds (`data-toast`) and the script times the fade; the value is empty on an
+alert and on a persistent toast. An alert always stays, so a number for one is a `MarkupError`.
 `duration="persistent"` keeps a toast of any tone until it is dismissed, with the same dismiss
 button - for a notice which must not vanish on a reader who needs more time (WCAG 2.2.1). A
 dismissed toast hands the focus to the next one, else back to the element which had it before the
@@ -998,7 +1001,9 @@ Accessibility, which every field shares:
     `value`; a `value` which is not the value of an enabled option, and a repeated option value, are
     errors
 - `slider` shows its value in an `output` (`<id>-output`) which the client script keeps in step; it
-    is no live region, as a slider announces its own value. Without `value` it starts in the middle
+    is no live region, as a slider announces its own value. The script also keeps the fill of the
+    track (`--slider-value`): without it Chromium and WebKit draw the track without a fill. Without
+    `value` it starts in the middle
 - `switch` is for a setting which applies at once, `checkbox` for a choice sent with a form: give a
     `switch` an `action=` and a change sends it - the switch with it, `name` and `value` while on,
     nothing while off - the newest request replacing a running one. A `checkbox` and a `switch` take

@@ -150,7 +150,12 @@ HEADINGS: Final[Mapping[Heading, Callable[..., Node]]] = _Headings(
 KEY_TEXT: Final = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
 
-def readable_on(color: str, /) -> str:
+# Neutral/200 of the design - the edge of a control at rest, between the decorative border and the
+# strong one - which the palette has no token for
+NEUTRAL_EDGE: Final = "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 25%)"
+
+
+def _readable_on(color: str, /) -> str:
     # the tone colour drawn toward the page text: darker in light, lighter in dark - the text of the
     # tinted looks (a badge, a message), 4.5:1 or more on the tint, the surface, the page and
     # ``--pv-accent-soft`` in both schemes (the tests prove it)
@@ -177,17 +182,18 @@ class ToneLook(NamedTuple):
     paint: TonePaint | None
 
 
+# the paint of each tone, whose ``text`` is the one readable text on a tint: the badge, the message,
+# the avatar pairs, the strings of JSON, the error summary and the subtle-danger button read it
+SUCCESS_PAINT: Final = TonePaint("var(--pv-ok)", "var(--pv-ok-soft)", _readable_on("var(--pv-ok)"))
+WARNING_PAINT: Final = TonePaint(
+    "var(--pv-warn)", "var(--pv-warn-soft)", _readable_on("var(--pv-warn)")
+)
+ERROR_PAINT: Final = TonePaint("var(--pv-bad)", "var(--pv-bad-soft)", _readable_on("var(--pv-bad)"))
 TONES: Final[Mapping[Tone, ToneLook]] = {
     "info": ToneLook("status", None),
-    "success": ToneLook(
-        "status", TonePaint("var(--pv-ok)", "var(--pv-ok-soft)", readable_on("var(--pv-ok)"))
-    ),
-    "warning": ToneLook(
-        "alert", TonePaint("var(--pv-warn)", "var(--pv-warn-soft)", readable_on("var(--pv-warn)"))
-    ),
-    "error": ToneLook(
-        "alert", TonePaint("var(--pv-bad)", "var(--pv-bad-soft)", readable_on("var(--pv-bad)"))
-    ),
+    "success": ToneLook("status", SUCCESS_PAINT),
+    "warning": ToneLook("alert", WARNING_PAINT),
+    "error": ToneLook("alert", ERROR_PAINT),
 }
 
 # what a request does to the activated control: it is dropped while another one runs, never

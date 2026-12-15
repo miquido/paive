@@ -615,6 +615,14 @@ def test_a_toast_shows_its_action_before_the_dismiss_button() -> None:
     assert "color:var(--pv-accent-fg)" in compact(STYLES)
 
 
+def test_an_action_on_a_toast_which_fades_is_refused() -> None:
+    link = htmx.a("Retry", href="/retry")
+    for tone in ("info", "success"):
+        with pytest.raises(MarkupError, match="action is given"):
+            toast("x", tone=tone, action=link)  # pyright: ignore[reportArgumentType]
+    assert "Retry" in render(toast("x", duration="persistent", action=link))
+
+
 def test_a_toast_takes_its_title_and_action_by_keyword_only() -> None:
     with pytest.raises(TypeError):
         toast("x", "Title")  # pyright: ignore[reportCallIssue]

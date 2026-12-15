@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from typing import Final, Literal, cast
 
 from paive._context import state_of
@@ -7,6 +7,7 @@ from paive._hooks import COPY, COPY_FROM, COPY_TEXT, DOWNLOAD_FRAME, SPIN
 from paive._routing import Address, address_for, download_address
 from paive.components import _icons
 from paive.components._base import (
+    ERROR_PAINT,
     SYNC_DROP,
     SYNC_REPLACE,
     TEXT_STYLES,
@@ -60,6 +61,21 @@ def pending_rules(within: str = "", /) -> Mapping[str, Mapping[str, str]]:
     }
 
 
+# a disabled button is flat: the fill of a disabled one and the text colour of one, no dimming. It
+# is a ``disabled`` button or one which says it by ``aria-disabled`` (a button which keeps the
+# focus, as the bulk actions without a selection). The rules of the pointer name ``_ENABLED``, so a
+# disabled button does not answer to them
+_ENABLED: Final = ':not([disabled]):not([aria-disabled="true"])'
+_DISABLED_FILL: Final[Mapping[str, str]] = {
+    "color": "var(--pv-text-disabled)",
+    "background": "var(--pv-fill-disabled)",
+}
+
+
+def _when_disabled(look: Mapping[str, str], /) -> Mapping[str, Mapping[str, str]]:
+    return {"[disabled]": look, '[aria-disabled="true"]': look}
+
+
 # styles are plain values - the application declares them as `Styles` state, see `STYLES`
 # the edge is transparent, never a colour: a translucent fill under a coloured edge shows twice
 # there, and the transparent edge is what forced colours draw. It takes 1px of the side padding, so
@@ -89,28 +105,22 @@ _BUTTON: Final = htmx.style(
     when={
         ":hover": {"text-decoration": "none"},
         ":focus-visible": focus_ring(2),
-        "[disabled]": {"cursor": "not-allowed"},
+        **_when_disabled({"cursor": "not-allowed"}),
         **pending_rules(),
     },
     media={"(prefers-reduced-motion: reduce)": {"--button-spin": "none"}},
 )
-# a disabled button is flat: the fill of a disabled one and the text colour of one, no dimming. The
-# rules of the pointer name ``:not([disabled])``, so a disabled button does not answer to them
-_DISABLED_FILL: Final[Mapping[str, str]] = {
-    "color": "var(--pv-text-disabled)",
-    "background": "var(--pv-fill-disabled)",
-}
 # a state "a step or two darker" than the fill it starts from is that fill mixed with black, so the
 # dark scheme follows by itself
 _BUTTON_VARIANTS: Final[Mapping[Variant, Style]] = {
     # the fill under the pointer is its own token, the pressed one a darker mix of it
     "primary": htmx.style(
         when={
-            ":not([disabled]):hover": {"background": "var(--pv-accent-hover)"},
-            ":not([disabled]):active": {
+            f"{_ENABLED}:hover": {"background": "var(--pv-accent-hover)"},
+            f"{_ENABLED}:active": {
                 "background": "color-mix(in srgb, var(--pv-accent-hover), black 23%)"
             },
-            "[disabled]": _DISABLED_FILL,
+            **_when_disabled(_DISABLED_FILL),
         }
     ),
     # the translucent fill is the shape
@@ -118,9 +128,9 @@ _BUTTON_VARIANTS: Final[Mapping[Variant, Style]] = {
         color="var(--pv-text)",
         background="var(--pv-fill)",
         when={
-            ":not([disabled]):hover": {"background": "var(--pv-fill-hover)"},
-            ":not([disabled]):active": {"background": "var(--pv-fill-pressed)"},
-            "[disabled]": _DISABLED_FILL,
+            f"{_ENABLED}:hover": {"background": "var(--pv-fill-hover)"},
+            f"{_ENABLED}:active": {"background": "var(--pv-fill-pressed)"},
+            **_when_disabled(_DISABLED_FILL),
         },
     ),
     # no fill at rest, one under the pointer and pressed
@@ -128,9 +138,9 @@ _BUTTON_VARIANTS: Final[Mapping[Variant, Style]] = {
         color="var(--pv-text)",
         background="transparent",
         when={
-            ":not([disabled]):hover": {"background": "var(--pv-fill-ghost-hover)"},
-            ":not([disabled]):active": {"background": "var(--pv-fill-ghost-pressed)"},
-            "[disabled]": {"color": "var(--pv-text-disabled)"},
+            f"{_ENABLED}:hover": {"background": "var(--pv-fill-ghost-hover)"},
+            f"{_ENABLED}:active": {"background": "var(--pv-fill-ghost-pressed)"},
+            **_when_disabled({"color": "var(--pv-text-disabled)"}),
         },
     ),
     # --pv-bad is a text colour, too light a fill for white in the dark scheme: the fill is its
@@ -138,34 +148,36 @@ _BUTTON_VARIANTS: Final[Mapping[Variant, Style]] = {
     "danger": htmx.style(
         background="var(--pv-bad-fill)",
         when={
-            ":not([disabled]):hover": {
+            f"{_ENABLED}:hover": {
                 "background": "color-mix(in srgb, var(--pv-bad-fill), black 17%)"
             },
-            ":not([disabled]):active": {
+            f"{_ENABLED}:active": {
                 "background": "color-mix(in srgb, var(--pv-bad-fill), black 31%)"
             },
             ":focus-visible": focus_ring(2, color="var(--pv-focus-danger)"),
-            "[disabled]": _DISABLED_FILL,
+            **_when_disabled(_DISABLED_FILL),
         },
     ),
-    # a quiet destructive button: the tint of an error, its text a little further from the page
-    # than --pv-bad (towards --pv-text, which darkens it in the light scheme and lightens it in the
-    # dark one), the fill growing towards --pv-bad under the pointer and pressed
+    # a quiet destructive button: the tint of an error and the text of an error on a tint (--pv-bad
+    # drawn towards --pv-text, which darkens it in the light scheme and lightens it in the dark
+    # one), the fill growing towards --pv-bad under the pointer and pressed
     "subtle-danger": htmx.style(
-        color="color-mix(in srgb, var(--pv-bad), var(--pv-text) 20%)",
+        color=ERROR_PAINT.text,
         background="var(--pv-bad-soft)",
         when={
-            ":not([disabled]):hover": {
+            f"{_ENABLED}:hover": {
                 "background": "color-mix(in srgb, var(--pv-bad-soft), var(--pv-bad) 10%)"
             },
-            ":not([disabled]):active": {
+            f"{_ENABLED}:active": {
                 "background": "color-mix(in srgb, var(--pv-bad-soft), var(--pv-bad) 20%)"
             },
             ":focus-visible": focus_ring(2, color="var(--pv-focus-danger)"),
-            "[disabled]": _DISABLED_FILL,
+            **_when_disabled(_DISABLED_FILL),
         },
     ),
 }
+# the variants which mark an action as destructive
+DESTRUCTIVE_VARIANTS: Final[Set[Variant]] = frozenset({"danger", "subtle-danger"})
 _BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
     "medium": None,
     # the minimum height keeps the target at 24px whatever the root size is
@@ -182,7 +194,8 @@ _BUTTON_BLOCK: Final = htmx.style(display="flex", width="100%")
 _ICON_BUTTON: Final = htmx.style(padding="0", width="2rem")
 _ICON_BUTTON_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
     "medium": None,
-    "small": htmx.style(width="1.5rem"),
+    # the minimum width keeps the target at 24px whatever the root size is
+    "small": htmx.style(width="1.5rem", min_width="24px"),
 }
 # the row of a copy button and its status (the muted text which says it copied)
 _COPY_ROW: Final = htmx.style(
@@ -368,7 +381,7 @@ def icon_button(
         What the button does - its accessible name and its tooltip (``title``), required because
         the icon is no name.
     action : Action | Literal["submit"] | None
-        As for ``button``.
+        As for ``button``, except that it does not take ``"reset"``.
     variant : Variant
         Look of the button, ``ghost`` when not given.
     size : ButtonSize

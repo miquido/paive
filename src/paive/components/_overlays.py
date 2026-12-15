@@ -26,6 +26,7 @@ from paive.components._base import (
     plain_name,
 )
 from paive.components._buttons import (
+    DESTRUCTIVE_VARIANTS,
     action_attributes,
     button_styles,
     icon_button_styles,
@@ -406,7 +407,7 @@ def confirm_dialog(
     title_id: str = _title_id(element)
     message_id: str = f"{element}-message"
     sent: ActionAttributes = action_attributes(action)
-    destructive: bool = variant in ("danger", "subtle-danger")
+    destructive: bool = variant in DESTRUCTIVE_VARIANTS
     if action.target is None:
         # the button is in the dialog which the click closes: nothing of the answer goes into it
         sent["hx_swap"] = "none"

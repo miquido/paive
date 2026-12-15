@@ -436,7 +436,7 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     into the region itself beside that one (no live region is nested), and stay until dismissed. A
     number of `duration` seconds (1 to 600, else `MarkupError`) sets the fade of a status toast and
     is a `MarkupError` for an error or warning. `duration="persistent"` keeps a toast of any tone
-    until it is dismissed, with a dismiss icon button (`dismiss_label` for a toast which fades is a `MarkupError`). A `target` given as text must be a `ui.toast_region` (a status toast sent to another element is dropped) and must not hold a `:` or a `,`
+    until it is dismissed, with a dismiss icon button (`dismiss_label` or `action` for a toast which fades is a `MarkupError`). A `target` given as text must be a `ui.toast_region` (a status toast sent to another element is dropped) and must not hold a `:` or a `,`
     (htmx 4 cuts the out-of-band swap there; a status toast goes to a child of the target): a `MarkupError`, use a `Target`. `TOASTS` is the default `Target(id="toasts")`. To
     answer with a toast only, answer `update(ui.toast(...))`: the sender is left alone. With
     `fragment_response` make the request `swap="none"` and answer `ui.toast(...)` alone: htmx

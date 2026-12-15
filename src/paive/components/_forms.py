@@ -6,7 +6,9 @@ from paive._hooks import ERROR_SUMMARY, FORM_RESET
 from paive._routing import Address, address_for
 from paive.binding import FieldMessage
 from paive.components._base import (
+    ERROR_PAINT,
     HEADINGS,
+    NEUTRAL_EDGE,
     SYNC_REPLACE,
     TEXT_STYLES,
     Action,
@@ -19,7 +21,6 @@ from paive.components._base import (
     focus_ring,
     optional_name,
     own_id,
-    readable_on,
     styled,
     target_selector,
 )
@@ -68,7 +69,7 @@ _FORM: Final = htmx.style(
 _FILTERS: Final = htmx.style(
     {
         # Neutral/200 to /400 of the design, and Brand/200, /300 and the mark: steps of the edge
-        "--filter-edge": "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 25%)",
+        "--filter-edge": NEUTRAL_EDGE,
         "--filter-edge-hover": "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 55%)",
         "--filter-edge-pressed": "var(--pv-border-strong)",
         "--filter-on": "color-mix(in srgb, var(--pv-accent-fg) 50%, var(--pv-surface))",
@@ -127,7 +128,7 @@ _ERROR_SUMMARY: Final = htmx.style(
     grid_template_columns="1rem 1fr",
     column_gap="0.5rem",
     padding="0.75rem 1rem",
-    color=readable_on("var(--pv-bad)"),
+    color=ERROR_PAINT.text,
     outline="1px solid transparent",
     background="color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)",
     border_radius="var(--pv-radius)",

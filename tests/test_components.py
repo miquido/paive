@@ -36,7 +36,7 @@ from paive.components._buttons import (
     icon_button_styles,
     link_button,
 )
-from paive.components._data import _NUMERIC, code_block, table
+from paive.components._data import _BULK, _NUMERIC, code_block, table
 from paive.components._feedback import (
     _BADGE,
     _BADGE_TONES,
@@ -106,7 +106,8 @@ def _mixed(first: str, second: str, share: int, /) -> str:
 
 
 def _color_of(value: str, colors: Mapping[str, str], /) -> str:
-    # a ``var(--token)``, ``black`` or one ``color-mix(in srgb, A, B N%)`` of those, as ``#rrggbb``
+    # a ``var(--token)``, ``black`` or one ``color-mix(in srgb, A, B N%)`` / ``(A N%, B)`` of those,
+    # as ``#rrggbb``
     value = value.strip()
     if value == "black":
         return "#000000"
@@ -114,10 +115,18 @@ def _color_of(value: str, colors: Mapping[str, str], /) -> str:
     if (token := re.fullmatch(r"var\((--[\w-]+)\)", value)) is not None:
         return colors[token.group(1)]
 
+    if (toward := re.fullmatch(r"color-mix\(in srgb, (.+) (\d+)%, (.+)\)", value)) is not None:
+        first, share, second = toward.groups()
+        return _mixed(_color_of(second, colors), _color_of(first, colors), int(share))
+
     found = re.fullmatch(r"color-mix\(in srgb, (.+), (.+?) (\d+)%\)", value)
     assert found is not None, value
     first, second, share = found.groups()
     return _mixed(_color_of(first, colors), _color_of(second, colors), int(share))
+
+
+# what every rule of the pointer of a button starts with: neither disabled nor aria-disabled
+ENABLED = ':not([disabled]):not([aria-disabled="true"])'
 
 
 def _rule(style: Style, suffix: str, property_: str, /) -> str:
@@ -143,7 +152,7 @@ def test_the_text_of_a_button_with_a_fill_is_readable_on_it(scheme: int) -> None
 
     # and on every fill the pointer and a press bring
     for variant in ("primary", "danger"):
-        for state in (":not([disabled]):hover", ":not([disabled]):active"):
+        for state in (f"{ENABLED}:hover", f"{ENABLED}:active"):
             fill = _color_of(_rule(_BUTTON_VARIANTS[variant], state, "background"), colors)
             assert contrast(colors["--pv-accent-text"], fill) >= 4.5, (variant, state)
 
@@ -153,7 +162,7 @@ def test_the_text_of_the_subtle_danger_button_is_readable_on_its_fills(scheme: i
     colors = scheme_values(scheme)
     style = _BUTTON_VARIANTS["subtle-danger"]
     text = _color_of(_rule(style, "", "color"), colors)
-    for state in ("", ":not([disabled]):hover", ":not([disabled]):active"):
+    for state in ("", f"{ENABLED}:hover", f"{ENABLED}:active"):
         fill = (
             _color_of(_rule(style, state, "background"), colors)
             if state
@@ -179,14 +188,14 @@ def test_the_subtle_danger_button_is_a_tint_with_the_ring_of_a_danger_button() -
 
 def test_the_darker_states_of_the_fills_are_mixes_with_black_and_no_filter() -> None:
     primary = _BUTTON_VARIANTS["primary"]
-    assert _rule(primary, ":not([disabled]):active", "background") == (
+    assert _rule(primary, f"{ENABLED}:active", "background") == (
         "color-mix(in srgb, var(--pv-accent-hover), black 23%)"
     )
     danger = _BUTTON_VARIANTS["danger"]
-    assert _rule(danger, ":not([disabled]):hover", "background") == (
+    assert _rule(danger, f"{ENABLED}:hover", "background") == (
         "color-mix(in srgb, var(--pv-bad-fill), black 17%)"
     )
-    assert _rule(danger, ":not([disabled]):active", "background") == (
+    assert _rule(danger, f"{ENABLED}:active", "background") == (
         "color-mix(in srgb, var(--pv-bad-fill), black 31%)"
     )
     for style in (_BUTTON, *_BUTTON_VARIANTS.values()):
@@ -196,7 +205,7 @@ def test_the_darker_states_of_the_fills_are_mixes_with_black_and_no_filter() -> 
 def test_only_the_primary_button_fills_with_the_hover_token_under_the_pointer() -> None:
     assert "filter" not in _BUTTON.css
     primary = _BUTTON_VARIANTS["primary"]
-    assert _rule(primary, ":not([disabled]):hover", "background") == "var(--pv-accent-hover)"
+    assert _rule(primary, f"{ENABLED}:hover", "background") == "var(--pv-accent-hover)"
     for variant in ("secondary", "ghost", "danger", "subtle-danger"):
         assert "--pv-accent-hover" not in _BUTTON_VARIANTS[variant].css
 
@@ -204,36 +213,44 @@ def test_only_the_primary_button_fills_with_the_hover_token_under_the_pointer() 
 def test_the_secondary_button_is_a_fill_and_the_ghost_one_has_none_at_rest() -> None:
     secondary = _BUTTON_VARIANTS["secondary"].css.replace(": ", ":")
     assert "{color:var(--pv-text);background:var(--pv-fill)" in secondary
-    assert ":not([disabled]):hover{background:var(--pv-fill-hover)}" in secondary
-    assert ":not([disabled]):active{background:var(--pv-fill-pressed)}" in secondary
+    assert f"{ENABLED}:hover{{background:var(--pv-fill-hover)}}" in secondary
+    assert f"{ENABLED}:active{{background:var(--pv-fill-pressed)}}" in secondary
     ghost = _BUTTON_VARIANTS["ghost"].css.replace(": ", ":")
     assert "{color:var(--pv-text);background:transparent}" in ghost
     # no border at rest: the edge is the transparent one of every button
     assert "--pv-border" not in ghost
-    assert ":not([disabled]):hover{background:var(--pv-fill-ghost-hover)}" in ghost
-    assert ":not([disabled]):active{background:var(--pv-fill-ghost-pressed)}" in ghost
+    assert f"{ENABLED}:hover{{background:var(--pv-fill-ghost-hover)}}" in ghost
+    assert f"{ENABLED}:active{{background:var(--pv-fill-ghost-pressed)}}" in ghost
     # the fill is the shape and the hover, so neither lightens by a filter
     assert "filter" not in secondary
     assert "filter" not in ghost
 
 
 def test_a_disabled_button_is_flat_and_does_not_answer_to_the_pointer() -> None:
-    flat = "[disabled]{color:var(--pv-text-disabled);background:var(--pv-fill-disabled)}"
-    for variant in ("primary", "secondary", "danger", "subtle-danger"):
-        assert flat in _BUTTON_VARIANTS[variant].css.replace(": ", ":"), variant
+    # a button is disabled by the attribute or by aria-disabled, the look is the same
+    for attribute in ("[disabled]", '[aria-disabled="true"]'):
+        flat = f"{attribute}{{color:var(--pv-text-disabled);background:var(--pv-fill-disabled)}}"
+        for variant in ("primary", "secondary", "danger", "subtle-danger"):
+            assert flat in _BUTTON_VARIANTS[variant].css.replace(": ", ":"), (variant, attribute)
 
-    assert "[disabled]{color:var(--pv-text-disabled)}" in _BUTTON_VARIANTS["ghost"].css.replace(
-        ": ", ":"
-    )
+        assert f"{attribute}{{color:var(--pv-text-disabled)}}" in _BUTTON_VARIANTS[
+            "ghost"
+        ].css.replace(": ", ":")
+        assert f"{attribute}{{cursor:not-allowed}}" in _BUTTON.css.replace(": ", ":")
     # no dimming of a disabled one, whatever its look
     assert "opacity" not in _BUTTON.css.replace(": ", ":").split("[disabled]{")[1].split("}")[0]
-    # every rule of the pointer leaves a disabled button alone
+    # the bar of the bulk actions adds no look of its own to a button without a selection
+    assert "aria-disabled" not in _BULK.css
+    # every rule of the pointer leaves a disabled button alone, whichever way it says so
     for variant in ("primary", "secondary", "ghost", "danger", "subtle-danger"):
         for selector in re.findall(
-            r"\.[\w-]+((?::[\w()\[\]-]+)+)\{", _BUTTON_VARIANTS[variant].css
+            r"\.[\w-]+((?::[\w()\[\]=\"-]+)+)\{", _BUTTON_VARIANTS[variant].css
         ):
             if ":hover" in selector or ":active" in selector:
-                assert selector.startswith(":not([disabled])"), (variant, selector)
+                assert selector.startswith(ENABLED), (
+                    variant,
+                    selector,
+                )
 
 
 def test_the_focus_ring_of_every_control_is_the_focus_token() -> None:
@@ -522,6 +539,8 @@ def test_an_icon_button_is_a_square_of_the_height_of_a_button() -> None:
     assert _rule(_ICON_BUTTON, "", "padding") == "0"
     assert _rule(_ICON_BUTTON, "", "width") == "2rem"
     assert _rule(small, "", "width") == "1.5rem"
+    # a target of 24px whatever the root size is (WCAG 2.5.8)
+    assert _rule(small, "", "min-width") == "24px"
     for size, side in (("medium", "2rem"), ("small", "1.5rem")):
         declared = [
             dict(rule.declarations)

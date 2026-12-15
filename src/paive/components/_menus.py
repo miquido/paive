@@ -77,14 +77,14 @@ _MENU_DANGER: Final = htmx.style(
         ":focus": {"background": "color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)"},
     },
 )
-# the hint of a shortcut is pushed to the end of the entry; its text is secondary, on the surface of
-# the panel, so it is the tertiary one
+# the hint of a shortcut is pushed to the end of the entry; its text is secondary and also sits on
+# the hover and focus fill of the entry, where the tertiary text is under 4.5:1
 _MENU_SHORTCUT: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     margin_inline_start="auto",
     padding_inline_start="0.5rem",
     white_space="nowrap",
-    color="var(--pv-text-tertiary)",
+    color="var(--pv-muted)",
 )
 _MENU_SEPARATOR: Final = htmx.style(height="1px", margin="0.25rem 0", background="var(--pv-border)")
 

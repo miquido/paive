@@ -181,7 +181,9 @@ def toast(
     action : Child
         What the reader can do about the notice, shown before the dismiss button - a ``ui.link``
         (in the accent colour) or a small button the caller makes. It is the caller's content: no
-        ``Texts`` word stands behind it. Nothing when not given.
+        ``Texts`` word stands behind it. Nothing when not given. A toast which fades is gone
+        after seconds, before a keyboard or screen-reader reader can reach the action, so an
+        ``action`` given for it is a ``MarkupError``.
     tone : Tone
         ``info``, ``success``, ``warning`` or ``error`` - the icon and its color, and what decides
         how it is announced and whether it stays.
@@ -209,6 +211,7 @@ def toast(
     title = optional_name(title, what="A toast title")
     fades: bool = role == "status" and duration != "persistent"
     refuse_unused("dismiss_label", dismiss_label, not fades, needs="a toast which stays")
+    refuse_unused("action", action, not fades, needs="a toast which stays")
     texts: Texts = state_of(Texts)
     dismiss_label = accessible_name(
         texts.toast_dismiss_label if dismiss_label is None else dismiss_label,

@@ -266,7 +266,7 @@ def list_row(
     the row is one big target - the ``trailing`` content stays above it and clickable, and so
     does nothing else: put no controls into ``leading``. The ``current`` row (one which needs an
     ``href``) is marked ``aria-current="page"``, and by a border and a bold title as well. A row
-    is at least 45px high.
+    is at least 3rem high.
     """
     if current and href is None:
         raise MarkupError("A current row needs an href - it is the link which is current")
@@ -359,8 +359,8 @@ def nav_list(
     """Links in a ``nav`` landmark named ``label`` - a side menu or, ``horizontal``, a top bar.
 
     ``current`` is the ``href`` of the item which leads to the page shown, none when not given:
-    that item is marked ``aria-current="page"``, by a tint and a bold label as well. It is an
-    address, compared as text with the ``href`` of each item as resolved - a handler matches the
+    that item is marked ``aria-current="page"``, by a tint and a label of weight 500 as well. It is
+    an address, compared as text with the ``href`` of each item as resolved - a handler matches the
     same handler, or the root-absolute address it resolves to (with mount and root path), and
     never a relative text address such as ``"tasks"``. The parameter of the language, which the
     address of a handler carries in a request of a ``Localization`` (see ``address``), is left out

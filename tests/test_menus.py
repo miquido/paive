@@ -6,6 +6,7 @@ from paive.components._menus import _MENU_DANGER, menu
 from paive.markup import MarkupError, render
 from tests._client import client_source
 from tests._helpers import GROUNDS, compact, composited, contrast, scheme_values
+from tests._mixes import resolved
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -237,15 +238,18 @@ def test_a_disabled_entry_still_shows_its_shortcut() -> None:
     assert ">Q</span>" in html
 
 
-def test_the_shortcut_is_12_16_tertiary_and_pushed_to_the_end() -> None:
+def test_the_shortcut_is_12_16_muted_and_pushed_to_the_end() -> None:
     sheet = compact(STYLES)
     assert (
         "font-size:0.75rem;line-height:calc(16 / 12);font-weight:400;margin-inline-start:auto;"
-        "padding-inline-start:0.5rem;white-space:nowrap;color:var(--pv-text-tertiary)" in sheet
+        "padding-inline-start:0.5rem;white-space:nowrap;color:var(--pv-muted)" in sheet
     )
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-def test_the_shortcut_is_readable_on_the_panel(scheme: int) -> None:
+def test_the_shortcut_is_readable_on_the_panel_and_on_the_hover_fill(scheme: int) -> None:
     colors = scheme_values(scheme)
-    assert contrast(colors["--pv-text-tertiary"], colors["--pv-surface"]) >= 4.5
+    surface = colors["--pv-surface"]
+    hover = resolved(colors["--pv-fill-ghost-hover"], colors, surface)
+    assert contrast(colors["--pv-muted"], surface) >= 4.5
+    assert contrast(colors["--pv-muted"], hover) >= 4.5

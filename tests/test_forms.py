@@ -6,7 +6,7 @@ from paive import FieldMessage
 from paive.branding import asset_text
 from paive.components import ERROR_SUMMARY, STYLES, Target
 from paive.components import _forms as forms
-from paive.components._base import HEADINGS, readable_on
+from paive.components._base import ERROR_PAINT, HEADINGS
 from paive.components._forms import _ACTIONS, error_summary, fieldset, form, form_actions
 from paive.markup import MarkupError, Style, render
 from tests._helpers import contrast, scheme_values
@@ -269,7 +269,7 @@ def test_the_selects_of_filters_are_filter_buttons_applied_once_a_value_is_chose
 def test_an_error_summary_is_a_tint_of_the_danger_fill_with_the_error_icon() -> None:
     css = forms._ERROR_SUMMARY.css.replace(": ", ":")
     assert "background:color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)" in css
-    assert f"color:{readable_on('var(--pv-bad)')}" in css
+    assert f"color:{ERROR_PAINT.text}" in css
     assert "border-radius:var(--pv-radius)" in css
     assert "padding:0.75rem 1rem" in css
     assert "border:" not in css

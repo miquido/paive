@@ -32,6 +32,7 @@ from paive._moments import (
 )
 from paive._routing import Address
 from paive.components._base import (
+    NEUTRAL_EDGE,
     TEXT_STYLES,
     Action,
     ActionAttributes,
@@ -102,7 +103,6 @@ FIELD_INPUT: Final = htmx.style(
     border_radius="var(--pv-radius)",
     when={
         ":is(input, select)": {"height": "2rem"},
-        "[type=file]": {"height": "auto"},
         "::placeholder": {"color": "var(--pv-muted)", "opacity": 1},
         # the states below come later than the pointer, of the same weight, so they win over it
         ":hover": {"background": "var(--pv-border)"},
@@ -214,8 +214,7 @@ _MARK_COLORS: Final[Mapping[str, str]] = {
     "--mark-ground": "var(--pv-surface)",
     "--mark-check": "var(--pv-surface)",
     "--mark-focus": "var(--pv-focus)",
-    # Neutral/200 of the design, between the decorative and the strong border
-    "--mark-off": "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 25%)",
+    "--mark-off": NEUTRAL_EDGE,
     "--mark-off-fill": "var(--pv-border)",
     "--mark-off-check": "var(--pv-text-disabled)",
     "--mark-edge": "var(--mark-rest)",
@@ -430,6 +429,7 @@ _SLIDER_HEAD: Final = htmx.style(
 # the label of a slider is drawn as a label of a choice, at the weight of a button
 _SLIDER_LABEL: Final = htmx.style({**TEXT_STYLES["label-medium"], "font-weight": 500})
 _SLIDER_VALUE: Final = htmx.style(TEXT_STYLES["code-medium"], font_variant_numeric="tabular-nums")
+
 # a slider: a 4px track filled up to the thumb, a 1.25rem thumb with a 5px ring of the mark. Firefox
 # fills the track by itself (``::-moz-range-progress``); Chromium and WebKit draw it by a gradient
 # up to ``--slider-value`` (0 to 1), which the client script keeps as the thumb moves - without the
@@ -444,8 +444,7 @@ _SLIDER: Final = htmx.style(
         "--slider-thumb": "var(--pv-surface)",
         "--slider-focus": "var(--pv-focus)",
         "--slider-halo": "color-mix(in srgb, var(--pv-accent) 12%, transparent)",
-        # Neutral/200 of the design, between the decorative and the strong border
-        "--slider-off": "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 25%)",
+        "--slider-off": NEUTRAL_EDGE,
         "--slider-fill": "var(--slider-ring)",
         "--slider-shadow": "none",
     },
@@ -459,9 +458,10 @@ _SLIDER: Final = htmx.style(
         "::-webkit-slider-runnable-track": {
             "height": "0.25rem",
             "border-radius": "2px",
+            # the fill starts at the start of the track: ``--slider-to`` is ``left`` when rtl
             "background": (
-                "linear-gradient(to right, var(--slider-fill) calc(var(--slider-value, 0) * 100%), "
-                "var(--slider-track) 0)"
+                "linear-gradient(to var(--slider-to, right), "
+                "var(--slider-fill) calc(var(--slider-value, 0) * 100%), var(--slider-track) 0)"
             ),
         },
         "::-moz-range-track": {

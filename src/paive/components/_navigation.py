@@ -7,9 +7,10 @@ from haiway import State, Verifier
 
 from paive._context import state_of
 from paive._events import SHOW
-from paive._hooks import LOAD_MORE, TABS
+from paive._hooks import LOAD_MORE, TAB_LABEL, TABS
 from paive._routing import Address, address, address_for, comparable
 from paive.components._base import (
+    NEUTRAL_EDGE,
     TEXT_STYLES,
     Action,
     Target,
@@ -37,8 +38,6 @@ PAGE_PARAM: Final = "page"
 # how many items breadcrumbs shows before the middle ones are folded into a menu
 _CRUMBS_SHOWN: Final = 4
 
-# the name of the data attribute which repeats a tab's label for the hidden bold copy of it
-_TAB_LABEL: Final = "label"
 _TABS: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
@@ -70,7 +69,7 @@ _TAB: Final = htmx.style(
     margin_bottom="-1px",
     when={
         "::after": {
-            "content": f'attr(data-{_TAB_LABEL}) / ""',
+            "content": f'attr(data-{TAB_LABEL}) / ""',
             "display": "block",
             "height": 0,
             "overflow": "hidden",
@@ -79,9 +78,7 @@ _TAB: Final = htmx.style(
         },
         ":hover": {
             "color": "var(--pv-text)",
-            "border-bottom-color": (
-                "color-mix(in srgb, var(--pv-border-strong) 25%, var(--pv-border))"
-            ),
+            "border-bottom-color": NEUTRAL_EDGE,
         },
         ":active": {"border-bottom-color": "var(--pv-border-strong)"},
         ":focus-visible": focus_ring(-2),
@@ -276,7 +273,7 @@ def nav_tabs(
                 hx_target=target.selector,
                 # a newer click replaces the request of the one before - its panel is stale
                 hx_sync="closest nav:replace",
-                data={_TAB_LABEL: tab.label},
+                data={TAB_LABEL: tab.label},
                 css=_tab_styles(tab.icon),
             )
             for index, tab in enumerate(items)
@@ -638,7 +635,7 @@ def tabs(
                     aria_selected=item.key == current,
                     # only the selected tab is in the tab order, the arrow keys move between them
                     tabindex=0 if item.key == current else -1,
-                    data={_TAB_LABEL: item.label},
+                    data={TAB_LABEL: item.label},
                     css=_tab_styles(item.icon),
                 )
                 for item in items
@@ -718,6 +715,7 @@ def breadcrumbs(
         Required when there are more than four items. Checked by the one rule of ids.
     more_label : str | None
         Names the button which opens the folded items - the accessible name and the tooltip of it.
+        It is used only when the path folds (more than four items).
     """
     texts: Texts = state_of(Texts)
     label = accessible_name(

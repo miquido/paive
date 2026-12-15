@@ -15,6 +15,7 @@ from paive.components import (
     Target,
     ui,
 )
+from paive.components._base import NEUTRAL_EDGE
 from paive.components._buttons import _BUTTON_BLOCK, _BUTTON_VARIANTS
 from paive.components._layout import button_group, scroll_area
 from paive.components._navigation import breadcrumbs, load_more, tabs
@@ -406,10 +407,7 @@ def test_a_tab_has_its_indicator_states_and_the_ring_inside() -> None:
     assert "padding:0.5rem 0.75rem calc(0.75rem - 2px)" in sheet
     assert "border-bottom:2px solid transparent" in sheet
     # hover and pressed darken the indicator, the selected tab keeps the accent after them
-    assert (
-        ":hover{color:var(--pv-text);border-bottom-color:"
-        "color-mix(in srgb, var(--pv-border-strong) 25%, var(--pv-border))}"
-    ) in sheet
+    assert (f":hover{{color:var(--pv-text);border-bottom-color:{NEUTRAL_EDGE}}}") in sheet
     assert ":active{border-bottom-color:var(--pv-border-strong)}" in sheet
     assert ":focus-visible{outline:2px solid var(--pv-focus);outline-offset:-2px}" in sheet
     selected = "{color:var(--pv-text);border-bottom-color:var(--pv-accent-fg);font-weight:500}"

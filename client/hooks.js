@@ -125,6 +125,7 @@ export const SELECTION_KEPT = "kept";
 export const SELECTION_CLEAR = "clear";
 export const SLIDER_OUTPUT = "slider-output";
 export const TABS = "tabs";
+export const TAB_LABEL = "label";
 export const TIMELINE = "timeline";
 export const TIMELINE_DAY = "day";
 export const TIMELINE_DAY_LABEL = "day-label";

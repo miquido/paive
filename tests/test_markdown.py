@@ -560,3 +560,7 @@ def test_a_task_checkbox_is_drawn_as_the_checkbox_of_the_fields_by_the_root() ->
     # declared before the margin of the prose, which the box of the checkbox would overwrite
     names = [style.name for style in STYLES.styles]
     assert names.index(_TASK_CHECKBOX.name) < names.index(PROSE.name)
+    # a class named by its hash, written once into the stylesheet - a rule for each of the rules
+    assert re.fullmatch(r"pv-[0-9a-f]{16}", _TASK_CHECKBOX.name)
+    assert names.count(_TASK_CHECKBOX.name) == 1
+    assert STYLES.stylesheet().count(f".{_TASK_CHECKBOX.name} li") == len(CHECKBOX.rules)

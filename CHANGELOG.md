@@ -30,7 +30,8 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     list: `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`, `::-moz-range-thumb`,
     `::-moz-range-track`, `::-moz-range-progress`, `::-webkit-progress-bar`,
     `::-webkit-progress-value`, `::-moz-progress-bar`. No other vendor pseudo-element is accepted.
-- The `subtle-danger` button variant (a `--pv-bad-soft` fill with a darker red text, a
+- The `subtle-danger` button variant (a `--pv-bad-soft` fill with `--pv-bad` drawn toward
+    `--pv-text` as its text - darker in the light scheme, lighter in the dark one - and a
     `--pv-focus-danger` ring), accepted wherever `Variant` is; a `confirm_dialog` with it starts its
     focus on Cancel, as with `danger`.
 - `ui.button(label, "reset")`: `action` also takes `"reset"`, a native reset button of its form.
@@ -41,7 +42,8 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     a "more" button, named by `more_label` (`Texts.breadcrumbs_more_label`, "Show hidden levels").
 - `ui.empty_state(icon=)`: an icon tile above the title.
 - `ui.toast(title=, action=)`: a title above the text and an action (a `ui.link`, say) before the
-    dismiss button.
+    dismiss button; a toast which fades takes no `action`, as it is gone before a keyboard or
+    screen-reader reader can reach it (a `MarkupError`).
 
 ### Changed
 
@@ -89,7 +91,9 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
 - **Breaking:** the look of the fields: a borderless `--pv-surface-2` box 2rem high, with a 2px
     `--pv-focus` bar at the bottom on focus and a `--pv-bad` bar on error; labels, hints and errors
     12/16 (an error shows an icon); checkboxes and radios drawn (a 16px box on a 24px target), the
-    switch 40x20, the slider drawn through the range pseudo-elements (a 4px track, a 20px thumb), a
+    switch 40x20, the slider drawn through the range pseudo-elements (a 4px track, a 20px thumb; the
+    page script keeps the fill of the track, `--slider-value`, and without it Chromium and WebKit
+    draw the track without a fill), a
     chevron icon on the select, form fields 1rem apart, fieldset legends 12/16. The segmented control
     is a track of ghost segments, the chosen one a surface fill at weight 500 (no bar), and a filter
     select looks like a filter button (an accent edge and the value when one is chosen). The combobox

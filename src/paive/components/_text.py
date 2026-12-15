@@ -10,8 +10,10 @@ from paive.branding import DARK_MEDIA, THEME_DARK, THEME_LIGHT, Branding
 from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
+    SUCCESS_PAINT,
     TEXT_STYLES,
     TONES,
+    WARNING_PAINT,
     Action,
     Heading,
     Size,
@@ -22,7 +24,6 @@ from paive.components._base import (
     focus_ring,
     own_id,
     picked,
-    readable_on,
     refuse_unused,
     styled,
 )
@@ -168,8 +169,8 @@ _AVATAR: Final = htmx.style(
 _AVATAR_TINTS: Final[Sequence[Style]] = (
     htmx.style(color="var(--pv-accent-fg)", background="var(--pv-accent-soft)"),
     htmx.style(color="var(--pv-avatar)", background="var(--pv-avatar-soft)"),
-    htmx.style(color=readable_on("var(--pv-ok)"), background="var(--pv-ok-soft)"),
-    htmx.style(color=readable_on("var(--pv-warn)"), background="var(--pv-warn-soft)"),
+    htmx.style(color=SUCCESS_PAINT.text, background="var(--pv-ok-soft)"),
+    htmx.style(color=WARNING_PAINT.text, background="var(--pv-warn-soft)"),
 )
 _AVATAR_SIZES: Final[Mapping[Size, Style]] = {
     "small": htmx.style(

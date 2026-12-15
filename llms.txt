@@ -642,7 +642,7 @@ Navigation, overlays and updates:
     live region inside the toast region announces it), an error or warning is a `role="alert"` put into the region itself, outside that one (no nested live regions), which stays until dismissed. A
     number of seconds (1 to 600) sets the fade of a status toast and raises `MarkupError` for an
     error or warning; `duration="persistent"` keeps a toast of any tone until dismissed (with a
-    dismiss icon button; `dismiss_label` for a fading toast is a `MarkupError`). A `target` given as
+    dismiss icon button; `dismiss_label` or `action` for a fading toast is a `MarkupError`). A `target` given as
     text must be a `ui.toast_region` (a status toast sent to another element is dropped) and must not hold a `:` or a `,` (htmx 4 cuts the swap there; a status toast goes to a child of the target): a `MarkupError`, use a `Target`. A
     toast-only answer is `update(ui.toast(...))`; with `fragment_response` the request needs
     `swap="none"`. To remove an element and say so, answer with
