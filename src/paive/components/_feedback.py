@@ -62,8 +62,8 @@ _BADGE_TONES: Final[Mapping[Tone, Style | None]] = {
 
 # the most lines a skeleton draws - a placeholder, not a page
 _MAX_SKELETON_LINES: Final = 50
-# a bar with its label and its value above it
-_GAUGE: Final = htmx.style(display="grid", gap="0.25rem")
+# a bar with its label and its value 6px above it
+_GAUGE: Final = htmx.style(display="grid", gap="0.375rem")
 _GAUGE_HEAD: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     display="flex",
@@ -72,7 +72,7 @@ _GAUGE_HEAD: Final = htmx.style(
     color="var(--pv-muted)",
     when={
         " > span:first-child": {"font-weight": 500},
-        " > span:last-child": {"font-variant-numeric": "tabular-nums"},
+        " > span:last-child": {"color": "var(--pv-text)", "font-variant-numeric": "tabular-nums"},
     },
 )
 # the track of 4px is drawn by the pseudo-elements of the bar, which a browser draws on its own
@@ -96,8 +96,34 @@ _PROGRESS_BAR: Final = htmx.style(
 _PROGRESS_INDETERMINATE: Final = htmx.style(
     width="100%", height="0.25rem", accent_color="var(--pv-accent-fg)"
 )
-# a meter is coloured by the browser by where its value falls: its parts cannot be styled here
-_METER_BAR: Final = htmx.style(width="100%", height="0.5rem", accent_color="var(--pv-accent-fg)")
+# the track of the progress bar, filled in the colour of where the value falls (``low``, ``high``,
+# ``optimum``). WebKit draws these parts only without ``appearance``; Firefox, whose fill takes a
+# tone only through pseudo-classes, keeps its own fill on this track
+_METER_BAR: Final = htmx.style(
+    appearance="none",
+    width="100%",
+    height="0.25rem",
+    overflow="hidden",
+    background="var(--pv-border)",
+    border=0,
+    border_radius="2px",
+    when={
+        "::-webkit-meter-bar": {
+            "background": "var(--pv-border)",
+            "border": 0,
+            "border-radius": "2px",
+        },
+        "::-webkit-meter-optimum-value": {"background": "var(--pv-ok)", "border-radius": "2px"},
+        "::-webkit-meter-suboptimum-value": {
+            "background": "var(--pv-warn)",
+            "border-radius": "2px",
+        },
+        "::-webkit-meter-even-less-good-value": {
+            "background": "var(--pv-bad)",
+            "border-radius": "2px",
+        },
+    },
+)
 # the ring is drawn by its borders, the one coloured part turns; with less motion it stands still
 # the space below is that of a message and of a paragraph - what follows does not touch it
 # a row of its own (``flex``, not ``inline-flex``), so two spinners do not run together on a line

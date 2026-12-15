@@ -26,10 +26,12 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     `thumbs-up`, `thumbs-down`, `gauge`, `panel-left-close`, `panel-left-open`, `chevrons-up-down`,
     `command`, `arrow-up-down`, `grip-vertical`, `tag`. The package licence is now
     `MIT AND 0BSD AND OFL-1.1 AND ISC`.
-- `htmx.style(when=)` accepts the vendor pseudo-elements of a range and a progress bar, a closed
-    list: `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`, `::-moz-range-thumb`,
-    `::-moz-range-track`, `::-moz-range-progress`, `::-webkit-progress-bar`,
-    `::-webkit-progress-value`, `::-moz-progress-bar`. No other vendor pseudo-element is accepted.
+- `htmx.style(when=)` accepts the vendor pseudo-elements of a range, a progress bar and a meter,
+    a closed list: `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`,
+    `::-moz-range-thumb`, `::-moz-range-track`, `::-moz-range-progress`, `::-webkit-progress-bar`,
+    `::-webkit-progress-value`, `::-moz-progress-bar`, `::-webkit-meter-bar`,
+    `::-webkit-meter-optimum-value`, `::-webkit-meter-suboptimum-value`,
+    `::-webkit-meter-even-less-good-value`. No other vendor pseudo-element is accepted.
 - The `subtle-danger` button variant (a `--pv-bad-soft` fill with `--pv-bad` drawn toward
     `--pv-text` as its text - darker in the light scheme, lighter in the dark one - and a
     `--pv-focus-danger` ring), accepted wherever `Variant` is; a `confirm_dialog` with it starts its
@@ -55,6 +57,10 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
 
 ### Changed
 
+- `ui.meter` is drawn as `ui.progress` is: a 4px `--pv-border` track with a 2px radius, filled by
+    where the value falls (optimum `--pv-ok`, suboptimum `--pv-warn`, even-less-good `--pv-bad`);
+    Firefox draws the same track with its own fill colours. The value beside the label of a
+    progress bar and a meter is in `--pv-text`, 6px above the bar.
 - The items of `ui.nav_list` write their label in a `span` marked `data-side-label`, their link
     marked `data-side-item`, and the group titles `data-side-title`; `ui.list_row` marks its item
     and title the same way. A collapsed side hides by these marks.

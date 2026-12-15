@@ -38,12 +38,14 @@ _FUNCTIONAL: Final = (
 )
 _SIMPLE: Final = rf"(?:{_ATTRIBUTE}|{_FUNCTIONAL}|{_PSEUDO})"
 _COMPOUND: Final = rf"(?:(?:{_IDENT}|\*){_SIMPLE}*|{_SIMPLE}+)"
-# the vendor pseudo-elements which draw the parts of a range and a progress bar, which no standard
-# one reaches yet - a closed list, as written, so no other name with a leading ``-`` passes
+# the vendor pseudo-elements which draw the parts of a range, a progress bar and a meter, which no
+# standard one reaches yet - a closed list, as written, so no other name with a leading ``-`` passes
 _VENDOR_PSEUDO_ELEMENT: Final = (
     r"-webkit-slider-thumb|-webkit-slider-runnable-track"
     r"|-moz-range-thumb|-moz-range-track|-moz-range-progress"
     r"|-webkit-progress-bar|-webkit-progress-value|-moz-progress-bar"
+    r"|-webkit-meter-bar|-webkit-meter-optimum-value|-webkit-meter-suboptimum-value"
+    r"|-webkit-meter-even-less-good-value"
 )
 # what may follow the class in a selector - states, attributes and descendants of it, and a
 # pseudo-element at the very end. The grammar is closed, so nothing opens a block, ends the rule
@@ -309,10 +311,13 @@ def define_style(
     when : Mapping[str, Mapping[str, str | int | float]] | None
         Declarations by what follows the class in the selector: ``":hover"``, ``"[disabled]"``,
         ``" > :last-child"``, ``":not([open])"``, ``"::before"``, and of the vendor
-        pseudo-elements only those of a range and a progress bar (``"::-webkit-slider-thumb"``,
-        ``"::-webkit-slider-runnable-track"``, ``"::-moz-range-thumb"``,
-        ``"::-moz-range-track"``, ``"::-moz-range-progress"``, ``"::-webkit-progress-bar"``,
-        ``"::-webkit-progress-value"``, ``"::-moz-progress-bar"``). Names as in CSS.
+        pseudo-elements only those of a range, a progress bar and a meter
+        (``"::-webkit-slider-thumb"``, ``"::-webkit-slider-runnable-track"``,
+        ``"::-moz-range-thumb"``, ``"::-moz-range-track"``, ``"::-moz-range-progress"``,
+        ``"::-webkit-progress-bar"``, ``"::-webkit-progress-value"``, ``"::-moz-progress-bar"``,
+        ``"::-webkit-meter-bar"``, ``"::-webkit-meter-optimum-value"``,
+        ``"::-webkit-meter-suboptimum-value"``, ``"::-webkit-meter-even-less-good-value"``).
+        Names as in CSS.
     media : Mapping[str, Mapping[str, str | int | float]] | None
         Declarations by media condition, such as ``"(max-width: 900px)"``. Names as in CSS.
     **properties : Unpack[StyleProperties]
