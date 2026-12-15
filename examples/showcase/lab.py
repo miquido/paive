@@ -61,7 +61,6 @@ from paive.markup import htmx
 from paive.pages import RELEASE
 
 REFUSED = Target(id="lab-refused")  # what the refused action targets, which a refusal leaves be
-NOTICES = Target(id="lab-notices")  # a toast region of its own, besides the one of the page
 PEOPLE_BAR = Target(id="lab-people-bar")
 CHOSEN = Target(id="lab-chosen")  # what the actions of the bar answer
 # the people of the table: the first ones are shown, the rest is added by a request
@@ -745,10 +744,9 @@ def sections(base: str) -> Node:
                 label="Actions",
                 actions=ui.link_button("Docs", href="https://example.com", icon="external"),
             ),
-            ui.toast_region(id=NOTICES),
             ui.message("Nothing was refused.", tone="info", id=REFUSED),
             title="Toasts",
-            description="A notice lands in a region of its own",
+            description="Notices, warnings and refusals share the one region of the page",
         ),
         ui.section(
             ui.menu(
@@ -1247,7 +1245,7 @@ async def figures(request: Request) -> Response:
 
 
 async def notice(request: Request) -> Response:
-    return fragment_response(ui.toast("Done.", tone="success", target=NOTICES))
+    return fragment_response(ui.toast("Done.", tone="success"))
 
 
 async def notice_with_action(request: Request) -> Response:
@@ -1258,7 +1256,6 @@ async def notice_with_action(request: Request) -> Response:
             title="Sending failed",
             action=ui.link("Open the components", href=lab),
             tone="warning",
-            target=NOTICES,
         )
     )
 

@@ -106,12 +106,13 @@ STYLES: Final = Styles.of(
 def toast_region(*, id: str | Target = TOASTS) -> Node:  # noqa: A002
     """The place toasts appear in - a fixed stack in a corner, announced politely.
 
-    A page holds one (``page`` writes it). The container has no live role of its own, as an alert
-    inside a polite live region is a nested one, which browsers announce inconsistently. It holds
-    one polite live region for the status toasts, ``aria-live="polite"``, present from the start
-    (a live region announces what is inserted into it, not one which appears with its content);
-    alerts are put into the container itself, beside it, and carry their own ``role="alert"``.
-    Status toasts come first, alerts after them, each in the order they arrived.
+    A page holds one (``page`` writes it): every region is fixed in the same corner, so two on one
+    page overlap - send every toast to the one region, ``TOASTS``. The container has no live role
+    of its own, as an alert inside a polite live region is a nested one, which browsers announce
+    inconsistently. It holds one polite live region for the status toasts, ``aria-live="polite"``,
+    present from the start (a live region announces what is inserted into it, not one which appears
+    with its content); alerts are put into the container itself, beside it, and carry their own
+    ``role="alert"``. Status toasts come first, alerts after them, each in the order they arrived.
 
     With ``DownloadSources`` in the context the region also holds, inert, the error toast of
     ``Texts.download_failed_text``: the page script copies it into the region when a file of

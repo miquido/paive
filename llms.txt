@@ -665,7 +665,8 @@ Navigation, overlays and updates:
     duration=None)` (a `title` above the text, an `action` such as a `ui.link` before the dismiss
     button) in any
     htmx response moves into the region out of band (`ui.toast_region()` is part of every
-    `page(...)`, write it only in a hand-built document). `duration=None` is the default of the
+    `page(...)`, write it only in a hand-built document; a page holds one region, as every region is
+    fixed in the same corner and a second would overlap it). `duration=None` is the default of the
     tone: a status toast (`info`, `success`) fades after 8 seconds and carries no role (the polite
     live region inside the toast region announces it), an error or warning is a `role="alert"` put into the region itself, outside that one (no nested live regions), which stays until dismissed. A
     number of seconds (1 to 600) sets the fade of a status toast and raises `MarkupError` for an

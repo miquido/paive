@@ -1,8 +1,10 @@
 import { expect } from "@playwright/test";
-import { HTTP, test } from "./fixtures.mjs";
+import { DESKTOP, HTTP, PHONE, test } from "./fixtures.mjs";
 
 const FADE_MS = 8000; // the default fade of a status toast
 const TOO_LONG_LENGTH = 9000;
+const REFUSALS = 3; // the error toasts of the refused action of the lab, besides two others
+const REFUSED = "This action is refused.";
 const TOO_LONG = "x".repeat(TOO_LONG_LENGTH); // the chat refuses a message above 8 KB with an alert toast and the error of its composer
 
 test("a status toast appears without taking the focus and fades away", async ({ page }) => {
@@ -11,12 +13,12 @@ test("a status toast appears without taking the focus and fades away", async ({ 
   await notify.click();
 
   // the toast itself, which the fade animates: its text is a part of it
-  const toast = page.locator("#lab-notices [data-toast]").filter({ hasText: "Done." });
+  const toast = page.locator("#toasts [data-toast]").filter({ hasText: "Done." });
   await expect(toast).toBeVisible();
   // no live region is nested: the region has none, its polite child holds the status toasts
-  await expect(page.locator("#lab-notices")).not.toHaveAttribute("aria-live");
+  await expect(page.locator("#toasts")).not.toHaveAttribute("aria-live");
   await expect(
-    page.locator("#lab-notices > [data-toast-statuses][aria-live='polite'] > [data-toast]"),
+    page.locator("#toasts > [data-toast-statuses][aria-live='polite'] > [data-toast]"),
   ).toHaveCount(1);
   await expect(notify).toBeFocused();
   await expect(toast.getByRole("button")).toHaveCount(0);
@@ -91,3 +93,37 @@ test("dismissing one of two alerts moves the focus to the Dismiss of the other",
   await expect(toasts).toHaveCount(0);
   await expect(composer).toBeFocused();
 });
+
+// every toast on the page - of any tone, with a title and an action or from a refusal - stands
+// apart from the others: no two of them overlap, wide or narrow
+for (const viewport of [DESKTOP, PHONE]) {
+  test(`toasts of every kind stack without overlapping, ${viewport.width}px wide`, async ({
+    page,
+  }) => {
+    page.tolerate(HTTP.unprocessable);
+    await page.setViewportSize(viewport);
+    await page.goto("/lab");
+    const toasts = page.locator("[data-toast-region] [data-toast]");
+    // a page holds one region: every toast, of any kind, is in it
+    await page.getByRole("button", { exact: true, name: "Notify" }).click();
+    await page.getByRole("button", { exact: true, name: "Warn, with an action" }).click();
+    await expect(toasts).toHaveCount(2);
+    for (let refused = 1; refused <= REFUSALS; refused += 1) {
+      await page.getByRole("button", { exact: true, name: "Refuse" }).click();
+      await expect(page.getByRole("alert").filter({ hasText: REFUSED })).toHaveCount(refused);
+    }
+    await expect(page.locator("[data-toast-region]")).toHaveCount(1);
+    await expect(page.locator("#toasts [data-toast]")).toHaveCount(2 + REFUSALS);
+    const boxes = await Promise.all((await toasts.all()).map((toast) => toast.boundingBox()));
+    for (const [index, box] of boxes.entries()) {
+      for (const other of boxes.slice(index + 1)) {
+        const apart =
+          box.y + box.height <= other.y ||
+          other.y + other.height <= box.y ||
+          box.x + box.width <= other.x ||
+          other.x + other.width <= box.x;
+        expect(apart, JSON.stringify([box, other])).toBe(true);
+      }
+    }
+  });
+}

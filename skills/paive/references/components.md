@@ -436,7 +436,8 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     hint. The spinner and the pulse of a typing indicator or a skeleton stand still for
     `prefers-reduced-motion`.
 - **Toasts** are a stack of notices in a corner. Every `page(...)` holds one region
-    (`ui.toast_region()` is for a document built by hand); any htmx response may carry a
+    (`ui.toast_region()` is for a document built by hand; one per page, as every region is fixed in
+    the same corner and a second would overlap it); any htmx response may carry a
     `ui.toast(...)`, which moves into the region out of band. `duration=None` is the default of the
     tone: status tones (`info`, `success`) fade away after 8 seconds and carry no role (the polite
     live region inside the toast region announces them); errors and warnings are `role="alert"`, put

@@ -573,15 +573,16 @@ Accessibility:
 
 ### Toasts
 
-A page holds one `toast_region`, which `page` already puts after `main` (so a keyboard user reaches
-the content first), and any htmx response may carry a `toast`, which htmx moves into the region out
-of band (`target=` names another `toast_region` - a status toast sent to any other element is
-dropped by htmx: a `Target`, or a selector as text, without a `:` or a `,` - a status toast is sent
-to a child of it, so either would misroute it and is a `MarkupError`). The region has no live role
-of its own, as an alert inside a polite live region would be a nested one, which browsers announce
-inconsistently: it holds one polite live region (`aria-live="polite"`, present from the start) for
-the statuses, and the alerts are put into the region itself, beside it. Errors and warnings are
-alerts (`role="alert"`) and stay until their dismiss button (an icon button; `dismiss_label=` is its
+A page holds one `toast_region` - every region is fixed in the same corner, so a second one would
+overlap it - which `page` already puts after `main` (so a keyboard user reaches the content first),
+and any htmx response may carry a `toast`, which htmx moves into the region out of band (`target=`
+names another `toast_region` - a status toast sent to any other element is dropped by htmx: a
+`Target`, or a selector as text, without a `:` or a `,` - a status toast is sent to a child of it,
+so either would misroute it and is a `MarkupError`). The region has no live role of its own, as an
+alert inside a polite live region would be a nested one, which browsers announce inconsistently: it
+holds one polite live region (`aria-live="polite"`, present from the start) for the statuses, and
+the alerts are put into the region itself, beside it. Errors and warnings are alerts
+(`role="alert"`) and stay until their dismiss button (an icon button; `dismiss_label=` is its
 accessible name and tooltip) removes them. The rest are statuses: they carry no role of their own,
 as the polite live region announces them, and they fade away by CSS after `duration` seconds - 8
 when `duration` is `None`, else a number from 1 to 600 (anything else is a `MarkupError`), waiting

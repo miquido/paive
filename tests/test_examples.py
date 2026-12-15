@@ -826,9 +826,10 @@ async def test_the_refusals_of_the_services_are_polish(showcase: Starlette) -> N
 
 
 @pytest.mark.asyncio
-async def test_a_notice_goes_to_its_own_region(showcase: Starlette) -> None:
+async def test_a_notice_goes_to_the_region_of_the_page(showcase: Starlette) -> None:
     status, _, answer = await request(showcase, "POST", "/lab/notice")
-    assert (status, "lab-notices" in answer) == (200, True)
+    # a page holds one region: the notice of the lab goes to the one of the page
+    assert (status, "#toasts" in answer, "lab-notices" in answer) == (200, True, False)
 
 
 @pytest.mark.asyncio
@@ -862,12 +863,24 @@ def ui_names_used(directory: Path, /) -> Set[str]:
     return names
 
 
+# what `page` writes on every page itself, so a page of the showcase never calls it: a page holds
+# one toast region, as a second one in the same corner would overlap it
+WRITTEN_BY_PAGE: Set[str] = {"toast_region"}
+
+
 def test_the_showcase_uses_every_component() -> None:
     public = {name for name in vars(ui) if not name.startswith("_")}
-    assert sorted(public - ui_names_used(SHOWCASE)) == [], (
+    assert sorted(public - WRITTEN_BY_PAGE - ui_names_used(SHOWCASE)) == [], (
         "a component without an example: use it in examples/showcase"
     )
     assert sorted(ui_names_used(SHOWCASE) - public) == []
+
+
+@pytest.mark.asyncio
+async def test_every_page_of_the_showcase_holds_the_one_toast_region(showcase: Starlette) -> None:
+    for path in ("/", "/tasks", "/lab", "/authorization"):
+        _, _, answer = await request(showcase, "GET", path)
+        assert answer.count("data-toast-region") == 1, path
 
 
 # Every address the markup holds, by the attribute and the method it asks with
