@@ -453,6 +453,51 @@ test("the files are at rest again when the request ends with the form in place",
   expect(await names(input)).toEqual(["one.txt"]);
 });
 
+// a request of the form which does not carry its files: a check sent by GET, whose body is the
+// query, and a POST whose files an extension took out of the body before it is sent
+for (const { method, name, withoutFiles } of [
+  { method: "GET", name: "a check sent by GET", withoutFiles: false },
+  { method: "POST", name: "a save without the files", withoutFiles: true },
+]) {
+  test(`${name} leaves the files at rest`, async ({ page }) => {
+    const { input, list, zone } = await open(page);
+    await input.setInputFiles([file("one.txt")]);
+    const held = Promise.withResolvers();
+    const sent = Promise.withResolvers();
+    await page.route("**/tasks/check**", async (route) => {
+      sent.resolve(route.request());
+      await held.promise;
+      await route.fulfill({ body: "", status: NO_CONTENT });
+    });
+    await input.evaluate(
+      (element, [verb, strip]) => {
+        if (strip) {
+          document.addEventListener(
+            "htmx:config:request",
+            ({ detail }) => detail.ctx.request.body.delete(element.name),
+            { once: true },
+          );
+        }
+        globalThis.htmx.ajax(verb, "/tasks/check", { source: element.form, swap: "none" });
+      },
+      [method, withoutFiles],
+    );
+    const request = await sent.promise;
+    expect(request.method()).toBe(method);
+    expect(request.postData() ?? "").not.toContain("one.txt");
+
+    await expect(zone).not.toHaveAttribute("data-drop-zone-uploading");
+    await expect(list.getByText("Uploading")).toBeHidden();
+    await expect(list.getByRole("button", { name: "Cancel upload one.txt" })).toBeHidden();
+    await expect(list.getByRole("button", { name: "Remove one.txt" })).toBeVisible();
+
+    const answered = page.waitForResponse((response) => response.status() === NO_CONTENT);
+    held.resolve();
+    await answered;
+    expect(await names(input)).toEqual(["one.txt"]);
+  });
+}
+
 for (const { colorScheme, name, query, scheme } of [
   { colorScheme: "light", name: "light", query: "", scheme: "light" },
   { colorScheme: "light", name: "dark by the address", query: "?theme=dark", scheme: "dark" },

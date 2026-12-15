@@ -5,15 +5,15 @@ import pytest
 from haiway import State, ValidationError, ctx
 
 from paive import Texts, bind_form, ui
-from paive.components import Option, OptionGroup, Suggestions
+from paive.components import DescribedOption, Option
 from paive.components._base import TEXT_STYLES
-from paive.components._fields import _SET_MONO
+from paive.components._fields import _SET_MONO  # pyright: ignore[reportPrivateUsage]
 from paive.markup import MarkupError, render
 from tests._browser import sent_by
 
 HOSTILE = '"><script>alert(1)</script>'
-SCOPES: Sequence[str | Option] = (
-    Option(value="read", description="See the code"),
+SCOPES: Sequence[str | Option | DescribedOption] = (
+    DescribedOption(value="read", description="See the code"),
     "write",
     Option(value="admin", disabled=True),
 )
@@ -183,7 +183,7 @@ async def test_the_words_of_a_set_come_from_the_call_then_the_texts() -> None:
 
 
 def test_a_group_shows_the_description_of_an_option_under_its_label_and_describes_it() -> None:
-    options = [Option(value="a", label="A", description="The first"), "b"]
+    options = [DescribedOption(value="a", label="A", description="The first"), "b"]
     for html in (
         render(ui.checkbox_group("G", name="g", options=options)),
         render(ui.radio_group("G", name="g", options=options)),
@@ -203,31 +203,23 @@ def test_a_group_shows_the_description_of_an_option_under_its_label_and_describe
     assert "aria-describedby" not in plain
 
 
-def test_a_control_which_cannot_show_a_description_refuses_an_option_with_one() -> None:
-    described = Option(value="a", description="The first")
-    refused = (
-        lambda: ui.select("S", name="s", options=[described]),
-        lambda: ui.select("S", name="s", options=[OptionGroup(label="G", options=[described])]),
-        lambda: ui.combobox("C", name="c", options=[described]),
-        lambda: ui.combobox("C", name="c", options=["b"], value=described, custom=True),
-        lambda: ui.multi_select("M", name="m", options=[described]),
-        lambda: ui.multi_select("M", name="m", values=[described], custom=True),
-        lambda: ui.multi_select(
-            "M", name="m", values=[described], suggestions=Suggestions(endpoint="/s")
-        ),
-        lambda: ui.suggested(described),
-        lambda: ui.segmented("S", name="s", options=[described]),
-    )
-    for call in refused:
-        with pytest.raises(MarkupError, match="description"):
-            call()
-
-    assert render(ui.select("S", name="s", options=[Option(value="a")]))
-
-
-def test_a_description_is_not_blank() -> None:
+def test_a_description_is_required_and_not_blank() -> None:
     for blank in ("", " "):
         with pytest.raises(ValidationError):
-            Option(value="a", description=blank)
+            DescribedOption(value="a", description=blank)
 
-    assert Option(value="a").description is None
+    with pytest.raises(ValidationError):
+        DescribedOption(value="a")  # pyright: ignore[reportCallIssue]
+
+    # the value and the label follow the rules of an ``Option``
+    with pytest.raises(ValidationError):
+        DescribedOption(value="", description="The first")
+
+    with pytest.raises(ValidationError):
+        DescribedOption(value="a", label=" ", description="The first")
+
+
+def test_the_options_of_a_group_have_values_of_their_own() -> None:
+    twice = [DescribedOption(value="a", description="The first"), Option(value="a")]
+    with pytest.raises(MarkupError, match="given twice"):
+        ui.checkbox_group("G", name="g", options=twice)

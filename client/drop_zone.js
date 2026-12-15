@@ -6,10 +6,11 @@
 // next choice which is all valid or a file held is removed. The files held are listed with their
 // sizes, by the steps, words and marks the wrapper carries, and a button which removes each; a zone
 // with a list of refused files (DROP_ZONE_REFUSED) lists them too, each with why and a button which
-// dismisses it, until the message is cleared. While a request of the form of its input is in flight
-// the wrapper carries DROP_ZONE_UPLOADING, by which its files show the upload and a button which
-// aborts that request ("htmx:abort" at the form), until its answer comes: the upload took effect by
-// then, so the button says it does nothing (aria-disabled) until the request ends. Files the
+// dismisses it, until the message is cleared. While a request of the form of its input which sends
+// its files is in flight the wrapper carries DROP_ZONE_UPLOADING, by which its files show the
+// upload and a button which aborts that request ("htmx:abort" at the form), until its answer comes:
+// the upload took effect by then, so the button says it does nothing (aria-disabled) until the
+// request ends. Files the
 // browser puts back in an input (a page restored from the back-forward cache, a form restored on
 // reload) are listed and checked like a choice when a zone appears and on "pageshow". Without this
 // script the zone is a plain file input. A chat composer with attachments is such a zone too, whose
@@ -434,24 +435,32 @@ const onReset = (form) => {
   }
 };
 
-// the zones whose files a form sends: those of its file inputs
-const zonesOf = (form) =>
-  [...form.elements]
-    .filter((element) => element.type === "file")
-    .map((element) => element.closest(ROOT))
-    .filter((root) => root !== null);
+// a file sent: an input which holds none is sent as a file without a name
+const isFile = (value) => value instanceof File && value.name !== "";
+
+// the zones whose files a request of a form sends: those of its file inputs whose name has a file
+// in the body. Only a multipart body is a FormData, the one which carries files: htmx sends any
+// other as a URLSearchParams, and the values of a GET or a DELETE in the address, with no body
+const zonesOf = (form, body) =>
+  body instanceof FormData
+    ? [...form.elements]
+        .filter((element) => element.type === "file" && body.getAll(element.name).some(isFile))
+        .map((element) => element.closest(ROOT))
+        .filter((root) => root !== null)
+    : [];
 
 const UPLOADING = `data-${DROP_ZONE_UPLOADING}`;
 
-// a request of a form marks its zones while it is in flight, by the number of its requests in
-// flight: "htmx:finally:request" fires for every request, and one replaced by a newer one ends after
-// the newer began. The zones marked are kept on the request, for its end to unmark the same ones
+// a request of a form marks the zones whose files it sends while it is in flight, by the number of
+// its requests in flight: "htmx:finally:request" fires for every request, and one replaced by a
+// newer one ends after the newer began. The zones marked are kept on the request, for its end to
+// unmark the same ones
 const onBeforeRequest = (event) => {
   const { ctx } = event.detail;
   if (!(ctx.sourceElement instanceof Element && ctx.sourceElement.matches("form"))) {
     return;
   }
-  ctx.pvUploads = zonesOf(ctx.sourceElement);
+  ctx.pvUploads = zonesOf(ctx.sourceElement, ctx.request.body);
   answered(ctx.pvUploads, false);
   for (const root of ctx.pvUploads) {
     root.setAttribute(UPLOADING, String(Number(root.getAttribute(UPLOADING) ?? FIRST) + 1));

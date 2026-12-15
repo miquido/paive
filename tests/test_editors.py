@@ -26,7 +26,7 @@ from paive.components import (
     Action,
     LazyTab,
     Tab,
-    _editors,  # pyright: ignore[reportPrivateUsage]
+    _editors,
     ui,
 )
 from paive.components import _editors as editors
@@ -87,7 +87,7 @@ def test_json_editor_refuses_a_value_which_is_not_json() -> None:
         json_editor("P", name="p", value=loop)  # pyright: ignore[reportArgumentType]
 
     with pytest.raises(MarkupError):
-        json_editor("P", name="p", value={"a": memoryview(b"x")})  # pyright: ignore[reportArgumentType]
+        json_editor("P", name="p", value={"a": memoryview(b"x")})
 
     # numbers JSON has no form for, which parse_json_field and the browser refuse
     for number in (math.nan, math.inf, -math.inf):
@@ -358,19 +358,19 @@ def test_the_client_script_drops_the_message_of_the_server_on_the_first_edit() -
 
 def test_the_json_editor_sits_on_the_page_ground_in_the_mono_of_the_code() -> None:
     html = render(json_editor("Payload", name="payload"))
-    assert editors._CODE_SURFACE.name in html
-    css = editors._CODE_SURFACE.css.replace(": ", ":")
+    assert editors._CODE_SURFACE.name in html  # pyright: ignore[reportPrivateUsage]
+    css = editors._CODE_SURFACE.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
     assert css.count("background:var(--pv-bg)") == 2
     assert ":hover" in css
 
 
 def test_the_markdown_editor_stands_on_the_second_surface_and_its_text_on_the_page_ground() -> None:
-    css = editors._MARKDOWN_BOX.css.replace(": ", ":")
+    css = editors._MARKDOWN_BOX.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
     assert "background:var(--pv-surface-2);border-radius:var(--pv-radius)" in css
     assert "textarea{font-family:var(--pv-mono);font-size:0.8125rem;" in css
     assert "textarea:hover{background:var(--pv-bg)}" in css
     html = render(markdown_editor("Body", name="body", preview_endpoint="/preview"))
-    assert editors._MARKDOWN_BOX.name in html
+    assert editors._MARKDOWN_BOX.name in html  # pyright: ignore[reportPrivateUsage]
 
 
 def test_the_markdown_editor_has_a_toolbar_of_five_buttons_above_its_text_area() -> None:
@@ -389,11 +389,11 @@ def test_the_markdown_editor_has_a_toolbar_of_five_buttons_above_its_text_area()
     # one stop of the tab order, the first button; the arrow keys move it
     assert re.findall(r'tabindex="(-?\d)"', toolbar) == ["0", "-1", "-1", "-1", "-1"]
     # B and I are letters in the look they give, the others icons hidden from assistive technology
-    assert f'<span class="{editors._MARKDOWN_BOLD.name}">B</span>' in toolbar
-    assert f'<span class="{editors._MARKDOWN_ITALIC.name}">I</span>' in toolbar
+    assert f'<span class="{editors._MARKDOWN_BOLD.name}">B</span>' in toolbar  # pyright: ignore[reportPrivateUsage]
+    assert f'<span class="{editors._MARKDOWN_ITALIC.name}">I</span>' in toolbar  # pyright: ignore[reportPrivateUsage]
     for name in ("link", "list", "code"):
         assert render(icon(name, size="small")) in toolbar
-    assert toolbar.count(editors._MARKDOWN_TOOL.name) == 5
+    assert toolbar.count(editors._MARKDOWN_TOOL.name) == 5  # pyright: ignore[reportPrivateUsage]
 
 
 def test_the_toolbar_takes_the_words_given() -> None:
@@ -435,7 +435,7 @@ async def test_the_toolbar_is_worded_by_the_texts_of_the_context() -> None:
 
 
 def test_the_toolbar_is_a_row_of_ghost_squares_of_24_pixels_with_an_inset_focus_ring() -> None:
-    tools = compact(Styles.of(editors._MARKDOWN_TOOLS))
+    tools = compact(Styles.of(editors._MARKDOWN_TOOLS))  # pyright: ignore[reportPrivateUsage]
     assert "{display:flex;flex-wrap:wrap;gap:2px;padding:0.25rem 0.25rem 0.25rem 0.5rem;" in tools
     assert "border-bottom:1px solid var(--pv-border)}" in tools
     # written hidden, and hidden by its own style too, whose display would show it otherwise
@@ -443,10 +443,11 @@ def test_the_toolbar_is_a_row_of_ghost_squares_of_24_pixels_with_an_inset_focus_
     # a small ghost icon button, of 24px, in the colour of icons, its corners of 4px, its ring inset
     html = render(markdown_editor("Body", name="body", preview_endpoint="/p"))
     classes = " ".join(
-        style.name for style in [*icon_button_styles("ghost", "small"), editors._MARKDOWN_TOOL]
+        style.name
+        for style in [*icon_button_styles("ghost", "small"), editors._MARKDOWN_TOOL]  # pyright: ignore[reportPrivateUsage]
     )
     assert html.count(f'class="{classes}"') == 5
-    tool = compact(Styles.of(editors._MARKDOWN_TOOL))
+    tool = compact(Styles.of(editors._MARKDOWN_TOOL))  # pyright: ignore[reportPrivateUsage]
     for declaration in (
         "color:var(--pv-icon);",
         "border-radius:0.25rem",
@@ -456,8 +457,8 @@ def test_the_toolbar_is_a_row_of_ghost_squares_of_24_pixels_with_an_inset_focus_
 
 
 def test_the_markdown_tabs_and_the_segmented_control_read_one_palette() -> None:
-    box = compact(Styles.of(editors._MARKDOWN_BOX))
-    segment = compact(Styles.of(inputs._SEGMENT))
+    box = compact(Styles.of(editors._MARKDOWN_BOX))  # pyright: ignore[reportPrivateUsage]
+    segment = compact(Styles.of(inputs._SEGMENT))  # pyright: ignore[reportPrivateUsage]
     for sheet in (box, segment):
         plain, forced = sheet.split("@media (forced-colors:active)")
         for name, value in inputs.SEGMENT_COLOURS.items():
@@ -469,8 +470,8 @@ def test_the_markdown_tabs_and_the_segmented_control_read_one_palette() -> None:
 
 
 def test_the_tabs_of_the_markdown_editor_are_a_segmented_control() -> None:
-    box = compact(Styles.of(editors._MARKDOWN_BOX))
-    tab_list = f'.{editors._MARKDOWN_BOX.name} > div > [role="tablist"]'
+    box = compact(Styles.of(editors._MARKDOWN_BOX))  # pyright: ignore[reportPrivateUsage]
+    tab_list = f'.{editors._MARKDOWN_BOX.name} > div > [role="tablist"]'  # pyright: ignore[reportPrivateUsage]
     segment = f'{tab_list} > [role="tab"]'
     # the track: the translucent fill on the second surface, 2px around and between the segments
     track = box.split(f"{tab_list}{{")[1].split("}")[0]

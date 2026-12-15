@@ -67,6 +67,7 @@ they use. The components are described by area in [Components](../components.md)
         - ColumnSort
         - Crumb
         - Datum
+        - DescribedOption
         - DiffGutter
         - EditMethod
         - Endpoint

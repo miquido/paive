@@ -322,10 +322,10 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     above ``max_size`` bytes or beyond ``max_files`` is not taken, the reason is said in the error
     in the zone, and the file is listed with it until it is dismissed, a file chosen is removed or
     the next choice is all valid - the removal and the valid choice clear the error too. That is a
-    help for the user and never a check: the server checks what it gets. While the form is sent,
-    its files say so, with a bar of no measure and a button which cancels the request in place of
-    the one which removes; when the request ends, the form left in place, they are listed as
-    before.
+    help for the user and never a check: the server checks what it gets. While a request of the
+    form which sends the files is in flight (a request without them leaves them at rest), they say
+    so, with a bar of no measure and a button which cancels the request in place of the one which
+    removes; when the request ends, the form left in place, they are listed as before.
 
     ``accept`` is as for a ``file_field``. ``max_size`` is the size of one file in bytes, above
     zero. ``max_files`` is the number of files: ``1``, the default, is a single-file input, where

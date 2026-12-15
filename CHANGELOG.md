@@ -60,8 +60,9 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     ("Select all") and `Texts.checkbox_set_count_text` ("{checked} of {total}") when not given;
     `mono` writes the option labels in the monospace font. The head box changes the options before
     its own `change`, so a listener of that event finds them in step.
-- `Option.description`: a line under the label of an option of `ui.checkbox_group`,
-    `ui.radio_group` and `ui.checkbox_set`, which describes its input (`aria-describedby`).
+- `DescribedOption`: an option with a required `description`, a line under its label which
+    describes its input (`aria-describedby`), taken only by `ui.checkbox_group`, `ui.radio_group`
+    and `ui.checkbox_set`.
 - `ui.unsaved_status(text=None, *, form=None, changed_text=None)`: a status which says how many
     controls of its form (the one it is in, or the one whose id is the `Target` `form`) differ from
     the values the page wrote, an empty live region which draws nothing while none do; a changed
@@ -79,10 +80,11 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     are named by the new `bold_label`, `italic_label`, `link_label`, `list_label` and `code_label`,
     `Texts.markdown_editor_bold_label` ("Bold"), `_italic_label` ("Italic"), `_link_label`
     ("Link"), `_list_label` ("Bulleted list") and `_code_label` ("Code") when not given.
-- `ui.drop_zone(cancel_label=)`: while the request of its form is in flight, each file listed shows
-    "Uploading" with an indeterminate bar and a button which cancels the request (the files stay
-    held; the button is disabled once the answer arrives); `Texts.drop_zone_cancel_label` ("Cancel
-    upload {name}") and `Texts.drop_zone_uploading` ("Uploading"). No progress is measured.
+- `ui.drop_zone(cancel_label=)`: while a request of its form which sends the files is in flight,
+    each file listed shows "Uploading" with an indeterminate bar and a button which cancels the
+    request (the files stay held; the button is disabled once the answer arrives);
+    `Texts.drop_zone_cancel_label` ("Cancel upload {name}") and `Texts.drop_zone_uploading`
+    ("Uploading"). No progress is measured.
 
 ### Changed
 
@@ -92,9 +94,6 @@ Breaking changes of the API and of the look are marked **Breaking** under Change
     the zone stays as before). The chips of `ui.chat_composer` are unchanged.
 - **Breaking:** the Write and Preview tabs of `ui.markdown_editor` are drawn as a segmented control;
     its text area is at least 6rem high.
-- **Breaking:** `ui.select`, `ui.combobox`, `ui.multi_select`, `ui.suggested` and `ui.segmented`
-    refuse an `Option` with a `description` (a `MarkupError`), as they cannot show it; so do
-    `ui.fields_of` and `ui.model_form` for a single choice whose options have one.
 - **Breaking:** `ui.meter` is drawn as `ui.progress` is: a 4px `--pv-border` track with a 2px
     radius, filled by where the value falls (optimum `--pv-ok`, suboptimum `--pv-warn`,
     even-less-good `--pv-bad`); Firefox draws the same track with its own fill colours. The value

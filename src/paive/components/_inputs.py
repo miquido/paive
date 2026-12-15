@@ -19,7 +19,7 @@ from paive.components._fields import (
     field_group,
     field_id,
     option_label,
-    undescribed_options,
+    resolved_options,
 )
 from paive.components._icons import icon
 from paive.components._layout import VISUALLY_HIDDEN
@@ -227,7 +227,7 @@ def segmented(
     around the control, and its ``include`` is added to the group.
     """
     value = chosen_value(value)
-    known: Sequence[Option] = undescribed_options(options)
+    known: Sequence[Option] = resolved_options(options)
     if not known:
         raise MarkupError("A segmented control needs at least one option")
 

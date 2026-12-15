@@ -668,6 +668,11 @@ def _verified_option_value(value: str) -> str:
     return value
 
 
+# the value and the label of an option, one rule of each for ``Option`` and ``DescribedOption``
+_OptionValue = Annotated[str, Verifier(_verified_option_value)]
+_OptionLabel = Annotated[str | None, Verifier(named_or_none("An option label"))]
+
+
 class Option(State):
     """One choice of a ``select``, a ``checkbox_group``, a ``radio_group`` or a ``checkbox_set``.
 
@@ -680,17 +685,36 @@ class Option(State):
         What the user reads, the ``value`` when not given.
     disabled : bool
         It is shown, and cannot be chosen.
-    description : str | None
-        A line under the label, which describes the option to assistive technology too - shown by
-        a ``checkbox_group``, a ``radio_group`` and a ``checkbox_set``; the controls which cannot
-        show it (a ``select``, a ``combobox``, a ``multi_select``, ``suggested`` and a
-        ``segmented`` control) refuse an option which has one. Not blank.
     """
 
-    value: Annotated[str, Verifier(_verified_option_value)]
-    label: Annotated[str | None, Verifier(named_or_none("An option label"))] = None
+    value: _OptionValue
+    label: _OptionLabel = None
     disabled: bool = False
-    description: Annotated[str | None, Verifier(named_or_none("An option description"))] = None
+
+
+class DescribedOption(State):
+    """An ``Option`` with a line under its label, for the controls which show it.
+
+    Only a ``checkbox_group``, a ``radio_group`` and a ``checkbox_set`` take it; the other controls
+    show the label alone and take an ``Option``.
+
+    Parameters
+    ----------
+    value : str
+        What is sent when it is chosen - not empty.
+    label : str | None
+        What the user reads, the ``value`` when not given.
+    disabled : bool
+        It is shown, and cannot be chosen.
+    description : str
+        The line under the label, which describes the option to assistive technology too. Not
+        blank.
+    """
+
+    value: _OptionValue
+    label: _OptionLabel = None
+    disabled: bool = False
+    description: Annotated[str, Verifier(named("An option description"))]
 
 
 def _verified_group_options(value: Sequence[str | Option]) -> Sequence[str | Option]:
@@ -1599,26 +1623,14 @@ def hidden(*, name: str, value: str) -> Node:
 def resolved_options(options: Sequence[str | Option | OptionGroup], /) -> Sequence[Option]:
     # every option of the given ones, groups opened, texts made options - and the checks which hold
     # for all of them
-    found: Sequence[Option] = tuple(option for entry in options for option in _resolved(entry))
+    return _distinct(tuple(option for entry in options for option in _resolved(entry)))
+
+
+def _distinct[Found: Option | DescribedOption](found: Sequence[Found], /) -> Sequence[Found]:
+    # the check of the options of every control: each has a value of its own
     values: Sequence[str] = tuple(option.value for option in found)
     if len(set(values)) != len(values):
         raise MarkupError("Options have values of their own, one of them is given twice")
-
-    return found
-
-
-def undescribed_options(options: Sequence[str | Option | OptionGroup], /) -> Sequence[Option]:
-    # ``resolved_options`` of a control which shows the label of an option and nothing more: an
-    # option with a description is refused, as the description would be lost
-    found: Sequence[Option] = resolved_options(options)
-    described_option: Option | None = next(
-        (option for option in found if option.description is not None), None
-    )
-    if described_option is not None:
-        raise MarkupError(
-            f"Option {described_option.value!r} has a description, which this control cannot "
-            "show - a checkbox group, a radio group and a checkbox set show one"
-        )
 
     return found
 
@@ -1641,7 +1653,7 @@ def _option(option: str | Option, /) -> Option:
     return option
 
 
-def option_label(option: Option, /) -> str:
+def option_label(option: Option | DescribedOption, /) -> str:
     return option.value if option.label is None else option.label
 
 
@@ -1686,7 +1698,7 @@ def select(  # noqa: PLR0913 - the attributes of a select, each one optional
     ``validate_endpoint`` checks the choice live, as for a ``field``.
     """
     value = chosen_value(value)
-    known: Sequence[Option] = undescribed_options(options)
+    known: Sequence[Option] = resolved_options(options)
     if value is not None and value not in (option.value for option in known if not option.disabled):
         raise MarkupError(f"Select value {value!r} is not one of its enabled options")
 
@@ -1897,10 +1909,16 @@ def field_group(
 
 
 def _chosen_options(
-    kind: Literal["checkbox", "radio"], options: Sequence[str | Option], selected: Collection[str]
-) -> Sequence[Option]:
+    kind: Literal["checkbox", "radio"],
+    options: Sequence[str | Option | DescribedOption],
+    selected: Collection[str],
+) -> Sequence[Option | DescribedOption]:
     # the options of a group, and the checks of the ones selected
-    known: Sequence[Option] = resolved_options(options)
+    known: Sequence[Option | DescribedOption] = _distinct(
+        tuple(
+            option if isinstance(option, DescribedOption) else _option(option) for option in options
+        )
+    )
     if not known:
         raise MarkupError(f"A group of {kind}es needs at least one option")
 
@@ -1921,7 +1939,7 @@ def _chosen_options(
 
 def _choice(
     kind: Literal["checkbox", "radio"],
-    option: Option,
+    option: Option | DescribedOption,
     choice_id: str,
     /,
     *,
@@ -1937,8 +1955,9 @@ def _choice(
     # description under it are one column, and name and describe the input by their ids: the text
     # of the row, which names the input it holds, would be both
     text: str = accessible_name(option_label(option), what="An option label")
-    labelled_by: str | None = None if option.description is None else f"{choice_id}-label"
-    described_by: str | None = None if option.description is None else f"{choice_id}-description"
+    description: str | None = option.description if isinstance(option, DescribedOption) else None
+    labelled_by: str | None = None if description is None else f"{choice_id}-label"
+    described_by: str | None = None if description is None else f"{choice_id}-description"
     return htmx.label(
         htmx.input(
             id=choice_id,
@@ -1954,10 +1973,10 @@ def _choice(
             css=CHECKBOX if kind == "checkbox" else _RADIO,
         ),
         htmx.span(text, css=label)
-        if option.description is None
+        if description is None
         else htmx.span(
             htmx.span(text, id=labelled_by, css=label),
-            htmx.span(option.description, id=described_by, css=_FIELD_HINT),
+            htmx.span(description, id=described_by, css=_FIELD_HINT),
             css=column,
         ),
         css=row,
@@ -1969,7 +1988,7 @@ def _choice_group(
     legend: str,
     *,
     name: str,
-    options: Sequence[str | Option],
+    options: Sequence[str | Option | DescribedOption],
     selected: Collection[str],
     id: str | Target | None,  # noqa: A002
     required: bool,
@@ -1979,7 +1998,7 @@ def _choice_group(
     error: str | None,
     layout: Layout,
 ) -> Node:
-    known: Sequence[Option] = _chosen_options(kind, options, selected)
+    known: Sequence[Option | DescribedOption] = _chosen_options(kind, options, selected)
     group_id: str = field_id(id, name)
     return field_group(
         legend,
@@ -1994,7 +2013,10 @@ def _choice_group(
                         selected=selected,
                         native_required=native_required,
                         error=error,
-                        row=[_CHOICE, *([] if option.description is None else [_CHOICE_DESCRIBED])],
+                        row=[
+                            _CHOICE,
+                            *([_CHOICE_DESCRIBED] if isinstance(option, DescribedOption) else []),
+                        ],
                         column=_CHOICE_TEXT,
                         label=None,
                     )
@@ -2019,7 +2041,7 @@ def checkbox_group(
     legend: str,
     *,
     name: str,
-    options: Sequence[str | Option],
+    options: Sequence[str | Option | DescribedOption],
     values: Collection[str] = (),
     id: str | Target | None = None,  # noqa: A002
     required: bool = False,
@@ -2040,7 +2062,8 @@ def checkbox_group(
     group which is not ``required`` is a ``MarkupError``, as nothing would show it. ``layout`` is
     one option under another, or side by side. Beside the boxes a hidden input sends ``name`` under
     the key ``pv-lists``, so ``bind_form`` reads a group with none checked as an empty list - not
-    as absent, which would be the default of its field.
+    as absent, which would be the default of its field. An option is a text, an ``Option`` or a
+    ``DescribedOption``, whose description is a line under its label which describes its box.
     """
     if isinstance(values, str):
         raise MarkupError("The selected values are a collection of texts, not one text")
@@ -2074,7 +2097,7 @@ def checkbox_set(
     legend: str,
     *,
     name: str,
-    options: Sequence[str | Option],
+    options: Sequence[str | Option | DescribedOption],
     values: Collection[str] = (),
     id: str | Target | None = None,  # noqa: A002
     all_label: str | None = None,
@@ -2111,7 +2134,7 @@ def checkbox_set(
     if isinstance(values, str):
         raise MarkupError("The selected values are a collection of texts, not one text")
 
-    known: Sequence[Option] = _chosen_options("checkbox", options, values)
+    known: Sequence[Option | DescribedOption] = _chosen_options("checkbox", options, values)
     texts: Texts = state_of(Texts)
     count: str = texts.checkbox_set_count_text if count_text is None else count_text
     count_template: str = checked_client_text(
@@ -2182,7 +2205,7 @@ def radio_group(
     legend: str,
     *,
     name: str,
-    options: Sequence[str | Option],
+    options: Sequence[str | Option | DescribedOption],
     value: str | None = None,
     id: str | Target | None = None,  # noqa: A002
     required: bool = False,
@@ -2193,8 +2216,8 @@ def radio_group(
     """A group of radio buttons sharing ``name`` - a choice of one of ``options``.
 
     ``value`` is the selected one, none when not given or empty; it has to be the value of an
-    enabled option. The group is a ``fieldset`` named by the ``legend``, with ids as for a
-    ``checkbox_group``.
+    enabled option. The group is a ``fieldset`` named by the ``legend``, with options (texts,
+    ``Option`` or ``DescribedOption``) and ids as for a ``checkbox_group``.
     ``required`` is the native one: the browser asks for a choice before the form is sent.
     """
     chosen: str | None = chosen_value(value)

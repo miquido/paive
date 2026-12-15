@@ -237,9 +237,9 @@ Forms and fields:
     no `pattern`, lengths, `input_mode` or `suggestions`.
     `ui.select(label, *, name, options, value=, required=, placeholder=None, autocomplete=None,
     autofocus=False, validate_endpoint=, ...)`
-    (`str`, `Option(value=, label=, disabled=, description=None)`, `OptionGroup(label=, options=)`;
-    a `description` is shown under the label by `checkbox_group`, `radio_group` and `checkbox_set`,
-    and refused with a `MarkupError` by `select`, `combobox`, `multi_select`, `suggested`, `segmented`),
+    (`str`, `Option(value=, label=, disabled=)`, `OptionGroup(label=, options=)`; `checkbox_group`,
+    `radio_group` and `checkbox_set` also take `DescribedOption(value=, description=, label=,
+    disabled=)`, its description shown under the label - the other controls refuse it by type),
     `ui.text_area(label, *, name, rows=4, mono=, autogrow=, autocomplete=None, autofocus=False,
     validate_endpoint=, ...)`, `ui.checkbox` (`required=`, `disabled=`),
     `ui.switch` (`value="true"`, sent only while checked; `required=`, `disabled=`, `action=Action(...)` sends it as it changes: `GET`/`DELETE` the switch alone, `POST`/`PUT`/`PATCH` the form around it),
@@ -292,7 +292,7 @@ Forms and fields:
     `ui.drop_zone(label, *, name, accept=None, max_size=None, max_files=1, id=, required=,
     disabled=, hint=, error=, prompt=None, remove_label=None, cancel_label=None)`: a real file input
     in a box files are dragged to, listing the files chosen below it with a remove button each, and
-    while the form's request is in flight "Uploading", a bar and a cancel button which aborts that
+    while a request of the form which sends the files is in flight "Uploading", a bar and a cancel button which aborts that
     request (without script it is the
     input as it is; the form needs `multipart=True`); `max_files` is the number of files (`1` a
     single file, replaced when chosen again unless the choice is refused; `n > 1` up to `n`; `None`

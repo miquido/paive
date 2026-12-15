@@ -43,6 +43,7 @@ from paive import view as view_of
 from paive.components import (
     AccordionItem,
     BulkAction,
+    DescribedOption,
     FieldText,
     Option,
     Row,
@@ -302,11 +303,11 @@ class Scoped(State):
 
 
 # the scopes of an access key: names of code, so the set writes them in the monospace font
-SCOPES: Sequence[Option] = (
-    Option(value="repo:read", description="Read the code and the issues"),
-    Option(value="repo:write", description="Push commits and open pull requests"),
+SCOPES: Sequence[Option | DescribedOption] = (
+    DescribedOption(value="repo:read", description="Read the code and the issues"),
+    DescribedOption(value="repo:write", description="Push commits and open pull requests"),
     Option(value="workflow"),
-    Option(value="admin:org", description="Only an owner may grant it", disabled=True),
+    DescribedOption(value="admin:org", description="Only an owner may grant it", disabled=True),
 )
 
 
