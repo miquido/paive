@@ -21,7 +21,7 @@ from paive._assets import check_unicode_range
 ROOT: Final = Path(__file__).resolve().parent.parent
 TARGET: Final = ROOT / "src" / "paive" / "fonts"
 PACKAGE_URL: Final = "https://cdn.jsdelivr.net/npm/@fontsource/{package}@{version}/"
-VERSION: Final = "5.3.0"
+VERSION: Final = "5.3.1"
 
 
 class Font(NamedTuple):

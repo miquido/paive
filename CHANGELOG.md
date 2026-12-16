@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 Motion: the components move a little (states, overlays, a busy area), on tokens an application can
 tune, and `update` can fade what it changes. Nothing fades in a view update unless the
@@ -113,6 +113,9 @@ the look which applications notice are marked **Breaking** under Changed.
 - An error the script of `ui.drop_zone` writes (too many files, too large, a wrong type) replaces
     the hint of the field, as an error the server writes does: the hint is hidden and no longer
     names the input until the error clears.
+- The dependencies are unchanged in their floors: haiway `~=0.73.0` (tested with 0.73.1) and
+    starlette `~=1.10`; the vendored htmx stays 4.0.2. The bundled fonts are pinned to
+    `@fontsource` 5.3.1, whose files are the same as those of 5.3.0.
 
 ### Fixed
 
