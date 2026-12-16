@@ -38,6 +38,7 @@ from paive.components import (
 from paive.components._base import TONE_MARKS
 from paive.components._chat import (
     _BUBBLE,  # pyright: ignore[reportPrivateUsage]
+    _TYPING_DOT,  # pyright: ignore[reportPrivateUsage]
     chat_composer,
     chat_log,
     chat_message,
@@ -190,10 +191,10 @@ def test_typing_is_a_polite_status_with_hidden_dots() -> None:
     assert "<script>" not in render(typing(HOSTILE))
 
 
-def test_typing_pulses_and_stands_still_for_reduced_motion() -> None:
+def test_typing_pulses_and_keeps_pulsing_for_reduced_motion() -> None:
     sheet = STYLES.stylesheet()
     assert "animation:pv-pulse 1.2s" in sheet.replace(" 1.2s ease-in-out infinite", " 1.2s")
-    assert "prefers-reduced-motion" in sheet
+    assert "prefers-reduced-motion" not in _TYPING_DOT.css
 
 
 def test_the_client_sends_on_enter_unless_composing_and_follows_the_end() -> None:

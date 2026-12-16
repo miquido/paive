@@ -29,7 +29,6 @@ from paive._hooks import (
 from paive._routing import Address
 from paive.components._base import (
     ANCHORED_PANEL,
-    PANEL_FADE,
     TEXT_STYLES,
     Action,
     Target,
@@ -203,7 +202,6 @@ STYLES: Final = Styles.of(
     _CHIP,
     _CHIP_REMOVE,
     ANCHORED_PANEL,
-    PANEL_FADE,
     _LISTBOX,
 )
 
@@ -354,7 +352,7 @@ def _listbox(control_id: str, kind: _Kind, /) -> Node:
         aria_labelledby=f"{control_id}-label",
         aria_multiselectable=True if kind == "multiple" else None,
         data={COMBOBOX_PART: COMBOBOX_LIST},
-        css=[ANCHORED_PANEL, PANEL_FADE, _LISTBOX],
+        css=[ANCHORED_PANEL, _LISTBOX],
     )
 
 

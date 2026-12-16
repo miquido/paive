@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from haiway import State, Verifier
 
 from paive._context import state_of
-from paive._hooks import ERROR_SUFFIX
+from paive._hooks import ERROR_SUFFIX, HINT_SUFFIX
 from paive._moments import shown_moment, wants_seconds
 from paive._routing import Address
 from paive.binding import (
@@ -549,7 +549,7 @@ def _derived_ids(
     kind: type[State], shape: FieldShape, words: FieldText, cid: str, /
 ) -> Sequence[str]:
     # every id the control of a field writes, whether it has a hint or an error now or not
-    ids: Sequence[str] = [cid, f"{cid}-hint", f"{cid}{ERROR_SUFFIX}"]
+    ids: Sequence[str] = [cid, f"{cid}{HINT_SUFFIX}", f"{cid}{ERROR_SUFFIX}"]
     if shape.many and not shape.sensitive and (shape.kind == "choice" or words.options is not None):
         count: int = len(resolved_options(_choices(kind, shape, words)))
         ids = [*ids, *(f"{cid}-{index}" for index in range(count))]

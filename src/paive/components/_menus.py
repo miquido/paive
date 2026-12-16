@@ -10,7 +10,6 @@ from paive.components import _icons
 from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
-    PANEL_FADE,
     STATE_MOTION,
     TEXT_STYLES,
     Action,
@@ -37,7 +36,7 @@ from paive.markup import (
     htmx,
 )
 
-_MENU: Final = htmx.style(display="inline-block")
+_MENU: Final = htmx.style(display="inline-flex", vertical_align="middle")
 # the list is the shared anchored panel of ``_base``, as the panel of a ``popover`` is; the gap
 # between entries is a margin, as a ``display`` of the list would show it while it is closed
 _MENU_LIST: Final = htmx.style(
@@ -104,7 +103,6 @@ _MENU_SEPARATOR: Final = htmx.style(height="1px", margin="0.25rem 0", background
 STYLES: Final = Styles.of(
     _MENU,
     ANCHORED_PANEL,
-    PANEL_FADE,
     ANCHOR_AREAS.values(),
     _MENU_LIST,
     _MENU_ITEM,
@@ -324,7 +322,7 @@ def menu_with_button(
             popover="auto",
             tabindex=-1,
             data={MENU: align},
-            css=[ANCHORED_PANEL, PANEL_FADE, _MENU_LIST, *anchor],
+            css=[ANCHORED_PANEL, _MENU_LIST, *anchor],
         ),
         css=_MENU,
     )

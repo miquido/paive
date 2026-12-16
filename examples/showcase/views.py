@@ -82,14 +82,12 @@ from paive.components import (
 from paive.markup import InlineScript, Styles, htmx
 
 # The application's own styles: declared once in `Styles`, applied with `css=`.
-# the "..." menu button of a row is a square of the small icon button; the element of the menu
-# around it is a flex box too, so the button sits in no line of text and the cell is 24px tall
+# the "..." menu button of a row is a square of the small icon button, so the cell is 24px tall
 ROW_ACTIONS = htmx.style(
     display="flex",
     gap="0.5rem",
     justify_content="flex-end",
     when={
-        " > div": {"display": "flex"},
         # the trigger alone: the entries of its menu keep their own size
         " > div > button": {
             "padding": "0",
@@ -376,7 +374,7 @@ def _page(
                                     label=words.components,
                                     href=lab.lab,
                                     icon=ui.icon("flask"),
-                                    badge=ui.badge("new"),
+                                    badge=ui.badge(words.new),
                                 )
                             ],
                         ),

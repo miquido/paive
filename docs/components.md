@@ -439,7 +439,7 @@ Accessibility:
     blocks are the faint `--pv-fill`, no contrast is promised) and the `label` is read. One which is
     on the page before its text is known to the reader is announced; a fragment swapped in with one
     may not be
-- `spinner` stands still and `skeleton` stops pulsing under `prefers-reduced-motion`
+- `spinner` keeps turning and `skeleton` stops pulsing under `prefers-reduced-motion`
 - `lazy` is marked `aria-busy` while it asks, and shows a `loading` notice (the text of `Texts`)
     when it is given no placeholder
 - `message` announces itself, errors and warnings as alerts. Write the outcome in words: tone is
@@ -1003,15 +1003,16 @@ Accessibility, which every field shares:
 
 - The `label`, `hint` and `error` are connected to the control by ids (`aria-describedby`), and an
     `error` marks the control invalid. An `error` replaces the `hint`: only the error is shown and
-    named by `aria-describedby`. A `required` field, select or text area has a visible `*` after its
-    label, hidden from assistive technology as the native attribute is the signal. A group
-    (`checkbox_group`, `radio_group`) is a `fieldset` named by its `legend`; its options have the
-    ids `<id>-0`, `<id>-1` and so on, all marked invalid with an `error`. HTML cannot require at
-    least one checkbox of a group: `required` writes the mark and says `required_text`
-    (`checkbox_group_required_text` of `Texts`) to assistive technology in the legend, so the server
-    checks it and answers with an `error`. A `checkbox_group` also writes a hidden input which sends
-    its `name` under the key `pv-lists`, so `bind_form` reads it with nothing checked as an empty
-    list, not as absent (see below)
+    named by `aria-describedby`, so an error says what is expected, as the errors of `Length` and
+    `Bounds` do (`Characters: at most 80`), not only that the value is wrong. A `required` field,
+    select or text area has a visible `*` after its label, hidden from assistive technology as the
+    native attribute is the signal. A group (`checkbox_group`, `radio_group`) is a `fieldset` named
+    by its `legend`; its options have the ids `<id>-0`, `<id>-1` and so on, all marked invalid with
+    an `error`. HTML cannot require at least one checkbox of a group: `required` writes the mark and
+    says `required_text` (`checkbox_group_required_text` of `Texts`) to assistive technology in the
+    legend, so the server checks it and answers with an `error`. A `checkbox_group` also writes a
+    hidden input which sends its `name` under the key `pv-lists`, so `bind_form` reads it with
+    nothing checked as an empty list, not as absent (see below)
 - A `checkbox_set` is a group of checkboxes as a `checkbox_group` is (the ids, the `pv-lists`
     input), drawn as a tile. Its legend is a row of a head box, which sends nothing and is named
     `all_label` (`checkbox_set_all_label` of `Texts`, "Select all"), the legend and the count,
@@ -1897,10 +1898,10 @@ ui.form(
     button which dismisses it (the error stays). That is a help for the user and never a check - the
     server checks what it gets
 - While a request of the form which sends the files is in flight (not one without them, as a check
-    on change), each file listed says `Uploading` with a bar of no measure (it stands still for
-    `prefers-reduced-motion`) and has a button which cancels the request in place of its remove
-    button; when the request ends with the form in place - cancelled, or answered without replacing
-    it - the files are listed as before, still held
+    on change), each file listed says `Uploading` with a bar of no measure (a stripe running across
+    it, at half speed for `prefers-reduced-motion`) and has a button which cancels the request in
+    place of its remove button; when the request ends with the form in place - cancelled, or
+    answered without replacing it - the files are listed as before, still held
 - `id`, `required`, `disabled`, `hint` and `error` are as for a `file_field`; the element of the
     error is always there, `<id>-error`. The input has the focus ring of the zone and the invitation
     describes it (`aria-describedby`), and the remove buttons are named by `remove_label`, the
@@ -2344,7 +2345,7 @@ async def send(request: Request) -> Response:
 
 - Two composers in one page need an `id` each, or their labels and hints point at the same control
 - `typing` has no id of its own: wrap it in an element of yours to take it out of the log when the
-    message arrives. Its dots stand still under `prefers-reduced-motion`
+    message arrives. Its dots keep pulsing under `prefers-reduced-motion`
 
 ### A message with files
 

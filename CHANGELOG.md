@@ -18,11 +18,13 @@ the look which applications notice are marked **Breaking** under Changed.
     a faded `Remove` takes out trades its id for one of its own, and loses the ids inside it, as its
     fade begins, so a later answer sees it as gone, as after an instant delete: it finds none of
     those ids, a morph does not reuse the element, and the answer to a request of the element
-    itself (a `ui.lazy` still loading) places nothing; a swap an application cancels leaves it as
-    it was. Nothing moves or waits under `prefers-reduced-motion`.
+    itself (a `ui.lazy` still loading) places nothing, nor do the later changes of the same
+    answer aimed at it or into it; a swap an application cancels leaves it as it was. The fade in
+    and out use `--pv-ease`. Nothing moves or waits under `prefers-reduced-motion`.
 - `paive.Motion(transition=)`, a `State` of the context like `Branding` and `Texts`: the default
-    `transition` of every `update`, off (`None`) unless the application sets it; it refuses a
-    `bool` and a value above 2147483.647 s like `update`. Only the answers of
+    `transition` of every `update`, off (`None`) unless the application sets it (0.33 matches
+    `--pv-duration`); it refuses a `bool` and a value above 2147483.647 s like `update`. Only the
+    answers of
     `update` follow it: what `ui.lazy`, "load more", a loaded tab panel and a chat stream place, and
     a morph, never fade.
 - `htmx.swap(..., fade="200ms")` and `Swap.fade`: how long what a swap places fades in, or an
@@ -33,8 +35,9 @@ the look which applications notice are marked **Breaking** under Changed.
     class itself), written after the other rules. With a `transition` an element fades in when it is
     added or opened; the closing of a dialog or a popover animates in Chromium only
     (`allow-discrete`), WebKit closes them at once.
-- Motion tokens `--pv-duration-fast` (0.1s), `--pv-duration` (0.2s), `--pv-duration-slow` (0.3s),
-    `--pv-ease`, `--pv-ease-enter` and `--pv-ease-exit`. Under `prefers-reduced-motion: reduce`
+- Motion tokens `--pv-duration-fast` (0.1s), `--pv-duration` (0.33s), `--pv-duration-slow` (0.5s),
+    `--pv-ease` (`ease-in-out`), `--pv-ease-enter` and `--pv-ease-exit`. Under
+    `prefers-reduced-motion: reduce`
     `Branding.stylesheet()` ends with one block which sets the three durations to `0s`, after every
     override. The tokens cover the motion of the components: state colour changes, the fades of
     overlays, the toast entrance, the width of the side column, the dim of a busy area and the htmx
@@ -74,10 +77,16 @@ the look which applications notice are marked **Breaking** under Changed.
     width over `--pv-duration-slow`; an accordion stays still.
 - **Breaking:** a busy area (an element which carries `aria-busy` while a request runs) dims to 60%
     after 0.2 s, so an answer which comes at once shows nothing. Buttons, form controls, the page
-    body and the chat log with its pending reply do not dim; a loader inside a dimmed area dims with
-    it. Under reduced motion it switches without fading after the delay.
-- Under `prefers-reduced-motion` the upload bar of `ui.drop_zone` stands as a full bar at half
-    strength instead of a moving stripe; its stripe runs in the direction of the text.
+    body and the chat log with its pending reply do not dim; a loader inside it (a `spinner` ring,
+    a `progress`, the bar of an upload) stays at full strength, and what is around it dims. Under
+    reduced motion it switches without fading after the delay.
+- The indeterminate loaders keep moving under `prefers-reduced-motion`, since one which stood still
+    looks stuck: the ring of `ui.spinner` and of a busy button, and the dots of `ui.typing` and of a
+    pending chat step turn and pulse as before, and the stripe of the upload bar of `ui.drop_zone`
+    runs at half speed (2.4 s). The `skeleton` does not pulse then, and nothing else moves. The
+    stripe of the bar moves by `translate`, not by a margin, in the direction of the text.
+- The wrapper of `ui.menu` is `inline-flex`, aligned to the middle of the line, so its button adds
+    no height of a line of text: a table row with a menu button is as tall as one without.
 - **Breaking:** a field's `error` replaces its `hint`: with an error only the error is shown and
     named by `aria-describedby`.
 - **Breaking:** the dark `--pv-warn` is `#ffbf38` (was `#f79009`).
@@ -101,6 +110,15 @@ the look which applications notice are marked **Breaking** under Changed.
 - **Breaking:** the components take their corners from the radius scale: `--pv-radius-sm` for small parts (menu
     items, tags, chips), `--pv-radius-md` for panels (popovers, menus, messages) and
     `--pv-radius-full` for pills (badges, switch tracks).
+- An error the script of `ui.drop_zone` writes (too many files, too large, a wrong type) replaces
+    the hint of the field, as an error the server writes does: the hint is hidden and no longer
+    names the input until the error clears.
+
+### Fixed
+
+- A click on a "Remove" button of `ui.drop_zone` was lost when an answer to a request elsewhere on
+    the page was swapped between the press and the release of the button: the list of files is now
+    left in place when it already shows the files held.
 
 ## 0.5.0
 

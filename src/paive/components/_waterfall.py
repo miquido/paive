@@ -9,6 +9,7 @@ from paive._hooks import KEEP_OPEN
 from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
+    MARK_RADIUS,
     NARROW,
     STATE_MOTION,
     TEXT_STYLES,
@@ -129,7 +130,7 @@ _TRACK: Final = htmx.style(
     overflow="visible",
     color="var(--pv-accent-fg)",
     background="var(--pv-surface-2)",
-    border_radius="calc(var(--pv-radius-sm) / 2)",
+    border_radius=MARK_RADIUS,
 )
 _SCALE: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],

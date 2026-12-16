@@ -433,8 +433,8 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.toast(text, *, title=None, action=None, tone="info", target=TOASTS, dismiss_label=None, duration=None)` | A `title` above the text and an `action` (a `ui.link`, say) before the dismiss button. See below                                                                                                               |
 
 - Tone is never the only carrier: write the outcome in words ("failed", "saved"), the colour is a
-    hint. The spinner and the pulse of a typing indicator or a skeleton stand still for
-    `prefers-reduced-motion`.
+    hint. The spinner and the pulse of a typing indicator keep moving under
+    `prefers-reduced-motion` (a loader which stood still looks stuck); a skeleton does not pulse.
 - **Toasts** are a stack of notices in a corner. Every `page(...)` holds one region
     (`ui.toast_region()` is for a document built by hand; one per page, as every region is fixed in
     the same corner and a second would overlap it); any htmx response may carry a

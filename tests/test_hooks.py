@@ -72,7 +72,7 @@ def test_the_animations_are_the_ones_of_the_hooks() -> None:
 
 
 def test_the_easings_the_client_reads_are_tokens() -> None:
-    assert {_hooks.EASE_ENTER, _hooks.EASE_EXIT} <= set(TOKENS)
+    assert _hooks.EASE in TOKENS
 
 
 def test_every_data_attribute_base_css_selects_is_a_hook() -> None:

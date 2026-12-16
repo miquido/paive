@@ -195,14 +195,14 @@ css = BRANDING.stylesheet()
     `--pv-focus-danger` the ring of a destructive button, `--pv-bad-fill` its fill with
     `--pv-accent-text` on it; `--pv-avatar` on `--pv-avatar-soft` the blue avatar.
 - Motion: `--pv-duration-fast` (a state changing colour), `--pv-duration` (something appearing or
-    leaving) and `--pv-duration-slow` (larger moves) in seconds, and the easings `--pv-ease`,
+    leaving) and `--pv-duration-slow` (larger moves) in seconds, and the easings `--pv-ease` (also the fades of `update`),
     `--pv-ease-enter` (what appears) and `--pv-ease-exit` (what leaves). Under
     `prefers-reduced-motion: reduce` every duration is `0s`: one block, written after the tokens,
     which an override does not undo. Turn off the motion of the components (state colours, overlay
     fades, the toast entrance, the side column width, the busy dim, the htmx indicator) with
     `Branding(variables={"--pv-duration-fast": "0s", "--pv-duration": "0s", "--pv-duration-slow": "0s"})`.
     It does not turn off the fades of `update` (their time is `transition=` or `Motion`; leave them
-    unset), the loaders (each stands still under reduced motion by its own rule) nor the 8 s fade
+    unset), the loaders (they keep moving under reduced motion by their own rule, the skeleton aside, which does not pulse) nor the 8 s fade
     out of a status toast (a timer: it steps instead of fading under reduced motion).
 - The contrast promise, in both schemes: 4.5:1 for `--pv-text`, `--pv-muted` and `--pv-accent-fg`
     on `--pv-bg`, `--pv-surface`, `--pv-surface-2` and `--pv-accent-soft`; `--pv-text-tertiary` on
@@ -245,9 +245,9 @@ css = BRANDING.stylesheet()
 | `--pv-avatar`, `--pv-avatar-soft`                                   | text and background of the blue avatar                 | `#0c66cc`, `#ebf4ff`                                             | `#cce4ff`, `#00438f`                                             |
 | `--pv-shadow`                                                       | elevation                                              | `none`                                                           | same                                                             |
 | `--pv-duration-fast`                                                | duration of a state changing colour: hover, press, selection | `0.1s`                                                     | same                                                             |
-| `--pv-duration`                                                     | duration of something appearing or leaving: overlay, menu, toast, busy area dimming | `0.2s`                                              | same                                                             |
-| `--pv-duration-slow`                                                | duration of larger moves: side column width, a sheet   | `0.3s`                                                           | same                                                             |
-| `--pv-ease`                                                         | easing of state changes and moves                      | `cubic-bezier(0.2, 0, 0.38, 0.9)`                                | same                                                             |
+| `--pv-duration`                                                     | duration of something appearing or leaving: overlay, menu, toast, busy area dimming | `0.33s`                                             | same                                                             |
+| `--pv-duration-slow`                                                | duration of larger moves: side column width, a sheet   | `0.5s`                                                           | same                                                             |
+| `--pv-ease`                                                         | easing of state changes and moves                      | `ease-in-out`                                                    | same                                                             |
 | `--pv-ease-enter`                                                   | easing of what appears (decelerating)                  | `cubic-bezier(0, 0, 0.38, 0.9)`                                  | same                                                             |
 | `--pv-ease-exit`                                                    | easing of what leaves (accelerating)                   | `cubic-bezier(0.2, 0, 1, 0.9)`                                   | same                                                             |
 | `--pv-chart-1` to `--pv-chart-6`                                    | categorical palette of the charts                      | `#00588a`, `#c47a00`, `#00574d`, `#c9669f`, `#8f2410`, `#4b8fcf` | `#3d7fd6`, `#f2b233`, `#1c8a6e`, `#f2a6d4`, `#d9553a`, `#d9d44a` |
@@ -258,7 +258,7 @@ css = BRANDING.stylesheet()
 Use the tokens in your own styles (`color="var(--pv-text)"`, `gap="var(--pv-gap)"`) so they follow
 the brand and the color scheme. The animations are the at-rules of `base.css`: the `@keyframes`
 named `TOAST_FADE` (`pv-toast-fade`), `ENTER` (`pv-enter`), `SPIN` (`pv-spin`) and `PULSE` (`pv-pulse`); `SPIN` and
-`PULSE` stand still for `prefers-reduced-motion`, `ENTER` runs over `--pv-duration` (`0s` then) and
+`PULSE` keep running under `prefers-reduced-motion` (but for the blocks of a skeleton), `ENTER` runs over `--pv-duration` (`0s` then) and
 `TOAST_FADE` steps instead of fading.
 
 To read the text of a stylesheet or script packaged with the application for `htmx.inline_style` and

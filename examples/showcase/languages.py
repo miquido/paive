@@ -21,6 +21,7 @@ class ShowcaseTexts(State):
     flow: str
     chat: str
     components: str
+    new: str  # the badge of the page of the components
     work: str
     reference: str
     find_task: str
@@ -143,6 +144,7 @@ ENGLISH = Language(
             flow="Flow",
             chat="Chat",
             components="Components",
+            new="new",
             work="Work",
             reference="Reference",
             find_task="Find a task",
@@ -374,6 +376,7 @@ POLISH = Language(
             flow="Przepływ",
             chat="Czat",
             components="Komponenty",
+            new="nowe",
             work="Praca",
             reference="Materiały",
             find_task="Znajdź zadanie",

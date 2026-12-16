@@ -35,11 +35,10 @@ from paive.components._fields import (
     FIELD_LABEL,
     FIELD_LABEL_WHAT,
     FIELD_MONOSPACE,
-    described,
     field_id,
     field_notes,
+    hint_id,
     required_mark,
-    shown_hint,
     unlabelled_text_area,
 )
 from paive.components._icons import icon
@@ -240,7 +239,7 @@ def json_editor(
     # the hint, the live message of the editor and the error, in the order ``described`` gives the
     # ones which exist
     notes: Sequence[str] = (
-        (described(control_id, hint=shown_hint(hint, error), error=None) or ""),
+        hint_id(control_id, hint=hint, error=error) or "",
         message_id,
         (f"{control_id}{ERROR_SUFFIX}" if error else ""),
     )

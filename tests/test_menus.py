@@ -2,8 +2,8 @@ import pytest
 from haiway import ValidationError
 
 from paive.components import MENU, STYLES, Action, MenuAction, MenuLink
-from paive.components._base import PANEL_FADE, STATE_MOTION
-from paive.components._menus import _MENU_DANGER, _MENU_ITEM, menu
+from paive.components._base import ANCHORED_PANEL, STATE_MOTION
+from paive.components._menus import _MENU, _MENU_DANGER, _MENU_ITEM, menu
 from paive.markup import MarkupError, render
 from tests._client import client_source
 from tests._helpers import compact, contrast, scheme_values
@@ -18,6 +18,14 @@ def _edit() -> MenuLink:
 
 def _delete() -> MenuAction:
     return MenuAction(label="Delete", action=Action(endpoint="/delete", method="delete"))
+
+
+def test_the_wrapper_of_a_menu_holds_its_button_in_no_line_of_text() -> None:
+    # an inline-block box would put the button on the baseline of a line of its own, which makes a
+    # table row taller than the button
+    css = _MENU.css.replace(": ", ":")
+    assert "display:inline-flex" in css
+    assert "vertical-align:middle" in css
 
 
 def test_the_button_invokes_the_popover_and_names_the_menu() -> None:
@@ -289,8 +297,8 @@ def test_an_entry_shows_a_decorative_icon_before_its_label_when_given() -> None:
         MenuLink(label="x", href="/x", icon="nope")  # pyright: ignore[reportArgumentType]
 
 
-def test_the_list_of_a_menu_fades_with_the_panel_fade() -> None:
-    assert PANEL_FADE.name in render(menu("a", _edit(), id="m"))
+def test_the_list_of_a_menu_fades_with_the_anchored_panel() -> None:
+    assert ANCHORED_PANEL.name in render(menu("a", _edit(), id="m"))
     assert ":popover-open{opacity:1" in compact(STYLES)
 
 

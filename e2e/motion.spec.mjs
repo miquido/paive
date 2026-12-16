@@ -7,7 +7,7 @@ import { createTask, test, uniqueTitle } from "./fixtures.mjs";
 // once); a toast fades in by ENTER and a status toast out by TOAST_FADE. A listener added before
 // the page script records each opacity transition and each entrance as it begins and holds it
 // there, so what is checked does not race its end; nothing waits on the clock.
-const DURATION_MS = 200; // --pv-duration
+const DURATION_MS = 330; // --pv-duration
 const FADE_MS = 8000; // the default fade of a status toast
 const PROBE_MS = 3000;
 const LATE = 0.9; // a point of the fade after its 85% of full opacity

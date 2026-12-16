@@ -339,7 +339,7 @@ const clippedPart = (page) =>
     },
     { marker: PAGE_SIDE_CLIPPED, probe: PROBE },
   );
-const fadeOut = async (page, element) => {
+const removePart = async (page) => {
   await page.route("**/probe", (route) =>
     route.fulfill({
       body: `<hx-partial hx-target="#${PROBE}" hx-swap="delete ${FADE}:${FADE_MS}ms"></hx-partial>`,
@@ -351,7 +351,10 @@ const fadeOut = async (page, element) => {
   await page.evaluate(() => {
     globalThis.htmx.ajax("GET", "/probe", { swap: "none" });
   });
-  await expect.poll(() => element.evaluate((part) => part.id)).toMatch(/^pv-leaving-/u);
+};
+const fadeOut = async (page, element) => {
+  await removePart(page);
+  await expect.poll(() => element.evaluate((part) => part.id)).not.toBe(PROBE);
 };
 // still in the page, fading, and inert
 const fadingInert = (element) => element.evaluate((part) => part.isConnected && part.inert);
@@ -383,16 +386,36 @@ test.describe("fading out, with motion", () => {
     await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
     expect(await fadingInert(second)).toBe(true);
   });
+
+  test("lifts the inert of a part whose fade a later listener cancelled", async ({ page }) => {
+    await page.goto("/");
+    await collapse(page);
+    const part = await clippedPart(page);
+    // an application's listener, added after the page script's
+    await page.evaluate(() =>
+      document.addEventListener("htmx:before:swap", (event) => {
+        if ((event.detail.tasks ?? []).some((task) => task.swapSpec?.style === "delete")) {
+          event.preventDefault();
+          globalThis.pvCancelled = true;
+        }
+      }),
+    );
+    await removePart(page);
+    await expect.poll(() => page.evaluate(() => globalThis.pvCancelled ?? false)).toBe(true);
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+    expect(await part.evaluate((element) => [element.id, element.inert])).toEqual([PROBE, false]);
+  });
 });
 
 test.describe("with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
-  test("moves the width in 0.3s, by its button only", async ({ page }) => {
+  test("moves the width in 0.5s, by its button only", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("body")).toHaveCSS("transition-duration", "0s");
     await toggle(page).click();
-    await expect(page.locator("body")).toHaveCSS("transition-duration", "0.3s");
+    await expect(page.locator("body")).toHaveCSS("transition-duration", "0.5s");
     await expect(page.locator("body")).toHaveCSS("transition-property", "grid-template-columns");
   });
 

@@ -2,9 +2,10 @@ import pytest
 from haiway import ValidationError, ctx
 
 from paive.components import Action, Target
-from paive.components._base import PANEL_FADE
+from paive.components._base import ANCHORED_PANEL
 from paive.components._overlays import (
     _DIALOG,
+    _MODAL_FADE,
     _SHEETS,
     DIALOG_LOAD,
     POPOVER,
@@ -429,19 +430,17 @@ def test_the_confirm_button_has_an_icon_when_asked_and_none_otherwise() -> None:
 def test_dialogs_sheets_popovers_and_tooltips_fade_in_and_out_by_opacity_only() -> None:
     sheets = compact(STYLES)
     assert "transform" not in sheets
-    # the dialog fades in from nothing and its backdrop with it
-    assert f"@starting-style{{.{_DIALOG.name}[open]{{opacity:0}}}}" in sheets
-    assert f"@starting-style{{.{_DIALOG.name}[open]::backdrop{{opacity:0}}}}" in sheets
-    for side in _SHEETS.values():
-        assert f"@starting-style{{.{side.name}[open]{{opacity:0}}}}" in sheets
-    # closed it is transparent, and display waits for the fade: Chromium fades out
-    css = _DIALOG.css.replace(": ", ":")
+    # the dialog and the sheet fade in from nothing, and their backdrop with them
+    assert f"@starting-style{{.{_MODAL_FADE.name}[open]{{opacity:0}}}}" in sheets
+    assert f"@starting-style{{.{_MODAL_FADE.name}[open]::backdrop{{opacity:0}}}}" in sheets
+    # closed they are transparent, and display waits for the fade: Chromium fades out
+    css = _MODAL_FADE.css.replace(": ", ":")
     assert "opacity:0;transition:opacity var(--pv-duration) var(--pv-ease-exit)" in css
     assert "display var(--pv-duration) allow-discrete" in css
     assert "overlay var(--pv-duration) allow-discrete" in css
     assert "[open]{opacity:1;transition:opacity var(--pv-duration) var(--pv-ease-enter)" in css
     # the panel of a popover, a menu and a list, and the tip of a tooltip, are popovers
-    for style in (PANEL_FADE, TOOLTIP_TIP):
+    for style in (ANCHORED_PANEL, TOOLTIP_TIP):
         css = style.css.replace(": ", ":")
         assert "opacity:0" in css
         assert (
@@ -449,12 +448,18 @@ def test_dialogs_sheets_popovers_and_tooltips_fade_in_and_out_by_opacity_only() 
             in css
         )
         assert f"@starting-style{{.{style.name}:popover-open{{opacity:0}}}}" in sheets
-    assert "var(--pv-ease-exit)" in PANEL_FADE.css
+    assert "var(--pv-ease-exit)" in ANCHORED_PANEL.css
+
+
+def test_a_dialog_and_a_sheet_carry_the_modal_fade() -> None:
+    assert _MODAL_FADE.name in render(sheet(id=TARGET, title="T"))
+    confirmed = confirm_dialog(id=TARGET, title="T", message="m", action=_delete())
+    assert _MODAL_FADE.name in render(confirmed)
 
 
 def test_a_popover_panel_carries_the_fade() -> None:
     html = render(popover("Open", "x", id="p"))
-    assert PANEL_FADE.name in html
+    assert ANCHORED_PANEL.name in html
 
 
 def test_a_popover_has_the_padding_of_the_design() -> None:

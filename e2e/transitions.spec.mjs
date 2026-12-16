@@ -1,21 +1,20 @@
 import { expect } from "@playwright/test";
-import { EASE_ENTER, EASE_EXIT, FADE } from "../client/hooks.js";
+import { EASE, FADE } from "../client/hooks.js";
 import { test, uniqueTitle } from "./fixtures.mjs";
 
 // The transitions of view updates (client/transitions.js): the showcase fades the answers of
-// update for 0.2s (its Motion), the reviewers of the lab for 0.3s (their own transition). The
+// update for 0.33s (its Motion), the reviewers of the lab for 0.5s (their own transition). The
 // fades are recorded where htmx places and removes, from listeners added after the ones of the
 // page script: an entering element's fade is held halfway, so what happens during it does not
 // race its end; nothing waits on the clock.
-const DEFAULT_MS = 200;
-const REVIEWERS_MS = 300;
+const DEFAULT_MS = 330;
+const REVIEWERS_MS = 500;
 const REMOVABLE = /removable/iu;
 const NOTES = "#lab-notes";
 const NOTE_FORM = "#lab-note-form";
 const ADDED = "#lab-added";
 const PROBE = "pvProbe";
 const PROBE_VALUE = "7ms";
-const CUBIC_BEZIER = /^cubic-bezier\(/u;
 // a fade out long enough for a second answer to arrive during it
 const LONG_MS = 1500;
 const DIMMED = 0.5;
@@ -176,8 +175,8 @@ test("a replaced view fades in, and takes clicks and keys while it does", async 
   const form = page.locator(NOTE_FORM);
   await expect(page.locator(NOTES).getByText(title, { exact: true })).toHaveCount(1);
   const [placed] = await entered(page, "outerHTML", "lab-note-form");
-  const easing = await token(page, EASE_ENTER);
-  expect(easing).toMatch(CUBIC_BEZIER);
+  const easing = await token(page, EASE);
+  expect(easing).toBe("ease-in-out");
   expect(placed.spec[FADE]).toBe(`${DEFAULT_MS}ms`);
   expect(placed.animations).toEqual([fadeIn(DEFAULT_MS, easing)]);
   expect((await entered(page, "outerHTML", "lab-notes"))[0].animations).toEqual([
@@ -207,7 +206,7 @@ test("nodes added at an end fade in for the transition of the answer", async ({ 
   await expect(added).toContainText("Reviewer added at the end");
   const [placed] = await entered(page, "beforeend");
   expect(placed.spec).toMatchObject({ [FADE]: `${REVIEWERS_MS}ms`, style: "beforeend" });
-  expect(placed.animations).toEqual([fadeIn(REVIEWERS_MS, await token(page, EASE_ENTER))]);
+  expect(placed.animations).toEqual([fadeIn(REVIEWERS_MS, await token(page, EASE))]);
   await expect(added).not.toHaveAttribute("style");
   await finish(page);
 });
@@ -225,7 +224,7 @@ test("a removed element fades out, inert, and leaves after the fade", async ({ p
     animations: [
       {
         duration: DEFAULT_MS,
-        easing: await token(page, EASE_EXIT),
+        easing: await token(page, EASE),
         fill: "forwards",
         // from the opacity it has: no start of its own
         opacity: ["0"],
@@ -389,11 +388,81 @@ test("the late answer of an element which fades out places nothing, as without t
   await expect(page.locator(`[id="${id}"]`)).toHaveCount(0);
 });
 
+// answers swapped by htmx in the page: the first at once, the others from a microtask its event
+// queues before the page script's listener does (htmx dispatches it on the body, below the
+// document), so they are swapped before the microtask of the fade, as an answer whose continuation
+// was queued first is. From a microtask, as htmx's continuations run: WebKit runs the microtasks
+// queued as it parses an answer, but not within one. Done once all of them are, the first after its
+// fade
+const swapAll = (page, first, ...others) =>
+  page.evaluate(
+    async ([firstText, otherTexts]) => {
+      const swap = (text) =>
+        globalThis.htmx.swap({ sourceElement: document.body, swap: "none", text });
+      const later = new Promise((resolve) => {
+        document.body.addEventListener(
+          "htmx:before:swap",
+          () => queueMicrotask(() => resolve(Promise.all(otherTexts.map(swap)))),
+          { once: true },
+        );
+      });
+      await Promise.all([swap(firstText), later]);
+    },
+    [first, others],
+  );
+const removal = (id) => partial(`#${id}`, `delete ${FADE}:${LONG_MS}ms`);
+const replacement = (id) => partial(`#${id}`, "outerHTML", `<div id="${id}">${PLACED}</div>`);
+
+test("an answer swapped before the fade's microtask finds the element gone", async ({ page }) => {
+  await page.goto("/lab");
+  const id = await probeElement(page, '<div id="pv-probe-early">old</div>');
+  await swapAll(page, removal(id), replacement(id));
+  await expect(page.getByText(PLACED)).toHaveCount(0);
+  await expect(page.locator(`[id="${id}"]`)).toHaveCount(0);
+});
+
+test("a later task of the answer which fades an element out places nothing into it", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const id = await probeElement(page, '<div id="pv-probe-early">old</div>');
+  await swapAll(page, removal(id) + replacement(id));
+  await expect(page.getByText(PLACED)).toHaveCount(0);
+  await expect(page.locator(`[id="${id}"]`)).toHaveCount(0);
+});
+
+test("a morph in the answer which fades an element out does not reuse it", async ({ page }) => {
+  await page.goto("/lab");
+  const box = await probeElement(page, '<div id="pv-probe-box"><p id="pv-probe-old">old</p></div>');
+  await swapAll(
+    page,
+    removal("pv-probe-old") +
+      partial(`#${box}`, "outerMorph", `<div id="${box}"><p id="pv-probe-old">${PLACED}</p></div>`),
+  );
+  // the element of the id is the new one, which stays once htmx deleted the one which faded out
+  await expect(page.locator("#pv-probe-old")).toHaveText(PLACED);
+});
+
+test("an element of the application with an id as a leaving one's is swapped as any", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const id = await probeElement(
+    page,
+    '<div id="pv-leaving-1-2"><p id="pv-leaving-in">old</p></div>',
+  );
+  await swapAll(page, partial("#pv-leaving-in", "innerHTML", PLACED));
+  await expect(page.locator(`[id="${id}"]`)).toHaveText(PLACED);
+});
+
 test("a removal a later listener cancels leaves the element as it was", async ({ page }) => {
   await page.goto("/lab");
   await record(page);
   const remove = page.getByRole("button", { name: REMOVABLE });
-  const id = await remove.evaluate((button) => button.parentElement.closest("[id]").id);
+  const id = await remove.evaluate((button) => {
+    button.id = "pv-probe-inner";
+    return button.parentElement.closest("[id]").id;
+  });
   // an application's listener, added after the page script's
   await page.evaluate(() =>
     document.addEventListener("htmx:before:swap", (event) => {
@@ -413,7 +482,25 @@ test("a removal a later listener cancels leaves the element as it was", async ({
     inert: false,
     opacity: "1",
   });
+  await expect(remove).toHaveId("pv-probe-inner");
   await expect(remove).toBeEnabled();
+});
+
+test("an answer swapped right after a removal a listener cancelled finds the element", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const id = await probeElement(page, '<div id="pv-probe-kept">old</div>');
+  // an application's listener, added after the page script's, cancels the removal
+  await page.evaluate(() =>
+    document.addEventListener("htmx:before:swap", (event) => {
+      if ((event.detail.tasks ?? []).some((task) => task.swapSpec?.style === "delete")) {
+        event.preventDefault();
+      }
+    }),
+  );
+  await swapAll(page, removal(id), replacement(id));
+  await expect(page.locator(`[id="${id}"]`)).toHaveText(PLACED);
 });
 
 test.describe("under reduced motion", () => {

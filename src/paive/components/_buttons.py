@@ -85,7 +85,7 @@ _BUTTON: Final = htmx.style(
     {
         **TEXT_STYLES["label-medium"],
         "font-weight": 500,
-        # the spinner of a request in flight, which stands still with less motion
+        # the spinner of a request in flight
         "--button-spin": f"{SPIN} {SPINNER}",
     },
     display="inline-flex",
@@ -110,7 +110,6 @@ _BUTTON: Final = htmx.style(
         **_when_disabled({"cursor": "not-allowed"}),
         **pending_rules(),
     },
-    media={"(prefers-reduced-motion: reduce)": {"--button-spin": "none"}},
 )
 # a state "a step or two darker" than the fill it starts from is that fill mixed with black, so the
 # dark scheme follows by itself

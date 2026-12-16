@@ -13,7 +13,6 @@ from paive.components._base import (
     HEADINGS,
     HIDDEN,
     OPEN_POPOVER,
-    PANEL_FADE,
     SHOWN,
     TEXT_STYLES,
     Action,
@@ -60,20 +59,25 @@ _SURFACE: Final[Mapping[str, str | int]] = {
     "background": "var(--pv-surface)",
     "border": "1px solid var(--pv-border)",
     "box-shadow": "var(--pv-shadow)",
-    "opacity": 0,
-    "transition": FADE_OUT,
 }
 _FORCED_EDGE: Final[Mapping[str, Mapping[str, str]]] = {
     "(forced-colors: active)": {"border": "1px solid CanvasText"}
 }
-_BACKDROP: Final[Mapping[str, Mapping[str, str | int]]] = {
-    "::backdrop": {"background": "var(--pv-backdrop)", "opacity": 0, "transition": FADE_OUT},
-    "[open]::backdrop": SHOWN,
+_SCRIM: Final[Mapping[str, Mapping[str, str]]] = {
+    "::backdrop": {"background": "var(--pv-backdrop)"}
 }
-_FROM_HIDDEN_MODAL: Final[Mapping[str, Mapping[str, str | int]]] = {
-    "[open]": HIDDEN,
-    "[open]::backdrop": HIDDEN,
-}
+# the fade of a dialog and a sheet, with its backdrop: closed they are transparent, open they fade
+# in from ``@starting-style``
+_MODAL_FADE: Final = htmx.style(
+    opacity=0,
+    transition=FADE_OUT,
+    when={
+        "::backdrop": {**HIDDEN, "transition": FADE_OUT},
+        "[open]::backdrop": SHOWN,
+        "[open]": SHOWN,
+    },
+    starting={"[open]": HIDDEN, "[open]::backdrop": HIDDEN},
+)
 # a modal dialog scrolls (``overflow: auto`` of the user agent), which clips its corners: what is in
 # it is told its end padding, which a sticky ``form_actions`` is pinned past, and the form which
 # ends its body the padding the row reaches across (``_forms._ACTIONS_STICKY``), as in a
@@ -86,9 +90,8 @@ _DIALOG: Final = htmx.style(
     max_width="min(35rem, calc(100vw - 2rem))",
     max_height="calc(100dvh - 2rem)",
     border_radius="var(--pv-radius-lg)",
-    when={**_BACKDROP, "[open]": SHOWN},
+    when=_SCRIM,
     media=_FORCED_EDGE,
-    starting=_FROM_HIDDEN_MODAL,
 )
 # a sheet is a modal dialog docked to an edge: the browser centres it by auto margins and caps its
 # size, so both are taken back. The edges are logical, so they follow the direction of the text.
@@ -99,8 +102,8 @@ _SHEET: Final[Mapping[str, str | int]] = {
     "box-sizing": "border-box",
 }
 _SHEET_OPEN: Final[Mapping[str, Mapping[str, str | int]]] = {
-    **_BACKDROP,
-    "[open]": {"display": "flex", "flex-direction": "column", **SHOWN},
+    **_SCRIM,
+    "[open]": {"display": "flex", "flex-direction": "column"},
 }
 _SHEETS: Final[Mapping[SheetSide, Style]] = {
     "end": htmx.style(
@@ -115,7 +118,6 @@ _SHEETS: Final[Mapping[SheetSide, Style]] = {
         border_end_start_radius="var(--pv-radius-lg)",
         when=_SHEET_OPEN,
         media=_FORCED_EDGE,
-        starting=_FROM_HIDDEN_MODAL,
     ),
     "start": htmx.style(
         _SHEET,
@@ -129,7 +131,6 @@ _SHEETS: Final[Mapping[SheetSide, Style]] = {
         border_end_end_radius="var(--pv-radius-lg)",
         when=_SHEET_OPEN,
         media=_FORCED_EDGE,
-        starting=_FROM_HIDDEN_MODAL,
     ),
     "bottom": htmx.style(
         _SHEET,
@@ -142,7 +143,6 @@ _SHEETS: Final[Mapping[SheetSide, Style]] = {
         border_start_end_radius="var(--pv-radius-lg)",
         when=_SHEET_OPEN,
         media=_FORCED_EDGE,
-        starting=_FROM_HIDDEN_MODAL,
     ),
 }
 _DIALOG_HEAD: Final = htmx.style(
@@ -236,6 +236,7 @@ _TOOLTIP_PLACEMENTS: Final[Sequence[str]] = get_args(TooltipPlacement.__value__)
 STYLES: Final = Styles.of(
     _DIALOG,
     _SHEETS.values(),
+    _MODAL_FADE,
     _DIALOG_HEAD,
     _SHEET_HEAD,
     _DIALOG_BODY,
@@ -244,7 +245,6 @@ STYLES: Final = Styles.of(
     _CONFIRM_ACTIONS,
     _POPOVER,
     ANCHORED_PANEL,
-    PANEL_FADE,
     ANCHOR_AREAS.values(),
     _POPOVER_PANEL,
     _POPOVER_TITLE,
@@ -307,7 +307,7 @@ def _modal(
         htmx.div(*content, id=dialog_body(element).id, css=body),
         id=element,
         aria_labelledby=title_id,
-        css=css,
+        css=[*css, _MODAL_FADE],
     )
 
 
@@ -510,7 +510,7 @@ def confirm_dialog(
         role="alertdialog",
         aria_labelledby=title_id,
         aria_describedby=message_id,
-        css=_DIALOG,
+        css=[_DIALOG, _MODAL_FADE],
     )
 
 
@@ -559,7 +559,6 @@ def popover(
             data={POPOVER: align},
             css=[
                 ANCHORED_PANEL,
-                PANEL_FADE,
                 _POPOVER_PANEL,
                 *picked(ANCHOR_AREAS, align, "popover alignment"),
             ],

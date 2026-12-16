@@ -3,11 +3,13 @@ from math import isfinite
 from typing import Final
 
 from paive._context import state_of
+from paive._hooks import LOADER
 from paive._routing import Address, address_for
 from paive.branding import PULSE, SPIN
 from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
+    MARK_RADIUS,
     SPINNER,
     TEXT_STYLES,
     TONE_TINTS,
@@ -53,8 +55,6 @@ _BADGE: Final = htmx.style(
     white_space="nowrap",
 )
 
-# the corner of the 4px track of a bar, half the small radius
-_MARK_RADIUS: Final = "calc(var(--pv-radius-sm) / 2)"
 # the most lines a skeleton draws - a placeholder, not a page
 _MAX_SKELETON_LINES: Final = 50
 # a bar with its label and its value 6px above it
@@ -80,15 +80,15 @@ _PROGRESS_BAR: Final = htmx.style(
     overflow="hidden",
     background="var(--pv-border)",
     border=0,
-    border_radius=_MARK_RADIUS,
+    border_radius=MARK_RADIUS,
     accent_color="var(--pv-accent-fg)",
     when={
-        "::-webkit-progress-bar": {"background": "var(--pv-border)", "border-radius": _MARK_RADIUS},
+        "::-webkit-progress-bar": {"background": "var(--pv-border)", "border-radius": MARK_RADIUS},
         "::-webkit-progress-value": {
             "background": "var(--pv-accent-fg)",
-            "border-radius": _MARK_RADIUS,
+            "border-radius": MARK_RADIUS,
         },
-        "::-moz-progress-bar": {"background": "var(--pv-accent-fg)", "border-radius": _MARK_RADIUS},
+        "::-moz-progress-bar": {"background": "var(--pv-accent-fg)", "border-radius": MARK_RADIUS},
     },
 )
 _PROGRESS_INDETERMINATE: Final = htmx.style(
@@ -104,28 +104,29 @@ _METER_BAR: Final = htmx.style(
     overflow="hidden",
     background="var(--pv-border)",
     border=0,
-    border_radius=_MARK_RADIUS,
+    border_radius=MARK_RADIUS,
     when={
         "::-webkit-meter-bar": {
             "background": "var(--pv-border)",
             "border": 0,
-            "border-radius": _MARK_RADIUS,
+            "border-radius": MARK_RADIUS,
         },
         "::-webkit-meter-optimum-value": {
             "background": "var(--pv-ok)",
-            "border-radius": _MARK_RADIUS,
+            "border-radius": MARK_RADIUS,
         },
         "::-webkit-meter-suboptimum-value": {
             "background": "var(--pv-warn)",
-            "border-radius": _MARK_RADIUS,
+            "border-radius": MARK_RADIUS,
         },
         "::-webkit-meter-even-less-good-value": {
             "background": "var(--pv-bad)",
-            "border-radius": _MARK_RADIUS,
+            "border-radius": MARK_RADIUS,
         },
     },
 )
-# the ring is drawn by its borders, the one coloured part turns; with less motion it stands still
+# the ring is drawn by its borders, the one coloured part turns, with less motion too: a ring which
+# stood still would look stuck
 # the space below is that of a message and of a paragraph - what follows does not touch it
 # a row of its own (``flex``, not ``inline-flex``), so two spinners do not run together on a line
 _SPINNER: Final = htmx.style(
@@ -145,7 +146,6 @@ _SPINNER_RING: Final = htmx.style(
     border_radius="50%",
     animation=f"{SPIN} {SPINNER}",
     media={
-        "(prefers-reduced-motion: reduce)": {"animation": "none"},
         "(forced-colors: active)": {"border-color": "GrayText", "border-top-color": "Highlight"},
     },
 )
@@ -442,14 +442,15 @@ def meter(
 def spinner(label: str | None = None) -> Node:
     """A turning ring with its ``label`` beside it, a status for assistive technology.
 
-    The ring is decoration, the label is the content. With ``prefers-reduced-motion`` it stands
-    still. Like ``loading``, it is read as a status when it is on the page before its text is
-    known to the reader - a fragment swapped in with it may not be announced.
+    The ring is decoration, the label is the content. The ring turns under
+    ``prefers-reduced-motion`` too: a loader which stood still would look stuck. Like ``loading``,
+    it is read as a status when it is on the page before its text is known to the reader - a
+    fragment swapped in with it may not be announced.
     """
     texts: Texts = state_of(Texts)
     label = accessible_name(texts.spinner_label if label is None else label, what="A spinner label")
     return htmx.span(
-        htmx.span(aria_hidden=True, css=_SPINNER_RING),
+        htmx.span(aria_hidden=True, data={LOADER: ""}, css=_SPINNER_RING),
         htmx.span(label),
         role="status",
         css=_SPINNER,

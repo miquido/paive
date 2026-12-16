@@ -97,23 +97,6 @@ TEXT_STYLES: Final[Mapping[TextStyle, Mapping[str, str | int]]] = {
     },
 }
 
-# the popover of a menu or a ``popover`` is placed by the browser next to its invoker (its implicit
-# anchor, as the invoker names it by ``commandfor`` or ``popovertarget``), flipping to the other
-# side where it would not fit. A browser which does not know ``position-area`` ignores the
-# declaration, and the client script places the panel by script
-ANCHORED_PANEL: Final = htmx.style(
-    max_width="min(24rem, calc(100vw - 1rem))",
-    max_height="min(24rem, calc(100dvh - 1rem))",
-    overflow="auto",
-    margin=0,
-    color="var(--pv-text)",
-    background="var(--pv-surface)",
-    border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius-md)",
-    box_shadow="var(--pv-shadow)",
-    position_try_fallbacks="flip-block, flip-inline",
-)
-
 # the fade of everything shown over the page: opacity only - the panels are placed by the browser or
 # the client script, never moved by a transform. What is shown is at opacity 1 and fades in from
 # ``@starting-style``; what is closed is at 0 and the ``display`` and ``overlay`` of the closing
@@ -129,9 +112,26 @@ SHOWN: Final[Mapping[str, str | int]] = {"opacity": 1, "transition": _FADE_IN}
 HIDDEN: Final[Mapping[str, str | int]] = {"opacity": 0}
 OPEN_POPOVER: Final[Mapping[str, Mapping[str, str | int]]] = {":popover-open": SHOWN}
 FROM_HIDDEN_POPOVER: Final[Mapping[str, Mapping[str, str | int]]] = {":popover-open": HIDDEN}
-# the panel of a popover, a menu and the list of a combobox, which are popovers
-PANEL_FADE: Final = htmx.style(
-    opacity=0, transition=FADE_OUT, when=OPEN_POPOVER, starting=FROM_HIDDEN_POPOVER
+# the popover of a menu or a ``popover`` is placed by the browser next to its invoker (its implicit
+# anchor, as the invoker names it by ``commandfor`` or ``popovertarget``), flipping to the other
+# side where it would not fit. A browser which does not know ``position-area`` ignores the
+# declaration, and the client script places the panel by script. It fades like everything shown over
+# the page
+ANCHORED_PANEL: Final = htmx.style(
+    max_width="min(24rem, calc(100vw - 1rem))",
+    max_height="min(24rem, calc(100dvh - 1rem))",
+    overflow="auto",
+    margin=0,
+    color="var(--pv-text)",
+    background="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="var(--pv-radius-md)",
+    box_shadow="var(--pv-shadow)",
+    position_try_fallbacks="flip-block, flip-inline",
+    opacity=0,
+    transition=FADE_OUT,
+    when=OPEN_POPOVER,
+    starting=FROM_HIDDEN_POPOVER,
 )
 
 # the widths the layout changes at, the one set every component and base.css use (a test compares
@@ -151,6 +151,8 @@ STATE_MOTION: Final = ", ".join(
 )
 # one turn of a spinner and of the ring of a busy button
 SPINNER: Final = "0.8s linear infinite"
+# the corner of a small mark: the track of a bar, the box of a check, half the small radius
+MARK_RADIUS: Final = "calc(var(--pv-radius-sm) / 2)"
 # ``start`` extends the panel from the start edge of the invoker towards the end of the line,
 # ``end`` the other way
 ANCHOR_AREAS: Final[Mapping[Anchor, Style]] = {

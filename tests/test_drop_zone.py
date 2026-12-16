@@ -355,7 +355,8 @@ def test_a_file_held_shows_its_size_at_rest_and_the_upload_in_flight() -> None:
     rest, flight = zone._AT_REST.name, zone._IN_FLIGHT.name
     assert f'data-drop-zone-part="size" class="{zone.FILE_SIZE.name} {rest}"' in item
     assert f'class="{zone.FILE_SIZE.name} {flight}">Uploading</span>' in item
-    assert f'class="{zone._BAR.name} {flight}"><span class="{zone._BAR_STRIPE.name}">' in item
+    bar = f'data-loader="" class="{zone._BAR.name} {flight}"><span class="{zone._BAR_STRIPE.name}">'
+    assert bar in item
     remove = item.split('aria-label="Remove {name}"', 1)[1].split("</button>", 1)[0]
     assert 'data-drop-zone-part="remove"' in remove
     assert rest in remove
@@ -367,29 +368,32 @@ def test_a_file_held_shows_its_size_at_rest_and_the_upload_in_flight() -> None:
     assert "display:none" in _rule(zone._IN_FLIGHT, f":not([data-{DROP_ZONE_UPLOADING}] *)")
 
 
-def test_the_bar_of_an_upload_runs_a_stripe_which_stands_still_for_less_motion() -> None:
+def test_the_bar_of_an_upload_runs_a_stripe_which_runs_at_half_speed_for_less_motion() -> None:
     bar = _rule(zone._BAR, "")
     assert "height:0.25rem" in bar
     assert "margin-top:0.375rem" in bar
     assert "background:var(--pv-border)" in bar
     assert "border-radius:calc(var(--pv-radius-sm) / 2)" in bar
-    # ``SLIDE`` moves the stripe by its inline-start margin, so it runs in the direction of the
+    # ``SLIDE`` translates the stripe, and ``base.css`` turns the sign of that in a right-to-left
     # text: nothing forces the bar left to right
     assert "direction" not in bar
     stripe = zone._BAR_STRIPE.css.replace(": ", ":")
     assert "background:var(--pv-accent-fg)" in stripe
     assert "width:40%" in stripe.split("@media")[0]
     assert f"animation:{SLIDE} 1.2s" in stripe
-    # still, it fills the bar at half strength: a stripe at 40% would read as 40% of a measure
-    still = stripe.split("prefers-reduced-motion")[1].split("}")[0]
-    assert "animation:none" in still
-    assert "width:100%" in still
-    assert "opacity:0.5" in still
-    assert f"@keyframes {SLIDE} " in asset_text("paive", "base.css")
-    slide = asset_text("paive", "base.css").split(f"@keyframes {SLIDE} ")[1].split("\n}")[0]
-    assert "margin-inline-start: -40%" in slide
-    assert "margin-inline-start: 100%" in slide
-    assert "translate" not in slide
+    # it keeps moving for less motion, at half the speed: a stripe which stood still looks stuck
+    slower = stripe.split("prefers-reduced-motion")[1].split("}")[0]
+    assert f"animation:{SLIDE} 2.4s ease-in-out infinite" in slower
+    assert "width" not in slower
+    assert "opacity" not in slower
+    base = asset_text("paive", "base.css")
+    assert f"@keyframes {SLIDE} " in base
+    slide = base.split(f"@keyframes {SLIDE} ")[1].split("\n}")[0]
+    # from wholly off the start edge to wholly off the end edge of a bar of 250% of the stripe
+    assert "translate: calc(var(--stripe-sign, 1) * -100%)" in slide
+    assert "translate: calc(var(--stripe-sign, 1) * 250%)" in slide
+    assert "margin" not in slide
+    assert "[data-loader]:dir(rtl) {\n  --stripe-sign: -1;" in base
 
 
 def test_a_file_refused_is_a_row_on_the_error_tint_with_its_reason_and_a_dismiss_button() -> None:

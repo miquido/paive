@@ -194,11 +194,18 @@ def test_base_styles_media_queries_use_the_widths_of_the_components() -> None:
     assert used <= allowed
 
 
+_NOT_AN_AREA = (
+    ":not( button, input, select, textarea, fieldset, body, [data-chat-log], [data-chat-pending] )"
+)
+_LOADER = "progress, [data-loader]"
+
+
 def test_base_styles_dim_a_busy_area_after_a_delay_and_not_a_control_or_the_chat_log() -> None:
     base = " ".join(asset_text("paive", "base.css").split())
+    area = f'[aria-busy="true"]{_NOT_AN_AREA}'
     assert (
-        '[aria-busy="true"]:not( button, input, select, textarea, fieldset, body, [data-chat-log],'
-        " [data-chat-pending] ) { opacity: 0.6;"
+        f"{area}:not(:has({_LOADER})), :is( {area}:has({_LOADER}), {area}:has({_LOADER})"
+        f" :has({_LOADER}) ) > :not({_LOADER}, :has({_LOADER})) {{ opacity: 0.6;"
         " transition: opacity var(--pv-duration) var(--pv-ease) 0.2s; }"
     ) in base
 

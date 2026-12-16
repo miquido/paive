@@ -882,7 +882,7 @@ async def test_a_reviewer_is_added_at_the_end_or_at_the_start_of_the_list(
         assert (status, headers["hx-reswap"]) == (200, "none")
         # the answer names its own transition, longer than the one of the application
         assert answer.startswith(
-            f'<hx-partial hx-target="#lab-added" hx-swap="{swap} pvFade:300ms">'
+            f'<hx-partial hx-target="#lab-added" hx-swap="{swap} pvFade:500ms">'
         )
         assert f"Reviewer added at the {at}" in answer
 
@@ -891,7 +891,7 @@ async def test_a_reviewer_is_added_at_the_end_or_at_the_start_of_the_list(
 async def test_an_answer_fades_for_the_transition_of_the_application(showcase: Starlette) -> None:
     status, _, answer = await request(showcase, "DELETE", "/lab/tag")
     assert status == 200
-    assert 'hx-swap="delete pvFade:200ms"' in answer
+    assert 'hx-swap="delete pvFade:330ms"' in answer
 
 
 @pytest.mark.asyncio

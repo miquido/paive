@@ -18,7 +18,7 @@ from paive.components import (
     _editors,
 )
 from paive.components import _combobox as combobox
-from paive.components._base import ANCHORED_PANEL, PANEL_FADE, TEXT_STYLES
+from paive.components._base import ANCHORED_PANEL, TEXT_STYLES
 from paive.components._fields import FIELD_INPUT
 from paive.markup import MarkupError, Style, render
 from tests._client import client_source
@@ -561,5 +561,5 @@ def test_the_list_of_options_is_a_menu_with_options_of_two_rem() -> None:
 
 def test_the_list_of_options_fades_in_and_out_as_a_popover() -> None:
     html = render(ui.combobox("C", name="c", options=["a"]))
-    assert PANEL_FADE.name in html
-    assert ":popover-open{opacity:1" in PANEL_FADE.css.replace(": ", ":")
+    assert ANCHORED_PANEL.name in html
+    assert ":popover-open{opacity:1" in ANCHORED_PANEL.css.replace(": ", ":")

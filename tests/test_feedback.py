@@ -114,14 +114,19 @@ def test_spinner_is_a_status_with_a_hidden_ring_and_its_text() -> None:
     assert "<script>" not in render(spinner(HOSTILE))
 
 
-def test_the_animations_are_held_still_for_reduced_motion() -> None:
+def test_the_loaders_keep_moving_for_reduced_motion_and_the_skeleton_does_not_pulse() -> None:
     sheet = STYLES.stylesheet()
     for name in (SPIN, PULSE):
         assert f"{name} " in sheet
         assert f"@keyframes {name} " in asset_text("paive", "base.css")
-    for style in (_SPINNER_RING, _SKELETON_LINE):
-        assert "@media (prefers-reduced-motion: reduce){" in style.css
-        assert "animation:none" in style.css.split("prefers-reduced-motion")[1]
+    # a ring which stood still would look stuck
+    assert "prefers-reduced-motion" not in _SPINNER_RING.css
+    reduced = _SKELETON_LINE.css.split("@media (prefers-reduced-motion: reduce){")[1]
+    assert "animation:none" in reduced
+
+
+def test_the_ring_of_a_spinner_is_marked_as_a_loader() -> None:
+    assert render(spinner()).count(' data-loader=""') == 1
 
 
 def test_empty_state_has_a_heading_of_the_given_level_and_actions() -> None:
@@ -287,7 +292,7 @@ def test_the_blocks_of_a_skeleton_have_the_shape_of_the_design() -> None:
     assert "height:0.75rem" in css
     # the first line is a title
     assert ":first-child{height:1rem}" in css
-    # a block is seen in forced colors by a border, and stands still under reduced motion
+    # a block is seen in forced colors by a border, and does not pulse under reduced motion
     assert "border:1px solid GrayText" in css
     assert "(prefers-reduced-motion:reduce){" in css
 

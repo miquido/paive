@@ -120,9 +120,9 @@ def test_the_new_tokens_are_written() -> None:
         "--pv-backdrop: rgb(0 0 0 / 0.45);",
         "--pv-backdrop: rgb(0 0 0 / 0.65);",
         "--pv-duration-fast: 0.1s;",
-        "--pv-duration: 0.2s;",
-        "--pv-duration-slow: 0.3s;",
-        "--pv-ease: cubic-bezier(0.2, 0, 0.38, 0.9);",
+        "--pv-duration: 0.33s;",
+        "--pv-duration-slow: 0.5s;",
+        "--pv-ease: ease-in-out;",
         "--pv-ease-enter: cubic-bezier(0, 0, 0.38, 0.9);",
         "--pv-ease-exit: cubic-bezier(0.2, 0, 1, 0.9);",
     ):

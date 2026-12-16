@@ -178,7 +178,8 @@ body > main > form:last-child {
    the column rules below take over. The drawer and its backdrop fade in and out (MEDIUM of
    components/_base.py is this width); the display and the top layer are held for the fade out */
 @media (max-width: 899.98px) {
-  [data-page-side] {
+  [data-page-side],
+  [data-page-side]::backdrop {
     transition:
       opacity var(--pv-duration) var(--pv-ease-exit),
       display var(--pv-duration) var(--pv-ease-exit),
@@ -210,20 +211,13 @@ body > main > form:last-child {
 
   /* biome-ignore lint/suspicious/useBaseline: as above; a browser without popovers keeps the side
      shown, as this rule is dropped with the selector */
-  [data-page-side]:not(:popover-open) {
+  [data-page-side]:not(:popover-open),
+  [data-page-side]::backdrop {
     opacity: 0;
   }
 
   [data-page-side]::backdrop {
     background: var(--pv-backdrop);
-    opacity: 0;
-    transition:
-      opacity var(--pv-duration) var(--pv-ease-exit),
-      display var(--pv-duration) var(--pv-ease-exit),
-      overlay var(--pv-duration) var(--pv-ease-exit);
-    /* biome-ignore lint/suspicious/useBaseline: without it the drawer closes at once, as a browser
-       without popovers shows no drawer */
-    transition-behavior: allow-discrete;
   }
 
   /* biome-ignore lint/suspicious/useBaseline: as above */
@@ -235,10 +229,7 @@ body > main > form:last-child {
   /* biome-ignore lint/suspicious/useBaseline: without it the drawer appears at once */
   @starting-style {
     /* biome-ignore lint/suspicious/useBaseline: as above */
-    [data-page-side]:popover-open {
-      opacity: 0;
-    }
-
+    [data-page-side]:popover-open,
     /* biome-ignore lint/suspicious/useBaseline: as above */
     [data-page-side]:popover-open::backdrop {
       opacity: 0;
@@ -487,8 +478,10 @@ body > main > form:last-child {
    as it is: a button shows its own ring, a field (input, select, textarea, and the fieldset of a
    segmented control) would read as disabled, the chat log stays busy for the length of a streamed
    reply and a pending chat item shows its own dots, and the body is the target of a navigation,
-   which the browser shows itself. A loader inside a dimmed area dims with it: opacity of an
-   element cannot be undone in its children */
+   which the browser shows itself. The opacity of an element cannot be undone in its children, so
+   an area which holds a loader (a progress, or what is marked data-loader: the ring of a spinner,
+   the bar of an upload and its word) is not dimmed itself: what is in it which neither is a loader nor holds
+   one is, from the area down along the path to each loader */
 [aria-busy="true"]:not(
   button,
   input,
@@ -498,7 +491,31 @@ body > main > form:last-child {
   body,
   [data-chat-log],
   [data-chat-pending]
-) {
+):not(:has(progress, [data-loader])),
+:is(
+    [aria-busy="true"]:not(
+      button,
+      input,
+      select,
+      textarea,
+      fieldset,
+      body,
+      [data-chat-log],
+      [data-chat-pending]
+    ):has(progress, [data-loader]),
+    [aria-busy="true"]:not(
+        button,
+        input,
+        select,
+        textarea,
+        fieldset,
+        body,
+        [data-chat-log],
+        [data-chat-pending]
+      ):has(progress, [data-loader])
+      :has(progress, [data-loader])
+  )
+  > :not(progress, [data-loader], :has(progress, [data-loader])) {
   opacity: 0.6;
   transition: opacity var(--pv-duration) var(--pv-ease) 0.2s;
 }
@@ -527,7 +544,9 @@ body > main > form:last-child {
 
 /* the spinner turns, the dots of a typing indicator and the blocks of a skeleton pulse and the
    stripe of an upload, 40% of its bar, runs across it in the direction of the text (SPIN, PULSE and
-   SLIDE in _hooks.py name them); their styles hold them still under prefers-reduced-motion */
+   SLIDE in _hooks.py name them). The loaders keep moving under prefers-reduced-motion, a loader
+   which stood still would look stuck: the stripe at half speed, the others as they are; only the
+   skeleton does not pulse then */
 @keyframes pv-spin {
   to {
     transform: rotate(360deg);
@@ -545,14 +564,22 @@ body > main > form:last-child {
   }
 }
 
+/* the stripe moves by translate, which a percentage reads against the stripe itself: from wholly
+   off the start edge of the bar to wholly off its end edge, 100% of the bar being 250% of the
+   stripe. In a right-to-left text the stripe starts at the right edge, and the bar (a loader) sets
+   --stripe-sign to -1, which the stripe inherits */
 @keyframes pv-slide {
   from {
-    margin-inline-start: -40%;
+    translate: calc(var(--stripe-sign, 1) * -100%);
   }
 
   to {
-    margin-inline-start: 100%;
+    translate: calc(var(--stripe-sign, 1) * 250%);
   }
+}
+
+[data-loader]:dir(rtl) {
+  --stripe-sign: -1;
 }
 
 /* forced colors (high contrast) drop the colours of the page - what colour alone marks gets a

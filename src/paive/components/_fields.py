@@ -13,6 +13,7 @@ from paive._hooks import (
     CHECKBOX_SET_ALL,
     CHECKBOX_SET_COUNT,
     ERROR_SUFFIX,
+    HINT_SUFFIX,
     LISTS,
     SLIDER_OUTPUT,
     VALUE_LIST,
@@ -35,6 +36,7 @@ from paive._moments import (
 )
 from paive._routing import Address
 from paive.components._base import (
+    MARK_RADIUS,
     NEUTRAL_EDGE,
     STATE_MOTION,
     TEXT_STYLES,
@@ -287,7 +289,7 @@ CHECKBOX: Final = htmx.style(
         **_MARK_STATES,
         "::before": {
             **_MARK_STATES["::before"],
-            "border-radius": "calc(var(--pv-radius-sm) / 2)",
+            "border-radius": MARK_RADIUS,
         },
         ":checked::before": {"border-color": "var(--mark-fill)", "background": "var(--mark-fill)"},
         ":checked::after": {
@@ -306,7 +308,7 @@ CHECKBOX: Final = htmx.style(
         ":indeterminate::after": {
             "content": '""',
             "inset": "calc(50% - 0.25rem)",
-            "border-radius": "calc(var(--pv-radius-sm) / 2)",
+            "border-radius": MARK_RADIUS,
             "background": "var(--mark-fill)",
             "clip-path": "none",
         },
@@ -359,7 +361,7 @@ _GROUP: Final = htmx.style(
             "padding": 0,
             "margin-bottom": "0.5rem",
         },
-        ' > legend + [id$="-hint"]': {"margin": "-0.375rem 0 -0.5rem"},
+        f' > legend + [id$="{HINT_SUFFIX}"]': {"margin": "-0.375rem 0 -0.5rem"},
         f' > [id$="{ERROR_SUFFIX}"]': {"margin-top": "-0.75rem"},
     },
 )
@@ -547,7 +549,7 @@ _SLIDER: Final = htmx.style(
     when={
         "::-webkit-slider-runnable-track": {
             "height": "0.25rem",
-            "border-radius": "calc(var(--pv-radius-sm) / 2)",
+            "border-radius": MARK_RADIUS,
             # the fill starts at the start of the track: ``--slider-to`` is ``left`` when rtl
             "background": (
                 "linear-gradient(to var(--slider-to, right), "
@@ -556,12 +558,12 @@ _SLIDER: Final = htmx.style(
         },
         "::-moz-range-track": {
             "height": "0.25rem",
-            "border-radius": "calc(var(--pv-radius-sm) / 2)",
+            "border-radius": MARK_RADIUS,
             "background": "var(--slider-track)",
         },
         "::-moz-range-progress": {
             "height": "0.25rem",
-            "border-radius": "calc(var(--pv-radius-sm) / 2)",
+            "border-radius": MARK_RADIUS,
             "background": "var(--slider-fill)",
         },
         "::-webkit-slider-thumb": {
@@ -765,9 +767,9 @@ def field_id(id: str | Target | None, name: str) -> str:  # noqa: A002
     return selectable_id(f"pv-{selectable_part(name)}", what="Field id")
 
 
-def shown_hint(hint: str | None, error: str | None) -> str | None:
-    """The ``hint`` a control shows: none while it has an ``error``, which takes its place."""
-    return None if error else hint
+def hint_id(control_id: str, *, hint: str | None, error: str | None) -> str | None:
+    """The id of the hint of a control, ``None`` while it shows none: an ``error`` replaces it."""
+    return None if error or not hint else f"{control_id}{HINT_SUFFIX}"
 
 
 def described(
@@ -775,15 +777,44 @@ def described(
 ) -> str | None:
     """The value of ``aria-describedby`` of a control with the ``hint`` and the ``error``.
 
-    An ``error`` replaces the hint (see ``shown_hint``). With ``error_slot`` the error is named
-    also while there is none: its element is written empty (see ``field_notes``), for a script to
+    An ``error`` replaces the hint (see ``hint_id``). With ``error_slot`` the error is named
+    also while there is none: its element is written empty (see ``error_note``), for a script to
     fill.
     """
-    ids: Sequence[str] = (
-        *([f"{control_id}-hint"] if shown_hint(hint, error) else []),
-        *([f"{control_id}{ERROR_SUFFIX}"] if error or error_slot else []),
+    ids: Sequence[str | None] = (
+        hint_id(control_id, hint=hint, error=error),
+        f"{control_id}{ERROR_SUFFIX}" if error or error_slot else None,
     )
-    return " ".join(ids) or None
+    return " ".join(note for note in ids if note) or None
+
+
+def hint_note(control_id: str, *, hint: str | None, error: str | None) -> Child:
+    """The hint of a control, by the id ``described`` names: none while there is an ``error``."""
+    shown = hint_id(control_id, hint=hint, error=error)
+    return htmx.span(hint, id=shown, css=_FIELD_HINT) if shown else None
+
+
+def error_note(
+    control_id: str, *, error: str | None, live: bool = False, error_slot: bool = False
+) -> Child:
+    """The error of a control, by the id ``described`` names.
+
+    An error is plain text which the control is described by: a screen reader reads it with the
+    control, and the error summary - which takes the focus - announces the list. Only an error of a
+    field which validates live (``live``) is a ``role="alert"``: it appears while the user is
+    elsewhere, and nothing else tells of it. With ``error_slot`` the element of the error is written
+    also when there is no error, empty and a ``role="alert"``, where a response is put.
+    """
+    return (
+        htmx.span(
+            error,
+            id=f"{control_id}{ERROR_SUFFIX}",
+            css=FIELD_ERROR,
+            role="alert" if live or error_slot else None,
+        )
+        if error or error_slot
+        else None
+    )
 
 
 def field_notes(
@@ -794,26 +825,10 @@ def field_notes(
     live: bool = False,
     error_slot: bool = False,
 ) -> Child:
-    """The hint and the error of a control, by the ids ``described`` names.
-
-    An ``error`` replaces the hint: with one, no hint is written (see ``shown_hint``). An error is
-    plain text which the control is described by: a screen reader reads it with the
-    control, and the error summary - which takes the focus - announces the list. Only an error of a
-    field which validates live (``live``) is a ``role="alert"``: it appears while the user is
-    elsewhere, and nothing else tells of it. With ``error_slot`` the element of the error is written
-    also when there is no error, empty and a ``role="alert"``, where a response is put.
-    """
-    shown = shown_hint(hint, error)
+    """The hint and the error of a control (see ``hint_note`` and ``error_note``)."""
     return (
-        htmx.span(shown, id=f"{control_id}-hint", css=_FIELD_HINT) if shown else None,
-        htmx.span(
-            error,
-            id=f"{control_id}{ERROR_SUFFIX}",
-            css=FIELD_ERROR,
-            role="alert" if live or error_slot else None,
-        )
-        if error or error_slot
-        else None,
+        hint_note(control_id, hint=hint, error=error),
+        error_note(control_id, error=error, live=live, error_slot=error_slot),
     )
 
 
@@ -1916,12 +1931,10 @@ def field_group(
             if required and required_text
             else None,
         ),
-        None
-        if group_id is None
-        else field_notes(group_id, hint=shown_hint(hint, error), error=None),
+        None if group_id is None else hint_note(group_id, hint=hint, error=error),
         children,
         # the error under the rows, as the error of a field is under its box
-        None if group_id is None else field_notes(group_id, hint=None, error=error),
+        None if group_id is None else error_note(group_id, error=error),
         id=group_id,
         aria_describedby=None if group_id is None else described(group_id, hint=hint, error=error),
         css=_GROUP,
@@ -2191,7 +2204,7 @@ def checkbox_set(
             css=_SET_LEGEND,
         ),
         htmx.div(
-            field_notes(group_id, hint=shown_hint(hint, error), error=None),
+            hint_note(group_id, hint=hint, error=error),
             [
                 _choice(
                     "checkbox",
@@ -2208,7 +2221,7 @@ def checkbox_set(
                 for index, option in enumerate(known)
             ],
             hidden(name=LISTS, value=name),
-            field_notes(group_id, hint=None, error=error),
+            error_note(group_id, error=error),
             css=_SET_BODY,
         ),
         id=group_id,

@@ -1235,7 +1235,7 @@ async def add_reviewer(request: Request) -> Response:
         if at_start
         else Append(target=target, content=[field]),
         # longer than the default of the application (its `Motion`), which the other answers use
-        transition=0.3,
+        transition=0.5,
     )
 
 

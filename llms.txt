@@ -1300,7 +1300,7 @@ Branding(
 - Tokens: `--pv-font`, `--pv-mono`, `--pv-size` (`100%`: 1rem is the reader's font size, 16px by
     default; the page text is `0.875rem`), `--pv-radius` (controls), `--pv-radius-sm`, `--pv-radius-md`, `--pv-radius-lg`,
     `--pv-radius-full`, `--pv-gap`, `--pv-shadow` (`none`), the motion tokens `--pv-duration-fast`
-    (0.1s), `--pv-duration` (0.2s), `--pv-duration-slow` (0.3s), `--pv-ease`, `--pv-ease-enter`,
+    (0.1s), `--pv-duration` (0.33s), `--pv-duration-slow` (0.5s), `--pv-ease`, `--pv-ease-enter`,
     `--pv-ease-exit`, the colours `--pv-bg`, `--pv-surface`, `--pv-surface-2`,
     `--pv-border`, `--pv-border-strong`, `--pv-fill`, `--pv-fill-hover`, `--pv-fill-pressed`,
     `--pv-fill-ghost-hover`, `--pv-fill-ghost-pressed`, `--pv-fill-disabled`, `--pv-fill-subtle`,
@@ -1319,8 +1319,8 @@ Branding(
     are `0s`, in one block after every override; setting the three to `"0s"` in `Branding(variables=)`
     turns off the motion of the components (state colours, overlay fades, the toast entrance, the
     side column width, the busy dim, the htmx indicator) but not the fades of `update` (their time is
-    `transition=` or `Motion`; leave them unset), the loaders (each stands still under reduced
-    motion by its own rule) nor the 8 s fade out of a status toast (a timer: it steps instead of
+    `transition=` or `Motion`; leave them unset), the loaders (they keep moving under reduced
+    motion by their own rule, the skeleton aside, which does not pulse) nor the 8 s fade out of a status toast (a timer: it steps instead of
     fading under reduced motion). The dark scheme follows the system and `data-theme="dark"`.
 - The accent is a fill, `--pv-accent` (the primary button, the skip link, a done step) with `--pv-accent-text` on
     it and `--pv-accent-hover` under the pointer; `--pv-accent-fg` is the accent as a text, a link,

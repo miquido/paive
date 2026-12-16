@@ -182,6 +182,56 @@ test("the files which remain are uploaded with the form", async ({ page }) => {
   await expect(dialog.getByText("drop-me.txt")).toBeHidden();
 });
 
+test("a swap elsewhere between mousedown and mouseup does not lose the click on a remove button", async ({
+  page,
+}) => {
+  const { input, list } = await open(page);
+  const held = Promise.withResolvers();
+  const asked = Promise.withResolvers();
+  await page.route("**/tasks/validate-title", async (route) => {
+    asked.resolve();
+    await held.promise;
+    await route.fallback();
+  });
+  await page.evaluate(() => {
+    window.swapped = new Promise((resolve) => {
+      document.addEventListener("htmx:after:swap", resolve, { once: true });
+    });
+  });
+  // the blur which the mousedown causes validates the title: its answer is a swap on the page
+  await page.getByRole("textbox", { name: TITLE }).fill("Keep the click");
+  await input.setInputFiles([file("keep.txt"), file("drop-me.txt")]);
+  await list.getByRole("button", { name: "Remove drop-me.txt" }).hover();
+  await page.mouse.down();
+  await asked.promise;
+  held.resolve();
+  await page.evaluate(() => window.swapped);
+  await page.mouse.up();
+
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  expect(await names(input)).toEqual(["keep.txt"]);
+});
+
+test("an error the script writes replaces the hint, and the end of it brings the hint back", async ({
+  page,
+}) => {
+  const { error, input, zone } = await open(page);
+  const hint = page.locator("#pv-attachments-hint");
+  await expect(hint).toBeVisible();
+  await expect(input).toHaveAccessibleDescription(/Text, PDF or image files/u);
+
+  await drop(zone, [{ name: "run.exe", text: "x", type: "application/x-msdownload" }]);
+  await expect(error).toHaveText(NOT_TAKEN);
+  await expect(hint).toBeHidden();
+  await expect(input).not.toHaveAccessibleDescription(/Text, PDF or image files/u);
+  await expect(input).toHaveAccessibleDescription(NOT_TAKEN);
+
+  await input.setInputFiles([file("fine.txt")]);
+  await expect(error).toHaveText(NO_MESSAGE);
+  await expect(hint).toBeVisible();
+  await expect(input).toHaveAccessibleDescription(/Text, PDF or image files/u);
+});
+
 test("a form reset clears the list and the message", async ({ page }) => {
   const { error, input, list, zone } = await open(page);
   await drop(zone, [

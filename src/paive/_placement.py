@@ -180,7 +180,7 @@ class Motion(State):
     context as ``Branding`` and ``Texts`` are; outside a context, or when the context holds none,
     ``Motion()`` is the default, which moves nothing::
 
-        async with ctx.scope("app", Motion(transition=0.2)):
+        async with ctx.scope("app", Motion(transition=0.33)):
             ...
 
     Only the answers of ``update`` follow it: what a component places by itself (``ui.lazy``,

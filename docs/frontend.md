@@ -375,12 +375,12 @@ from paive import Motion
 
 
 async def serve() -> None:
-    async with ctx.scope("app", Motion(transition=0.2)):
+    async with ctx.scope("app", Motion(transition=0.33)):
         ...
 ```
 
 `Motion` is read from the context as `Branding` and `Texts` are; outside a context it is `Motion()`,
-which moves nothing. An `update(..., transition=0.3)` gives its own time and
+which moves nothing. An `update(..., transition=0.5)` gives its own time and
 `update(..., transition=None)` none, whatever the `Motion` says. A negative, infinite or
 not-a-number `transition`, a `bool` and a value above 2147483.647 s (the longest a browser timer
 waits) are a `MarkupError` (in `Motion`, a `ValidationError`). The time is written in whole
@@ -391,14 +391,16 @@ milliseconds, so less than half of one is none.
     it, and as its fade begins it trades its id for one of its own and loses the ids inside it: a
     later answer sees it as gone, as after an instant delete - it finds none of those ids, a morph
     does not reuse the element for new content, and the answer to a request of the element itself (a
-    `ui.lazy` still loading) places nothing. A swap the application cancels leaves it as it was;
-    what comes in is set up at once, so it can be used while it fades in
+    `ui.lazy` still loading) places nothing, nor does a later change of the same answer aimed at it
+    or into it. A change an application's own `htmx:before:swap` listener adds or retargets is not
+    checked: aimed by reference at an element which fades out, or into one, htmx swaps it as usual.
+    A swap the application cancels leaves it as it was; what comes in is set up at once, so it can
+    be used while it fades in
 - Only the answers of `update` follow `Motion`. What a component places by itself - `ui.lazy`, the
     items of "load more", a loaded tab panel, the items of a chat stream - and a morph never fade
 - Nothing moves, and nothing waits, for a reader who asks the system for reduced motion. A toast
     never fades through this
-- The easings are `--pv-ease-enter` for what comes in and `--pv-ease-exit` for what leaves, see
-    [Motion](#motion)
+- The easing is `--pv-ease`, for what comes in and for what leaves, see [Motion](#motion)
 
 `update` writes the fade as the `pvFade:<ms>` modifier of the swap (`outerHTML pvFade:200ms`), which
 the page script reads. At the lower level the same is `htmx.swap("outerHTML", fade="200ms")` and
@@ -872,9 +874,9 @@ holds otherwise.
 | `--pv-chart-6`               | `#4b8fcf`                                                               | `#d9d44a`                 |
 | `--pv-shadow`                | `none`                                                                  | same                      |
 | `--pv-duration-fast`         | `0.1s`                                                                  | same                      |
-| `--pv-duration`              | `0.2s`                                                                  | same                      |
-| `--pv-duration-slow`         | `0.3s`                                                                  | same                      |
-| `--pv-ease`                  | `cubic-bezier(0.2, 0, 0.38, 0.9)`                                       | same                      |
+| `--pv-duration`              | `0.33s`                                                                 | same                      |
+| `--pv-duration-slow`         | `0.5s`                                                                  | same                      |
+| `--pv-ease`                  | `ease-in-out`                                                           | same                      |
 | `--pv-ease-enter`            | `cubic-bezier(0, 0, 0.38, 0.9)`                                         | same                      |
 | `--pv-ease-exit`             | `cubic-bezier(0.2, 0, 1, 0.9)`                                          | same                      |
 
@@ -900,8 +902,8 @@ of a destructive button, `--pv-bad-fill` the fill of that button (`--pv-accent-t
 Motion has six tokens. The durations are `--pv-duration-fast` (a state changing colour: hover,
 press, selection), `--pv-duration` (something appearing or leaving: an overlay, a menu, a toast, a
 busy area dimming) and `--pv-duration-slow` (larger moves: the side column changing width, a sheet);
-the easings are `--pv-ease` (state changes and moves), `--pv-ease-enter` (decelerating, for what
-appears) and `--pv-ease-exit` (accelerating, for what leaves). Under
+the easings are `--pv-ease` (state changes and moves, and the fades of `update`), `--pv-ease-enter`
+(decelerating, for what appears) and `--pv-ease-exit` (accelerating, for what leaves). Under
 `prefers-reduced-motion: reduce` every duration is `0s`: `Branding.stylesheet()` (part of
 `paive.css`) ends with one block which sets them, after the tokens, so an override does not undo it.
 An application turns the motion of the components off with:
@@ -916,8 +918,9 @@ The durations cover the motion of the components: state colour changes, the fade
 toast entrance, the width of the side column, the dim of a busy area and the htmx indicator. They do
 not cover the fades of `update`, whose time comes from `transition=` or `Motion` (leave them unset,
 or `Motion(transition=None)`), the loaders (`spinner` 0.8 s, `skeleton` 1.4 s, `typing` 1.2 s, the
-stripe of an upload 1.2 s), which each stand still under reduced motion by their own rule, and the
-fade out of a status toast (8 s, a timer), which steps instead of fading under reduced motion.
+stripe of an upload 1.2 s), which keep moving under reduced motion by their own rule (a loader which
+stood still would look stuck; the stripe at half speed, the `skeleton` not pulsing), and the fade
+out of a status toast (8 s, a timer), which steps instead of fading under reduced motion.
 
 The contrast promise of the tokens, kept in both schemes and checked by the tests of the library, is
 the pairs the design writes text and marks in. At 4.5:1 or more: `--pv-text`, `--pv-muted` and
@@ -946,11 +949,11 @@ Styles in code cannot hold at-rules, so the `@keyframes` are written in `base.cs
 base styles, and the public ones are named by constants of `paive.branding`: `TOAST_FADE`
 (`pv-toast-fade`, a status toast fading out), `ENTER` (`pv-enter`, a toast fading in), `SPIN`
 (`pv-spin`, the ring of `spinner`) and `PULSE` (`pv-pulse`, the blocks of `skeleton` and the dots of
-`typing`). The styles which use `SPIN` and `PULSE` hold them still under `prefers-reduced-motion`;
-`ENTER` runs over `--pv-duration`, which is `0s` then, and `TOAST_FADE` steps instead of fading. The
-keyframes `pv-slide`, which runs the stripe of the bar of an upload across it (by
-`margin-inline-start`, so in the direction of the text), have no exported constant: they are
-internal.
+`typing`). The styles which use `SPIN` and `PULSE` keep them under `prefers-reduced-motion`, but for
+the blocks of a `skeleton`, which do not pulse then; `ENTER` runs over `--pv-duration`, which is
+`0s` then, and `TOAST_FADE` steps instead of fading. The keyframes `pv-slide`, which runs the stripe
+of the bar of an upload across it (by `translate`, in the direction of the text), have no exported
+constant: they are internal.
 
 ### Motion
 
@@ -966,10 +969,13 @@ motion of the components below does not run for those readers.
 - An accordion stays still. The side column changes its width over `--pv-duration-slow`
 - A busy area - an element which carries `aria-busy` while a request runs - dims to 60% after 0.2 s,
     so an answer which comes at once shows nothing. Buttons, form controls, the page body and the
-    chat log with its pending reply do not dim; a loader inside a dimmed area dims with it. Under
-    reduced motion it switches to the dim state after the same delay, without fading
-- The loaders (`spinner`, `skeleton`, `typing`) hold still under reduced motion; the stripe of the
-    bar of an upload then stands as a full bar at half strength
+    chat log with its pending reply do not dim. An area which holds a loader (a `spinner` ring, a
+    `progress`, the bar of an upload) does not dim as a whole, so the loader stays at full strength:
+    what is around it dims. Under reduced motion it switches to the dim state after the same delay,
+    without fading
+- The loaders keep moving under reduced motion, since one which stood still would look stuck: the
+    `spinner` and `typing` as they are, the stripe of the bar of an upload at half speed. Only the
+    `skeleton` does not pulse then
 - The change of an answer of `update` is a motion of its own, off unless the application sets
     `Motion`, see [Fading the changes](#fading-the-changes)
 

@@ -610,10 +610,9 @@ def test_a_button_in_flight_shows_a_ring_in_place_of_its_icon_and_keeps_its_labe
     assert (ring["width"], ring["height"]) == ("1rem", "1rem")
     assert ring["animation"] == "var(--button-spin)"
     assert selectors[""]["--button-spin"] == f"{SPIN} {SPINNER}"
-    # with less motion it stands still, and no button is dimmed or filtered
-    reduced = [rule for rule in _BUTTON.rules if rule.condition is not None]
-    assert {rule.condition for rule in reduced} == {"(prefers-reduced-motion: reduce)"}
-    assert [dict(rule.declarations) for rule in reduced] == [{"--button-spin": "none"}]
+    # it turns with less motion too (a ring which stood still would look stuck), and no button is
+    # dimmed or filtered
+    assert all(rule.condition is None for rule in _BUTTON.rules)
     assert "opacity" not in _BUTTON.css
     # the label is never hidden, and the button is not disabled by a request
     assert " > span" not in _BUTTON.css

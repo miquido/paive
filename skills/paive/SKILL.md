@@ -81,7 +81,7 @@ knows every element, attribute and CSS property: let it correct you.
     nothing to change are a `MarkupError` (an `Append` of nothing, a `ValidationError` when made);
     a refused form is
     `update(form_view(...), status_code=422)`.
-- `update(..., transition=0.2)` fades what it places in and a `Remove`d element out (seconds;
+- `update(..., transition=0.33)` fades what it places in and a `Remove`d element out (seconds;
     `None` or `0` none); the default `"default"` is the `Motion(transition=...)` of the context,
     off unless the application sets it. Only `update` follows it (`ui.lazy`, load more, tab
     panels, chat streams and morphs never fade); reduced motion moves and waits for nothing; a

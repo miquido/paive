@@ -186,11 +186,11 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     # a state changing colour: hover, press, selection
     "--pv-duration-fast": ("0.1s", None),
     # something appearing or leaving: an overlay, a menu, a toast, a busy area dimming
-    "--pv-duration": ("0.2s", None),
+    "--pv-duration": ("0.33s", None),
     # larger moves: the side column changing width
-    "--pv-duration-slow": ("0.3s", None),
-    # state changes and moves
-    "--pv-ease": ("cubic-bezier(0.2, 0, 0.38, 0.9)", None),
+    "--pv-duration-slow": ("0.5s", None),
+    # state changes and moves, and the fades of a view update
+    "--pv-ease": ("ease-in-out", None),
     # decelerating, for what appears
     "--pv-ease-enter": ("cubic-bezier(0, 0, 0.38, 0.9)", None),
     # accelerating, for what leaves

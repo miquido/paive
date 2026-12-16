@@ -179,6 +179,9 @@ AUTOFOCUS: Final = "autofocus"
 # the suffix of the id of the error of a control: ``<control id>-error``. The error summary and the
 # client script (the chat composer, the drop zone, the JSON editor) find the element by it
 ERROR_SUFFIX: Final = "-error"
+# the suffix of the id of the hint of a control: ``<control id>-hint``. An error replaces the hint,
+# and the drop zone hides it by this id while its script shows one
+HINT_SUFFIX: Final = "-hint"
 
 # the attribute which marks the root of a ``graph``, the one the client script draws the links of;
 # its value is the direction. The nodes carry their key as ``-node``, the waypoints of the long
@@ -398,23 +401,26 @@ ANCHOR_END: Final = "end"
 # client script reacts to it only, by the name of its keyframes. ``ENTER`` fades an element in from
 # transparent (a toast as it appears), for ``--pv-duration``. ``SPIN`` turns a spinner, ``PULSE``
 # pulses the dots of a typing indicator and the blocks of a skeleton, ``SLIDE`` runs the stripe of
-# the bar of an upload (``drop_zone``, internal) across it; their styles hold them still under
-# prefers-reduced-motion
+# the bar of an upload (``drop_zone``, internal) across it. prefers-reduced-motion leaves them
+# running, since a loader which stood still would look stuck: the stripe of an upload runs at half
+# speed, and only the blocks of a skeleton do not pulse
 TOAST_FADE: Final = "pv-toast-fade"
 ENTER: Final = "pv-enter"
 SPIN: Final = "pv-spin"
 PULSE: Final = "pv-pulse"
 SLIDE: Final = "pv-slide"
+# a loader (the ring of a spinner, the bar of an upload and its word): a busy area which holds one
+# dims what is around it, not the loader (base.css; a ``progress`` is a loader by its element)
+LOADER: Final = "loader"
 
 # the modifier of ``hx-swap`` which carries the duration a view update fades for, as in
 # ``outerHTML pvFade:200ms`` (``htmx.swap(fade=...)``, written by ``update``): what goes in fades
 # in, what a ``delete`` takes out fades out and leaves after it. htmx keeps a modifier it does not
-# know in the swap it parsed, where the client script reads it. The easings of the two are the
-# tokens of ``branding.TOKENS`` named here, read from the root of the page
+# know in the swap it parsed, where the client script reads it. Both fade by the token of
+# ``branding.TOKENS`` named here, read from the root of the page
 FADE: Final = "pvFade"
-EASE_ENTER: Final = "--pv-ease-enter"
-EASE_EXIT: Final = "--pv-ease-exit"
-# the start of the id an element a faded ``delete`` takes out gets for the length of its fade (a
-# random part follows), so no later answer finds it by its old id, a morph does not reuse it and an
-# answer aimed at it or into it places nothing
+EASE: Final = "--pv-ease"
+# the start of the fresh id an element a faded ``delete`` takes out gets for the length of its fade
+# (a random part follows), so no later answer finds it by its old id and a morph does not reuse it;
+# for the reader only: nothing tells a leaving element by it
 LEAVING: Final = "pv-leaving-"

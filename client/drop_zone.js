@@ -51,6 +51,7 @@ import {
   DROP_ZONE_UPLOADING,
   DROP_ZONE_WRONG_TYPE,
   ERROR_SUFFIX,
+  HINT_SUFFIX,
 } from "./hooks.js";
 
 const ROOT = `[data-${DROP_ZONE}]`;
@@ -60,6 +61,7 @@ const TENTHS = 10;
 const THOUSANDS = /\B(?=(?:\d{3})+$)/gu;
 const LAST_CHARACTER = -1;
 const FIRST = 0;
+const NOT_FOUND = -1;
 
 // the files each input holds, as the script left them: choosing again in the dialog replaces
 // "files" of the input, so what was held before is kept here
@@ -170,6 +172,25 @@ const itemOf = (template, name) => {
 // no file refused: what a choice which is all valid, a removal, a reset and a putting back say
 const NOTHING_REFUSED = { messages: [], refused: [] };
 
+// an error replaces the hint, as the server writes a field (shown_hint of components/_fields.py):
+// while a message shows, the hint is hidden and the input is not described by it, and it comes back
+// with the end of the message - in its place before the error in the description
+const hintFor = (input, shown) => {
+  const hint = document.getElementById(`${input.id}${HINT_SUFFIX}`);
+  if (!hint) {
+    return;
+  }
+  hint.hidden = !shown;
+  const tokens = (input.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter((token) => token !== "" && token !== hint.id);
+  if (shown) {
+    const error = tokens.indexOf(`${input.id}${ERROR_SUFFIX}`);
+    tokens.splice(error === NOT_FOUND ? tokens.length : error, FIRST, hint.id);
+  }
+  input.setAttribute("aria-describedby", tokens.join(" "));
+};
+
 // the message of the refused files, or the end of it: the element the input is described by, and
 // the list of the files refused with the reason of each, where the zone has one
 const say = (root, { messages, refused }) => {
@@ -178,6 +199,7 @@ const say = (root, { messages, refused }) => {
   if (slot) {
     slot.textContent = messages.join(" ");
   }
+  hintFor(input, messages.length === FIRST);
   if (messages.length > FIRST) {
     input.setAttribute("aria-invalid", "true");
   } else {
@@ -204,13 +226,21 @@ const render = (root) => {
   if (!(input && list && template)) {
     return;
   }
-  list.replaceChildren();
-  for (const file of heldBy(input)) {
+  const items = heldBy(input).map((file) => {
     const item = itemOf(template, file.name);
     part(item, DROP_ZONE_SIZE).textContent = sized(root, file.size);
-    list.append(item);
+    return item;
+  });
+  // a list which shows these files already keeps its items: listing again after a swap elsewhere
+  // (restore) would replace a button between its mousedown and mouseup, and the click be lost
+  const listed = [...list.children];
+  if (
+    items.length !== listed.length ||
+    items.some((item, index) => !item.isEqualNode(listed[index]))
+  ) {
+    list.replaceChildren(...items);
   }
-  list.hidden = list.childElementCount === FIRST;
+  list.hidden = items.length === FIRST;
 };
 
 // the files of "after" which "before" has not, told in the status of a zone which tells of them

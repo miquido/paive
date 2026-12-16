@@ -30,10 +30,12 @@ from paive._hooks import (
     DROP_ZONE_TOO_MANY,
     DROP_ZONE_UPLOADING,
     DROP_ZONE_WRONG_TYPE,
+    LOADER,
     SLIDE,
 )
 from paive.components._base import (
     ERROR_PAINT,
+    MARK_RADIUS,
     STATE_MOTION,
     TEXT_STYLES,
     Target,
@@ -167,16 +169,17 @@ _ROW_BUTTON: Final = htmx.style(
 _AT_REST: Final = htmx.style(when={f":is([data-{DROP_ZONE_UPLOADING}] *)": {"display": "none"}})
 _IN_FLIGHT: Final = htmx.style(when={f":not([data-{DROP_ZONE_UPLOADING}] *)": {"display": "none"}})
 # the bar of an upload of no measure: a stripe of the accent running across a track of 4px, 6px
-# under the word, for less motion a stripe over the whole bar at half strength - one the bar does
-# not fill, so it does not read as a measure; in forced colours both in colours of the system.
-# ``SLIDE`` moves the stripe by its inline-start margin, so it runs in the direction of the text
+# under the word, at half speed for less motion (a stripe which stood still would look stuck) - one
+# the bar does not fill, so it does not read as a measure; in forced colours both in colours of the
+# system. ``SLIDE`` translates the stripe by its own width, and ``base.css`` turns its sign in a
+# right-to-left text (on the bar, marked ``LOADER``), so it runs in the direction of the text
 _BAR: Final = htmx.style(
     display="block",
     height="0.25rem",
     margin_top="0.375rem",
     overflow="hidden",
     background="var(--pv-border)",
-    border_radius="calc(var(--pv-radius-sm) / 2)",
+    border_radius=MARK_RADIUS,
     media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "GrayText"}},
 )
 _BAR_STRIPE: Final = htmx.style(
@@ -184,10 +187,10 @@ _BAR_STRIPE: Final = htmx.style(
     width="40%",
     height="100%",
     background="var(--pv-accent-fg)",
-    border_radius="calc(var(--pv-radius-sm) / 2)",
+    border_radius=MARK_RADIUS,
     animation=f"{SLIDE} 1.2s ease-in-out infinite",
     media={
-        "(prefers-reduced-motion: reduce)": {"animation": "none", "width": "100%", "opacity": 0.5},
+        "(prefers-reduced-motion: reduce)": {"animation": f"{SLIDE} 2.4s ease-in-out infinite"},
         "(forced-colors: active)": {"forced-color-adjust": "none", "background": "Highlight"},
     },
 )
@@ -389,8 +392,11 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
             htmx.span(
                 htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=_ROW_NAME),
                 htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=[FILE_SIZE, _AT_REST]),
-                htmx.span(texts.drop_zone_uploading, css=[FILE_SIZE, _IN_FLIGHT]),
-                htmx.span(htmx.span(css=_BAR_STRIPE), css=[_BAR, _IN_FLIGHT]),
+                # the word and the bar show the upload: a busy area does not dim them
+                htmx.span(
+                    texts.drop_zone_uploading, data={LOADER: ""}, css=[FILE_SIZE, _IN_FLIGHT]
+                ),
+                htmx.span(htmx.span(css=_BAR_STRIPE), data={LOADER: ""}, css=[_BAR, _IN_FLIGHT]),
                 css=_ROW_TEXT,
             ),
             _file_button("trash", remove, DROP_ZONE_REMOVE, _AT_REST),

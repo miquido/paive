@@ -1014,9 +1014,10 @@ def test_an_error_replaces_the_hint_and_is_the_only_note_the_control_is_describe
     hinted = render(field("Name", name="n", hint="Pick one"))
     assert 'id="pv-n-hint"' in hinted
     assert 'aria-describedby="pv-n-hint"' in hinted
-    assert fields.shown_hint("Pick one", "Taken") is None
-    assert fields.shown_hint("Pick one", None) == "Pick one"
-    assert fields.shown_hint("Pick one", "") == "Pick one"
+    assert fields.hint_id("n", hint="Pick one", error="Taken") is None
+    assert fields.hint_id("n", hint="Pick one", error=None) == "n-hint"
+    assert fields.hint_id("n", hint="Pick one", error="") == "n-hint"
+    assert fields.hint_id("n", hint=None, error=None) is None
     assert fields.described("n", hint="h", error="e") == "n-error"
     assert fields.described("n", hint="h", error=None) == "n-hint"
 
