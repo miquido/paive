@@ -87,9 +87,13 @@ def test_without_values_there_is_one_empty_row() -> None:
 
 def test_the_hint_and_the_error_describe_the_list_and_mark_its_inputs_invalid() -> None:
     html = render(ui.value_list("Tags", name="tags", values=["a"], hint="H", error="E"))
-    assert '<fieldset id="pv-tags" aria-describedby="pv-tags-hint pv-tags-error"' in html
-    assert '<span id="pv-tags-hint"' in html
+    # the error replaces the hint
+    assert '<fieldset id="pv-tags" aria-describedby="pv-tags-error"' in html
+    assert '<span id="pv-tags-hint"' not in html
     assert '<span id="pv-tags-error"' in html
+    hinted = render(ui.value_list("Tags", name="tags", values=["a"], hint="H"))
+    assert '<fieldset id="pv-tags" aria-describedby="pv-tags-hint"' in hinted
+    assert '<span id="pv-tags-hint"' in hinted
     assert all('aria-invalid="true"' in item for item in inputs_of(html))
     plain = render(ui.value_list("Tags", name="tags", values=["a"]))
     assert "aria-describedby" not in plain

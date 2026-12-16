@@ -17,8 +17,8 @@ from paive.branding import (
     TOKENS,
 )
 from paive.components import _text
+from paive.components._base import STATE_MOTION, TONES, Action, Size, Tone
 from paive.components._base import STYLES as TONE_STYLES
-from paive.components._base import TONES, Action, Size, Tone
 from paive.components._layout import MONO, VISUALLY_HIDDEN
 from paive.components._text import (
     avatar,
@@ -238,6 +238,14 @@ def test_a_removable_tag_has_a_button_named_by_the_text() -> None:
     assert 'hx-delete="tags/1"' in html
     assert 'hx-sync="this:drop"' in html
     assert 'type="button"' in html
+
+
+def test_a_tag_remove_button_moves_as_a_state_and_the_corners_are_the_scale() -> None:
+    remove = _text._TAG_REMOVE.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
+    assert f"transition:{STATE_MOTION}" in remove
+    for style in (_text._TAG, _text._TAG_REMOVE):  # pyright: ignore[reportPrivateUsage]
+        assert "border-radius:var(--pv-radius-sm)" in style.css.replace(": ", ":")
+        assert "border-radius:0.25rem" not in style.css.replace(": ", ":")
 
 
 def test_a_removable_tag_can_remove_its_target_by_the_delete_swap() -> None:

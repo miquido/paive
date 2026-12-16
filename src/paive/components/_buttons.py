@@ -7,7 +7,8 @@ from paive._hooks import COPY, COPY_FROM, COPY_TEXT, DOWNLOAD_FRAME, SPIN
 from paive._routing import Address, address_for, download_address
 from paive.components import _icons
 from paive.components._base import (
-    ERROR_PAINT,
+    SPINNER,
+    STATE_MOTION,
     SYNC_DROP,
     SYNC_REPLACE,
     TEXT_STYLES,
@@ -76,6 +77,10 @@ def _when_disabled(look: Mapping[str, str], /) -> Mapping[str, Mapping[str, str]
     return {"[disabled]": look, '[aria-disabled="true"]': look}
 
 
+def _light_dark(light: str, dark: str, /) -> str:
+    return f"light-dark({light}, {dark})"
+
+
 # styles are plain values - the application declares them as `Styles` state, see `STYLES`
 # the edge is transparent, never a colour: a translucent fill under a coloured edge shows twice
 # there, and the transparent edge is what forced colours draw. It takes 1px of the side padding, so
@@ -85,7 +90,7 @@ _BUTTON: Final = htmx.style(
         **TEXT_STYLES["label-medium"],
         "font-weight": 500,
         # the spinner of a request in flight, which stands still with less motion
-        "--button-spin": f"{SPIN} 0.8s linear infinite",
+        "--button-spin": f"{SPIN} {SPINNER}",
     },
     display="inline-flex",
     align_items="center",
@@ -102,6 +107,7 @@ _BUTTON: Final = htmx.style(
     background="var(--pv-accent)",
     border="1px solid transparent",
     border_radius="var(--pv-radius)",
+    transition=STATE_MOTION,
     when={
         ":hover": {"text-decoration": "none"},
         ":focus-visible": focus_ring(2),
@@ -158,18 +164,18 @@ _BUTTON_VARIANTS: Final[Mapping[Variant, Style]] = {
             **_when_disabled(_DISABLED_FILL),
         },
     ),
-    # a quiet destructive button: the tint of an error and the text of an error on a tint (--pv-bad
-    # drawn towards --pv-text, which darkens it in the light scheme and lightens it in the dark
-    # one), the fill growing towards --pv-bad under the pointer and pressed
+    # a quiet destructive button: the tint of an error. The design writes a red of its own at each
+    # step of the text and of the fill, so those are literal pairs (light, dark) read through
+    # ``light-dark``, which follows the ``color-scheme`` ``Branding`` sets on the root. The text of
+    # the light scheme at rest is the red of the danger ring
     "subtle-danger": htmx.style(
-        color=ERROR_PAINT.text,
+        color=_light_dark("var(--pv-focus-danger)", "#ffcdc9"),
         background="var(--pv-bad-soft)",
         when={
-            f"{_ENABLED}:hover": {
-                "background": "color-mix(in srgb, var(--pv-bad-soft), var(--pv-bad) 10%)"
-            },
+            f"{_ENABLED}:hover": {"background": _light_dark("#fee4e2", "#80231c")},
             f"{_ENABLED}:active": {
-                "background": "color-mix(in srgb, var(--pv-bad-soft), var(--pv-bad) 20%)"
+                "color": _light_dark("#80231c", "#fee4e2"),
+                "background": _light_dark("#ffcdc9", "#9b2219"),
             },
             ":focus-visible": focus_ring(2, color="var(--pv-focus-danger)"),
             **_when_disabled(_DISABLED_FILL),

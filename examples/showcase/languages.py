@@ -34,8 +34,8 @@ class ShowcaseTexts(State):
     description: str
     statuses: Mapping[str, str]
     priorities: Mapping[str, str]
-    actions: str
-    actions_for: str  # "{title}"
+    actions: str  # the head of the column of the menu buttons of the rows, not shown
+    more_actions_for: str  # "{title}": the name of the menu button of a row
     open: str
     edit: str
     mark_done: str
@@ -111,6 +111,8 @@ class ShowcaseTexts(State):
     role_description_hint: str
     permissions_hint: str
     role_used_by: str  # "{count}" bindings
+    changes_apply: str  # what a saved role does, under the editor
+    brand_line: str  # the muted line under the name of the application
     role_name_pattern: str
     role_name_taken: str
     unknown_permission: str
@@ -153,7 +155,7 @@ ENGLISH = Language(
             statuses={"all": "All", "open": "Open", "in progress": "In progress", "done": "Done"},
             priorities={"low": "Low", "medium": "Medium", "high": "High"},
             actions="Actions",
-            actions_for=" for {title}",
+            more_actions_for="More actions for {title}",
             open="Open",
             edit="Edit",
             mark_done="Mark as done",
@@ -252,6 +254,8 @@ ENGLISH = Language(
             role_description_hint="Shown when the role is bound",
             permissions_hint="What a holder of the role may do in the showcase.",
             role_used_by="Bindings of this role: {count}",
+            changes_apply="Changes apply on the next request",
+            brand_line="Tasks and roles",
             role_name_pattern="Use lowercase letters, digits and hyphens",
             role_name_taken="A role of this name exists already",
             unknown_permission="Choose from the permissions listed",
@@ -386,7 +390,7 @@ POLISH = Language(
             },
             priorities={"low": "Niski", "medium": "Średni", "high": "Wysoki"},
             actions="Akcje",
-            actions_for=" dla {title}",
+            more_actions_for="Więcej działań dla {title}",
             open="Otwórz",
             edit="Edytuj",
             mark_done="Oznacz jako zrobione",
@@ -489,6 +493,8 @@ POLISH = Language(
             role_description_hint="Widoczny przy przypisaniu roli",
             permissions_hint="Co może robić w pokazie posiadacz roli.",
             role_used_by="Przypisania tej roli: {count}",
+            changes_apply="Zmiany działają od następnego żądania",
+            brand_line="Zadania i role",
             role_name_pattern="Użyj małych liter, cyfr i myślników",
             role_name_taken="Rola o tej nazwie już istnieje",
             unknown_permission="Wybierz jedno z wymienionych uprawnień",

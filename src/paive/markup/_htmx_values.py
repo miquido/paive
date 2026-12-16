@@ -18,6 +18,7 @@ from typing import (
 
 from haiway import State, Verifier
 
+from paive._hooks import FADE
 from paive.markup._errors import MarkupError
 from paive.markup._urls import check_url
 from paive.markup._values import (
@@ -118,6 +119,8 @@ _SWAP_MODIFIERS: Final[Sequence[tuple[str, str, _SwapArgument]]] = (
     ("strip", "strip", "flag"),
     ("focus_scroll", "focusScroll", "flag"),
     ("swap_empty", "swapEmpty", "flag"),
+    # paive's own: htmx keeps it in the swap it parsed, the page script reads it
+    ("fade", FADE, "time"),
 )
 # what is checked: the table above, and the selector which comes with an edge of ``ScrollTo``
 _SWAP_ARGUMENTS: Final[Mapping[str, _SwapArgument]] = {
@@ -723,6 +726,10 @@ class Swap(State):
         Run the main swap even when nothing is left after out of band content.
     target : str | None
         Retarget the swap.
+    fade : str | None
+        How long the content placed fades in, or an element a ``delete`` takes out fades out
+        before it leaves, such as ``200ms`` - written as ``pvFade:200ms``, which the page script of
+        paive reads. Nothing moves under ``prefers-reduced-motion: reduce``, nor for a morph.
 
     Notes
     -----
@@ -744,6 +751,7 @@ class Swap(State):
     focus_scroll: bool | None = None
     swap_empty: bool | None = None
     target: Annotated[str | None, _SWAP_VERIFIERS["target"]] = None
+    fade: Annotated[str | None, _SWAP_VERIFIERS["fade"]] = None
 
     def text(self) -> str:
         """Render the swap as the text of the attribute.

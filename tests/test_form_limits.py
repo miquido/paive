@@ -787,9 +787,9 @@ def test_a_text_area_has_the_rows_the_limits_and_the_wiring_of_an_input() -> Non
     assert "maxlength" not in html
     assert 'placeholder="Here"' in html
     assert ">hello</textarea>" in html
-    assert "Say it" in html
+    assert "Say it" not in html
     assert "Too short" in html
-    assert 'aria-describedby="pv-body-hint pv-body-error"' in html
+    assert 'aria-describedby="pv-body-error"' in html
     assert "required" not in html
     assert "required" in html_of(Limited, LIMITED_WORDS)["name"]
 
@@ -1615,15 +1615,17 @@ def _given_hint(words: str | FieldText, hint: str, /) -> FieldText:
 def test_the_hint_of_the_limits_is_written_and_wired_as_a_hint_of_the_application(
     name: str,
 ) -> None:
-    hinted = html_of(Wired, WIRED_WORDS, errors={name: "Wrong"})[name]
+    hinted = html_of(Wired, WIRED_WORDS)[name]
     hint = hint_of(hinted)
     assert hint is not None
-    given = html_of(
-        Wired, {**WIRED_WORDS, name: _given_hint(WIRED_WORDS[name], hint)}, errors={name: "Wrong"}
-    )[name]
+    given = html_of(Wired, {**WIRED_WORDS, name: _given_hint(WIRED_WORDS[name], hint)})[name]
 
     assert hinted == given
-    assert f'aria-describedby="pv-{name}-hint pv-{name}-error"' in hinted
+    assert f'aria-describedby="pv-{name}-hint"' in hinted
+    # an error replaces the hint of the limits as it does any hint
+    failed = html_of(Wired, WIRED_WORDS, errors={name: "Wrong"})[name]
+    assert hint_of(failed) is None
+    assert f'aria-describedby="pv-{name}-error"' in failed
 
 
 def test_a_password_states_its_length() -> None:

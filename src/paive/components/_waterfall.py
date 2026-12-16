@@ -9,6 +9,8 @@ from paive._hooks import KEEP_OPEN
 from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
+    NARROW,
+    STATE_MOTION,
     TEXT_STYLES,
     TONE_COLORS,
     Action,
@@ -34,7 +36,6 @@ from paive.texts import Texts, checked_text
 _MAX_INDENT: Final = 12
 # the number of marks on the scale, the first and the last are always shown
 _SCALE_MARKS: Final = 5
-_NARROW: Final = "(max-width: 600px)"
 _COLUMNS: Final = "minmax(0, 1fr) minmax(0, 2fr) 6rem"
 _NARROW_COLUMNS: Final = "minmax(0, 1fr) minmax(0, 1fr) 4rem"
 _TICK_WIDTH: Final = 2
@@ -49,7 +50,7 @@ _GRID: Final = htmx.style(
     grid_template_columns=_COLUMNS,
     align_items="center",
     column_gap="0.75rem",
-    media={_NARROW: {"grid-template-columns": _NARROW_COLUMNS}},
+    media={NARROW: {"grid-template-columns": _NARROW_COLUMNS}},
 )
 _LIST: Final = htmx.style(list_style="none", margin=0, padding=0)
 _ITEM: Final = htmx.style(border_block_end="1px solid var(--pv-border)")
@@ -60,8 +61,9 @@ _ROW: Final = htmx.style(padding="0.25rem 0.5rem", min_height="2.5rem")
 # plain row keeps free, so every name starts at the same place
 _DETAILS: Final = htmx.style(
     when={
-        " > summary": {"cursor": "pointer", "list-style": "none"},
+        " > summary": {"cursor": "pointer", "list-style": "none", "transition": STATE_MOTION},
         " > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
+        " > summary:active": {"background": "var(--pv-fill-ghost-pressed)"},
         " > summary:focus-visible": {**focus_ring(-2)},
         " > summary > :first-child::before": {
             "border-inline-end": "2px solid currentcolor",
@@ -82,8 +84,10 @@ _BUTTON: Final = htmx.style(
     background="transparent",
     border=0,
     cursor="pointer",
+    transition=STATE_MOTION,
     when={
         ":hover": {"background": "var(--pv-fill-ghost-hover)"},
+        ":active": {"background": "var(--pv-fill-ghost-pressed)"},
         ":focus-visible": {**focus_ring(-2)},
     },
 )
@@ -125,7 +129,7 @@ _TRACK: Final = htmx.style(
     overflow="visible",
     color="var(--pv-accent-fg)",
     background="var(--pv-surface-2)",
-    border_radius="2px",
+    border_radius="calc(var(--pv-radius-sm) / 2)",
 )
 _SCALE: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
@@ -136,7 +140,7 @@ _SCALE: Final = htmx.style(
 # an event on the track, over the bar: the colour of the text on the accent
 _EVENT: Final = htmx.style(color="var(--pv-accent-text)")
 _MARKS: Final = htmx.style(display="flex", justify_content="space-between", direction="ltr")
-_MARK_INNER: Final = htmx.style(media={_NARROW: {"display": "none"}})
+_MARK_INNER: Final = htmx.style(media={NARROW: {"display": "none"}})
 _CONTENT: Final = htmx.style(padding="0.5rem 0.5rem 0.75rem 2rem")
 _MORE: Final = htmx.style(margin_block="0.5rem 0")
 

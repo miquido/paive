@@ -10,11 +10,13 @@ from collections.abc import (
     Sequence,
 )
 from hashlib import sha256
+from math import isfinite
 from typing import Annotated, Any, Concatenate, Final, Literal, cast, overload
 
 from haiway import State, Verifier
 from starlette.responses import Response
 
+from paive._context import state_of
 from paive._download_sources import CheckedDownload, checked_download
 from paive._events import DOWNLOAD
 from paive._events import changed as changed_event
@@ -46,6 +48,7 @@ __all__ = (
     "Append",
     "Download",
     "KeyedView",
+    "Motion",
     "Prepend",
     "Remove",
     "View",
@@ -151,6 +154,52 @@ class Download(State):
     endpoint: Annotated[Address, Verifier(_verified_endpoint)]
 
 
+def _verified_transition(value: float | None) -> float | None:
+    # the policy of a duration: seconds which pass, so finite and not negative; none is no fade
+    if value is not None and not (isfinite(value) and value >= 0):
+        raise MarkupError(
+            f"A transition is a finite number of seconds, not negative - not {value!r}"
+        )
+
+    return value
+
+
+class Motion(State):
+    """How the answers of ``update`` move on the page - a ``State`` of the context.
+
+    The default of every ``update`` which names no ``transition`` of its own. Read from the
+    context as ``Branding`` and ``Texts`` are; outside a context, or when the context holds none,
+    ``Motion()`` is the default, which moves nothing::
+
+        async with ctx.scope("app", Motion(transition=0.2)):
+            ...
+
+    Only the answers of ``update`` follow it: what a component places by itself (``ui.lazy``,
+    the items of "load more", a tab panel, the items of a chat stream) and a morph never fade.
+
+    Parameters
+    ----------
+    transition : float | None
+        The seconds a change of an answer fades for: what an answer places fades in, what a
+        ``Remove`` takes out fades out first. ``None`` or ``0``, the default, places every change
+        at once. Nothing moves for a reader who asks the system for reduced motion.
+
+    Raises
+    ------
+    ValidationError
+        When ``transition`` is negative, not a number or infinite.
+    """
+
+    transition: Annotated[float | None, Verifier(_verified_transition)] = None
+
+
+def _fade(transition: float | None, /) -> str | None:
+    # what ``hx-swap`` carries for the page script: whole milliseconds, none for no time at all
+    seconds: float | None = _verified_transition(transition)
+    milliseconds: int = 0 if seconds is None else round(seconds * 1000)
+    return f"{milliseconds}ms" if milliseconds > 0 else None
+
+
 def _shown(change: object, /) -> str:
     return type(change).__name__
 
@@ -170,6 +219,7 @@ def update(
         | None
     ) = None,
     changed: str | None = None,
+    transition: float | Literal["default"] | None = "default",
 ) -> Response:
     """Answer a request by changing the parts of the page, wherever they are.
 
@@ -205,6 +255,15 @@ def update(
     changed : str | None
         A key of ``changed``: the answer announces that the data of this key changed, so the
         elements listening with ``on_changed`` refresh.
+    transition : float | Literal["default"] | None
+        The seconds each change fades for: what an answer places (an element which replaces
+        another, the nodes of an ``Append`` or a ``Prepend``) fades in as it is placed, and an
+        element a ``Remove`` takes out fades out and leaves after it - the answer is done (the
+        busy mark goes, ``changed`` is announced) once it left. ``None`` or ``0`` places every
+        change at once; ``"default"`` (the default) is the ``transition`` of the ``Motion`` of
+        the context, which is none unless the application sets it. Written in whole
+        milliseconds, so less than half of one is none. Nothing moves, and nothing waits, for a
+        reader who asks the system for reduced motion, and a toast never fades.
 
     Returns
     -------
@@ -223,12 +282,15 @@ def update(
         an element placed out of band (a toast), as a replaced element may not either. Also when
         the address of a ``Download`` is not of this site or is of a route which takes no
         ``GET``, and when a handler or an ``Endpoint`` to navigate to cannot be
-        resolved, as ``address`` says, or its route takes no ``GET``.
+        resolved, as ``address`` says, or its route takes no ``GET``. When ``transition`` is
+        negative, not a number or infinite.
     """
     if not changes and navigate is None:
         raise MarkupError("update needs at least one change, or a navigation")
 
-    parts: Sequence[Node] = _partials(changes)
+    parts: Sequence[Node] = _partials(
+        changes, _fade(state_of(Motion).transition if transition == "default" else transition)
+    )
     trigger: str | Mapping[str, JsonValue] | None = (
         None if changed is None else changed_event(changed)
     )
@@ -258,7 +320,9 @@ def update(
     )
 
 
-def _partials(changes: Sequence[Node | Remove | Append | Prepend], /) -> Sequence[Node]:
+def _partials(
+    changes: Sequence[Node | Remove | Append | Prepend], fade: str | None, /
+) -> Sequence[Node]:
     # each change placed where it goes, an id changed once in each way
     seen: MutableMapping[str, MutableSet[_Change]] = {}
     parts: MutableSequence[Node] = []
@@ -268,7 +332,7 @@ def _partials(changes: Sequence[Node | Remove | Append | Prepend], /) -> Sequenc
             parts.append(change)
             continue
 
-        identifier, kind, part = _placed(change)
+        identifier, kind, part = _placed(change, fade)
         held: MutableSet[_Change] = seen.setdefault(identifier, set())
         if kind in held:
             raise MarkupError(
@@ -289,18 +353,24 @@ def _partials(changes: Sequence[Node | Remove | Append | Prepend], /) -> Sequenc
     return parts
 
 
-def _placed(change: Node | Remove | Append | Prepend, /) -> tuple[str, _Change, Node]:
+def _placed(
+    change: Node | Remove | Append | Prepend, fade: str | None, /
+) -> tuple[str, _Change, Node]:
     # the id a change names, what it does to that element, and the partial which does it
     if isinstance(change, Remove):
-        return change.target.id, "whole", htmx.place(change.target.selector, swap="delete")
+        identifier: str = change.target.id
+        where = f"the Remove of {identifier!r}"
+        return identifier, "whole", partial(identifier, (), "delete", where, fade=fade)
 
     if isinstance(change, Append | Prepend):
-        identifier: str = change.target.id
+        identifier = change.target.id
         where = f"the content of the {_shown(change)} to {identifier!r}"
         if isinstance(change, Append):
-            return identifier, "end", partial(identifier, change.content, "beforeend", where)
+            appended = partial(identifier, change.content, "beforeend", where, fade=fade)
+            return identifier, "end", appended
 
-        return identifier, "start", partial(identifier, change.content, "afterbegin", where)
+        prepended = partial(identifier, change.content, "afterbegin", where, fade=fade)
+        return identifier, "start", prepended
 
     if not isinstance(change, Element):
         raise MarkupError(
@@ -317,7 +387,7 @@ def _placed(change: Node | Remove | Append | Prepend, /) -> tuple[str, _Change, 
 
     identifier = selectable_id(str(attributes["id"]), what="The id of an updated element")
     where = f"the element with the id {identifier!r}"
-    return identifier, "whole", partial(identifier, [change], "outerHTML", where)
+    return identifier, "whole", partial(identifier, [change], "outerHTML", where, fade=fade)
 
 
 def _slug(name: str, /) -> str:

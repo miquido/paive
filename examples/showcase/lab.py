@@ -367,20 +367,23 @@ def people_selection(selected: Set[str] = frozenset()) -> Selection:
 def owner_form(owner: str | Option, /) -> Node:
     """The owner, which is one of the people or any text: the form says what it was sent."""
     return ui.region(
-        ui.form(
-            ui.combobox(
-                "Owner",
-                name="owner",
-                options=OWNERS,
-                value=owner,
-                custom=True,
-                hint="A person, or any text",
+        ui.vstack(
+            ui.form(
+                ui.combobox(
+                    "Owner",
+                    name="owner",
+                    options=OWNERS,
+                    value=owner,
+                    custom=True,
+                    hint="A person, or any text",
+                ),
+                ui.button("Save owner", "submit"),
+                endpoint=set_owner,
+                label="Owner",
             ),
-            ui.button("Save owner", "submit"),
-            endpoint=set_owner,
-            label="Owner",
+            ui.message(f"Owner: {owner if isinstance(owner, str) else owner.value}", tone="info"),
+            gap="small",
         ),
-        ui.message(f"Owner: {owner if isinstance(owner, str) else owner.value}", tone="info"),
         id=owner_form.target(),
         live="off",
     )
@@ -1230,7 +1233,9 @@ async def add_reviewer(request: Request) -> Response:
     return update(
         Prepend(target=target, content=[field])
         if at_start
-        else Append(target=target, content=[field])
+        else Append(target=target, content=[field]),
+        # longer than the default of the application (its `Motion`), which the other answers use
+        transition=0.3,
     )
 
 

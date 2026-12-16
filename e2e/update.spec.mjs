@@ -26,7 +26,7 @@ test("a button with no target of its own updates the views the answer names", as
   const [answer] = await Promise.all([
     page.waitForResponse((response) => response.url().includes("/done")),
     (async () => {
-      await row.getByRole("button", { name: `Actions for ${title}` }).click();
+      await row.getByRole("button", { name: `More actions for ${title}` }).click();
       await page.getByRole("menuitem", { name: "Mark as done" }).click();
     })(),
   ]);

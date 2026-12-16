@@ -10,7 +10,7 @@ from paive._hooks import DROP_ZONE_DRAGGING, DROP_ZONE_UPLOADING, SLIDE
 from paive.branding import asset_text
 from paive.components import DROP_ZONE, ChatAttachments
 from paive.components import _drop_zone as zone
-from paive.components._base import ERROR_PAINT
+from paive.components._base import ERROR_PAINT, STATE_MOTION
 from paive.components._fields import FILE_INPUT
 from paive.markup import MarkupError, Node, Style, render
 from paive.texts import Texts
@@ -293,10 +293,14 @@ def test_the_zone_is_a_dashed_box_of_eight_rem_with_a_state_for_each_look() -> N
     assert "background:var(--pv-surface)" in rest
     assert "font-size:0.875rem;line-height:calc(20 / 14)" in rest
     hover = _rule(box, ":hover")
-    assert "background:var(--pv-bg)" in hover
+    assert "background:var(--pv-fill-ghost-hover)" in hover
     assert "border-color:var(--pv-muted)" in hover
-    assert "background:var(--pv-surface-2)" in _rule(box, ":active")
-    assert "outline:2px solid var(--pv-focus);outline-offset:2px" in _rule(box, ":focus-within")
+    assert "background:var(--pv-fill-ghost-pressed)" in _rule(box, ":active")
+    assert f"transition:{STATE_MOTION}" in rest
+    # the ring of the keyboard only, not of a click which focuses the input
+    ring = _rule(box, ":has(input:focus-visible)")
+    assert "outline:2px solid var(--pv-focus);outline-offset:2px" in ring
+    assert ":focus-within" not in box.css
     # the root carries the drag, the box below it shows it
     dragging = _rule(zone._ROOT, f"[data-{DROP_ZONE_DRAGGING}] > div")
     assert "border-color:var(--pv-accent-fg)" in dragging
@@ -314,7 +318,7 @@ def test_a_file_row_is_a_tile_of_an_icon_a_name_over_its_size_and_a_small_ghost_
     assert "display:flex" in row
     assert "align-items:flex-start" in row
     assert "gap:0.5rem" in row
-    assert "background:var(--pv-bg)" in row
+    assert "background:var(--pv-fill-subtle)" in row
     assert "border-radius:var(--pv-radius)" in row
     assert "padding:0.5rem" in row
     icon = _rule(zone._ROW, " > svg")
@@ -327,7 +331,7 @@ def test_a_file_row_is_a_tile_of_an_icon_a_name_over_its_size_and_a_small_ghost_
     # the buttons are the ghost icon button of 1.5rem, with corners of 4px in the icon colour
     assert "width:1.5rem" in "".join(style.css for style in zone.FILE_BUTTON)
     button = _rule(zone._ROW_BUTTON, "")
-    assert "border-radius:4px" in button
+    assert "border-radius:var(--pv-radius-sm)" in button
     assert "color:var(--pv-icon)" in button
     html = render(ui.drop_zone("Files", name="files"))
     assert all(style.name in html for style in (*zone.FILE_BUTTON, zone._ROW_BUTTON))
@@ -368,12 +372,24 @@ def test_the_bar_of_an_upload_runs_a_stripe_which_stands_still_for_less_motion()
     assert "height:0.25rem" in bar
     assert "margin-top:0.375rem" in bar
     assert "background:var(--pv-border)" in bar
-    assert "border-radius:2px" in bar
-    stripe = zone._BAR_STRIPE.css
-    assert "background:var(--pv-accent-fg)" in stripe.replace(": ", ":")
-    assert f"animation:{SLIDE} 1.2s" in stripe.replace(": ", ":")
-    assert "animation:none" in stripe.split("prefers-reduced-motion")[1].replace(": ", ":")
+    assert "border-radius:calc(var(--pv-radius-sm) / 2)" in bar
+    # ``SLIDE`` moves the stripe by its inline-start margin, so it runs in the direction of the
+    # text: nothing forces the bar left to right
+    assert "direction" not in bar
+    stripe = zone._BAR_STRIPE.css.replace(": ", ":")
+    assert "background:var(--pv-accent-fg)" in stripe
+    assert "width:40%" in stripe.split("@media")[0]
+    assert f"animation:{SLIDE} 1.2s" in stripe
+    # still, it fills the bar at half strength: a stripe at 40% would read as 40% of a measure
+    still = stripe.split("prefers-reduced-motion")[1].split("}")[0]
+    assert "animation:none" in still
+    assert "width:100%" in still
+    assert "opacity:0.5" in still
     assert f"@keyframes {SLIDE} " in asset_text("paive", "base.css")
+    slide = asset_text("paive", "base.css").split(f"@keyframes {SLIDE} ")[1].split("\n}")[0]
+    assert "margin-inline-start: -40%" in slide
+    assert "margin-inline-start: 100%" in slide
+    assert "translate" not in slide
 
 
 def test_a_file_refused_is_a_row_on_the_error_tint_with_its_reason_and_a_dismiss_button() -> None:

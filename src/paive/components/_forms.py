@@ -149,7 +149,7 @@ _UNSAVED_DOT: Final[Mapping[str, str | int]] = {
     "width": 0,
     "height": 0,
     "border": "3px solid var(--pv-warn)",
-    "border-radius": "3px",
+    "border-radius": "50%",
 }
 _UNSAVED: Final = htmx.style(
     {**TEXT_STYLES["paragraph-small"], "font-weight": 500},
@@ -159,7 +159,7 @@ _UNSAVED: Final = htmx.style(
     margin=0,
     padding="0.25rem 0.5rem",
     color="var(--pv-warn)",
-    border_radius="0.25rem",
+    border_radius="var(--pv-radius-sm)",
     when={
         "::before": {**_UNSAVED_DOT, "content": '""'},
         ":has(> span:empty)": {"position": "absolute", "padding": 0},
@@ -175,7 +175,7 @@ _UNSAVED_MARK: Final = htmx.style(
     margin_inline_start="0.375rem",
     vertical_align="middle",
 )
-# an 8% tint of the danger fill and the darker error text: the underline of the links and the bold
+# the soft ground of an error and the darker error text: the underline of the links and the bold
 # title are the signal beside the color. The 1rem error icon of a field error stands before the
 # title, in the first column of a grid whose second holds the title and the links
 _ERROR_SUMMARY: Final = htmx.style(
@@ -186,7 +186,7 @@ _ERROR_SUMMARY: Final = htmx.style(
     padding="0.75rem 1rem",
     color=ERROR_PAINT.text,
     outline="1px solid transparent",
-    background="color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)",
+    background="var(--pv-bad-soft)",
     border_radius="var(--pv-radius)",
     when={
         "::before": {**ERROR_ICON, "content": '""', "margin-top": "0.125rem"},
@@ -384,7 +384,8 @@ def fieldset(
     """A group of fields named by its ``legend``, which a screen reader reads with each field.
 
     The ``hint`` and the ``error`` describe the group and are connected to it by its ``id``, which
-    they therefore need - without one a ``MarkupError`` is raised.
+    they therefore need - without one a ``MarkupError`` is raised. An ``error`` replaces the
+    ``hint``, which is not written while there is an error.
     """
     if id is None and (hint or error):
         raise MarkupError("A fieldset with a hint or an error needs an id to connect them")

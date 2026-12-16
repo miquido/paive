@@ -72,7 +72,7 @@ knows every element, attribute and CSS property: let it correct you.
 
 - A handler decides where its answer goes, and application code writes no element id and no swap.
     `@view` (`.keyed(...)` for a repeated one, `name=` to pin the id) gives a function returning
-    one element an id of its own; `update(*changes, status_code=200, navigate=None, changed=None)`
+    one element an id of its own; `update(*changes, status_code=200, navigate=None, changed=None, transition="default")`
     replaces the element of each id it is given, wherever it is in the page, takes out each
     `Remove(target=view.target(key))`, adds the nodes of `Append(target=, content=[...])` at the end
     and of `Prepend(...)` at the start of an element (a list which grows sends only what is new),
@@ -81,6 +81,11 @@ knows every element, attribute and CSS property: let it correct you.
     nothing to change are a `MarkupError` (an `Append` of nothing, a `ValidationError` when made);
     a refused form is
     `update(form_view(...), status_code=422)`.
+- `update(..., transition=0.2)` fades what it places in and a `Remove`d element out (seconds;
+    `None` or `0` none); the default `"default"` is the `Motion(transition=...)` of the context,
+    off unless the application sets it. Only `update` follows it (`ui.lazy`, load more, tab
+    panels, chat streams and morphs never fade); reduced motion moves and waits for nothing; a
+    negative, infinite or NaN time is a `MarkupError`.
 - A region which other answers change refreshes itself:
     `ui.region(..., refresh=Refresh(endpoint=..., on="key"))` (`paive.components`) asks `endpoint`
     on each `changed("key")` (announced by `update(..., changed="key")`), the newest replacing a

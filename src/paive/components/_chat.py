@@ -125,7 +125,7 @@ _BUBBLE: Final = htmx.style(
     padding="0.5rem 0.75rem",
     overflow_wrap="anywhere",
     border="1px solid var(--pv-border)",
-    border_radius="0.5rem",
+    border_radius="var(--pv-radius-md)",
     when={" > :first-child": {"margin-top": 0}, " > :last-child": {"margin-bottom": 0}},
 )
 # a bubble of plain text (a ``str``) keeps the line breaks which were typed; the words which are
@@ -710,8 +710,10 @@ def _streamed(item: Node, seen: MutableSet[str], /) -> Node:
 
     identifier: str = selectable_id(str(item.parts()[1]["id"]), what="The id of a chat item")
     # made for the first one too: the partial refuses a toast inside an item, as the item would be
-    # refused once it is placed again
-    placed: Node = partial(identifier, [item], "outerMorph", f"the chat item {identifier!r}")
+    # refused once it is placed again. A morph changes the item in place: it never fades
+    placed: Node = partial(
+        identifier, [item], "outerMorph", f"the chat item {identifier!r}", fade=None
+    )
     if identifier in seen:
         return placed
 

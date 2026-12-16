@@ -156,8 +156,8 @@ test("menus and popovers placed by script survive the swap of their region", asy
   const title = uniqueTitle("Placement row");
   await createTask(page, title);
   await page.goto(`/tasks?q=${encodeURIComponent(title)}`);
-  const button = page.getByRole("button", { name: `Actions for ${title}` });
-  const menu = page.getByRole("menu", { name: `Actions for ${title}` });
+  const button = page.getByRole("button", { name: `More actions for ${title}` });
+  const menu = page.getByRole("menu", { name: `More actions for ${title}` });
   await button.click();
   await expect(menu).toBeVisible();
   await adjacent(page, menu, button);

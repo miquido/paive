@@ -220,8 +220,8 @@ async def cancel(request: Request) -> Response:
 - A view is a function of its arguments, so what an answer replaces is built from the same arguments
     as the page was: have one function write the page's part and the answer's part
 
-`update(*changes, status_code=200, navigate=None, changed=None)` takes the changes of the page and
-answers with them:
+`update(*changes, status_code=200, navigate=None, changed=None, transition="default")` takes the
+changes of the page and answers with them:
 
 - an element with an `id` replaces the element of that id in the page (`outerHTML`), wherever it is
     and whichever element sent the request
@@ -242,6 +242,7 @@ answers with them:
     change of `htmx.respond` for a text address; `changed` is the key of a `changed` event: the
     regions with `refresh=Refresh(on=key)` refresh. The response is never cached and carries
     `X-Content-Type-Options: nosniff`, as with `fragment_response`
+- `transition` is the seconds the changes fade for, see [Fading the changes](#fading-the-changes)
 
 The changes are placed in the order given. An id is replaced or removed once, and then has no other
 change in the same answer: what is added to an element which is also replaced would land in the old
@@ -357,6 +358,46 @@ async def orders_count(request: Request) -> Response:
 
 `ui.lazy` is the content of a page which comes later: it asks its `endpoint` once, as soon as it is
 in the page, and the answer takes its place, see [the components](components.md).
+
+### Fading the changes
+
+An answer of `update` can fade what it changes. `transition` is the duration in seconds of each
+change: what the answer places fades in as it is placed (an element which replaces another, the
+nodes of an `Append` or a `Prepend`), and an element a `Remove` takes out fades out and leaves after
+it. `None` or `0` places every change at once. The default, `"default"`, is the `transition` of the
+`Motion` of the context, which is none unless the application sets it: nothing fades after an
+upgrade, until `Motion` says so.
+
+```python
+from haiway import ctx
+
+from paive import Motion
+
+
+async def serve() -> None:
+    async with ctx.scope("app", Motion(transition=0.2)):
+        ...
+```
+
+`Motion` is read from the context as `Branding` and `Texts` are; outside a context it is `Motion()`,
+which moves nothing. An `update(..., transition=0.3)` gives its own time and
+`update(..., transition=None)` none, whatever the `Motion` says. A negative, infinite or
+not-a-number `transition` is a `MarkupError` (in `Motion`, a `ValidationError`). The time is written
+in whole milliseconds, so less than half of one is none.
+
+- The answer is complete once what leaves has left: the busy mark of the request goes and `changed`
+    is announced after the fade out. What leaves is `inert` meanwhile, so no click or key reaches
+    it; what comes in is set up at once, so it can be used while it fades in
+- Only the answers of `update` follow `Motion`. What a component places by itself - `ui.lazy`, the
+    items of "load more", a loaded tab panel, the items of a chat stream - and a morph never fade
+- Nothing moves, and nothing waits, for a reader who asks the system for reduced motion. A toast
+    never fades through this
+- The easings are `--pv-ease-enter` for what comes in and `--pv-ease-exit` for what leaves, see
+    [Motion](#motion)
+
+`update` writes the fade as the `pvFade:<ms>` modifier of the swap (`outerHTML pvFade:200ms`), which
+the page script reads. At the lower level the same is `htmx.swap("outerHTML", fade="200ms")` and
+`Swap(fade=...)`, see [Lower level](#lower-level-markup-and-answers-placed-by-hand).
 
 ## Addresses
 
@@ -493,16 +534,18 @@ elements the id `pv-q`; give one another name or an `id`. Rendering refuses a re
     label staying the accessible name and shown in a tip beside the item on hover and on keyboard
     focus (Escape hides it), and the titles of the groups are dividers; the button shows its icon
     and `expand_label` in the same tip. Give every item an icon (a row its leading content):
-    collapsed, an item without one shows nothing but its tip. The browser keeps the choice in its
-    local storage, under the key `paive:page-side-collapsed` for the origin, and the page script
-    applies it on each page and after a boosted swap of the body; a storage which refuses (a private
-    window) keeps nothing. The text of the button is `collapse_label` (`page_side_collapse_label` of
-    `Texts` by default), its name while collapsed `expand_label` (`page_side_expand_label`); neither
-    may be blank. The button is not shown under 900px, where the drawer stays as it is, nor without
+    collapsed, an item without one shows nothing but its tip. The current item (`aria-current`) is
+    marked by a bar on the start edge of the strip. The browser keeps the choice in its local
+    storage, under the key `paive:page-side-collapsed` for the origin, and the page script applies
+    it on each page and after a boosted swap of the body; a storage which refuses (a private window)
+    keeps nothing. The text of the button is `collapse_label` (`page_side_collapse_label` of `Texts`
+    by default), its name while collapsed `expand_label` (`page_side_expand_label`); neither may be
+    blank. The button is not shown under 900px, where the drawer stays as it is, nor without
     scripting, where the side stays expanded. Other content of the side (a search field, links) is
-    not collapsed and is clipped to the strip of 3.5rem, so it belongs outside a side which
-    collapses. Without `side` the page has neither the side column nor the Menu button.
-    `ui.split_view` is for a side pane within the content
+    not collapsed and is clipped to the strip of 3.5rem and made `inert` while it is collapsed (the
+    keyboard does not reach what cannot be seen), so it belongs outside a side which collapses.
+    Without `side` the page has neither the side column nor the Menu button. `ui.split_view` is for
+    a side pane within the content
 - `page_head(title, *, base, script=None, guard=None, htmx_config=HtmxLoading(), meta=PageMeta())`
     is the `head` alone, for a document of another shape which is built with `htmx.document` and
     sent with `page_response`: `meta charset`, `meta viewport`, `title`, the tags of `meta`,
@@ -763,8 +806,8 @@ a `LightDark` with its `light` value in the light scheme and its `dark` value in
 any token. The tokens which have a dark value of their own (the colours other than the chart ones,
 `--pv-bg` to `--pv-avatar-soft` in the table, and the chart colours `--pv-chart-1` to
 `--pv-chart-6`) are always written in the dark scheme, as their dark value or the override. A token
-without one (`--pv-font`, `--pv-mono`, `--pv-size`, `--pv-radius`, `--pv-radius-lg`, `--pv-gap`,
-`--pv-shadow`) is written there only when a `LightDark` gives it a dark value, and the light value
+without one (`--pv-font`, `--pv-mono`, `--pv-size`, the radii, `--pv-gap`, `--pv-shadow` and the
+motion tokens) is written there only when a `LightDark` gives it a dark value, and the light value
 holds otherwise.
 
 | Token                     | Light                                                                   | Dark                      |
@@ -773,7 +816,10 @@ holds otherwise.
 | `--pv-mono`               | `"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | same                      |
 | `--pv-size`               | `100%`                                                                  | same                      |
 | `--pv-radius`             | `6px`                                                                   | same                      |
+| `--pv-radius-sm`          | `4px`                                                                   | same                      |
+| `--pv-radius-md`          | `8px`                                                                   | same                      |
 | `--pv-radius-lg`          | `12px`                                                                  | same                      |
+| `--pv-radius-full`        | `999px`                                                                 | same                      |
 | `--pv-gap`                | `1rem`                                                                  | same                      |
 | `--pv-bg`                 | `#f7f7f7`                                                               | `#090909`                 |
 | `--pv-surface`            | `#ffffff`                                                               | `#171717`                 |
@@ -786,6 +832,8 @@ holds otherwise.
 | `--pv-fill-ghost-hover`   | `rgb(9 9 9 / 0.04)`                                                     | `rgb(255 255 255 / 0.05)` |
 | `--pv-fill-ghost-pressed` | `rgb(9 9 9 / 0.1)`                                                      | `rgb(255 255 255 / 0.12)` |
 | `--pv-fill-disabled`      | `rgb(9 9 9 / 0.05)`                                                     | `rgb(255 255 255 / 0.07)` |
+| `--pv-fill-subtle`        | `rgb(9 9 9 / 0.04)`                                                     | `rgb(255 255 255 / 0.06)` |
+| `--pv-backdrop`           | `rgb(0 0 0 / 0.45)`                                                     | `rgb(0 0 0 / 0.65)`       |
 | `--pv-focus`              | `#461db8`                                                               | `#a498fe`                 |
 | `--pv-focus-danger`       | `#9b2219`                                                               | `#fa796f`                 |
 | `--pv-text`               | `#090909`                                                               | `#ffffff`                 |
@@ -800,7 +848,7 @@ holds otherwise.
 | `--pv-accent-soft`        | `#ecebff`                                                               | `rgb(85 36 223 / 0.2)`    |
 | `--pv-ok`                 | `#17803d`                                                               | `#17a34a`                 |
 | `--pv-ok-soft`            | `#dcfce7`                                                               | `#052e16`                 |
-| `--pv-warn`               | `#9d530f`                                                               | `#f79009`                 |
+| `--pv-warn`               | `#9d530f`                                                               | `#ffbf38`                 |
 | `--pv-warn-soft`          | `#fff7d4`                                                               | `#442106`                 |
 | `--pv-bad`                | `#bb251a`                                                               | `#fa796f`                 |
 | `--pv-bad-soft`           | `#fef3f2`                                                               | `#460d09`                 |
@@ -814,6 +862,12 @@ holds otherwise.
 | `--pv-chart-5`            | `#8f2410`                                                               | `#d9553a`                 |
 | `--pv-chart-6`            | `#4b8fcf`                                                               | `#d9d44a`                 |
 | `--pv-shadow`             | `none`                                                                  | same                      |
+| `--pv-duration-fast`      | `0.1s`                                                                  | same                      |
+| `--pv-duration`           | `0.2s`                                                                  | same                      |
+| `--pv-duration-slow`      | `0.3s`                                                                  | same                      |
+| `--pv-ease`               | `cubic-bezier(0.2, 0, 0.38, 0.9)`                                       | same                      |
+| `--pv-ease-enter`         | `cubic-bezier(0, 0, 0.38, 0.9)`                                         | same                      |
+| `--pv-ease-exit`          | `cubic-bezier(0.2, 0, 1, 0.9)`                                          | same                      |
 
 What the tokens are for, where the table does not say: `--pv-surface-2` is for fields, the segmented
 track and tonal groups; `--pv-text-tertiary` is for helpers on white, not on grey fills; `--pv-fill`
@@ -821,11 +875,33 @@ to `--pv-fill-pressed` are the secondary button at rest, under the pointer and p
 `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` the ghost button (it has no fill at rest) and
 `--pv-fill-disabled` every disabled button with a fill (the `subtle-danger` button is
 `--pv-bad-soft`, an opaque fill, with `--pv-bad` drawn toward `--pv-text` as its text - darker in
-the light scheme, lighter in the dark one); the fills listed before it are translucent, so they lie
-over the page or the surface. `--pv-focus` is the ring of the keyboard focus of every control (2px,
-with a 2px gap) and the focus bar of the fields, `--pv-focus-danger` the ring of a destructive
-button, `--pv-bad-fill` the fill of that button (`--pv-accent-text` on it), and `--pv-avatar` on
-`--pv-avatar-soft` the text and the background of the blue avatar.
+the light scheme, lighter in the dark one); `--pv-fill-subtle` is a recessed area (a read-only
+field, a stat, an editor gutter, a drop zone at rest) and `--pv-backdrop` the backdrop behind a
+modal dialog, a sheet and the side drawer; the fills listed before them are translucent, so they lie
+over the page or the surface, and a subtle fill differs from whatever it sits on, which `--pv-bg`
+used as a fill does not. The corners are one scale: `--pv-radius` for controls, `--pv-radius-sm` for
+small parts (menu items, tags, chips, small buttons inside controls), `--pv-radius-md` for panels
+(popovers, menus, messages, cards inside content), `--pv-radius-lg` for the larger boxes (a dialog,
+a drop zone) and `--pv-radius-full` for pills (badges, switch tracks). `--pv-focus` is the ring of
+the keyboard focus of every control (2px, with a 2px gap) and the focus bar of the fields,
+`--pv-focus-danger` the ring of a destructive button, `--pv-bad-fill` the fill of that button
+(`--pv-accent-text` on it), and `--pv-avatar` on `--pv-avatar-soft` the text and the background of
+the blue avatar.
+
+Motion has six tokens. The durations are `--pv-duration-fast` (a state changing colour: hover,
+press, selection), `--pv-duration` (something appearing or leaving: an overlay, a menu, a toast, a
+busy area dimming) and `--pv-duration-slow` (larger moves: the side column changing width, a sheet);
+the easings are `--pv-ease` (state changes and moves), `--pv-ease-enter` (decelerating, for what
+appears) and `--pv-ease-exit` (accelerating, for what leaves). Under
+`prefers-reduced-motion: reduce` every duration is `0s`: the stylesheet ends with one block which
+sets them, after the tokens, so an override does not undo it. An application turns motion off
+everywhere with:
+
+```python
+from paive import Branding
+
+Branding(variables={"--pv-duration-fast": "0s", "--pv-duration": "0s", "--pv-duration-slow": "0s"})
+```
 
 The contrast promise of the tokens, kept in both schemes and checked by the tests of the library, is
 the pairs the design writes text and marks in. At 4.5:1 or more: `--pv-text`, `--pv-muted` and
@@ -850,9 +926,32 @@ should keep neighbours distinguishable.
 
 Styles in code cannot hold at-rules, so the `@keyframes` are written in `base.css` with the other
 base styles, and the public ones are named by constants of `paive.branding`: `TOAST_FADE`
-(`pv-toast-fade`, a status toast fading out), `SPIN` (`pv-spin`, the ring of `spinner`) and `PULSE`
-(`pv-pulse`, the blocks of `skeleton` and the dots of `typing`). The styles which use `SPIN` and
-`PULSE` hold them still under `prefers-reduced-motion`.
+(`pv-toast-fade`, a status toast fading out), `ENTER` (`pv-enter`, a toast fading in), `SPIN`
+(`pv-spin`, the ring of `spinner`) and `PULSE` (`pv-pulse`, the blocks of `skeleton` and the dots of
+`typing`). The styles which use `SPIN` and `PULSE` hold them still under `prefers-reduced-motion`.
+The keyframes `pv-slide`, which runs the stripe of the bar of an upload across it (by
+`margin-inline-start`, so in the direction of the text), have no exported constant: they are
+internal.
+
+### Motion
+
+The components move a little, with the motion tokens above. An application changes or switches off
+the durations through `Branding`, and under `prefers-reduced-motion: reduce` they are `0s`, so
+nothing below moves for those readers.
+
+- States change colour over `--pv-duration-fast`: buttons, menu items, tabs, list and table rows,
+    fields and the other controls
+- Overlays fade in over `--pv-duration`: a dialog, a sheet, a popover, a menu, the list of a
+    combobox, a tooltip and the side drawer of a narrow page. They fade out on closing too where the
+    browser supports it (Chromium); WebKit closes them at once
+- An accordion stays still. The side column changes its width over `--pv-duration-slow`
+- A busy area - any element but a button and the body which carries `aria-busy` while a request runs
+    \- dims to 60% after 0.2 s, so an answer which comes at once shows nothing. Under reduced motion
+    it switches to the dim state after the same delay, without fading
+- The loaders (`spinner`, `skeleton`, `typing`) hold still under reduced motion; the stripe of the
+    bar of an upload then stands as a full bar at half strength
+- The change of an answer of `update` is a motion of its own, off unless the application sets
+    `Motion`, see [Fading the changes](#fading-the-changes)
 
 ## Styles in Code
 
@@ -878,9 +977,10 @@ htmx.div("...", css=card)
     `when` and `media` take names as CSS writes them, `"box-shadow"`. A property given both in
     `declarations` and as a keyword, or by two keywords which CSS writes the same (`font_size` and
     `font_size_`), raises `MarkupError`
-- `htmx.style(declarations=None, /, *, when=None, media=None, **properties)` returns the `Style`.
-    `when` maps what follows the class in the selector to declarations, `media` maps a media
-    condition to declarations
+- `htmx.style(declarations=None, /, *, when=None, media=None, starting=None, **properties)` returns
+    the `Style`. `when` maps what follows the class in the selector to declarations, `media` maps a
+    media condition to declarations, `starting` the values a newly shown element starts its
+    transitions from (see [Markup](markup.md))
 - A `Style` is a plain value named by a hash of its content (`pv-<hash>`), so equal styles are one
     rule and a style may be a module constant. There is no global registry
 - The content security policy allows no inline styles, so the application declares the styles it

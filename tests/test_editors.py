@@ -31,6 +31,7 @@ from paive.components import (
 )
 from paive.components import _editors as editors
 from paive.components import _inputs as inputs
+from paive.components._base import STATE_MOTION
 from paive.components._buttons import icon_button_styles
 from paive.components._editors import json_editor, markdown_editor, parse_json_field
 from paive.components._icons import icon
@@ -356,11 +357,19 @@ def test_the_client_script_drops_the_message_of_the_server_on_the_first_edit() -
     assert "`${area.id}${ERROR_SUFFIX}`" in script
 
 
+def test_an_error_of_the_json_editor_replaces_its_hint() -> None:
+    hinted = render(json_editor("Payload", name="payload", hint="An object"))
+    assert 'aria-describedby="pv-payload-hint pv-payload-json"' in hinted
+    failed = render(json_editor("Payload", name="payload", hint="An object", error="Bad"))
+    assert 'aria-describedby="pv-payload-json pv-payload-error"' in failed
+    assert "An object" not in failed
+
+
 def test_the_json_editor_sits_on_the_page_ground_in_the_mono_of_the_code() -> None:
     html = render(json_editor("Payload", name="payload"))
     assert editors._CODE_SURFACE.name in html  # pyright: ignore[reportPrivateUsage]
     css = editors._CODE_SURFACE.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
-    assert css.count("background:var(--pv-bg)") == 2
+    assert css.count("background:var(--pv-fill-subtle)") == 2
     assert ":hover" in css
 
 
@@ -368,7 +377,7 @@ def test_the_markdown_editor_stands_on_the_second_surface_and_its_text_on_the_pa
     css = editors._MARKDOWN_BOX.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
     assert "background:var(--pv-surface-2);border-radius:var(--pv-radius)" in css
     assert "textarea{font-family:var(--pv-mono);font-size:0.8125rem;" in css
-    assert "textarea:hover{background:var(--pv-bg)}" in css
+    assert "textarea:hover{background:var(--pv-fill-subtle)}" in css
     html = render(markdown_editor("Body", name="body", preview_endpoint="/preview"))
     assert editors._MARKDOWN_BOX.name in html  # pyright: ignore[reportPrivateUsage]
 
@@ -450,7 +459,8 @@ def test_the_toolbar_is_a_row_of_ghost_squares_of_24_pixels_with_an_inset_focus_
     tool = compact(Styles.of(editors._MARKDOWN_TOOL))  # pyright: ignore[reportPrivateUsage]
     for declaration in (
         "color:var(--pv-icon);",
-        "border-radius:0.25rem",
+        "border-radius:var(--pv-radius-sm)",
+        f"transition:{STATE_MOTION}",
         ":focus-visible{outline:2px solid var(--pv-focus);outline-offset:-2px}",
     ):
         assert declaration in tool, declaration
@@ -477,7 +487,7 @@ def test_the_tabs_of_the_markdown_editor_are_a_segmented_control() -> None:
     track = box.split(f"{tab_list}{{")[1].split("}")[0]
     for declaration in ("gap:2px", "padding:2px", "background:var(--pv-fill)", "border:none"):
         assert declaration in track.split(";"), declaration
-    assert "border-radius:0.375rem" in track.split(";")
+    assert "border-radius:var(--pv-radius)" in track.split(";")
     shape = box.split(f"{segment}{{")[1].split("}")[0].split(";")
     for declaration in (
         "font-size:0.75rem",
@@ -486,7 +496,7 @@ def test_the_tabs_of_the_markdown_editor_are_a_segmented_control() -> None:
         "min-height:24px",
         "padding:0 0.5rem",
         "border:none",
-        "border-radius:0.25rem",
+        "border-radius:var(--pv-radius-sm)",
         "color:var(--seg-text)",
     ):
         assert declaration in shape, declaration
@@ -496,4 +506,4 @@ def test_the_tabs_of_the_markdown_editor_are_a_segmented_control() -> None:
     # the selected segment comes after the pointer, of the same weight, so it keeps its fill
     assert box.index(selected) > box.index(f"{segment}:hover")
     # the text area: 13/20 mono on the page ground, at least 6rem high
-    assert "min-height:6rem;background:var(--pv-bg)}" in box
+    assert "min-height:6rem;background:var(--pv-fill-subtle)}" in box

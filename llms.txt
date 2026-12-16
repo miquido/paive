@@ -200,9 +200,9 @@ Buttons and menus:
 - `Target(id="notes")`: `.id` for the element, `.selector` for the request, used on both sides;
     `target=` takes a `Target` or a selector text. The id follows the rule of ids above.
 - `ui.menu(label, *items, id, variant="secondary", size="medium", align="start")`: `items` are
-    `MenuAction(label=, action=, variant="default", disabled=False, shortcut=None)`,
+    `MenuAction(label=, action=, variant="default", disabled=False, shortcut=None, icon=None)`,
     `MenuLink(label=, href=)` (also with `shortcut=`: the keys as `aria-keyshortcuts`, shown at the
-    end of the entry, bound to nothing) and `"separator"`; `id` is required and unique (one per row).
+    end of the entry, bound to nothing; `icon=` an `IconName` drawn before the label, decoration) and `"separator"`; `id` is required and unique (one per row).
 
 Forms and fields:
 
@@ -685,8 +685,9 @@ Navigation, overlays and updates:
     dialog docked to an edge (a side panel fills a narrow screen), opened the same way. The close
     button is an icon button: `close_label` is its accessible name and tooltip.
     `ui.confirm_dialog(*, id, title=, message=, action=Action, confirm_label=None,
-  cancel_label=None, variant="danger", heading_level=2)`:
-    confirm sends `action` and closes (an `action` with `confirm` or `disable` raises `MarkupError`;
+  cancel_label=None, confirm_icon=None, variant="danger", heading_level=2)`:
+    it has a × close button too (`Texts.dialog_close_label`) and `confirm_icon` is an `IconName`
+    before the confirm text; confirm sends `action` and closes (an `action` with `confirm` or `disable` raises `MarkupError`;
     one without a `target` is answered with `update(...)`: the confirm button swaps nothing, and a
     swap other than `none` without a `target` is a `MarkupError`; to remove an element answer with
     `update(Remove(target=...), toast)`, or target it with `swap="delete"` and answer with a
@@ -879,7 +880,8 @@ outside such an application). Without `paive.application`, put `localization_mid
     it inside a container such as `ui.vstack(...)`. Components inside the root are untouched.
     `update` also
     refuses an out-of-band element (a toast) nested in a changed element: pass it as its own change.
-- `update(*changes, status_code=200, navigate=None, changed=None) -> Response` (`paive`) answers a
+- `update(*changes, status_code=200, navigate=None, changed=None, transition="default") -> Response`
+    (`paive`) answers a
     request of htmx by changing parts of the page, wherever they are. Each element with an `id`
     replaces the element of that id in the page (htmx 4 `hx-partial`, `outerHTML`);
     `Remove(target=Target)` deletes one; `Append(target=Target, content=[...])` and
@@ -895,7 +897,15 @@ outside such an application). Without `paive.application`, put `localization_mid
     (`update(navigate=tasks)`, `update(navigate=Endpoint(task_page, task_id=7))`) - or a
     `Download`, `"refresh"`, `"keep"` (the address stays) or, for a text address, the `Redirect`,
     `Location`, `PushUrl` or `ReplaceUrl` of `htmx.respond`; `changed="key"` announces
-    `changed(key)`, so the regions with `refresh=Refresh(on="key")` refresh. The changes are placed in
+    `changed(key)`, so the regions with `refresh=Refresh(on="key")` refresh. `transition` is the
+    seconds each change fades for (what is placed fades in; a `Remove`d element fades out, is
+    `inert`, and leaves after it, the busy mark and `changed` waiting for it); `None` or `0` none;
+    `"default"` the `Motion(transition=...)` of the context (`paive`, `State`), which is none unless
+    the application sets it, so nothing fades by default. Only `update` follows it (`ui.lazy`, load
+    more, tab panels, chat streams and morphs never fade); nothing moves or waits under
+    `prefers-reduced-motion`; a toast never fades; a negative, infinite or NaN `transition` is a
+    `MarkupError`. Low level: `htmx.swap(..., fade="200ms")` (`Swap.fade`), written `pvFade:200ms`.
+    The changes are placed in
     order. Nothing to change, an id changed twice the same way, an
     id replaced or removed and also appended or prepended to (one `Append` and one `Prepend` of an id
     are fine), an `Append`/`Prepend` with a toast inside, and an element without
@@ -1193,7 +1203,8 @@ async def create(request: Request) -> Response:
     `page_side_collapse_label`/`page_side_expand_label` of `Texts` (not blank). Not shown under
     900px (the drawer) nor without scripting; collapsed, the button says `expand_label` in the same
     tip. Give every item an icon (an item without one shows nothing but its tip); other content of
-    the side (a search field, links) is not collapsed and is clipped to the strip. Put the
+    the side (a search field, links) is not collapsed, is clipped to the strip and is `inert` while
+    collapsed; the current item has a bar on the start edge. Put the
     main navigation there, not in a `split_view`. There is no stylesheet parameter.
 - `meta=PageMeta(...)` (`paive`, `paive.pages`) of `page` and `page_head`: `description`, `icon`
     (the default stays the empty `data:,` icon), `canonical` (absolute `http`/`https`), `image`
@@ -1238,11 +1249,14 @@ STYLES = Styles.of(CARD, [DANGER])                 # declare yours - or Styles.m
 htmx.div("...", css=[CARD, DANGER])                # one style or a list, merged with class_
 ```
 
-- `htmx.style(declarations=None, /, *, when=None, media=None, **properties)`. Properties are
+- `htmx.style(declarations=None, /, *, when=None, media=None, starting=None, **properties)`. Properties are
     keywords with underscores (`box_shadow`, `continue_`). `declarations` (a mapping) takes names
     that are not valid keywords, such as `--custom`; mappings of `declarations`, `when` and `media`
     use CSS names (`"box-shadow"`). A property given both in `declarations` and as a keyword, or by
-    two keywords which CSS writes the same (`font_size`, `font_size_`), raises `MarkupError`.
+    two keywords which CSS writes the same (`font_size`, `font_size_`), raises `MarkupError`. `starting` (keys as `when`, `""` for the class itself) gives the values a
+    newly shown element starts its transitions from (`@starting-style`, written last): with a
+    `transition` it fades in when added or opened; the closing of a dialog or popover animates in
+    Chromium only (`allow-discrete`), WebKit closes at once.
 - `when` keys are what follows the class: `:hover`, `[disabled]`, `" > li"` (descendants start with
     a space), `:not()`, `:is()`, `:where()`, `:has()` one level deep, a final `::before` (of the
     vendor pseudo-elements only `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`,
@@ -1282,11 +1296,13 @@ Branding(
 ```
 
 - Tokens: `--pv-font`, `--pv-mono`, `--pv-size` (`100%`: 1rem is the reader's font size, 16px by
-    default; the page text is `0.875rem`), `--pv-radius`, `--pv-radius-lg`, `--pv-gap`,
-    `--pv-shadow` (`none`), the colours `--pv-bg`, `--pv-surface`, `--pv-surface-2`,
+    default; the page text is `0.875rem`), `--pv-radius` (controls), `--pv-radius-sm`, `--pv-radius-md`, `--pv-radius-lg`,
+    `--pv-radius-full`, `--pv-gap`, `--pv-shadow` (`none`), the motion tokens `--pv-duration-fast`
+    (0.1s), `--pv-duration` (0.2s), `--pv-duration-slow` (0.3s), `--pv-ease`, `--pv-ease-enter`,
+    `--pv-ease-exit`, the colours `--pv-bg`, `--pv-surface`, `--pv-surface-2`,
     `--pv-border`, `--pv-border-strong`, `--pv-fill`, `--pv-fill-hover`, `--pv-fill-pressed`,
-    `--pv-fill-ghost-hover`, `--pv-fill-ghost-pressed`, `--pv-fill-disabled`, `--pv-focus`,
-    `--pv-focus-danger`, `--pv-text`, `--pv-muted`, `--pv-text-tertiary`,
+    `--pv-fill-ghost-hover`, `--pv-fill-ghost-pressed`, `--pv-fill-disabled`, `--pv-fill-subtle`,
+    `--pv-backdrop`, `--pv-focus`, `--pv-focus-danger`, `--pv-text`, `--pv-muted`, `--pv-text-tertiary`,
     `--pv-text-disabled`, `--pv-icon`, `--pv-accent`, `--pv-accent-hover`, `--pv-accent-text`,
     `--pv-accent-fg`, `--pv-accent-soft`, `--pv-ok`, `--pv-ok-soft`, `--pv-warn`,
     `--pv-warn-soft`, `--pv-bad`, `--pv-bad-soft`, `--pv-bad-fill`, `--pv-avatar`,
@@ -1295,8 +1311,10 @@ Branding(
 - A value is a text, for every scheme, or `LightDark(light=, dark=)` (both required, both checked
     as CSS), for any token. The colours have a dark value of their own, written in the dark scheme
     either way (the override's, or else the default); `--pv-font`, `--pv-mono`, `--pv-size`,
-    `--pv-radius`, `--pv-radius-lg`, `--pv-gap` and `--pv-shadow` are written there only when a
-    `LightDark` gives them a dark value. The dark scheme follows the system and `data-theme="dark"`.
+    the radii, `--pv-gap`, `--pv-shadow` and the motion tokens are written there only when a
+    `LightDark` gives them a dark value. Under `prefers-reduced-motion: reduce` the three durations
+    are `0s`, in one block after every override; `Branding(variables={"--pv-duration-fast": "0s",
+    "--pv-duration": "0s", "--pv-duration-slow": "0s"})` switches motion off everywhere. The dark scheme follows the system and `data-theme="dark"`.
 - The accent is a fill, `--pv-accent` (the primary button, the skip link, a done step) with `--pv-accent-text` on
     it and `--pv-accent-hover` under the pointer; `--pv-accent-fg` is the accent as a text, a link,
     an indicator or a mark, and `--pv-accent-soft` the tint of a selected or current item and of a
@@ -1309,7 +1327,8 @@ Branding(
     `--pv-fill-pressed` are the secondary button at rest, under the pointer and pressed,
     `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` the ghost button (no fill at rest),
     `--pv-fill-disabled` every disabled button with a fill (translucent, over the page or the
-    surface); `--pv-focus` the ring of every control (2px, 2px gap) and the focus bar of fields,
+    surface); `--pv-fill-subtle` a recessed area (read-only field, stat, editor, drop zone, file
+    rows), `--pv-backdrop` the scrim of a modal dialog, a sheet and the side drawer; `--pv-focus` the ring of every control (2px, 2px gap) and the focus bar of fields,
     `--pv-focus-danger` the ring of a destructive button, `--pv-bad-fill` its fill with
     `--pv-accent-text` on it; `--pv-avatar` on `--pv-avatar-soft` the blue avatar.
 - The contrast promise, in both schemes: 4.5:1 for `--pv-text`, `--pv-muted` and `--pv-accent-fg`

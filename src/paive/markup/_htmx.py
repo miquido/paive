@@ -141,6 +141,7 @@ class SwapModifiers(TypedDict, total=False):
     focus_scroll: bool
     swap_empty: bool
     target: str
+    fade: str
 
 
 class TriggerModifiers(TypedDict, total=False):
@@ -484,6 +485,7 @@ class htmx(Elements):
         *,
         when: Mapping[str, Mapping[str, str | int | float]] | None = None,
         media: Mapping[str, Mapping[str, str | int | float]] | None = None,
+        starting: Mapping[str, Mapping[str, str | int | float]] | None = None,
         **properties: Unpack[StyleProperties],
     ) -> Style:
         """Define a style in code, to be given to elements as ``css=``.
@@ -503,11 +505,16 @@ class htmx(Elements):
         unit (``opacity``, ``z-index``...) or are ``0`` - ``width="10rem"``, not ``width=10``. A
         property is given once: ``{"font-size": ...}`` together with ``font_size=`` is refused.
 
+        ``starting`` gives the values a newly shown element starts its transitions from (CSS
+        ``@starting-style``), by what follows the class in the selector, ``""`` for the class
+        itself: ``htmx.style(opacity=1, transition="opacity 0.2s", starting={"": {"opacity": 0}})``
+        fades an element in when it is added or shown.
+
         A style is a plain value, named by what it holds, so it may be a module constant. The
         content security policy allows no inline styles: the application declares the styles it
         uses as ``Styles`` state, which are served with the stylesheet of the pages.
         """
-        return define_style(declarations, when=when, media=media, **properties)
+        return define_style(declarations, when=when, media=media, starting=starting, **properties)
 
     @staticmethod
     def swap(style: SwapStyle = "innerHTML", /, **modifiers: Unpack[SwapModifiers]) -> Swap:
@@ -519,6 +526,9 @@ class htmx(Elements):
             How the response is placed, ``innerHTML`` by default.
         **modifiers : Unpack[SwapModifiers]
             Delays, transition, scrolling and the other modifiers of a swap, each checked when made.
+            ``fade`` (such as ``"200ms"``) is paive's own: the page script fades what the swap
+            places in, or what a ``delete`` takes out before it leaves, as ``update`` does with a
+            ``transition`` - see ``Swap``.
 
         Returns
         -------

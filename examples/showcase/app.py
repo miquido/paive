@@ -18,6 +18,7 @@ from paive import (
     DownloadSources,
     Localization,
     MediaSources,
+    Motion,
     application,
     static_route,
 )
@@ -37,6 +38,9 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
             # and plays media from: the browser test plays a sound of this origin (the sound of
             # the lab itself is same-site)
             MediaSources(origins=(FILES_ORIGIN,)),
+            # every answer of `update` fades its changes for 0.2s unless it names its own
+            # `transition` (the reviewers of the lab do); nothing moves under reduced motion
+            Motion(transition=0.2),
         ),
         # handlers are addresses: `Action(endpoint=handler)`, `Endpoint(handler, task_id=7)`
         routes=routes(),

@@ -603,17 +603,14 @@ def test_the_collapsed_side_is_a_narrow_column_from_900px_only() -> None:
     # the column moves by its button only, never as a page applies the stored state
     assert (
         "body:not([hidden]):has(> [data-page-side][data-page-side-toggled]) {"
-        " transition: grid-template-columns 0.18s ease; }"
+        " transition: grid-template-columns var(--pv-duration-slow) var(--pv-ease); }"
     ) in wide
     assert (
         "body:not([hidden]):has(> [data-page-side][data-page-side-collapsed]) {"
         " --pvi-side-width: 3.5rem; }"
     ) in wide
-    assert (
-        "@media (min-width: 900px) and (prefers-reduced-motion: reduce) {"
-        " body:not([hidden]):has(> [data-page-side][data-page-side-toggled])"
-        " { transition: none; } }"
-    ) in base
+    # the duration is a token, which is 0s under reduced motion: no rule of its own
+    assert "(prefers-reduced-motion: reduce)" not in base
     # the button is shown with the script only, and never under 900px
     assert "[data-page-side-toggle], [data-page-side-tip] { display: none; }" in base
     assert "@media (min-width: 900px) and (scripting: enabled) { " in base

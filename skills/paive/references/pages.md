@@ -53,8 +53,9 @@ served, so a page is written only within a handler, under the routing middleware
     `page_side_collapse_label`/`page_side_expand_label` of `Texts` (not blank). The button is not
     shown under 900px (the drawer) nor without scripting; collapsed, it says `expand_label` in the
     same tip. An item without an icon shows nothing but its tip, so give every item one; other
-    content of the side (a search field, links) is not collapsed and is clipped to the strip, so
-    keep it out of a side which collapses.
+    content of the side (a search field, links) is not collapsed, is clipped to the strip and is
+    `inert` while collapsed, so keep it out of a side which collapses. The current item has a bar
+    on the start edge.
 - `theme` is `"system"` (follows the preference of the user's system), `"light"` or `"dark"`; the
     last two write `data-theme` on `<html>`.
 - `script` is an `htmx.inline_script(text, data=...)`, written after the library's. There is no

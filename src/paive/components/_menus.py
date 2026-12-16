@@ -6,9 +6,11 @@ from haiway import State, Verifier
 
 from paive._hooks import MENU
 from paive._routing import Address, address_for
+from paive.components import _icons
 from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
+    STATE_MOTION,
     TEXT_STYLES,
     Action,
     ActionAttributes,
@@ -24,6 +26,8 @@ from paive.components._base import (
     plain_name,
 )
 from paive.components._buttons import action_attributes, button_styles
+from paive.components._icons import IconName
+from paive.components._overlays import PANEL_FADE
 from paive.markup import (
     Child,
     MarkupError,
@@ -57,24 +61,29 @@ _MENU_ITEM: Final = htmx.style(
     cursor="pointer",
     background="transparent",
     border="none",
-    border_radius="0.25rem",
+    border_radius="var(--pv-radius-sm)",
+    transition=STATE_MOTION,
     when={
         " svg": {"flex": "none", "color": "var(--pv-icon)"},
         ":hover": {"background": "var(--pv-fill-ghost-hover)", "text-decoration": "none"},
         ":focus": {"background": "var(--pv-fill-ghost-hover)"},
+        ":active": {"background": "var(--pv-fill-ghost-pressed)"},
         ":focus-visible": focus_ring(-2),
         '[aria-disabled="true"]': {"color": "var(--pv-text-disabled)", "cursor": "default"},
         '[aria-disabled="true"] svg': {"color": "var(--pv-text-disabled)"},
         '[aria-disabled="true"]:hover': {"background": "transparent"},
+        '[aria-disabled="true"]:active': {"background": "transparent"},
     },
 )
-# declared after ``_MENU_ITEM``, so what it sets wins: Red/600 at 8 % under the pointer
+# declared after ``_MENU_ITEM``, so what it sets wins: the soft red under the pointer, a step
+# towards the red when pressed
 _MENU_DANGER: Final = htmx.style(
     color="var(--pv-bad)",
     when={
         " svg": {"color": "var(--pv-bad)"},
-        ":hover": {"background": "color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)"},
-        ":focus": {"background": "color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)"},
+        ":hover": {"background": "var(--pv-bad-soft)"},
+        ":focus": {"background": "var(--pv-bad-soft)"},
+        ":active": {"background": "color-mix(in srgb, var(--pv-bad-soft), var(--pv-bad) 12%)"},
     },
 )
 # the hint of a shortcut is pushed to the end of the entry; its text is secondary and also sits on
@@ -92,6 +101,7 @@ _MENU_SEPARATOR: Final = htmx.style(height="1px", margin="0.25rem 0", background
 STYLES: Final = Styles.of(
     _MENU,
     ANCHORED_PANEL,
+    PANEL_FADE,
     ANCHOR_AREAS.values(),
     _MENU_LIST,
     _MENU_ITEM,
@@ -119,6 +129,8 @@ class MenuAction(State):
     disabled : bool
         Show the entry, which stays focusable as the pattern asks, but does nothing: the request is
         kept with it and not emitted.
+    icon : IconName | None
+        An icon before the label, decoration - the label says what the entry does.
     shortcut : str | None
         The keys the entry can be reached by, shown at its end and written as its
         ``aria-keyshortcuts`` - so the caller writes it in that syntax (``Control+K``, ``Shift+?``)
@@ -130,6 +142,7 @@ class MenuAction(State):
     action: Action
     variant: MenuVariant = "default"
     disabled: bool = False
+    icon: IconName | None = None
     shortcut: Annotated[str | None, Verifier(named_or_none("A menu shortcut"))] = None
 
 
@@ -148,6 +161,8 @@ class MenuLink(State):
     disabled : bool
         Show the entry, which stays focusable as the pattern asks, but does nothing: it carries no
         address.
+    icon : IconName | None
+        An icon before the label, decoration - the label says what the entry does.
     shortcut : str | None
         The keys the entry can be reached by, shown at its end and written as its
         ``aria-keyshortcuts`` - so the caller writes it in that syntax (``Control+K``, ``Shift+?``)
@@ -159,6 +174,7 @@ class MenuLink(State):
     href: Address
     variant: MenuVariant = "default"
     disabled: bool = False
+    icon: IconName | None = None
     shortcut: Annotated[str | None, Verifier(named_or_none("A menu shortcut"))] = None
 
 
@@ -174,12 +190,14 @@ def _item(item: MenuAction | MenuLink) -> Node:
         if item.shortcut is None
         else htmx.span(item.shortcut, aria_hidden=True, css=_MENU_SHORTCUT)
     )
+    mark: Child = None if item.icon is None else _icons.icon(item.icon, size="small")
     match item:
         case MenuAction():
             # a disabled entry carries no request - aria-disabled alone would not stop the click
             sent: ActionAttributes = {} if item.disabled else action_attributes(item.action)
 
             return htmx.button(
+                mark,
                 item.label,
                 hint,
                 type="button",
@@ -195,6 +213,7 @@ def _item(item: MenuAction | MenuLink) -> Node:
             # a link without an address is not one for the browser - a disabled entry is a
             # placeholder
             return htmx.a(
+                mark,
                 item.label,
                 hint,
                 href=None if item.disabled else address_for(item.href, "get"),
@@ -302,7 +321,7 @@ def menu_with_button(
             popover="auto",
             tabindex=-1,
             data={MENU: align},
-            css=[ANCHORED_PANEL, _MENU_LIST, *anchor],
+            css=[ANCHORED_PANEL, PANEL_FADE, _MENU_LIST, *anchor],
         ),
         css=_MENU,
     )

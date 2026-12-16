@@ -68,15 +68,22 @@ const onAnimationEnd = (event) => {
 };
 
 // the fade lasts 8 seconds by its style; a toast of another duration (the attribute holds the
-// milliseconds) is timed here, when the fade begins - by CSSOM, which a style-src without
-// 'unsafe-inline' allows, where a style attribute is refused. A duration set on a running
-// animation re-times it, so it ends (and the toast is removed) when the duration says.
+// milliseconds) is timed here, when the fade begins, on the animation of the fade alone: the
+// entrance before it in the list keeps its own time, and no style is written (a style-src without
+// 'unsafe-inline' refuses a style attribute). A duration set on a running animation re-times it, so
+// it ends (and the toast is removed) when the duration says.
 const onAnimationStart = (event) => {
   const toast = event.target;
-  if (event.animationName === TOAST_FADE && toast instanceof Element && toast.matches(NOTICE)) {
-    const milliseconds = Number(toast.getAttribute(`data-${TOAST}`));
-    if (Number.isFinite(milliseconds) && milliseconds > 0) {
-      toast.style.animationDuration = `${milliseconds}ms`;
+  if (event.animationName !== TOAST_FADE || !(toast instanceof Element) || !toast.matches(NOTICE)) {
+    return;
+  }
+  const milliseconds = Number(toast.getAttribute(`data-${TOAST}`));
+  if (!(Number.isFinite(milliseconds) && milliseconds > 0)) {
+    return;
+  }
+  for (const animation of toast.getAnimations()) {
+    if (animation.animationName === TOAST_FADE) {
+      animation.effect?.updateTiming({ duration: milliseconds });
     }
   }
 };

@@ -77,11 +77,15 @@ def test_a_form_checks_natively_unless_it_is_told_not_to() -> None:
 
 
 def test_a_fieldset_is_named_by_its_legend() -> None:
-    html = render(fieldset(HOSTILE, "x", id="grp", hint="h", error="e"))
+    html = render(fieldset(HOSTILE, "x", id="grp", hint="h"))
     assert "<fieldset" in html
     assert 'id="grp"' in html
-    assert 'aria-describedby="grp-hint grp-error"' in html
+    assert 'aria-describedby="grp-hint"' in html
     assert html.index("<legend>") < html.index('id="grp-hint"')
+    # an error replaces the hint
+    failed = render(fieldset("L", "x", id="grp", hint="h", error="e"))
+    assert 'aria-describedby="grp-error"' in failed
+    assert 'id="grp-hint"' not in failed
     assert "<script>" not in html
     bare = render(fieldset("L", "x"))
     assert "aria-describedby" not in bare
@@ -379,9 +383,9 @@ def test_the_selects_of_filters_are_filter_buttons_applied_once_a_value_is_chose
         assert f"{step}color-mix(in srgb, " in css, step
 
 
-def test_an_error_summary_is_a_tint_of_the_danger_fill_with_the_error_icon() -> None:
+def test_an_error_summary_is_the_soft_ground_of_an_error_with_the_error_icon() -> None:
     css = forms._ERROR_SUMMARY.css.replace(": ", ":")
-    assert "background:color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)" in css
+    assert "background:var(--pv-bad-soft)" in css
     assert f"color:{ERROR_PAINT.text}" in css
     assert "border-radius:var(--pv-radius)" in css
     assert "padding:0.75rem 1rem" in css
@@ -395,15 +399,12 @@ def test_an_error_summary_is_a_tint_of_the_danger_fill_with_the_error_icon() -> 
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-def test_the_text_of_an_error_summary_is_readable_on_its_tint(scheme: int) -> None:
+def test_the_text_of_an_error_summary_is_readable_on_its_ground(scheme: int) -> None:
     colors = scheme_values(scheme)
     css = forms._ERROR_SUMMARY.css
-    fill = re.search(r"background: ?(color-mix\([^;}]*)", css)
+    fill = re.search(r"background: ?(var\(--pv-bad-soft\))", css)
     text = re.search(r"[{;]color: ?(color-mix\([^;}]*)", css)
     assert fill is not None
     assert text is not None
-    for under in ("--pv-surface", "--pv-bg"):
-        ground = colors[under]
-        # the tint is its share of the fill over the ground it stands on
-        tint = resolved(fill.group(1).replace("transparent", f"var({under})"), colors, ground)
-        assert contrast(resolved(text.group(1), colors, tint), tint) >= 4.5, under
+    ground = resolved(fill.group(1), colors, colors["--pv-surface"])
+    assert contrast(resolved(text.group(1), colors, ground), ground) >= 4.5

@@ -3,7 +3,7 @@ import re
 import time
 from array import array
 from collections import UserString
-from collections.abc import MutableMapping, MutableSequence
+from collections.abc import Mapping, MutableMapping, MutableSequence
 from types import MappingProxyType
 
 import pytest
@@ -18,6 +18,7 @@ from paive.components import (
     _data,  # pyright: ignore[reportPrivateUsage]
     ui,
 )
+from paive.components._base import NARROW, STATE_MOTION
 from paive.components._data import (
     _JSON_STRING,
     Term,
@@ -27,7 +28,7 @@ from paive.components._data import (
     key_values,
     table,
 )
-from paive.markup import MarkupError, htmx, render
+from paive.markup import MarkupError, Style, htmx, render
 from tests._helpers import compact, contrast, scheme_values, shallow_then_endless
 from tests._mixes import resolved
 
@@ -403,3 +404,61 @@ def test_the_rows_of_a_json_view_which_open_are_targets_of_at_least_24px() -> No
 def test_table_region_carries_the_scroll_cue() -> None:
     written = render(table(["A"], [["x"]], label="Things"))
     assert written.startswith(f'<div data-{SCROLL_CUE}="" ')
+
+
+def _rule(style: Style, suffix: str, /) -> Mapping[str, str | int]:
+    # the declarations of the rule of ``style`` for ``suffix`` outside of any media query
+    for rule in style.rules:
+        if rule.suffix == suffix and rule.condition is None:
+            return dict(rule.declarations)
+
+    raise AssertionError(suffix)
+
+
+def test_the_cells_of_a_table_are_aligned_by_the_start_and_the_end_of_the_line() -> None:
+    css = _data.TABLE.css
+    assert "left" not in css
+    assert "right" not in css
+    assert _rule(_data.TABLE, " th")["text-align"] == "start"
+    assert _rule(_data.TABLE, " th[data-numeric]")["text-align"] == "end"
+    assert "text-align:end" in _data._NUMERIC.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
+
+
+def test_the_bar_of_the_current_row_is_on_the_start_side_of_the_line() -> None:
+    bar = _rule(_data.TABLE, ' tr[aria-current="true"] > :first-child::before')
+    assert bar["inset-inline-start"] == "0"
+    assert bar["inset-block"] == "0"
+    assert bar["width"] == "3px"
+    assert _rule(_data.TABLE, ' tr[aria-current="true"] > :first-child')["position"] == "relative"
+    # no physical side, and no shadow which has none
+    assert "inset 3px" not in _data.TABLE.css
+    assert "left" not in "".join(bar)
+
+
+def test_a_row_is_the_padding_of_the_board_around_one_line_and_its_cells_are_centred() -> None:
+    # 7px + 20px (14px text on 20px) + 7px + the 1px divider is 35px; the 24px of a checkbox or of a
+    # small button makes it 7 + 24 + 7 + 1 = 39px, the row of the design
+    cell = _rule(_data.TABLE, " td")
+    assert cell["padding"] == "0.4375rem 0.625rem"
+    assert cell["border-bottom"] == "1px solid var(--pv-border)"
+    assert 7 * 2 + 24 + 1 == 39
+    assert _rule(_data.TABLE, "")["line-height"] == "calc(20 / 14)"
+    # a badge or a title beside an avatar and a name stands at the middle of the row, and a head
+    # (a sort button of 24px beside a plain text) is centred the same way
+    for suffix in (" td", " th", " tbody th"):
+        assert _rule(_data.TABLE, suffix)["vertical-align"] == "middle"
+    assert _rule(_data.TABLE, " th")["padding"] == cell["padding"]
+
+
+def test_the_states_of_a_table_move_by_the_motion_of_a_state() -> None:
+    assert _rule(_data.TABLE, " tbody tr")["transition"] == STATE_MOTION
+    assert _rule(_data.TABLE, ' tbody tr:not([aria-current="true"]):hover')["background"] == (
+        "var(--pv-fill-ghost-hover)"
+    )
+    assert f"transition:{STATE_MOTION}" in _data._SORT.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
+
+
+def test_the_key_values_stack_under_the_narrow_breakpoint_of_the_layout() -> None:
+    conditions = {rule.condition for rule in _data._KEY_VALUES.rules}  # pyright: ignore[reportPrivateUsage]
+    assert NARROW in conditions
+    assert "40rem" not in _data._KEY_VALUES.css  # pyright: ignore[reportPrivateUsage]

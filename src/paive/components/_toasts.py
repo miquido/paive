@@ -6,6 +6,7 @@ from paive._context import state_of
 from paive._download_sources import DownloadSources
 from paive._hooks import (
     DOWNLOAD_FAILED,
+    ENTER,
     TOAST,
     TOAST_DISMISS,
     TOAST_FADE,
@@ -39,15 +40,18 @@ _TOAST_SECONDS: Final = 8.0
 _TOAST_MIN_SECONDS: Final = 1.0
 _TOAST_MAX_SECONDS: Final = 600.0
 
+# the region keeps to the end of the line in the direction of the text, at the bottom
 _TOAST_REGION: Final = htmx.style(
     position="fixed",
-    right="1rem",
-    bottom="1rem",
+    inset_inline_end="1rem",
+    inset_block_end="1rem",
     z_index=1000,
     display="grid",
     width="min(22.5rem, calc(100vw - 2rem))",
     pointer_events="none",
 )
+# a toast fades in as it appears (opacity only); under reduced motion ``--pv-duration`` is 0s
+_TOAST_ENTRANCE: Final = f"{ENTER} var(--pv-duration) var(--pv-ease-enter)"
 # the toasts of the two parts of the region stack by their margin - the status child holds none of
 # its own, so the gap does not depend on whether it is empty. The icon, the text block, the action
 # and the dismiss button sit on the middle line of the toast
@@ -55,25 +59,31 @@ _TOAST: Final = htmx.style(
     display="flex",
     align_items="center",
     gap="0.75rem",
-    margin_top="0.5rem",
-    padding="0.75rem 0.75rem 0.75rem 1rem",
+    margin_block_start="0.5rem",
+    padding_block="0.75rem",
+    padding_inline="1rem 0.75rem",
     color="var(--pv-text)",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="0.5rem",
+    border_radius="var(--pv-radius-md)",
     box_shadow="var(--pv-shadow)",
     pointer_events="auto",
 )
+# a toast which stays only fades in
+_TOAST_STAYING: Final = htmx.style(animation=_TOAST_ENTRANCE)
 # a status fades out after a while - the keyframes are served with the theme. Alerts stay: what
-# needs attention is not taken away from a reader who is slow. A style cannot hold a duration of
-# the call, so another one than the default is set by the client script from the toast's attribute
-# - while it is hovered or holds the focus it waits, so it can be read and reached
+# needs attention is not taken away from a reader who is slow. The fade follows the entrance in the
+# list. A style cannot hold a duration of the call, so another one than the default is set by the
+# client script on the fade alone - while it is hovered or holds the focus the fade waits, so it can
+# be read and reached, and the entrance runs on. Under reduced motion the fade keeps its time but
+# does not move: the toast is shown whole until it is gone
 _TOAST_FADING: Final = htmx.style(
-    animation=f"{TOAST_FADE} {_TOAST_SECONDS:g}s ease-in forwards",
+    animation=f"{_TOAST_ENTRANCE}, {TOAST_FADE} {_TOAST_SECONDS:g}s ease-in forwards",
     when={
-        ":hover": {"animation-play-state": "paused"},
-        ":focus-within": {"animation-play-state": "paused"},
+        ":hover": {"animation-play-state": "running, paused"},
+        ":focus-within": {"animation-play-state": "running, paused"},
     },
+    media={"(prefers-reduced-motion: reduce)": {"animation-timing-function": "step-end"}},
 )
 # the tone is the colour of the icon, the one mark of it: the toast keeps the same edge for all
 _TOAST_ICON: Final = htmx.style(display="flex", flex="none", color="var(--pv-icon)")
@@ -94,6 +104,7 @@ _TOAST_ACTION: Final = htmx.style(
 STYLES: Final = Styles.of(
     _TOAST_REGION,
     _TOAST,
+    _TOAST_STAYING,
     _TOAST_FADING,
     _TOAST_ICON,
     _TOAST_BODY,
@@ -272,7 +283,7 @@ def toast(
             ),
             role="alert" if role == "alert" else None,
             data={TOAST: ""},
-            css=_TOAST,
+            css=[_TOAST, _TOAST_STAYING],
         )
 
     # a status goes into the polite child of the region, an alert into the region itself

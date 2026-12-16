@@ -36,6 +36,7 @@ from paive._moments import (
 from paive._routing import Address
 from paive.components._base import (
     NEUTRAL_EDGE,
+    STATE_MOTION,
     TEXT_STYLES,
     Action,
     ActionAttributes,
@@ -104,19 +105,20 @@ FIELD_INPUT: Final = htmx.style(
     background="var(--pv-surface-2)",
     border="1px solid transparent",
     border_radius="var(--pv-radius)",
+    transition=STATE_MOTION,
     when={
         ":is(input, select)": {"height": "2rem"},
         "::placeholder": {"color": "var(--pv-muted)", "opacity": 1},
         # the states below come later than the pointer, of the same weight, so they win over it
-        ":hover": {"background": "var(--pv-border)"},
-        "[readonly]": {"background": "var(--pv-bg)"},
+        ":hover": {"background": "var(--pv-fill-hover)"},
+        "[readonly]": {"background": "var(--pv-fill-subtle)"},
         ":disabled": {
             "color": "var(--pv-text-disabled)",
-            "background": "var(--pv-bg)",
+            "background": "var(--pv-fill-disabled)",
             "cursor": "not-allowed",
         },
         ":disabled::placeholder": {"color": "var(--pv-text-disabled)"},
-        '[aria-invalid="true"]': {"box-shadow": "inset 0 -2px 0 var(--pv-bad)"},
+        '[aria-invalid="true"]': {"box-shadow": "inset 0 -2px 0 var(--pv-focus-danger)"},
         ":focus-visible": {
             "outline": "2px solid transparent",
             "outline-offset": "-2px",
@@ -247,8 +249,13 @@ _MARK_STATES: Final[Mapping[str, Mapping[str, str]]] = {
         "inset": "calc(50% - 0.5rem)",
         "border": "1px solid var(--mark-edge)",
         "background": "var(--mark-ground)",
+        "transition": STATE_MOTION,
     },
-    "::after": {"position": "absolute", "inset": "calc(50% - 0.25rem)"},
+    "::after": {
+        "position": "absolute",
+        "inset": "calc(50% - 0.25rem)",
+        "transition": STATE_MOTION,
+    },
     ":hover:not(:disabled)": {
         "--mark-edge": "color-mix(in srgb, var(--mark-rest), var(--mark-strong) 48%)",
         "--mark-fill": "color-mix(in srgb, var(--mark-on), var(--mark-strong) 25%)",
@@ -278,7 +285,10 @@ CHECKBOX: Final = htmx.style(
     {**_MARK_COLORS, **_MARK_INPUT},
     when={
         **_MARK_STATES,
-        "::before": {**_MARK_STATES["::before"], "border-radius": "2px"},
+        "::before": {
+            **_MARK_STATES["::before"],
+            "border-radius": "calc(var(--pv-radius-sm) / 2)",
+        },
         ":checked::before": {"border-color": "var(--mark-fill)", "background": "var(--mark-fill)"},
         ":checked::after": {
             "content": '""',
@@ -296,7 +306,7 @@ CHECKBOX: Final = htmx.style(
         ":indeterminate::after": {
             "content": '""',
             "inset": "calc(50% - 0.25rem)",
-            "border-radius": "1px",
+            "border-radius": "calc(var(--pv-radius-sm) / 2)",
             "background": "var(--mark-fill)",
             "clip-path": "none",
         },
@@ -375,7 +385,7 @@ _SET: Final = htmx.style(
     padding="calc(0.5rem - 1px)",
     background="var(--pv-fill-ghost-hover)",
     border="1px solid transparent",
-    border_radius="0.5rem",
+    border_radius="var(--pv-radius-md)",
 )
 _SET_LEGEND: Final = htmx.style(float="left", width="100%", margin=0, padding=0)
 # the head row and the rows of the options: their boxes are 1rem in their 24px - the margins take
@@ -434,14 +444,14 @@ _SET_TEXT: Final = htmx.style(display="grid", gap="2px")
 _SET_MONO: Final = htmx.style(TEXT_STYLES["code-small"])
 # a switch is a checkbox drawn as a track: a 2.5rem by 1.25rem track (``::before``) in its 24px
 # input and a 0.875rem thumb (``::after``), whose place - not the colour alone - tells whether it is
-# on. Its colours are those of a checkbox; its motion stops with ``prefers-reduced-motion``
+# on. Its colours are those of a checkbox; its motion is that of the duration tokens, which are 0s
+# under ``prefers-reduced-motion``
 _SWITCH: Final = htmx.style(
     {
         **_MARK_COLORS,
         **_MARK_INPUT,
-        "--switch-motion": "0.15s",
         "width": "2.5rem",
-        "border-radius": "0.625rem",
+        "border-radius": "var(--pv-radius-full)",
     },
     when={
         "::before": {
@@ -449,8 +459,9 @@ _SWITCH: Final = htmx.style(
             "position": "absolute",
             "inset": "calc(50% - 0.625rem) 0",
             "border": "1px solid var(--mark-edge)",
-            "border-radius": "0.625rem",
+            "border-radius": "var(--pv-radius-full)",
             "background": "var(--mark-ground)",
+            "transition": STATE_MOTION,
         },
         "::after": {
             "content": '""',
@@ -461,7 +472,9 @@ _SWITCH: Final = htmx.style(
             "height": "0.875rem",
             "border-radius": "50%",
             "background": "var(--mark-edge)",
-            "transition": "inset-inline-start var(--switch-motion) ease",
+            "transition": (
+                f"{STATE_MOTION}, inset-inline-start var(--pv-duration-fast) var(--pv-ease)"
+            ),
         },
         ":hover:not(:disabled)": _MARK_STATES[":hover:not(:disabled)"],
         ":active:not(:disabled)": _MARK_STATES[":active:not(:disabled)"],
@@ -479,10 +492,7 @@ _SWITCH: Final = htmx.style(
             "--mark-check": "var(--mark-ground)",
         },
     },
-    media={
-        "(prefers-reduced-motion: reduce)": {"--switch-motion": "0s"},
-        **_MARK_FORCED,
-    },
+    media=_MARK_FORCED,
 )
 # a select draws no arrow of its own: a chevron stands at its end edge, over the room its padding
 # leaves, and lets the pointer through to it
@@ -537,7 +547,7 @@ _SLIDER: Final = htmx.style(
     when={
         "::-webkit-slider-runnable-track": {
             "height": "0.25rem",
-            "border-radius": "2px",
+            "border-radius": "calc(var(--pv-radius-sm) / 2)",
             # the fill starts at the start of the track: ``--slider-to`` is ``left`` when rtl
             "background": (
                 "linear-gradient(to var(--slider-to, right), "
@@ -546,12 +556,12 @@ _SLIDER: Final = htmx.style(
         },
         "::-moz-range-track": {
             "height": "0.25rem",
-            "border-radius": "2px",
+            "border-radius": "calc(var(--pv-radius-sm) / 2)",
             "background": "var(--slider-track)",
         },
         "::-moz-range-progress": {
             "height": "0.25rem",
-            "border-radius": "2px",
+            "border-radius": "calc(var(--pv-radius-sm) / 2)",
             "background": "var(--slider-fill)",
         },
         "::-webkit-slider-thumb": {
@@ -755,16 +765,22 @@ def field_id(id: str | Target | None, name: str) -> str:  # noqa: A002
     return selectable_id(f"pv-{selectable_part(name)}", what="Field id")
 
 
+def shown_hint(hint: str | None, error: str | None) -> str | None:
+    """The ``hint`` a control shows: none while it has an ``error``, which takes its place."""
+    return None if error else hint
+
+
 def described(
     control_id: str, *, hint: str | None, error: str | None, error_slot: bool = False
 ) -> str | None:
     """The value of ``aria-describedby`` of a control with the ``hint`` and the ``error``.
 
-    With ``error_slot`` the error is named also while there is none: its element is written
-    empty (see ``field_notes``), for a script to fill.
+    An ``error`` replaces the hint (see ``shown_hint``). With ``error_slot`` the error is named
+    also while there is none: its element is written empty (see ``field_notes``), for a script to
+    fill.
     """
     ids: Sequence[str] = (
-        *([f"{control_id}-hint"] if hint else []),
+        *([f"{control_id}-hint"] if shown_hint(hint, error) else []),
         *([f"{control_id}{ERROR_SUFFIX}"] if error or error_slot else []),
     )
     return " ".join(ids) or None
@@ -780,14 +796,16 @@ def field_notes(
 ) -> Child:
     """The hint and the error of a control, by the ids ``described`` names.
 
-    An error is plain text which the control is described by: a screen reader reads it with the
+    An ``error`` replaces the hint: with one, no hint is written (see ``shown_hint``). An error is
+    plain text which the control is described by: a screen reader reads it with the
     control, and the error summary - which takes the focus - announces the list. Only an error of a
     field which validates live (``live``) is a ``role="alert"``: it appears while the user is
     elsewhere, and nothing else tells of it. With ``error_slot`` the element of the error is written
     also when there is no error, empty and a ``role="alert"``, where a response is put.
     """
+    shown = shown_hint(hint, error)
     return (
-        htmx.span(hint, id=f"{control_id}-hint", css=_FIELD_HINT) if hint else None,
+        htmx.span(shown, id=f"{control_id}-hint", css=_FIELD_HINT) if shown else None,
         htmx.span(
             error,
             id=f"{control_id}{ERROR_SUFFIX}",
@@ -1014,7 +1032,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
     characters of the name than letters, digits, ``-`` and ``_`` become ``-``) - give an ``id``
     when the same ``name`` appears twice in a page. The ``hint`` and the ``error`` describe the
     input, they are not part of its name. An ``error`` is shown under the input, which is marked
-    invalid.
+    invalid; it replaces the ``hint``, which is not written while there is an error.
     Every text of it which a user reads (the label, the hint, the error, the placeholder) is
     yours to give, in the language of the page.
 
@@ -1898,7 +1916,9 @@ def field_group(
             if required and required_text
             else None,
         ),
-        None if group_id is None else field_notes(group_id, hint=hint, error=None),
+        None
+        if group_id is None
+        else field_notes(group_id, hint=shown_hint(hint, error), error=None),
         children,
         # the error under the rows, as the error of a field is under its box
         None if group_id is None else field_notes(group_id, hint=None, error=error),
@@ -2171,7 +2191,7 @@ def checkbox_set(
             css=_SET_LEGEND,
         ),
         htmx.div(
-            field_notes(group_id, hint=hint, error=None),
+            field_notes(group_id, hint=shown_hint(hint, error), error=None),
             [
                 _choice(
                     "checkbox",

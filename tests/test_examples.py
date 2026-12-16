@@ -839,8 +839,18 @@ async def test_a_reviewer_is_added_at_the_end_or_at_the_start_of_the_list(
     for at, swap in (("end", "beforeend"), ("start", "afterbegin")):
         status, headers, answer = await request(showcase, "POST", f"/lab/reviewers?at={at}")
         assert (status, headers["hx-reswap"]) == (200, "none")
-        assert answer.startswith(f'<hx-partial hx-target="#lab-added" hx-swap="{swap}">')
+        # the answer names its own transition, longer than the one of the application
+        assert answer.startswith(
+            f'<hx-partial hx-target="#lab-added" hx-swap="{swap} pvFade:300ms">'
+        )
         assert f"Reviewer added at the {at}" in answer
+
+
+@pytest.mark.asyncio
+async def test_an_answer_fades_for_the_transition_of_the_application(showcase: Starlette) -> None:
+    status, _, answer = await request(showcase, "DELETE", "/lab/tag")
+    assert status == 200
+    assert 'hx-swap="delete pvFade:200ms"' in answer
 
 
 @pytest.mark.asyncio

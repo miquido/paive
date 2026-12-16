@@ -103,16 +103,33 @@ TEXT_STYLES: Final[Mapping[TextStyle, Mapping[str, str | int]]] = {
 # declaration, and the client script places the panel by script
 ANCHORED_PANEL: Final = htmx.style(
     max_width="min(24rem, calc(100vw - 1rem))",
-    max_height="min(24rem, calc(100vh - 1rem))",
+    max_height="min(24rem, calc(100dvh - 1rem))",
     overflow="auto",
     margin=0,
     color="var(--pv-text)",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="0.5rem",
+    border_radius="var(--pv-radius-md)",
     box_shadow="var(--pv-shadow)",
     position_try_fallbacks="flip-block, flip-inline",
 )
+
+# the widths the layout changes at, the one set every component and base.css use (a test compares
+# base.css): under ``NARROW`` a phone, where rows stack; under ``MEDIUM`` the side column is a
+# drawer; under ``WIDE`` a grid of two columns becomes one. Each upper bound ends .02px under the
+# next lower bound, so no width falls between two rules
+NARROW: Final = "(max-width: 639.98px)"
+MEDIUM: Final = "(max-width: 899.98px)"
+WIDE: Final = "(max-width: 1099.98px)"
+# the change of the colours of a state - hover, press, selection - which every control which
+# changes colour transitions by: paint only, never layout, so nothing reflows; the tokens hold it
+# at 0s under reduced motion
+STATE_MOTION: Final = ", ".join(
+    f"{prop} var(--pv-duration-fast) var(--pv-ease)"
+    for prop in ("background-color", "color", "border-color", "box-shadow", "outline-color")
+)
+# one turn of a spinner and of the ring of a busy button
+SPINNER: Final = "0.8s linear infinite"
 # ``start`` extends the panel from the start edge of the invoker towards the end of the line,
 # ``end`` the other way
 ANCHOR_AREAS: Final[Mapping[Anchor, Style]] = {
@@ -420,12 +437,15 @@ def places_itself(node: object, /) -> TypeGuard[Element]:
 def partial(
     identifier: str,
     nodes: Sequence[Node],
-    swap: Literal["outerHTML", "outerMorph", "beforeend", "afterbegin"],
+    swap: Literal["outerHTML", "outerMorph", "beforeend", "afterbegin", "delete"],
     where: str,
     /,
+    *,
+    fade: str | None,
 ) -> Node:
-    """The partial which places ``nodes`` at the element of ``identifier``; ``where`` names them in
-    the error (internal, for ``update`` and ``chat_stream``).
+    """The partial which places ``nodes`` at the element of ``identifier`` (none for ``delete``);
+    ``where`` names them in the error, ``fade`` is the time the page script fades the change for,
+    none when ``None`` (internal, for ``update`` and ``chat_stream``).
 
     htmx swaps an element placed out of band inside a partial where it stands, so a toast in it
     would never reach the toast region: that is a ``MarkupError``.
@@ -436,7 +456,9 @@ def partial(
             "pass it to update as a change of its own, or to chat_stream as an item of its own"
         )
 
-    return htmx.place(f"#{identifier}", *nodes, swap=swap)
+    return htmx.place(
+        f"#{identifier}", *nodes, swap=swap if fade is None else htmx.swap(swap, fade=fade)
+    )
 
 
 def _holds_oob(nodes: Iterable[Node], /) -> bool:

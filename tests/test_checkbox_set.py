@@ -108,8 +108,13 @@ def test_a_set_takes_its_id_hint_error_and_writes_the_labels_mono() -> None:
         )
     )
     assert '<fieldset id="mine" aria-labelledby="mine-legend"' in html
-    assert 'aria-describedby="mine-hint mine-error"' in html
-    assert html.index('id="mine-hint"') < html.index('id="mine-0"') < html.index('id="mine-error"')
+    # the error replaces the hint
+    assert 'aria-describedby="mine-error"' in html
+    assert 'id="mine-hint"' not in html
+    assert html.index('id="mine-0"') < html.index('id="mine-error"')
+    hinted = render(ui.checkbox_set("S", name="s", options=SCOPES, id="mine", hint="Pick"))
+    assert 'aria-describedby="mine-hint"' in hinted
+    assert hinted.index('id="mine-hint"') < hinted.index('id="mine-0"')
     assert html.count('aria-invalid="true"') == 3
     assert "<script>" not in html
     mono = _SET_MONO.name

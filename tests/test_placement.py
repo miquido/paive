@@ -1,11 +1,12 @@
+import math
 import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Hashable, Mapping, MutableSequence, Sequence
+from collections.abc import AsyncIterator, Callable, Hashable, Mapping, MutableSequence, Sequence
 
 import pytest
-from haiway import ValidationError
+from haiway import ValidationError, ctx
 from starlette.endpoints import HTTPEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
@@ -16,15 +17,18 @@ from paive import (
     Action,
     Append,
     Endpoint,
+    Motion,
     Prepend,
     Remove,
     Target,
     View,
     address,
+    event_stream_response,
     ui,
     update,
     view,
 )
+from paive._hooks import FADE
 from paive.components import Datum
 from paive.components._base import BUSY
 from paive.markup import Child, MarkupError, Node, Redirect, htmx, render
@@ -324,6 +328,135 @@ def test_an_id_given_twice_is_refused() -> None:
 
     with pytest.raises(MarkupError, match="twice"):
         update(Remove(target=row.target(1)), Remove(target=row.target(1)))
+
+
+# -- transitions
+
+
+def _swaps(response: Response, /) -> Sequence[str]:
+    return re.findall(r'hx-swap="([^"]+)"', _body(response))
+
+
+def _every_change() -> Sequence[Node | Remove | Append | Prepend]:
+    listed = Target(id="listed")
+    return (
+        greeting("hello"),
+        Remove(target=row.target(2)),
+        Append(target=listed, content=[htmx.li("3")]),
+        Prepend(target=listed, content=[htmx.li("1")]),
+    )
+
+
+def test_a_transition_fades_every_kind_of_change_for_its_milliseconds() -> None:
+    response = update(*_every_change(), ui.toast("Saved."), transition=0.2)
+
+    assert _swaps(response) == [
+        f"outerHTML {FADE}:200ms",
+        f"delete {FADE}:200ms",
+        f"beforeend {FADE}:200ms",
+        f"afterbegin {FADE}:200ms",
+    ]
+    # the toast places itself and never fades
+    assert _body(response).count(FADE) == 4
+    assert FADE == "pvFade"
+
+
+def test_a_transition_is_written_in_whole_milliseconds() -> None:
+    assert _swaps(update(greeting(), transition=1.5)) == [f"outerHTML {FADE}:1500ms"]
+    assert _swaps(update(greeting(), transition=0.0126)) == [f"outerHTML {FADE}:13ms"]
+    # less than half of one is none
+    assert _swaps(update(greeting(), transition=0.0004)) == ["outerHTML"]
+
+
+@pytest.mark.parametrize("none", [None, 0, 0.0])
+def test_no_transition_writes_nothing(none: float | None) -> None:
+    assert _swaps(update(*_every_change(), transition=none)) == [
+        "outerHTML",
+        "delete",
+        "beforeend",
+        "afterbegin",
+    ]
+
+
+def test_by_default_an_answer_does_not_fade() -> None:
+    assert FADE not in _body(update(*_every_change()))
+    assert Motion().transition is None
+
+
+@pytest.mark.parametrize("bad", [-0.1, -math.inf, math.inf, math.nan])
+def test_a_transition_which_is_no_duration_is_refused(bad: float) -> None:
+    with pytest.raises(MarkupError, match="finite number of seconds"):
+        update(greeting(), transition=bad)
+
+    with pytest.raises(ValidationError):
+        Motion(transition=bad)
+
+
+@pytest.mark.asyncio
+async def test_the_motion_of_the_context_is_the_default_of_every_answer() -> None:
+    async with ctx.scope("test", Motion(transition=0.25)):
+        assert _swaps(update(*_every_change())) == [
+            f"outerHTML {FADE}:250ms",
+            f"delete {FADE}:250ms",
+            f"beforeend {FADE}:250ms",
+            f"afterbegin {FADE}:250ms",
+        ]
+        assert _swaps(update(greeting(), transition="default")) == [f"outerHTML {FADE}:250ms"]
+        # an answer which names its own wins, either way
+        assert _swaps(update(greeting(), transition=0.5)) == [f"outerHTML {FADE}:500ms"]
+        assert _swaps(update(greeting(), transition=None)) == ["outerHTML"]
+        assert _swaps(update(greeting(), transition=0)) == ["outerHTML"]
+
+    async with ctx.scope("test", Motion(transition=0.5)):
+        assert _swaps(update(greeting(), transition=0.1)) == [f"outerHTML {FADE}:100ms"]
+
+    async with ctx.scope("test", Motion()):
+        assert _swaps(update(greeting())) == ["outerHTML"]
+        assert _swaps(update(greeting(), transition=0.1)) == [f"outerHTML {FADE}:100ms"]
+
+
+@pytest.mark.asyncio
+async def test_only_update_follows_the_motion_of_the_context() -> None:
+    item = ui.chat_notice("Joined", id="joined")
+
+    async def items() -> AsyncIterator[Node]:
+        yield item
+        yield item
+
+    async with ctx.scope("test", Motion(transition=0.25)):
+        response = event_stream_response(ui.chat_stream(items()))
+        streamed = "".join(
+            [
+                chunk if isinstance(chunk, str) else bytes(chunk).decode()
+                async for chunk in response.body_iterator
+            ]
+        )
+
+    # the second time the item is morphed, which never fades
+    assert 'hx-swap="outerMorph"' in streamed
+    assert FADE not in streamed
+
+
+def test_a_fade_is_a_modifier_of_the_swap_htmx_keeps() -> None:
+    swap = htmx.swap("delete", swap_delay="1s", fade="200ms")
+
+    assert swap.text() == f"delete swap:1s {FADE}:200ms"
+    assert render(htmx.place("#gone", swap=swap)) == (
+        f'<hx-partial hx-target="#gone" hx-swap="delete swap:1s {FADE}:200ms"></hx-partial>'
+    )
+    # text with the modifier is as good as a ``Swap``
+    assert render(htmx.div(hx_swap=f"outerHTML {FADE}:2s")) == (
+        f'<div hx-swap="outerHTML {FADE}:2s"></div>'
+    )
+
+
+@pytest.mark.parametrize("bad", ["soon", "-1ms", "1 s", "2h", ""])
+def test_a_fade_which_is_no_time_is_refused(bad: str) -> None:
+    with pytest.raises(MarkupError):
+        htmx.swap("outerHTML", fade=bad)
+
+    with pytest.raises(MarkupError):
+        htmx.div(hx_swap=f"outerHTML {FADE}:{bad}")
 
 
 def test_append_and_prepend_add_their_nodes_at_an_end_of_the_element_in_order() -> None:

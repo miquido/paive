@@ -4,7 +4,7 @@ from collections.abc import Mapping
 import pytest
 
 from paive import _events, _hooks, components
-from paive.branding import PULSE, SPIN, TOAST_FADE, asset_text
+from paive.branding import ENTER, PULSE, SPIN, TOAST_FADE, TOKENS, asset_text
 from tools.client_hooks import EVENTS, TARGET, generated
 
 # the names the components and the branding export - a change of one breaks the applications
@@ -68,6 +68,11 @@ def test_the_animations_are_the_ones_of_the_hooks() -> None:
     assert TOAST_FADE == _hooks.TOAST_FADE == "pv-toast-fade"
     assert SPIN == _hooks.SPIN == "pv-spin"
     assert PULSE == _hooks.PULSE == "pv-pulse"
+    assert ENTER == _hooks.ENTER == "pv-enter"
+
+
+def test_the_easings_the_client_reads_are_tokens() -> None:
+    assert {_hooks.EASE_ENTER, _hooks.EASE_EXIT} <= set(TOKENS)
 
 
 def test_every_data_attribute_base_css_selects_is_a_hook() -> None:

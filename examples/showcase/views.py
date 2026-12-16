@@ -82,7 +82,52 @@ from paive.components import (
 from paive.markup import InlineScript, Styles, htmx
 
 # The application's own styles: declared once in `Styles`, applied with `css=`.
-ROW_ACTIONS = htmx.style(display="flex", gap="0.5rem", justify_content="flex-end")
+# the "..." menu button of a row is a square of the small icon button
+ROW_ACTIONS = htmx.style(
+    display="flex",
+    gap="0.5rem",
+    justify_content="flex-end",
+    when={
+        " button": {"padding": "0", "min-width": "1.5rem", "width": "1.5rem", "height": "1.5rem"}
+    },
+)
+# the head of the last column names the menu buttons for assistive technology and shows nothing:
+# the column is the width of a button
+HIDDEN_HEAD = htmx.style(
+    when={" th:last-child": {"font-size": "0", "line-height": "0", "width": "1px"}}
+)
+# the title of a row is bold text which keeps its link (the way to the page, by keyboard and
+# pointer): underlined only under the pointer and on the focus, which the ring marks as well
+TITLE_LINK = htmx.style(
+    font_weight=600,
+    when={
+        " a": {"color": "inherit", "font-weight": "inherit", "text-decoration": "none"},
+        " a:visited": {"color": "inherit"},
+        " a:hover": {"color": "inherit", "text-decoration": "underline"},
+        " a:focus-visible": {"color": "inherit", "text-decoration": "underline"},
+    },
+)
+# the brand at the top of the side column: a square mark, the name and a muted line under it
+BRAND = htmx.style(
+    display="flex",
+    align_items="center",
+    gap="0.75rem",
+    padding="0.25rem 0.5rem",
+    overflow="hidden",
+    white_space="nowrap",
+)
+BRAND_MARK = htmx.style(
+    display="grid",
+    place_items="center",
+    flex="none",
+    width="2rem",
+    height="2rem",
+    border_radius="var(--pv-radius-md)",
+    background="var(--pv-accent)",
+    color="var(--pv-accent-text)",
+)
+BRAND_NAME = htmx.style(font_size="0.875rem", line_height="1.25rem", font_weight=600)
+BRAND_LINE = htmx.style(font_size="0.75rem", line_height="1rem", color="var(--pv-muted)")
 # the side column: the navigation above and the member below (the column is as tall as the window,
 # less its button and padding, and the member stays in view when the navigation is longer)
 SIDE_COLUMN = htmx.style(
@@ -106,7 +151,23 @@ UTILITY_SEARCH = htmx.style(flex="1 1 16rem", max_width="24rem")
 # the answer of the search, under the row; while empty it is out of the flow (taking no room) but
 # stays in the accessibility tree, so its first answer is announced as a live region
 UTILITY_FOUND = htmx.style(flex="1 0 100%", when={":has(> :empty)": {"position": "absolute"}})
-STYLES = Styles.of(ROW_ACTIONS, SIDE_COLUMN, SIDE_MEMBER, UTILITIES, UTILITY_SEARCH, UTILITY_FOUND)
+STYLES = Styles.of(
+    ROW_ACTIONS,
+    HIDDEN_HEAD,
+    TITLE_LINK,
+    BRAND,
+    BRAND_MARK,
+    BRAND_NAME,
+    BRAND_LINE,
+    SIDE_COLUMN,
+    SIDE_MEMBER,
+    UTILITIES,
+    UTILITY_SEARCH,
+    UTILITY_FOUND,
+)
+
+# the name of the application, in the brand at the top of the side column
+APP_NAME = "Paive showcase"
 
 # the member whose row ends the side column
 MEMBER_NAME = "Ada Lovelace"
@@ -152,6 +213,7 @@ def shell(
     status_code: int = 200,
     guard: Guard | None = None,
     script: InlineScript | None = None,
+    description: str | None = None,
 ) -> Response:
     """A page of the application: the navigation beside a header and the content.
 
@@ -173,7 +235,18 @@ def shell(
             ),
         )
     ):
-        return _page(request, title, content, current, crumbs, actions, status_code, guard, script)
+        return _page(
+            request,
+            title,
+            content,
+            current,
+            crumbs,
+            actions,
+            status_code,
+            guard,
+            script,
+            description,
+        )
 
 
 def _page(
@@ -186,6 +259,7 @@ def _page(
     status_code: int,
     guard: Guard | None,
     script: InlineScript | None,
+    description: str | None,
     /,
 ) -> Response:
     here = request.url.path
@@ -234,50 +308,70 @@ def _page(
             htmx.div(ui.region(id=FOUND), css=UTILITY_FOUND),
             css=UTILITIES,
         ),
-        ui.header_bar(title, leading=ui.logo(href=pages.dashboard, size="small"), actions=actions),
+        ui.header_bar(
+            title,
+            leading=ui.logo(href=pages.dashboard, size="small"),
+            actions=actions,
+            description=description,
+        ),
         ui.breadcrumbs(*crumbs) if crumbs else None,
         *content,
         side=PageSide(
             content=htmx.div(
-                ui.nav_list(
-                    NavItem(label=words.dashboard, href=pages.dashboard, icon=ui.icon("home")),
-                    NavSection(
-                        title=words.work,
-                        items=[
-                            NavItem(label=words.tasks, href=pages.tasks, icon=ui.icon("folder")),
-                            NavItem(
-                                label=words.activity,
-                                href=pages.activity,
-                                icon=ui.icon("activity"),
-                            ),
-                            NavItem(label=words.flow, href=pages.flow, icon=ui.icon("workflow")),
-                            NavItem(label=words.chat, href=pages.chat, icon=ui.icon("mail")),
-                        ],
+                ui.vstack(
+                    htmx.div(
+                        htmx.div(ui.icon("check"), css=BRAND_MARK),
+                        htmx.div(
+                            htmx.div(APP_NAME, css=BRAND_NAME),
+                            htmx.div(words.brand_line, css=BRAND_LINE),
+                        ),
+                        css=BRAND,
                     ),
-                    NavSection(
-                        title=words.admin,
-                        items=[
-                            NavItem(
-                                label=words.authorization,
-                                href=authorization.roles_page,
-                                icon=ui.icon("shield-check"),
-                            )
-                        ],
+                    ui.nav_list(
+                        NavItem(label=words.dashboard, href=pages.dashboard, icon=ui.icon("home")),
+                        NavSection(
+                            title=words.work,
+                            items=[
+                                NavItem(
+                                    label=words.tasks, href=pages.tasks, icon=ui.icon("folder")
+                                ),
+                                NavItem(
+                                    label=words.activity,
+                                    href=pages.activity,
+                                    icon=ui.icon("activity"),
+                                ),
+                                NavItem(
+                                    label=words.flow, href=pages.flow, icon=ui.icon("workflow")
+                                ),
+                                NavItem(label=words.chat, href=pages.chat, icon=ui.icon("mail")),
+                            ],
+                        ),
+                        NavSection(
+                            title=words.admin,
+                            items=[
+                                NavItem(
+                                    label=words.authorization,
+                                    href=authorization.roles_page,
+                                    icon=ui.icon("shield-check"),
+                                )
+                            ],
+                        ),
+                        NavSection(
+                            title=words.reference,
+                            items=[
+                                NavItem(
+                                    label=words.components,
+                                    href=lab.lab,
+                                    icon=ui.icon("flask"),
+                                    badge=ui.badge("new"),
+                                )
+                            ],
+                        ),
+                        label=words.main,
+                        id="main-nav",
+                        current=current,
                     ),
-                    NavSection(
-                        title=words.reference,
-                        items=[
-                            NavItem(
-                                label=words.components,
-                                href=lab.lab,
-                                icon=ui.icon("flask"),
-                                badge=ui.badge("new"),
-                            )
-                        ],
-                    ),
-                    label=words.main,
-                    id="main-nav",
-                    current=current,
+                    gap="small",
                 ),
                 htmx.div(
                     ui.list_view(
@@ -334,22 +428,35 @@ def task_row(task: Task, /) -> Row:
         key=str(task.id),
         id=row_target(task.id),
         cells=[
-            ui.link(task.title, href=Endpoint(pages.task_page, task_id=task.id)),
+            htmx.span(
+                ui.link(task.title, href=Endpoint(pages.task_page, task_id=task.id)), css=TITLE_LINK
+            ),
             ui.hstack(ui.avatar(task.assignee, size="small", decorative=True), task.assignee),
             ui.badge(task.priority, tone=PRIORITY_TONES[task.priority]),
             status_badge(task),
             htmx.div(
                 ui.menu(
                     (
-                        words.actions,
-                        htmx.span(words.actions_for.format(title=task.title), css=VISUALLY_HIDDEN),
+                        ui.icon("more", size="small"),
+                        htmx.span(
+                            words.more_actions_for.format(title=task.title), css=VISUALLY_HIDDEN
+                        ),
                     ),
-                    MenuLink(label=words.open, href=Endpoint(pages.task_page, task_id=task.id)),
-                    MenuLink(label=words.edit, href=Endpoint(pages.edit_task, task_id=task.id)),
+                    MenuLink(
+                        label=words.open,
+                        href=Endpoint(pages.task_page, task_id=task.id),
+                        icon="arrow-right",
+                    ),
+                    MenuLink(
+                        label=words.edit,
+                        href=Endpoint(pages.edit_task, task_id=task.id),
+                        icon="edit",
+                    ),
                     MenuAction(
                         label=words.mark_done,
                         action=Action(endpoint=Endpoint(actions.mark_done, task_id=task.id)),
                         disabled=task.status == "done",
+                        icon="check",
                     ),
                     "separator",
                     MenuAction(
@@ -359,8 +466,10 @@ def task_row(task: Task, /) -> Row:
                             confirm=words.delete_task.format(title=task.title),
                         ),
                         variant="danger",
+                        icon="trash",
                     ),
                     id=f"task-{task.id}-menu",
+                    variant="ghost",
                     size="small",
                     align="end",
                 ),
@@ -443,23 +552,27 @@ def tasks_panel(
                         busy=tasks_panel.target(),
                         confirm=words.delete_selected,
                     ),
-                    variant="danger",
+                    variant="subtle-danger",
+                    icon="trash",
                 ),
                 selection=selection,
             ),
-            ui.table(
-                [
-                    sort_of(query, words.title, "title"),
-                    sort_of(query, words.assignee, "assignee"),
-                    sort_of(query, words.priority, "priority"),
-                    sort_of(query, words.status, "status"),
-                    Column(name=words.actions),
-                ],
-                (task_row(task) for task in paging.slice(found)),
-                label=ctx.state(ShowcaseTexts).tasks,
-                empty=words.no_match,
-                row_headers=True,
-                selection=selection,
+            htmx.div(
+                ui.table(
+                    [
+                        sort_of(query, words.title, "title"),
+                        sort_of(query, words.assignee, "assignee"),
+                        sort_of(query, words.priority, "priority"),
+                        sort_of(query, words.status, "status"),
+                        Column(name=words.actions),
+                    ],
+                    (task_row(task) for task in paging.slice(found)),
+                    label=ctx.state(ShowcaseTexts).tasks,
+                    empty=words.no_match,
+                    row_headers=True,
+                    selection=selection,
+                ),
+                css=HIDDEN_HEAD,
             ),
             ui.pagination(
                 paging,
@@ -534,13 +647,16 @@ def task_form(
             ),
             ui.form(
                 title_field(sent("title"), errors.get("title")),
-                ui.button(
-                    "Suggest a title",
-                    Action(
-                        endpoint=actions.suggest_title,
-                    ),
-                    variant="ghost",
-                    size="small",
+                # in a row of its own width, not stretched across the form
+                ui.hstack(
+                    ui.button(
+                        "Suggest a title",
+                        Action(
+                            endpoint=actions.suggest_title,
+                        ),
+                        variant="ghost",
+                        size="small",
+                    )
                 ),
                 ui.combobox(
                     "Assignee",

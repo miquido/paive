@@ -3,6 +3,7 @@ from collections.abc import Sequence
 import pytest
 
 from paive.components import Action, Option, Target
+from paive.components._base import STATE_MOTION
 from paive.components._icons import icon
 from paive.components._inputs import (
     _SEARCH_FIELD,  # pyright: ignore[reportPrivateUsage]
@@ -110,7 +111,7 @@ def test_a_segmented_control_shows_the_choice_beyond_color_and_the_focus() -> No
     assert _rule(_SEGMENT, ":has(> input:checked)") == (
         "font-weight:500;color:var(--seg-on-text);background:var(--seg-on-bg)"
     )
-    assert "box-shadow" not in sheets
+    assert "box-shadow:" not in sheets
     assert _rule(_SEGMENT, ":has(> input:focus-visible)") == (
         "outline:2px solid var(--seg-focus);outline-offset:-2px;"
         "color:var(--seg-hover-text);z-index:1"
@@ -127,7 +128,8 @@ def test_a_segmented_control_is_a_track_of_ghost_segments() -> None:
     segment = _SEGMENT.css.replace(": ", ":")
     assert "font-size:0.875rem;line-height:calc(16 / 14)" in segment
     assert "padding:0 0.75rem" in segment
-    assert "border-radius:0.25rem" in segment
+    assert "border-radius:var(--pv-radius-sm)" in segment
+    assert f"transition:{STATE_MOTION}" in segment
     assert "--seg-text:var(--pv-muted)" in segment
     assert "--seg-on-bg:var(--pv-surface)" in segment
     assert "--seg-hover:var(--pv-fill-ghost-hover)" in segment

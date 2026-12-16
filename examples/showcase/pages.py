@@ -531,6 +531,7 @@ async def activity(request: Request) -> Response:
                     ),
                 ),
             ),
+            wrap=True,
         ),
     )
 

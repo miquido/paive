@@ -10,7 +10,7 @@ from paive import FieldMessage, Formats, ui
 from paive.components import SLIDER_OUTPUT, STYLES, Action, Option, OptionGroup, Target
 from paive.components import _fields as fields
 from paive.components import _inputs as inputs
-from paive.components._base import TEXT_STYLES
+from paive.components._base import STATE_MOTION, TEXT_STYLES
 from paive.components._editors import json_editor, markdown_editor
 from paive.components._fields import (
     _FIELD_AUTOGROW,
@@ -295,7 +295,8 @@ def test_a_checkbox_group_is_a_fieldset_of_checkboxes_with_ids_of_their_own() ->
             error=HOSTILE,
         )
     )
-    assert '<fieldset id="pv-tag" aria-describedby="pv-tag-hint pv-tag-error"' in html
+    assert '<fieldset id="pv-tag" aria-describedby="pv-tag-error"' in html
+    assert 'id="pv-tag-hint"' not in html
     assert "<legend>Tags<span" in html
     assert 'aria-hidden="true"' in html
     assert 'id="pv-tag-0"' in html
@@ -356,12 +357,11 @@ def test_a_switch_is_a_checkbox_with_its_role() -> None:
     assert 'role="switch"' in html
     assert "checked" in html
     assert 'id="pv-alerts"' in html
-    assert 'aria-describedby="pv-alerts-hint pv-alerts-error"' in html
+    assert 'aria-describedby="pv-alerts-error"' in html
     assert "<script>" not in html
     assert "disabled" in render(switch("A", name="a", disabled=True))
     css = _SWITCH.css
     assert "appearance:none" in css.replace(" ", "")
-    assert "prefers-reduced-motion" in css
     assert "forced-colors" in css
     assert "url(" not in css
 
@@ -965,7 +965,7 @@ def test_the_new_fields_take_the_attributes_and_the_ids_of_a_field() -> None:
         assert 'id="mine"' in html
         assert 'id="mine-field"' in html
         assert 'hx-post="check"' in html
-        assert 'aria-describedby="mine-hint mine-error"' in html
+        assert 'aria-describedby="mine-error"' in html
         assert 'aria-invalid="true"' in html
         for present in ("required", 'autocomplete="off"', "autofocus", "readonly", "disabled"):
             assert present in html
@@ -1005,6 +1005,22 @@ def test_every_font_size_of_the_fields_is_one_of_the_text_styles() -> None:
                 assert size in sizes, (module.__name__, style.name, size)
 
 
+def test_an_error_replaces_the_hint_and_is_the_only_note_the_control_is_described_by() -> None:
+    both = render(field("Name", name="n", hint="Pick one", error="Taken"))
+    assert 'id="pv-n-hint"' not in both
+    assert "Pick one" not in both
+    assert 'aria-describedby="pv-n-error"' in both
+    assert 'id="pv-n-error"' in both
+    hinted = render(field("Name", name="n", hint="Pick one"))
+    assert 'id="pv-n-hint"' in hinted
+    assert 'aria-describedby="pv-n-hint"' in hinted
+    assert fields.shown_hint("Pick one", "Taken") is None
+    assert fields.shown_hint("Pick one", None) == "Pick one"
+    assert fields.shown_hint("Pick one", "") == "Pick one"
+    assert fields.described("n", hint="h", error="e") == "n-error"
+    assert fields.described("n", hint="h", error=None) == "n-hint"
+
+
 def test_a_field_box_is_a_borderless_fill_of_two_rem() -> None:
     css = fields.FIELD_INPUT.css.replace(": ", ":")
     assert "font-size:0.875rem;line-height:calc(16 / 14)" in css
@@ -1016,16 +1032,20 @@ def test_a_field_box_is_a_borderless_fill_of_two_rem() -> None:
     # a file input has a style of its own, so the box has no rule for it
     assert "[type=file]" not in css
     assert _rule(fields.FIELD_INPUT, "::placeholder") == "color:var(--pv-muted);opacity:1"
-    assert _rule(fields.FIELD_INPUT, ":hover") == "background:var(--pv-border)"
-    assert _rule(fields.FIELD_INPUT, "[readonly]") == "background:var(--pv-bg)"
+    assert _rule(fields.FIELD_INPUT, ":hover") == "background:var(--pv-fill-hover)"
+    assert _rule(fields.FIELD_INPUT, "[readonly]") == "background:var(--pv-fill-subtle)"
     assert _rule(fields.FIELD_INPUT, ":disabled") == (
-        "color:var(--pv-text-disabled);background:var(--pv-bg);cursor:not-allowed"
+        "color:var(--pv-text-disabled);background:var(--pv-fill-disabled);cursor:not-allowed"
     )
+    assert f"transition:{STATE_MOTION}" in css
+    assert "border-radius:var(--pv-radius)" in css
 
 
 def test_the_focus_and_the_error_of_a_field_box_are_a_bar_at_its_bottom() -> None:
     style = fields.FIELD_INPUT
-    assert _rule(style, '[aria-invalid="true"]') == "box-shadow:inset 0 -2px 0 var(--pv-bad)"
+    assert _rule(style, '[aria-invalid="true"]') == (
+        "box-shadow:inset 0 -2px 0 var(--pv-focus-danger)"
+    )
     # no ring: an outline which only the forced-colors mode draws, as it drops the bar
     assert _rule(style, ":focus-visible") == (
         "outline:2px solid transparent;outline-offset:-2px;"
@@ -1108,7 +1128,8 @@ def test_a_checkbox_draws_its_box_check_and_mixed_mark_without_images() -> None:
     box = _rule(style, "::before")
     assert "inset:calc(50% - 0.5rem)" in box
     assert "border:1px solid var(--mark-edge)" in box
-    assert "border-radius:2px" in box
+    assert "border-radius:calc(var(--pv-radius-sm) / 2)" in box
+    assert f"transition:{STATE_MOTION}" in box
     assert _rule(style, ":checked::before") == (
         "border-color:var(--mark-fill);background:var(--mark-fill)"
     )
@@ -1119,7 +1140,10 @@ def test_a_checkbox_draws_its_box_check_and_mixed_mark_without_images() -> None:
     # mixed: the edge of the mark and a 0.5rem square, over a check
     assert css.index(":checked::after{") < css.index(":indeterminate::after{")
     mixed = _rule(style, ":indeterminate::after")
-    assert "inset:calc(50% - 0.25rem);border-radius:1px;background:var(--mark-fill)" in mixed
+    assert (
+        "inset:calc(50% - 0.25rem);border-radius:calc(var(--pv-radius-sm) / 2);"
+        "background:var(--mark-fill)"
+    ) in mixed
     assert "clip-path:none" in mixed
     assert "border-color:var(--mark-fill)" in _rule(style, ":indeterminate::before")
 
@@ -1188,19 +1212,23 @@ def test_a_switch_is_a_track_with_a_thumb_which_moves_to_its_end() -> None:
     assert "width:2.5rem" in css
     track = _rule(style, "::before")
     assert "inset:calc(50% - 0.625rem) 0" in track
-    assert "border-radius:0.625rem" in track
+    assert "border-radius:var(--pv-radius-full)" in track
     assert "background:var(--mark-ground)" in track
     thumb = _rule(style, "::after")
     assert "width:0.875rem;height:0.875rem" in thumb
     assert "inset-inline-start:0.1875rem" in thumb
     assert "background:var(--mark-edge)" in thumb
-    assert "transition:inset-inline-start var(--switch-motion) ease" in thumb
+    assert (
+        f"transition:{STATE_MOTION}, inset-inline-start var(--pv-duration-fast) var(--pv-ease)"
+        in thumb
+    )
     assert _rule(style, ":checked::after") == (
         "inset-inline-start:calc(100% - 1.0625rem);background:var(--mark-check)"
     )
     assert "background:var(--mark-fill)" in _rule(style, ":checked::before")
-    assert "@media (prefers-reduced-motion:reduce){" in css
-    assert "--switch-motion:0s" in css
+    # the duration tokens are 0s under reduced motion, so the switch has no rule for it
+    assert "prefers-reduced-motion" not in css
+    assert "--switch-motion" not in css
 
 
 def test_a_group_has_a_small_legend_and_its_error_under_its_rows() -> None:
@@ -1212,9 +1240,12 @@ def test_a_group_has_a_small_legend_and_its_error_under_its_rows() -> None:
     assert _rule(group, ' > legend + [id$="-hint"]') == "margin:-0.375rem 0 -0.5rem"
     assert _rule(group, f' > [id$="{fields.ERROR_SUFFIX}"]') == "margin-top:-0.75rem"
     assert "gap:0.25rem" in fields._CHOICES_STACK.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
-    html = render(checkbox_group("C", name="c", options=("a",), hint="Pick", error="Wrong"))
-    assert html.index('id="pv-c-hint"') < html.index('id="pv-c-0"') < html.index('id="pv-c-error"')
-    assert 'aria-describedby="pv-c-hint pv-c-error"' in html
+    html = render(checkbox_group("C", name="c", options=("a",), hint="Pick"))
+    assert html.index('id="pv-c-hint"') < html.index('id="pv-c-0"')
+    assert 'aria-describedby="pv-c-hint"' in html
+    html = render(checkbox_group("C", name="c", options=("a",), error="Wrong"))
+    assert html.index('id="pv-c-0"') < html.index('id="pv-c-error"')
+    assert 'aria-describedby="pv-c-error"' in html
 
 
 def test_a_slider_draws_its_track_fill_and_thumb_by_the_parts_of_a_range() -> None:
@@ -1222,7 +1253,7 @@ def test_a_slider_draws_its_track_fill_and_thumb_by_the_parts_of_a_range() -> No
     css = style.css.replace(": ", ":")
     assert "appearance:none" in css
     track = _rule(style, "::-webkit-slider-runnable-track")
-    assert "height:0.25rem;border-radius:2px" in track
+    assert "height:0.25rem;border-radius:calc(var(--pv-radius-sm) / 2)" in track
     # filled up to the place of the thumb the client script keeps, with no fill without it
     assert "var(--slider-fill) calc(var(--slider-value, 0) * 100%), var(--slider-track) 0" in track
     # from the start of the track: the script sets --slider-to to left on a right-to-left page

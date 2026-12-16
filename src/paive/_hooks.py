@@ -279,6 +279,10 @@ PAGE_SIDE_WHEN: Final = "page-side-when"
 PAGE_SIDE_EXPANDED_PART: Final = "expanded"
 PAGE_SIDE_COLLAPSED_PART: Final = "collapsed"
 PAGE_SIDE_TIP: Final = "page-side-tip"
+# what the client script makes inert while the side is collapsed from 900px (what the narrow column
+# clips: anything which is no item, no title of a group and not the tip) carries this attribute
+# too, so that it lifts only the inert it set, never one of the application
+PAGE_SIDE_CLIPPED: Final = "page-side-clipped"
 # what a collapsed side shows of an item (a link of ``nav_list``, a ``list_row``, the button which
 # collapses the side): the item marked ``SIDE_ITEM`` keeps what comes before its ``SIDE_LABEL`` (an
 # icon, a leading avatar) and hides the label and all after it; the text of the label is what the
@@ -385,12 +389,23 @@ ANCHOR_END: Final = "end"
 # the names of the animations - keyframes of base.css (styles in code cannot hold at-rules), used
 # by the styles of the components. This module owns them: ``branding`` imports this one, not the
 # other way round, and the client script reads ``TOAST_FADE`` from the file generated from here;
-# ``branding`` exports the first three. ``TOAST_FADE`` is the one a status toast fades by - the
-# client script reacts to it only, by the name of its keyframes. ``SPIN`` turns a spinner, ``PULSE``
+# ``branding`` exports all but ``SLIDE``. ``TOAST_FADE`` is the one a status toast fades by - the
+# client script reacts to it only, by the name of its keyframes. ``ENTER`` fades an element in from
+# transparent (a toast as it appears), for ``--pv-duration``. ``SPIN`` turns a spinner, ``PULSE``
 # pulses the dots of a typing indicator and the blocks of a skeleton, ``SLIDE`` runs the stripe of
 # the bar of an upload (``drop_zone``, internal) across it; their styles hold them still under
 # prefers-reduced-motion
 TOAST_FADE: Final = "pv-toast-fade"
+ENTER: Final = "pv-enter"
 SPIN: Final = "pv-spin"
 PULSE: Final = "pv-pulse"
 SLIDE: Final = "pv-slide"
+
+# the modifier of ``hx-swap`` which carries the duration a view update fades for, as in
+# ``outerHTML pvFade:200ms`` (``htmx.swap(fade=...)``, written by ``update``): what goes in fades
+# in, what a ``delete`` takes out fades out and leaves after it. htmx keeps a modifier it does not
+# know in the swap it parsed, where the client script reads it. The easings of the two are the
+# tokens of ``branding.TOKENS`` named here, read from the root of the page
+FADE: Final = "pvFade"
+EASE_ENTER: Final = "--pv-ease-enter"
+EASE_EXIT: Final = "--pv-ease-exit"

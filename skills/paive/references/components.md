@@ -76,7 +76,7 @@ The types `State` values of the library are made of are keyword-only:
 | `ui.download_button(label, *, endpoint, ...)`      | `variant="secondary"`, `size="medium"`, `block=False`, `id=None`, `data=None`, `icon="download"`. A link with `download` that looks like a button and saves what a `GET` route sends with `download_response`, without leaving the page; a refusal behind it is not shown, so link only to what the page listed (a validated export is `update(navigate=Download(...))`). `endpoint` may be an absolute address of an origin listed in `DownloadSources` (saved through a hidden frame) |
 | `ui.icon_button(icon, label, action=None, *, ...)` | `variant="ghost"`, `size="medium"`, `id=None`, `data=None`, `disabled=False`. A square button with an icon alone; `label` (not empty) is its accessible name and `title`                                                                                                                  |
 | `ui.button_group(*buttons, label)`                 | Buttons that belong together in a row, a named group for assistive technology                                                                                                                                                                                                             |
-| `ui.menu(label, *items, id, ...)`                | `variant="secondary"`, `size="medium"`, `align="start"` or `"end"`. A menu button over a popover. `items` are `MenuAction(label=, action=, variant="default", disabled=False, shortcut=None)`, `MenuLink(label=, href=, variant="default", disabled=False, shortcut=None)` (`shortcut` is a text shown at the end of the entry and written as `aria-keyshortcuts`: it binds no key) and `"separator"`                                                |
+| `ui.menu(label, *items, id, ...)`                | `variant="secondary"`, `size="medium"`, `align="start"` or `"end"`. A menu button over a popover. `items` are `MenuAction(label=, action=, variant="default", disabled=False, shortcut=None, icon=None)`, `MenuLink(label=, href=, variant="default", disabled=False, shortcut=None, icon=None)` (`shortcut` is a text shown at the end of the entry and written as `aria-keyshortcuts`: it binds no key; `icon` an `IconName` before the label, decoration) and `"separator"`                                                |
 
 Variants: `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red fill for a destructive action which should not shout). Sizes: `small`, `medium`.
 
@@ -545,8 +545,8 @@ async def orders(request: Request) -> Response:
     `bottom`: the full width, at most 85% of the window). Opened by `open_dialog`, content in
     `dialog_body(id)`.
 - `ui.confirm_dialog(*, id, title, message, action, confirm_label=None,
-      cancel_label=None, variant="danger", heading_level=2)`:
-    an alert dialog opened by `open_dialog`. Confirm sends `action` and closes; Cancel only closes.
+      cancel_label=None, confirm_icon=None, variant="danger", heading_level=2)`:
+    an alert dialog opened by `open_dialog`, with a × close button (`Texts.dialog_close_label`) and an optional icon before the confirm text. Confirm sends `action` and closes; Cancel only closes.
     With the `danger` or `subtle-danger` variant the focus starts on Cancel. `action` may have no `target` (answered
     by `update(...)`: the confirm button swaps nothing; a swap
     other than `none` without a `target` is a `MarkupError`). The click closes the dialog before

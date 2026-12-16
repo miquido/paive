@@ -1,6 +1,7 @@
 // The collapse of the side column from 900px (paive.pages.SideCollapse): the showcase's side
 // collapses. The drawer under 900px is page_side.spec.mjs's.
 import { expect } from "@playwright/test";
+import { PAGE_SIDE_CLIPPED } from "../client/hooks.js";
 import { BEST_PRACTICE_TAGS, DESKTOP, PHONE, scan, test } from "./fixtures.mjs";
 
 const SIDE_WIDTH = 256;
@@ -66,6 +67,63 @@ test("keeps the names of the items and the groups, collapsed", async ({ page }) 
   const linkBox = await link.boundingBox();
   const iconBox = await link.locator("svg").boundingBox();
   expect(iconBox.x + iconBox.width / 2).toBeCloseTo(linkBox.x + linkBox.width / 2, 0);
+});
+
+// what of the side a collapsed column clips is inert, and the rest is not: an element of the side
+// which is no item, no group title and not the tip, holds none of those and is in no inert element
+const clipped = (page) =>
+  side(page).evaluate((root) => {
+    const SHOWN = "[data-side-item], [data-side-title]";
+    const KEPT = `${SHOWN}, [data-page-side-tip]`;
+    const elements = [...root.querySelectorAll("*")];
+    const open = elements.filter(
+      (element) =>
+        element.closest(KEPT) === null &&
+        element.querySelector(SHOWN) === null &&
+        element.closest("[inert]") === null,
+    );
+    return {
+      inert: root.querySelectorAll("[inert]").length,
+      kept: elements.filter((element) => element.matches(KEPT) && element.closest("[inert]"))
+        .length,
+      open: open.length,
+    };
+  });
+
+test("makes what the collapsed column clips inert, only from 900px", async ({ page }) => {
+  await page.goto("/");
+  expect((await clipped(page)).inert).toBe(0);
+  await collapse(page);
+  const collapsed = await clipped(page);
+  expect(collapsed.inert).toBeGreaterThan(0);
+  expect([collapsed.kept, collapsed.open]).toEqual([0, 0]);
+  // as the page loads collapsed
+  await page.reload();
+  await expectCollapsed(page);
+  expect(await clipped(page)).toEqual(collapsed);
+  // under 900px the side is the drawer, shown whole; and clipped again when the window widens
+  await page.setViewportSize(PHONE);
+  await expect.poll(async () => (await clipped(page)).inert).toBe(0);
+  await page.setViewportSize(DESKTOP);
+  await expect.poll(() => clipped(page)).toEqual(collapsed);
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+  expect((await clipped(page)).inert).toBe(0);
+});
+
+test("never lifts an inert of the application", async ({ page }) => {
+  await page.goto("/");
+  await collapse(page);
+  // the first element the side made inert is made inert by the application as well
+  await side(page).evaluate((root, marker) => {
+    root.querySelector(`[data-${marker}]`).removeAttribute(`data-${marker}`);
+  }, PAGE_SIDE_CLIPPED);
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+  expect((await clipped(page)).inert).toBe(1);
+  await toggle(page).click();
+  await toggle(page).click();
+  expect((await clipped(page)).inert).toBe(1);
 });
 
 test("stays collapsed after a reload and a navigation", async ({ page }) => {
@@ -244,11 +302,11 @@ for (const { colorScheme, name, query } of MODES) {
 test.describe("with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
-  test("moves the width in 0.18s, by its button only", async ({ page }) => {
+  test("moves the width in 0.3s, by its button only", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("body")).toHaveCSS("transition-duration", "0s");
     await toggle(page).click();
-    await expect(page.locator("body")).toHaveCSS("transition-duration", "0.18s");
+    await expect(page.locator("body")).toHaveCSS("transition-duration", "0.3s");
     await expect(page.locator("body")).toHaveCSS("transition-property", "grid-template-columns");
   });
 

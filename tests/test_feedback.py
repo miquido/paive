@@ -174,15 +174,18 @@ def test_a_progress_with_a_value_draws_its_own_track_and_one_without_keeps_the_b
 def test_a_meter_draws_the_track_of_a_progress_bar_filled_by_its_tone() -> None:
     assert _METER_BAR.name in render(meter("Disk", value=0.7, high=0.8))
     css = _METER_BAR.css.replace(": ", ":")
+    mark = "calc(var(--pv-radius-sm) / 2)"
     for declaration in ("appearance:none", "height:0.25rem", "background:var(--pv-border)"):
         assert declaration in css
-    assert "::-webkit-meter-bar{background:var(--pv-border);border:0;border-radius:2px}" in css
+    assert (
+        f"::-webkit-meter-bar{{background:var(--pv-border);border:0;border-radius:{mark}}}" in css
+    )
     for part, token in (
         ("optimum-value", "ok"),
         ("suboptimum-value", "warn"),
         ("even-less-good-value", "bad"),
     ):
-        assert f"::-webkit-meter-{part}{{background:var(--pv-{token});border-radius:2px}}" in css
+        assert f"::-webkit-meter-{part}{{background:var(--pv-{token});border-radius:{mark}}}" in css
     # Firefox tones its fill only through pseudo-classes: its own fill stays
     assert "-moz-meter" not in css
 
@@ -280,7 +283,7 @@ def test_a_spinner_is_a_row_of_its_own() -> None:
 def test_the_blocks_of_a_skeleton_have_the_shape_of_the_design() -> None:
     css = _SKELETON_LINE.css.replace(": ", ":")
     assert "background:var(--pv-fill)" in css
-    assert "border-radius:0.25rem" in css
+    assert "border-radius:var(--pv-radius-sm)" in css
     assert "height:0.75rem" in css
     # the first line is a title
     assert ":first-child{height:1rem}" in css

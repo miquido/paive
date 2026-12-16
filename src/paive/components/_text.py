@@ -10,6 +10,7 @@ from paive.branding import DARK_MEDIA, THEME_DARK, THEME_LIGHT, Branding
 from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
+    STATE_MOTION,
     TEXT_STYLES,
     TONE_TINTS,
     TONES,
@@ -117,10 +118,10 @@ _TAG: Final = htmx.style(
     padding="0 0.5rem",
     color="var(--pv-text)",
     background="var(--pv-fill)",
-    border_radius="0.25rem",
+    border_radius="var(--pv-radius-sm)",
 )
 # less padding on the side of the button, whose own target is 24px
-_TAG_REMOVABLE: Final = htmx.style(padding_right="0.25rem")
+_TAG_REMOVABLE: Final = htmx.style(padding_inline_end="0.25rem")
 # the "x" is drawn 0.75rem, the button around it keeps the 24px target (WCAG 2.5.8)
 _TAG_REMOVE: Final = htmx.style(
     display="inline-flex",
@@ -134,8 +135,9 @@ _TAG_REMOVE: Final = htmx.style(
     font="inherit",
     background="transparent",
     border=0,
-    border_radius="0.25rem",
+    border_radius="var(--pv-radius-sm)",
     cursor="pointer",
+    transition=STATE_MOTION,
     when={
         " > svg": {"width": "0.75rem", "height": "0.75rem"},
         ":hover": {"background": "var(--pv-fill)"},

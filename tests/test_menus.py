@@ -2,10 +2,12 @@ import pytest
 from haiway import ValidationError
 
 from paive.components import MENU, STYLES, Action, MenuAction, MenuLink
+from paive.components._base import STATE_MOTION
 from paive.components._menus import _MENU_DANGER, menu
+from paive.components._overlays import PANEL_FADE
 from paive.markup import MarkupError, render
 from tests._client import client_source
-from tests._helpers import GROUNDS, compact, composited, contrast, scheme_values
+from tests._helpers import compact, contrast, scheme_values
 from tests._mixes import resolved
 
 HOSTILE = '"><script>alert(1)</script>'
@@ -150,9 +152,11 @@ def test_a_menu_id_is_a_text_or_a_target_and_one_rule_checks_it() -> None:
 def test_an_entry_is_32px_high_and_shows_hover_and_focus_by_the_ghost_fill() -> None:
     sheet = compact(STYLES)
     assert "min-height:2rem;padding:0 0.5rem" in sheet
-    assert "border-radius:0.25rem" in sheet
+    assert "border-radius:var(--pv-radius-sm)" in sheet
     assert ":hover{background:var(--pv-fill-ghost-hover);text-decoration:none}" in sheet
     assert ":focus{background:var(--pv-fill-ghost-hover)}" in sheet
+    assert ":active{background:var(--pv-fill-ghost-pressed)}" in sheet
+    assert f"transition:{STATE_MOTION}" in sheet
     # keyboard focus also draws the ring, inside the entry
     assert ":focus-visible{outline:2px solid var(--pv-focus);outline-offset:-2px}" in sheet
     assert '[aria-disabled="true"]{color:var(--pv-text-disabled);cursor:default}' in sheet
@@ -164,7 +168,9 @@ def test_a_danger_entry_is_red_with_a_red_tint_under_the_pointer() -> None:
     sheet = compact(STYLES)
     assert "color:var(--pv-bad);" in sheet
     assert " svg{color:var(--pv-bad)}" in sheet
-    assert ":hover{background:color-mix(in srgb, var(--pv-bad-fill) 8%, transparent)}" in sheet
+    assert ":hover{background:var(--pv-bad-soft)}" in sheet
+    assert ":active{background:color-mix(in srgb, var(--pv-bad-soft), var(--pv-bad) 12%)}" in sheet
+    assert "--pv-bad-fill" not in sheet.split(f".{_MENU_DANGER.name}")[1].split("}.")[0]
     danger = render(
         menu(
             "a",
@@ -179,13 +185,17 @@ def test_a_danger_entry_is_red_with_a_red_tint_under_the_pointer() -> None:
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-def test_the_text_of_a_danger_entry_is_readable_on_its_tint(scheme: int) -> None:
+def test_the_text_of_a_danger_entry_is_readable_on_its_hover_and_pressed_fills(
+    scheme: int,
+) -> None:
     colors = scheme_values(scheme)
-    red = colors["--pv-bad-fill"]
-    channels = " ".join(str(int(red[index : index + 2], 16)) for index in (1, 3, 5))
-    for ground in GROUNDS:
-        tint = composited(f"rgb({channels} / 0.08)", colors[ground])
-        assert contrast(colors["--pv-bad"], tint) >= 4.5, ground
+    assert contrast(colors["--pv-bad"], colors["--pv-bad-soft"]) >= 4.5
+    pressed = resolved(
+        "color-mix(in srgb, var(--pv-bad-soft), var(--pv-bad) 12%)",
+        colors,
+        colors["--pv-surface"],
+    )
+    assert contrast(colors["--pv-bad"], pressed) >= 4.5
 
 
 def test_the_entries_are_2px_apart_and_a_separator_has_4px_above_and_below() -> None:
@@ -253,3 +263,33 @@ def test_the_shortcut_is_readable_on_the_panel_and_on_the_hover_fill(scheme: int
     hover = resolved(colors["--pv-fill-ghost-hover"], colors, surface)
     assert contrast(colors["--pv-muted"], surface) >= 4.5
     assert contrast(colors["--pv-muted"], hover) >= 4.5
+
+
+def test_an_entry_shows_a_decorative_icon_before_its_label_when_given() -> None:
+    html = render(
+        menu(
+            "a",
+            MenuLink(label="Edit", href="/edit", icon="edit"),
+            MenuAction(
+                label="Delete",
+                action=Action(endpoint="/d", method="delete"),
+                variant="danger",
+                icon="trash",
+            ),
+            _edit(),
+            id="m",
+        )
+    )
+    first, second, third = html.split('role="menuitem"')[1:]
+    assert first.index("<svg") < first.index("Edit")
+    assert second.index("<svg") < second.index("Delete")
+    assert 'aria-hidden="true"' in first.split("</a>")[0]
+    assert 'aria-hidden="true"' in second.split("</button>")[0]
+    assert "<svg" not in third.split("</a>")[0]
+    with pytest.raises(ValidationError):
+        MenuLink(label="x", href="/x", icon="nope")  # pyright: ignore[reportArgumentType]
+
+
+def test_the_list_of_a_menu_fades_with_the_panel_fade() -> None:
+    assert PANEL_FADE.name in render(menu("a", _edit(), id="m"))
+    assert ":popover-open{opacity:1" in compact(STYLES)

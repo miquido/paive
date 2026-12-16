@@ -181,7 +181,7 @@ _TOOLS: Final = htmx.style(
     padding="0.125rem",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="0.5rem",
+    border_radius="var(--pv-radius-md)",
     box_shadow="var(--pv-shadow)",
     when={
         f" [data-{GRAPH_LEVEL}]": {
@@ -277,7 +277,7 @@ _NODE: Final = htmx.style(
     padding="0.75rem 1rem",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="0.5rem",
+    border_radius="var(--pv-radius-md)",
 )
 _WAYPOINT: Final = htmx.style(
     flex="none",
