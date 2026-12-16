@@ -2,6 +2,7 @@ import re
 
 import pytest
 
+from paive.components._base import STATE_MOTION
 from paive.components._lists import (
     STYLES,
     NavItem,
@@ -288,3 +289,11 @@ def test_the_badge_of_a_link_is_one_box_a_text_in_a_quiet_tag_an_element_as_it_i
         html = render(nav_list(NavItem(label="Home", href="/", badge=given), label="Main"))
         assert f'<span class="{place}">{render(given)}</span>' in html
         assert look not in html
+
+
+def test_a_nav_item_and_a_linked_row_press_in_the_ghost_fill_and_change_by_the_state_motion() -> (
+    None
+):
+    sheet = _sheet()
+    assert f"transition:{STATE_MOTION}" in sheet
+    assert sheet.count(":active{background:var(--pv-fill-ghost-pressed)}") == 2

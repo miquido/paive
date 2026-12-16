@@ -152,7 +152,7 @@ def test_the_scale_has_five_marks_and_hides_the_middle_ones_on_narrow_screens() 
     ]
     assert scale.startswith('<div><div aria-hidden="true"')
     sheet = STYLES.stylesheet()
-    assert "@media (max-width: 600px)" in sheet
+    assert "@media (max-width: 639.98px)" in sheet
     assert "minmax(0, 1fr) minmax(0, 1fr) 4rem" in sheet
     assert scale.count("<span class=") == 3
 

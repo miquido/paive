@@ -76,7 +76,7 @@ The types `State` values of the library are made of are keyword-only:
 | `ui.download_button(label, *, endpoint, ...)`      | `variant="secondary"`, `size="medium"`, `block=False`, `id=None`, `data=None`, `icon="download"`. A link with `download` that looks like a button and saves what a `GET` route sends with `download_response`, without leaving the page; a refusal behind it is not shown, so link only to what the page listed (a validated export is `update(navigate=Download(...))`). `endpoint` may be an absolute address of an origin listed in `DownloadSources` (saved through a hidden frame) |
 | `ui.icon_button(icon, label, action=None, *, ...)` | `variant="ghost"`, `size="medium"`, `id=None`, `data=None`, `disabled=False`. A square button with an icon alone; `label` (not empty) is its accessible name and `title`                                                                                                                  |
 | `ui.button_group(*buttons, label)`                 | Buttons that belong together in a row, a named group for assistive technology                                                                                                                                                                                                             |
-| `ui.menu(label, *items, id, ...)`                | `variant="secondary"`, `size="medium"`, `align="start"` or `"end"`. A menu button over a popover. `items` are `MenuAction(label=, action=, variant="default", disabled=False, shortcut=None)`, `MenuLink(label=, href=, variant="default", disabled=False, shortcut=None)` (`shortcut` is a text shown at the end of the entry and written as `aria-keyshortcuts`: it binds no key) and `"separator"`                                                |
+| `ui.menu(label, *items, id, ...)`                | `variant="secondary"`, `size="medium"`, `align="start"` or `"end"`. A menu button over a popover. `items` are `MenuAction(label=, action=, variant="default", disabled=False, shortcut=None, icon=None)`, `MenuLink(label=, href=, variant="default", disabled=False, shortcut=None, icon=None)` (`shortcut` is a text shown at the end of the entry and written as `aria-keyshortcuts`: it binds no key; `icon` an `IconName` before the label, decoration) and `"separator"`                                                |
 
 Variants: `primary`, `secondary`, `ghost`, `danger`, `subtle-danger` (a soft red fill for a destructive action which should not shout). Sizes: `small`, `medium`.
 
@@ -371,7 +371,7 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ui.table(head, rows, *, label, empty=None, row_headers=False, selection=None, ...)`                         | `head` is names or `Column(name=, numeric=False, sort=None)`; `rows` are `Row(cells=, current=False, data=None, key=None, id=None)` (`id`: the id of the row element, for `Remove`) or sequences of cells, one per column (else `MarkupError`). Scrolls sideways, in a focusable `role="region"` which the required `label` names (the table has no name of its own); `row_headers=True` makes the first cell of each row a `th scope="row"` |
 | `ui.table_rows(head, rows, *, row_headers=False, selection=None, select_label=None)` | The `tr` rows of a table alone, for an answer which adds rows to its `tbody` (`load_more(container="tr")`); the same cells and checkboxes as `ui.table` |
-| `ui.bulk_actions(*actions, selection, label=None, status=None, clear_label=None)` | The bar of actions on the selected rows of a table: the form `selection.form.id`, with a polite count and a button for each `BulkAction(label=, action=, variant="secondary")`; see below |
+| `ui.bulk_actions(*actions, selection, label=None, status=None, clear_label=None)` | The bar of actions on the selected rows of a table: the form `selection.form.id`, with a polite count and a button for each `BulkAction(label=, action=, variant="secondary", icon=None)` (`icon` an `IconName` before the label, decoration); see below |
 | `ui.code_block(text, *, label=None, language=None, copy=False, copy_label=None, copied_label=None)`            | Preformatted text; a long one scrolls, with a `label` it is a focusable region; `copy=True` adds a button (`copy_label`) which copies the text, `copied_label` is announced politely                                                                                                                      |
 | `ui.json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, more=..., truncated="…")` | A read-only tree of a JSON value (`more` takes `{count}` only)                                                                                                                                                                                                                                                           |
 | `ui.json_block(value, *, label=None)`                                                                  | Indented JSON in a `code_block`                                                                                                                                                                                                                                                                                          |
@@ -433,8 +433,8 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.toast(text, *, title=None, action=None, tone="info", target=TOASTS, dismiss_label=None, duration=None)` | A `title` above the text and an `action` (a `ui.link`, say) before the dismiss button. See below                                                                                                               |
 
 - Tone is never the only carrier: write the outcome in words ("failed", "saved"), the colour is a
-    hint. The spinner and the pulse of a typing indicator or a skeleton stand still for
-    `prefers-reduced-motion`.
+    hint. The spinner and the pulse of a typing indicator keep moving under
+    `prefers-reduced-motion` (a loader which stood still looks stuck); a skeleton does not pulse.
 - **Toasts** are a stack of notices in a corner. Every `page(...)` holds one region
     (`ui.toast_region()` is for a document built by hand; one per page, as every region is fixed in
     the same corner and a second would overlap it); any htmx response may carry a
@@ -545,8 +545,8 @@ async def orders(request: Request) -> Response:
     `bottom`: the full width, at most 85% of the window). Opened by `open_dialog`, content in
     `dialog_body(id)`.
 - `ui.confirm_dialog(*, id, title, message, action, confirm_label=None,
-      cancel_label=None, variant="danger", heading_level=2)`:
-    an alert dialog opened by `open_dialog`. Confirm sends `action` and closes; Cancel only closes.
+      cancel_label=None, close_label=None, confirm_icon=None, variant="danger", heading_level=2)`:
+    an alert dialog opened by `open_dialog`, with a × close button (`close_label`, by default `Texts.dialog_close_label`) and an optional icon before the confirm text. Confirm sends `action` and closes; Cancel only closes.
     With the `danger` or `subtle-danger` variant the focus starts on Cancel. `action` may have no `target` (answered
     by `update(...)`: the confirm button swaps nothing; a swap
     other than `none` without a `target` is a `MarkupError`). The click closes the dialog before

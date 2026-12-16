@@ -18,6 +18,7 @@ from paive._hooks import (
 )
 from paive._routing import Address
 from paive.components._base import (
+    STATE_MOTION,
     TEXT_STYLES,
     Action,
     Target,
@@ -34,9 +35,9 @@ from paive.components._fields import (
     FIELD_LABEL,
     FIELD_LABEL_WHAT,
     FIELD_MONOSPACE,
-    described,
     field_id,
     field_notes,
+    hint_id,
     required_mark,
     unlabelled_text_area,
 )
@@ -53,7 +54,7 @@ _JSON_ACTIONS: Final = htmx.style(
 # a large editing surface sits on the page ground, lighter than the box of a field, so a big block
 # of code does not look heavy; the pointer changes nothing, as it is no small control to find
 _CODE_SURFACE: Final = htmx.style(
-    background="var(--pv-bg)", when={":hover": {"background": "var(--pv-bg)"}}
+    background="var(--pv-fill-subtle)", when={":hover": {"background": "var(--pv-fill-subtle)"}}
 )
 # the tab list of the Markdown editor and its tabs - those of ``tabs`` - drawn as a segmented
 # control by the box around them: by the roles of the elements, as ``tabs`` makes them, through the
@@ -80,7 +81,7 @@ _MARKDOWN_BOX: Final = htmx.style(
             "padding": "2px",
             "background": "var(--pv-fill)",
             "border": "none",
-            "border-radius": "0.375rem",
+            "border-radius": "var(--pv-radius)",
         },
         _SEGMENT: {
             **TEXT_STYLES["paragraph-small"],
@@ -92,7 +93,8 @@ _MARKDOWN_BOX: Final = htmx.style(
             "margin": 0,
             "color": "var(--seg-text)",
             "border": "none",
-            "border-radius": "0.25rem",
+            "border-radius": "var(--pv-radius-sm)",
+            "transition": STATE_MOTION,
             "forced-color-adjust": "none",
         },
         f"{_SEGMENT}:hover": {
@@ -111,9 +113,9 @@ _MARKDOWN_BOX: Final = htmx.style(
         " textarea": {
             **TEXT_STYLES["code-medium"],
             "min-height": "6rem",
-            "background": "var(--pv-bg)",
+            "background": "var(--pv-fill-subtle)",
         },
-        " textarea:hover": {"background": "var(--pv-bg)"},
+        " textarea:hover": {"background": "var(--pv-fill-subtle)"},
     },
     media={"(forced-colors: active)": SEGMENT_FORCED_COLOURS},
 )
@@ -132,7 +134,8 @@ _MARKDOWN_TOOLS: Final = htmx.style(
 _MARKDOWN_TOOL: Final = htmx.style(
     {**TEXT_STYLES["label-medium"], "font-weight": "inherit"},
     color="var(--pv-icon)",
-    border_radius="0.25rem",
+    border_radius="var(--pv-radius-sm)",
+    transition=STATE_MOTION,
     when={":focus-visible": focus_ring(-2)},
 )
 # the glyphs of the bold and italic buttons are letters in the look they give - Fira Sans has no
@@ -236,7 +239,7 @@ def json_editor(
     # the hint, the live message of the editor and the error, in the order ``described`` gives the
     # ones which exist
     notes: Sequence[str] = (
-        (described(control_id, hint=hint, error=None) or ""),
+        hint_id(control_id, hint=hint, error=error) or "",
         message_id,
         (f"{control_id}{ERROR_SUFFIX}" if error else ""),
     )

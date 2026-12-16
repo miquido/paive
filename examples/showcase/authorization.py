@@ -58,7 +58,34 @@ FIELDS = htmx.style(
     gap="var(--pv-gap)",
     when={" input": {"scroll-margin-bottom": "4.5rem"}},
 )
-STYLES = Styles.of(CARDS, ROLES_COLUMN, EDITOR_COLUMN, FIELDS_ROW, GROUPS, FIELDS)
+# the heading of the permissions with its hint, and 12px below them the groups
+# a heading with its muted line 4px under it: the margins of the heading and the text are the
+# gap's job here
+HEADED = htmx.style(
+    display="flex",
+    flex_direction="column",
+    gap="0.25rem",
+    when={" > *": {"margin": "0"}},
+)
+# the title of the editor stands apart from its form
+EDITOR_HEAD = htmx.style(padding_bottom="var(--pv-gap)")
+PERMISSIONS_BLOCK = htmx.style(display="flex", flex_direction="column", gap="0.75rem")
+# the note of the footer: an icon and a small muted line
+FOOTNOTE = htmx.style(
+    display="flex", align_items="center", gap="0.5rem", color="var(--pv-muted)", font_size="0.75rem"
+)
+STYLES = Styles.of(
+    CARDS,
+    ROLES_COLUMN,
+    EDITOR_COLUMN,
+    FIELDS_ROW,
+    GROUPS,
+    FIELDS,
+    HEADED,
+    EDITOR_HEAD,
+    PERMISSIONS_BLOCK,
+    FOOTNOTE,
+)
 
 REMOVAL = Target(id="role-removal")  # the dialog which asks before a role is deleted
 
@@ -98,7 +125,9 @@ def roles_list(selected: str | None, text: str, /) -> Node:
                 Row(
                     cells=[
                         ui.hstack(
-                            ui.link(role.name, href=role_address(role)),
+                            htmx.span(
+                                ui.link(role.name, href=role_address(role)), css=views.TITLE_LINK
+                            ),
                             ui.badge(words.system) if role.system else None,
                             gap="small",
                         ),
@@ -127,7 +156,9 @@ def roles_card(selected: str | None, /) -> Node:
         ui.card(
             ui.hstack(
                 ui.heading(words.roles, level=2),
-                ui.link_button(words.new_role, href=new_role, variant="secondary", size="small"),
+                ui.link_button(
+                    words.new_role, href=new_role, variant="secondary", size="small", icon="plus"
+                ),
                 justify="between",
             ),
             ui.search(
@@ -166,16 +197,40 @@ def role_editor(
 
     return htmx.div(
         ui.card(
-            ui.vstack(
-                ui.heading(words.new_role if role is None else role.name, level=2),
-                ui.text(
-                    words.role_used_by.format(count=roles.bound(role.name)),
-                    size="small",
-                    tone="muted",
-                )
-                if role
-                else None,
-                gap="xsmall",
+            htmx.div(
+                ui.hstack(
+                    htmx.div(
+                        ui.heading(words.new_role if role is None else role.name, level=2),
+                        ui.text(
+                            words.role_used_by.format(count=roles.bound(role.name)),
+                            size="small",
+                            tone="muted",
+                        )
+                        if role
+                        else None,
+                        css=HEADED,
+                    ),
+                    # a role which is not saved has nothing to delete
+                    (
+                        ui.open_dialog(
+                            [ui.icon("trash", size="small"), words.delete_role],
+                            target=REMOVAL,
+                            variant="subtle-danger",
+                            size="small",
+                        )
+                        if removable
+                        else ui.button(
+                            words.delete_role,
+                            variant="subtle-danger",
+                            size="small",
+                            disabled=True,
+                            icon="trash",
+                        )
+                    ),
+                    justify="between",
+                    align="start",
+                ),
+                css=EDITOR_HEAD,
             ),
             ui.form(
                 htmx.div(
@@ -204,38 +259,44 @@ def role_editor(
                         ),
                         css=FIELDS_ROW,
                     ),
-                    ui.vstack(
-                        ui.heading(words.permissions, level=3),
-                        ui.text(words.permissions_hint, size="small", tone="muted"),
-                        gap="xsmall",
-                    ),
                     htmx.div(
-                        *(
-                            ui.checkbox_set(
-                                group,
-                                name="permissions",
-                                id=permission_group_id(group),
-                                options=[
-                                    DescribedOption(
-                                        value=key, description=words.permission_descriptions[key]
-                                    )
-                                    for key in keys
-                                ],
-                                values=[key for key in keys if key in chosen],
-                                mono=True,
-                                # the one error of the permissions is shown on the first group
-                                error=errors.get("permissions") if group == first_group else None,
-                            )
-                            for group, keys in PERMISSIONS.items()
+                        htmx.div(
+                            ui.heading(words.permissions, level=3),
+                            ui.text(words.permissions_hint, size="small", tone="muted"),
+                            css=HEADED,
                         ),
-                        css=GROUPS,
+                        htmx.div(
+                            *(
+                                ui.checkbox_set(
+                                    group,
+                                    name="permissions",
+                                    id=permission_group_id(group),
+                                    options=[
+                                        DescribedOption(
+                                            value=key,
+                                            description=words.permission_descriptions[key],
+                                        )
+                                        for key in keys
+                                    ],
+                                    values=[key for key in keys if key in chosen],
+                                    mono=True,
+                                    # the one error of the permissions is shown on the first group
+                                    error=errors.get("permissions")
+                                    if group == first_group
+                                    else None,
+                                )
+                                for group, keys in PERMISSIONS.items()
+                            ),
+                            css=GROUPS,
+                        ),
+                        css=PERMISSIONS_BLOCK,
                     ),
                     css=FIELDS,
                 ),
                 ui.form_actions(
-                    ui.open_dialog(words.delete_role, target=REMOVAL, variant="subtle-danger")
-                    if removable
-                    else ui.button(words.delete_role, variant="subtle-danger", disabled=True),
+                    htmx.div(
+                        ui.icon("info", size="small"), htmx.span(words.changes_apply), css=FOOTNOTE
+                    ),
                     ui.hstack(
                         ui.unsaved_status(),
                         ui.button(words.discard, "reset", variant="secondary"),
@@ -256,6 +317,7 @@ def role_editor(
             message=words.delete_role_message.format(name=role.name),
             action=Action(endpoint=Endpoint(roles_delete, name=role.name)),
             confirm_label=words.delete_role,
+            confirm_icon="trash",
         )
         if role is not None and removable
         else None,
@@ -355,9 +417,9 @@ def authorization_page(request: Request, tab: PanelTab, role: Role | None, /) ->
     return views.shell(
         request,
         words.authorization,
-        ui.text(words.authorization_lead, tone="muted"),
         authorization_views(tab, role),
         current=roles_page,
+        description=words.authorization_lead,
     )
 
 

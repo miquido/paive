@@ -7,11 +7,11 @@ test("the row menu opens on Enter, moves on the arrows and closes on Escape", as
   const title = uniqueTitle("Menu row");
   await createTask(page, title);
   await page.goto(`/tasks?q=${encodeURIComponent(title)}`);
-  const button = page.getByRole("button", { name: `Actions for ${title}` });
+  const button = page.getByRole("button", { name: `More actions for ${title}` });
   await button.focus();
   await page.keyboard.press("Enter");
 
-  const menu = page.getByRole("menu", { name: `Actions for ${title}` });
+  const menu = page.getByRole("menu", { name: `More actions for ${title}` });
   await expect(menu).toBeVisible();
   const items = menu.getByRole("menuitem");
   await expect(items.nth(0)).toBeFocused();
@@ -40,7 +40,7 @@ test("an entry of the row menu is activated by keyboard", async ({ page }) => {
   const row = page.getByRole("row", { name: new RegExp(title, "u") });
   await expect(row.getByRole("cell", { exact: true, name: "open" })).toBeVisible();
 
-  await row.getByRole("button", { name: `Actions for ${title}` }).focus();
+  await row.getByRole("button", { name: `More actions for ${title}` }).focus();
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: "Mark as done" }).press("Enter");
 

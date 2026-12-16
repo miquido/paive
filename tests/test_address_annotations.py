@@ -43,6 +43,9 @@ OTHERWISE: Mapping[tuple[str, str], str] = {
     ("Tab", "icon"): "the name of an icon",
     ("LazyTab", "icon"): "the name of an icon",
     ("NavTab", "icon"): "the name of an icon",
+    ("MenuAction", "icon"): "the name of an icon",
+    ("BulkAction", "icon"): "the name of an icon",
+    ("MenuLink", "icon"): "the name of an icon",
 }
 
 

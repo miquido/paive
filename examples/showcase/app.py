@@ -18,6 +18,7 @@ from paive import (
     DownloadSources,
     Localization,
     MediaSources,
+    Motion,
     application,
     static_route,
 )
@@ -37,6 +38,9 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
             # and plays media from: the browser test plays a sound of this origin (the sound of
             # the lab itself is same-site)
             MediaSources(origins=(FILES_ORIGIN,)),
+            # every answer of `update` fades its changes for 0.33s unless it names its own
+            # `transition` (the reviewers of the lab do); nothing moves under reduced motion
+            Motion(transition=0.33),
         ),
         # handlers are addresses: `Action(endpoint=handler)`, `Endpoint(handler, task_id=7)`
         routes=routes(),
@@ -52,6 +56,8 @@ def routes() -> Sequence[BaseRoute]:
         Route("/tasks", actions.save_task, methods=["POST"]),
         Route("/tasks/bulk", actions.bulk_delete, methods=["DELETE"]),
         Route("/tasks/bulk/done", actions.bulk_done, methods=["POST"]),
+        Route("/tasks/bulk/export", actions.bulk_export, methods=["POST"]),
+        Route("/tasks/export", pages.tasks_download),
         Route("/tasks/list", pages.tasks_list),
         Route("/tasks/new", pages.new_task),
         Route("/tasks/preview", actions.preview, methods=["POST"]),
@@ -64,6 +70,8 @@ def routes() -> Sequence[BaseRoute]:
         Route("/tasks/{task_id:int}", actions.delete_task, methods=["DELETE"]),
         Route("/tasks/{task_id:int}/edit", pages.edit_task),
         Route("/tasks/{task_id:int}/done", actions.mark_done, methods=["POST"]),
+        Route("/tasks/{task_id:int}/duplicate", actions.duplicate_task, methods=["POST"]),
+        Route("/tasks/{task_id:int}/export", actions.export_task, methods=["POST"]),
         Route("/tasks/{task_id:int}/delete", actions.delete_and_leave, methods=["POST"]),
         Route("/tasks/{task_id:int}/details", pages.task_details),
         Route("/tasks/{task_id:int}/history", pages.task_history),

@@ -11,6 +11,7 @@ from paive._hooks import LOAD_MORE, TAB_LABEL, TABS
 from paive._routing import Address, address, address_for, comparable
 from paive.components._base import (
     NEUTRAL_EDGE,
+    STATE_MOTION,
     TEXT_STYLES,
     Action,
     Target,
@@ -67,6 +68,7 @@ _TAB: Final = htmx.style(
     border_bottom="2px solid transparent",
     border_radius="var(--pv-radius) var(--pv-radius) 0 0",
     margin_bottom="-1px",
+    transition=STATE_MOTION,
     when={
         "::after": {
             "content": f'attr(data-{TAB_LABEL}) / ""',

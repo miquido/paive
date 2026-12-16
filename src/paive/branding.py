@@ -1,16 +1,17 @@
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
 from functools import cache
 from importlib.resources import files
 from typing import Annotated, Final, Literal
 
 from haiway import Default, State, Verifier
 
-from paive._hooks import PULSE, SPIN, TOAST_FADE
+from paive._hooks import ENTER, PULSE, SPIN, TOAST_FADE
 from paive._verifiers import verified_url
 from paive.markup import MarkupError, check_declaration
 from paive.texts import is_blank
 
 __all__ = (
+    "ENTER",
     "PULSE",
     "SPIN",
     "TOAST_FADE",
@@ -26,7 +27,10 @@ type Token = Literal[
     "--pv-mono",
     "--pv-size",
     "--pv-radius",
+    "--pv-radius-sm",
+    "--pv-radius-md",
     "--pv-radius-lg",
+    "--pv-radius-full",
     "--pv-gap",
     "--pv-bg",
     "--pv-surface",
@@ -39,6 +43,8 @@ type Token = Literal[
     "--pv-fill-ghost-hover",
     "--pv-fill-ghost-pressed",
     "--pv-fill-disabled",
+    "--pv-fill-subtle",
+    "--pv-backdrop",
     "--pv-focus",
     "--pv-focus-danger",
     "--pv-text",
@@ -57,6 +63,10 @@ type Token = Literal[
     "--pv-warn-soft",
     "--pv-bad",
     "--pv-bad-soft",
+    "--pv-bad-soft-hover",
+    "--pv-bad-soft-pressed",
+    "--pv-bad-soft-text",
+    "--pv-bad-soft-text-pressed",
     "--pv-bad-fill",
     "--pv-avatar",
     "--pv-avatar-soft",
@@ -67,6 +77,12 @@ type Token = Literal[
     "--pv-chart-5",
     "--pv-chart-6",
     "--pv-shadow",
+    "--pv-duration-fast",
+    "--pv-duration",
+    "--pv-duration-slow",
+    "--pv-ease",
+    "--pv-ease-enter",
+    "--pv-ease-exit",
 ]
 
 # The design tokens - the single place they are defined. Each one is its light value and, when the
@@ -79,9 +95,15 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     "--pv-mono": ('"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', None),
     # the font size of the root, the size of 1rem: the one the reader chose in the browser
     "--pv-size": ("100%", None),
+    # the corner scale: --pv-radius is for controls, --pv-radius-sm for small parts (menu items,
+    # tags, chips, small buttons inside controls), --pv-radius-md for panels (popovers, menus,
+    # messages, cards inside content), --pv-radius-lg for the larger boxes (a dialog, a drop zone)
+    # and --pv-radius-full for pills (badges, switch tracks)
     "--pv-radius": ("6px", None),
-    # the corners of the larger boxes, a dialog or a drop zone
+    "--pv-radius-sm": ("4px", None),
+    "--pv-radius-md": ("8px", None),
     "--pv-radius-lg": ("12px", None),
+    "--pv-radius-full": ("999px", None),
     "--pv-gap": ("1rem", None),
     "--pv-bg": ("#f7f7f7", "#090909"),
     "--pv-surface": ("#ffffff", "#171717"),
@@ -99,6 +121,11 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     "--pv-fill-ghost-hover": ("rgb(9 9 9 / 0.04)", "rgb(255 255 255 / 0.05)"),
     "--pv-fill-ghost-pressed": ("rgb(9 9 9 / 0.1)", "rgb(255 255 255 / 0.12)"),
     "--pv-fill-disabled": ("rgb(9 9 9 / 0.05)", "rgb(255 255 255 / 0.07)"),
+    # a recessed area (a read-only field, a stat, an editor gutter, a drop zone at rest):
+    # translucent, so it differs from whatever it sits on, the page or a surface
+    "--pv-fill-subtle": ("rgb(9 9 9 / 0.04)", "rgb(255 255 255 / 0.06)"),
+    # the backdrop behind a modal dialog, a sheet and the side drawer
+    "--pv-backdrop": ("rgb(0 0 0 / 0.45)", "rgb(0 0 0 / 0.65)"),
     # the keyboard focus ring of every control (2px, with a 2px gap) and the focus bar of a field,
     # and the ring of a destructive button - 3:1 against bg, surface and surface-2
     "--pv-focus": ("#461db8", "#a498fe"),
@@ -123,10 +150,16 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     # the colour of a tone is readable on the page, the surface and its own soft tint
     "--pv-ok": ("#17803d", "#17a34a"),
     "--pv-ok-soft": ("#dcfce7", "#052e16"),
-    "--pv-warn": ("#9d530f", "#f79009"),
+    "--pv-warn": ("#9d530f", "#ffbf38"),
     "--pv-warn-soft": ("#fff7d4", "#442106"),
     "--pv-bad": ("#bb251a", "#fa796f"),
     "--pv-bad-soft": ("#fef3f2", "#460d09"),
+    # the subtle-danger button on --pv-bad-soft: its fill under the pointer and pressed, its text
+    # at rest and under the pointer, and its text pressed - each text readable on its fill
+    "--pv-bad-soft-hover": ("#fee4e2", "#80231c"),
+    "--pv-bad-soft-pressed": ("#ffcdc9", "#9b2219"),
+    "--pv-bad-soft-text": ("#9b2219", "#ffcdc9"),
+    "--pv-bad-soft-text-pressed": ("#80231c", "#fee4e2"),
     # the fill of a destructive button, with --pv-accent-text on it: --pv-bad is a text colour,
     # too light a fill for white in the dark scheme
     "--pv-bad-fill": ("#bb251a", "#bb251a"),
@@ -149,7 +182,23 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     "--pv-chart-6": ("#4b8fcf", "#d9d44a"),
     # flat by default; an application brings shadows back by giving one
     "--pv-shadow": ("none", None),
+    # motion: the durations, which `prefers-reduced-motion` sets to 0s, and the easings
+    # a state changing colour: hover, press, selection
+    "--pv-duration-fast": ("0.1s", None),
+    # something appearing or leaving: an overlay, a menu, a toast, a busy area dimming
+    "--pv-duration": ("0.33s", None),
+    # larger moves: the side column changing width
+    "--pv-duration-slow": ("0.5s", None),
+    # state changes and moves, and the fades of a view update
+    "--pv-ease": ("ease-in-out", None),
+    # decelerating, for what appears
+    "--pv-ease-enter": ("cubic-bezier(0, 0, 0.38, 0.9)", None),
+    # accelerating, for what leaves
+    "--pv-ease-exit": ("cubic-bezier(0.2, 0, 1, 0.9)", None),
 }
+
+# the tokens `prefers-reduced-motion: reduce` sets to 0s, after every override
+_DURATIONS: Final[Sequence[Token]] = ("--pv-duration-fast", "--pv-duration", "--pv-duration-slow")
 
 # Which colour scheme is active - the one owner of the rule, which ``stylesheet()`` writes the
 # tokens by and every component with a rule of its own per scheme (``ui.logo``) derives its
@@ -285,8 +334,9 @@ class Branding(State):
         Overrides of the tokens. A text is the value in every color scheme, e.g.
         ``{"--pv-radius": "4px"}``; a ``LightDark`` gives one value to each scheme, e.g.
         ``{"--pv-accent-fg": LightDark(light="#166534", dark="#4ade80")}``, also to a token
-        without a dark value of its own (the fonts, ``--pv-size``, ``--pv-radius``,
-        ``--pv-radius-lg``, ``--pv-gap``, ``--pv-shadow``).
+        without a dark value of its own (the fonts, ``--pv-size``, the radii, ``--pv-gap``,
+        ``--pv-shadow`` and the motion tokens). Under ``prefers-reduced-motion: reduce`` the
+        durations are ``0s`` whatever an override says.
     icon : str | None
         Address of the favicon, written as ``<link rel="icon">`` by every page which does not
         give its own (``PageMeta.icon``). No ``type`` is written - browsers read it from the
@@ -308,7 +358,10 @@ class Branding(State):
         -------
         str
             The light scheme, followed by the dark one for the system preference and for an
-            explicit ``data-theme="dark"``. Derived from the table on every call, never stored.
+            explicit ``data-theme="dark"``, and last one block which sets the durations to ``0s``
+            under ``prefers-reduced-motion: reduce`` in every scheme, so no override undoes it. A
+            token without a dark value is written in the dark scheme only when a ``LightDark``
+            gives it one. Derived from the table on every call, never stored.
         """
         light: MutableMapping[str, str] = {}
         dark: MutableMapping[str, str] = {}
@@ -330,10 +383,14 @@ class Branding(State):
                     if dark_default is not None:
                         dark[name] = value
 
+        # the same selectors the blocks above use, last: equal specificity, so the later one wins
+        reduced = ", ".join((":root", SYSTEM_DARK_ROOT, FORCED_DARK_ROOT))
+        zeroed = "".join(f"    {name}: 0s;\n" for name in _DURATIONS)
         return (
             _block(":root", light, "light")
             + f"\n@media {DARK_MEDIA} {{\n"
             + _block(SYSTEM_DARK_ROOT, dark, "dark")
             + "}\n\n"
             + _block(FORCED_DARK_ROOT, dark, "dark")
+            + f"\n@media (prefers-reduced-motion: reduce) {{\n  {reduced} {{\n{zeroed}  }}\n}}\n"
         )

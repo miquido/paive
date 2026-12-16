@@ -53,7 +53,7 @@ PROSE: Final = htmx.style(
             **TEXT_STYLES["code-small"],
             "padding": "0.1em 0.3em",
             "background": "var(--pv-surface-2)",
-            "border-radius": "0.25rem",
+            "border-radius": "var(--pv-radius-sm)",
         },
         " pre": {"margin": "0 0 0.75rem"},
         " pre code": {

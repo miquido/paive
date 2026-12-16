@@ -4,6 +4,7 @@ from typing import Final
 from paive._hooks import SEARCH
 from paive._routing import Address
 from paive.components._base import (
+    STATE_MOTION,
     TEXT_STYLES,
     Action,
     ActionAttributes,
@@ -106,7 +107,8 @@ _SEGMENT: Final = htmx.style(
     padding="0 0.75rem",
     color="var(--seg-text)",
     cursor="pointer",
-    border_radius="0.25rem",
+    border_radius="var(--pv-radius-sm)",
+    transition=STATE_MOTION,
     when={
         ":hover": {"color": "var(--seg-hover-text)", "background": "var(--seg-hover)"},
         ":active": {"background": "var(--seg-press)"},

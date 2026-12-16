@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { TOAST_FADE } from "../client/hooks.js";
 import { DESKTOP, HTTP, PHONE, test } from "./fixtures.mjs";
 
 const FADE_MS = 8000; // the default fade of a status toast
@@ -27,7 +28,12 @@ test("a status toast appears without taking the focus and fades away", async ({ 
   // animation is finished instead of waited for, and the script of the page removes the toast at
   // its end, as it does at the end of the 8 seconds
   const duration = await toast.evaluate(
-    (element) => element.getAnimations()[0]?.effect?.getComputedTiming().duration,
+    (element, fade) =>
+      element
+        .getAnimations()
+        .find((animation) => animation.animationName === fade)
+        ?.effect?.getComputedTiming().duration,
+    TOAST_FADE,
   );
   expect(duration).toBe(FADE_MS);
   await toast.evaluate((element) => {

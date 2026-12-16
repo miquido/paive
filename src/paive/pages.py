@@ -29,7 +29,6 @@ from paive.components._base import is_empty, picked
 from paive.components._containers import PAGE_WIDTHS, PageWidth
 from paive.components._feedback import message
 from paive.components._icons import icon
-from paive.components._layout import VISUALLY_HIDDEN
 from paive.components._overlays import TOOLTIP_TIP
 from paive.components._toasts import toast_region
 from paive.markup import (
@@ -294,7 +293,7 @@ class SideCollapse(State):
     ``ui.list_row`` in the side shows its icon or its leading content alone - the label stays its
     accessible name and is shown in a tip beside it on hover and on keyboard focus, which Escape
     hides - and the title of a group of ``ui.nav_list`` is a divider; the button shows its icon,
-    and ``expand_label`` in the same tip. Give each item an icon (or a row its leading content):
+    and ``label`` in the same tip. Give each item an icon (or a row its leading content):
     collapsed, an item without one shows nothing but its tip. Under 900px the side is the drawer,
     never collapsed, and the button is not shown; nor is it without scripting, where the side stays
     expanded. Other content of the side (a search field, links) is not collapsed, and is clipped to
@@ -302,17 +301,14 @@ class SideCollapse(State):
 
     Parameters
     ----------
-    collapse_label : str | None
-        The text of the button while the side is expanded, which is its name, in the language of
-        the page; not empty. ``None`` is ``page_side_collapse_label`` of ``Texts`` where the page
-        is rendered.
-    expand_label : str | None
-        The name of the button while the side is collapsed (it shows only its icon then); not
-        empty. ``None`` is ``page_side_expand_label`` of ``Texts``.
+    label : str | None
+        The name of the button in both states, in the language of the page; not empty. It is the
+        visible text while the side is expanded; collapsed, the button shows only its icon and the
+        label is in the tip. The state is ``aria-expanded`` of the button, which the icon shows too.
+        ``None`` is ``page_side_label`` of ``Texts`` where the page is rendered.
     """
 
-    collapse_label: Annotated[str | None, Verifier(_verified_label("collapse label"))] = None
-    expand_label: Annotated[str | None, Verifier(_verified_label("expand label"))] = None
+    label: Annotated[str | None, Verifier(_verified_label("label"))] = None
 
 
 class PageSide(State):
@@ -349,9 +345,9 @@ class PageSide(State):
 
 def _side_toggle(collapse: SideCollapse, /) -> Node:
     # what is shown in each state is chosen by the styles from the attribute the page script puts
-    # on the side (base.css); the script keeps aria-expanded. The name is the visible text while
-    # expanded and the hidden one while collapsed, as only the part of the state is displayed.
-    # It is an item of the side too, whose label - the hidden text - the tip of the side says
+    # on the side (base.css); the script keeps aria-expanded. The one label is the name in both
+    # states; it is an item of the side too, so collapsed its label takes no room and the tip of the
+    # side says it
     texts: Texts = state_of(Texts)
     expanded: Mapping[str, str] = {PAGE_SIDE_WHEN: PAGE_SIDE_EXPANDED_PART}
     collapsed: Mapping[str, str] = {PAGE_SIDE_WHEN: PAGE_SIDE_COLLAPSED_PART}
@@ -359,17 +355,8 @@ def _side_toggle(collapse: SideCollapse, /) -> Node:
         htmx.span(icon("panel-left-close", size="small"), data=expanded),
         htmx.span(icon("panel-left-open", size="small"), data=collapsed),
         htmx.span(
-            texts.page_side_collapse_label
-            if collapse.collapse_label is None
-            else collapse.collapse_label,
-            data=expanded,
-        ),
-        htmx.span(
-            texts.page_side_expand_label
-            if collapse.expand_label is None
-            else collapse.expand_label,
-            data={**collapsed, SIDE_LABEL: ""},
-            css=VISUALLY_HIDDEN,
+            texts.page_side_label if collapse.label is None else collapse.label,
+            data={SIDE_LABEL: ""},
         ),
         type="button",
         aria_controls=_SIDE_ID,

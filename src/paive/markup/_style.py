@@ -212,11 +212,15 @@ class Rule(State):
         What follows the class in the selector: ``":hover"``, ``"[disabled]"``, ``" > p"``.
     condition : str | None
         Media condition, such as ``"(max-width: 900px)"``. ``None`` for a rule which always applies.
+    starting : bool
+        Whether the rule gives the values an element starts its transitions from when it is first
+        shown, written inside ``@starting-style``.
     """
 
     declarations: Annotated[Sequence[tuple[str, str]], Verifier(_verified_declarations)]
     suffix: Annotated[str, Verifier(_verified_suffix)] = ""
     condition: Annotated[str | None, Verifier(_verified_condition)] = None
+    starting: bool = False
 
     def written(self, name: str, /) -> str:
         """The rule as CSS for a class.
@@ -229,10 +233,14 @@ class Rule(State):
         Returns
         -------
         str
-            ``.name<suffix>{prop:value;...}``, wrapped in ``@media`` when the rule has a condition.
+            ``.name<suffix>{prop:value;...}``, wrapped in ``@starting-style`` for a starting rule
+            and then in ``@media`` when the rule has a condition.
         """
         body: str = ";".join(f"{prop}:{value}" for prop, value in self.declarations)
         rule: str = f".{name}{self.suffix}{{{body}}}"
+        if self.starting:
+            rule = f"@starting-style{{{rule}}}"
+
         return f"@media {self.condition}{{{rule}}}" if self.condition is not None else rule
 
 
@@ -299,6 +307,7 @@ def define_style(
     *,
     when: Mapping[str, Declarations] | None = None,
     media: Mapping[str, Declarations] | None = None,
+    starting: Mapping[str, Declarations] | None = None,
     **properties: Unpack[StyleProperties],
 ) -> Style:
     """Define a style.
@@ -320,6 +329,12 @@ def define_style(
         Names as in CSS.
     media : Mapping[str, Mapping[str, str | int | float]] | None
         Declarations by media condition, such as ``"(max-width: 900px)"``. Names as in CSS.
+    starting : Mapping[str, Mapping[str, str | int | float]] | None
+        The values a newly shown element starts its transitions from, written inside
+        ``@starting-style``. Keyed by what follows the class in the selector, as ``when`` is, with
+        ``""`` for the class itself: ``{"[open]": {"opacity": 0}}`` makes an element fade in when
+        it opens. These rules are written last: ``@starting-style`` adds no specificity, so an
+        earlier rule of the same specificity would override them. Names as in CSS.
     **properties : Unpack[StyleProperties]
         Properties, with underscores for hyphens and a trailing underscore for Python keywords:
         ``background_color="red"``, ``continue_="auto"``. Values may use the design tokens,
@@ -351,6 +366,7 @@ def define_style(
     base: Mapping[str, object] = {**given, **keywords}
     states: Mapping[str, object] = _keyed_by_text(when, what="when")
     conditions: Mapping[str, object] = _keyed_by_text(media, what="media")
+    initial: Mapping[str, object] = _keyed_by_text(starting, what="starting")
     if any(not condition.strip() for condition in conditions):
         raise MarkupError("A media condition cannot be empty - give the declarations directly")
 
@@ -369,6 +385,15 @@ def define_style(
                     condition=condition,
                 )
                 for condition, overrides in conditions.items()
+            ),
+            *(
+                make(
+                    Rule,
+                    declarations=_pairs(_mapping(values, what=suffix)),
+                    suffix=suffix,
+                    starting=True,
+                )
+                for suffix, values in initial.items()
             ),
         ),
     )

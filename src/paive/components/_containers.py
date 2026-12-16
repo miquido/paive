@@ -5,6 +5,7 @@ from haiway import State, Verifier
 
 from paive.components._base import (
     HEADINGS,
+    MEDIUM,
     TEXT_STYLES,
     Heading,
     Size,
@@ -79,6 +80,7 @@ _DISCLOSURE: Final = htmx.style(
         },
         "[open] > summary::before": {"transform": "rotate(45deg)"},
         " > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
+        " > summary:active": {"background": "var(--pv-fill-ghost-pressed)"},
         " > summary:focus-visible": {
             **focus_ring(-2),
         },
@@ -130,7 +132,6 @@ _SIDE_WIDTHS: Final[Mapping[Size, str]] = {
     "medium": "18rem",
     "large": "24rem",
 }
-_SPLIT_NARROW: Final = "(max-width: 900px)"
 _SPLIT: Final = htmx.style(display="grid", gap="var(--pv-gap)", align_items="start")
 # the width of the side pane and the side it sits on
 _SPLITS: Final[Mapping[Size, Mapping[SplitPosition, Style]]] = {
@@ -143,7 +144,7 @@ _SPLITS: Final[Mapping[Size, Mapping[SplitPosition, Style]]] = {
 # declared after ``_SPLITS``, so the one column of a narrow screen wins over its columns
 _SPLIT_COLLAPSES: Final[Mapping[Collapse, Style | None]] = {
     "never": None,
-    "narrow": htmx.style(media={_SPLIT_NARROW: {"grid-template-columns": "minmax(0, 1fr)"}}),
+    "narrow": htmx.style(media={MEDIUM: {"grid-template-columns": "minmax(0, 1fr)"}}),
 }
 
 # every style above, for the application to declare them

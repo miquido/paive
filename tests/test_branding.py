@@ -105,6 +105,65 @@ def test_a_light_override_alone_does_not_add_tokens_to_the_dark_scheme() -> None
     assert "--pv-font" not in dark
 
 
+_REDUCED = "@media (prefers-reduced-motion: reduce)"
+_DURATION_TOKENS: Sequence[Token] = ("--pv-duration-fast", "--pv-duration", "--pv-duration-slow")
+
+
+def test_the_new_tokens_are_written() -> None:
+    sheet = Branding().stylesheet()
+    for token in (
+        "--pv-radius-sm: 4px;",
+        "--pv-radius-md: 8px;",
+        "--pv-radius-full: 999px;",
+        "--pv-fill-subtle: rgb(9 9 9 / 0.04);",
+        "--pv-fill-subtle: rgb(255 255 255 / 0.06);",
+        "--pv-backdrop: rgb(0 0 0 / 0.45);",
+        "--pv-backdrop: rgb(0 0 0 / 0.65);",
+        "--pv-duration-fast: 0.1s;",
+        "--pv-duration: 0.33s;",
+        "--pv-duration-slow: 0.5s;",
+        "--pv-ease: ease-in-out;",
+        "--pv-ease-enter: cubic-bezier(0, 0, 0.38, 0.9);",
+        "--pv-ease-exit: cubic-bezier(0.2, 0, 1, 0.9);",
+    ):
+        assert token in sheet, token
+
+
+def test_the_dark_warn_is_the_one_of_the_design() -> None:
+    assert TOKENS["--pv-warn"] == ("#9d530f", "#ffbf38")
+
+
+def _reduced(branding: Branding) -> tuple[str, str]:
+    # what comes before the reduced-motion block, and the block
+    before, found, block = branding.stylesheet().partition(_REDUCED)
+    assert found
+    return before, block
+
+
+def test_the_reduced_motion_block_comes_last_and_names_exactly_the_durations() -> None:
+    before, block = _reduced(Branding())
+    assert block.count("@media") == 0
+    assert re.findall(r"(--pv-[\w-]+):", block) == list(_DURATION_TOKENS)
+    assert re.findall(r": ([^;]+);", block) == ["0s"] * len(_DURATION_TOKENS)
+    assert block.startswith(
+        ' {\n  :root, :root:not([data-theme="light"]), :root[data-theme="dark"] {'
+    )
+    assert "@media (prefers-color-scheme: dark)" in before
+    assert before.rstrip().endswith("}")
+
+
+def test_an_override_of_a_duration_is_still_zero_under_reduced_motion() -> None:
+    plain = Branding(variables={"--pv-duration": "1s"})
+    split = Branding(variables={"--pv-duration": LightDark(light="1s", dark="2s")})
+    for branding in (plain, split):
+        before, block = _reduced(branding)
+        assert "--pv-duration: 1s;" in before
+        assert "--pv-duration: 0s;" in block
+
+    assert "--pv-duration: 2s;" in _reduced(split)[0]
+    assert "--pv-duration: 2s;" not in _reduced(split)[1]
+
+
 # what a translucent token is painted over: it sits on the page or on a surface
 _UNDER: tuple[Token, Token] = ("--pv-bg", "--pv-surface")
 

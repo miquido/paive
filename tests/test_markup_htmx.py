@@ -583,6 +583,7 @@ def test_every_field_of_a_value_written_is_text_htmx_accepts() -> None:
         focus_scroll=False,
         swap_empty=True,
         target="#t",
+        fade="200ms",
     )
     intersection = Intersection(
         event="intersect", root="#r", root_margin="10px 5%", threshold="0.5"

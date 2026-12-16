@@ -58,7 +58,7 @@ def test_an_hstack_wraps_justifies_and_collapses_on_request() -> None:
     assert collapse is not None
     assert collapse.name in classes
     rule = _rule(collapse.name)
-    assert "@media (max-width:640px)" in rule
+    assert "@media (max-width:639.98px)" in rule
     assert "flex-direction:column" in rule
 
 

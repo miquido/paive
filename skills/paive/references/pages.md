@@ -49,12 +49,13 @@ served, so a page is written only within a handler, under the routing middleware
     3.5rem from 900px: the icons of a `ui.nav_list` and the leading content of a `ui.list_row` only,
     the label in a tip on hover and focus, the group titles as dividers. The browser's local storage
     keeps the choice for the origin under `paive:page-side-collapsed` (nothing where it refuses); the page script applies it on each
-    page and after a boosted swap. `collapse_label`/`expand_label` default to
-    `page_side_collapse_label`/`page_side_expand_label` of `Texts` (not blank). The button is not
-    shown under 900px (the drawer) nor without scripting; collapsed, it says `expand_label` in the
-    same tip. An item without an icon shows nothing but its tip, so give every item one; other
-    content of the side (a search field, links) is not collapsed and is clipped to the strip, so
-    keep it out of a side which collapses.
+    page and after a boosted swap. `label` (the button's name in both states, `aria-expanded`
+    carries the state) defaults to `page_side_label` of `Texts` (not blank). The button is not
+    shown under 900px (the drawer) nor without scripting; collapsed, it shows its icon and says
+    `label` in the same tip. An item without an icon shows nothing but its tip, so give every item one; other
+    content of the side (a search field, links) is not collapsed, is clipped to the strip and is
+    `inert` while collapsed, so keep it out of a side which collapses. The current link of a
+    `ui.nav_list` has a bar on the start edge.
 - `theme` is `"system"` (follows the preference of the user's system), `"light"` or `"dark"`; the
     last two write `data-theme` on `<html>`.
 - `script` is an `htmx.inline_script(text, data=...)`, written after the library's. There is no

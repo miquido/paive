@@ -151,6 +151,22 @@ body > main > form:last-child {
   background: var(--pv-surface);
   border: 1px solid var(--pv-border);
   border-radius: var(--pv-radius);
+  transition:
+    background-color var(--pv-duration-fast) var(--pv-ease),
+    color var(--pv-duration-fast) var(--pv-ease),
+    border-color var(--pv-duration-fast) var(--pv-ease),
+    box-shadow var(--pv-duration-fast) var(--pv-ease),
+    outline-color var(--pv-duration-fast) var(--pv-ease);
+}
+
+/* the button has a fill and an edge at rest, as a secondary button has: it takes the fills of one
+   under the pointer and pressed, not the ghost ones of a row */
+[data-page-menu]:hover {
+  background: var(--pv-fill-hover);
+}
+
+[data-page-menu]:active {
+  background: var(--pv-fill-pressed);
 }
 
 [data-page-menu]:focus-visible {
@@ -159,8 +175,20 @@ body > main > form:last-child {
 }
 
 /* narrow only: a popover opened here stays in the top layer when the window is widened, where
-   the column rules below take over */
+   the column rules below take over. The drawer and its backdrop fade in and out (MEDIUM of
+   components/_base.py is this width); the display and the top layer are held for the fade out */
 @media (max-width: 899.98px) {
+  [data-page-side],
+  [data-page-side]::backdrop {
+    transition:
+      opacity var(--pv-duration) var(--pv-ease-exit),
+      display var(--pv-duration) var(--pv-ease-exit),
+      overlay var(--pv-duration) var(--pv-ease-exit);
+    /* biome-ignore lint/suspicious/useBaseline: without it the drawer closes at once, as a browser
+       without popovers shows no drawer */
+    transition-behavior: allow-discrete;
+  }
+
   /* biome-ignore lint/suspicious/useBaseline: the side is a popover by design; without :popover-open
      support there is no popover to open */
   [data-page-side]:popover-open {
@@ -178,10 +206,34 @@ body > main > form:last-child {
     background: var(--pv-surface);
     border: 0;
     box-shadow: var(--pv-shadow);
+    transition-timing-function: var(--pv-ease-enter);
+  }
+
+  /* biome-ignore lint/suspicious/useBaseline: as above; a browser without popovers keeps the side
+     shown, as this rule is dropped with the selector */
+  [data-page-side]:not(:popover-open),
+  [data-page-side]::backdrop {
+    opacity: 0;
   }
 
   [data-page-side]::backdrop {
-    background: rgba(0, 0, 0, 0.45);
+    background: var(--pv-backdrop);
+  }
+
+  /* biome-ignore lint/suspicious/useBaseline: as above */
+  [data-page-side]:popover-open::backdrop {
+    opacity: 1;
+    transition-timing-function: var(--pv-ease-enter);
+  }
+
+  /* biome-ignore lint/suspicious/useBaseline: without it the drawer appears at once */
+  @starting-style {
+    /* biome-ignore lint/suspicious/useBaseline: as above */
+    [data-page-side]:popover-open,
+    /* biome-ignore lint/suspicious/useBaseline: as above */
+    [data-page-side]:popover-open::backdrop {
+      opacity: 0;
+    }
   }
 }
 
@@ -287,6 +339,12 @@ body > main > form:last-child {
     background: transparent;
     border: 0;
     border-radius: var(--pv-radius);
+    transition:
+      background-color var(--pv-duration-fast) var(--pv-ease),
+      color var(--pv-duration-fast) var(--pv-ease),
+      border-color var(--pv-duration-fast) var(--pv-ease),
+      box-shadow var(--pv-duration-fast) var(--pv-ease),
+      outline-color var(--pv-duration-fast) var(--pv-ease);
   }
 
   [data-page-side-toggle] > span {
@@ -302,6 +360,10 @@ body > main > form:last-child {
     background: var(--pv-fill-ghost-hover);
   }
 
+  [data-page-side-toggle]:active {
+    background: var(--pv-fill-ghost-pressed);
+  }
+
   [data-page-side-toggle]:hover svg {
     color: inherit;
   }
@@ -315,7 +377,7 @@ body > main > form:last-child {
 @media (min-width: 900px) {
   /* the column moves when its button is pressed, not when a page applies the stored state */
   body:not([hidden]):has(> [data-page-side][data-page-side-toggled]) {
-    transition: grid-template-columns 0.18s ease;
+    transition: grid-template-columns var(--pv-duration-slow) var(--pv-ease);
   }
 
   /* 3.5rem: the icons of 1rem in the middle of items of 2.5rem */
@@ -353,6 +415,23 @@ body > main > form:last-child {
     border: 0;
   }
 
+  /* the label and its bold weight are hidden, so the current link of a nav_list is marked by a bar
+     on its inline-start edge as well as by its tint (a row of a list_view has its own border). The
+     bar is generated, not a shadow, so it follows the direction of the text */
+  [data-page-side][data-page-side-collapsed] a[data-side-item][aria-current="page"] {
+    position: relative;
+  }
+
+  [data-page-side][data-page-side-collapsed] a[data-side-item][aria-current="page"]::before {
+    position: absolute;
+    inset-block: 0.25rem;
+    inset-inline-start: 0;
+    width: 3px;
+    content: "";
+    background: var(--pv-accent-fg);
+    border-radius: var(--pv-radius-full);
+  }
+
   /* the title of a group is a divider, but at the top of its list; its text stays the name of the
      group */
   [data-page-side][data-page-side-collapsed] [data-side-title] {
@@ -377,12 +456,6 @@ body > main > form:last-child {
   }
 }
 
-@media (min-width: 900px) and (prefers-reduced-motion: reduce) {
-  body:not([hidden]):has(> [data-page-side][data-page-side-toggled]) {
-    transition: none;
-  }
-}
-
 /* the indicators of htmx - the rules htmx adds itself, which the page asks it not to
    (includeIndicatorCSS), so that all styling is in this stylesheet */
 .htmx-indicator {
@@ -394,7 +467,57 @@ body > main > form:last-child {
 .htmx-request.htmx-indicator {
   visibility: visible;
   opacity: 1;
-  transition: opacity 200ms ease-in;
+  transition: opacity var(--pv-duration) var(--pv-ease);
+}
+
+/* an area which a request refreshes (client/busy.js marks the target of a request, or the element
+   its source names by data-busy, aria-busy) dims to say so, but only after 0.2s, so an answer which
+   comes at once shows nothing. The delay is on the busy rule alone: the fade in waits, the way
+   back is at once. Under reduced motion --pv-duration is 0s and the delay stays: the area switches
+   to the dim state after the delay, without moving. What marks itself busy and is no area stays
+   as it is: a button shows its own ring, a field (input, select, textarea, and the fieldset of a
+   segmented control) would read as disabled, the chat log stays busy for the length of a streamed
+   reply and a pending chat item shows its own dots, and the body is the target of a navigation,
+   which the browser shows itself. The opacity of an element cannot be undone in its children, so
+   an area which holds a loader (a progress, or what is marked data-loader: the ring of a spinner,
+   the bar of an upload and its word) is not dimmed itself: what is in it which neither is a loader nor holds
+   one is, from the area down along the path to each loader */
+[aria-busy="true"]:not(
+  button,
+  input,
+  select,
+  textarea,
+  fieldset,
+  body,
+  [data-chat-log],
+  [data-chat-pending]
+):not(:has(progress, [data-loader])),
+:is(
+    [aria-busy="true"]:not(
+      button,
+      input,
+      select,
+      textarea,
+      fieldset,
+      body,
+      [data-chat-log],
+      [data-chat-pending]
+    ):has(progress, [data-loader]),
+    [aria-busy="true"]:not(
+        button,
+        input,
+        select,
+        textarea,
+        fieldset,
+        body,
+        [data-chat-log],
+        [data-chat-pending]
+      ):has(progress, [data-loader])
+      :has(progress, [data-loader])
+  )
+  > :not(progress, [data-loader], :has(progress, [data-loader])) {
+  opacity: 0.6;
+  transition: opacity var(--pv-duration) var(--pv-ease) 0.2s;
 }
 
 /* a status toast fades out (TOAST_FADE in _hooks.py names it) */
@@ -411,9 +534,19 @@ body > main > form:last-child {
   }
 }
 
+/* an element fades in from transparent to its own opacity as it appears (ENTER in _hooks.py names
+   it), for --pv-duration, which is 0s under reduced motion */
+@keyframes pv-enter {
+  from {
+    opacity: 0;
+  }
+}
+
 /* the spinner turns, the dots of a typing indicator and the blocks of a skeleton pulse and the
-   stripe of an upload, 40% of its bar, runs across it (SPIN, PULSE and SLIDE in _hooks.py name
-   them); their styles hold them still under prefers-reduced-motion */
+   stripe of an upload, 40% of its bar, runs across it in the direction of the text (SPIN, PULSE and
+   SLIDE in _hooks.py name them). The loaders keep moving under prefers-reduced-motion, a loader
+   which stood still would look stuck: the stripe at half speed, the others as they are; only the
+   skeleton does not pulse then */
 @keyframes pv-spin {
   to {
     transform: rotate(360deg);
@@ -431,14 +564,22 @@ body > main > form:last-child {
   }
 }
 
+/* the stripe moves by translate, which a percentage reads against the stripe itself: from wholly
+   off the start edge of the bar to wholly off its end edge, 100% of the bar being 250% of the
+   stripe. In a right-to-left text the stripe starts at the right edge, and the bar (a loader) sets
+   --stripe-sign to -1, which the stripe inherits */
 @keyframes pv-slide {
   from {
-    transform: translateX(-100%);
+    translate: calc(var(--stripe-sign, 1) * -100%);
   }
 
   to {
-    transform: translateX(250%);
+    translate: calc(var(--stripe-sign, 1) * 250%);
   }
+}
+
+[data-loader]:dir(rtl) {
+  --stripe-sign: -1;
 }
 
 /* forced colors (high contrast) drop the colours of the page - what colour alone marks gets a

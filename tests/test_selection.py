@@ -208,6 +208,19 @@ def test_a_get_and_a_delete_include_the_checkboxes_of_the_form_a_post_sends_the_
     assert 'hx-include="#more"' in sent("post", "#more")
 
 
+def test_a_bulk_action_writes_its_icon_before_the_label_and_none_by_default() -> None:
+    action = Action(endpoint="/x", method="post")
+    selection = Selection(form=FORM)
+    plain = render(ui.bulk_actions(BulkAction(label="Go", action=action), selection=selection))
+    marked = render(
+        ui.bulk_actions(BulkAction(label="Go", action=action, icon="trash"), selection=selection)
+    )
+
+    assert "<svg" not in plain
+    assert "<svg" in marked
+    assert marked.index("<svg") < marked.index("Go</button>")
+
+
 def test_the_bar_refuses_no_action_and_a_status_which_cannot_be_formatted() -> None:
     selection = Selection(form=FORM)
     with pytest.raises(MarkupError, match="at least one"):

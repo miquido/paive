@@ -7,7 +7,8 @@ from paive._hooks import COPY, COPY_FROM, COPY_TEXT, DOWNLOAD_FRAME, SPIN
 from paive._routing import Address, address_for, download_address
 from paive.components import _icons
 from paive.components._base import (
-    ERROR_PAINT,
+    SPINNER,
+    STATE_MOTION,
     SYNC_DROP,
     SYNC_REPLACE,
     TEXT_STYLES,
@@ -84,8 +85,8 @@ _BUTTON: Final = htmx.style(
     {
         **TEXT_STYLES["label-medium"],
         "font-weight": 500,
-        # the spinner of a request in flight, which stands still with less motion
-        "--button-spin": f"{SPIN} 0.8s linear infinite",
+        # the spinner of a request in flight
+        "--button-spin": f"{SPIN} {SPINNER}",
     },
     display="inline-flex",
     align_items="center",
@@ -102,13 +103,13 @@ _BUTTON: Final = htmx.style(
     background="var(--pv-accent)",
     border="1px solid transparent",
     border_radius="var(--pv-radius)",
+    transition=STATE_MOTION,
     when={
         ":hover": {"text-decoration": "none"},
         ":focus-visible": focus_ring(2),
         **_when_disabled({"cursor": "not-allowed"}),
         **pending_rules(),
     },
-    media={"(prefers-reduced-motion: reduce)": {"--button-spin": "none"}},
 )
 # a state "a step or two darker" than the fill it starts from is that fill mixed with black, so the
 # dark scheme follows by itself
@@ -158,18 +159,16 @@ _BUTTON_VARIANTS: Final[Mapping[Variant, Style]] = {
             **_when_disabled(_DISABLED_FILL),
         },
     ),
-    # a quiet destructive button: the tint of an error and the text of an error on a tint (--pv-bad
-    # drawn towards --pv-text, which darkens it in the light scheme and lightens it in the dark
-    # one), the fill growing towards --pv-bad under the pointer and pressed
+    # a quiet destructive button: the tint of an error, a fill and a text of its own tokens at rest,
+    # under the pointer and pressed
     "subtle-danger": htmx.style(
-        color=ERROR_PAINT.text,
+        color="var(--pv-bad-soft-text)",
         background="var(--pv-bad-soft)",
         when={
-            f"{_ENABLED}:hover": {
-                "background": "color-mix(in srgb, var(--pv-bad-soft), var(--pv-bad) 10%)"
-            },
+            f"{_ENABLED}:hover": {"background": "var(--pv-bad-soft-hover)"},
             f"{_ENABLED}:active": {
-                "background": "color-mix(in srgb, var(--pv-bad-soft), var(--pv-bad) 20%)"
+                "color": "var(--pv-bad-soft-text-pressed)",
+                "background": "var(--pv-bad-soft-pressed)",
             },
             ":focus-visible": focus_ring(2, color="var(--pv-focus-danger)"),
             **_when_disabled(_DISABLED_FILL),

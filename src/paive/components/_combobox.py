@@ -119,7 +119,7 @@ _CHIP: Final = htmx.style(
     padding="0 0.25rem 0 0.5rem",
     color="var(--pv-text)",
     background="var(--pv-surface)",
-    border_radius="0.25rem",
+    border_radius="var(--pv-radius-sm)",
     media={"(forced-colors: active)": {"border": "1px solid ButtonText"}},
 )
 # the 24px hit area of the board, whose 0.75rem icon reaches the end of the chip: the margins take
@@ -137,7 +137,7 @@ _CHIP_REMOVE: Final = htmx.style(
     font="inherit",
     background="transparent",
     border=0,
-    border_radius="0.25rem",
+    border_radius="var(--pv-radius-sm)",
     cursor="pointer",
     when={
         " > svg": {"width": "0.75rem", "height": "0.75rem"},
@@ -167,7 +167,7 @@ _LISTBOX: Final = htmx.style(
             "min-height": "2rem",
             "padding": "0 0.5rem",
             "cursor": "pointer",
-            "border-radius": "0.25rem",
+            "border-radius": "var(--pv-radius-sm)",
         },
         " [role=option]:not(:last-child)": {"margin-bottom": "2px"},
         " [role=option][hidden]": {"display": "none"},

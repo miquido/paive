@@ -4,7 +4,17 @@ from paive._events import changed, on_changed
 from paive._localization import Language, Localization, language_address, localization_middleware
 from paive._media_sources import MediaSources
 from paive._origin import SameOrigin, same_origin
-from paive._placement import Append, Download, KeyedView, Prepend, Remove, View, update, view
+from paive._placement import (
+    Append,
+    Download,
+    KeyedView,
+    Motion,
+    Prepend,
+    Remove,
+    View,
+    update,
+    view,
+)
 from paive._routing import Address, Endpoint, Handler, address, current_request, routing
 from paive.binding import (
     Bounds,
@@ -98,6 +108,7 @@ __all__ = (
     "Localization",
     "Logo",
     "MediaSources",
+    "Motion",
     "MultipartForm",
     "Node",
     "PageMeta",

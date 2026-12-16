@@ -18,7 +18,8 @@ from paive._assets import (
     _current_css,  # pyright: ignore[reportPrivateUsage]
     _main_css,  # pyright: ignore[reportPrivateUsage]
 )
-from paive.branding import TOAST_FADE, TOKENS, asset_text
+from paive.branding import ENTER, TOAST_FADE, TOKENS, asset_text
+from paive.components._base import MEDIUM, NARROW, STATE_MOTION, WIDE
 from paive.markup import Style, Styles, htmx
 from tests._client import CLIENT, client_source
 from tools.fetch_fonts import (
@@ -113,8 +114,13 @@ def test_every_style_constant_of_the_components_is_in_the_main_stylesheet() -> N
         assert f".{style.name}" in sheet, style
 
 
-def test_base_styles_define_the_toast_animation_by_its_name() -> None:
-    assert f"@keyframes {TOAST_FADE} " in asset_text("paive", "base.css")
+def test_base_styles_define_the_toast_animations_by_their_names() -> None:
+    base = asset_text("paive", "base.css")
+    assert f"@keyframes {TOAST_FADE} " in base
+    # the entrance fades from transparent to the element's own opacity: it names no end
+    entrance = base.split(f"@keyframes {ENTER} ")[1].split("\n}\n")[0]
+    assert "opacity: 0;" in entrance
+    assert "to {" not in entrance
 
 
 def test_base_styles_use_the_tokens_for_what_they_cover() -> None:
@@ -171,7 +177,53 @@ def test_base_styles_hold_the_indicators_of_htmx() -> None:
     assert "visibility: visible;" in shown.group(1)
     assert ".htmx-request .htmx-indicator" in base
     assert ".htmx-request.htmx-indicator" in base
-    assert "transition: opacity 200ms ease-in" in base
+    assert "transition: opacity var(--pv-duration) var(--pv-ease);" in base
+
+
+def test_base_styles_media_queries_use_the_widths_of_the_components() -> None:
+    base = asset_text("paive", "base.css")
+    uppers = {float(re.findall(r"[\d.]+", query)[0]) for query in (NARROW, MEDIUM, WIDE)}
+    # a lower bound is the upper bound of the width below, .02px over it
+    allowed = {("max", width) for width in uppers} | {
+        ("min", round(width + 0.02)) for width in uppers
+    }
+    used = {
+        (kind, float(width)) for kind, width in re.findall(r"\((max|min)-width: ([\d.]+)px\)", base)
+    }
+    assert used
+    assert used <= allowed
+
+
+_NOT_AN_AREA = (
+    ":not( button, input, select, textarea, fieldset, body, [data-chat-log], [data-chat-pending] )"
+)
+_LOADER = "progress, [data-loader]"
+
+
+def test_base_styles_dim_a_busy_area_after_a_delay_and_not_a_control_or_the_chat_log() -> None:
+    base = " ".join(asset_text("paive", "base.css").split())
+    area = f'[aria-busy="true"]{_NOT_AN_AREA}'
+    assert (
+        f"{area}:not(:has({_LOADER})), :is( {area}:has({_LOADER}), {area}:has({_LOADER})"
+        f" :has({_LOADER}) ) > :not({_LOADER}, :has({_LOADER})) {{ opacity: 0.6;"
+        " transition: opacity var(--pv-duration) var(--pv-ease) 0.2s; }"
+    ) in base
+
+
+def test_base_styles_mark_the_current_item_of_a_collapsed_side_by_a_bar() -> None:
+    base = " ".join(asset_text("paive", "base.css").split())
+    current = '[data-page-side][data-page-side-collapsed] a[data-side-item][aria-current="page"]'
+    bar = base[base.index(f"{current}::before") :]
+    bar = bar[: bar.index("}")]
+    assert "inset-inline-start: 0;" in bar
+    assert "background: var(--pv-accent-fg);" in bar
+    assert "width: 3px;" in bar
+
+
+def test_base_styles_write_the_state_motion_of_the_components() -> None:
+    base = " ".join(asset_text("paive", "base.css").split())
+    # the menu button and the toggle of the side
+    assert base.count(f"transition: {STATE_MOTION};") == 2
 
 
 # what every harness starts with: the htmx the client script registers its extensions at, kept by
@@ -181,6 +233,8 @@ globalThis.extensions = {};
 globalThis.htmx = {
   registerExtension: (name, extension) => { extensions[name] = extension; return true; },
 };
+// a window of under 900px which does not prefer reduced motion and never changes
+globalThis.matchMedia = () => ({ matches: false, addEventListener: () => {} });
 """
 
 # the client script run against a minimal document, in whichever order its events come
@@ -493,29 +547,45 @@ new Function("document", "CustomEvent", "Element", "window", process.argv[1])(
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const result = {};
 
-// a toast is timed by its own duration once its animation begins
+// a toast is timed by its own duration once its animation begins: the animation of its fade, not
+// its entrance, and by no style
 {
-  const toast = new Element({ sel: ["[data-toast]"], attrs: { "data-toast": "3000" } });
+  const animated = (attrs) => {
+    const toast = new Element({ sel: ["[data-toast]"], attrs });
+    const timed = (animationName) => ({
+      animationName,
+      effect: { updateTiming: (timing) => { toast.timings.push([animationName, timing]); } },
+    });
+    toast.timings = [];
+    toast.getAnimations = () => [timed("pv-enter"), timed("pv-toast-fade")];
+    return toast;
+  };
+  const toast = animated({ "data-toast": "3000" });
   const other = new Element({ attrs: { "data-toast": "3000" } });
-  const broken = new Element({ sel: ["[data-toast]"], attrs: { "data-toast": "soon" } });
+  other.getAnimations = toast.getAnimations;
+  const broken = animated({ "data-toast": "soon" });
   for (const target of [toast, other, broken]) {
     fire("animationstart", { target, animationName: "pv-toast-fade" });
   }
-  result.toast = [toast.style.animationDuration ?? null, other.style.animationDuration ?? null,
-    broken.style.animationDuration ?? null];
+  result.toast = {
+    timings: toast.timings,
+    broken: broken.timings,
+    styles: [toast, other, broken].map((element) => element.style.animationDuration ?? null),
+  };
 
-  // only the fade of the toast times it and removes it: another animation of it does neither
-  const animated = new Element({ sel: ["[data-toast]"], attrs: { "data-toast": "3000" } });
-  animated.removed = false;
-  animated.remove = () => { animated.removed = true; };
-  fire("animationstart", { target: animated, animationName: "entrance" });
-  fire("animationend", { target: animated, animationName: "entrance" });
-  const otherEnd = animated.removed;
-  fire("animationend", { target: animated, animationName: "pv-toast-fade" });
+  // only the fade of the toast times it and removes it: another animation of it does neither,
+  // also when the entrance ends before the fade
+  const entering = animated({ "data-toast": "3000" });
+  entering.removed = false;
+  entering.remove = () => { entering.removed = true; };
+  fire("animationstart", { target: entering, animationName: "pv-enter" });
+  fire("animationend", { target: entering, animationName: "pv-enter" });
+  const otherEnd = entering.removed;
+  fire("animationend", { target: entering, animationName: "pv-toast-fade" });
   result.toastAnimations = {
-    timedByAnother: animated.style.animationDuration ?? null,
+    timedByAnother: entering.timings.length,
     removedByAnother: otherEnd,
-    removedByFade: animated.removed,
+    removedByFade: entering.removed,
   };
 }
 
@@ -910,13 +980,17 @@ def _client_behaviour() -> Mapping[str, Any]:
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
 def test_a_toast_is_timed_by_its_own_duration_once_its_animation_begins() -> None:
-    assert _client_behaviour()["toast"] == ["3000ms", None, None]
+    assert _client_behaviour()["toast"] == {
+        "timings": [["pv-toast-fade", {"duration": 3000}]],
+        "broken": [],
+        "styles": [None, None, None],
+    }
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node")
 def test_a_toast_is_timed_and_removed_by_its_fade_only() -> None:
     assert _client_behaviour()["toastAnimations"] == {
-        "timedByAnother": None,
+        "timedByAnother": 0,
         "removedByAnother": False,
         "removedByFade": True,
     }

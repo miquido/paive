@@ -30,7 +30,7 @@ from urllib.parse import urlsplit
 from haiway import State, Verifier, Verifying
 
 from paive._events import ON_READY, STREAM_END
-from paive._hooks import BUSY
+from paive._hooks import BUSY, SIDE_DRAWER
 from paive._routing import Address, Endpoint, Handler, Resolved, checked_method, resolve
 from paive.markup import (
     Child,
@@ -97,22 +97,62 @@ TEXT_STYLES: Final[Mapping[TextStyle, Mapping[str, str | int]]] = {
     },
 }
 
+# the fade of everything shown over the page: opacity only - the panels are placed by the browser or
+# the client script, never moved by a transform. What is shown is at opacity 1 and fades in from
+# ``@starting-style``; what is closed is at 0 and the ``display`` and ``overlay`` of the closing
+# element wait for the fade (``allow-discrete``), so where the browser supports it (Chromium) it
+# fades out, and where it does not it closes at once. The tokens hold the durations at 0s under
+# reduced motion
+_DISCRETE: Final = (
+    "display var(--pv-duration) allow-discrete, overlay var(--pv-duration) allow-discrete"
+)
+_FADE_IN: Final = f"opacity var(--pv-duration) var(--pv-ease-enter), {_DISCRETE}"
+FADE_OUT: Final = f"opacity var(--pv-duration) var(--pv-ease-exit), {_DISCRETE}"
+SHOWN: Final[Mapping[str, str | int]] = {"opacity": 1, "transition": _FADE_IN}
+HIDDEN: Final[Mapping[str, str | int]] = {"opacity": 0}
+OPEN_POPOVER: Final[Mapping[str, Mapping[str, str | int]]] = {":popover-open": SHOWN}
+FROM_HIDDEN_POPOVER: Final[Mapping[str, Mapping[str, str | int]]] = {":popover-open": HIDDEN}
 # the popover of a menu or a ``popover`` is placed by the browser next to its invoker (its implicit
 # anchor, as the invoker names it by ``commandfor`` or ``popovertarget``), flipping to the other
 # side where it would not fit. A browser which does not know ``position-area`` ignores the
-# declaration, and the client script places the panel by script
+# declaration, and the client script places the panel by script. It fades like everything shown over
+# the page
 ANCHORED_PANEL: Final = htmx.style(
     max_width="min(24rem, calc(100vw - 1rem))",
-    max_height="min(24rem, calc(100vh - 1rem))",
+    max_height="min(24rem, calc(100dvh - 1rem))",
     overflow="auto",
     margin=0,
     color="var(--pv-text)",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="0.5rem",
+    border_radius="var(--pv-radius-md)",
     box_shadow="var(--pv-shadow)",
     position_try_fallbacks="flip-block, flip-inline",
+    opacity=0,
+    transition=FADE_OUT,
+    when=OPEN_POPOVER,
+    starting=FROM_HIDDEN_POPOVER,
 )
+
+# the widths the layout changes at, the one set every component and base.css use (a test compares
+# base.css): under ``NARROW`` a phone, where rows stack; under ``MEDIUM`` the side column is a
+# drawer (``SIDE_DRAWER`` of ``_hooks``, which the client script reads too); under ``WIDE`` a grid
+# of two columns becomes one. Each upper bound ends .02px under the next lower bound, so no width
+# falls between two rules
+NARROW: Final = "(max-width: 639.98px)"
+MEDIUM: Final = SIDE_DRAWER
+WIDE: Final = "(max-width: 1099.98px)"
+# the change of the colours of a state - hover, press, selection - which every control which
+# changes colour transitions by: paint only, never layout, so nothing reflows; the tokens hold it
+# at 0s under reduced motion
+STATE_MOTION: Final = ", ".join(
+    f"{prop} var(--pv-duration-fast) var(--pv-ease)"
+    for prop in ("background-color", "color", "border-color", "box-shadow", "outline-color")
+)
+# one turn of a spinner and of the ring of a busy button
+SPINNER: Final = "0.8s linear infinite"
+# the corner of a small mark: the track of a bar, the box of a check, half the small radius
+MARK_RADIUS: Final = "calc(var(--pv-radius-sm) / 2)"
 # ``start`` extends the panel from the start edge of the invoker towards the end of the line,
 # ``end`` the other way
 ANCHOR_AREAS: Final[Mapping[Anchor, Style]] = {
@@ -420,12 +460,15 @@ def places_itself(node: object, /) -> TypeGuard[Element]:
 def partial(
     identifier: str,
     nodes: Sequence[Node],
-    swap: Literal["outerHTML", "outerMorph", "beforeend", "afterbegin"],
+    swap: Literal["outerHTML", "outerMorph", "beforeend", "afterbegin", "delete"],
     where: str,
     /,
+    *,
+    fade: str | None,
 ) -> Node:
-    """The partial which places ``nodes`` at the element of ``identifier``; ``where`` names them in
-    the error (internal, for ``update`` and ``chat_stream``).
+    """The partial which places ``nodes`` at the element of ``identifier`` (none for ``delete``);
+    ``where`` names them in the error, ``fade`` is the time the page script fades the change for,
+    none when ``None`` (internal, for ``update`` and ``chat_stream``).
 
     htmx swaps an element placed out of band inside a partial where it stands, so a toast in it
     would never reach the toast region: that is a ``MarkupError``.
@@ -436,7 +479,9 @@ def partial(
             "pass it to update as a change of its own, or to chat_stream as an item of its own"
         )
 
-    return htmx.place(f"#{identifier}", *nodes, swap=swap)
+    return htmx.place(
+        f"#{identifier}", *nodes, swap=swap if fade is None else htmx.swap(swap, fade=fade)
+    )
 
 
 def _holds_oob(nodes: Iterable[Node], /) -> bool:

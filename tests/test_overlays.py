@@ -1,9 +1,11 @@
 import pytest
-from haiway import ValidationError
+from haiway import ValidationError, ctx
 
 from paive.components import Action, Target
+from paive.components._base import ANCHORED_PANEL
 from paive.components._overlays import (
     _DIALOG,
+    _MODAL_FADE,
     _SHEETS,
     DIALOG_LOAD,
     POPOVER,
@@ -18,6 +20,7 @@ from paive.components._overlays import (
     tooltip,
 )
 from paive.markup import MarkupError, render
+from paive.texts import Texts
 from tests._client import client_source
 from tests._helpers import compact, contrast, scheme_values
 
@@ -46,7 +49,7 @@ def test_every_side_of_a_sheet_has_a_style_of_its_own() -> None:
     sheets = compact(STYLES)
     assert "margin-inline:auto 0" in sheets
     assert "margin-inline:0 auto" in sheets
-    assert "max-height:85vh" in sheets
+    assert "max-height:85dvh" in sheets
 
 
 def test_a_sheet_refuses_an_unknown_side_and_heading() -> None:
@@ -348,11 +351,12 @@ def test_the_close_button_of_a_dialog_is_a_small_ghost_icon_button_named_by_its_
     assert ">Zamknij<" not in button
 
 
-def test_a_dialog_is_a_panel_of_the_surface_without_an_edge_or_a_shadow() -> None:
+def test_a_dialog_is_a_panel_of_the_surface_with_an_edge_and_a_shadow() -> None:
     css = _DIALOG.css.replace(": ", ":")
     for declaration in (
         "background:var(--pv-surface)",
-        "border:none",
+        "border:1px solid var(--pv-border)",
+        "max-height:calc(100dvh - 2rem)",
         "border-radius:var(--pv-radius-lg)",
         "padding:1.5rem",
         "min-width:min(25rem, calc(100vw - 2rem))",
@@ -360,8 +364,10 @@ def test_a_dialog_is_a_panel_of_the_surface_without_an_edge_or_a_shadow() -> Non
         "box-shadow:var(--pv-shadow)",
     ):
         assert declaration in css, declaration
-    # the scrim is not a token: WebKit resolves ``light-dark()`` on a backdrop by the system scheme
-    assert "rgba(0, 0, 0, 0.45)" in css
+    assert "background:var(--pv-backdrop)" in css
+    assert "rgba(" not in css
+    for side in _SHEETS.values():
+        assert "border:1px solid var(--pv-border)" in side.css.replace(": ", ":")
 
 
 def test_a_sheet_is_from_23_75_to_30_rem_wide_and_divides_its_header_from_its_body() -> None:
@@ -377,10 +383,83 @@ def test_a_sheet_is_from_23_75_to_30_rem_wide_and_divides_its_header_from_its_bo
     assert "overflow-y:auto" in sheets
 
 
-def test_a_confirm_dialog_cancels_with_a_secondary_button_and_has_no_close_button() -> None:
+def test_a_confirm_dialog_cancels_with_a_secondary_button_and_has_a_close_button() -> None:
     html = render(confirm_dialog(id=TARGET, title="T", message="m", action=_delete()))
-    assert html.count("<button") == 2
-    assert 'aria-label="Close"' not in html
+    assert html.count("<button") == 3
+    head = html.split("</header>")[0]
+    assert 'command="close" commandfor="panel" aria-label="Close" title="Close"' in head
+    assert "<svg" in head
+
+
+@pytest.mark.asyncio
+async def test_the_close_button_of_a_confirm_dialog_is_named_by_the_texts() -> None:
+    async with ctx.scope("test", Texts(dialog_close_label="Zamknij")):
+        html = render(confirm_dialog(id=TARGET, title="T", message="m", action=_delete()))
+    assert 'aria-label="Zamknij"' in html
+
+
+def test_the_close_button_of_a_confirm_dialog_is_named_by_its_keyword() -> None:
+    html = render(
+        confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), close_label="Zamknij")
+    )
+    assert 'command="close" commandfor="panel" aria-label="Zamknij" title="Zamknij"' in html
+    with pytest.raises(MarkupError):
+        confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), close_label=" ")
+
+
+def test_the_confirm_button_has_an_icon_when_asked_and_none_otherwise() -> None:
+    plain = render(confirm_dialog(id=TARGET, title="T", message="m", action=_delete()))
+    with_icon = render(
+        confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), confirm_icon="trash")
+    )
+    confirm = with_icon.split("<button")[-1]
+    assert confirm.index("<svg") < confirm.index("Confirm")
+    assert 'aria-hidden="true"' in confirm
+    assert plain.count("<svg") == 1
+    assert with_icon.count("<svg") == 2
+    with pytest.raises(MarkupError):
+        confirm_dialog(
+            id=TARGET,
+            title="T",
+            message="m",
+            action=_delete(),
+            confirm_icon="nope",  # pyright: ignore[reportArgumentType]
+        )
+
+
+def test_dialogs_sheets_popovers_and_tooltips_fade_in_and_out_by_opacity_only() -> None:
+    sheets = compact(STYLES)
+    assert "transform" not in sheets
+    # the dialog and the sheet fade in from nothing, and their backdrop with them
+    assert f"@starting-style{{.{_MODAL_FADE.name}[open]{{opacity:0}}}}" in sheets
+    assert f"@starting-style{{.{_MODAL_FADE.name}[open]::backdrop{{opacity:0}}}}" in sheets
+    # closed they are transparent, and display waits for the fade: Chromium fades out
+    css = _MODAL_FADE.css.replace(": ", ":")
+    assert "opacity:0;transition:opacity var(--pv-duration) var(--pv-ease-exit)" in css
+    assert "display var(--pv-duration) allow-discrete" in css
+    assert "overlay var(--pv-duration) allow-discrete" in css
+    assert "[open]{opacity:1;transition:opacity var(--pv-duration) var(--pv-ease-enter)" in css
+    # the panel of a popover, a menu and a list, and the tip of a tooltip, are popovers
+    for style in (ANCHORED_PANEL, TOOLTIP_TIP):
+        css = style.css.replace(": ", ":")
+        assert "opacity:0" in css
+        assert (
+            ":popover-open{opacity:1;transition:opacity var(--pv-duration) var(--pv-ease-enter)"
+            in css
+        )
+        assert f"@starting-style{{.{style.name}:popover-open{{opacity:0}}}}" in sheets
+    assert "var(--pv-ease-exit)" in ANCHORED_PANEL.css
+
+
+def test_a_dialog_and_a_sheet_carry_the_modal_fade() -> None:
+    assert _MODAL_FADE.name in render(sheet(id=TARGET, title="T"))
+    confirmed = confirm_dialog(id=TARGET, title="T", message="m", action=_delete())
+    assert _MODAL_FADE.name in render(confirmed)
+
+
+def test_a_popover_panel_carries_the_fade() -> None:
+    html = render(popover("Open", "x", id="p"))
+    assert ANCHORED_PANEL.name in html
 
 
 def test_a_popover_has_the_padding_of_the_design() -> None:
@@ -395,7 +474,7 @@ def test_a_tooltip_is_inverted_small_and_has_no_arrow() -> None:
         "color:var(--pv-surface)",
         "font-size:0.75rem",
         "padding:0.25rem 0.5rem",
-        "border-radius:0.25rem",
+        "border-radius:var(--pv-radius-sm)",
         "max-width:min(15rem, calc(100vw - 1rem))",
     ):
         assert declaration in css, declaration

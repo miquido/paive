@@ -7,8 +7,10 @@ from paive._events import on_changed, verified_key
 from paive._routing import Address, address_for
 from paive.components._base import (
     HEADINGS,
+    NARROW,
     SYNC_REPLACE,
     TEXT_STYLES,
+    WIDE,
     Heading,
     Size,
     Target,
@@ -95,8 +97,8 @@ _STAT: Final = htmx.style(
     display="grid",
     gap="0.25rem",
     padding="0.75rem 1rem",
-    background="var(--pv-bg)",
-    border_radius="0.5rem",
+    background="var(--pv-fill-subtle)",
+    border_radius="var(--pv-radius-md)",
     when={
         " > span": {
             **TEXT_STYLES["paragraph-small"],
@@ -111,7 +113,7 @@ _COLUMNS: Final = htmx.style(
     grid_template_columns="minmax(16rem, 26rem) minmax(0, 1fr)",
     gap="var(--pv-gap)",
     align_items="start",
-    media={"(max-width: 1100px)": {"grid-template-columns": "minmax(0, 1fr)"}},
+    media={WIDE: {"grid-template-columns": "minmax(0, 1fr)"}},
 )
 _BUTTON_GROUP: Final = htmx.style(
     display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem"
@@ -153,9 +155,6 @@ _COLUMNS_LAYOUTS: Final[Mapping[Literal["sidebar", "even"], Style | None]] = {
     "even": htmx.style(grid_template_columns="repeat(2, minmax(0, 1fr))"),
 }
 
-# below this width an ``hstack`` with ``collapse="narrow"`` is a column - the one breakpoint of the
-# stacks and the steps, a phone in portrait to a small tablet
-NARROW: Final = "(max-width: 640px)"
 # the items of a stack or a grid may shrink below their content, so none pushes the row wider than
 # its container
 _ITEMS_SHRINK: Final = {" > *": {"min-width": 0}}

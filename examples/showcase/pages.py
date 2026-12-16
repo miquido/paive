@@ -3,7 +3,7 @@
 import asyncio
 import csv
 import io
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime, timedelta
 
 from haiway import ValidationError, ctx
@@ -411,6 +411,7 @@ async def task_page(request: Request) -> Response:
             message=f"{task.title} is removed for good.",
             action=Action(endpoint=Endpoint(actions.delete_and_leave, task_id=task.id)),
             confirm_label="Delete",
+            confirm_icon="trash",
         ),
         current=tasks,
         crumbs=[Crumb(label="Tasks", href=tasks), Crumb(label=task.title)],
@@ -531,6 +532,7 @@ async def activity(request: Request) -> Response:
                     ),
                 ),
             ),
+            wrap=True,
         ),
     )
 
@@ -549,6 +551,29 @@ async def activity_download(request: Request) -> Response:
         return refusal("There is no such number of rows.", status_code=404)
 
     return download_response(export_csv(rows), filename="activity.csv")
+
+
+def tasks_csv(tasks: Sequence[Task], /) -> str:
+    """The tasks as CSV."""
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(("id", "title", "status", "priority", "assignee"))
+    for task in tasks:
+        writer.writerow((task.id, task.title, task.status, task.priority, task.assignee))
+
+    return out.getvalue()
+
+
+async def tasks_download(request: Request) -> Response:
+    """The tasks of the ``?selected=`` keys as a file; keys of tasks which are gone are skipped."""
+    found = (
+        data.TASKS.get(int(key))
+        for key in request.query_params.getlist("selected")
+        if key.isdigit()
+    )
+    return download_response(
+        tasks_csv([task for task in found if task is not None]), filename="tasks.csv"
+    )
 
 
 async def activity_more(request: Request) -> Response:

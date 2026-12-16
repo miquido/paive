@@ -49,6 +49,7 @@ def accepted() -> None:
     htmx.div(role=["button", "link"], class_=["a", None, False])
     htmx.button(hx_config={"timeout": 1000, "credentials": "include"}, hx_headers={"X-A": "b"})
     htmx.style(margin=0, width="10rem", opacity=0.5, z_index=2, continue_="auto")
+    htmx.style(opacity=1, starting={"": {"opacity": 0}, "[open]": {"opacity": 0}})
     sent: HxAttributes = {"hx_get": "items", "hx_swap": htmx.swap("none"), "hx_boost": True}
     htmx.button("Go", **sent)
     htmx.form(**Action(endpoint="items", method="put", swap="outerHTML").attributes())

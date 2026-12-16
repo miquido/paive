@@ -179,6 +179,9 @@ AUTOFOCUS: Final = "autofocus"
 # the suffix of the id of the error of a control: ``<control id>-error``. The error summary and the
 # client script (the chat composer, the drop zone, the JSON editor) find the element by it
 ERROR_SUFFIX: Final = "-error"
+# the suffix of the id of the hint of a control: ``<control id>-hint``. An error replaces the hint,
+# and the drop zone hides it by this id while its script shows one
+HINT_SUFFIX: Final = "-hint"
 
 # the attribute which marks the root of a ``graph``, the one the client script draws the links of;
 # its value is the direction. The nodes carry their key as ``-node``, the waypoints of the long
@@ -263,6 +266,10 @@ MENU: Final = "menu"
 PAGE_SKIP_LINK: Final = "skip-link"
 PAGE_MENU: Final = "page-menu"
 PAGE_SIDE: Final = "page-side"
+# the width under which the side column is the drawer and above which it is a column, which
+# collapses (``components._base.MEDIUM`` is this one, so base.css and the components share it): the
+# client script reads it to know when the collapsed column clips
+SIDE_DRAWER: Final = "(max-width: 899.98px)"
 # the collapse of the side column from 900px (``PageSide(collapse=...)``): the button at its top
 # which collapses and expands it, the attribute the client script puts on the side while it is
 # collapsed, and the key of the browser's local storage which keeps that across pages (``1`` while
@@ -279,6 +286,11 @@ PAGE_SIDE_WHEN: Final = "page-side-when"
 PAGE_SIDE_EXPANDED_PART: Final = "expanded"
 PAGE_SIDE_COLLAPSED_PART: Final = "collapsed"
 PAGE_SIDE_TIP: Final = "page-side-tip"
+# what the client script makes inert while the side is collapsed from 900px (what the narrow column
+# clips: anything which is no item, no title of a group and not the tip, and what follows the label
+# in an item) carries this attribute too, so that it lifts only the inert it set, never one of the
+# application or of a fade
+PAGE_SIDE_CLIPPED: Final = "page-side-clipped"
 # what a collapsed side shows of an item (a link of ``nav_list``, a ``list_row``, the button which
 # collapses the side): the item marked ``SIDE_ITEM`` keeps what comes before its ``SIDE_LABEL`` (an
 # icon, a leading avatar) and hides the label and all after it; the text of the label is what the
@@ -385,12 +397,30 @@ ANCHOR_END: Final = "end"
 # the names of the animations - keyframes of base.css (styles in code cannot hold at-rules), used
 # by the styles of the components. This module owns them: ``branding`` imports this one, not the
 # other way round, and the client script reads ``TOAST_FADE`` from the file generated from here;
-# ``branding`` exports the first three. ``TOAST_FADE`` is the one a status toast fades by - the
-# client script reacts to it only, by the name of its keyframes. ``SPIN`` turns a spinner, ``PULSE``
+# ``branding`` exports all but ``SLIDE``. ``TOAST_FADE`` is the one a status toast fades by - the
+# client script reacts to it only, by the name of its keyframes. ``ENTER`` fades an element in from
+# transparent (a toast as it appears), for ``--pv-duration``. ``SPIN`` turns a spinner, ``PULSE``
 # pulses the dots of a typing indicator and the blocks of a skeleton, ``SLIDE`` runs the stripe of
-# the bar of an upload (``drop_zone``, internal) across it; their styles hold them still under
-# prefers-reduced-motion
+# the bar of an upload (``drop_zone``, internal) across it. prefers-reduced-motion leaves them
+# running, since a loader which stood still would look stuck: the stripe of an upload runs at half
+# speed, and only the blocks of a skeleton do not pulse
 TOAST_FADE: Final = "pv-toast-fade"
+ENTER: Final = "pv-enter"
 SPIN: Final = "pv-spin"
 PULSE: Final = "pv-pulse"
 SLIDE: Final = "pv-slide"
+# a loader (the ring of a spinner, the bar of an upload and its word): a busy area which holds one
+# dims what is around it, not the loader (base.css; a ``progress`` is a loader by its element)
+LOADER: Final = "loader"
+
+# the modifier of ``hx-swap`` which carries the duration a view update fades for, as in
+# ``outerHTML pvFade:200ms`` (``htmx.swap(fade=...)``, written by ``update``): what goes in fades
+# in, what a ``delete`` takes out fades out and leaves after it. htmx keeps a modifier it does not
+# know in the swap it parsed, where the client script reads it. Both fade by the token of
+# ``branding.TOKENS`` named here, read from the root of the page
+FADE: Final = "pvFade"
+EASE: Final = "--pv-ease"
+# the start of the fresh id an element a faded ``delete`` takes out gets for the length of its fade
+# (a random part follows), so no later answer finds it by its old id and a morph does not reuse it;
+# for the reader only: nothing tells a leaving element by it
+LEAVING: Final = "pv-leaving-"

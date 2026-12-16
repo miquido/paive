@@ -288,6 +288,14 @@ def add(form: TaskForm, attachments: Sequence[str] = ()) -> Task:
     return task
 
 
+def duplicate(task: Task, /) -> Task:
+    """Keep a copy of a task under a new id; the history of its description starts over."""
+    number = next(_ids)
+    copy = task.updating(id=number, title=f"{task.title} (copy)", previous="")
+    TASKS[number] = copy
+    return copy
+
+
 def save(task: Task, /) -> Task:
     TASKS[task.id] = task
     return task

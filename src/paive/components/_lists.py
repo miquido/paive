@@ -7,6 +7,8 @@ from paive._context import state_of
 from paive._hooks import SIDE_ITEM, SIDE_LABEL, SIDE_TITLE
 from paive._routing import Address, address, address_for, comparable
 from paive.components._base import (
+    NARROW,
+    STATE_MOTION,
     TEXT_STYLES,
     Target,
     accessible_name,
@@ -18,7 +20,7 @@ from paive.components._base import (
     picked,
     relative_hint,
 )
-from paive.components._layout import MUTED, NARROW, VISUALLY_HIDDEN
+from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts
 
@@ -43,7 +45,11 @@ _ROW: Final = htmx.style(
     padding="0.5rem 0.75rem",
 )
 _ROW_LINK: Final = htmx.style(
-    when={":hover": {"background": "var(--pv-fill-ghost-hover)"}},
+    transition=STATE_MOTION,
+    when={
+        ":hover": {"background": "var(--pv-fill-ghost-hover)"},
+        ":active": {"background": "var(--pv-fill-ghost-pressed)"},
+    },
 )
 # the current row marks itself by a border and a bold title, not by a colour alone; the padding
 # makes up for the border, so the content does not move
@@ -100,13 +106,15 @@ _NAV: Final = htmx.style(
             "color": "var(--pv-text)",
             "text-decoration": "none",
             "border-radius": "var(--pv-radius)",
+            "transition": STATE_MOTION,
         },
         " a svg": {"color": "var(--pv-icon)"},
         " a:hover": {"background": "var(--pv-fill-ghost-hover)"},
+        " a:active": {"background": "var(--pv-fill-ghost-pressed)"},
         " a:hover svg": {"color": "inherit"},
         " a:focus-visible": focus_ring(-2),
-        # the current item is told by its fill, a colour and a bold weight - no bar; the weight is
-        # the cue which does not rest on colour
+        # the current item is told by its fill, a colour and a bold weight; the weight is the cue
+        # which does not rest on colour (a collapsed side column of a page adds a bar, base.css)
         ' a[aria-current="page"]': {
             "font-weight": 600,
             "color": "var(--pv-accent-fg)",
@@ -124,7 +132,7 @@ _NAV_BADGE_TEXT: Final = htmx.style(
     padding="0 0.25rem",
     color="var(--pv-muted)",
     background="var(--pv-fill)",
-    border_radius="0.25rem",
+    border_radius="var(--pv-radius-sm)",
 )
 # the title of a group is plain text, not a heading: a heading would fill the outline of the page
 # with the entries of its navigation; the side is the surface, where the tertiary text is allowed

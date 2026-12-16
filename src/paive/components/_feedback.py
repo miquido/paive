@@ -3,11 +3,14 @@ from math import isfinite
 from typing import Final
 
 from paive._context import state_of
+from paive._hooks import LOADER
 from paive._routing import Address, address_for
 from paive.branding import PULSE, SPIN
 from paive.components import _icons
 from paive.components._base import (
     HEADINGS,
+    MARK_RADIUS,
+    SPINNER,
     TEXT_STYLES,
     TONE_TINTS,
     Heading,
@@ -37,7 +40,7 @@ _MESSAGE: Final = htmx.style(
     margin="0 0 0.75rem",
     color="var(--pv-muted)",
     background="var(--pv-fill)",
-    border_radius="0.5rem",
+    border_radius="var(--pv-radius-md)",
 )
 _MESSAGE_ICON: Final = htmx.style(flex="none", margin_block="0.125rem")
 _BADGE: Final = htmx.style(
@@ -48,7 +51,7 @@ _BADGE: Final = htmx.style(
     padding="0 0.5rem",
     color="var(--pv-muted)",
     background="var(--pv-fill)",
-    border_radius="999px",
+    border_radius="var(--pv-radius-full)",
     white_space="nowrap",
 )
 
@@ -77,12 +80,15 @@ _PROGRESS_BAR: Final = htmx.style(
     overflow="hidden",
     background="var(--pv-border)",
     border=0,
-    border_radius="2px",
+    border_radius=MARK_RADIUS,
     accent_color="var(--pv-accent-fg)",
     when={
-        "::-webkit-progress-bar": {"background": "var(--pv-border)", "border-radius": "2px"},
-        "::-webkit-progress-value": {"background": "var(--pv-accent-fg)", "border-radius": "2px"},
-        "::-moz-progress-bar": {"background": "var(--pv-accent-fg)", "border-radius": "2px"},
+        "::-webkit-progress-bar": {"background": "var(--pv-border)", "border-radius": MARK_RADIUS},
+        "::-webkit-progress-value": {
+            "background": "var(--pv-accent-fg)",
+            "border-radius": MARK_RADIUS,
+        },
+        "::-moz-progress-bar": {"background": "var(--pv-accent-fg)", "border-radius": MARK_RADIUS},
     },
 )
 _PROGRESS_INDETERMINATE: Final = htmx.style(
@@ -98,25 +104,29 @@ _METER_BAR: Final = htmx.style(
     overflow="hidden",
     background="var(--pv-border)",
     border=0,
-    border_radius="2px",
+    border_radius=MARK_RADIUS,
     when={
         "::-webkit-meter-bar": {
             "background": "var(--pv-border)",
             "border": 0,
-            "border-radius": "2px",
+            "border-radius": MARK_RADIUS,
         },
-        "::-webkit-meter-optimum-value": {"background": "var(--pv-ok)", "border-radius": "2px"},
+        "::-webkit-meter-optimum-value": {
+            "background": "var(--pv-ok)",
+            "border-radius": MARK_RADIUS,
+        },
         "::-webkit-meter-suboptimum-value": {
             "background": "var(--pv-warn)",
-            "border-radius": "2px",
+            "border-radius": MARK_RADIUS,
         },
         "::-webkit-meter-even-less-good-value": {
             "background": "var(--pv-bad)",
-            "border-radius": "2px",
+            "border-radius": MARK_RADIUS,
         },
     },
 )
-# the ring is drawn by its borders, the one coloured part turns; with less motion it stands still
+# the ring is drawn by its borders, the one coloured part turns, with less motion too: a ring which
+# stood still would look stuck
 # the space below is that of a message and of a paragraph - what follows does not touch it
 # a row of its own (``flex``, not ``inline-flex``), so two spinners do not run together on a line
 _SPINNER: Final = htmx.style(
@@ -134,9 +144,8 @@ _SPINNER_RING: Final = htmx.style(
     border="2px solid var(--pv-border)",
     border_top_color="var(--pv-accent-fg)",
     border_radius="50%",
-    animation=f"{SPIN} 0.8s linear infinite",
+    animation=f"{SPIN} {SPINNER}",
     media={
-        "(prefers-reduced-motion: reduce)": {"animation": "none"},
         "(forced-colors: active)": {"border-color": "GrayText", "border-top-color": "Highlight"},
     },
 )
@@ -168,7 +177,7 @@ _EMPTY_ICON: Final = htmx.style(
     height="2.5rem",
     color="var(--pv-icon)",
     background="var(--pv-fill)",
-    border_radius="0.5rem",
+    border_radius="var(--pv-radius-md)",
 )
 _SKELETON: Final = htmx.style(display="grid", gap="0.625rem", margin="0 0 0.75rem")
 # the blocks give way to a border where forced colors drop their background. The blocks are the
@@ -177,7 +186,7 @@ _SKELETON: Final = htmx.style(display="grid", gap="0.625rem", margin="0 0 0.75re
 _SKELETON_LINE: Final = htmx.style(
     height="0.75rem",
     background="var(--pv-fill)",
-    border_radius="0.25rem",
+    border_radius="var(--pv-radius-sm)",
     animation=f"{PULSE} 1.4s ease-in-out infinite",
     when={":first-child": {"height": "1rem"}, ":last-child": {"width": "60%"}},
     media={
@@ -433,14 +442,15 @@ def meter(
 def spinner(label: str | None = None) -> Node:
     """A turning ring with its ``label`` beside it, a status for assistive technology.
 
-    The ring is decoration, the label is the content. With ``prefers-reduced-motion`` it stands
-    still. Like ``loading``, it is read as a status when it is on the page before its text is
-    known to the reader - a fragment swapped in with it may not be announced.
+    The ring is decoration, the label is the content. The ring turns under
+    ``prefers-reduced-motion`` too: a loader which stood still would look stuck. Like ``loading``,
+    it is read as a status when it is on the page before its text is known to the reader - a
+    fragment swapped in with it may not be announced.
     """
     texts: Texts = state_of(Texts)
     label = accessible_name(texts.spinner_label if label is None else label, what="A spinner label")
     return htmx.span(
-        htmx.span(aria_hidden=True, css=_SPINNER_RING),
+        htmx.span(aria_hidden=True, data={LOADER: ""}, css=_SPINNER_RING),
         htmx.span(label),
         role="status",
         css=_SPINNER,

@@ -28,27 +28,34 @@ page = htmx.document(
     `htmx.ul([htmx.li(n) for n in names])`. Attributes are keywords, written as the HTML name with
     underscores for hyphens and a trailing underscore where Python needs one: `class_`, `for_`,
     `aria_label`, `hx_swap`, `data_` (the `data` attribute of `object`)
+
 - `data={"role": "x"}` writes `data-role`, `hx_status={404: "target:#x"}` writes `hx-status:404`
+
 - `None` leaves an attribute out, and so does `False`, as in `class_=active and "on"` or
     `hidden=condition`. Where `False` is a value it stays one: `hx_boost=False` is
     `hx-boost="false"` and `draggable=False` is `draggable="false"`. `True` writes a boolean
     attribute bare. In a list of classes `None` and `False` are skipped as well
+
 - Attributes which are bare or have a value take both: `hidden=True` or `hidden="until-found"`,
     `popover`, `crossorigin`, `download`. Fields take numbers where they are numbers:
     `htmx.input(type="number", min=0, max=10)`
+
 - htmx 4 inheritance is asked for with a suffix: `hx_target_inherited="#out"` is
     `hx-target:inherited`. `htmx.partial(...)` is the `hx-partial` element, and
     `htmx.place(target, *children, swap="innerHTML")` is one with its target and swap checked, see
     [Several Places from One Response](#several-places-from-one-response)
+
 - `htmx.document(head, body, lang=...)` is a page with its doctype. It adds nothing to what it is
     given: the htmx script and its settings are written into the head by `page_head` of
     `paive.pages`, which `page` uses. `htmx.fragment(...)` siblings without a wrapper,
     `htmx.comment(...)`, `htmx.json_script(id, data)` data for the scripts of the page
+
 - `htmx.inline_script(code, data=None)` and `htmx.inline_style(css)` write a script or a style into
     the page, `data` (text values only) becoming `data-*` attributes which the script reads from
     `document.currentScript.dataset`. `Document.inline_sources()` returns their `'sha256-...'`
     hashes as `InlineSources` (`scripts`, `styles`). `page_policy(page)` of `paive` builds the
     content security policy of a rendered `Document` from them
+
 - `render(node)` writes markup. Pages and fragments leave through `page_response` and
     `fragment_response` of `paive`, or `htmx.respond(...)` for responses which steer htmx.
     `html_response(node)` takes fragments only (`no-store` and a policy which runs nothing, unless
@@ -58,18 +65,43 @@ page = htmx.document(
     with `policy(document.inline_sources())` and refuses a policy given in `headers` -
     `page_response` is that function with the policy of the library, so a full page cannot leave
     without one
+
 - Values of htmx attributes are typed: `htmx.swap("outerHTML", transition=True)`,
     `htmx.trigger("input", changed=True, delay="500ms")`, `htmx.every("2s")`
+
 - Styles are written in code: `htmx.style(padding="1rem", when={":hover": {...}}, media={...})` is a
     `Style`, a value named by a hash of its content, which elements take as `css=` (one style or a
     list; each becomes a class, written after the classes given by hand, repeats dropped). The
     application declares the styles it uses as `Styles` state, served at the end of the stylesheet
     every page links - see [Styles in Code](frontend.md#styles-in-code)
+
+- `starting=` of `htmx.style` gives the values a newly shown element starts its transitions from
+    (CSS `@starting-style`), keyed by what follows the class like `when=`, `""` for the class
+    itself. Pair it with a `transition` on the property: the element fades in when it is added or
+    opened. To animate the closing of a dialog or a popover too, add
+    `transition-behavior: allow-discrete` (or `display` and `overlay` with `allow-discrete` in the
+    `transition`) - Chromium animates the closing, WebKit closes them at once. The rules are written
+    after the others, as `@starting-style` adds no specificity:
+
+    ```python
+    from paive.markup import htmx
+
+    FADE = htmx.style(
+        opacity=1,
+        transition="opacity 0.2s, display 0.2s allow-discrete, overlay 0.2s allow-discrete",
+        when={":not([open])": {"opacity": 0}},
+        starting={"[open]": {"opacity": 0}},
+    )
+    htmx.dialog("...", css=FADE)
+    ```
+
 - Requests are read with `htmx.request(request)`, which is `None` for requests not made by htmx and
     otherwise an `HtmxRequest`: `partial`, `boosted`, `history_restore`, `current_url`, `target` and
     `source`
+
 - `a` and `area` with `target="_blank"` get `rel="noopener"` added - the one rule which writes
     instead of refusing
+
 - An empty list given as `srcset` or `ping` leaves the attribute out; an empty string is written as
     it is
 
@@ -79,7 +111,9 @@ Keywords of the helpers, with underscores where Python needs them:
 
 - `htmx.swap(style, ...)`: `swap_delay`, `settle_delay`, `transition`, `ignore_title`, `scroll`,
     `show` (`"top"`, `"bottom"` or a `ScrollTo(edge=..., target=...)` for another element than the
-    target), `strip`, `focus_scroll`, `swap_empty`, `target`
+    target), `strip`, `focus_scroll`, `swap_empty`, `target`, `fade` (paive's own, such as
+    `"200ms"`: what the swap places fades in, an element a `delete` takes out fades out first;
+    written as `pvFade:200ms` and read by the page script)
 - `htmx.trigger(event, ...)`: flags `once`, `changed`, `prevent`, `stop`, `consume`, `halt`,
     `capture`, `passive`; `delay`, `throttle`, `from_` (the `from:` modifier), `target`. The event
     is a name or an `Intersection(event=..., root=..., root_margin=..., threshold=...)`: the

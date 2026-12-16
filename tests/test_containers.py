@@ -149,7 +149,7 @@ def test_a_split_view_has_a_width_and_stacks_on_narrow_screens() -> None:
     sheet = _sheet()
     assert "grid-template-columns:24rem minmax(0, 1fr)" in sheet
     assert "grid-template-columns:minmax(0, 1fr) 14rem" in sheet
-    assert "@media (max-width:900px)" in sheet
+    assert "@media (max-width:899.98px)" in sheet
     narrow = render(split_view("s", label="L"))
     never = render(split_view("s", label="L", collapse="never"))
     assert narrow != never

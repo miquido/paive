@@ -263,10 +263,14 @@ def test_required_writes_the_mark_and_aria_required_and_never_the_native_attribu
 
 def test_hint_and_error_describe_both_controls_and_mark_them_invalid() -> None:
     html = render(ui.combobox("C", name="c", options=["a"], hint="H", error="E"))
-    assert html.count('aria-describedby="pv-c-hint pv-c-error"') == 2
+    # the error replaces the hint
+    assert html.count('aria-describedby="pv-c-error"') == 2
     assert html.count('aria-invalid="true"') == 2
-    assert 'id="pv-c-hint"' in html
+    assert 'id="pv-c-hint"' not in html
     assert 'id="pv-c-error"' in html
+    hinted = render(ui.combobox("C", name="c", options=["a"], hint="H"))
+    assert hinted.count('aria-describedby="pv-c-hint"') == 2
+    assert 'id="pv-c-hint"' in hinted
 
 
 def test_the_id_is_the_one_of_every_field() -> None:
@@ -510,7 +514,7 @@ def test_a_chip_is_a_small_tag_on_the_field_with_a_remove_hit_area_of_24_pixels(
     chip = _rule(combobox._CHIP, "")
     assert "height:1.5rem" in chip
     assert "padding:0 0.25rem 0 0.5rem" in chip
-    assert "border-radius:0.25rem" in chip
+    assert "border-radius:var(--pv-radius-sm)" in chip
     assert "background:var(--pv-surface)" in chip
     assert "font-size:0.75rem;line-height:calc(16 / 12)" in chip
     remove = combobox._CHIP_REMOVE
@@ -528,15 +532,15 @@ def test_the_list_of_options_is_a_menu_with_options_of_two_rem() -> None:
     box = combobox._LISTBOX
     assert "padding:0.25rem" in _rule(box, "")
     assert "font-size:0.875rem;line-height:calc(16 / 14)" in _rule(box, "")
-    # the panel is the surface with a 1px edge and a radius of 0.5rem
+    # the panel is the surface with a 1px edge and the medium radius
     panel = ANCHORED_PANEL.css.replace(": ", ":")
     assert "background:var(--pv-surface)" in panel
     assert "border:1px solid var(--pv-border)" in panel
-    assert "border-radius:0.5rem" in panel
+    assert "border-radius:var(--pv-radius-md)" in panel
     option = _rule(box, " [role=option]")
     assert "min-height:2rem" in option
     assert "padding:0 0.5rem" in option
-    assert "border-radius:0.25rem" in option
+    assert "border-radius:var(--pv-radius-sm)" in option
     assert "margin-bottom:2px" in _rule(box, " [role=option]:not(:last-child)")
     # an option which is filtered out stays out, whatever its display
     assert "display:none" in _rule(box, " [role=option][hidden]")
@@ -553,3 +557,9 @@ def test_the_list_of_options_is_a_menu_with_options_of_two_rem() -> None:
     empty = _rule(box, f" [role=option][data-{OPTION_EMPTY}]")
     assert "font-size:0.875rem;line-height:calc(20 / 14)" in empty
     assert "color:var(--pv-muted)" in empty
+
+
+def test_the_list_of_options_fades_in_and_out_as_a_popover() -> None:
+    html = render(ui.combobox("C", name="c", options=["a"]))
+    assert ANCHORED_PANEL.name in html
+    assert ":popover-open{opacity:1" in ANCHORED_PANEL.css.replace(": ", ":")

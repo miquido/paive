@@ -17,6 +17,8 @@ from paive._hooks import (
     SELECTION_SCOPE,
 )
 from paive.components._base import (
+    NARROW,
+    STATE_MOTION,
     SUCCESS_PAINT,
     TEXT_STYLES,
     Action,
@@ -35,7 +37,7 @@ from paive.components._base import (
 )
 from paive.components._buttons import action_attributes, button_styles, copy_row
 from paive.components._fields import CHECKBOX
-from paive.components._icons import icon
+from paive.components._icons import IconName, icon
 from paive.components._layout import MUTED
 from paive.markup import Child, JsonValue, MarkupError, Node, Style, Styles, htmx
 from paive.markup._values import is_json_sequence, readable_json
@@ -57,8 +59,8 @@ TABLE: Final = htmx.style(
             **TEXT_STYLES["paragraph-small"],
             "padding": "0.4375rem 0.625rem",
             "border-bottom": "1px solid var(--pv-border)",
-            "text-align": "left",
-            "vertical-align": "bottom",
+            "text-align": "start",
+            "vertical-align": "middle",
             "font-weight": 600,
             "color": "var(--pv-muted)",
             "white-space": "nowrap",
@@ -66,7 +68,7 @@ TABLE: Final = htmx.style(
         " td": {
             "padding": "0.4375rem 0.625rem",
             "border-bottom": "1px solid var(--pv-border)",
-            "vertical-align": "top",
+            "vertical-align": "middle",
         },
         # the head of a row, the first cell of each when asked for: the look of a cell, not of a
         # column head
@@ -74,18 +76,26 @@ TABLE: Final = htmx.style(
             **TEXT_STYLES["paragraph-medium"],
             "font-weight": 500,
             "color": "var(--pv-text)",
-            "vertical-align": "top",
+            "vertical-align": "middle",
             "white-space": "normal",
         },
         # a rule of the table beats the class of a numeric head, so the head is marked as well
-        " th[data-numeric]": {"text-align": "right"},
+        " th[data-numeric]": {"text-align": "end"},
         # the hover is grey and the selection and the current row are tinted, so the two never
         # look alike: a current row keeps its tint under the pointer
+        " tbody tr": {"transition": STATE_MOTION},
         ' tbody tr:not([aria-current="true"]):hover': {"background": "var(--pv-fill-ghost-hover)"},
         ' tr[aria-current="true"]': {"background": "var(--pv-accent-soft)"},
-        # not by colour alone: a bar at the start of the row
-        ' tr[aria-current="true"] > :first-child': {
-            "box-shadow": "inset 3px 0 0 var(--pv-accent-fg)"
+        # not by colour alone: a bar at the start of the row, whichever way the line runs - a
+        # shadow has no logical side, so the bar is a pseudo-element on the start edge of the cell
+        ' tr[aria-current="true"] > :first-child': {"position": "relative"},
+        ' tr[aria-current="true"] > :first-child::before': {
+            "content": '""',
+            "position": "absolute",
+            "inset-block": 0,
+            "inset-inline-start": 0,
+            "width": "3px",
+            "background": "var(--pv-accent-fg)",
         },
     },
 )
@@ -116,7 +126,7 @@ _BULK: Final = htmx.style(
 _BULK_COUNT: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"], margin=0, margin_inline_end="0.5rem", color="var(--pv-muted)"
 )
-_NUMERIC: Final = htmx.style(text_align="right", font_variant_numeric="tabular-nums")
+_NUMERIC: Final = htmx.style(text_align="end", font_variant_numeric="tabular-nums")
 # the button of a sortable column head: it looks like the head, with the focus ring and a target of
 # at least 24px (WCAG 2.5.8)
 _SORT: Final = htmx.style(
@@ -130,6 +140,7 @@ _SORT: Final = htmx.style(
     cursor="pointer",
     background="transparent",
     border=0,
+    transition=STATE_MOTION,
     when={
         ":hover": {"color": "var(--pv-text)"},
         ":focus-visible": focus_ring(2),
@@ -203,7 +214,7 @@ _KEY_VALUES: Final = htmx.style(
         " > dd": {"margin": 0, "min-width": 0, "overflow-wrap": "anywhere"},
     },
     media={
-        "(max-width: 40rem)": {"grid-template-columns": "minmax(0, 1fr)", "gap": "0.1rem"},
+        NARROW: {"grid-template-columns": "minmax(0, 1fr)", "gap": "0.1rem"},
     },
 )
 # side by side, a pair under its name - as many columns as fit
@@ -403,11 +414,14 @@ class BulkAction(State):
         action gets the selected keys added.
     variant : Variant
         Look of the button.
+    icon : IconName | None
+        An icon before the label, decoration - the label says what the button does.
     """
 
     label: Annotated[str, Verifier(named("A bulk action label"))]
     action: Action
     variant: Variant = "secondary"
+    icon: IconName | None = None
 
 
 _SORT_ICONS: Final[Mapping[SortOrder, Literal["chevron-up", "chevron-down"] | None]] = {
@@ -801,6 +815,7 @@ def bulk_actions(
     form: str = selection.form.id
     buttons: Sequence[Node] = tuple(
         htmx.button(
+            None if item.icon is None else icon(item.icon, size="small"),
             item.label,
             type="button",
             aria_disabled=idle,

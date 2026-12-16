@@ -364,3 +364,61 @@ def test_a_style_built_directly_is_held_to_the_same_checks() -> None:
 def test_a_style_given_twice_is_one_class() -> None:
     style = htmx.style(color="red")
     assert render(htmx.div(css=[style, style])).count(style.name) == 1
+
+
+def test_starting_rules_are_written_last_inside_starting_style() -> None:
+    style = htmx.style(
+        opacity=1,
+        when={":not([open])": {"opacity": 0}},
+        media={"(max-width: 900px)": {"padding": "0.5rem"}},
+        starting={"[open]": {"opacity": 0}, "": {"transform": "scale(0.9)"}},
+    )
+    name = style.name
+    assert style.css == (
+        f".{name}{{opacity:1}}.{name}:not([open]){{opacity:0}}"
+        f"@media (max-width: 900px){{.{name}{{padding:0.5rem}}}}"
+        f"@starting-style{{.{name}[open]{{opacity:0}}}}"
+        f"@starting-style{{.{name}{{transform:scale(0.9)}}}}"
+    )
+
+
+def test_a_starting_rule_is_not_the_same_style_as_the_plain_rule() -> None:
+    plain = htmx.style(when={"[open]": {"opacity": 0}})
+    starting = htmx.style(starting={"[open]": {"opacity": 0}})
+    assert plain != starting
+    assert plain.name != starting.name
+
+
+def test_starting_is_checked_as_when_is() -> None:
+    with pytest.raises(MarkupError):
+        htmx.style(starting={"[open]": {}})
+
+    with pytest.raises(MarkupError):
+        htmx.style(starting={"{": {"opacity": 0}})
+
+    with pytest.raises(MarkupError):
+        htmx.style(starting={"[open]": {"opacity": "0; x: y"}})
+
+    with pytest.raises(MarkupError):
+        htmx.style(starting={"[open]": {"colour": "red"}})
+
+    with pytest.raises(MarkupError):
+        htmx.style(starting={f":nth-child({n})": {"opacity": 0} for n in range(33)})
+
+
+def test_a_starting_rule_built_directly_nests_in_a_media_condition() -> None:
+    from paive.markup import Rule
+
+    rule = Rule(declarations=(("opacity", "0"),), suffix="[open]", starting=True)
+    assert rule.written("x") == "@starting-style{.x[open]{opacity:0}}"
+    conditional = rule.updating(condition="(min-width: 10px)")
+    assert conditional.written("x") == (
+        "@media (min-width: 10px){@starting-style{.x[open]{opacity:0}}}"
+    )
+
+
+def test_the_dialog_transition_pattern_is_accepted() -> None:
+    htmx.style(
+        transition="opacity 0.2s, display 0.2s allow-discrete, overlay 0.2s allow-discrete",
+        transition_behavior="allow-discrete",
+    )

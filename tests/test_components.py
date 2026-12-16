@@ -22,7 +22,13 @@ from paive.components import (
     Tone,
 )
 from paive.components import _buttons as components_buttons
-from paive.components._base import HEADINGS, TONE_TINTS, focus_ring
+from paive.components._base import (
+    HEADINGS,
+    SPINNER,
+    STATE_MOTION,
+    TONE_TINTS,
+    focus_ring,
+)
 from paive.components._buttons import (
     _BUTTON,
     _BUTTON_BLOCK,
@@ -104,11 +110,14 @@ def _mixed(first: str, second: str, share: int, /) -> str:
 
 
 def _color_of(value: str, colors: Mapping[str, str], /) -> str:
-    # a ``var(--token)``, ``black`` or one ``color-mix(in srgb, A, B N%)`` / ``(A N%, B)`` of those,
-    # as ``#rrggbb``
+    # a ``var(--token)``, ``black``, a ``#rrggbb`` or one ``color-mix(in srgb, A, B N%)`` /
+    # ``(A N%, B)`` of those, as ``#rrggbb``
     value = value.strip()
     if value == "black":
         return "#000000"
+
+    if re.fullmatch(r"#[0-9a-f]{6}", value):
+        return value
 
     if (token := re.fullmatch(r"var\((--[\w-]+)\)", value)) is not None:
         return colors[token.group(1)]
@@ -156,17 +165,44 @@ def test_the_text_of_a_button_with_a_fill_is_readable_on_it(scheme: int) -> None
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-def test_the_text_of_the_subtle_danger_button_is_readable_on_its_fills(scheme: int) -> None:
+def test_the_subtle_danger_button_is_the_tokens_of_the_design_and_readable_on_its_fills(
+    scheme: int,
+) -> None:
+    from pathlib import Path
+
     colors = scheme_values(scheme)
     style = _BUTTON_VARIANTS["subtle-danger"]
-    text = _color_of(_rule(style, "", "color"), colors)
-    for state in ("", f"{ENABLED}:hover", f"{ENABLED}:active"):
-        fill = (
-            _color_of(_rule(style, state, "background"), colors)
-            if state
-            else colors["--pv-bad-soft"]
+    # every colour is a token, none a literal
+    assert _rule(style, "", "color") == "var(--pv-bad-soft-text)"
+    assert _rule(style, "", "background") == "var(--pv-bad-soft)"
+    assert _rule(style, f"{ENABLED}:hover", "background") == "var(--pv-bad-soft-hover)"
+    assert _rule(style, f"{ENABLED}:active", "color") == "var(--pv-bad-soft-text-pressed)"
+    assert _rule(style, f"{ENABLED}:active", "background") == "var(--pv-bad-soft-pressed)"
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|light-dark", style.css)
+    assert not re.search(
+        r"#[0-9a-fA-F]{6}\b|light-dark", Path(components_buttons.__file__).read_text()
+    )
+    # the values decoded from the design file: text, then the fill of rest, hover and pressed
+    assert tuple(
+        colors[token]
+        for token in (
+            "--pv-bad-soft-text",
+            "--pv-bad-soft",
+            "--pv-bad-soft-hover",
+            "--pv-bad-soft-text-pressed",
+            "--pv-bad-soft-pressed",
         )
-        assert contrast(text, fill) >= 4.5, state
+    ) == (
+        ("#9b2219", "#fef3f2", "#fee4e2", "#80231c", "#ffcdc9")
+        if scheme == 0
+        else ("#ffcdc9", "#460d09", "#80231c", "#fee4e2", "#9b2219")
+    )
+    for text, ground in (
+        ("--pv-bad-soft-text", "--pv-bad-soft"),
+        ("--pv-bad-soft-text", "--pv-bad-soft-hover"),
+        ("--pv-bad-soft-text-pressed", "--pv-bad-soft-pressed"),
+    ):
+        assert contrast(colors[text], colors[ground]) >= 4.5, (text, ground)
 
 
 def test_the_subtle_danger_button_is_a_tint_with_the_ring_of_a_danger_button() -> None:
@@ -182,6 +218,15 @@ def test_the_subtle_danger_button_is_a_tint_with_the_ring_of_a_danger_button() -
     assert _name(style) in STYLES.stylesheet()
     with pytest.raises(MarkupError, match="variant"):
         button("Delete", variant="loud")  # pyright: ignore[reportArgumentType]
+
+
+def test_every_button_changes_colour_by_the_motion_of_a_state() -> None:
+    # the base style carries it, so every variant, size and the icon button of them has it
+    assert _rule(_BUTTON, "", "transition") == STATE_MOTION
+    for style in (*_BUTTON_VARIANTS.values(), _ICON_BUTTON):
+        assert "transition" not in style.css
+    assert _BUTTON.name in render(icon_button("trash", "Delete"))
+    assert "0.1s" not in _BUTTON.css
 
 
 def test_the_darker_states_of_the_fills_are_mixes_with_black_and_no_filter() -> None:
@@ -370,15 +415,16 @@ def test_field_and_form() -> None:
 
 
 def test_field_connects_its_label_hint_and_error_by_ids() -> None:
-    html = render(field("Name", name="name", hint="Short", error="Taken"))
+    html = render(field("Name", name="name", error="Taken"))
     assert '<label for="pv-name"' in html
     assert 'id="pv-name"' in html
-    assert 'aria-describedby="pv-name-hint pv-name-error"' in html
-    assert 'id="pv-name-hint"' in html
+    assert 'aria-describedby="pv-name-error"' in html
     assert 'id="pv-name-error"' in html
     assert 'role="alert"' not in html  # the control is described by it - only live fields alert
     # the notes are outside of the label, so they are not part of the accessible name
-    assert html.index("</label>") < html.index("Short")
+    assert html.index("</label>") < html.index("Taken")
+    # an error replaces the hint
+    assert 'id="pv-name-hint"' not in render(field("Name", name="name", hint="Short", error="T"))
     only_hint = render(field("Name", name="name", hint="Short"))
     assert 'aria-describedby="pv-name-hint"' in only_hint
     assert "pv-name-error" not in only_hint
@@ -563,11 +609,10 @@ def test_a_button_in_flight_shows_a_ring_in_place_of_its_icon_and_keeps_its_labe
     # the ring is as large as the icon, so the width does not jump
     assert (ring["width"], ring["height"]) == ("1rem", "1rem")
     assert ring["animation"] == "var(--button-spin)"
-    assert selectors[""]["--button-spin"] == f"{SPIN} 0.8s linear infinite"
-    # with less motion it stands still, and no button is dimmed or filtered
-    reduced = [rule for rule in _BUTTON.rules if rule.condition is not None]
-    assert {rule.condition for rule in reduced} == {"(prefers-reduced-motion: reduce)"}
-    assert [dict(rule.declarations) for rule in reduced] == [{"--button-spin": "none"}]
+    assert selectors[""]["--button-spin"] == f"{SPIN} {SPINNER}"
+    # it turns with less motion too (a ring which stood still would look stuck), and no button is
+    # dimmed or filtered
+    assert all(rule.condition is None for rule in _BUTTON.rules)
     assert "opacity" not in _BUTTON.css
     # the label is never hidden, and the button is not disabled by a request
     assert " > span" not in _BUTTON.css

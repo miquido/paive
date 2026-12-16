@@ -125,7 +125,7 @@ _BUBBLE: Final = htmx.style(
     padding="0.5rem 0.75rem",
     overflow_wrap="anywhere",
     border="1px solid var(--pv-border)",
-    border_radius="0.5rem",
+    border_radius="var(--pv-radius-md)",
     when={" > :first-child": {"margin-top": 0}, " > :last-child": {"margin-bottom": 0}},
 )
 # a bubble of plain text (a ``str``) keeps the line breaks which were typed; the words which are
@@ -150,7 +150,6 @@ _TYPING: Final = htmx.style(
     color="var(--pv-muted)",
 )
 _TYPING_DOTS: Final = htmx.style(display="inline-flex", gap="0.2rem")
-# with less motion the dots stand still, half visible
 _TYPING_DOT: Final = htmx.style(
     width="0.4rem",
     height="0.4rem",
@@ -161,7 +160,6 @@ _TYPING_DOT: Final = htmx.style(
         ":nth-child(2)": {"animation-delay": "0.2s"},
         ":nth-child(3)": {"animation-delay": "0.4s"},
     },
-    media={"(prefers-reduced-motion: reduce)": {"animation": "none", "opacity": 0.6}},
 )
 # a step of the work behind a reply is a compact, muted row with a rule at its start - no bubble,
 # no fill; the rule is a border, which forced colors keep
@@ -571,7 +569,7 @@ def chat_step(
     the row is a native ``details`` whose ``summary`` is the row and whose body holds them, shut
     until it is opened; no script is needed. Without them the row is plain and cannot be opened.
     The summary has a chevron, a focus ring and a border at its start, which forced colors keep;
-    the dots stand still for ``prefers-reduced-motion``.
+    the dots pulse under ``prefers-reduced-motion`` too.
     """
     texts: Texts = state_of(Texts)
     pending: bool = isinstance(status, ChatPending)
@@ -710,8 +708,10 @@ def _streamed(item: Node, seen: MutableSet[str], /) -> Node:
 
     identifier: str = selectable_id(str(item.parts()[1]["id"]), what="The id of a chat item")
     # made for the first one too: the partial refuses a toast inside an item, as the item would be
-    # refused once it is placed again
-    placed: Node = partial(identifier, [item], "outerMorph", f"the chat item {identifier!r}")
+    # refused once it is placed again. A morph changes the item in place: it never fades
+    placed: Node = partial(
+        identifier, [item], "outerMorph", f"the chat item {identifier!r}", fade=None
+    )
     if identifier in seen:
         return placed
 
@@ -954,8 +954,9 @@ def _attaching(
 def typing(text: str | None = None) -> Node:
     """A status that the other side is writing - three dots and ``text``, which is what is read.
 
-    The dots pulse, and stand still for ``prefers-reduced-motion``. It has no id of its own: wrap
-    it in an element of yours to take it out of the ``chat_log`` when the message arrives.
+    The dots pulse, under ``prefers-reduced-motion`` too: dots which stood still would look stuck.
+    It has no id of its own: wrap it in an element of yours to take it out of the ``chat_log``
+    when the message arrives.
     """
     texts: Texts = state_of(Texts)
     text = texts.typing_text if text is None else text

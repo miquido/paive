@@ -32,6 +32,7 @@ import { install as installTabs } from "./tabs.js";
 import { install as installTimeline } from "./timeline.js";
 import { install as installToasts } from "./toasts.js";
 import { install as installTooltip } from "./tooltip.js";
+import { install as installTransitions } from "./transitions.js";
 import { install as installUnsaved } from "./unsaved.js";
 import { install as installValueList } from "./value_list.js";
 
@@ -43,6 +44,9 @@ installForms();
 // before installSelection(): the focus module focuses a clicked control in a capture listener which
 // has to run before the one of the selection module, which stops the click of an aria-disabled one
 installFocus();
+// after the focus module, which records where the focus was in its own "htmx:before:swap" before
+// an element which leaves is made inert by this one
+installTransitions();
 installToasts();
 installTabs();
 installMenus();
