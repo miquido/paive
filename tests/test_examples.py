@@ -399,6 +399,47 @@ async def test_a_bulk_action_which_empties_the_last_page_answers_the_page_before
 
 
 @pytest.mark.asyncio
+async def test_tasks_are_exported_as_a_file_from_a_row_and_from_a_selection(
+    showcase: Starlette,
+) -> None:
+    status, headers, answer = await request(showcase, "POST", "/tasks/3/export")
+    assert status == 200
+    assert "/tasks/export?selected=3" in headers["hx-trigger"]
+    assert "Export ready" in answer
+    status, headers, _ = await request(
+        showcase,
+        "POST",
+        "/tasks/bulk/export",
+        headers=FORM,
+        body=form_of(selected=["1", "2", "99"]),
+    )
+    assert status == 200
+    assert "/tasks/export?selected=1&selected=2" in headers["hx-trigger"].replace("\\u0026", "&")
+    assert (await request(showcase, "POST", "/tasks/999/export"))[0] == 404
+
+    status, headers, answer = await request(
+        showcase, "GET", "/tasks/export?selected=1&selected=2&selected=99&selected=x"
+    )
+    assert status == 200
+    assert "attachment" in headers["content-disposition"]
+    assert answer.splitlines()[0] == "id,title,status,priority,assignee"
+    assert [line.split(",")[0] for line in answer.splitlines()[1:]] == ["1", "2"]
+
+
+@pytest.mark.asyncio
+async def test_a_task_is_duplicated_with_a_notice_and_an_event(showcase: Starlette) -> None:
+    status, headers, answer = await request(showcase, "POST", "/tasks/1/duplicate")
+    assert status == 200
+    assert "tasks:changed" in headers["hx-trigger"]
+    assert "duplicated." in answer
+    assert len(data.TASKS) == 27
+    copy = data.TASKS[max(data.TASKS)]
+    assert copy.title == f"{data.TASKS[1].title} (copy)"
+    assert (copy.assignee, copy.priority) == (data.TASKS[1].assignee, data.TASKS[1].priority)
+    assert (await request(showcase, "POST", "/tasks/999/duplicate"))[0] == 404
+
+
+@pytest.mark.asyncio
 async def test_an_invalid_form_is_answered_with_422_summary_and_form(showcase: Starlette) -> None:
     headers, body = multipart_of({**VALID, "title": " ", "estimate": "99", "metadata": "{"})
     status, _, answer = await request(showcase, "POST", "/tasks", headers=headers, body=body)

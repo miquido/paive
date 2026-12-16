@@ -809,7 +809,7 @@ named `<component>_<parameter>`: `table_empty` is `ui.table(empty=)`, `table_sel
 (`"Remove {label}"`), `combobox_empty`, `multi_select_empty`, `suggested_empty`,
 `multi_select_remove_label` (`"Remove {label}"`), `multi_select_added_text` (`"{label} added"`),
 `multi_select_removed_text`, `value_list_add_label`, `value_list_remove_label` and `value_list_item_text` (`"Remove {label} {number}"`, `"{label} {number}"`, each with the required `{number}`), `value_list_required_text`, `page_skip_label` (`page(skip_label=)`), `page_menu_label`
-(`PageSide(menu_label=)`), `page_side_collapse_label` and `page_side_expand_label` (`SideCollapse(collapse_label=, expand_label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
+(`PageSide(menu_label=)`), `page_side_label` (`SideCollapse(label=)`), `guard_no_script` (`Guard`, `no_script_notice`), `download_failed_text` (the toast of a file of another origin which could not be saved, written by `ui.toast_region` while `DownloadSources` lists origins) and the `drop_zone_*` texts
 (`drop_zone_prompt`, `drop_zone_remove_label`, `drop_zone_cancel_label`, `drop_zone_uploading`, `drop_zone_wrong_type`, `drop_zone_too_large`,
 `drop_zone_too_many`: `ui.drop_zone`), the chat attachment texts (`chat_composer_attach_label`, `chat_composer_attached_text` with `{names}`, `chat_attachment_download_label` with the required `{name}`, `file_size_bytes_text`, `file_size_kilobytes_text`, `file_size_megabytes_text` with the required `{size}`: `ui.chat_composer`, `ui.chat_message`, and the sizes of `ui.drop_zone`) the `waterfall_*` texts (`waterfall_span_text` with the required `{start}` and `{duration}`, `waterfall_running_text` with the required `{start}` alone, `waterfall_more` with `{shown}` and `{total}`, `waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: `ui.waterfall`) and the `graph_*` texts (`graph_links_label`,
 `graph_link_text` with the required `{end}`, `graph_link_labelled_text` with the required `{end}` and `{label}`, `graph_zoom_in_label`, `graph_zoom_out_label`, `graph_fit_label`: `ui.graph`). `errors` is an `ErrorText`, the words of the error answers
@@ -1200,10 +1200,10 @@ async def create(request: Request) -> Response:
     no collapse) adds a button at the top of the side which collapses the column to 3.5rem from 900px
     (icons of a `ui.nav_list` and leading content of a `ui.list_row` only, the label in a tip on hover
     and focus, group titles as dividers), kept in the browser's local storage under `paive:page-side-collapsed` for the origin and
-    applied on each page and after a boosted swap; `collapse_label`/`expand_label` default to
-    `page_side_collapse_label`/`page_side_expand_label` of `Texts` (not blank). Not shown under
-    900px (the drawer) nor without scripting; collapsed, the button says `expand_label` in the same
-    tip. Give every item an icon (an item without one shows nothing but its tip); other content of
+    applied on each page and after a boosted swap; `label` (the button's name in both states, `aria-expanded`
+    carries the state) defaults to `page_side_label` of `Texts` (not blank). Not shown under
+    900px (the drawer) nor without scripting; collapsed, the button shows its icon and says `label`
+    in the same tip. Give every item an icon (an item without one shows nothing but its tip); other content of
     the side (a search field, links) is not collapsed, is clipped to the strip and is `inert` while
     collapsed (the trailing parts of an item too); the current link of a `ui.nav_list` has a bar on the
     start edge. Put the
@@ -1307,7 +1307,8 @@ Branding(
     `--pv-backdrop`, `--pv-focus`, `--pv-focus-danger`, `--pv-text`, `--pv-muted`, `--pv-text-tertiary`,
     `--pv-text-disabled`, `--pv-icon`, `--pv-accent`, `--pv-accent-hover`, `--pv-accent-text`,
     `--pv-accent-fg`, `--pv-accent-soft`, `--pv-ok`, `--pv-ok-soft`, `--pv-warn`,
-    `--pv-warn-soft`, `--pv-bad`, `--pv-bad-soft`, `--pv-bad-fill`, `--pv-avatar`,
+    `--pv-warn-soft`, `--pv-bad`, `--pv-bad-soft`, `--pv-bad-soft-hover`, `--pv-bad-soft-pressed`,
+    `--pv-bad-soft-text`, `--pv-bad-soft-text-pressed`, `--pv-bad-fill`, `--pv-avatar`,
     `--pv-avatar-soft`, and the chart palette `--pv-chart-1` to
     `--pv-chart-6`. `TOKENS` in `paive/branding.py` is their only definition.
 - A value is a text, for every scheme, or `LightDark(light=, dark=)` (both required, both checked
@@ -1342,7 +1343,8 @@ Branding(
     `--pv-surface` only (use `--pv-muted` for helper text elsewhere); `--pv-accent-text` on
     `--pv-accent` and `--pv-bad-fill`; `--pv-avatar` on `--pv-avatar-soft`; `--pv-text` on
     `--pv-fill`, `--pv-fill-hover` and `--pv-fill-pressed`; `--pv-ok`, `--pv-warn`, `--pv-bad` on
-    `--pv-surface`, `--pv-bg` and their own soft token. 3:1 for `--pv-border-strong`, `--pv-icon`,
+    `--pv-surface`, `--pv-bg` and their own soft token; `--pv-bad-soft-text` on `--pv-bad-soft` and
+    `--pv-bad-soft-hover`, `--pv-bad-soft-text-pressed` on `--pv-bad-soft-pressed`. 3:1 for `--pv-border-strong`, `--pv-icon`,
     `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`. Nothing else is promised (a tone colour on `--pv-surface-2` may be below
     4.5:1; the borderless field box, `--pv-surface-2`, is 1.08:1 to 1.32:1 against the page and the
     card, an accepted gap, and the skeleton bars are decoration). Keep these pairs when you override a colour; a colour readable only in one scheme is a

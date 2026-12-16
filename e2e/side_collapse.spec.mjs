@@ -41,15 +41,15 @@ test.use({ viewport: DESKTOP });
 
 test("collapses and expands by its button, by the mouse and the keyboard", async ({ page }) => {
   await page.goto("/");
-  await expect(toggle(page)).toHaveAccessibleName("Collapse sidebar");
+  await expect(toggle(page)).toHaveAccessibleName("Sidebar");
   await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
   await expect(toggle(page)).toHaveAttribute("aria-controls", "side");
   expect(await sideWidth(page)).toBeCloseTo(SIDE_WIDTH, 0);
   await collapse(page);
-  await expect(toggle(page)).toHaveAccessibleName("Expand sidebar");
+  await expect(toggle(page)).toHaveAccessibleName("Sidebar");
   await page.keyboard.press("Enter");
   await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
-  await expect(toggle(page)).toHaveAccessibleName("Collapse sidebar");
+  await expect(toggle(page)).toHaveAccessibleName("Sidebar");
   await expect.poll(() => sideWidth(page)).toBeCloseTo(SIDE_WIDTH, 0);
   await page.keyboard.press("Space");
   await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
@@ -237,14 +237,14 @@ test("closes the tip of an item which a swap or a script takes out", async ({ pa
   await expect(tip(page)).toBeHidden();
 });
 
-test("says the name of the collapse button in a tip while collapsed", async ({ page }) => {
+test("says the label of the collapse button in a tip while collapsed", async ({ page }) => {
   await page.goto("/");
   await toggle(page).hover();
   await expect(tip(page)).toBeHidden();
   await collapse(page);
   await page.mouse.move(AWAY, AWAY);
   await toggle(page).hover();
-  await expect(tip(page)).toHaveText("Expand sidebar");
+  await expect(tip(page)).toHaveText("Sidebar");
   await expect(tip(page)).toBeVisible();
   const button = await toggle(page).boundingBox();
   const box = await tip(page).boundingBox();
@@ -266,7 +266,7 @@ test("says the name of the collapse button in a tip while collapsed", async ({ p
   await page.mouse.move(AWAY, AWAY);
   await toggle(page).blur();
   await toggle(page).focus();
-  await expect(tip(page)).toHaveText("Expand sidebar");
+  await expect(tip(page)).toHaveText("Sidebar");
   await expect(tip(page)).toBeVisible();
 });
 
@@ -351,7 +351,7 @@ const fadeOut = async (page, element) => {
   await page.evaluate(() => {
     globalThis.htmx.ajax("GET", "/probe", { swap: "none" });
   });
-  await expect.poll(() => element.evaluate((part) => part.id)).toBe("");
+  await expect.poll(() => element.evaluate((part) => part.id)).toMatch(/^pv-leaving-/u);
 };
 // still in the page, fading, and inert
 const fadingInert = (element) => element.evaluate((part) => part.isConnected && part.inert);

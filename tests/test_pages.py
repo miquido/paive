@@ -554,10 +554,11 @@ def test_a_side_which_collapses_starts_with_its_button_and_ends_with_its_tip() -
         '<header id="side" popover="auto" data-page-side=""><button type="button"'
     )
     assert 'aria-controls="side" aria-expanded="true" data-page-side-toggle=""' in button
-    # the icon and the text of each state, the text of the collapsed one hidden but in the name
-    assert button.count('data-page-side-when="expanded"') == 2
-    assert button.count('data-page-side-when="collapsed"') == 2
-    assert button.index("Collapse sidebar") < button.index("Expand sidebar")
+    # the icon of each state, and one label for both, an item of the side
+    assert button.count('data-page-side-when="expanded"') == 1
+    assert button.count('data-page-side-when="collapsed"') == 1
+    assert button.count("Sidebar") == 1
+    assert '<span data-side-label="">Sidebar</span>' in button
     assert button.count("<svg") == 2
     assert side.index("</button>") < side.index('<nav aria-label="Main">')
     tip = side[side.index('<nav aria-label="Main">') :]
@@ -576,24 +577,21 @@ def test_a_side_without_collapse_has_no_button_and_no_tip() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_collapse_button_takes_its_words_from_the_texts_or_the_side() -> None:
-    own = SideCollapse(collapse_label="Zwiń", expand_label="Rozwiń")
-    assert "Zwiń" in _collapsible(own) and "Rozwiń" in _collapsible(own)
-    async with ctx.scope(
-        "test", Texts(page_side_collapse_label="Fold", page_side_expand_label="Unfold")
-    ):
+async def test_the_collapse_button_takes_its_label_from_the_texts_or_the_side() -> None:
+    own = SideCollapse(label="Panel")
+    assert "Panel</span>" in _collapsible(own)
+    async with ctx.scope("test", Texts(page_side_label="Fold")):
         body = _collapsible()
-        assert "Fold</span>" in body and "Unfold</span>" in body
-        assert "Collapse sidebar" not in body
-        assert "Zwiń" in _collapsible(own)
+        assert "Fold</span>" in body
+        assert "Sidebar" not in body
+        assert "Panel</span>" in _collapsible(own)
 
 
-def test_the_collapse_refuses_empty_labels() -> None:
-    for field in ("collapse_label", "expand_label"):
-        with pytest.raises(ValidationError):
-            SideCollapse(**{field: " "})
+def test_the_collapse_refuses_an_empty_label() -> None:
+    with pytest.raises(ValidationError):
+        SideCollapse(label=" ")
 
-    assert SideCollapse() == SideCollapse(collapse_label=None, expand_label=None)
+    assert SideCollapse() == SideCollapse(label=None)
 
 
 def test_the_collapsed_side_is_a_narrow_column_from_900px_only() -> None:

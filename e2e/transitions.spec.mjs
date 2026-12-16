@@ -20,6 +20,8 @@ const CUBIC_BEZIER = /^cubic-bezier\(/u;
 const LONG_MS = 1500;
 const DIMMED = 0.5;
 const PLACED = "pv-probe-placed";
+// the id an element which fades out is given
+const LEAVING_ID = /^pv-leaving-\d+-\d+$/u;
 
 const record = (page) =>
   page.evaluate(() => {
@@ -267,7 +269,11 @@ test("a view of the id an answer places while it fades out finds none, as after 
   await page.goto("/lab");
   await record(page);
   const id = await removeSlowly(page);
-  expect(await departing(page)).toMatchObject({ connected: true, id: "", inert: true });
+  expect(await departing(page)).toMatchObject({
+    connected: true,
+    id: expect.stringMatching(LEAVING_ID),
+    inert: true,
+  });
   await answerAgain(page, partial(`#${id}`, "outerHTML", `<span id="${id}">${PLACED}</span>`));
   // the answer found no element of the id, so nothing of it is placed - and nothing once it left
   await expect(page.getByText(PLACED)).toHaveCount(0);
@@ -289,10 +295,98 @@ test("an element of the id an answer adds while it fades out is the one of the i
   expect(
     await placed.evaluateAll((elements) => elements.map((element) => element.textContent)),
   ).toEqual([PLACED]);
-  expect(await departing(page)).toMatchObject({ connected: true, id: "" });
+  expect(await departing(page)).toMatchObject({
+    connected: true,
+    id: expect.stringMatching(LEAVING_ID),
+  });
   await expect.poll(async () => (await departing(page)).connected).toBe(false);
   await expect(placed).toHaveCount(1);
   await expect(placed).toHaveText(PLACED);
+});
+
+// an element of the probe appended to the main of the page, processed by htmx; its id
+const probeElement = (page, html) =>
+  page.evaluate((markup) => {
+    const main = document.querySelector("main");
+    main.insertAdjacentHTML("beforeend", markup);
+    globalThis.htmx.process(main.lastElementChild);
+    return main.lastElementChild.id;
+  }, html);
+
+// the element of the id fades out for LONG_MS, removed by an answer of its own
+const fadeOut = async (page, id) => {
+  await page.route("**/probe-remove", (route) =>
+    route.fulfill(answer(partial(`#${id}`, `delete ${FADE}:${LONG_MS}ms`))),
+  );
+  // from the main, so that the answers of the body are not queued behind it; not waited for, as
+  // htmx's request ends once the element left
+  await page.evaluate(() => {
+    globalThis.htmx.ajax("GET", "/probe-remove", { source: "main", swap: "none" });
+  });
+  await expect.poll(() => left(page)).toHaveLength(1);
+};
+
+test("a morph of what holds an element which fades out does not fill it", async ({ page }) => {
+  await page.goto("/lab");
+  await record(page);
+  const box = await probeElement(page, '<div id="pv-probe-box"><p id="pv-probe-old">old</p></div>');
+  await fadeOut(page, "pv-probe-old");
+  // htmx matches an element without an id to a new one of its tag: the leaving one has an id
+  await answerAgain(
+    page,
+    partial(`#${box}`, "outerMorph", `<div id="${box}"><p>${PLACED}</p></div>`),
+  );
+  const placed = page.getByText(PLACED);
+  await expect(placed).toHaveCount(1);
+  // the leaving element was not reused for the new content: it is gone, and the content stays
+  expect(await departing(page)).toMatchObject({ connected: false });
+  await expect(page.getByText("old", { exact: true })).toHaveCount(0);
+  // and once htmx deleted what it took out, after the fade, the new content is still there
+  await page.evaluate(() =>
+    document.addEventListener("htmx:after:swap", (event) => {
+      if (event.detail.ctx.request.action.includes("probe-remove")) {
+        globalThis.pvRemoved = true;
+      }
+    }),
+  );
+  await finish(page);
+  await expect.poll(() => page.evaluate(() => globalThis.pvRemoved ?? false)).toBe(true);
+  await expect(placed).toHaveCount(1);
+});
+
+test("the late answer of an element which fades out places nothing, as without the fade", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  await record(page);
+  // a lazy load (its target the element itself, by reference), its answer held until the fade
+  let requested = null;
+  const held = new Promise((resolve) => {
+    requested = resolve;
+  });
+  await page.route("**/probe-lazy", (route) => requested(route));
+  const id = await probeElement(
+    page,
+    `<div id="pv-probe-lazy" hx-get="/probe-lazy" hx-trigger="load" hx-swap="outerHTML">loading</div>`,
+  );
+  const respond = await held;
+  await page.evaluate(() =>
+    document.addEventListener("htmx:after:swap", (event) => {
+      if (event.detail.ctx.request.action.includes("probe-lazy")) {
+        globalThis.pvLazySwapped = true;
+      }
+    }),
+  );
+  await fadeOut(page, id);
+  await respond.fulfill({ body: `<div id="${id}">${PLACED}</div>`, contentType: "text/html" });
+  await expect.poll(() => page.evaluate(() => globalThis.pvLazySwapped ?? false)).toBe(true);
+  // the answer found its target leaving: nothing of it is placed, and the element still fades
+  await expect(page.getByText(PLACED)).toHaveCount(0);
+  expect(await departing(page)).toMatchObject({ connected: true, inert: true });
+  await finish(page);
+  await expect.poll(async () => (await departing(page)).connected).toBe(false);
+  await expect(page.getByText(PLACED)).toHaveCount(0);
+  await expect(page.locator(`[id="${id}"]`)).toHaveCount(0);
 });
 
 test("a removal a later listener cancels leaves the element as it was", async ({ page }) => {

@@ -77,10 +77,6 @@ def _when_disabled(look: Mapping[str, str], /) -> Mapping[str, Mapping[str, str]
     return {"[disabled]": look, '[aria-disabled="true"]': look}
 
 
-def _light_dark(light: str, dark: str, /) -> str:
-    return f"light-dark({light}, {dark})"
-
-
 # styles are plain values - the application declares them as `Styles` state, see `STYLES`
 # the edge is transparent, never a colour: a translucent fill under a coloured edge shows twice
 # there, and the transparent edge is what forced colours draw. It takes 1px of the side padding, so
@@ -164,18 +160,16 @@ _BUTTON_VARIANTS: Final[Mapping[Variant, Style]] = {
             **_when_disabled(_DISABLED_FILL),
         },
     ),
-    # a quiet destructive button: the tint of an error. The design writes a red of its own at each
-    # step of the text and of the fill, so those are literal pairs (light, dark) read through
-    # ``light-dark``, which follows the ``color-scheme`` ``Branding`` sets on the root. The text of
-    # the light scheme at rest is the red of the danger ring
+    # a quiet destructive button: the tint of an error, a fill and a text of its own tokens at rest,
+    # under the pointer and pressed
     "subtle-danger": htmx.style(
-        color=_light_dark("var(--pv-focus-danger)", "#ffcdc9"),
+        color="var(--pv-bad-soft-text)",
         background="var(--pv-bad-soft)",
         when={
-            f"{_ENABLED}:hover": {"background": _light_dark("#fee4e2", "#80231c")},
+            f"{_ENABLED}:hover": {"background": "var(--pv-bad-soft-hover)"},
             f"{_ENABLED}:active": {
-                "color": _light_dark("#80231c", "#fee4e2"),
-                "background": _light_dark("#ffcdc9", "#9b2219"),
+                "color": "var(--pv-bad-soft-text-pressed)",
+                "background": "var(--pv-bad-soft-pressed)",
             },
             ":focus-visible": focus_ring(2, color="var(--pv-focus-danger)"),
             **_when_disabled(_DISABLED_FILL),

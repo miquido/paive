@@ -173,6 +173,33 @@ async def mark_done(request: Request) -> Response:
     return update(ui.toast(f"{task.title} is done.", tone="success"), changed="tasks")
 
 
+async def duplicate_task(request: Request) -> Response:
+    task = pages.task_of(request)
+    if task is None:
+        return refusal("No such task.", status_code=404)
+
+    data.duplicate(task)
+    return update(ui.toast(f"{task.title} duplicated.", tone="success"), changed="tasks")
+
+
+def tasks_download(tasks: Sequence[Task], /) -> Response:
+    """Tell the browser to save the tasks as a file, and say so."""
+    return update(
+        ui.toast("Export ready", tone="success"),
+        navigate=Download(
+            endpoint=Endpoint(pages.tasks_download, query={"selected": [task.id for task in tasks]})
+        ),
+    )
+
+
+async def export_task(request: Request) -> Response:
+    task = pages.task_of(request)
+    if task is None:
+        return refusal("No such task.", status_code=404)
+
+    return tasks_download([task])
+
+
 async def delete_task(request: Request) -> Response:
     """The answer removes the row, says so, and has the views of the tasks refresh."""
     task = pages.task_of(request)
@@ -237,6 +264,14 @@ async def bulk_done(request: Request) -> Response:
         data.save(task.updating(status="done"))
 
     return await bulk_answer(request, f"Marked done: {len(tasks)}.")
+
+
+async def bulk_export(request: Request) -> Response:
+    tasks = await selected_tasks(request)
+    if tasks is None:
+        return refusal("Too many tasks selected.", status_code=413)
+
+    return tasks_download(tasks)
 
 
 async def bulk_delete(request: Request) -> Response:

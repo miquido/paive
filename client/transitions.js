@@ -10,12 +10,19 @@
 // under reduced motion, for a morph (which changes an element in place) or when the browser refuses
 // to animate.
 // The page is as if the element had left at once: whether the swap goes on is known once every
-// listener of the event ran (a microtask after it), and then the ids of the element and of what it
-// holds are taken off, so a later answer finds none of them - its replacement of the id is dropped
-// and what it adds of the id is the one element of it, as after a delete which does not fade; the
-// mark of side.js's inert is taken off too, as the fade owns the inert now. A swap a later listener
-// cancelled leaves the element as it was: the fade is cancelled and its inert put back.
-import { EASE_ENTER, EASE_EXIT, FADE, PAGE_SIDE_CLIPPED } from "./hooks.js";
+// listener of the event ran (a microtask after it), and then the element is given an id of its own
+// (LEAVING and a random part) and the ids of what it holds are taken off, so a later answer finds
+// none of them - its replacement of the id is dropped and what it adds of the id is the one element
+// of it, as after a delete which does not fade. A morph of what holds the element does not take it
+// for new content either (htmx matches an element without an id to any new one of its tag): it is
+// left out and removed at once, as are what it holds, which a morph never reaches through it. A
+// swap whose target is the element or is in it places nothing, as its target would be gone without
+// the fade: an answer to the element itself (a lazy load still on its way, whose target is the
+// element by reference, not by id) would otherwise replace it, and the content would stay once htmx
+// deletes the element it no longer finds in the page. The mark of side.js's inert is taken off too,
+// as the fade owns the inert now. A swap a later listener cancelled leaves the element as it was:
+// the fade is cancelled and its inert put back.
+import { EASE_ENTER, EASE_EXIT, FADE, LEAVING, PAGE_SIDE_CLIPPED } from "./hooks.js";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 
@@ -45,20 +52,41 @@ const fade = (element, keyframes, options) => {
   }
 };
 
-// the element leaves for good: no later answer finds it by an id, and side.js no longer owns its inert
+// the id of an element which fades out: what is in the page under it is leaving
+const LEAVING_SELECTOR = `[id^="${LEAVING}"]`;
+
+// the element leaves for good: no later answer finds it by an id it had, a morph matches nothing to
+// it, and side.js no longer owns its inert. The random part is read in any context (randomUUID is
+// for secure ones only), so that two elements fading at once have ids of their own.
 const gone = (target) => {
-  for (const element of [target, ...target.querySelectorAll("[id]")]) {
+  for (const element of target.querySelectorAll("[id]")) {
     element.removeAttribute("id");
   }
+  target.id = `${LEAVING}${crypto.getRandomValues(new Uint32Array(2)).join("-")}`;
   target.removeAttribute(`data-${PAGE_SIDE_CLIPPED}`);
+};
+
+// a target which is gone but for its fade: nothing is placed into it or in its place
+const leaving = (target) => target instanceof Element && target.closest(LEAVING_SELECTOR) !== null;
+
+// htmx swaps the tasks of this array once the listeners ran: what targets a leaving element is
+// taken out of it, backwards, so the indices of those still to look at stay
+const dropLeaving = (tasks) => {
+  for (let index = tasks.length - 1; index >= 0; index -= 1) {
+    if (leaving(tasks[index]?.target)) {
+      tasks.splice(index, 1);
+    }
+  }
 };
 
 const onBeforeSwap = (event) => {
   if (event.defaultPrevented) {
     return;
   }
-  const leaving = [];
-  for (const task of event.detail.tasks ?? []) {
+  const tasks = event.detail.tasks ?? [];
+  dropLeaving(tasks);
+  const fading = [];
+  for (const task of tasks) {
     const { target } = task;
     const duration = task.swapSpec?.style === "delete" ? fadeOf(task) : 0;
     if (duration > 0 && target instanceof Element) {
@@ -70,7 +98,7 @@ const onBeforeSwap = (event) => {
         fill: "forwards",
       });
       if (animation) {
-        leaving.push({ animation, inert: target.inert, target });
+        fading.push({ animation, inert: target.inert, target });
         target.inert = true;
         // htmx reads the delay as the listeners are done, before the microtask below
         const delay = globalThis.htmx.parseInterval(task.swapSpec.swap) ?? 0;
@@ -78,10 +106,10 @@ const onBeforeSwap = (event) => {
       }
     }
   }
-  if (leaving.length > 0) {
+  if (fading.length > 0) {
     queueMicrotask(() => {
       // backwards, so an element two tasks took out gets back the inert it had before the first
-      for (const { animation, inert, target } of leaving.toReversed()) {
+      for (const { animation, inert, target } of fading.toReversed()) {
         if (event.defaultPrevented) {
           animation.cancel();
           target.inert = inert;

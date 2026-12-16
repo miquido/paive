@@ -38,6 +38,8 @@ class ShowcaseTexts(State):
     more_actions_for: str  # "{title}": the name of the menu button of a row
     open: str
     edit: str
+    duplicate: str
+    export: str
     mark_done: str
     bulk_done: str
     delete: str
@@ -158,6 +160,8 @@ ENGLISH = Language(
             more_actions_for="More actions for {title}",
             open="Open",
             edit="Edit",
+            duplicate="Duplicate",
+            export="Export",
             mark_done="Mark as done",
             bulk_done="Mark done",
             delete="Delete",
@@ -300,8 +304,7 @@ POLISH = Language(
         lang="pl",
         page_skip_label="Przejdź do treści",
         page_menu_label="Menu",
-        page_side_collapse_label="Zwiń panel boczny",
-        page_side_expand_label="Rozwiń panel boczny",
+        page_side_label="Panel boczny",
         table_empty="Brak danych.",
         code_block_copy_label="Kopiuj",
         code_block_copied_label="Skopiowano",
@@ -393,6 +396,8 @@ POLISH = Language(
             more_actions_for="Więcej działań dla {title}",
             open="Otwórz",
             edit="Edytuj",
+            duplicate="Duplikuj",
+            export="Eksportuj",
             mark_done="Oznacz jako zrobione",
             bulk_done="Oznacz zrobione",
             delete="Usuń",

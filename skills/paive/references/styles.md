@@ -209,7 +209,8 @@ css = BRANDING.stylesheet()
     `--pv-surface` only (use `--pv-muted` for helper text elsewhere); `--pv-accent-text` on
     `--pv-accent` and `--pv-bad-fill`; `--pv-avatar` on `--pv-avatar-soft`; `--pv-text` on
     `--pv-fill`, `--pv-fill-hover` and `--pv-fill-pressed`; `--pv-ok`, `--pv-warn`, `--pv-bad` on
-    `--pv-surface`, `--pv-bg` and their own soft token. 3:1 for `--pv-border-strong`, `--pv-icon`,
+    `--pv-surface`, `--pv-bg` and their own soft token; `--pv-bad-soft-text` on `--pv-bad-soft` and
+    `--pv-bad-soft-hover`, `--pv-bad-soft-text-pressed` on `--pv-bad-soft-pressed`. 3:1 for `--pv-border-strong`, `--pv-icon`,
     `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`. Nothing else is promised (a tone colour on `--pv-surface-2` may be below
     4.5:1; the borderless field box, `--pv-surface-2`, is 1.08:1 to 1.32:1 against the page and the
     card, an accepted gap, and the skeleton bars are decoration). Keep these pairs when you override a colour; a colour readable only in one scheme is a
@@ -238,6 +239,8 @@ css = BRANDING.stylesheet()
 | `--pv-accent-fg`, `--pv-accent-soft`                                | accent text, links and marks; selected tint, date band | `#461db8`, `#ecebff`                                             | `#a498fe`, `rgb(85 36 223 / 0.2)`                                |
 | `--pv-ok`, `--pv-warn`, `--pv-bad`                                  | status colors                                          | `#17803d`, `#9d530f`, `#bb251a`                                  | `#17a34a`, `#ffbf38`, `#fa796f`                                  |
 | `--pv-ok-soft`, `--pv-warn-soft`, `--pv-bad-soft`                   | status tints                                           | `#dcfce7`, `#fff7d4`, `#fef3f2`                                  | `#052e16`, `#442106`, `#460d09`                                  |
+| `--pv-bad-soft-hover`, `--pv-bad-soft-pressed`                      | subtle-danger button fill under the pointer, pressed   | `#fee4e2`, `#ffcdc9`                                             | `#80231c`, `#9b2219`                                             |
+| `--pv-bad-soft-text`, `--pv-bad-soft-text-pressed`                  | subtle-danger button text, pressed text                | `#9b2219`, `#80231c`                                             | `#ffcdc9`, `#fee4e2`                                             |
 | `--pv-bad-fill`                                                     | fill of a destructive button                           | `#bb251a`                                                        | `#bb251a`                                                        |
 | `--pv-avatar`, `--pv-avatar-soft`                                   | text and background of the blue avatar                 | `#0c66cc`, `#ebf4ff`                                             | `#cce4ff`, `#00438f`                                             |
 | `--pv-shadow`                                                       | elevation                                              | `none`                                                           | same                                                             |

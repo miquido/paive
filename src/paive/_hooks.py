@@ -414,3 +414,7 @@ SLIDE: Final = "pv-slide"
 FADE: Final = "pvFade"
 EASE_ENTER: Final = "--pv-ease-enter"
 EASE_EXIT: Final = "--pv-ease-exit"
+# the start of the id an element a faded ``delete`` takes out gets for the length of its fade (a
+# random part follows), so no later answer finds it by its old id, a morph does not reuse it and an
+# answer aimed at it or into it places nothing
+LEAVING: Final = "pv-leaving-"

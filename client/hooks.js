@@ -190,6 +190,7 @@ export const SLIDE = "pv-slide";
 export const FADE = "pvFade";
 export const EASE_ENTER = "--pv-ease-enter";
 export const EASE_EXIT = "--pv-ease-exit";
+export const LEAVING = "pv-leaving-";
 export const READY = "pv:ready";
 export const RELEASE = "pv:release";
 export const SHOW = "pv:show";

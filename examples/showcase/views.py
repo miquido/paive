@@ -82,15 +82,27 @@ from paive.components import (
 from paive.markup import InlineScript, Styles, htmx
 
 # The application's own styles: declared once in `Styles`, applied with `css=`.
-# the "..." menu button of a row is a square of the small icon button
+# the "..." menu button of a row is a square of the small icon button; the element of the menu
+# around it is a flex box too, so the button sits in no line of text and the cell is 24px tall
 ROW_ACTIONS = htmx.style(
     display="flex",
     gap="0.5rem",
     justify_content="flex-end",
     when={
-        " button": {"padding": "0", "min-width": "1.5rem", "width": "1.5rem", "height": "1.5rem"}
+        " > div": {"display": "flex"},
+        # the trigger alone: the entries of its menu keep their own size
+        " > div > button": {
+            "padding": "0",
+            "min-width": "1.5rem",
+            "width": "1.5rem",
+            "height": "1.5rem",
+        },
     },
 )
+# the small avatar (28px, the size of the design) is taller than the line of a row: it takes
+# 4px of the padding of the cell on each side, so a row with an avatar is as tall as one with a
+# selection box, 39px
+ROW_PERSON = htmx.style(margin_block="-0.25rem")
 # the head of the last column names the menu buttons for assistive technology and shows nothing:
 # the column is the width of a button
 HIDDEN_HEAD = htmx.style(
@@ -153,6 +165,7 @@ UTILITY_SEARCH = htmx.style(flex="1 1 16rem", max_width="24rem")
 UTILITY_FOUND = htmx.style(flex="1 0 100%", when={":has(> :empty)": {"position": "absolute"}})
 STYLES = Styles.of(
     ROW_ACTIONS,
+    ROW_PERSON,
     HIDDEN_HEAD,
     TITLE_LINK,
     BRAND,
@@ -431,7 +444,10 @@ def task_row(task: Task, /) -> Row:
             htmx.span(
                 ui.link(task.title, href=Endpoint(pages.task_page, task_id=task.id)), css=TITLE_LINK
             ),
-            ui.hstack(ui.avatar(task.assignee, size="small", decorative=True), task.assignee),
+            htmx.div(
+                ui.hstack(ui.avatar(task.assignee, size="small", decorative=True), task.assignee),
+                css=ROW_PERSON,
+            ),
             ui.badge(task.priority, tone=PRIORITY_TONES[task.priority]),
             status_badge(task),
             htmx.div(
@@ -457,6 +473,16 @@ def task_row(task: Task, /) -> Row:
                         action=Action(endpoint=Endpoint(actions.mark_done, task_id=task.id)),
                         disabled=task.status == "done",
                         icon="check",
+                    ),
+                    MenuAction(
+                        label=words.duplicate,
+                        action=Action(endpoint=Endpoint(actions.duplicate_task, task_id=task.id)),
+                        icon="copy",
+                    ),
+                    MenuAction(
+                        label=words.export,
+                        action=Action(endpoint=Endpoint(actions.export_task, task_id=task.id)),
+                        icon="download",
                     ),
                     "separator",
                     MenuAction(
@@ -544,6 +570,11 @@ def tasks_panel(
                         endpoint=Endpoint(actions.bulk_done, query=query.params(page=query.page)),
                         busy=tasks_panel.target(),
                     ),
+                ),
+                BulkAction(
+                    label=words.export,
+                    action=Action(endpoint=Endpoint(actions.bulk_export)),
+                    icon="download",
                 ),
                 BulkAction(
                     label=words.delete,

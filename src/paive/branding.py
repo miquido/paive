@@ -63,6 +63,10 @@ type Token = Literal[
     "--pv-warn-soft",
     "--pv-bad",
     "--pv-bad-soft",
+    "--pv-bad-soft-hover",
+    "--pv-bad-soft-pressed",
+    "--pv-bad-soft-text",
+    "--pv-bad-soft-text-pressed",
     "--pv-bad-fill",
     "--pv-avatar",
     "--pv-avatar-soft",
@@ -150,6 +154,12 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     "--pv-warn-soft": ("#fff7d4", "#442106"),
     "--pv-bad": ("#bb251a", "#fa796f"),
     "--pv-bad-soft": ("#fef3f2", "#460d09"),
+    # the subtle-danger button on --pv-bad-soft: its fill under the pointer and pressed, its text
+    # at rest and under the pointer, and its text pressed - each text readable on its fill
+    "--pv-bad-soft-hover": ("#fee4e2", "#80231c"),
+    "--pv-bad-soft-pressed": ("#ffcdc9", "#9b2219"),
+    "--pv-bad-soft-text": ("#9b2219", "#ffcdc9"),
+    "--pv-bad-soft-text-pressed": ("#80231c", "#fee4e2"),
     # the fill of a destructive button, with --pv-accent-text on it: --pv-bad is a text colour,
     # too light a fill for white in the dark scheme
     "--pv-bad-fill": ("#bb251a", "#bb251a"),

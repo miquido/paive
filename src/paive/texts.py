@@ -684,9 +684,8 @@ class Texts(State):
         ``page``: the skip link.
     page_menu_label : str
         ``page``: the button which opens the side column on a narrow screen; not empty.
-    page_side_collapse_label, page_side_expand_label : str
-        ``SideCollapse``: the button which collapses the side column of a page, and its name
-        while the column is collapsed; not empty.
+    page_side_label : str
+        ``SideCollapse``: the button which collapses the side column of a page; not empty.
     guard_no_script : str
         ``Guard``, ``no_script_notice``: what a browser without JavaScript is told; not empty.
     chart : ChartText
@@ -858,8 +857,7 @@ class Texts(State):
     markdown_editor_code_label: Annotated[str, Verifier(_filled)] = "Code"
     page_skip_label: Annotated[str, Verifier(_filled)] = "Skip to content"
     page_menu_label: Annotated[str, Verifier(_filled)] = "Menu"
-    page_side_collapse_label: Annotated[str, Verifier(_filled)] = "Collapse sidebar"
-    page_side_expand_label: Annotated[str, Verifier(_filled)] = "Expand sidebar"
+    page_side_label: Annotated[str, Verifier(_filled)] = "Sidebar"
     guard_no_script: Annotated[str, Verifier(_filled)] = "JavaScript is required to use this page."
     chart: ChartText = ChartText()
     binding: BindingText = BindingText()

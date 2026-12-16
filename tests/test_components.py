@@ -164,34 +164,45 @@ def test_the_text_of_a_button_with_a_fill_is_readable_on_it(scheme: int) -> None
             assert contrast(colors["--pv-accent-text"], fill) >= 4.5, (variant, state)
 
 
-def _in_scheme(value: str, scheme: int, colors: Mapping[str, str], /) -> str:
-    # ``light-dark(light, dark)`` of two colours (a token or ``#rrggbb``) as ``#rrggbb`` of a scheme
-    found = re.fullmatch(r"light-dark\((.+), (.+)\)", value)
-    assert found is not None, value
-    return _color_of(found.group(1 + scheme), colors)
-
-
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-def test_the_subtle_danger_button_is_the_colours_of_the_design_and_readable_on_its_fills(
+def test_the_subtle_danger_button_is_the_tokens_of_the_design_and_readable_on_its_fills(
     scheme: int,
 ) -> None:
+    from pathlib import Path
+
     colors = scheme_values(scheme)
     style = _BUTTON_VARIANTS["subtle-danger"]
-    rest = _in_scheme(_rule(style, "", "color"), scheme, colors)
-    hover = _in_scheme(_rule(style, f"{ENABLED}:hover", "background"), scheme, colors)
-    pressed_text = _in_scheme(_rule(style, f"{ENABLED}:active", "color"), scheme, colors)
-    pressed = _in_scheme(_rule(style, f"{ENABLED}:active", "background"), scheme, colors)
-    fill = colors["--pv-bad-soft"]
+    # every colour is a token, none a literal
+    assert _rule(style, "", "color") == "var(--pv-bad-soft-text)"
+    assert _rule(style, "", "background") == "var(--pv-bad-soft)"
+    assert _rule(style, f"{ENABLED}:hover", "background") == "var(--pv-bad-soft-hover)"
+    assert _rule(style, f"{ENABLED}:active", "color") == "var(--pv-bad-soft-text-pressed)"
+    assert _rule(style, f"{ENABLED}:active", "background") == "var(--pv-bad-soft-pressed)"
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|light-dark", style.css)
+    assert not re.search(
+        r"#[0-9a-fA-F]{6}\b|light-dark", Path(components_buttons.__file__).read_text()
+    )
     # the values decoded from the design file: text, then the fill of rest, hover and pressed
-    assert (rest, fill, hover, pressed_text, pressed) == (
+    assert tuple(
+        colors[token]
+        for token in (
+            "--pv-bad-soft-text",
+            "--pv-bad-soft",
+            "--pv-bad-soft-hover",
+            "--pv-bad-soft-text-pressed",
+            "--pv-bad-soft-pressed",
+        )
+    ) == (
         ("#9b2219", "#fef3f2", "#fee4e2", "#80231c", "#ffcdc9")
         if scheme == 0
         else ("#ffcdc9", "#460d09", "#80231c", "#fee4e2", "#9b2219")
     )
-    # the rest fill is the token of the error tint, not a copy of it
-    assert _rule(style, "", "background") == "var(--pv-bad-soft)"
-    for text, ground in ((rest, fill), (rest, hover), (pressed_text, pressed)):
-        assert contrast(text, ground) >= 4.5, (text, ground)
+    for text, ground in (
+        ("--pv-bad-soft-text", "--pv-bad-soft"),
+        ("--pv-bad-soft-text", "--pv-bad-soft-hover"),
+        ("--pv-bad-soft-text-pressed", "--pv-bad-soft-pressed"),
+    ):
+        assert contrast(colors[text], colors[ground]) >= 4.5, (text, ground)
 
 
 def test_the_subtle_danger_button_is_a_tint_with_the_ring_of_a_danger_button() -> None:

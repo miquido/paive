@@ -114,10 +114,10 @@ they always were. The texts of the charts are the `chart` field (a `ChartText`, 
 `text=` of a chart) and those of `bind_form` the `binding` field (a `BindingText`, one message by
 what went wrong) and those of the answers to a failed request the `errors` field (an `ErrorText`,
 see [Error Pages and Toasts](#error-pages-and-toasts)); `page_skip_label` is the skip link of
-`page`, `page_menu_label` its Menu button (the one of `PageSide`), `page_side_collapse_label` and
-`page_side_expand_label` the button of a `SideCollapse` and `guard_no_script` the notice of a
-`Guard`. The message of a field of `bind_form` is, first that applies: the `FieldError` of its
-verifier, `messages=` of the call, then `Texts.binding`.
+`page`, `page_menu_label` its Menu button (the one of `PageSide`), `page_side_label` the button of a
+`SideCollapse` and `guard_no_script` the notice of a `Guard`. The message of a field of `bind_form`
+is, first that applies: the `FieldError` of its verifier, `messages=` of the call, then
+`Texts.binding`.
 
 A text with placeholders in braces (`{count}`, `{number}`, `{label}`) is a template: it may use only
 the names its field documents, and nothing else of the format syntax; `{{` and `}}` write braces.
@@ -388,9 +388,11 @@ milliseconds, so less than half of one is none.
 
 - The answer is complete once what leaves has left: the busy mark of the request goes and `changed`
     is announced after the fade out. What leaves is `inert` meanwhile, so no click or key reaches
-    it, and it loses its id, and the ids inside it, as its fade begins: a later answer sees it as
-    gone, as after an instant delete, and a swap the application cancels leaves it as it was; what
-    comes in is set up at once, so it can be used while it fades in
+    it, and as its fade begins it trades its id for one of its own and loses the ids inside it: a
+    later answer sees it as gone, as after an instant delete - it finds none of those ids, a morph
+    does not reuse the element for new content, and the answer to a request of the element itself (a
+    `ui.lazy` still loading) places nothing. A swap the application cancels leaves it as it was;
+    what comes in is set up at once, so it can be used while it fades in
 - Only the answers of `update` follow `Motion`. What a component places by itself - `ui.lazy`, the
     items of "load more", a loaded tab panel, the items of a chat stream - and a morph never fade
 - Nothing moves, and nothing waits, for a reader who asks the system for reduced motion. A toast
@@ -529,27 +531,26 @@ elements the id `pv-q`; give one another name or an `id`. Rendering refuses a re
     and an empty `menu_label`. The links of the side are meant to be full or boosted navigations: a
     boosted swap of the body replaces the side and so closes the drawer, while a link which swaps
     only a part of the page leaves an open drawer open. Any `width` works with a side: the `main`
-    fills the column beside it, up to that width.
-    `PageSide(collapse=SideCollapse(collapse_label=None, expand_label=None))` (`SideCollapse` is
-    exported by `paive` and `paive.pages`; `collapse=None`, the default, is a column which does not
-    collapse) puts a button at the top of the side which collapses the column from 900px to 3.5rem:
-    an item of a `ui.nav_list` shows its icon alone and a `ui.list_row` its leading content, the
-    label staying the accessible name and shown in a tip beside the item on hover and on keyboard
-    focus (Escape hides it), and the titles of the groups are dividers; the button shows its icon
-    and `expand_label` in the same tip. Give every item an icon (a row its leading content):
-    collapsed, an item without one shows nothing but its tip. The current link of a `ui.nav_list`
-    (`aria-current`) is marked by a bar on the start edge of the strip. The browser keeps the choice
-    in its local storage, under the key `paive:page-side-collapsed` for the origin, and the page
-    script applies it on each page and after a boosted swap of the body; a storage which refuses (a
-    private window) keeps nothing. The text of the button is `collapse_label`
-    (`page_side_collapse_label` of `Texts` by default), its name while collapsed `expand_label`
-    (`page_side_expand_label`); neither may be blank. The button is not shown under 900px, where the
-    drawer stays as it is, nor without scripting, where the side stays expanded. Other content of
-    the side (a search field, links) is not collapsed and is clipped to the strip of 3.5rem and made
-    `inert` while it is collapsed (the keyboard does not reach what cannot be seen; the trailing
-    parts of an item, as the controls of a row, are `inert` too), so it belongs outside a side which
-    collapses. Without `side` the page has neither the side column nor the Menu button.
-    `ui.split_view` is for a side pane within the content
+    fills the column beside it, up to that width. `PageSide(collapse=SideCollapse(label=None))`
+    (`SideCollapse` is exported by `paive` and `paive.pages`; `collapse=None`, the default, is a
+    column which does not collapse) puts a button at the top of the side which collapses the column
+    from 900px to 3.5rem: an item of a `ui.nav_list` shows its icon alone and a `ui.list_row` its
+    leading content, the label staying the accessible name and shown in a tip beside the item on
+    hover and on keyboard focus (Escape hides it), and the titles of the groups are dividers; the
+    button shows its icon and `label` in the same tip. Give every item an icon (a row its leading
+    content): collapsed, an item without one shows nothing but its tip. The current link of a
+    `ui.nav_list` (`aria-current`) is marked by a bar on the start edge of the strip. The browser
+    keeps the choice in its local storage, under the key `paive:page-side-collapsed` for the origin,
+    and the page script applies it on each page and after a boosted swap of the body; a storage
+    which refuses (a private window) keeps nothing. The button's name is `label` (`page_side_label`
+    of `Texts` by default; not blank), the same in both states: it is the visible text while
+    expanded and the tip collapsed, and `aria-expanded` carries the state. The button is not shown
+    under 900px, where the drawer stays as it is, nor without scripting, where the side stays
+    expanded. Other content of the side (a search field, links) is not collapsed and is clipped to
+    the strip of 3.5rem and made `inert` while it is collapsed (the keyboard does not reach what
+    cannot be seen; the trailing parts of an item, as the controls of a row, are `inert` too), so it
+    belongs outside a side which collapses. Without `side` the page has neither the side column nor
+    the Menu button. `ui.split_view` is for a side pane within the content
 - `page_head(title, *, base, script=None, guard=None, htmx_config=HtmxLoading(), meta=PageMeta())`
     is the `head` alone, for a document of another shape which is built with `htmx.document` and
     sent with `page_response`: `meta charset`, `meta viewport`, `title`, the tags of `meta`,
@@ -814,83 +815,87 @@ without one (`--pv-font`, `--pv-mono`, `--pv-size`, the radii, `--pv-gap`, `--pv
 motion tokens) is written there only when a `LightDark` gives it a dark value, and the light value
 holds otherwise.
 
-| Token                     | Light                                                                   | Dark                      |
-| ------------------------- | ----------------------------------------------------------------------- | ------------------------- |
-| `--pv-font`               | `"Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` | same                      |
-| `--pv-mono`               | `"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | same                      |
-| `--pv-size`               | `100%`                                                                  | same                      |
-| `--pv-radius`             | `6px`                                                                   | same                      |
-| `--pv-radius-sm`          | `4px`                                                                   | same                      |
-| `--pv-radius-md`          | `8px`                                                                   | same                      |
-| `--pv-radius-lg`          | `12px`                                                                  | same                      |
-| `--pv-radius-full`        | `999px`                                                                 | same                      |
-| `--pv-gap`                | `1rem`                                                                  | same                      |
-| `--pv-bg`                 | `#f7f7f7`                                                               | `#090909`                 |
-| `--pv-surface`            | `#ffffff`                                                               | `#171717`                 |
-| `--pv-surface-2`          | `#eeeeee`                                                               | `#262626`                 |
-| `--pv-border`             | `#e2e2e2`                                                               | `#404040`                 |
-| `--pv-border-strong`      | `#737373`                                                               | `#737373`                 |
-| `--pv-fill`               | `rgb(9 9 9 / 0.08)`                                                     | `rgb(255 255 255 / 0.1)`  |
-| `--pv-fill-hover`         | `rgb(9 9 9 / 0.12)`                                                     | `rgb(255 255 255 / 0.15)` |
-| `--pv-fill-pressed`       | `rgb(9 9 9 / 0.18)`                                                     | `rgb(255 255 255 / 0.22)` |
-| `--pv-fill-ghost-hover`   | `rgb(9 9 9 / 0.04)`                                                     | `rgb(255 255 255 / 0.05)` |
-| `--pv-fill-ghost-pressed` | `rgb(9 9 9 / 0.1)`                                                      | `rgb(255 255 255 / 0.12)` |
-| `--pv-fill-disabled`      | `rgb(9 9 9 / 0.05)`                                                     | `rgb(255 255 255 / 0.07)` |
-| `--pv-fill-subtle`        | `rgb(9 9 9 / 0.04)`                                                     | `rgb(255 255 255 / 0.06)` |
-| `--pv-backdrop`           | `rgb(0 0 0 / 0.45)`                                                     | `rgb(0 0 0 / 0.65)`       |
-| `--pv-focus`              | `#461db8`                                                               | `#a498fe`                 |
-| `--pv-focus-danger`       | `#9b2219`                                                               | `#fa796f`                 |
-| `--pv-text`               | `#090909`                                                               | `#ffffff`                 |
-| `--pv-muted`              | `#525252`                                                               | `#c6c6c6`                 |
-| `--pv-text-tertiary`      | `#737373`                                                               | `#a3a3a3`                 |
-| `--pv-text-disabled`      | `#a3a3a3`                                                               | `#525252`                 |
-| `--pv-icon`               | `#525252`                                                               | `#a3a3a3`                 |
-| `--pv-accent`             | `#5524df`                                                               | `#5524df`                 |
-| `--pv-accent-hover`       | `#461db8`                                                               | `#461db8`                 |
-| `--pv-accent-text`        | `#ffffff`                                                               | `#ffffff`                 |
-| `--pv-accent-fg`          | `#461db8`                                                               | `#a498fe`                 |
-| `--pv-accent-soft`        | `#ecebff`                                                               | `rgb(85 36 223 / 0.2)`    |
-| `--pv-ok`                 | `#17803d`                                                               | `#17a34a`                 |
-| `--pv-ok-soft`            | `#dcfce7`                                                               | `#052e16`                 |
-| `--pv-warn`               | `#9d530f`                                                               | `#ffbf38`                 |
-| `--pv-warn-soft`          | `#fff7d4`                                                               | `#442106`                 |
-| `--pv-bad`                | `#bb251a`                                                               | `#fa796f`                 |
-| `--pv-bad-soft`           | `#fef3f2`                                                               | `#460d09`                 |
-| `--pv-bad-fill`           | `#bb251a`                                                               | `#bb251a`                 |
-| `--pv-avatar`             | `#0c66cc`                                                               | `#cce4ff`                 |
-| `--pv-avatar-soft`        | `#ebf4ff`                                                               | `#00438f`                 |
-| `--pv-chart-1`            | `#00588a`                                                               | `#3d7fd6`                 |
-| `--pv-chart-2`            | `#c47a00`                                                               | `#f2b233`                 |
-| `--pv-chart-3`            | `#00574d`                                                               | `#1c8a6e`                 |
-| `--pv-chart-4`            | `#c9669f`                                                               | `#f2a6d4`                 |
-| `--pv-chart-5`            | `#8f2410`                                                               | `#d9553a`                 |
-| `--pv-chart-6`            | `#4b8fcf`                                                               | `#d9d44a`                 |
-| `--pv-shadow`             | `none`                                                                  | same                      |
-| `--pv-duration-fast`      | `0.1s`                                                                  | same                      |
-| `--pv-duration`           | `0.2s`                                                                  | same                      |
-| `--pv-duration-slow`      | `0.3s`                                                                  | same                      |
-| `--pv-ease`               | `cubic-bezier(0.2, 0, 0.38, 0.9)`                                       | same                      |
-| `--pv-ease-enter`         | `cubic-bezier(0, 0, 0.38, 0.9)`                                         | same                      |
-| `--pv-ease-exit`          | `cubic-bezier(0.2, 0, 1, 0.9)`                                          | same                      |
+| Token                        | Light                                                                   | Dark                      |
+| ---------------------------- | ----------------------------------------------------------------------- | ------------------------- |
+| `--pv-font`                  | `"Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` | same                      |
+| `--pv-mono`                  | `"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | same                      |
+| `--pv-size`                  | `100%`                                                                  | same                      |
+| `--pv-radius`                | `6px`                                                                   | same                      |
+| `--pv-radius-sm`             | `4px`                                                                   | same                      |
+| `--pv-radius-md`             | `8px`                                                                   | same                      |
+| `--pv-radius-lg`             | `12px`                                                                  | same                      |
+| `--pv-radius-full`           | `999px`                                                                 | same                      |
+| `--pv-gap`                   | `1rem`                                                                  | same                      |
+| `--pv-bg`                    | `#f7f7f7`                                                               | `#090909`                 |
+| `--pv-surface`               | `#ffffff`                                                               | `#171717`                 |
+| `--pv-surface-2`             | `#eeeeee`                                                               | `#262626`                 |
+| `--pv-border`                | `#e2e2e2`                                                               | `#404040`                 |
+| `--pv-border-strong`         | `#737373`                                                               | `#737373`                 |
+| `--pv-fill`                  | `rgb(9 9 9 / 0.08)`                                                     | `rgb(255 255 255 / 0.1)`  |
+| `--pv-fill-hover`            | `rgb(9 9 9 / 0.12)`                                                     | `rgb(255 255 255 / 0.15)` |
+| `--pv-fill-pressed`          | `rgb(9 9 9 / 0.18)`                                                     | `rgb(255 255 255 / 0.22)` |
+| `--pv-fill-ghost-hover`      | `rgb(9 9 9 / 0.04)`                                                     | `rgb(255 255 255 / 0.05)` |
+| `--pv-fill-ghost-pressed`    | `rgb(9 9 9 / 0.1)`                                                      | `rgb(255 255 255 / 0.12)` |
+| `--pv-fill-disabled`         | `rgb(9 9 9 / 0.05)`                                                     | `rgb(255 255 255 / 0.07)` |
+| `--pv-fill-subtle`           | `rgb(9 9 9 / 0.04)`                                                     | `rgb(255 255 255 / 0.06)` |
+| `--pv-backdrop`              | `rgb(0 0 0 / 0.45)`                                                     | `rgb(0 0 0 / 0.65)`       |
+| `--pv-focus`                 | `#461db8`                                                               | `#a498fe`                 |
+| `--pv-focus-danger`          | `#9b2219`                                                               | `#fa796f`                 |
+| `--pv-text`                  | `#090909`                                                               | `#ffffff`                 |
+| `--pv-muted`                 | `#525252`                                                               | `#c6c6c6`                 |
+| `--pv-text-tertiary`         | `#737373`                                                               | `#a3a3a3`                 |
+| `--pv-text-disabled`         | `#a3a3a3`                                                               | `#525252`                 |
+| `--pv-icon`                  | `#525252`                                                               | `#a3a3a3`                 |
+| `--pv-accent`                | `#5524df`                                                               | `#5524df`                 |
+| `--pv-accent-hover`          | `#461db8`                                                               | `#461db8`                 |
+| `--pv-accent-text`           | `#ffffff`                                                               | `#ffffff`                 |
+| `--pv-accent-fg`             | `#461db8`                                                               | `#a498fe`                 |
+| `--pv-accent-soft`           | `#ecebff`                                                               | `rgb(85 36 223 / 0.2)`    |
+| `--pv-ok`                    | `#17803d`                                                               | `#17a34a`                 |
+| `--pv-ok-soft`               | `#dcfce7`                                                               | `#052e16`                 |
+| `--pv-warn`                  | `#9d530f`                                                               | `#ffbf38`                 |
+| `--pv-warn-soft`             | `#fff7d4`                                                               | `#442106`                 |
+| `--pv-bad`                   | `#bb251a`                                                               | `#fa796f`                 |
+| `--pv-bad-soft`              | `#fef3f2`                                                               | `#460d09`                 |
+| `--pv-bad-soft-hover`        | `#fee4e2`                                                               | `#80231c`                 |
+| `--pv-bad-soft-pressed`      | `#ffcdc9`                                                               | `#9b2219`                 |
+| `--pv-bad-soft-text`         | `#9b2219`                                                               | `#ffcdc9`                 |
+| `--pv-bad-soft-text-pressed` | `#80231c`                                                               | `#fee4e2`                 |
+| `--pv-bad-fill`              | `#bb251a`                                                               | `#bb251a`                 |
+| `--pv-avatar`                | `#0c66cc`                                                               | `#cce4ff`                 |
+| `--pv-avatar-soft`           | `#ebf4ff`                                                               | `#00438f`                 |
+| `--pv-chart-1`               | `#00588a`                                                               | `#3d7fd6`                 |
+| `--pv-chart-2`               | `#c47a00`                                                               | `#f2b233`                 |
+| `--pv-chart-3`               | `#00574d`                                                               | `#1c8a6e`                 |
+| `--pv-chart-4`               | `#c9669f`                                                               | `#f2a6d4`                 |
+| `--pv-chart-5`               | `#8f2410`                                                               | `#d9553a`                 |
+| `--pv-chart-6`               | `#4b8fcf`                                                               | `#d9d44a`                 |
+| `--pv-shadow`                | `none`                                                                  | same                      |
+| `--pv-duration-fast`         | `0.1s`                                                                  | same                      |
+| `--pv-duration`              | `0.2s`                                                                  | same                      |
+| `--pv-duration-slow`         | `0.3s`                                                                  | same                      |
+| `--pv-ease`                  | `cubic-bezier(0.2, 0, 0.38, 0.9)`                                       | same                      |
+| `--pv-ease-enter`            | `cubic-bezier(0, 0, 0.38, 0.9)`                                         | same                      |
+| `--pv-ease-exit`             | `cubic-bezier(0.2, 0, 1, 0.9)`                                          | same                      |
 
 What the tokens are for, where the table does not say: `--pv-surface-2` is for fields, the segmented
 track and tonal groups; `--pv-text-tertiary` is for helpers on white, not on grey fills; `--pv-fill`
 to `--pv-fill-pressed` are the secondary button at rest, under the pointer and pressed,
 `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` the ghost button (it has no fill at rest) and
 `--pv-fill-disabled` every disabled button with a fill (the `subtle-danger` button is
-`--pv-bad-soft`, an opaque fill, with `--pv-bad` drawn toward `--pv-text` as its text - darker in
-the light scheme, lighter in the dark one); `--pv-fill-subtle` is a recessed area (a read-only
-field, a stat, an editor gutter, a drop zone at rest) and `--pv-backdrop` the backdrop behind a
-modal dialog, a sheet and the side drawer; the fills listed before them are translucent, so they lie
-over the page or the surface, and a subtle fill differs from whatever it sits on, which `--pv-bg`
-used as a fill does not. The corners are one scale: `--pv-radius` for controls, `--pv-radius-sm` for
-small parts (menu items, tags, chips, small buttons inside controls), `--pv-radius-md` for panels
-(popovers, menus, messages, cards inside content), `--pv-radius-lg` for the larger boxes (a dialog,
-a drop zone) and `--pv-radius-full` for pills (badges, switch tracks). `--pv-focus` is the ring of
-the keyboard focus of every control (2px, with a 2px gap) and the focus bar of the fields,
-`--pv-focus-danger` the ring of a destructive button, `--pv-bad-fill` the fill of that button
-(`--pv-accent-text` on it), and `--pv-avatar` on `--pv-avatar-soft` the text and the background of
-the blue avatar.
+`--pv-bad-soft`, an opaque fill, with `--pv-bad-soft-text` as its text; `--pv-bad-soft-hover` and
+`--pv-bad-soft-pressed` are its fill under the pointer and pressed, `--pv-bad-soft-text-pressed` its
+text pressed); `--pv-fill-subtle` is a recessed area (a read-only field, a stat, an editor gutter, a
+drop zone at rest) and `--pv-backdrop` the backdrop behind a modal dialog, a sheet and the side
+drawer; the fills listed before them are translucent, so they lie over the page or the surface, and
+a subtle fill differs from whatever it sits on, which `--pv-bg` used as a fill does not. The corners
+are one scale: `--pv-radius` for controls, `--pv-radius-sm` for small parts (menu items, tags,
+chips, small buttons inside controls), `--pv-radius-md` for panels (popovers, menus, messages, cards
+inside content), `--pv-radius-lg` for the larger boxes (a dialog, a drop zone) and
+`--pv-radius-full` for pills (badges, switch tracks). `--pv-focus` is the ring of the keyboard focus
+of every control (2px, with a 2px gap) and the focus bar of the fields, `--pv-focus-danger` the ring
+of a destructive button, `--pv-bad-fill` the fill of that button (`--pv-accent-text` on it), and
+`--pv-avatar` on `--pv-avatar-soft` the text and the background of the blue avatar.
 
 Motion has six tokens. The durations are `--pv-duration-fast` (a state changing colour: hover,
 press, selection), `--pv-duration` (something appearing or leaving: an overlay, a menu, a toast, a
@@ -920,15 +925,17 @@ the pairs the design writes text and marks in. At 4.5:1 or more: `--pv-text`, `-
 `--pv-text-tertiary`, a grey for helper text, on `--pv-surface` only (the library writes
 `--pv-muted` for the helper text of its components); `--pv-accent-text` on `--pv-accent` and on
 `--pv-bad-fill`; `--pv-avatar` on `--pv-avatar-soft`; `--pv-text` on `--pv-fill`, `--pv-fill-hover`
-and `--pv-fill-pressed`; `--pv-ok`, `--pv-warn` and `--pv-bad` each on `--pv-surface`, `--pv-bg` and
-its own soft token (`--pv-ok-soft`...). At 3:1 or more, for what is not text: `--pv-border-strong`,
-the boundary of form controls, and `--pv-icon`, `--pv-focus` and `--pv-focus-danger` on `--pv-bg`,
-`--pv-surface` and `--pv-surface-2`. A translucent colour, as the dark `--pv-accent-soft`, is
-checked over the page and the surface it sits on. Other pairs are not promised: the colour of a tone
-on `--pv-surface-2`, for one, may fall below 4.5:1. The box of a field, `--pv-surface-2` without a
-border, is 1.08:1 to 1.32:1 against the page and the card: a gap the design accepts, which the 2px
-`--pv-focus` bar of a focused field and the `--pv-bad` bar of an invalid one make up for in state,
-not in boundary. The skeleton bars, `--pv-fill` (about 1.2:1), are decoration and promised nothing.
+and `--pv-fill-pressed`; `--pv-bad-soft-text` on `--pv-bad-soft` and `--pv-bad-soft-hover`,
+`--pv-bad-soft-text-pressed` on `--pv-bad-soft-pressed`; `--pv-ok`, `--pv-warn` and `--pv-bad` each
+on `--pv-surface`, `--pv-bg` and its own soft token (`--pv-ok-soft`...). At 3:1 or more, for what is
+not text: `--pv-border-strong`, the boundary of form controls, and `--pv-icon`, `--pv-focus` and
+`--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`. A translucent colour, as the
+dark `--pv-accent-soft`, is checked over the page and the surface it sits on. Other pairs are not
+promised: the colour of a tone on `--pv-surface-2`, for one, may fall below 4.5:1. The box of a
+field, `--pv-surface-2` without a border, is 1.08:1 to 1.32:1 against the page and the card: a gap
+the design accepts, which the 2px `--pv-focus` bar of a focused field and the `--pv-bad` bar of an
+invalid one make up for in state, not in boundary. The skeleton bars, `--pv-fill` (about 1.2:1), are
+decoration and promised nothing.
 
 The chart colours are the categorical palette of the charts, in an order which alternates dark and
 light so neighbours differ in luminance as well as in hue; each is at least 3:1 against `--pv-bg`

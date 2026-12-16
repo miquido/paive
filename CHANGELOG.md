@@ -15,8 +15,10 @@ the look which applications notice are marked **Breaking** under Changed.
     `changed` of the answer wait for that. `None` or `0` is no fade; the default `"default"` is the
     `transition` of `Motion`. A negative, infinite or not-a-number `transition`, a `bool` and a
     value above 2147483.647 s (the longest a browser timer waits) are a `MarkupError`. The element
-    a faded `Remove` takes out loses its id, and the ids inside it, as its fade begins, so a later
-    answer sees it as gone, as after an instant delete; a swap an application cancels leaves it as
+    a faded `Remove` takes out trades its id for one of its own, and loses the ids inside it, as its
+    fade begins, so a later answer sees it as gone, as after an instant delete: it finds none of
+    those ids, a morph does not reuse the element, and the answer to a request of the element
+    itself (a `ui.lazy` still loading) places nothing; a swap an application cancels leaves it as
     it was. Nothing moves or waits under `prefers-reduced-motion`.
 - `paive.Motion(transition=)`, a `State` of the context like `Branding` and `Texts`: the default
     `transition` of every `update`, off (`None`) unless the application sets it; it refuses a
@@ -45,6 +47,11 @@ the look which applications notice are marked **Breaking** under Changed.
     with `--pv-radius` and `--pv-radius-lg` are the one scale of corners the components use;
     `--pv-fill-subtle` (a recessed area) and `--pv-backdrop` (behind a modal dialog, a sheet and the
     side drawer). All in `Token` and `TOKENS`.
+- Design tokens `--pv-bad-soft-hover` and `--pv-bad-soft-pressed` (the fill of the `subtle-danger`
+    button under the pointer and pressed) and `--pv-bad-soft-text` and `--pv-bad-soft-text-pressed`
+    (its text at rest and pressed), so an application's `Branding` reaches the hover, pressed and
+    dark states of that button and not only its rest fill. Their defaults are the design file's
+    colours and keep 4.5:1 on their fills in both schemes. All in `Token` and `TOKENS`.
 - `paive.branding.ENTER` (`pv-enter`), the keyframes of a toast fading in: every toast fades in
     over `--pv-duration` (the entrance is listed after the fade, so it shows), and the page script times only the fade out of a status toast, so it writes no
     `style` attribute; under reduced motion that fade keeps its time but ends in one step. The toast
@@ -54,6 +61,9 @@ the look which applications notice are marked **Breaking** under Changed.
 - `ui.confirm_dialog(confirm_icon=)`, an `IconName` before the confirm text, and a × close button in
     the dialog, named by `close_label` (a new keyword, as `ui.dialog` has it; by default
     `Texts.dialog_close_label`).
+- The showcase list of tasks exports the selected tasks or one task as CSV (a bulk action and a row
+    menu entry, saved with `Download`), duplicates a task from its row menu, and its rows with an
+    avatar are 39px tall as on the design's board.
 
 ### Changed
 
@@ -83,6 +93,11 @@ the look which applications notice are marked **Breaking** under Changed.
     the start edge and makes the content of the side which is not an item or a title `inert`, and
     the trailing parts of an item (the controls of a row, a badge) too, so the keyboard does not
     reach what is clipped.
+- **Breaking:** the button of `SideCollapse` has one name in both states, `aria-expanded` carrying
+    the state: `SideCollapse(label=)` and `Texts.page_side_label` (`"Sidebar"`) replace
+    `collapse_label`, `expand_label`, `Texts.page_side_collapse_label` and
+    `Texts.page_side_expand_label`. The label is the visible text while the side is expanded and
+    the text of the tip while it is collapsed.
 - **Breaking:** the components take their corners from the radius scale: `--pv-radius-sm` for small parts (menu
     items, tags, chips), `--pv-radius-md` for panels (popovers, menus, messages) and
     `--pv-radius-full` for pills (badges, switch tracks).
