@@ -2,11 +2,11 @@ import pytest
 from haiway import ValidationError, ctx
 
 from paive.components import Action, Target
+from paive.components._base import PANEL_FADE
 from paive.components._overlays import (
     _DIALOG,
     _SHEETS,
     DIALOG_LOAD,
-    PANEL_FADE,
     POPOVER,
     STYLES,
     TOOLTIP,
@@ -395,6 +395,15 @@ async def test_the_close_button_of_a_confirm_dialog_is_named_by_the_texts() -> N
     async with ctx.scope("test", Texts(dialog_close_label="Zamknij")):
         html = render(confirm_dialog(id=TARGET, title="T", message="m", action=_delete()))
     assert 'aria-label="Zamknij"' in html
+
+
+def test_the_close_button_of_a_confirm_dialog_is_named_by_its_keyword() -> None:
+    html = render(
+        confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), close_label="Zamknij")
+    )
+    assert 'command="close" commandfor="panel" aria-label="Zamknij" title="Zamknij"' in html
+    with pytest.raises(MarkupError):
+        confirm_dialog(id=TARGET, title="T", message="m", action=_delete(), close_label=" ")
 
 
 def test_the_confirm_button_has_an_icon_when_asked_and_none_otherwise() -> None:

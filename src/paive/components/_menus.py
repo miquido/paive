@@ -10,6 +10,7 @@ from paive.components import _icons
 from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
+    PANEL_FADE,
     STATE_MOTION,
     TEXT_STYLES,
     Action,
@@ -27,7 +28,6 @@ from paive.components._base import (
 )
 from paive.components._buttons import action_attributes, button_styles
 from paive.components._icons import IconName
-from paive.components._overlays import PANEL_FADE
 from paive.markup import (
     Child,
     MarkupError,
@@ -45,6 +45,8 @@ _MENU_LIST: Final = htmx.style(
     padding="0.25rem",
     when={' > [role="menuitem"] + [role="menuitem"]': {"margin-top": "2px"}},
 )
+# an entry does not wrap: the panel grows to fit it, to the max width of the anchored panel, then
+# it scrolls
 _MENU_ITEM: Final = htmx.style(
     TEXT_STYLES["label-medium"],
     display="flex",
@@ -58,6 +60,7 @@ _MENU_ITEM: Final = htmx.style(
     color="var(--pv-text)",
     text_align="start",
     text_decoration="none",
+    white_space="nowrap",
     cursor="pointer",
     background="transparent",
     border="none",

@@ -263,6 +263,10 @@ MENU: Final = "menu"
 PAGE_SKIP_LINK: Final = "skip-link"
 PAGE_MENU: Final = "page-menu"
 PAGE_SIDE: Final = "page-side"
+# the width under which the side column is the drawer and above which it is a column, which
+# collapses (``components._base.MEDIUM`` is this one, so base.css and the components share it): the
+# client script reads it to know when the collapsed column clips
+SIDE_DRAWER: Final = "(max-width: 899.98px)"
 # the collapse of the side column from 900px (``PageSide(collapse=...)``): the button at its top
 # which collapses and expands it, the attribute the client script puts on the side while it is
 # collapsed, and the key of the browser's local storage which keeps that across pages (``1`` while
@@ -280,8 +284,9 @@ PAGE_SIDE_EXPANDED_PART: Final = "expanded"
 PAGE_SIDE_COLLAPSED_PART: Final = "collapsed"
 PAGE_SIDE_TIP: Final = "page-side-tip"
 # what the client script makes inert while the side is collapsed from 900px (what the narrow column
-# clips: anything which is no item, no title of a group and not the tip) carries this attribute
-# too, so that it lifts only the inert it set, never one of the application
+# clips: anything which is no item, no title of a group and not the tip, and what follows the label
+# in an item) carries this attribute too, so that it lifts only the inert it set, never one of the
+# application or of a fade
 PAGE_SIDE_CLIPPED: Final = "page-side-clipped"
 # what a collapsed side shows of an item (a link of ``nav_list``, a ``list_row``, the button which
 # collapses the side): the item marked ``SIDE_ITEM`` keeps what comes before its ``SIDE_LABEL`` (an

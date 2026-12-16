@@ -1,7 +1,7 @@
 // The collapse of the side column from 900px (paive.pages.SideCollapse): the showcase's side
 // collapses. The drawer under 900px is page_side.spec.mjs's.
 import { expect } from "@playwright/test";
-import { PAGE_SIDE_CLIPPED } from "../client/hooks.js";
+import { FADE, PAGE_SIDE_CLIPPED } from "../client/hooks.js";
 import { BEST_PRACTICE_TAGS, DESKTOP, PHONE, scan, test } from "./fixtures.mjs";
 
 const SIDE_WIDTH = 256;
@@ -9,6 +9,9 @@ const COLLAPSED_WIDTH = 56;
 const TIP_GAP = 8;
 const AWAY = 600;
 const STORED = "paive:page-side-collapsed";
+// a fade out which lasts beyond the test
+const FADE_MS = 60_000;
+const PROBE = "pv-probe-fading";
 const TASKS = /\/tasks$/u;
 const MODES = [
   { colorScheme: "light", name: "light", query: "" },
@@ -124,6 +127,32 @@ test("never lifts an inert of the application", async ({ page }) => {
   await toggle(page).click();
   await toggle(page).click();
   expect((await clipped(page)).inert).toBe(1);
+});
+
+test("makes what follows the label of a collapsed item inert, as it is hidden", async ({
+  page,
+}) => {
+  await page.goto("/");
+  // the trailing controls of a row: after the part of the item which holds its label
+  const action = await side(page).evaluateHandle((root) => {
+    const row = root.querySelector("li[data-side-item]");
+    const trailing = document.createElement("div");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "Row action";
+    trailing.append(button);
+    row.append(trailing);
+    return button;
+  });
+  const inert = (handle) => handle.evaluate((element) => element.closest("[inert]") !== null);
+  const label = await side(page).evaluateHandle((root) =>
+    root.querySelector("li[data-side-item] [data-side-label]"),
+  );
+  await collapse(page);
+  expect([await inert(action), await inert(label)]).toEqual([true, false]);
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+  expect(await inert(action)).toBe(false);
 });
 
 test("stays collapsed after a reload and a navigation", async ({ page }) => {
@@ -298,6 +327,63 @@ for (const { colorScheme, name, query } of MODES) {
     });
   });
 }
+
+// the first part of the side the collapsed column clips, given an id; faded out by an answer which
+// removes it, as update writes one, until the fade began (its id is gone then)
+const clippedPart = (page) =>
+  side(page).evaluateHandle(
+    (root, { marker, probe }) => {
+      const element = root.querySelector(`[data-${marker}]`);
+      element.id = probe;
+      return element;
+    },
+    { marker: PAGE_SIDE_CLIPPED, probe: PROBE },
+  );
+const fadeOut = async (page, element) => {
+  await page.route("**/probe", (route) =>
+    route.fulfill({
+      body: `<hx-partial hx-target="#${PROBE}" hx-swap="delete ${FADE}:${FADE_MS}ms"></hx-partial>`,
+      contentType: "text/html",
+      headers: { "HX-Reswap": "none" },
+    }),
+  );
+  // not awaited: htmx is done once the element left
+  await page.evaluate(() => {
+    globalThis.htmx.ajax("GET", "/probe", { swap: "none" });
+  });
+  await expect.poll(() => element.evaluate((part) => part.id)).toBe("");
+};
+// still in the page, fading, and inert
+const fadingInert = (element) => element.evaluate((part) => part.isConnected && part.inert);
+
+test.describe("fading out, with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("never lifts the inert of a part which fades out, made inert before or after", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await collapse(page);
+    const first = await clippedPart(page);
+    await fadeOut(page, first);
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+    expect(await fadingInert(first)).toBe(true);
+
+    await page.reload();
+    await collapse(page);
+    const second = await clippedPart(page);
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+    expect(await fadingInert(second)).toBe(false);
+    await fadeOut(page, second);
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
+    await toggle(page).click();
+    await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+    expect(await fadingInert(second)).toBe(true);
+  });
+});
 
 test.describe("with motion", () => {
   test.use({ contextOptions: { reducedMotion: "no-preference" } });

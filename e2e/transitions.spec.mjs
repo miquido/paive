@@ -16,6 +16,10 @@ const ADDED = "#lab-added";
 const PROBE = "pvProbe";
 const PROBE_VALUE = "7ms";
 const CUBIC_BEZIER = /^cubic-bezier\(/u;
+// a fade out long enough for a second answer to arrive during it
+const LONG_MS = 1500;
+const DIMMED = 0.5;
+const PLACED = "pv-probe-placed";
 
 const record = (page) =>
   page.evaluate(() => {
@@ -39,9 +43,7 @@ const record = (page) =>
           ),
         };
       });
-    const entered = [];
-    const left = [];
-    const leaving = [];
+    const [entered, left, leaving] = [[], [], []];
     globalThis.pvTransitions = {
       entered,
       // the fades still running end at once: the held ones of what entered, those of what leaves
@@ -52,7 +54,9 @@ const record = (page) =>
           }
         }
       },
+      leaving,
       left,
+      scripted,
     };
     document.addEventListener("htmx:after:settle", (event) => {
       const { newContent, task } = event.detail;
@@ -93,6 +97,41 @@ const entered = (page, style, id = null) =>
     [style, id],
   );
 const left = (page) => page.evaluate(() => globalThis.pvTransitions.left);
+// the first element which leaves, as it is now: its id is gone as its fade begins
+const departing = (page) =>
+  page.evaluate(() => {
+    const [element] = globalThis.pvTransitions.leaving;
+    return {
+      animations: globalThis.pvTransitions.scripted(element).length,
+      connected: element.isConnected,
+      id: element.id,
+      inert: element.inert,
+      opacity: getComputedStyle(element).opacity,
+    };
+  });
+
+// an answer of partials only, as update writes it
+const partial = (target, swap, body = "") =>
+  `<hx-partial hx-target="${target}" hx-swap="${swap}">${body}</hx-partial>`;
+const answer = (body) => ({ body, contentType: "text/html", headers: { "HX-Reswap": "none" } });
+
+// the removable tag removed by an answer which fades it out for LONG_MS; its id
+const removeSlowly = async (page) => {
+  const remove = page.getByRole("button", { name: REMOVABLE });
+  const id = await remove.evaluate((button) => button.parentElement.closest("[id]").id);
+  await page.route("**/lab/tag", (route) =>
+    route.fulfill(answer(partial(`#${id}`, `delete ${FADE}:${LONG_MS}ms`))),
+  );
+  await remove.click();
+  await expect.poll(() => left(page)).toHaveLength(1);
+  return id;
+};
+
+// a second answer, placed while the first one's element fades out
+const answerAgain = async (page, body) => {
+  await page.route("**/probe", (route) => route.fulfill(answer(body)));
+  await page.evaluate(() => globalThis.htmx.ajax("GET", "/probe", { swap: "none" }));
+};
 const finish = (page) => page.evaluate(() => globalThis.pvTransitions.finish());
 
 // the easings are the tokens, read from the root of the page
@@ -186,7 +225,8 @@ test("a removed element fades out, inert, and leaves after the fade", async ({ p
         duration: DEFAULT_MS,
         easing: await token(page, EASE_EXIT),
         fill: "forwards",
-        opacity: ["1", "0"],
+        // from the opacity it has: no start of its own
+        opacity: ["0"],
         properties: ["opacity"],
       },
     ],
@@ -197,6 +237,89 @@ test("a removed element fades out, inert, and leaves after the fade", async ({ p
   });
   await finish(page);
   await expect(tag).toHaveCount(0);
+});
+
+test("a removed element fades out from the opacity it has", async ({ page }) => {
+  await page.goto("/lab");
+  const remove = page.getByRole("button", { name: REMOVABLE });
+  // dimmed, as a busy area is: the fade, held at its start, shows it as dimmed as it was
+  await remove.evaluate((button, dimmed) => {
+    const tag = button.parentElement.closest("[id]");
+    tag.animate([{ opacity: dimmed }], { duration: 0, fill: "forwards" });
+    document.addEventListener("htmx:before:swap", (event) => {
+      for (const task of event.detail.tasks ?? []) {
+        if (task.target === tag) {
+          const fade = tag.getAnimations().at(-1);
+          fade.pause();
+          fade.currentTime = 0;
+          globalThis.pvStart = Number(getComputedStyle(tag).opacity);
+        }
+      }
+    });
+  }, DIMMED);
+  await remove.click();
+  await expect.poll(() => page.evaluate(() => globalThis.pvStart)).toBeCloseTo(DIMMED, 2);
+});
+
+test("a view of the id an answer places while it fades out finds none, as after a delete", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  await record(page);
+  const id = await removeSlowly(page);
+  expect(await departing(page)).toMatchObject({ connected: true, id: "", inert: true });
+  await answerAgain(page, partial(`#${id}`, "outerHTML", `<span id="${id}">${PLACED}</span>`));
+  // the answer found no element of the id, so nothing of it is placed - and nothing once it left
+  await expect(page.getByText(PLACED)).toHaveCount(0);
+  await expect(page.locator(`[id="${id}"]`)).toHaveCount(0);
+  await expect.poll(async () => (await departing(page)).connected).toBe(false);
+  await expect(page.getByText(PLACED)).toHaveCount(0);
+  await expect(page.locator(`[id="${id}"]`)).toHaveCount(0);
+});
+
+test("an element of the id an answer adds while it fades out is the one of the id", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  await record(page);
+  const id = await removeSlowly(page);
+  await answerAgain(page, partial("body", "beforeend", `<span id="${id}">${PLACED}</span>`));
+  const placed = page.locator(`[id="${id}"]`);
+  // at once, while the other one still fades: not waited for, as it leaves after its fade
+  expect(
+    await placed.evaluateAll((elements) => elements.map((element) => element.textContent)),
+  ).toEqual([PLACED]);
+  expect(await departing(page)).toMatchObject({ connected: true, id: "" });
+  await expect.poll(async () => (await departing(page)).connected).toBe(false);
+  await expect(placed).toHaveCount(1);
+  await expect(placed).toHaveText(PLACED);
+});
+
+test("a removal a later listener cancels leaves the element as it was", async ({ page }) => {
+  await page.goto("/lab");
+  await record(page);
+  const remove = page.getByRole("button", { name: REMOVABLE });
+  const id = await remove.evaluate((button) => button.parentElement.closest("[id]").id);
+  // an application's listener, added after the page script's
+  await page.evaluate(() =>
+    document.addEventListener("htmx:before:swap", (event) => {
+      if ((event.detail.tasks ?? []).some((task) => task.swapSpec?.style === "delete")) {
+        event.preventDefault();
+      }
+    }),
+  );
+  await remove.click();
+  await expect.poll(() => left(page)).toHaveLength(1);
+  // the fade had begun when the listener cancelled the swap
+  expect((await left(page))[0]).toMatchObject({ inert: true });
+  expect(await departing(page)).toEqual({
+    animations: 0,
+    connected: true,
+    id,
+    inert: false,
+    opacity: "1",
+  });
+  await expect(remove).toBeEnabled();
 });
 
 test.describe("under reduced motion", () => {

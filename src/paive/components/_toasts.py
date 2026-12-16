@@ -72,16 +72,17 @@ _TOAST: Final = htmx.style(
 # a toast which stays only fades in
 _TOAST_STAYING: Final = htmx.style(animation=_TOAST_ENTRANCE)
 # a status fades out after a while - the keyframes are served with the theme. Alerts stay: what
-# needs attention is not taken away from a reader who is slow. The fade follows the entrance in the
-# list. A style cannot hold a duration of the call, so another one than the default is set by the
-# client script on the fade alone - while it is hovered or holds the focus the fade waits, so it can
-# be read and reached, and the entrance runs on. Under reduced motion the fade keeps its time but
-# does not move: the toast is shown whole until it is gone
+# needs attention is not taken away from a reader who is slow. The entrance is the later one in the
+# list, so its opacity wins over the fade's while it runs (the fade holds the toast whole until its
+# end, which is later). A style cannot hold a duration of the call, so another one than the default
+# is set by the client script on the fade alone - while it is hovered or holds the focus the fade
+# waits, so it can be read and reached, and the entrance runs on. Under reduced motion the fade
+# keeps its time but does not move: the toast is shown whole until it is gone
 _TOAST_FADING: Final = htmx.style(
-    animation=f"{_TOAST_ENTRANCE}, {TOAST_FADE} {_TOAST_SECONDS:g}s ease-in forwards",
+    animation=f"{TOAST_FADE} {_TOAST_SECONDS:g}s ease-in forwards, {_TOAST_ENTRANCE}",
     when={
-        ":hover": {"animation-play-state": "running, paused"},
-        ":focus-within": {"animation-play-state": "running, paused"},
+        ":hover": {"animation-play-state": "paused, running"},
+        ":focus-within": {"animation-play-state": "paused, running"},
     },
     media={"(prefers-reduced-motion: reduce)": {"animation-timing-function": "step-end"}},
 )

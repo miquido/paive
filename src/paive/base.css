@@ -479,13 +479,26 @@ body > main > form:last-child {
   transition: opacity var(--pv-duration) var(--pv-ease);
 }
 
-/* a region which a request refreshes (client/busy.js marks it aria-busy) dims to say so, but only
-   after 0.2s, so an answer which comes at once shows nothing. The delay is on the busy rule alone:
-   the fade in waits, the way back is at once. Under reduced motion --pv-duration is 0s and the
-   delay stays: the region switches to the dim state after the delay, without moving. A button
-   shows its own ring, a pending chat item its own dots, and the body is the target of a navigation,
-   which the browser shows itself */
-[aria-busy="true"]:not(button, body, [data-chat-pending]) {
+/* an area which a request refreshes (client/busy.js marks the target of a request, or the element
+   its source names by data-busy, aria-busy) dims to say so, but only after 0.2s, so an answer which
+   comes at once shows nothing. The delay is on the busy rule alone: the fade in waits, the way
+   back is at once. Under reduced motion --pv-duration is 0s and the delay stays: the area switches
+   to the dim state after the delay, without moving. What marks itself busy and is no area stays
+   as it is: a button shows its own ring, a field (input, select, textarea, and the fieldset of a
+   segmented control) would read as disabled, the chat log stays busy for the length of a streamed
+   reply and a pending chat item shows its own dots, and the body is the target of a navigation,
+   which the browser shows itself. A loader inside a dimmed area dims with it: opacity of an
+   element cannot be undone in its children */
+[aria-busy="true"]:not(
+  button,
+  input,
+  select,
+  textarea,
+  fieldset,
+  body,
+  [data-chat-log],
+  [data-chat-pending]
+) {
   opacity: 0.6;
   transition: opacity var(--pv-duration) var(--pv-ease) 0.2s;
 }

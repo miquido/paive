@@ -8,7 +8,13 @@ from paive.components import _icons
 from paive.components._base import (
     ANCHOR_AREAS,
     ANCHORED_PANEL,
+    FADE_OUT,
+    FROM_HIDDEN_POPOVER,
     HEADINGS,
+    HIDDEN,
+    OPEN_POPOVER,
+    PANEL_FADE,
+    SHOWN,
     TEXT_STYLES,
     Action,
     ActionAttributes,
@@ -46,26 +52,6 @@ from paive.texts import Texts
 type SheetSide = Literal["end", "start", "bottom"]
 type TooltipPlacement = Literal["top", "bottom"]
 
-# the fade of everything shown over the page: opacity only - the panels are placed by the browser or
-# the client script, never moved by a transform. What is shown is at opacity 1 and fades in from
-# ``@starting-style``; what is closed is at 0 and the ``display`` and ``overlay`` of the closing
-# element wait for the fade (``allow-discrete``), so where the browser supports it (Chromium) it
-# fades out, and where it does not it closes at once. The tokens hold the durations at 0s under
-# reduced motion
-_DISCRETE: Final = (
-    "display var(--pv-duration) allow-discrete, overlay var(--pv-duration) allow-discrete"
-)
-_FADE_IN: Final = f"opacity var(--pv-duration) var(--pv-ease-enter), {_DISCRETE}"
-_FADE_OUT: Final = f"opacity var(--pv-duration) var(--pv-ease-exit), {_DISCRETE}"
-_SHOWN: Final[Mapping[str, str | int]] = {"opacity": 1, "transition": _FADE_IN}
-_HIDDEN: Final[Mapping[str, str | int]] = {"opacity": 0}
-_OPEN_POPOVER: Final[Mapping[str, Mapping[str, str | int]]] = {":popover-open": _SHOWN}
-_FROM_HIDDEN_POPOVER: Final[Mapping[str, Mapping[str, str | int]]] = {":popover-open": _HIDDEN}
-# the panel of a popover, a menu and the list of a combobox, which are popovers
-PANEL_FADE: Final = htmx.style(
-    opacity=0, transition=_FADE_OUT, when=_OPEN_POPOVER, starting=_FROM_HIDDEN_POPOVER
-)
-
 # what a dialog and a sheet look like, apart from where they sit: an edge of 1px, which the
 # surface needs where the scrim is dark, and a shadow. The browser draws a border on a dialog and a
 # popover, which is replaced
@@ -75,18 +61,18 @@ _SURFACE: Final[Mapping[str, str | int]] = {
     "border": "1px solid var(--pv-border)",
     "box-shadow": "var(--pv-shadow)",
     "opacity": 0,
-    "transition": _FADE_OUT,
+    "transition": FADE_OUT,
 }
 _FORCED_EDGE: Final[Mapping[str, Mapping[str, str]]] = {
     "(forced-colors: active)": {"border": "1px solid CanvasText"}
 }
 _BACKDROP: Final[Mapping[str, Mapping[str, str | int]]] = {
-    "::backdrop": {"background": "var(--pv-backdrop)", "opacity": 0, "transition": _FADE_OUT},
-    "[open]::backdrop": _SHOWN,
+    "::backdrop": {"background": "var(--pv-backdrop)", "opacity": 0, "transition": FADE_OUT},
+    "[open]::backdrop": SHOWN,
 }
 _FROM_HIDDEN_MODAL: Final[Mapping[str, Mapping[str, str | int]]] = {
-    "[open]": _HIDDEN,
-    "[open]::backdrop": _HIDDEN,
+    "[open]": HIDDEN,
+    "[open]::backdrop": HIDDEN,
 }
 # a modal dialog scrolls (``overflow: auto`` of the user agent), which clips its corners: what is in
 # it is told its end padding, which a sticky ``form_actions`` is pinned past, and the form which
@@ -100,7 +86,7 @@ _DIALOG: Final = htmx.style(
     max_width="min(35rem, calc(100vw - 2rem))",
     max_height="calc(100dvh - 2rem)",
     border_radius="var(--pv-radius-lg)",
-    when={**_BACKDROP, "[open]": _SHOWN},
+    when={**_BACKDROP, "[open]": SHOWN},
     media=_FORCED_EDGE,
     starting=_FROM_HIDDEN_MODAL,
 )
@@ -114,7 +100,7 @@ _SHEET: Final[Mapping[str, str | int]] = {
 }
 _SHEET_OPEN: Final[Mapping[str, Mapping[str, str | int]]] = {
     **_BACKDROP,
-    "[open]": {"display": "flex", "flex-direction": "column", **_SHOWN},
+    "[open]": {"display": "flex", "flex-direction": "column", **SHOWN},
 }
 _SHEETS: Final[Mapping[SheetSide, Style]] = {
     "end": htmx.style(
@@ -239,10 +225,10 @@ TOOLTIP_TIP: Final = htmx.style(
     border_radius="var(--pv-radius-sm)",
     box_shadow="var(--pv-shadow)",
     opacity=0,
-    transition=_FADE_OUT,
-    when=_OPEN_POPOVER,
+    transition=FADE_OUT,
+    when=OPEN_POPOVER,
     media=_FORCED_EDGE,
-    starting=_FROM_HIDDEN_POPOVER,
+    starting=FROM_HIDDEN_POPOVER,
 )
 _TOOLTIP_PLACEMENTS: Final[Sequence[str]] = get_args(TooltipPlacement.__value__)
 
@@ -407,6 +393,7 @@ def confirm_dialog(
     action: Action,
     confirm_label: str | None = None,
     cancel_label: str | None = None,
+    close_label: str | None = None,
     confirm_icon: IconName | None = None,
     variant: Variant = "danger",
     heading_level: Heading = 2,
@@ -415,16 +402,15 @@ def confirm_dialog(
 
     The ``message`` describes the dialog for assistive technology, which reads it when the dialog
     opens. The button ``confirm_label`` sends ``action`` and closes the dialog, ``cancel_label``
-    only closes it, as does the close button at the top corner, named as the one of a ``dialog``
-    is. The dialog fades as a ``dialog`` does. The focus starts on cancel when the ``variant`` is
-    ``danger`` or ``subtle-danger`` - the safer choice, as the pattern asks - and on confirm
-    otherwise. The click closes the dialog before the answer comes, so the answer is not for the
-    dialog: answer ``action`` with ``update(...)``, which places each view where it belongs and
-    leaves the button alone (the action has no ``target``, and the button asks for no swap), or
-    send it to a ``target`` of the page.
-    ``action`` takes no ``confirm``
-    (it would ask twice) and disables nothing, as a disabled button does not close the dialog -
-    either is a ``MarkupError``.
+    only closes it, as does the close button at the top corner, named by ``close_label`` as the
+    one of a ``dialog`` is. The dialog fades as a ``dialog`` does. The focus starts on cancel when
+    the ``variant`` is ``danger`` or ``subtle-danger`` - the safer choice, as the pattern asks -
+    and on confirm otherwise. The click closes the dialog before the answer comes, so the answer is
+    not for the dialog: answer ``action`` with ``update(...)``, which places each view where it
+    belongs and leaves the button alone (the action has no ``target``, and the button asks for no
+    swap), or send it to a ``target`` of the page. ``action`` takes no ``confirm`` (it would ask
+    twice) and disables nothing, as a disabled button does not close the dialog - either is a
+    ``MarkupError``.
 
     To remove the element the action deletes, answer with ``update(Remove(target=...), toast)``.
     At a lower level, send it with ``target`` the element and ``swap="delete"`` and answer with a
@@ -444,6 +430,9 @@ def confirm_dialog(
         The text of the confirm button.
     cancel_label : str | None
         The text of the cancel button.
+    close_label : str | None
+        The name of the button at the top corner which closes the dialog - an icon, so the name is
+        for assistive technology and its tooltip.
     confirm_icon : IconName | None
         An icon before the text of the confirm button, decoration - the text says what it does.
     variant : Variant
@@ -461,6 +450,10 @@ def confirm_dialog(
     cancel_label = accessible_name(
         texts.confirm_dialog_cancel_label if cancel_label is None else cancel_label,
         what="The cancel button of a dialog",
+    )
+    close_label = accessible_name(
+        texts.dialog_close_label if close_label is None else close_label,
+        what="The close button of a dialog",
     )
     if action.confirm is not None:
         raise MarkupError("The action of a confirm dialog asks for confirmation by the dialog")
@@ -486,7 +479,7 @@ def confirm_dialog(
     return htmx.dialog(
         htmx.header(
             HEADINGS[heading_level](title, id=title_id),
-            _close_button(element, texts.dialog_close_label),
+            _close_button(element, close_label),
             css=_DIALOG_HEAD,
         ),
         htmx.div(message, id=message_id, css=_CONFIRM_MESSAGE),

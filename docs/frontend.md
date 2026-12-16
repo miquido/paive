@@ -382,12 +382,15 @@ async def serve() -> None:
 `Motion` is read from the context as `Branding` and `Texts` are; outside a context it is `Motion()`,
 which moves nothing. An `update(..., transition=0.3)` gives its own time and
 `update(..., transition=None)` none, whatever the `Motion` says. A negative, infinite or
-not-a-number `transition` is a `MarkupError` (in `Motion`, a `ValidationError`). The time is written
-in whole milliseconds, so less than half of one is none.
+not-a-number `transition`, a `bool` and a value above 2147483.647 s (the longest a browser timer
+waits) are a `MarkupError` (in `Motion`, a `ValidationError`). The time is written in whole
+milliseconds, so less than half of one is none.
 
 - The answer is complete once what leaves has left: the busy mark of the request goes and `changed`
     is announced after the fade out. What leaves is `inert` meanwhile, so no click or key reaches
-    it; what comes in is set up at once, so it can be used while it fades in
+    it, and it loses its id, and the ids inside it, as its fade begins: a later answer sees it as
+    gone, as after an instant delete, and a swap the application cancels leaves it as it was; what
+    comes in is set up at once, so it can be used while it fades in
 - Only the answers of `update` follow `Motion`. What a component places by itself - `ui.lazy`, the
     items of "load more", a loaded tab panel, the items of a chat stream - and a morph never fade
 - Nothing moves, and nothing waits, for a reader who asks the system for reduced motion. A toast
@@ -534,18 +537,19 @@ elements the id `pv-q`; give one another name or an `id`. Rendering refuses a re
     label staying the accessible name and shown in a tip beside the item on hover and on keyboard
     focus (Escape hides it), and the titles of the groups are dividers; the button shows its icon
     and `expand_label` in the same tip. Give every item an icon (a row its leading content):
-    collapsed, an item without one shows nothing but its tip. The current item (`aria-current`) is
-    marked by a bar on the start edge of the strip. The browser keeps the choice in its local
-    storage, under the key `paive:page-side-collapsed` for the origin, and the page script applies
-    it on each page and after a boosted swap of the body; a storage which refuses (a private window)
-    keeps nothing. The text of the button is `collapse_label` (`page_side_collapse_label` of `Texts`
-    by default), its name while collapsed `expand_label` (`page_side_expand_label`); neither may be
-    blank. The button is not shown under 900px, where the drawer stays as it is, nor without
-    scripting, where the side stays expanded. Other content of the side (a search field, links) is
-    not collapsed and is clipped to the strip of 3.5rem and made `inert` while it is collapsed (the
-    keyboard does not reach what cannot be seen), so it belongs outside a side which collapses.
-    Without `side` the page has neither the side column nor the Menu button. `ui.split_view` is for
-    a side pane within the content
+    collapsed, an item without one shows nothing but its tip. The current link of a `ui.nav_list`
+    (`aria-current`) is marked by a bar on the start edge of the strip. The browser keeps the choice
+    in its local storage, under the key `paive:page-side-collapsed` for the origin, and the page
+    script applies it on each page and after a boosted swap of the body; a storage which refuses (a
+    private window) keeps nothing. The text of the button is `collapse_label`
+    (`page_side_collapse_label` of `Texts` by default), its name while collapsed `expand_label`
+    (`page_side_expand_label`); neither may be blank. The button is not shown under 900px, where the
+    drawer stays as it is, nor without scripting, where the side stays expanded. Other content of
+    the side (a search field, links) is not collapsed and is clipped to the strip of 3.5rem and made
+    `inert` while it is collapsed (the keyboard does not reach what cannot be seen; the trailing
+    parts of an item, as the controls of a row, are `inert` too), so it belongs outside a side which
+    collapses. Without `side` the page has neither the side column nor the Menu button.
+    `ui.split_view` is for a side pane within the content
 - `page_head(title, *, base, script=None, guard=None, htmx_config=HtmxLoading(), meta=PageMeta())`
     is the `head` alone, for a document of another shape which is built with `htmx.document` and
     sent with `page_response`: `meta charset`, `meta viewport`, `title`, the tags of `meta`,
@@ -893,15 +897,22 @@ press, selection), `--pv-duration` (something appearing or leaving: an overlay, 
 busy area dimming) and `--pv-duration-slow` (larger moves: the side column changing width, a sheet);
 the easings are `--pv-ease` (state changes and moves), `--pv-ease-enter` (decelerating, for what
 appears) and `--pv-ease-exit` (accelerating, for what leaves). Under
-`prefers-reduced-motion: reduce` every duration is `0s`: the stylesheet ends with one block which
-sets them, after the tokens, so an override does not undo it. An application turns motion off
-everywhere with:
+`prefers-reduced-motion: reduce` every duration is `0s`: `Branding.stylesheet()` (part of
+`paive.css`) ends with one block which sets them, after the tokens, so an override does not undo it.
+An application turns the motion of the components off with:
 
 ```python
 from paive import Branding
 
 Branding(variables={"--pv-duration-fast": "0s", "--pv-duration": "0s", "--pv-duration-slow": "0s"})
 ```
+
+The durations cover the motion of the components: state colour changes, the fades of overlays, the
+toast entrance, the width of the side column, the dim of a busy area and the htmx indicator. They do
+not cover the fades of `update`, whose time comes from `transition=` or `Motion` (leave them unset,
+or `Motion(transition=None)`), the loaders (`spinner` 0.8 s, `skeleton` 1.4 s, `typing` 1.2 s, the
+stripe of an upload 1.2 s), which each stand still under reduced motion by their own rule, and the
+fade out of a status toast (8 s, a timer), which steps instead of fading under reduced motion.
 
 The contrast promise of the tokens, kept in both schemes and checked by the tests of the library, is
 the pairs the design writes text and marks in. At 4.5:1 or more: `--pv-text`, `--pv-muted` and
@@ -928,16 +939,17 @@ Styles in code cannot hold at-rules, so the `@keyframes` are written in `base.cs
 base styles, and the public ones are named by constants of `paive.branding`: `TOAST_FADE`
 (`pv-toast-fade`, a status toast fading out), `ENTER` (`pv-enter`, a toast fading in), `SPIN`
 (`pv-spin`, the ring of `spinner`) and `PULSE` (`pv-pulse`, the blocks of `skeleton` and the dots of
-`typing`). The styles which use `SPIN` and `PULSE` hold them still under `prefers-reduced-motion`.
-The keyframes `pv-slide`, which runs the stripe of the bar of an upload across it (by
+`typing`). The styles which use `SPIN` and `PULSE` hold them still under `prefers-reduced-motion`;
+`ENTER` runs over `--pv-duration`, which is `0s` then, and `TOAST_FADE` steps instead of fading. The
+keyframes `pv-slide`, which runs the stripe of the bar of an upload across it (by
 `margin-inline-start`, so in the direction of the text), have no exported constant: they are
 internal.
 
 ### Motion
 
 The components move a little, with the motion tokens above. An application changes or switches off
-the durations through `Branding`, and under `prefers-reduced-motion: reduce` they are `0s`, so
-nothing below moves for those readers.
+the durations through `Branding`, and under `prefers-reduced-motion: reduce` they are `0s`, so the
+motion of the components below does not run for those readers.
 
 - States change colour over `--pv-duration-fast`: buttons, menu items, tabs, list and table rows,
     fields and the other controls
@@ -945,9 +957,10 @@ nothing below moves for those readers.
     combobox, a tooltip and the side drawer of a narrow page. They fade out on closing too where the
     browser supports it (Chromium); WebKit closes them at once
 - An accordion stays still. The side column changes its width over `--pv-duration-slow`
-- A busy area - any element but a button and the body which carries `aria-busy` while a request runs
-    \- dims to 60% after 0.2 s, so an answer which comes at once shows nothing. Under reduced motion
-    it switches to the dim state after the same delay, without fading
+- A busy area - an element which carries `aria-busy` while a request runs - dims to 60% after 0.2 s,
+    so an answer which comes at once shows nothing. Buttons, form controls, the page body and the
+    chat log with its pending reply do not dim; a loader inside a dimmed area dims with it. Under
+    reduced motion it switches to the dim state after the same delay, without fading
 - The loaders (`spinner`, `skeleton`, `typing`) hold still under reduced motion; the stripe of the
     bar of an upload then stands as a full bar at half strength
 - The change of an answer of `update` is a motion of its own, off unless the application sets
@@ -1000,6 +1013,7 @@ htmx.div("...", css=card)
 | Values     | Any text: keywords, lengths, `var(--pv-accent)`, `calc(...)`, colors, quoted strings                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Braces, `;`, backslashes, `@`, `<`, `>`, comments, the functions `url()`, `image()`, `image-set()`, `expression()`, `src()` and `element()`, unbalanced brackets or quotes, over 512 characters                               |
 | `when`     | States `:hover`, `:focus-visible`, `:nth-child(2n+1)`; attributes `[disabled]`, `[type=checkbox]`, `[aria-expanded="true"]`; descendants `" p"`, `" > li"`, `" + li"`, `" ~ p"` (the key starts with a space: a bare `p` is refused); `:not()`, `:is()`, `:where()`, `:has(> img)` one level deep; a final pseudo-element `::before`, or one of the vendor pseudo-elements of a range, a progress bar and a meter: `::-webkit-slider-thumb`, `::-webkit-slider-runnable-track`, `::-moz-range-thumb`, `::-moz-range-track`, `::-moz-range-progress`, `::-webkit-progress-bar`, `::-webkit-progress-value`, `::-moz-progress-bar`, `::-webkit-meter-bar`, `::-webkit-meter-optimum-value`, `::-webkit-meter-suboptimum-value`, `::-webkit-meter-even-less-good-value` | Classes and ids (`.x`, `#x`), nested functional pseudo-classes, `[data-x=1]` (unquoted values are identifiers), any other vendor pseudo-element (`::-webkit-scrollbar`), anything after a pseudo-element, over 200 characters |
 | `media`    | Conditions such as `(max-width: 600px)`, `(prefers-color-scheme: dark)`, `print`, `(min-width: 40rem)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Empty conditions, braces, `;`, `@`, quotes, the same functions as in values, unbalanced brackets, over 200 characters                                                                                                         |
+| `starting` | The same keys as `when`, or `""` for the class itself; the values are read as in a base rule (properties, numbers and values as above)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Whatever `when` refuses in a key, and what a base rule refuses in a value                                                                                                                                                     |
 
 Limits: 128 declarations in a rule, 32 rules in a style. Refusals raise `MarkupError` naming the
 property, selector or condition. Values may use the design tokens.
@@ -1013,6 +1027,9 @@ property, selector or condition. Values may use the design tokens.
 - A `media` rule is as specific as a base rule and comes right after its own style - it wins over
     its own base, but not over the base of a style declared after it. Give overrides which must win
     their own style, declared later, or put them in the same style
+- `starting` rules are written after all the others, inside `@starting-style`, which adds no
+    specificity: they give the values a newly shown element starts its transitions from, and an
+    earlier rule of the same specificity would override them, so they come last
 - Variants are separate small styles listed after the base one, as the components do:
     `css=[_BUTTON, _BUTTON_DANGER]`
 

@@ -39,6 +39,7 @@ The root package re-exports the names applications use most.
         - Localization
         - Logo
         - MediaSources
+        - Motion
         - MultipartForm
         - Node
         - PageMeta

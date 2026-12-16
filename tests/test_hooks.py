@@ -113,3 +113,14 @@ def test_the_values_the_client_compares_are_the_members_of_the_literals_of_the_c
         _hooks.TOOLTIP_BOTTOM,
     }
     assert set(get_args(_base.Anchor.__value__)) == {_hooks.ANCHOR_START, _hooks.ANCHOR_END}
+
+
+def test_the_width_of_the_side_drawer_has_one_owner_which_the_client_reads() -> None:
+    from paive.components import _base
+
+    assert _base.MEDIUM == _hooks.SIDE_DRAWER
+    # the side's script reads the width from hooks.js and writes none of its own
+    script = (TARGET.parent / "side.js").read_text(encoding="utf-8")
+    code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("//"))
+    assert "SIDE_DRAWER" in code
+    assert not re.search(r"\d\s*px|-width", code)

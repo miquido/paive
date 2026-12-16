@@ -2,9 +2,8 @@ import pytest
 from haiway import ValidationError
 
 from paive.components import MENU, STYLES, Action, MenuAction, MenuLink
-from paive.components._base import STATE_MOTION
-from paive.components._menus import _MENU_DANGER, menu
-from paive.components._overlays import PANEL_FADE
+from paive.components._base import PANEL_FADE, STATE_MOTION
+from paive.components._menus import _MENU_DANGER, _MENU_ITEM, menu
 from paive.markup import MarkupError, render
 from tests._client import client_source
 from tests._helpers import compact, contrast, scheme_values
@@ -293,3 +292,7 @@ def test_an_entry_shows_a_decorative_icon_before_its_label_when_given() -> None:
 def test_the_list_of_a_menu_fades_with_the_panel_fade() -> None:
     assert PANEL_FADE.name in render(menu("a", _edit(), id="m"))
     assert ":popover-open{opacity:1" in compact(STYLES)
+
+
+def test_the_label_of_an_entry_does_not_wrap() -> None:
+    assert "white-space:nowrap" in _MENU_ITEM.css

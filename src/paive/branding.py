@@ -177,7 +177,7 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     "--pv-duration-fast": ("0.1s", None),
     # something appearing or leaving: an overlay, a menu, a toast, a busy area dimming
     "--pv-duration": ("0.2s", None),
-    # larger moves: the side column changing width, a sheet
+    # larger moves: the side column changing width
     "--pv-duration-slow": ("0.3s", None),
     # state changes and moves
     "--pv-ease": ("cubic-bezier(0.2, 0, 0.38, 0.9)", None),

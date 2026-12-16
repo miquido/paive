@@ -411,6 +411,7 @@ async def task_page(request: Request) -> Response:
             message=f"{task.title} is removed for good.",
             action=Action(endpoint=Endpoint(actions.delete_and_leave, task_id=task.id)),
             confirm_label="Delete",
+            confirm_icon="trash",
         ),
         current=tasks,
         crumbs=[Crumb(label="Tasks", href=tasks), Crumb(label=task.title)],

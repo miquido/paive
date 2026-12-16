@@ -154,11 +154,20 @@ class Download(State):
     endpoint: Annotated[Address, Verifier(_verified_endpoint)]
 
 
+# the most seconds a transition lasts: htmx waits out a fade by a browser timer, which holds at most
+# 2_147_483_647 milliseconds (a signed 32-bit number) - a technical limit, not a policy of design
+_LONGEST_TRANSITION: Final = 2_147_483_647 / 1000
+
+
 def _verified_transition(value: float | None) -> float | None:
-    # the policy of a duration: seconds which pass, so finite and not negative; none is no fade
-    if value is not None and not (isfinite(value) and value >= 0):
+    # seconds which pass, so finite and not negative, and which a browser timer holds; none is no
+    # fade. A bool is no number of seconds, though Python takes it for one
+    if value is not None and (
+        isinstance(value, bool) or not (isfinite(value) and 0 <= value <= _LONGEST_TRANSITION)
+    ):
         raise MarkupError(
-            f"A transition is a finite number of seconds, not negative - not {value!r}"
+            f"A transition is a finite number of seconds from 0 to {_LONGEST_TRANSITION!r}, the "
+            f"longest a browser timer waits - not {value!r}"
         )
 
     return value
@@ -187,7 +196,8 @@ class Motion(State):
     Raises
     ------
     ValidationError
-        When ``transition`` is negative, not a number or infinite.
+        When ``transition`` is negative, not a number, infinite, a ``bool`` or longer than
+        2147483.647 seconds, the longest a browser timer waits.
     """
 
     transition: Annotated[float | None, Verifier(_verified_transition)] = None
@@ -283,7 +293,8 @@ def update(
         the address of a ``Download`` is not of this site or is of a route which takes no
         ``GET``, and when a handler or an ``Endpoint`` to navigate to cannot be
         resolved, as ``address`` says, or its route takes no ``GET``. When ``transition`` is
-        negative, not a number or infinite.
+        negative, not a number, infinite, a ``bool`` or longer than 2147483.647 seconds, the
+        longest a browser timer waits.
     """
     if not changes and navigate is None:
         raise MarkupError("update needs at least one change, or a navigation")

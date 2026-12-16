@@ -32,15 +32,15 @@ def test_every_toast_fades_in_with_the_motion_tokens() -> None:
     status = _classes(render(toast("Fine")))
     assert _TOAST_FADING.name in status
     assert _TOAST_STAYING.name not in status
-    # the entrance comes first, so the fade is the second animation of the list
-    assert f"animation:{ENTRANCE}, {TOAST_FADE} 8s ease-in forwards" in _TOAST_FADING.css
+    # the entrance comes last, so its opacity wins over the fade's, which holds the toast whole
+    assert f"animation:{TOAST_FADE} 8s ease-in forwards, {ENTRANCE}}}" in _TOAST_FADING.css
     # the base style holds no animation which the fading one would have to override
     assert "animation" not in _TOAST.css
 
 
 def test_hovering_or_focusing_a_status_toast_holds_only_its_fade() -> None:
     for state in (":hover", ":focus-within"):
-        assert f".{_TOAST_FADING.name}{state}{{animation-play-state:running, paused}}" in (
+        assert f".{_TOAST_FADING.name}{state}{{animation-play-state:paused, running}}" in (
             _TOAST_FADING.css
         )
 

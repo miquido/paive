@@ -30,7 +30,7 @@ from urllib.parse import urlsplit
 from haiway import State, Verifier, Verifying
 
 from paive._events import ON_READY, STREAM_END
-from paive._hooks import BUSY
+from paive._hooks import BUSY, SIDE_DRAWER
 from paive._routing import Address, Endpoint, Handler, Resolved, checked_method, resolve
 from paive.markup import (
     Child,
@@ -114,12 +114,33 @@ ANCHORED_PANEL: Final = htmx.style(
     position_try_fallbacks="flip-block, flip-inline",
 )
 
+# the fade of everything shown over the page: opacity only - the panels are placed by the browser or
+# the client script, never moved by a transform. What is shown is at opacity 1 and fades in from
+# ``@starting-style``; what is closed is at 0 and the ``display`` and ``overlay`` of the closing
+# element wait for the fade (``allow-discrete``), so where the browser supports it (Chromium) it
+# fades out, and where it does not it closes at once. The tokens hold the durations at 0s under
+# reduced motion
+_DISCRETE: Final = (
+    "display var(--pv-duration) allow-discrete, overlay var(--pv-duration) allow-discrete"
+)
+_FADE_IN: Final = f"opacity var(--pv-duration) var(--pv-ease-enter), {_DISCRETE}"
+FADE_OUT: Final = f"opacity var(--pv-duration) var(--pv-ease-exit), {_DISCRETE}"
+SHOWN: Final[Mapping[str, str | int]] = {"opacity": 1, "transition": _FADE_IN}
+HIDDEN: Final[Mapping[str, str | int]] = {"opacity": 0}
+OPEN_POPOVER: Final[Mapping[str, Mapping[str, str | int]]] = {":popover-open": SHOWN}
+FROM_HIDDEN_POPOVER: Final[Mapping[str, Mapping[str, str | int]]] = {":popover-open": HIDDEN}
+# the panel of a popover, a menu and the list of a combobox, which are popovers
+PANEL_FADE: Final = htmx.style(
+    opacity=0, transition=FADE_OUT, when=OPEN_POPOVER, starting=FROM_HIDDEN_POPOVER
+)
+
 # the widths the layout changes at, the one set every component and base.css use (a test compares
 # base.css): under ``NARROW`` a phone, where rows stack; under ``MEDIUM`` the side column is a
-# drawer; under ``WIDE`` a grid of two columns becomes one. Each upper bound ends .02px under the
-# next lower bound, so no width falls between two rules
+# drawer (``SIDE_DRAWER`` of ``_hooks``, which the client script reads too); under ``WIDE`` a grid
+# of two columns becomes one. Each upper bound ends .02px under the next lower bound, so no width
+# falls between two rules
 NARROW: Final = "(max-width: 639.98px)"
-MEDIUM: Final = "(max-width: 899.98px)"
+MEDIUM: Final = SIDE_DRAWER
 WIDE: Final = "(max-width: 1099.98px)"
 # the change of the colours of a state - hover, press, selection - which every control which
 # changes colour transitions by: paint only, never layout, so nothing reflows; the tokens hold it

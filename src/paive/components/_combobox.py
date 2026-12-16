@@ -29,6 +29,7 @@ from paive._hooks import (
 from paive._routing import Address
 from paive.components._base import (
     ANCHORED_PANEL,
+    PANEL_FADE,
     TEXT_STYLES,
     Action,
     Target,
@@ -57,7 +58,6 @@ from paive.components._fields import (
 from paive.components._icons import icon
 from paive.components._inputs import delayed, verified_delay
 from paive.components._layout import VISUALLY_HIDDEN
-from paive.components._overlays import PANEL_FADE
 from paive.markup import HxAttributes, MarkupError, Node, Styles, htmx
 from paive.texts import Texts, checked_text, is_blank
 

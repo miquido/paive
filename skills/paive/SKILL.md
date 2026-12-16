@@ -85,7 +85,7 @@ knows every element, attribute and CSS property: let it correct you.
     `None` or `0` none); the default `"default"` is the `Motion(transition=...)` of the context,
     off unless the application sets it. Only `update` follows it (`ui.lazy`, load more, tab
     panels, chat streams and morphs never fade); reduced motion moves and waits for nothing; a
-    negative, infinite or NaN time is a `MarkupError`.
+    negative, infinite or NaN time, a `bool` and a time above 2147483.647 s are a `MarkupError`.
 - A region which other answers change refreshes itself:
     `ui.region(..., refresh=Refresh(endpoint=..., on="key"))` (`paive.components`) asks `endpoint`
     on each `changed("key")` (announced by `update(..., changed="key")`), the newest replacing a

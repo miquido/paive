@@ -11,6 +11,7 @@ const DURATION_MS = 200; // --pv-duration
 const FADE_MS = 8000; // the default fade of a status toast
 const PROBE_MS = 3000;
 const LATE = 0.9; // a point of the fade after its 85% of full opacity
+const EARLY = 0.1; // a point of the entrance near its start
 const PROBE = "pv-probe-toast";
 const ANY = /.*/u;
 
@@ -187,9 +188,21 @@ test("a status toast fades in, and is removed by the end of its fade alone", asy
   const toast = await notify(page);
   await expect.poll(() => seen(page)).toContain(`${ENTER} div`);
   expect(await toastAnimations(toast)).toEqual([
-    [ENTER, DURATION_MS],
     [TOAST_FADE, FADE_MS],
+    [ENTER, DURATION_MS],
   ]);
+  // near the start of the entrance the toast is still nearly transparent: the fade, which holds it
+  // whole, does not cover the entrance
+  const early = await toast.evaluate(
+    (element, { enter, point }) => {
+      const entrance = element.getAnimations().find((each) => each.animationName === enter);
+      entrance.pause();
+      entrance.currentTime = entrance.effect.getComputedTiming().duration * point;
+      return Number(getComputedStyle(element).opacity);
+    },
+    { enter: ENTER, point: EARLY },
+  );
+  expect(early).toBeLessThan(0.5);
   // the entrance ends first: the toast stays until its fade ends
   await toast.evaluate(async (element, enter) => {
     const entrance = element.getAnimations().find((each) => each.animationName === enter);
@@ -218,13 +231,26 @@ test("a toast of its own duration times its fade alone, by no style", async ({ p
   await expect
     .poll(() => toastAnimations(probe))
     .toEqual([
-      [ENTER, DURATION_MS],
       [TOAST_FADE, PROBE_MS],
+      [ENTER, DURATION_MS],
     ]);
   await expect(probe).not.toHaveAttribute("style", ANY);
   await finishFade(probe);
   await expect(probe).toHaveCount(0);
   await expect(toast).toHaveCount(1);
+});
+
+test("a status toast holds its fade alone while it is hovered", async ({ page }) => {
+  const toast = await notify(page);
+  await toast.hover();
+  const states = () =>
+    toast.evaluate((element) =>
+      element.getAnimations().map((animation) => [animation.animationName, animation.playState]),
+    );
+  // the entrance is held by the recorder; the fade by the hover
+  await expect.poll(states).toContainEqual([TOAST_FADE, "paused"]);
+  await page.mouse.move(0, 0);
+  await expect.poll(states).toContainEqual([TOAST_FADE, "running"]);
 });
 
 test.describe("under reduced motion", () => {

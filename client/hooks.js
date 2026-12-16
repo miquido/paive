@@ -129,6 +129,7 @@ export const MENU = "menu";
 export const PAGE_SKIP_LINK = "skip-link";
 export const PAGE_MENU = "page-menu";
 export const PAGE_SIDE = "page-side";
+export const SIDE_DRAWER = "(max-width: 899.98px)";
 export const PAGE_SIDE_TOGGLE = "page-side-toggle";
 export const PAGE_SIDE_COLLAPSED = "page-side-collapsed";
 export const PAGE_SIDE_TOGGLED = "page-side-toggled";

@@ -18,9 +18,8 @@ from paive.components import (
     _editors,
 )
 from paive.components import _combobox as combobox
-from paive.components._base import ANCHORED_PANEL, TEXT_STYLES
+from paive.components._base import ANCHORED_PANEL, PANEL_FADE, TEXT_STYLES
 from paive.components._fields import FIELD_INPUT
-from paive.components._overlays import PANEL_FADE
 from paive.markup import MarkupError, Style, render
 from tests._client import client_source
 from tests._helpers import styles_of

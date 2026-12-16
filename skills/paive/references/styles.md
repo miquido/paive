@@ -198,8 +198,12 @@ css = BRANDING.stylesheet()
     leaving) and `--pv-duration-slow` (larger moves) in seconds, and the easings `--pv-ease`,
     `--pv-ease-enter` (what appears) and `--pv-ease-exit` (what leaves). Under
     `prefers-reduced-motion: reduce` every duration is `0s`: one block, written after the tokens,
-    which an override does not undo. Turn motion off everywhere with
+    which an override does not undo. Turn off the motion of the components (state colours, overlay
+    fades, the toast entrance, the side column width, the busy dim, the htmx indicator) with
     `Branding(variables={"--pv-duration-fast": "0s", "--pv-duration": "0s", "--pv-duration-slow": "0s"})`.
+    It does not turn off the fades of `update` (their time is `transition=` or `Motion`; leave them
+    unset), the loaders (each stands still under reduced motion by its own rule) nor the 8 s fade
+    out of a status toast (a timer: it steps instead of fading under reduced motion).
 - The contrast promise, in both schemes: 4.5:1 for `--pv-text`, `--pv-muted` and `--pv-accent-fg`
     on `--pv-bg`, `--pv-surface`, `--pv-surface-2` and `--pv-accent-soft`; `--pv-text-tertiary` on
     `--pv-surface` only (use `--pv-muted` for helper text elsewhere); `--pv-accent-text` on
@@ -250,8 +254,9 @@ css = BRANDING.stylesheet()
 
 Use the tokens in your own styles (`color="var(--pv-text)"`, `gap="var(--pv-gap)"`) so they follow
 the brand and the color scheme. The animations are the at-rules of `base.css`: the `@keyframes`
-named `TOAST_FADE` (`pv-toast-fade`), `ENTER` (`pv-enter`), `SPIN` (`pv-spin`) and `PULSE` (`pv-pulse`); only `SPIN` and
-`PULSE` stand still for `prefers-reduced-motion`.
+named `TOAST_FADE` (`pv-toast-fade`), `ENTER` (`pv-enter`), `SPIN` (`pv-spin`) and `PULSE` (`pv-pulse`); `SPIN` and
+`PULSE` stand still for `prefers-reduced-motion`, `ENTER` runs over `--pv-duration` (`0s` then) and
+`TOAST_FADE` steps instead of fading.
 
 To read the text of a stylesheet or script packaged with the application for `htmx.inline_style` and
 `htmx.inline_script`, use `importlib.resources`:

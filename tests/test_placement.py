@@ -383,13 +383,27 @@ def test_by_default_an_answer_does_not_fade() -> None:
     assert Motion().transition is None
 
 
-@pytest.mark.parametrize("bad", [-0.1, -math.inf, math.inf, math.nan])
+@pytest.mark.parametrize("bad", [-0.1, -math.inf, math.inf, math.nan, True, False])
 def test_a_transition_which_is_no_duration_is_refused(bad: float) -> None:
     with pytest.raises(MarkupError, match="finite number of seconds"):
         update(greeting(), transition=bad)
 
     with pytest.raises(ValidationError):
         Motion(transition=bad)
+
+
+@pytest.mark.parametrize("long", [2147483.648, 1e308, sys.float_info.max])
+def test_a_transition_longer_than_a_browser_timer_waits_is_refused(long: float) -> None:
+    with pytest.raises(MarkupError, match="the longest a browser timer waits"):
+        update(greeting(), transition=long)
+
+    with pytest.raises(ValidationError):
+        Motion(transition=long)
+
+
+def test_the_longest_transition_is_what_a_browser_timer_waits() -> None:
+    assert _swaps(update(greeting(), transition=2147483.647)) == [f"outerHTML {FADE}:2147483647ms"]
+    assert Motion(transition=2147483.647).transition == 2147483.647
 
 
 @pytest.mark.asyncio

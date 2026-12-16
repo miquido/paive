@@ -496,7 +496,7 @@ Layout and content:
     checkboxes (select-all in the head, `Row(key=)` required, unique; else `MarkupError`), each one
     sending `name=<key>` to the form `selection.form.id` by its `form` attribute; keys of
     `selected` with no row shown become hidden inputs of that form.
-    `ui.bulk_actions(*BulkAction(label=, action=Action(...), variant="secondary"), selection,
+    `ui.bulk_actions(*BulkAction(label=, action=Action(...), variant="secondary", icon=None), selection,
   label=None, status=None, clear_label=None)` is that form: a polite count (`status` takes
     `{count}`), the buttons (`aria-disabled`, never `disabled`, with nothing selected; their
     requests are dropped) and a clear button. A `POST`, `PUT` or `PATCH` sends the form - the keys
@@ -685,8 +685,8 @@ Navigation, overlays and updates:
     dialog docked to an edge (a side panel fills a narrow screen), opened the same way. The close
     button is an icon button: `close_label` is its accessible name and tooltip.
     `ui.confirm_dialog(*, id, title=, message=, action=Action, confirm_label=None,
-  cancel_label=None, confirm_icon=None, variant="danger", heading_level=2)`:
-    it has a × close button too (`Texts.dialog_close_label`) and `confirm_icon` is an `IconName`
+  cancel_label=None, close_label=None, confirm_icon=None, variant="danger", heading_level=2)`:
+    it has a × close button too (`close_label`, by default `Texts.dialog_close_label`) and `confirm_icon` is an `IconName`
     before the confirm text; confirm sends `action` and closes (an `action` with `confirm` or `disable` raises `MarkupError`;
     one without a `target` is answered with `update(...)`: the confirm button swaps nothing, and a
     swap other than `none` without a `target` is a `MarkupError`; to remove an element answer with
@@ -903,8 +903,9 @@ outside such an application). Without `paive.application`, put `localization_mid
     `"default"` the `Motion(transition=...)` of the context (`paive`, `State`), which is none unless
     the application sets it, so nothing fades by default. Only `update` follows it (`ui.lazy`, load
     more, tab panels, chat streams and morphs never fade); nothing moves or waits under
-    `prefers-reduced-motion`; a toast never fades; a negative, infinite or NaN `transition` is a
-    `MarkupError`. Low level: `htmx.swap(..., fade="200ms")` (`Swap.fade`), written `pvFade:200ms`.
+    `prefers-reduced-motion`; a toast never fades; a negative, infinite or NaN `transition`, a `bool`
+    and a time above 2147483.647 s are a `MarkupError` (a faded `Remove` loses its id and the ids
+    inside it as its fade begins, so a later answer sees it as gone). Low level: `htmx.swap(..., fade="200ms")` (`Swap.fade`), written `pvFade:200ms`.
     The changes are placed in
     order. Nothing to change, an id changed twice the same way, an
     id replaced or removed and also appended or prepended to (one `Append` and one `Prepend` of an id
@@ -1204,7 +1205,8 @@ async def create(request: Request) -> Response:
     900px (the drawer) nor without scripting; collapsed, the button says `expand_label` in the same
     tip. Give every item an icon (an item without one shows nothing but its tip); other content of
     the side (a search field, links) is not collapsed, is clipped to the strip and is `inert` while
-    collapsed; the current item has a bar on the start edge. Put the
+    collapsed (the trailing parts of an item too); the current link of a `ui.nav_list` has a bar on the
+    start edge. Put the
     main navigation there, not in a `split_view`. There is no stylesheet parameter.
 - `meta=PageMeta(...)` (`paive`, `paive.pages`) of `page` and `page_head`: `description`, `icon`
     (the default stays the empty `data:,` icon), `canonical` (absolute `http`/`https`), `image`
@@ -1313,8 +1315,12 @@ Branding(
     either way (the override's, or else the default); `--pv-font`, `--pv-mono`, `--pv-size`,
     the radii, `--pv-gap`, `--pv-shadow` and the motion tokens are written there only when a
     `LightDark` gives them a dark value. Under `prefers-reduced-motion: reduce` the three durations
-    are `0s`, in one block after every override; `Branding(variables={"--pv-duration-fast": "0s",
-    "--pv-duration": "0s", "--pv-duration-slow": "0s"})` switches motion off everywhere. The dark scheme follows the system and `data-theme="dark"`.
+    are `0s`, in one block after every override; setting the three to `"0s"` in `Branding(variables=)`
+    turns off the motion of the components (state colours, overlay fades, the toast entrance, the
+    side column width, the busy dim, the htmx indicator) but not the fades of `update` (their time is
+    `transition=` or `Motion`; leave them unset), the loaders (each stands still under reduced
+    motion by its own rule) nor the 8 s fade out of a status toast (a timer: it steps instead of
+    fading under reduced motion). The dark scheme follows the system and `data-theme="dark"`.
 - The accent is a fill, `--pv-accent` (the primary button, the skip link, a done step) with `--pv-accent-text` on
     it and `--pv-accent-hover` under the pointer; `--pv-accent-fg` is the accent as a text, a link,
     an indicator or a mark, and `--pv-accent-soft` the tint of a selected or current item and of a

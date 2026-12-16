@@ -3,9 +3,9 @@
 ## Unreleased
 
 Motion: the components move a little (states, overlays, a busy area), on tokens an application can
-tune or switch off, and `update` can fade what it changes. Nothing fades in a view update unless the
-application sets `Motion`. Breaking changes of the API and of the look are marked **Breaking**
-under Changed.
+tune, and `update` can fade what it changes. Nothing fades in a view update unless the
+application sets `Motion` or an `update` gives a `transition`. Breaking changes of the API and of
+the look which applications notice are marked **Breaking** under Changed.
 
 ### Added
 
@@ -13,10 +13,14 @@ under Changed.
     places (an element which replaces another, the nodes of an `Append` or a `Prepend`) fades in; an
     element a `Remove` takes out is `inert`, fades out and leaves after it, and the busy mark and
     `changed` of the answer wait for that. `None` or `0` is no fade; the default `"default"` is the
-    `transition` of `Motion`. A negative, infinite or not-a-number `transition` is a `MarkupError`.
-    Nothing moves or waits under `prefers-reduced-motion`.
+    `transition` of `Motion`. A negative, infinite or not-a-number `transition`, a `bool` and a
+    value above 2147483.647 s (the longest a browser timer waits) are a `MarkupError`. The element
+    a faded `Remove` takes out loses its id, and the ids inside it, as its fade begins, so a later
+    answer sees it as gone, as after an instant delete; a swap an application cancels leaves it as
+    it was. Nothing moves or waits under `prefers-reduced-motion`.
 - `paive.Motion(transition=)`, a `State` of the context like `Branding` and `Texts`: the default
-    `transition` of every `update`, off (`None`) unless the application sets it. Only the answers of
+    `transition` of every `update`, off (`None`) unless the application sets it; it refuses a
+    `bool` and a value above 2147483.647 s like `update`. Only the answers of
     `update` follow it: what `ui.lazy`, "load more", a loaded tab panel and a chat stream place, and
     a morph, never fade.
 - `htmx.swap(..., fade="200ms")` and `Swap.fade`: how long what a swap places fades in, or an
@@ -30,20 +34,26 @@ under Changed.
 - Motion tokens `--pv-duration-fast` (0.1s), `--pv-duration` (0.2s), `--pv-duration-slow` (0.3s),
     `--pv-ease`, `--pv-ease-enter` and `--pv-ease-exit`. Under `prefers-reduced-motion: reduce`
     `Branding.stylesheet()` ends with one block which sets the three durations to `0s`, after every
-    override; `Branding(variables={"--pv-duration-fast": "0s", "--pv-duration": "0s",
-    "--pv-duration-slow": "0s"})` switches motion off everywhere.
+    override. The tokens cover the motion of the components: state colour changes, the fades of
+    overlays, the toast entrance, the width of the side column, the dim of a busy area and the htmx
+    indicator. Not covered: the fades of `update`, which take their time from `transition=` or
+    `Motion` (leave them unset, or `Motion(transition=None)`); the loaders (the spinner 0.8 s, the
+    skeleton 1.4 s, the typing dots and the upload stripe 1.2 s), which each stand still under
+    reduced motion by their own rule; and the fade out of a status toast (8 s, a timer), which
+    steps instead of fading under reduced motion.
 - Design tokens `--pv-radius-sm` (4px), `--pv-radius-md` (8px) and `--pv-radius-full` (999px), which
     with `--pv-radius` and `--pv-radius-lg` are the one scale of corners the components use;
     `--pv-fill-subtle` (a recessed area) and `--pv-backdrop` (behind a modal dialog, a sheet and the
     side drawer). All in `Token` and `TOKENS`.
 - `paive.branding.ENTER` (`pv-enter`), the keyframes of a toast fading in: every toast fades in
-    over `--pv-duration`, and the page script times only the fade out of a status toast, so it writes no
+    over `--pv-duration` (the entrance is listed after the fade, so it shows), and the page script times only the fade out of a status toast, so it writes no
     `style` attribute; under reduced motion that fade keeps its time but ends in one step. The toast
     region and the toast use logical properties, so they sit at the end edge in right-to-left text.
 - `MenuAction.icon` and `MenuLink.icon`: an `IconName` drawn before the label, decoration.
 - `BulkAction.icon`: an `IconName` drawn before the label of a bulk action button, decoration.
 - `ui.confirm_dialog(confirm_icon=)`, an `IconName` before the confirm text, and a × close button in
-    the dialog, named by `Texts.dialog_close_label`.
+    the dialog, named by `close_label` (a new keyword, as `ui.dialog` has it; by default
+    `Texts.dialog_close_label`).
 
 ### Changed
 
@@ -52,9 +62,10 @@ under Changed.
     combobox, a tooltip and the side drawer fade in over `--pv-duration`, and out on closing where
     the browser animates it (Chromium; WebKit closes them at once). The side column changes its
     width over `--pv-duration-slow`; an accordion stays still.
-- A busy area (any element but a button and the body which carries `aria-busy` while a request
-    runs) dims to 60% after 0.2 s, so an answer which comes at once shows nothing. Under reduced
-    motion it switches without fading after the delay.
+- **Breaking:** a busy area (an element which carries `aria-busy` while a request runs) dims to 60%
+    after 0.2 s, so an answer which comes at once shows nothing. Buttons, form controls, the page
+    body and the chat log with its pending reply do not dim; a loader inside a dimmed area dims with
+    it. Under reduced motion it switches without fading after the delay.
 - Under `prefers-reduced-motion` the upload bar of `ui.drop_zone` stands as a full bar at half
     strength instead of a moving stripe; its stripe runs in the direction of the text.
 - **Breaking:** a field's `error` replaces its `hint`: with an error only the error is shown and
@@ -66,11 +77,13 @@ under Changed.
 - **Breaking:** dialogs and sheets have an edge (`--pv-border`) and are as high as the dynamic
     viewport (`dvh`); the danger-subtle colours follow the design; the table cells of `ui.table` are
     centred vertically, aligned to the start and end of the text direction (not left and right), and
-    the bar of the current row is on the start side.
-- **Breaking:** the collapsed side column marks the current item with a bar on the start edge and
-    makes the content of the side which is not an item or a title `inert`, so the keyboard does not
+    the bar of the current row is on the start side. The label of a menu item does not wrap: the
+    panel grows to fit it.
+- **Breaking:** the collapsed side column marks the current item of a `ui.nav_list` with a bar on
+    the start edge and makes the content of the side which is not an item or a title `inert`, and
+    the trailing parts of an item (the controls of a row, a badge) too, so the keyboard does not
     reach what is clipped.
-- The components take their corners from the radius scale: `--pv-radius-sm` for small parts (menu
+- **Breaking:** the components take their corners from the radius scale: `--pv-radius-sm` for small parts (menu
     items, tags, chips), `--pv-radius-md` for panels (popovers, menus, messages) and
     `--pv-radius-full` for pills (badges, switch tracks).
 

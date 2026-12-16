@@ -79,7 +79,7 @@ page = htmx.document(
     (CSS `@starting-style`), keyed by what follows the class like `when=`, `""` for the class
     itself. Pair it with a `transition` on the property: the element fades in when it is added or
     opened. To animate the closing of a dialog or a popover too, add
-    `transition-behavior:   allow-discrete` (or `display` and `overlay` with `allow-discrete` in the
+    `transition-behavior: allow-discrete` (or `display` and `overlay` with `allow-discrete` in the
     `transition`) - Chromium animates the closing, WebKit closes them at once. The rules are written
     after the others, as `@starting-style` adds no specificity:
 

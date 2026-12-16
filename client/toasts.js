@@ -69,7 +69,7 @@ const onAnimationEnd = (event) => {
 
 // the fade lasts 8 seconds by its style; a toast of another duration (the attribute holds the
 // milliseconds) is timed here, when the fade begins, on the animation of the fade alone: the
-// entrance before it in the list keeps its own time, and no style is written (a style-src without
+// entrance after it in the list keeps its own time, and no style is written (a style-src without
 // 'unsafe-inline' refuses a style attribute). A duration set on a running animation re-times it, so
 // it ends (and the toast is removed) when the duration says.
 const onAnimationStart = (event) => {
