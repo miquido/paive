@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "paive"
 description = "Opinionated server-rendered htmx frontends for haiway/Starlette applications."
-version = "0.6.0"
+version = "0.7.0"
 readme = "README.md"
 license = "MIT AND 0BSD AND OFL-1.1 AND ISC"
 license-files = [
@@ -36,7 +36,7 @@ classifiers = [
   "Topic :: Text Processing :: Markup :: HTML",
 ]
 dependencies = [
-    "haiway~=0.73.0",
+    "haiway~=0.74.0",
     "starlette~=1.10",
 ]
 
@@ -51,7 +51,7 @@ Changelog = "https://github.com/miquido/paive/blob/main/CHANGELOG.md"
 dev = [
   "bandit~=1.9",
   "html5lib~=1.1",
-  "hypothesis~=6.173",
+  "hypothesis~=6.177",
   "markupsafe>=3.0",
   "pyright~=1.1",
   "pytest~=9.2",
@@ -59,7 +59,7 @@ dev = [
   "pytest-cov~=7.1",
   "pytest-timeout~=2.4",
   "ruff~=0.17",
-  "uvicorn~=0.56",
+  "uvicorn~=0.58",
 ]
 docs = [
   "mkdocs~=1.6",

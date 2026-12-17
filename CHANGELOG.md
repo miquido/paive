@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0
+
+Dependency updates: paive requires haiway 0.74.
+
+### Changed
+
+- **Breaking:** haiway `~=0.74.0` is required (was `~=0.73.0`), so applications move to haiway
+    0.74 with paive. paive uses none of the jobs API whose breaking changes 0.74.0 brings, and
+    needed no change for it. starlette stays `~=1.10`; the vendored htmx stays 4.0.2.
+
 ## 0.6.0
 
 Motion: the components move a little (states, overlays, a busy area), on tokens an application can
