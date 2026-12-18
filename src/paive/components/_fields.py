@@ -95,36 +95,59 @@ FIELD_LABEL: Final = htmx.style(
 # technology, so the mark is hidden from it
 _REQUIRED_MARK: Final = htmx.style(color="var(--pv-bad)", margin_left="0.15rem")
 _FIELD_HINT: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
+# the focus bar grows from the centre in 200ms and hides in 50ms - twice and half the fast duration,
+# so both are 0s under reduced motion
+_BAR_GROW: Final = "background-size calc(var(--pv-duration-fast) * 2) cubic-bezier(0, 0, 0.2, 1)"
+_BAR_HIDE: Final = "background-size calc(var(--pv-duration-fast) / 2) ease-in"
+# the transition of a box at rest and of a box which has the focus: the colours of its states, then
+# the bar of the focus growing in or hiding
+FIELD_TRANSITION: Final = f"{STATE_MOTION}, {_BAR_HIDE}"
+FIELD_FOCUS_TRANSITION: Final = f"{STATE_MOTION}, {_BAR_GROW}"
+# the bars of a box: 2px at its very bottom, edge to edge, clipped by the corners of the box - the
+# error one below the focus one. A state sets how wide each is (``--bar-focus``, ``--bar-error``)
+_FIELD_BARS: Final[Mapping[str, str]] = {
+    "--bar-focus": "0%",
+    "--bar-error": "0%",
+    "background-image": (
+        "linear-gradient(var(--pv-focus), var(--pv-focus)), "
+        "linear-gradient(var(--pv-focus-danger), var(--pv-focus-danger))"
+    ),
+    "background-repeat": "no-repeat",
+    "background-position": "50% 100%",
+    "background-size": "var(--bar-focus) 2px, var(--bar-error) 2px",
+}
 # the box of a field: a fill and no visible edge - the edge is transparent, which the forced-colors
-# mode draws. The focus and an error are a bar at the bottom inside the corners; the outline of the
-# focus is transparent, drawn only in the forced-colors mode, which drops the bar. The padding takes
-# the edge in, so a one-line box is 2rem high; a select and an input are held at that height
+# mode draws. The focus and an error are a bar at the bottom of the box (``_FIELD_BARS``); the
+# outline of the focus is transparent, drawn only in the forced-colors mode, which drops the bar.
+# The padding takes the edge in, so a one-line box is 2rem high; a select and an input are held at
+# that height. The states set ``background-color``, never the shorthand, which would drop the bars
 FIELD_INPUT: Final = htmx.style(
-    TEXT_STYLES["label-medium"],
+    {**TEXT_STYLES["label-medium"], **_FIELD_BARS},
     width="100%",
     padding="calc(0.5rem - 1px) calc(0.75rem - 1px)",
     color="var(--pv-text)",
-    background="var(--pv-surface-2)",
+    background_color="var(--pv-surface-2)",
     border="1px solid transparent",
     border_radius="var(--pv-radius)",
-    transition=STATE_MOTION,
+    transition=FIELD_TRANSITION,
     when={
         ":is(input, select)": {"height": "2rem"},
         "::placeholder": {"color": "var(--pv-muted)", "opacity": 1},
         # the states below come later than the pointer, of the same weight, so they win over it
-        ":hover": {"background": "var(--pv-fill-hover)"},
-        "[readonly]": {"background": "var(--pv-fill-subtle)"},
+        ":hover": {"background-color": "var(--pv-fill-hover)"},
+        "[readonly]": {"background-color": "var(--pv-fill-subtle)"},
         ":disabled": {
             "color": "var(--pv-text-disabled)",
-            "background": "var(--pv-fill-disabled)",
+            "background-color": "var(--pv-fill-disabled)",
             "cursor": "not-allowed",
         },
         ":disabled::placeholder": {"color": "var(--pv-text-disabled)"},
-        '[aria-invalid="true"]': {"box-shadow": "inset 0 -2px 0 var(--pv-focus-danger)"},
+        '[aria-invalid="true"]': {"--bar-error": "100%"},
         ":focus-visible": {
             "outline": "2px solid transparent",
             "outline-offset": "-2px",
-            "box-shadow": "inset 0 -2px 0 var(--pv-focus)",
+            "--bar-focus": "100%",
+            "transition": FIELD_FOCUS_TRANSITION,
         },
     },
 )

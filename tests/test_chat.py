@@ -38,6 +38,11 @@ from paive.components import (
 from paive.components._base import TONE_MARKS
 from paive.components._chat import (
     _BUBBLE,  # pyright: ignore[reportPrivateUsage]
+    _COMPOSER_BUTTONS,  # pyright: ignore[reportPrivateUsage]
+    _COMPOSER_ROW,  # pyright: ignore[reportPrivateUsage]
+    _STEP_HEAD,  # pyright: ignore[reportPrivateUsage]
+    _STEP_PLAIN,  # pyright: ignore[reportPrivateUsage]
+    _STEP_SUMMARY,  # pyright: ignore[reportPrivateUsage]
     _TYPING_DOT,  # pyright: ignore[reportPrivateUsage]
     chat_composer,
     chat_log,
@@ -122,7 +127,36 @@ def test_chat_message_takes_markdown_and_escapes_the_rest() -> None:
 def test_the_bubble_wraps_long_words_and_is_limited_in_width() -> None:
     sheet = STYLES.stylesheet()
     assert "overflow-wrap:anywhere" in sheet
-    assert "max-width:min(40rem,85%)" in sheet.replace(" ", "")
+    assert "max-width:min(520px,85%)" in sheet.replace(" ", "")
+
+
+def test_the_composer_grid_gives_each_part_its_own_place() -> None:
+    css = _COMPOSER_ROW.css.replace(" ", "")
+    # the label is the row above, across; the area and the buttons share the next one, the buttons
+    # at its bottom; the hint and the error take the rows below by themselves, across
+    assert ">label{grid-area:1/1/2/-1}" in css
+    assert ">textarea{grid-area:2/1}" in css
+    assert ">:last-child{grid-area:2/2;align-self:end}" in css
+    assert ">:not(label,textarea){grid-column:1/-1}" in css
+    # nothing else is put into the row of the area, and an empty error takes no row
+    assert "grid-row" not in css
+    assert "[role=alert]:empty{position:absolute}" in css
+    assert "display:contents" in css
+
+
+def test_the_composer_buttons_grow_with_their_label() -> None:
+    css = _COMPOSER_BUTTONS.css.replace(" ", "")
+    assert "min-width:5.5rem" in css
+    assert ";width:" not in css
+
+
+def test_a_step_rail_is_straight_and_its_titles_line_up() -> None:
+    # the rounded corners belong to the fill and the ring of the summary, never to a row which
+    # carries the rail
+    assert "border-radius" not in _STEP_HEAD.css
+    assert "border-radius:var(--pv-radius)" in _STEP_SUMMARY.css
+    # a row of a chevron stands 2px + 0.5rem + 1rem + 0.5rem from the rail
+    assert "padding-inline-start:calc(2rem + 2px)" in _STEP_PLAIN.css
 
 
 def test_chat_composer_is_a_form_appending_to_the_log() -> None:
@@ -194,7 +228,23 @@ def test_typing_is_a_polite_status_with_hidden_dots() -> None:
 def test_typing_pulses_and_keeps_pulsing_for_reduced_motion() -> None:
     sheet = STYLES.stylesheet()
     assert "animation:pv-pulse 1.2s" in sheet.replace(" 1.2s ease-in-out infinite", " 1.2s")
-    assert "prefers-reduced-motion" not in _TYPING_DOT.css
+    # reduced motion slows the dots, never stops them: dots which stood still would look stuck
+    css = _TYPING_DOT.css.replace(" ", "")
+    assert "prefers-reduced-motion:reduce){" in css
+    assert "animation-duration:2.4s" in css
+    assert "animation:none" not in css
+    assert "animation-delay:0.16s" in css
+    assert "animation-delay:0.32s" in css
+    assert "background:var(--pv-border-strong)" in css
+
+
+def test_the_bubble_keeps_its_shape_in_forced_colors_and_the_own_fill() -> None:
+    css = _BUBBLE.css.replace(" ", "")
+    assert "border:1pxsolidtransparent" in css
+    sheet = STYLES.stylesheet().replace(" ", "")
+    assert "background:var(--pv-message-own)" in sheet
+    assert "border-start-start-radius:var(--pv-radius-sm)" in sheet
+    assert "border-start-end-radius:var(--pv-radius-sm)" in sheet
 
 
 def test_the_client_sends_on_enter_unless_composing_and_follows_the_end() -> None:

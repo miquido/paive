@@ -8,13 +8,11 @@ from haiway import State, Verifier
 from paive._context import state_of
 from paive._hooks import SCROLL_CUE
 from paive.components._base import (
+    SUCCESS_PAINT,
     TEXT_STYLES,
-    TONE_MARKS,
-    Tone,
     accessible_name,
     focus_ring,
     optional_name,
-    picked,
     refuse_unused,
 )
 from paive.components._data import TABLE_WRAP
@@ -34,27 +32,34 @@ _TOKENS: Final = re.compile(r"\s+|\w+|[^\w\s]")
 _REMOVED_GLYPH: Final = "\N{MINUS SIGN}"
 _ADDED_GLYPH: Final = "+"
 _CHANGED_GLYPH: Final = "~"
-_LINE_TINT: Final = 12
-_WORD_TINT: Final = 30
+# a changed word over the fill of its line: the colour of its kind at 20%
+_WORD_TINT: Final = 20
 
 
-def _mixed(token: str, percent: int) -> str:
-    return f"color-mix(in srgb, var(--pv-{token}) {percent}%, var(--pv-surface))"
+def _tinted(token: str) -> str:
+    return f"color-mix(in srgb, var(--pv-{token}) {_WORD_TINT}%, transparent)"
 
 
+# the frame of the table: the surface, an edge and rounded corners, around what scrolls
+_FRAME: Final = htmx.style(
+    background="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="var(--pv-radius-md)",
+)
 _DIFF: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     width="100%",
     border_collapse="collapse",
     table_layout="auto",
-    background="var(--pv-surface)",
     when={
         " th": {
-            "padding": "0.4rem 0.6rem",
-            "border-bottom": "1px solid var(--pv-border)",
+            "height": "2rem",
+            "padding": "0 0.75rem",
+            # not a border: a collapsed one would give its half pixel to the first row
+            "box-shadow": "inset 0 -1px 0 var(--pv-border)",
             "text-align": "left",
-            "vertical-align": "bottom",
-            "font-weight": 600,
+            "vertical-align": "middle",
+            "font-weight": 500,
             "color": "var(--pv-muted)",
             "white-space": "nowrap",
         },
@@ -64,58 +69,69 @@ _DIFF: Final = htmx.style(
         # own style and shown by the open details before them (the rule is inverted for that)
         " tbody:has(details[open]) + tbody": {"display": "table-row-group"},
         # a changed word: a stronger tint of its line, and not by the tint alone - an underline
-        # for what was added, a line through what was removed, in the color of their kind
+        # for what was added, a line through what was removed, in the color of their kind. The
+        # underline is the darker green of a text on a tint, as the marker of an added line
         " ins": {
-            "background": _mixed("ok", _WORD_TINT),
+            "background": _tinted("ok"),
+            "border-radius": "2px",
             "text-decoration": "underline",
-            "text-decoration-color": "var(--pv-ok)",
+            "text-decoration-color": SUCCESS_PAINT.text,
         },
         " del": {
-            "background": _mixed("bad", _WORD_TINT),
+            "background": _tinted("bad"),
+            "border-radius": "2px",
             "text-decoration": "line-through",
             "text-decoration-color": "var(--pv-bad)",
         },
     },
 )
+# a line is 22px tall: the 20px of its text and a pixel above and below
 _TEXT: Final = htmx.style(
     TEXT_STYLES["code-medium"],
     width="50%",
-    padding="0 0.6rem",
+    vertical_align="top",
+    padding="1px 0.75rem 1px 0.5rem",
     white_space="pre-wrap",
     overflow_wrap="anywhere",
 )
-# the old numbers, the markers and the new numbers: tight, apart from the text. The gutter is on
-# ``--pv-bg``, where the colours of the marks (``--pv-ok``, ``--pv-bad``, ``--pv-warn``) are
-# promised readable, not on ``--pv-surface-2``
+# the old numbers, the markers and the new numbers: tight, apart from the text, on the fill of
+# their line. The numbers are 40px wide and right aligned, the markers 16px
 _GUTTER: Final = htmx.style(
-    width="1%",
-    padding="0 0.6rem",
+    TEXT_STYLES["code-medium"],
+    vertical_align="top",
+    width="2.5rem",
+    padding="1px 0.5rem 1px 0",
     white_space="nowrap",
     text_align="right",
     font_variant_numeric="tabular-nums",
     color="var(--pv-muted)",
-    background="var(--pv-bg)",
-    border_inline="1px solid var(--pv-border)",
 )
-_MARKER: Final = htmx.style(text_align="center")
+_MARKER: Final = htmx.style(width="1rem", padding_inline="0", text_align="center")
+# the marks, bolder: a removed line in the darker red of a text on its tint, an added one in the
+# darker green. A changed line has both sides, so its mark is not the colour of either
+_REMOVED_MARK: Final = htmx.style(color="var(--pv-bad-soft-text)", font_weight=600)
+_ADDED_MARK: Final = htmx.style(color=SUCCESS_PAINT.text, font_weight=600)
+_CHANGED_MARK: Final = htmx.style(font_weight=600)
 # the rows of a fold, until its details open
 _FOLDED_ROWS: Final = htmx.style(display="none")
 # the side of a line which is not there
 _VOID: Final = htmx.style(background="var(--pv-bg)")
-_REMOVED_ROW: Final = htmx.style(background=_mixed("bad", _LINE_TINT))
-_ADDED_ROW: Final = htmx.style(background=_mixed("ok", _LINE_TINT))
-_CHANGED_ROW: Final = htmx.style(background=_mixed("warn", _LINE_TINT))
+_PLAIN_FILL: Final = htmx.style(background="transparent")
+_REMOVED_FILL: Final = htmx.style(background="var(--pv-bad-soft)")
+_ADDED_FILL: Final = htmx.style(background="var(--pv-ok-soft)")
 _FOLD: Final = htmx.style(
     padding=0,
     background="var(--pv-bg)",
-    color="var(--pv-muted)",
+    color="var(--pv-accent-fg)",
     when={
         " details > summary": {
             "display": "flex",
             "align-items": "center",
-            "gap": "0.6rem",
-            "padding": "0.3rem 0.6rem",
+            "gap": "0.5rem",
+            "height": "1.5rem",
+            "padding": "0 1rem",
             "font-family": "var(--pv-font)",
+            "text-decoration": "underline",
             "cursor": "pointer",
             "list-style": "none",
         },
@@ -138,15 +154,19 @@ _FOLD: Final = htmx.style(
 
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
+    _FRAME,
     _DIFF,
     _TEXT,
     _GUTTER,
     _MARKER,
+    _REMOVED_MARK,
+    _ADDED_MARK,
+    _CHANGED_MARK,
     _FOLDED_ROWS,
     _VOID,
-    _REMOVED_ROW,
-    _ADDED_ROW,
-    _CHANGED_ROW,
+    _PLAIN_FILL,
+    _REMOVED_FILL,
+    _ADDED_FILL,
     _FOLD,
 )
 
@@ -338,23 +358,23 @@ def _parts(parts: Sequence[_Part], mark: Callable[[str], Node]) -> Sequence[Chil
     return tuple(mark(part.text) if isinstance(part, _Marked) else part.text for part in parts)
 
 
-def _number(number: int | None) -> Node:
-    return htmx.td(str(number) if number is not None else None, css=_GUTTER)
+def _number(number: int | None, fill: Style) -> Node:
+    return htmx.td(str(number) if number is not None else None, css=[_GUTTER, fill])
 
 
-def _marker(glyph: str, word: str, tone: Tone) -> Node:
+def _marker(glyph: str, word: str, look: Style, fill: Style) -> Node:
     return htmx.td(
         htmx.span(glyph, aria_hidden=True),
         htmx.span(word, css=VISUALLY_HIDDEN),
-        css=[_GUTTER, _MARKER, *picked(TONE_MARKS, tone, "diff tone")],
+        css=[_GUTTER, _MARKER, look, fill],
     )
 
 
-def _text_cell(children: Sequence[Child] | None) -> Node:
+def _text_cell(children: Sequence[Child] | None, fill: Style) -> Node:
     if children is None:
         return htmx.td(css=_VOID)
 
-    return htmx.td(children, css=_TEXT)
+    return htmx.td(children, css=[_TEXT, fill])
 
 
 def _line(
@@ -363,15 +383,17 @@ def _line(
     marker: Node,
     new_no: int | None,
     new_children: Sequence[Child] | None,
-    row: Style | None,
+    *,
+    old_fill: Style,
+    new_fill: Style,
 ) -> Node:
+    # each side is filled by the kind of its own line: a changed one is red before and green after
     return htmx.tr(
-        _text_cell(old_children),
-        _number(old_no),
+        _text_cell(old_children, old_fill),
+        _number(old_no, old_fill),
         marker,
-        _number(new_no),
-        _text_cell(new_children),
-        css=row,
+        _number(new_no, new_fill),
+        _text_cell(new_children, new_fill),
     )
 
 
@@ -386,37 +408,41 @@ def _row_node(
                 htmx.td(css=[_GUTTER, _MARKER]),
                 row.new_no,
                 (row.text,),
-                None,
+                old_fill=_PLAIN_FILL,
+                new_fill=_PLAIN_FILL,
             )
 
         case _Removed():
             return _line(
                 (row.text,),
                 row.old_no,
-                _marker(_REMOVED_GLYPH, removed, "error"),
+                _marker(_REMOVED_GLYPH, removed, _REMOVED_MARK, _REMOVED_FILL),
                 None,
                 None,
-                _REMOVED_ROW,
+                old_fill=_REMOVED_FILL,
+                new_fill=_PLAIN_FILL,
             )
 
         case _Added():
             return _line(
                 None,
                 None,
-                _marker(_ADDED_GLYPH, added, "success"),
+                _marker(_ADDED_GLYPH, added, _ADDED_MARK, _ADDED_FILL),
                 row.new_no,
                 (row.text,),
-                _ADDED_ROW,
+                old_fill=_PLAIN_FILL,
+                new_fill=_ADDED_FILL,
             )
 
         case _Changed():
             return _line(
                 _parts(row.sides[0], htmx.del_),
                 row.old_no,
-                _marker(_CHANGED_GLYPH, changed, "warning"),
+                _marker(_CHANGED_GLYPH, changed, _CHANGED_MARK, _REMOVED_FILL),
                 row.new_no,
                 _parts(row.sides[1], htmx.ins),
-                _CHANGED_ROW,
+                old_fill=_REMOVED_FILL,
+                new_fill=_ADDED_FILL,
             )
 
         case _:
@@ -580,7 +606,7 @@ def text_diff(
             bodies,
             css=_DIFF,
         ),
-        css=TABLE_WRAP,
+        css=[TABLE_WRAP, _FRAME],
         data={SCROLL_CUE: ""},
         role="region" if label is not None else None,
         aria_label=label,

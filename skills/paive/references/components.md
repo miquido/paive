@@ -711,9 +711,11 @@ def editing(value: str, error: str | None = None) -> Node:
 - **`id`** is the base of the ids of the drawing's name and description: a page that shows one chart
     twice (a fragment loaded many times, the same chart for two periods) gives each its own `id`.
     The sparkline has no `id` and no table: show the values next to it.
-- Colours are the `--pv-chart-1` to `--pv-chart-6` tokens (override them in `Branding`; they keep
-    3:1 against `--pv-bg` and `--pv-surface`). A drawing fills its place up to 520px and shrinks with its text
-    where the place is narrower (no scrolling; its text is 17px at 520px, 10px at 300px).
+- Colours are the `--pv-chart-1` to `--pv-chart-6` tokens (override them in `Branding`; in the
+    dark scheme all six keep 3:1 against `--pv-bg` and `--pv-surface`, in the light one the first,
+    third and fifth do, so a chart names every series in text: a legend and the data table). A drawing fills its
+    place up to 520px and shrinks with its text where the place is narrower (no scrolling; its text
+    is 12px at 520px, about 7px at 300px).
 
 ## Formatting
 

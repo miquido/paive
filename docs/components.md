@@ -375,7 +375,7 @@ Accessibility and behaviour:
 - `copy_button(value=)` copies to the clipboard and needs no request: a `str` is the text copied, a
     `Target` the element - by its id, not a CSS selector - whose text content is copied at the
     moment of the click. The client script announces `copied_label`
-    (`Texts.copy_button_copied_label`) in a muted status beside the button; `label` is
+    (`Texts.copy_button_copied_label`) in a muted status with a check beside the button; `label` is
     `Texts.copy_button_label`. A form control named by the `Target` is copied by its current value,
     any other element by its text content; an empty text and an id which is not in the page copy
     nothing and announce nothing. Where the clipboard is not available, a text is copied through the
@@ -2287,9 +2287,9 @@ ui.chat_log(label="Conversation", id=LOG, live_endpoint="support/events")
     `CHAT_PENDING`, `data-chat-pending`) and shows the pulsing dots with the text, `typing_text` of
     `Texts` by default; send the message again with a `ChatStatus`, or none, when it is done
 - `chat_step` is a row of the log for an action taken on the way to a reply - a lookup, a search, a
-    computation, a piece of reasoning - never a bubble: compact and muted, with a rule at its start.
-    It shows the `title`, the `description` (muted, a summary of what the step was given, wrapped
-    where it does not fit), the `status` and the time `at`. `status` is a `ChatStatus` or a
+    computation, a piece of reasoning - never a bubble: compact and muted, with a 2px rail at its
+    start. It shows the `title`, the `description` (muted, a summary of what the step was given,
+    wrapped where it does not fit), the `status` and the time `at`. `status` is a `ChatStatus` or a
     `ChatPending`; a pending step is `aria-busy` and says `chat_step_pending_text` of `Texts`
     (`In progress…`) by default. With `details` (any nodes: what it was given or returned) the row
     is a native `details` with a chevron, shut until opened, which needs no script; without them it
@@ -2588,10 +2588,13 @@ Accessibility:
     generated one says the highest and lowest value, the span, or the largest part), and the data as
     a table folded under `data_label` (its first column names each row, as a `th scope="row"`), so
     every value is available without the drawing. The drawing fills its place up to 520px and
-    shrinks, its text with it, where the place is narrower (its text is 17px at 520px and 10px at
-    300px); nothing scrolls
-- Colour is never the only carrier: series and slices differ by a dash pattern of their own, lines
-    by marker shapes too (a line carries markers by default only up to 12 points, `markers=`
+    shrinks, its text with it, where the place is narrower (its text is 12px at 520px and about 7px
+    at 300px); nothing scrolls
+- Every series is named in text: by the legend (the bar charts only with several series) and the
+    table, and each bar, segment or slice by a tooltip title. In the drawing, bars, segments and
+    slices are told apart by colour and parted by a 2px gap of the surface (under forced colors each
+    series but the first also gets a dashed outline of its own); lines differ by dash patterns and
+    marker shapes too (a line carries markers by default only up to 12 points, `markers=`
     overrides). The colours are the tokens `--pv-chart-1` to `--pv-chart-6`
 - `id` is the id of the figure (what a `Target` of it points at); the ids of the drawing's name and
     description are made from it (`<id>-title`, `<id>-desc`), or from the title and summary without
@@ -2601,10 +2604,10 @@ Accessibility:
 - `bar_chart` always includes zero on the axis and draws negative values below the baseline (left of
     it when `horizontal`); `grouped_bar_chart(stacked=True)` with two or more series adds a total
     column to the table; `line_chart` fills below the lines with `area=True`; `donut_chart` takes
-    values which are not negative, writes the percentage on a slice of 8% or more, and its legend
-    gives the value and percentage of every part, with the `center` text (up to 12 characters) or
-    the total in the hole; the percentages are rounded to one decimal each (`formatting.percent`),
-    so the shown texts may add up to a little more or less than 100%
+    values which are not negative, writes no text on its slices, and its legend gives the value and
+    percentage of every part, with the `center` text (up to 12 characters) or the total in the hole;
+    the percentages are rounded to one decimal each (`formatting.percent`), so the shown texts may
+    add up to a little more or less than 100%
 - `sparkline` is an image named by the `label` and its first, last, lowest and highest value: a
     trend at a glance, not the place to read values from. Without values it says `empty`, by default
     `sparkline_empty` of `Texts` (`-`)

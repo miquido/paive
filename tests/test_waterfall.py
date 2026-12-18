@@ -35,7 +35,7 @@ def _levels(html: str) -> Sequence[int]:
 
 
 def _rects(html: str) -> Sequence[tuple[str, str]]:
-    return re.findall(r'<rect x="([^"]+)" y="0" width="([^"]+)" height="100%"', html)
+    return re.findall(r'<rect x="([^"]+)" y="31.25%" width="([^"]+)" height="37.5%"', html)
 
 
 def test_a_waterfall_is_a_named_list_of_rows() -> None:
@@ -153,8 +153,13 @@ def test_the_scale_has_five_marks_and_hides_the_middle_ones_on_narrow_screens() 
     assert scale.startswith('<div><div aria-hidden="true"')
     sheet = STYLES.stylesheet()
     assert "@media (max-width: 639.98px)" in sheet
-    assert "minmax(0, 1fr) minmax(0, 1fr) 4rem" in sheet
+    assert "minmax(3rem, 10rem) minmax(6rem, 1fr) minmax(3rem, 4.5rem)" in sheet
     assert scale.count("<span class=") == 3
+
+
+def test_the_columns_keep_the_track_a_floor_at_any_width() -> None:
+    sheet = STYLES.stylesheet()
+    assert "minmax(5rem, 18.75rem) minmax(8rem, 1fr) minmax(3.5rem, 7rem)" in sheet
 
 
 def test_a_row_with_a_node_is_a_details_with_the_row_as_its_summary() -> None:
@@ -178,7 +183,9 @@ def test_the_tone_is_a_class_which_sets_the_colour() -> None:
     assert plain != failed
     sheet = STYLES.stylesheet()
     assert "color:var(--pv-bad)" in sheet
+    # the info bar reads on both schemes: the foreground accent, not the fill accent
     assert "color:var(--pv-accent-fg)" in sheet
+    assert "color:var(--pv-accent);" not in sheet
     assert "style=" not in failed
 
 
@@ -325,7 +332,10 @@ def test_the_styles_are_in_the_stylesheet_and_use_tokens() -> None:
     sheet = STYLES.stylesheet()
     assert "tabular-nums" in sheet
     assert "direction:ltr" in sheet
-    assert "var(--pv-surface-2)" in sheet
+    # the gridlines at a quarter, a half and three quarters, the marks in the colour of the surface
+    assert "background-position:25% 0, 50% 0, 75% 0" in sheet
+    assert "linear-gradient(var(--pv-border), var(--pv-border))" in sheet
+    assert "color:var(--pv-surface)" in sheet
     assert "transition" not in render(ui.waterfall(_span(), label="T"))
 
 
@@ -351,10 +361,10 @@ def test_an_action_keeps_its_confirm_and_method() -> None:
 
 def test_marks_are_ticks_on_the_bar_placed_in_percent() -> None:
     html = render(ui.waterfall(_span("a", 10, 4, marks=[10, 11, 14]), _span("b", 14, 0), label="T"))
-    assert ("0%", "1") in _rects(html)
-    assert ("25%", "1") in _rects(html)
+    assert ("0%", "2") in _rects(html)
+    assert ("25%", "2") in _rects(html)
     # the last mark is the end of the range, kept within the track
-    assert ("100%", "1") in _rects(html)
+    assert ("100%", "2") in _rects(html)
     assert render(ui.waterfall(_span("a", marks=[]), label="T")).count("<rect") == 2
 
 
@@ -421,7 +431,9 @@ def test_current_is_marked_once_on_the_button_or_on_the_row() -> None:
     )
     assert html.count("aria-current") == 1
     assert re.search(r'<button type="button" aria-current="true"', html)
-    assert "var(--pv-accent-soft)" in STYLES.stylesheet()
+    sheet = STYLES.stylesheet()
+    assert "var(--pv-accent-soft)" in sheet
+    assert "box-shadow:inset 3px 0 0 var(--pv-accent)" in sheet
     on_the_row = '<li aria-level="1" aria-current="true"'
     for key, where in (("b", on_the_row), ("c", on_the_row)):
         shown = render(
@@ -483,8 +495,9 @@ def test_a_mark_is_any_finite_moment_drawn_within_its_span() -> None:
     html = render(
         ui.waterfall(_span("a", 10, 4, marks=[5, 10, 12, 14, 99]), _span("b", 14, 0), label="T")
     )
-    marks = [rect for rect in _rects(html) if rect[1] == "1"]
-    assert marks == [("0%", "1"), ("0%", "1"), ("50%", "1"), ("100%", "1"), ("100%", "1")]
+    # the start tick of the first span, its bar, its five marks, the start tick of the second
+    marks = _rects(html)[2:-1]
+    assert marks == [("0%", "2"), ("0%", "2"), ("50%", "2"), ("100%", "2"), ("100%", "2")]
 
 
 @pytest.mark.parametrize("mark", [float("nan"), float("inf"), float("-inf")])
@@ -524,13 +537,13 @@ def _running(elapsed: float, /) -> WaterfallRunning:
 
 def _dashes(html: str) -> Sequence[str]:
     # the open end of a running span: the place of each of its dashes
-    return re.findall(r'<rect x="([^"]+)" y="[^"]+" width="2" height="25%"', html)
+    return re.findall(r'<rect x="([^"]+)" y="[^"]+" width="2" height="9.375%"', html)
 
 
 def test_a_running_span_reaches_its_elapsed_time_and_the_range_follows_it() -> None:
     html = render(ui.waterfall(_span("a", 0, 1), _span("b", 2, _running(2)), label="T"))
     # the range is 0 to 4 seconds: the running span ends where it has reached
-    assert '<rect x="50%" y="0" width="50%" height="100%" fill="currentColor"' in html
+    assert '<rect x="50%" y="31.25%" width="50%" height="37.5%" fill="currentColor"' in html
     assert _dashes(html) == ["100%", "100%", "100%"]
     assert "<span>4.00 s</span></div>" in html
 
@@ -538,13 +551,13 @@ def test_a_running_span_reaches_its_elapsed_time_and_the_range_follows_it() -> N
 def test_a_running_bar_is_square_and_plain_with_an_open_end_and_no_start_tick() -> None:
     html = render(ui.waterfall(_span("a", 0, _running(1)), _span("b", 0, 4), label="T"))
     running, finished = html.split("<li ")[1:]
-    assert 'width="25%" height="100%" fill="currentColor"></rect>' in running
+    assert 'width="25%" height="37.5%" fill="currentColor"></rect>' in running
     assert "fill-opacity" not in running
     assert "rx=" not in running
-    assert ' width="2" height="100%"' not in running
+    assert ' width="2" height="37.5%"' not in running
     assert _dashes(running) == ["25%", "25%", "25%"]
     assert 'rx="2"' in finished
-    assert ' width="2" height="100%"' in finished
+    assert ' width="2" height="37.5%"' in finished
     assert _dashes(finished) == []
 
 
@@ -571,8 +584,8 @@ def test_a_mark_is_kept_within_the_running_end() -> None:
     html = render(
         ui.waterfall(_span("a", 0, 4), _span("b", 0, _running(2), marks=[1, 3]), label="T")
     )
-    marks = [rect for rect in _rects(html) if rect[1] == "1"]
-    assert marks == [("25%", "1"), ("50%", "1")]
+    # the tick and the bar of the first span, the bar of the running one, then its marks
+    assert _rects(html)[3:] == [("25%", "2"), ("50%", "2")]
 
 
 def test_a_running_span_says_it_is_still_running() -> None:
