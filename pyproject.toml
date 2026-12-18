@@ -1,11 +1,11 @@
 [build-system]
-requires = ["uv_build>=0.13.10,<0.14.0"]
+requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
 
 [project]
 name = "paive"
 description = "Opinionated server-rendered htmx frontends for haiway/Starlette applications."
-version = "0.7.0"
+version = "0.7.1"
 readme = "README.md"
 license = "MIT AND 0BSD AND OFL-1.1 AND ISC"
 license-files = [
@@ -36,7 +36,7 @@ classifiers = [
   "Topic :: Text Processing :: Markup :: HTML",
 ]
 dependencies = [
-    "haiway~=0.74.0",
+    "haiway~=0.74.2",
     "starlette~=1.10",
 ]
 
@@ -72,7 +72,7 @@ docs = [
 ]
 
 [tool.uv]
-required-version = "==0.13.17"
+required-version = "==0.14.0"
 default-groups = "all"
 
 [tool.uv.build-backend]

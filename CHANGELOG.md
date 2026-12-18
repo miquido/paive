@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.1
+
+Dependency updates: paive requires haiway 0.74.2.
+
+### Changed
+
+- **Breaking:** haiway `~=0.74.2` is required (was `~=0.74.0`), so applications move to haiway
+    0.74.2 or a later 0.74 release with paive. paive needed no change for it. starlette stays
+    `~=1.10`; the vendored htmx stays 4.0.2.
+- The package is built with `uv_build` 0.14 (`>=0.14.0,<0.15.0`, was 0.13), and the development
+    tooling moves to uv 0.14.0 and Node 26.
+
 ## 0.7.0
 
 Dependency updates: paive requires haiway 0.74.
