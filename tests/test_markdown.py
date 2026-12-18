@@ -456,6 +456,16 @@ def test_random_texts_of_marks_render_or_are_refused_as_markup_errors() -> None:
         assert _unsafe(root) == [], text
 
 
+def test_the_prose_is_the_type_and_spacing_of_the_design() -> None:
+    sheet = PROSE.css.replace(": ", ":")
+    # paragraphs and lists are 8px apart, a list is indented by 20px, a quote has a rail of 3px
+    assert " p{margin:0 0 0.5rem}" in sheet
+    assert " ul{margin:0 0 0.5rem;padding-left:1.25rem}" in sheet
+    assert "border-left:3px solid var(--pv-border)" in sheet
+    assert " table th{font-weight:500;" in sheet
+    assert "border-bottom-color:var(--pv-surface-2)" in sheet
+
+
 def test_ui_has_markdown_and_its_style_is_declared() -> None:
     assert render(ui.markdown("*a*")) == render(markdown("*a*"))
     assert PROSE in STYLES.styles

@@ -9,7 +9,6 @@ from paive._hooks import KEEP_OPEN
 from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
-    MARK_RADIUS,
     NARROW,
     STATE_MOTION,
     TEXT_STYLES,
@@ -37,11 +36,17 @@ from paive.texts import Texts, checked_text
 _MAX_INDENT: Final = 12
 # the number of marks on the scale, the first and the last are always shown
 _SCALE_MARKS: Final = 5
-_COLUMNS: Final = "minmax(0, 1fr) minmax(0, 2fr) 6rem"
-_NARROW_COLUMNS: Final = "minmax(0, 1fr) minmax(0, 1fr) 4rem"
+# the board's widths where there is room: the name and the duration grow to them last, and the
+# track keeps a floor of its own, so it never collapses in a narrow container
+_COLUMNS: Final = "minmax(5rem, 18.75rem) minmax(8rem, 1fr) minmax(3.5rem, 7rem)"
+_NARROW_COLUMNS: Final = "minmax(3rem, 10rem) minmax(6rem, 1fr) minmax(3rem, 4.5rem)"
 _TICK_WIDTH: Final = 2
+# the bar is 12px in the 32px row: its place and height on the track, which is as high as the row
+_BAR_TOP: Final = "31.25%"
+_BAR_HEIGHT: Final = "37.5%"
 # the open end of a running span: dashes of a tick, as the place and the height of each on the track
-_OPEN_END: Final = (("0", "25%"), ("37.5%", "25%"), ("75%", "25%"))
+# - three of a quarter of the bar each, a gap of an eighth between them
+_OPEN_END: Final = (("31.25%", "9.375%"), ("45.312%", "9.375%"), ("59.375%", "9.375%"))
 # the row buttons of one waterfall: the last request wins
 _SYNC_ROWS: Final = "closest ol:replace"
 
@@ -50,14 +55,24 @@ _GRID: Final = htmx.style(
     display="grid",
     grid_template_columns=_COLUMNS,
     align_items="center",
-    column_gap="0.75rem",
+    column_gap="1rem",
     media={NARROW: {"grid-template-columns": _NARROW_COLUMNS}},
 )
-_LIST: Final = htmx.style(list_style="none", margin=0, padding=0)
-_ITEM: Final = htmx.style(border_block_end="1px solid var(--pv-border)")
-# the span being examined stays visible in the list
-_SELECTED: Final = htmx.style(background="var(--pv-accent-soft)")
-_ROW: Final = htmx.style(padding="0.25rem 0.5rem", min_height="2.5rem")
+_LIST: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"], list_style="none", margin=0, padding=0, color="var(--pv-text)"
+)
+# the span being examined stays visible in the list: a tint and a bar at the start edge
+_SELECTED: Final = htmx.style(
+    background="var(--pv-accent-soft)",
+    border_radius="var(--pv-radius-sm)",
+    box_shadow="inset 3px 0 0 var(--pv-accent)",
+)
+_ROW: Final = htmx.style(
+    box_sizing="border-box",
+    height="2rem",
+    padding="0 0.5rem",
+    border_radius="var(--pv-radius-sm)",
+)
 # an openable row is a ``details``: its summary is the row, a chevron stands in the place which a
 # plain row keeps free, so every name starts at the same place
 _DETAILS: Final = htmx.style(
@@ -67,6 +82,7 @@ _DETAILS: Final = htmx.style(
         " > summary:active": {"background": "var(--pv-fill-ghost-pressed)"},
         " > summary:focus-visible": {**focus_ring(-2)},
         " > summary > :first-child::before": {
+            "color": "var(--pv-muted)",
             "border-inline-end": "2px solid currentcolor",
             "border-bottom": "2px solid currentcolor",
             "transform": "rotate(-45deg)",
@@ -114,35 +130,45 @@ _INDENTS: Final[Mapping[int, Style]] = {
 _TRUNCATED: Final = htmx.style(
     min_width=0, overflow="hidden", text_overflow="ellipsis", white_space="nowrap"
 )
+_LABEL: Final = htmx.style(font_weight=500)
 _DURATION: Final = htmx.style(
     position="relative",
     text_align="end",
     white_space="nowrap",
     font_variant_numeric="tabular-nums",
-    color="var(--pv-muted)",
 )
-# the axis runs from the left to the right whatever the direction of the text
+# the axis runs from the left to the right whatever the direction of the text. The track is as high
+# as its row (a percentage would not resolve in a grid of auto height), so the gridlines at a
+# quarter, a half and three quarters run through the whole row
 _TRACK: Final = htmx.style(
     display="block",
     direction="ltr",
     width="100%",
-    height="1rem",
+    height="2rem",
     overflow="visible",
     color="var(--pv-accent-fg)",
-    background="var(--pv-surface-2)",
-    border_radius=MARK_RADIUS,
+    background_image=", ".join(["linear-gradient(var(--pv-border), var(--pv-border))"] * 3),
+    background_size="1px 100%",
+    background_repeat="no-repeat",
+    background_position="25% 0, 50% 0, 75% 0",
 )
 _SCALE: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     padding_inline="0.5rem",
+    padding_block_end="0.5rem",
     font_variant_numeric="tabular-nums",
     color="var(--pv-muted)",
 )
-# an event on the track, over the bar: the colour of the text on the accent
-_EVENT: Final = htmx.style(color="var(--pv-accent-text)")
+# an event on the track, over the bar: a line in the colour of the surface
+_EVENT: Final = htmx.style(color="var(--pv-surface)")
 _MARKS: Final = htmx.style(display="flex", justify_content="space-between", direction="ltr")
 _MARK_INNER: Final = htmx.style(media={NARROW: {"display": "none"}})
-_CONTENT: Final = htmx.style(padding="0.5rem 0.5rem 0.75rem 2rem")
+_CONTENT: Final = htmx.style(
+    margin="0 0.5rem 0.25rem 3.75rem",
+    padding="0.75rem 1rem",
+    background="var(--pv-bg)",
+    border_radius="var(--pv-radius-md)",
+)
 _MORE: Final = htmx.style(margin_block="0.5rem 0")
 
 STYLES: Final = Styles.of(
@@ -150,7 +176,6 @@ STYLES: Final = Styles.of(
     VISUALLY_HIDDEN,
     _GRID,
     _LIST,
-    _ITEM,
     _SELECTED,
     _ROW,
     _BUTTON,
@@ -158,6 +183,7 @@ STYLES: Final = Styles.of(
     _NAME,
     _INDENTS.values(),
     _TRUNCATED,
+    _LABEL,
     _DURATION,
     _TRACK,
     _EVENT,
@@ -373,14 +399,18 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
         None
         if running
         else svg.rect(
-            x=_percent(begin), y=0, width=_TICK_WIDTH, height="100%", fill="currentColor"
+            x=_percent(begin),
+            y=_BAR_TOP,
+            width=_TICK_WIDTH,
+            height=_BAR_HEIGHT,
+            fill="currentColor",
         ),
         (
             svg.rect(
                 x=_percent(begin),
-                y=0,
+                y=_BAR_TOP,
                 width=_percent(extent),
-                height="100%",
+                height=_BAR_HEIGHT,
                 rx=None if running else 2,
                 fill="currentColor",
             )
@@ -406,9 +436,9 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
                 x=_percent((min(max(mark, span.start), end) - low) / length * 100)
                 if length > 0
                 else "0%",
-                y=0,
-                width=1,
-                height="100%",
+                y=_BAR_TOP,
+                width=_TICK_WIDTH,
+                height=_BAR_HEIGHT,
                 fill="currentColor",
                 css=_EVENT,
             )
@@ -438,7 +468,7 @@ def _row(
     elapsed: str = format(reach)
     cells: Sequence[Node] = [
         htmx.span(
-            htmx.span(span.label, title=span.label, css=_TRUNCATED),
+            htmx.span(span.label, title=span.label, css=[_TRUNCATED, _LABEL]),
             htmx.span(span.description, title=span.description, css=[_TRUNCATED, MUTED])
             if span.description is not None
             else None,
@@ -465,7 +495,7 @@ def _row(
         ),
     ]
     selected: bool = current is not None and span.key == current
-    css: Sequence[Style] = [_ITEM, *([_SELECTED] if selected else [])]
+    css: Sequence[Style] = [_SELECTED] if selected else []
     # the control of the row has an id of its own, so the focus returns to it after a swap
     control_id: str | None = (
         f"{list_id}-{span.key}" if list_id is not None and span.key is not None else None

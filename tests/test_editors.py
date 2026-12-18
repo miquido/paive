@@ -369,7 +369,7 @@ def test_the_json_editor_sits_on_the_page_ground_in_the_mono_of_the_code() -> No
     html = render(json_editor("Payload", name="payload"))
     assert editors._CODE_SURFACE.name in html  # pyright: ignore[reportPrivateUsage]
     css = editors._CODE_SURFACE.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
-    assert css.count("background:var(--pv-fill-subtle)") == 2
+    assert css.count("background-color:var(--pv-fill-subtle)") == 2
     assert ":hover" in css
 
 
@@ -377,7 +377,7 @@ def test_the_markdown_editor_stands_on_the_second_surface_and_its_text_on_the_pa
     css = editors._MARKDOWN_BOX.css.replace(": ", ":")  # pyright: ignore[reportPrivateUsage]
     assert "background:var(--pv-surface-2);border-radius:var(--pv-radius)" in css
     assert "textarea{font-family:var(--pv-mono);font-size:0.8125rem;" in css
-    assert "textarea:hover{background:var(--pv-fill-subtle)}" in css
+    assert "textarea:hover{background-color:var(--pv-fill-subtle)}" in css
     html = render(markdown_editor("Body", name="body", preview_endpoint="/preview"))
     assert editors._MARKDOWN_BOX.name in html  # pyright: ignore[reportPrivateUsage]
 
@@ -506,4 +506,4 @@ def test_the_tabs_of_the_markdown_editor_are_a_segmented_control() -> None:
     # the selected segment comes after the pointer, of the same weight, so it keeps its fill
     assert box.index(selected) > box.index(f"{segment}:hover")
     # the text area: 13/20 mono on the page ground, at least 6rem high
-    assert "min-height:6rem;background:var(--pv-fill-subtle)}" in box
+    assert "min-height:6rem;background-color:var(--pv-fill-subtle)}" in box

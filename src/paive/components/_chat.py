@@ -34,6 +34,7 @@ from paive._routing import Address, address_for, download_address
 from paive._streams import close_source
 from paive.branding import PULSE
 from paive.components._base import (
+    STATE_MOTION,
     TEXT_STYLES,
     TONE_MARKS,
     Target,
@@ -86,10 +87,10 @@ type Side = Literal["incoming", "outgoing"]
 _LOG: Final = htmx.style(
     display="flex",
     flex_direction="column",
-    gap="0.75rem",
+    gap="1rem",
     min_height="8rem",
     max_height="32rem",
-    padding="0.75rem",
+    padding="1rem",
     overflow_y="auto",
     overscroll_behavior="contain",
     scrollbar_gutter="stable",
@@ -101,9 +102,9 @@ _LOG: Final = htmx.style(
 # a message is as wide as its text, up to a share of the log, and its words wrap where they must
 _MESSAGE: Final = htmx.style(
     display="grid",
-    gap="0.2rem",
+    gap="0.25rem",
     min_width=0,
-    max_width="min(40rem, 85%)",
+    max_width="min(520px, 85%)",
 )
 _SIDES: Final[Mapping[Side, Style]] = {
     "incoming": htmx.style(align_self="flex-start"),
@@ -116,27 +117,34 @@ _MESSAGE_META: Final = htmx.style(
     align_items="baseline",
     gap="0.1rem 0.5rem",
     color="var(--pv-muted)",
-    when={" > strong": {"color": "var(--pv-text)", "font-weight": 600}},
+    when={" > strong": {"color": "var(--pv-text)", "font-weight": 500}},
 )
-# the border is the shape beside the colour, which forced colors keep
+# no visible edge: the border is transparent, so forced colors still draw the shape of the bubble,
+# and the padding takes its width in
 _BUBBLE: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
     min_width=0,
     max_width="100%",
-    padding="0.5rem 0.75rem",
+    padding="calc(0.5rem - 1px) calc(0.75rem - 1px)",
     overflow_wrap="anywhere",
-    border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius-md)",
+    color="var(--pv-text)",
+    border="1px solid transparent",
+    border_radius="var(--pv-radius-lg)",
     when={" > :first-child": {"margin-top": 0}, " > :last-child": {"margin-bottom": 0}},
 )
 # a bubble of plain text (a ``str``) keeps the line breaks which were typed; the words which are
 # longer than the bubble wrap by the ``overflow-wrap`` of ``_BUBBLE`` (``pre-wrap`` keeps them
 # breakable). Markdown nodes lay their own blocks out and keep the normal white-space
 _BUBBLE_TEXT: Final = htmx.style(white_space="pre-wrap")
+# the corner at the side the message comes from is the small one, so the bubble points at its author
 _BUBBLE_SIDES: Final[Mapping[Side, Style]] = {
-    "incoming": htmx.style(background="var(--pv-surface-2)"),
+    "incoming": htmx.style(
+        background="var(--pv-surface-2)",
+        border_start_start_radius="var(--pv-radius-sm)",
+    ),
     "outgoing": htmx.style(
-        background="var(--pv-accent-soft)",
-        border_color="var(--pv-focus)",
+        background="var(--pv-message-own)",
+        border_start_end_radius="var(--pv-radius-sm)",
     ),
 }
 _STATUS: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
@@ -149,54 +157,71 @@ _TYPING: Final = htmx.style(
     gap="0.5rem",
     color="var(--pv-muted)",
 )
-_TYPING_DOTS: Final = htmx.style(display="inline-flex", gap="0.2rem")
+_TYPING_DOTS: Final = htmx.style(display="inline-flex", gap="3px")
+# a wave runs along the dots, each 0.16s after the one before; under reduced motion it is slower,
+# and never stopped. In forced colors the dots take a colour of the system, as a background is lost
 _TYPING_DOT: Final = htmx.style(
-    width="0.4rem",
-    height="0.4rem",
-    background="currentColor",
+    width="0.25rem",
+    height="0.25rem",
+    background="var(--pv-border-strong)",
     border_radius="50%",
     animation=f"{PULSE} 1.2s ease-in-out infinite",
     when={
-        ":nth-child(2)": {"animation-delay": "0.2s"},
-        ":nth-child(3)": {"animation-delay": "0.4s"},
+        ":nth-child(2)": {"animation-delay": "0.16s"},
+        ":nth-child(3)": {"animation-delay": "0.32s"},
+    },
+    media={
+        "(prefers-reduced-motion: reduce)": {"animation-duration": "2.4s"},
+        "(forced-colors: active)": {"forced-color-adjust": "none", "background": "GrayText"},
     },
 )
-# a step of the work behind a reply is a compact, muted row with a rule at its start - no bubble,
-# no fill; the rule is a border, which forced colors keep
+# a step of the work behind a reply is a compact, muted row with a rail at its start - no bubble,
+# no fill; the rail is a border, which forced colors keep, and the row stands 2px from it
 _STEP: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     min_width=0,
-    padding="0.1rem 0 0.1rem 0.75rem",
+    padding_inline_start="2px",
     color="var(--pv-muted)",
     border_inline_start="2px solid var(--pv-border)",
     overflow_wrap="anywhere",
 )
+# the row: its chevron or an empty place of one, the title, the description, the status, the time
 _STEP_HEAD: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
     align_items="baseline",
     gap="0.1rem 0.5rem",
     min_width=0,
-    min_height="1.5rem",
+    min_height="2rem",
+    padding="0.25rem 0.5rem",
 )
+# a row without details has no chevron: its place stays, so the titles of the rows line up - the
+# place is 2rem, and the 2px the row stands from its rail, as the row of a chevron has them
+_STEP_PLAIN: Final = htmx.style(padding_inline_start="calc(2rem + 2px)")
 _STEP_TITLE: Final = htmx.style(font_weight=500, color="var(--pv-text)")
 # what the step was given: it wraps, so all of it can be read at any width and zoom
 _STEP_DESCRIPTION: Final = htmx.style(flex="1 1 8rem", min_width=0)
-# a native marker differs by browser - the chevron is drawn, and turns when the details open
+# a native marker differs by browser - the chevron is drawn in a place of 1rem, and turns when the
+# details open. The focus ring is inside the row, so the rail is never covered by it
 _STEP_SUMMARY: Final = htmx.style(
     cursor="pointer",
     list_style="none",
+    # only the fill and the ring are rounded: the rail, the border of the whole step, is straight
+    border_radius="var(--pv-radius)",
+    transition=STATE_MOTION,
     when={
         "::before": {
             "content": '""',
             "flex": "none",
             "width": "0.4rem",
             "height": "0.4rem",
+            "margin": "0 0.3rem",
             "border-inline-end": "2px solid currentcolor",
             "border-bottom": "2px solid currentcolor",
             "transform": "rotate(-45deg)",
         },
-        ":focus-visible": focus_ring(2),
+        ":hover": {"background": "var(--pv-fill-ghost-hover)"},
+        ":focus-visible": focus_ring(-2),
     },
 )
 _STEP_DETAILS: Final = htmx.style(when={"[open] > summary::before": {"transform": "rotate(45deg)"}})
@@ -204,30 +229,63 @@ _STEP_BODY: Final = htmx.style(
     display="grid",
     gap="0.4rem",
     min_width=0,
-    padding="0.25rem 0 0.25rem 0.9rem",
+    padding="0.25rem 0 0.25rem 1.75rem",
     when={" > :first-child": {"margin-top": 0}, " > :last-child": {"margin-bottom": 0}},
 )
+_NOTICE_RULE: Final = {
+    "content": '""',
+    "flex": "1 1 1rem",
+    "border-top": "1px solid var(--pv-border)",
+}
+# a line across the log between two rules: the rules are borders, which forced colors keep
 _NOTICE: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     display="flex",
-    flex_wrap="wrap",
+    align_items="center",
     justify_content="center",
-    gap="0 0.5rem",
+    gap="0.5rem",
     margin=0,
-    padding="0 0.75rem",
     text_align="center",
     overflow_wrap="anywhere",
+    when={"::before": _NOTICE_RULE, "::after": _NOTICE_RULE},
 )
 # the colour is the tone's alone, so no rule of the base can win over it: info is the muted line
 _NOTICE_INFO: Final = htmx.style(color="var(--pv-muted)")
 _NOTICE_TONES: Final[Mapping[Tone, Style | None]] = {**TONE_MARKS, "info": _NOTICE_INFO}
 # Send and Stop of a composer, in the row of its actions: Stop is shown, and Send hidden, while the
-# client script marks them streaming (``CHAT_STREAM``)
+# client script marks them streaming (``CHAT_STREAM``). Both are 40 high and 88 wide, so the row
+# does not move when one takes the place of the other
 _COMPOSER_BUTTONS: Final = htmx.style(
     display="contents",
     when={
         f":not([data-{CHAT_STREAM}]) > [data-{CHAT_STOP}]": {"display": "none"},
         f"[data-{CHAT_STREAM}] > [type=submit]": {"display": "none"},
+        " > button": {"height": "2.5rem", "min-width": "5.5rem"},
+    },
+)
+# the text area of a composer is a field of 40 high which grows to 8 lines, then scrolls
+_COMPOSER_AREA: Final[Mapping[str, Mapping[str, str]]] = {
+    " textarea": {"min-height": "2.5rem", "max-height": "9.25rem"}
+}
+# a composer without files: the label across the top, then the text area and, 8 apart, the buttons,
+# kept at the bottom of that row while the area grows. The hint and the error of the area (whatever
+# the field writes besides its label and area) take the rows below, one each, across the grid, by
+# the order they are written in; the error while empty is out of the flow, so it takes no row and
+# no gap. The field is the grid's own, as its parts are placed (its element lays no box out of
+# its own)
+_COMPOSER_ROW: Final = htmx.style(
+    display="grid",
+    grid_template_columns="minmax(0, 1fr) auto",
+    gap="0.25rem 0.5rem",
+    max_width="45rem",
+    when={
+        **_COMPOSER_AREA,
+        " > :first-child": {"display": "contents"},
+        " > :first-child > label": {"grid-area": "1 / 1 / 2 / -1"},
+        " > :first-child > textarea": {"grid-area": "2 / 1"},
+        " > :first-child > :not(label, textarea)": {"grid-column": "1 / -1"},
+        " > :first-child > [role=alert]:empty": {"position": "absolute"},
+        " > :last-child": {"grid-area": "2 / 2", "align-self": "end"},
     },
 )
 
@@ -239,8 +297,10 @@ _COMPOSER_BUTTONS: Final = htmx.style(
 _ATTACHING: Final = htmx.style(
     display="grid",
     gap="0.75rem",
+    max_width="45rem",
     border_radius="var(--pv-radius)",
     when={
+        **_COMPOSER_AREA,
         **dragged_over({"outline": "2px dashed var(--pv-focus)", "outline-offset": "4px"}),
         " > [role=alert]:empty": {"position": "absolute"},
     },
@@ -264,6 +324,7 @@ STYLES: Final = Styles.of(
     _TYPING_DOT,
     _STEP,
     _STEP_HEAD,
+    _STEP_PLAIN,
     _STEP_TITLE,
     _STEP_DESCRIPTION,
     _STEP_SUMMARY,
@@ -272,6 +333,7 @@ STYLES: Final = Styles.of(
     _NOTICE,
     _NOTICE_INFO,
     _COMPOSER_BUTTONS,
+    _COMPOSER_ROW,
     _ATTACHING,
     _ATTACH,
 )
@@ -601,7 +663,7 @@ def chat_step(
             id=own_id(id, what="Chat step id"),
             aria_busy=True if pending else None,
             data={CHAT_PENDING: ""} if pending else None,
-            css=[_STEP, _STEP_HEAD],
+            css=[_STEP, _STEP_HEAD, _STEP_PLAIN],
         )
     )
 
@@ -885,7 +947,7 @@ def chat_composer(
     )
     return form_answering(
         (
-            (area, form_actions(buttons, align="end"))
+            htmx.div(area, form_actions(buttons, align="end"), css=_COMPOSER_ROW)
             if attachments is None
             else _attaching(area, buttons, attachments, f"{area_id}-attachments", texts)
         ),

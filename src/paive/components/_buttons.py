@@ -204,6 +204,19 @@ _COPY_ROW: Final = htmx.style(
     align_items="center",
     gap="0.5rem",
     color="var(--pv-muted)",
+    when={
+        # the status says "Copied" with a check, drawn as the chevrons are, once it has a text
+        " > [role=status]": {"display": "inline-flex", "align-items": "center", "gap": "0.25rem"},
+        " > [role=status]:not(:empty)::before": {
+            "content": '""',
+            "flex": "none",
+            "width": "0.3rem",
+            "height": "0.6rem",
+            "border-inline-end": "2px solid currentcolor",
+            "border-bottom": "2px solid currentcolor",
+            "transform": "rotate(45deg) translate(-0.1rem, -0.1rem)",
+        },
+    },
 )
 
 # every style above, for the application to declare them

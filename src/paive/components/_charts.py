@@ -1,5 +1,5 @@
 import math
-from collections.abc import Callable, MutableSequence, Sequence
+from collections.abc import Callable, Mapping, MutableSequence, Sequence
 from hashlib import sha256
 from typing import Annotated, Final, Literal, NamedTuple
 
@@ -27,18 +27,18 @@ _MAX_CATEGORIES: Final = 200
 # values of a chart stay far from what makes arithmetic overflow
 _LIMIT: Final = 1e15
 
-_WIDTH: Final = 480
-_HEIGHT: Final = 300
-_TOP: Final = 24
+_WIDTH: Final = 520
+_HEIGHT: Final = 240
+_TOP: Final = 20
 _RIGHT: Final = 16
-_BOTTOM: Final = 38
-# a character of the 16px text of the drawing, about
-_CHAR: Final = 8.8
-_CATEGORY_MARGIN: Final = 150
+_BOTTOM: Final = 30
+# a character of the 12px text of the drawing, about
+_CHAR: Final = 6.6
+_CATEGORY_MARGIN: Final = 104
 # the most a margin of drawn text takes of the width - longer texts are cut
 _TEXT_MARGIN: Final = _WIDTH / 3
 # the room a label of a category takes along an axis, in units of the drawing
-_LABEL_SPACE: Final = 75
+_LABEL_SPACE: Final = 56
 _FEW_BARS: Final = 12
 # the share of the span of values which the axis adds below, for the labels of negative bars
 _LABEL_ROOM: Final = 0.15
@@ -46,13 +46,19 @@ _FEW_POINTS: Final = 12
 _TICKS: Final = 5
 # the leaps of a round step: below the fraction, the step of a power of ten times the factor
 _STEPS: Final[Sequence[tuple[float, int]]] = ((1.5, 1), (3, 2), (7, 5))
+# the gap of the surface between segments and slices, and the radius of the end of a bar
+_GAP: Final = 2
+_RADIUS: Final = 4
+# the thickness of a bar, and the widest a vertical one is
+_BAR: Final = 16.0
+_BAR_WIDE: Final = 56.0
 _FULL: Final = 360.0
 _HALF: Final = 180.0
 
 # a series is told by its dashes and the shape of its markers besides its colour
 _DASHES: Final[Sequence[str | None]] = (
     None,
-    "8 4",
+    "6 4",
     "2 4",
     "10 3 2 3",
     "4 2",
@@ -60,7 +66,8 @@ _DASHES: Final[Sequence[str | None]] = (
 )
 # under forced colors every series is of one colour: how opaque it is tells bars and slices apart,
 # alternating strong and faint like the luminance of the palette, and light enough for the dashed
-# outline to show on it
+# outline to show on it - the outline, in the dash pattern of the series, is drawn only there; else
+# the segments and slices are told apart by a gap of the surface between them and by the legend
 _OPACITY: Final[Sequence[float]] = (0.7, 0.1, 0.55, 0.2, 0.4, 0.05)
 _FORCED: Final = "(forced-colors: active)"
 
@@ -70,52 +77,64 @@ def _color(index: int, /) -> str:
 
 
 _FIGURE: Final = htmx.style(display="grid", gap="0.75rem", margin=0, min_width=0)
-_CAPTION: Final = htmx.style(font_weight=600)
+_CAPTION: Final = htmx.style({**TEXT_STYLES["paragraph-medium"], "font-weight": 500})
 _PLOT: Final = htmx.style(
     display="flex", flex_wrap="wrap", align_items="center", gap="1rem 1.5rem", min_width=0
 )
-# The text of a drawing is 16 units of a viewBox 480 wide, so it is as big on the screen as the
-# drawing is scaled: the drawing fills the room it has, up to 520px (17.3px text), and shrinks
-# with its text where the room is narrower (10px at 300px) - nothing scrolls, nothing starts out of
-# sight.
+# The text of a drawing is 12 units of a viewBox 520 wide, so it is as big on the screen as the
+# drawing is scaled: the drawing fills the room it has, up to 520px (12px text), and shrinks with
+# its text where the room is narrower - nothing scrolls, nothing starts out of sight.
 _DRAWING_MAX: Final = "520px"
 _FRAME: Final = htmx.style(
     position="relative", flex="1 1 20rem", min_width=0, max_width=_DRAWING_MAX
 )
 _BARS: Final = htmx.style(display="block", width="100%", max_width=_DRAWING_MAX, height="auto")
 _DONUT: Final = htmx.style(
-    display="block", flex="none", width="14rem", max_width="100%", height="auto"
+    display="block", flex="none", width="9.5rem", max_width="100%", height="auto"
 )
 _SPARK: Final = htmx.style(
-    display="inline-block", width="6rem", height="1.5rem", vertical_align="middle"
+    display="inline-block", width="6rem", height="1.75rem", vertical_align="middle"
 )
 _LEGEND: Final = htmx.style(
-    TEXT_STYLES["paragraph-medium"],
+    TEXT_STYLES["paragraph-small"],
     display="grid",
-    gap="0.35rem",
+    gap="0.5rem",
     margin=0,
     padding=0,
     list_style="none",
     when={
         " > li": {"display": "flex", "align-items": "center", "gap": "0.5rem"},
-        " > li > span:last-child": {
-            "color": "var(--pv-muted)",
+        " > li > span:nth-child(2)": {"flex": "1 1 auto", "min-width": 0},
+        # what follows the name is a value, then a share: right aligned, the share muted
+        " > li > span:nth-child(n+3)": {
+            "min-width": "2rem",
+            "text-align": "right",
             "font-variant-numeric": "tabular-nums",
         },
+        " > li > span:nth-child(n+3):last-child": {"color": "var(--pv-muted)"},
     },
 )
 _LEGEND_MARK: Final = htmx.style(
-    display="block", flex="none", width="1.75rem", height="0.75rem", overflow="visible"
+    display="block", flex="none", width="1.25rem", height="0.625rem", overflow="visible"
 )
+_LEGEND_BLOCK: Final = htmx.style(display="block", flex="none", width="0.625rem", height="0.625rem")
 _DETAILS: Final = htmx.style(
     when={
-        # a target of at least 24px (WCAG 2.5.8) - the text alone is 20px tall
+        # a ghost button of 24px (also the target of WCAG 2.5.8) - the text is 16px tall
         " > summary": {
-            **TEXT_STYLES["paragraph-medium"],
-            "cursor": "pointer",
+            **TEXT_STYLES["paragraph-small"],
+            "display": "inline-flex",
+            "align-items": "center",
+            "box-sizing": "border-box",
             "min-block-size": "24px",
-            "color": "var(--pv-muted)",
+            "padding": "0 0.5rem",
+            "margin-inline-start": "-0.5rem",
+            "border-radius": "var(--pv-radius)",
+            "cursor": "pointer",
+            "font-weight": 500,
+            "color": "var(--pv-text)",
         },
+        " > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
         " > div": {"margin-top": "0.5rem"},
         " > p": {"margin-top": "0.5rem"},
     }
@@ -123,43 +142,31 @@ _DETAILS: Final = htmx.style(
 # the font sizes below are units of the viewBox, scaled with the drawing (see above): no style of
 # the type scale fits them
 _TICK_TEXT: Final = htmx.style(
-    fill="var(--pv-muted)", font_size="16px", font_variant_numeric="tabular-nums"
+    fill="var(--pv-muted)", font_size="12px", font_variant_numeric="tabular-nums"
 )
 _VALUE_TEXT: Final = htmx.style(
-    fill="var(--pv-text)", font_size="16px", font_variant_numeric="tabular-nums"
+    fill="var(--pv-text)", font_size="12px", font_weight=500, font_variant_numeric="tabular-nums"
 )
 _CENTER_TEXT: Final = htmx.style(
-    fill="var(--pv-text)", font_size="20px", font_weight=600, font_variant_numeric="tabular-nums"
+    fill="var(--pv-text)", font_size="20px", font_weight=500, font_variant_numeric="tabular-nums"
 )
 _CENTER_SMALL: Final = htmx.style(
-    fill="var(--pv-text)", font_size="14px", font_weight=600, font_variant_numeric="tabular-nums"
+    fill="var(--pv-text)", font_size="14px", font_weight=500, font_variant_numeric="tabular-nums"
 )
-# the share written on a slice: the surface around the letters keeps them readable on any colour
-_SLICE_TEXT: Final = htmx.style(
-    fill="var(--pv-text)",
-    stroke="var(--pv-surface)",
-    stroke_width=3,
-    stroke_linejoin="round",
-    paint_order="stroke",
-    font_size="12px",
-    font_weight=600,
-    font_variant_numeric="tabular-nums",
-    media={_FORCED: {"fill": "CanvasText", "stroke": "Canvas"}},
+# the lines across the plot at the ticks, the zero one too: no axis lines, no ticks
+_GRID: Final = htmx.style(
+    stroke="var(--pv-border)", stroke_width=1, media={_FORCED: {"stroke": "CanvasText"}}
 )
-_GRID: Final = htmx.style(stroke="var(--pv-border)", stroke_width=1)
-_BASELINE: Final = htmx.style(
-    stroke="var(--pv-border-strong)",
-    stroke_width=1,
-    media={_FORCED: {"stroke": "CanvasText"}},
-)
-_TRACK: Final = htmx.style(fill="none", stroke="var(--pv-border)", stroke_width=34)
+_TRACK: Final = htmx.style(fill="none", stroke="var(--pv-border)", stroke_width=20)
 
-# markers: the colour of the series, a thin gap of the surface around
+# markers: the colour of the series, a ring of the surface around (drawn below the fill, so the
+# marker keeps its size)
 _FILLS: Final[Sequence[Style]] = tuple(
     htmx.style(
         fill=_color(index),
         stroke="var(--pv-surface)",
-        stroke_width=1,
+        stroke_width=4,
+        paint_order="stroke",
         media={
             _FORCED: {
                 "fill": "CanvasText",
@@ -170,23 +177,33 @@ _FILLS: Final[Sequence[Style]] = tuple(
     )
     for index in range(_PALETTE)
 )
-# bars, slices and the swatches of the legend: the colour of the series, and an outline of the
-# colour of the text in the dash pattern of the series - so no series is told by colour alone, in
-# grayscale or under forced colors, where the pattern survives
+# bars and the swatches of the legend: the colour of the series; slices the same with a 2px gap of
+# the surface between them. Under forced colors, where the colours are gone, both get an outline
+# in the dash pattern of the series, so none is told by colour alone there
 _OUTLINE: Final = 1.5
+
+
+def _forced_block(index: int, /) -> Mapping[str, str | float]:
+    return {
+        "fill": "CanvasText",
+        "fill-opacity": _OPACITY[index],
+        "stroke": "CanvasText",
+        "stroke-width": _OUTLINE,
+        "stroke-dasharray": _DASHES[index] or "none",
+    }
+
+
 _BLOCKS: Final[Sequence[Style]] = tuple(
+    htmx.style(fill=_color(index), media={_FORCED: _forced_block(index)})
+    for index in range(_PALETTE)
+)
+_SLICES: Final[Sequence[Style]] = tuple(
     htmx.style(
         fill=_color(index),
-        stroke="var(--pv-text)",
-        stroke_width=_OUTLINE,
-        stroke_dasharray=_DASHES[index] or "none",
-        media={
-            _FORCED: {
-                "fill": "CanvasText",
-                "fill-opacity": _OPACITY[index],
-                "stroke": "CanvasText",
-            }
-        },
+        stroke="var(--pv-surface)",
+        stroke_width=2,
+        stroke_linejoin="round",
+        media={_FORCED: _forced_block(index)},
     )
     for index in range(_PALETTE)
 )
@@ -203,7 +220,7 @@ _STROKES: Final[Sequence[Style]] = tuple(
 _AREAS: Final[Sequence[Style]] = tuple(
     htmx.style(
         fill=_color(index),
-        fill_opacity=0.15,
+        fill_opacity=0.08,
         stroke="none",
         media={_FORCED: {"fill": "CanvasText", "fill-opacity": 0.1}},
     )
@@ -212,10 +229,12 @@ _AREAS: Final[Sequence[Style]] = tuple(
 _SPARK_STROKE: Final = htmx.style(
     fill="none",
     stroke=_color(0),
-    stroke_width=1.5,
+    stroke_width=2,
     stroke_linejoin="round",
+    stroke_linecap="round",
     media={_FORCED: {"stroke": "CanvasText"}},
 )
+_SPARK_DOT: Final = htmx.style(fill=_color(0), media={_FORCED: {"fill": "CanvasText"}})
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     _FIGURE,
@@ -226,19 +245,20 @@ STYLES: Final = Styles.of(
     _SPARK,
     _FRAME,
     _SPARK_STROKE,
+    _SPARK_DOT,
     _LEGEND,
     _LEGEND_MARK,
+    _LEGEND_BLOCK,
     _DETAILS,
     _TICK_TEXT,
     _VALUE_TEXT,
     _CENTER_TEXT,
     _CENTER_SMALL,
-    _SLICE_TEXT,
     _GRID,
-    _BASELINE,
     _TRACK,
     _FILLS,
     _BLOCKS,
+    _SLICES,
     _STROKES,
     _AREAS,
 )
@@ -505,24 +525,18 @@ def _legend(items: Sequence[Child], /) -> Node:
 
 
 def _block_mark(index: int, /) -> Node:
-    """The mark of a series of bars or slices in the legend: the same fill and dashed outline."""
+    """The mark of a series of bars or slices in the legend: a square of the same fill."""
     return svg.svg(
-        svg.rect(
-            x=1, y=1, width=26, height=10, vector_effect="non-scaling-stroke", css=_BLOCKS[index]
-        ),
-        view_box=(0, 0, 28, 12),
+        svg.rect(x=0, y=0, width=10, height=10, rx=2, css=_BLOCKS[index]),
+        view_box=(0, 0, 10, 10),
         aria_hidden=True,
         focusable="false",
-        css=_LEGEND_MARK,
+        css=_LEGEND_BLOCK,
     )
 
 
-def _swatch_item(index: int, name: str, note: str | None = None) -> Node:
-    return htmx.li(
-        _block_mark(index),
-        htmx.span(name),
-        htmx.span(note) if note else None,
-    )
+def _swatch_item(index: int, name: str, *notes: str) -> Node:
+    return htmx.li(_block_mark(index), htmx.span(name), *(htmx.span(note) for note in notes))
 
 
 def _plot(*parts: Child) -> Node:
@@ -602,27 +616,76 @@ class _Plane(NamedTuple):
         if self.vertical:
             return svg.text(
                 text,
-                x=round(self.left - 6, 2),
+                x=round(self.left - 8, 2),
                 y=position,
                 text_anchor="end",
                 dominant_baseline="central",
                 css=_TICK_TEXT,
             )
 
-        return svg.text(text, x=position, y=self.bottom + 20, text_anchor="middle", css=_TICK_TEXT)
+        return svg.text(text, x=position, y=self.bottom + 18, text_anchor="middle", css=_TICK_TEXT)
 
-    def rect(
-        self, low: float, high: float, across: float, thickness: float, style: Style, /
+    def bar(
+        self,
+        low: float,
+        high: float,
+        across: float,
+        thickness: float,
+        style: Style,
+        /,
+        *,
+        radius: float,
     ) -> Node:
-        """The bar from the value ``low`` to ``high``, placed at ``across`` the axis."""
-        near: float = round(self.axis.at(low), 2)
-        far: float = round(self.axis.at(high), 2)
-        if self.vertical:
+        """The bar from the value ``low`` to ``high``, placed at ``across`` the axis.
+
+        It is square at the baseline and rounded at its data end by ``radius``, which is held to
+        half the thickness and to the length of the bar.
+        A segment of a stack, which does not start at zero, is shortened by the gap at its start.
+        """
+        positive: bool = low >= 0
+        start: float = round(self.axis.at(low if positive else high), 2)
+        end: float = round(self.axis.at(high if positive else low), 2)
+        direction: int = 1 if end > start else -1
+        if low != 0 and high != 0 and abs(end - start) > _GAP:
+            start += direction * _GAP
+
+        radius = min(radius, abs(end - start), thickness / 2)
+        if radius == 0:
+            if self.vertical:
+                return svg.rect(
+                    x=across, y=min(start, end), width=thickness, height=abs(end - start), css=style
+                )
+
             return svg.rect(
-                x=across, y=far, width=thickness, height=round(near - far, 2), css=style
+                x=min(start, end), y=across, width=abs(end - start), height=thickness, css=style
             )
 
-        return svg.rect(x=near, y=across, width=round(far - near, 2), height=thickness, css=style)
+        # the outline from the baseline along one side, round the data end and back; the sweep of
+        # the arcs turns the other way when the axes are swapped
+        sweep: int = 1 if (direction > 0) != self.vertical else 0
+        reach: float = end - direction * radius
+        far: float = across + thickness
+        points: Sequence[tuple[float, float]] = (
+            (start, across),
+            (reach, across),
+            (end, across + radius),
+            (end, far - radius),
+            (reach, far),
+            (start, far),
+        )
+
+        def at(point: tuple[float, float], /) -> str:
+            along, cross = point
+            return f"{_n(cross)} {_n(along)}" if self.vertical else f"{_n(along)} {_n(cross)}"
+
+        arc: str = f"A{_n(radius)} {_n(radius)} 0 0 {sweep} "
+        return svg.path(
+            d=(
+                f"M{at(points[0])}L{at(points[1])}{arc}{at(points[2])}"
+                f"L{at(points[3])}{arc}{at(points[4])}L{at(points[5])}Z"
+            ),
+            css=style,
+        )
 
     def label(self, text: str, value: float, middle: float, /) -> Node:
         """The label ``text`` at the end of a bar of ``value``, centered at ``middle`` across."""
@@ -632,7 +695,7 @@ class _Plane(NamedTuple):
             return svg.text(
                 text,
                 x=middle,
-                y=reach - 6 if positive else reach + 18,
+                y=reach - 6 if positive else reach + 14,
                 text_anchor="middle",
                 css=_VALUE_TEXT,
             )
@@ -652,11 +715,12 @@ def _value_axis(
     ticks: Sequence[float],
     write: Callable[[float], str],
 ) -> Sequence[Node]:
-    """Gridlines at the ticks - not at zero, which has its baseline - and their labels."""
+    """Gridlines at the ticks, the one at zero too, and their labels."""
     drawn: MutableSequence[Node] = []
     if plane.vertical:
-        # the labels stand in the margin left of the plot, which is capped
-        limit: int = int((plane.left - 12) / _CHAR)
+        # the labels stand in the margin left of the plot, which is capped (the margin is a whole
+        # number of characters wide, which a rounding error must not take one off)
+        limit: int = int((plane.left - 12) / _CHAR + 1e-6)
 
     else:
         # the labels are centered at their ticks: they keep clear of one another and of the edges
@@ -668,9 +732,7 @@ def _value_axis(
         limit = max(int(reach / _CHAR), 1)
 
     for tick in ticks:
-        if tick != 0:
-            drawn.append(plane.grid(tick, _GRID))
-
+        drawn.append(plane.grid(tick, _GRID))
         drawn.append(plane.tick(tick, _truncate(write(tick), limit)))
 
     return drawn
@@ -774,6 +836,8 @@ class _Bars(NamedTuple):
     plane: _Plane
     band: float
     thickness: float
+    # the space between bars of a group, which a narrow band shrinks to keep every bar drawn
+    gap: float
     stacked: bool
     labelled: bool
     categories: Sequence[str]
@@ -789,8 +853,14 @@ class _Bars(NamedTuple):
         start: float = (
             self.plane.left if self.plane.vertical else self.plane.top
         ) + self.band * index
-        offset: float = start + (self.band - self.thickness * drawn) / 2
+        offset: float = start + (self.band - self.thickness * drawn - self.gap * (drawn - 1)) / 2
         values: Sequence[float] = [self.series[bar.series].values[index] for bar in bars]
+        # a stack is rounded at the end of its outermost segment on each side of zero; bars apart
+        # all are
+        outermost: Sequence[int] = (
+            max((slot for slot, value in enumerate(values) if value > 0), default=-1),
+            max((slot for slot, value in enumerate(values) if value < 0), default=-1),
+        )
         parts: MutableSequence[Node] = [
             svg.title(
                 f"{self.categories[index]}: "
@@ -803,10 +873,19 @@ class _Bars(NamedTuple):
             )
         ]
         for slot, (bar, value) in enumerate(zip(bars, values, strict=True)):
-            across: float = round(offset + (0 if self.stacked else self.thickness * slot), 2)
+            across: float = round(
+                offset + (0 if self.stacked else (self.thickness + self.gap) * slot), 2
+            )
             if bar.low != bar.high:
                 parts.append(
-                    self.plane.rect(bar.low, bar.high, across, self.thickness, _BLOCKS[bar.series])
+                    self.plane.bar(
+                        bar.low,
+                        bar.high,
+                        across,
+                        self.thickness,
+                        _BLOCKS[bar.series],
+                        radius=_RADIUS if not self.stacked or slot in outermost else 0,
+                    )
                 )
 
             if self.labelled:
@@ -851,7 +930,7 @@ def _bar_plane(
     )
     # the last label of the axis is centered at the end of it
     right = max(right, min(_CHAR * max(len(write(tick)) for tick in ticks) / 2, _TEXT_MARGIN / 2))
-    band = max(34.0, 16.0 * drawn + 18)
+    band = _BAR * drawn + _GAP * (drawn - 1) + 12
     height: float = 8 + _BOTTOM + band * count
     axis = _Axis(ticks[0], ticks[-1], _CATEGORY_MARGIN, _WIDTH - right)
     plane: _Plane = _Plane(False, _CATEGORY_MARGIN, 8, _WIDTH - right, height - _BOTTOM, axis)
@@ -863,7 +942,7 @@ def _bar_names(plane: _Plane, band: float, categories: Sequence[str]) -> Sequenc
         return _band_labels(
             categories,
             band,
-            lambda index: (plane.left + band * (index + 0.5), plane.bottom + 20),
+            lambda index: (plane.left + band * (index + 0.5), plane.bottom + 18),
             anchor="middle",
         )
 
@@ -953,10 +1032,13 @@ def _bar_figure(
     room: int | None = (
         None if plane.vertical else int((_WIDTH - plane.right - _RIGHT) / _CHAR + 1e-6)
     )
+    # the bars of a vertical group take 70% of the band, the gaps among them at most a quarter
+    gap: float = min(_GAP, band * 0.7 / (4 * drawn)) if plane.vertical else _GAP
     bars: _Bars = _Bars(
         plane,
         band,
-        min(band * 0.7 / drawn, 40.0),
+        _BAR if not plane.vertical else min(_BAR_WIDE, (band * 0.7 - gap * (drawn - 1)) / drawn),
+        gap,
         stacked,
         labelled,
         categories,
@@ -975,7 +1057,6 @@ def _bar_figure(
         _BARS,
         *_value_axis(plane, ticks, format),
         *(bars.group(index, group) for index, group in enumerate(spans)),
-        plane.grid(0, _BASELINE),
         *_bar_names(plane, band, categories),
         ident=ident,
     )
@@ -1027,7 +1108,7 @@ def bar_chart(
     available without the drawing. ``format`` writes a value as text. Without data the ``empty``
     text is shown. The other words - table heads and the generated summary - are ``text``. The
     drawing fills its place up to 520px and shrinks with its text where the place is narrower
-    (16px text at 480px, 10px at 300px); nothing scrolls.
+    (12px text at 520px, smaller with it); nothing scrolls.
 
     ``id`` is the id of the figure - what a ``Target`` of it points at; the ids of the drawing's
     name and description are made from it (``<id>-title``, ``<id>-desc``). Without it the figure
@@ -1075,10 +1156,11 @@ def grouped_bar_chart(
 ) -> Node:
     """A bar chart of several ``Series`` over the category ``labels``, side by side or ``stacked``.
 
-    Each series has a value for each label and its own colour and dashed outline, named in the
-    legend. Stacked, the positives go up from zero and the negatives down from zero, apart; the
-    table then has a total column. Everything else - axis, labels, ``summary``, ``format``,
-    ``data_label``, ``empty``, ``text``, ``id``, the size of the text - is as for ``bar_chart``.
+    Each series has a value for each label and its own colour, named in the legend; a gap of the
+    surface lies between the bars and the segments. Stacked, the positives go up from zero and the
+    negatives down from zero, apart; the table then has a total column. Everything else - axis,
+    labels, ``summary``, ``format``, ``data_label``, ``empty``, ``text``, ``id``, the size of the
+    text - is as for ``bar_chart``.
     More than 6 series or 200 categories and series which do not match the labels are a
     ``MarkupError``.
     """
@@ -1135,10 +1217,10 @@ def _marker(shape: int, x: float, y: float, style: Style, /) -> Node:
     x, y = round(x, 2), round(y, 2)
     index: int = shape % _PALETTE
     if index == 0:
-        return svg.circle(cx=x, cy=y, r=3.5, css=style)
+        return svg.circle(cx=x, cy=y, r=4, css=style)
 
     if index == 1:
-        return svg.rect(x=round(x - 3, 2), y=round(y - 3, 2), width=6, height=6, css=style)
+        return svg.rect(x=round(x - 4, 2), y=round(y - 4, 2), width=8, height=8, css=style)
 
     return svg.polygon(
         points=[(round(x + dx, 2), round(y + dy, 2)) for dx, dy in _SHAPES[index]], css=style
@@ -1149,16 +1231,16 @@ def _line_mark(index: int, *, markers: bool) -> Node:
     """The mark of a series in the legend: a stretch of its line, with its marker."""
     return svg.svg(
         svg.line(
-            x1=1,
-            y1=6,
-            x2=27,
-            y2=6,
+            x1=0,
+            y1=5,
+            x2=20,
+            y2=5,
             stroke_dasharray=_DASHES[index],
             vector_effect="non-scaling-stroke",
             css=_STROKES[index],
         ),
-        _marker(index, 14, 6, _FILLS[index]) if markers else None,
-        view_box=(0, 0, 28, 12),
+        _marker(index, 10, 5, _FILLS[index]) if markers else None,
+        view_box=(0, 0, 20, 10),
         aria_hidden=True,
         focusable="false",
         css=_LEGEND_MARK,
@@ -1302,10 +1384,9 @@ def line_chart(
         _HEIGHT,
         _BARS,
         *_value_axis(plane, ticks, format),
-        *([plane.grid(0, _BASELINE)] if ticks[0] <= 0 <= ticks[-1] else []),
         *groups,
         *_band_labels(
-            names, spacing, lambda index: (at(index), plane.bottom + 20), anchor="middle"
+            names, spacing, lambda index: (at(index), plane.bottom + 18), anchor="middle"
         ),
         ident=ident,
     )
@@ -1335,9 +1416,11 @@ def line_chart(
 
 # -- donut chart
 
-_CENTER: Final = 100.0
-_OUTER: Final = 90.0
-_INNER: Final = 56.0
+# the ring is 20 thick, of outer radius 72: its slices are outlined 2px in the surface, which is a
+# 1px gap on each side of an edge, so the edges lie 1px beyond
+_CENTER: Final = 76.0
+_OUTER: Final = 73.0
+_INNER: Final = 51.0
 
 
 def _donut_angles(values: Sequence[float], /) -> Sequence[float]:
@@ -1391,9 +1474,7 @@ def _slice(start: float, sweep: float, /) -> str:
     )
 
 
-# a slice of at least this share of the whole has its percentage written on it
-_LABELLED_SHARE: Final = 0.08
-# the longest text of the hole, which is about 112 units wide
+# the longest text of the hole, which is about 104 units wide
 _CENTER_LONG: Final = 6
 _CENTER_MAX: Final = 12
 
@@ -1417,7 +1498,6 @@ def _donut_shapes(
         )
 
     start: float = 0.0
-    labels: MutableSequence[Node] = []
     for index, ((label, value), sweep, share) in enumerate(zip(pairs, angles, shares, strict=True)):
         if sweep > 0:
             shapes.append(
@@ -1426,26 +1506,13 @@ def _donut_shapes(
                     svg.path(
                         d=_slice(start, sweep),
                         vector_effect="non-scaling-stroke",
-                        css=_BLOCKS[index],
+                        css=_SLICES[index],
                     ),
                 )
             )
-            if share >= _LABELLED_SHARE:
-                x, y = _point_on_circle((_OUTER + _INNER) / 2, start + sweep / 2)
-                labels.append(
-                    svg.text(
-                        _percent(share),
-                        x=x,
-                        y=y,
-                        text_anchor="middle",
-                        dominant_baseline="central",
-                        css=_SLICE_TEXT,
-                    )
-                )
 
         start += sweep
 
-    shapes.extend(labels)
     if center:
         shapes.append(
             svg.text(
@@ -1477,10 +1544,10 @@ def donut_chart(
     """A donut chart as a figure: the ring, a legend with the share of each part, and a table.
 
     ``data`` is a ``Datum`` for each part, with values which are not negative, at most 6 - group the
-    rest as one part. The slices start at the top and run clockwise, each in its colour with an
-    outline in a dash pattern of its own, so none is told by colour alone; a slice of 8% or more
-    has its percentage written on it. The legend writes the value and the percentage of every
-    part, also of those too small to see; when every value is zero the ring is empty.
+    rest as one part. The slices start at the top and run clockwise, each in its colour, a
+    2px gap of the surface between them; the legend, so no part is told by colour alone, writes
+    the swatch, the name, the value and the percentage of every part, also of those too small to
+    see; when every value is zero the ring is empty.
 
     The hole holds the ``center`` text - short, up to 12 characters. Without it the hole shows the
     total, written by ``format`` (the shares of the parts add up to 100%, which says nothing); an
@@ -1535,8 +1602,8 @@ def donut_chart(
     drawing: Node = _root(
         heading,
         description,
-        200,
-        200,
+        152,
+        152,
         _DONUT,
         *_donut_shapes(
             pairs,
@@ -1553,7 +1620,7 @@ def donut_chart(
             drawing,
             _legend(
                 [
-                    _swatch_item(index, label, f"{format(value)} ({_percent(share)})")
+                    _swatch_item(index, label, format(value), _percent(share))
                     for index, ((label, value), share) in enumerate(zip(pairs, shares, strict=True))
                 ]
             ),
@@ -1606,10 +1673,10 @@ def sparkline(
     low: float = min(numbers)
     high: float = max(numbers)
     points: Sequence[tuple[float, float]] = (
-        [(0.0, 12.0), (100.0, 12.0)]
+        [(2.0, 14.0), (92.0, 14.0)]
         if len(numbers) == 1 or high == low
         else [
-            (100 * index / (len(numbers) - 1), 22 - 20 * (value - low) / (high - low))
+            (2 + 90 * index / (len(numbers) - 1), 25 - 22 * (value - low) / (high - low))
             for index, value in enumerate(numbers)
         ]
     )
@@ -1621,10 +1688,11 @@ def sparkline(
         low=format(low),
         high=format(high),
     )
+    last_x, last_y = points[-1]
     return svg.svg(
         svg.path(d=_path(points), vector_effect="non-scaling-stroke", css=_SPARK_STROKE),
-        view_box=(0, 0, 100, 24),
-        preserve_aspect_ratio="none",
+        svg.circle(cx=round(last_x, 2), cy=round(last_y, 2), r=3, css=_SPARK_DOT),
+        view_box=(0, 0, 96, 28),
         role="img",
         aria_label=described,
         focusable="false",

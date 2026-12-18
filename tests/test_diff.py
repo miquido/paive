@@ -3,11 +3,15 @@ import time
 
 import pytest
 
-from paive.components import STYLES, Tone, ui
-from paive.components._base import TONE_MARKS
+from paive.components import STYLES, ui
 from paive.components._diff import (
+    _ADDED_FILL,  # pyright: ignore[reportPrivateUsage]
+    _ADDED_MARK,  # pyright: ignore[reportPrivateUsage]
+    _CHANGED_MARK,  # pyright: ignore[reportPrivateUsage]
     _FOLDED_ROWS,  # pyright: ignore[reportPrivateUsage]
-    _GUTTER,  # pyright: ignore[reportPrivateUsage]
+    _FRAME,  # pyright: ignore[reportPrivateUsage]
+    _REMOVED_FILL,  # pyright: ignore[reportPrivateUsage]
+    _REMOVED_MARK,  # pyright: ignore[reportPrivateUsage]
     _Changed,  # pyright: ignore[reportPrivateUsage]
     _Fold,  # pyright: ignore[reportPrivateUsage]
     _Kept,  # pyright: ignore[reportPrivateUsage]
@@ -19,6 +23,7 @@ from paive.components._diff import STYLES as DIFF_STYLES
 from paive.markup import MarkupError, Style, render
 from paive.texts import DiffGutter
 from tests._helpers import contrast, scheme_values
+from tests._mixes import resolved
 
 _HEAD = (
     '<thead><tr><th scope="col">Before</th><th scope="col"><span>Line before</span></th>'
@@ -246,45 +251,56 @@ def test_the_diff_is_part_of_ui_and_of_the_styles_of_the_components() -> None:
     assert {style.name for style in DIFF_STYLES.styles} <= {style.name for style in STYLES.styles}
 
 
-def _token(style: Style, property_: str, /) -> str:
-    found = re.search(rf"[{{;] ?{property_}: ?var\((--[\w-]+)\)", style.css)
+def _color(style: Style, property_: str, /) -> str:
+    found = re.search(rf"[{{;] ?{property_}: ?(var\(--[\w-]+\)|color-mix\([^;}}]*\))", style.css)
     assert found is not None, property_
     return found.group(1)
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-@pytest.mark.parametrize("tone", ["success", "error", "warning"])
-def test_the_marks_are_readable_on_the_gutter(scheme: int, tone: Tone) -> None:
+@pytest.mark.parametrize(
+    ("mark", "fill"),
+    [
+        (_REMOVED_MARK, _REMOVED_FILL),
+        (_ADDED_MARK, _ADDED_FILL),
+        (_CHANGED_MARK, _REMOVED_FILL),
+        (_CHANGED_MARK, _ADDED_FILL),
+    ],
+    ids=["removed", "added", "changed-old", "changed-new"],
+)
+def test_the_marks_are_readable_on_the_fill_of_their_line(
+    scheme: int, mark: Style, fill: Style
+) -> None:
     colors = scheme_values(scheme)
-    mark = TONE_MARKS[tone]
-    assert mark is not None
-    ground = _token(_GUTTER, "background")
-    assert ground == "--pv-bg"
-    assert contrast(colors[_token(mark, "color")], colors[ground]) >= 4.5
+    ground = colors[_color(fill, "background").removeprefix("var(").removesuffix(")")]
+    # a changed mark takes the muted text of its gutter
+    text = _color(mark, "color") if "color:" in mark.css else "var(--pv-muted)"
+    assert contrast(resolved(text, colors, ground), ground) >= 4.5
 
 
-def test_the_styles_tint_the_lines_hide_closed_folds_and_keep_the_text_in_place() -> None:
+def test_the_styles_fill_the_lines_hide_closed_folds_and_keep_the_text_in_place() -> None:
     sheet = DIFF_STYLES.stylesheet()
     # a fold shows its rows once its details open, which hides them before
     assert " tbody:has(details[open]) + tbody{display:table-row-group}" in sheet
     assert "{display:none}" in sheet
-    for token in ("bad", "ok", "warn"):
-        assert f"color-mix(in srgb, var(--pv-{token}) 12%, var(--pv-surface))" in sheet
+    assert "background:var(--pv-bad-soft)" in sheet
+    assert "background:var(--pv-ok-soft)" in sheet
     # a changed word is not told by its tint alone
     assert (
-        "color-mix(in srgb, var(--pv-bad) 30%, var(--pv-surface));"
+        "background:color-mix(in srgb, var(--pv-bad) 20%, transparent);border-radius:2px;"
         "text-decoration:line-through;text-decoration-color:var(--pv-bad)"
     ) in sheet
     assert (
-        "color-mix(in srgb, var(--pv-ok) 30%, var(--pv-surface));"
-        "text-decoration:underline;text-decoration-color:var(--pv-ok)"
+        "background:color-mix(in srgb, var(--pv-ok) 20%, transparent);border-radius:2px;"
+        "text-decoration:underline;text-decoration-color:"
     ) in sheet
     assert "white-space:pre-wrap" in sheet
     assert "overflow-wrap:anywhere" in sheet
     assert "width:50%" in sheet
-    assert "width:1%" in sheet
+    assert "width:2.5rem" in sheet
+    assert "width:1rem" in sheet
     assert "font-variant-numeric:tabular-nums" in sheet
-    assert "background:var(--pv-bg)" in sheet
+    assert "background:var(--pv-surface);border:1px solid var(--pv-border)" in sheet
 
 
 def test_a_fold_hides_its_rows_in_a_body_of_their_own_after_its_toggle() -> None:
@@ -401,3 +417,8 @@ def test_large_inputs_are_compared_in_a_short_time() -> None:
     # the blank lines between the edited paragraphs are not changes
     assert written.count("<span>changed</span>") == 800
     assert written.count(_row("", 2, "", 2, "")) == 1
+
+
+def test_the_frame_leaves_the_focus_ring_to_the_scroll_cue_of_the_base_styles() -> None:
+    # the mask of the scroll cue clips a ring outside the region: base.css draws it inside
+    assert all(rule.suffix != ":focus-visible" for rule in _FRAME.rules)

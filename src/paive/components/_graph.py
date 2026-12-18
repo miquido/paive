@@ -70,9 +70,10 @@ type GraphLine = Literal["solid", "dashed"]
 
 _WAYPOINT_SIZE: Final = "0.75rem"
 _NODE_GAP: Final = "2.5rem"
-_NODE_WIDTH: Final = "20rem"
+# the board has 11rem; below 13rem the links between the nodes leave too little room for a label
+_NODE_WIDTH: Final = "13rem"
 # room between the ranks for the arrows and the labels on them
-_RANK_GAP: Final = "4.5rem"
+_RANK_GAP: Final = "4rem"
 _RANK_GAP_RIGHT: Final = "6rem"
 # how far a waypoint spreads across its rank: a link which skips the rank passes clear of the nodes
 _WAYPOINT_SPAN: Final = "2.5rem"
@@ -107,7 +108,7 @@ _GRAPH: Final = htmx.style(
             # the line keeps its width at any zoom, or it is gone at 10%
             "vector-effect": "non-scaling-stroke",
         },
-        f" {_PATH}[data-{GRAPH_LINE}=dashed]": {"stroke-dasharray": "6 4"},
+        f" {_PATH}[data-{GRAPH_LINE}=dashed]": {"stroke-dasharray": "4 4"},
         f" {_HEAD}": {"fill": "var(--pv-border-strong)", "stroke": "none"},
         f" {_TEXT}": {
             **TEXT_STYLES["paragraph-small"],
@@ -146,7 +147,7 @@ _GRAPH_CANVAS: Final = htmx.style(
     position="relative",
     box_sizing="border-box",
     display="grid",
-    padding="1.5rem",
+    padding="1rem",
 )
 # the heights of a viewport are fixed, not a limit: fitting the graph needs to know the view
 _VIEWPORTS: Final[Mapping[Size, Style]] = {
@@ -161,8 +162,10 @@ _VIEWPORT: Final = htmx.style(
     display="grid",
     grid_template_columns="minmax(0, 1fr)",
     grid_template_rows="minmax(0, 1fr)",
-    background="var(--pv-surface)",
-    border="1px solid var(--pv-border)",
+    background="var(--pv-bg)",
+    # an edge for forced-colors mode; an outline, so the view keeps its size
+    outline="1px solid transparent",
+    outline_offset="-1px",
     border_radius="var(--pv-radius-lg)",
 )
 _VIEWPORT_VIEW: Final = htmx.style(
@@ -173,7 +176,7 @@ _VIEWPORT_VIEW: Final = htmx.style(
 _VIEWPORT_CANVAS: Final = htmx.style(flex="none", margin="auto")
 _TOOLS: Final = htmx.style(
     position="absolute",
-    inset_block_start="0.5rem",
+    inset_block_start="0.75rem",
     inset_inline_end="1.25rem",
     display="flex",
     align_items="center",
@@ -184,6 +187,8 @@ _TOOLS: Final = htmx.style(
     border_radius="var(--pv-radius-md)",
     box_shadow="var(--pv-shadow)",
     when={
+        # the buttons are 28px, a little above the 24px of a small one
+        " button": {"width": "1.75rem", "height": "1.75rem"},
         f" [data-{GRAPH_LEVEL}]": {
             **TEXT_STYLES["paragraph-small"],
             "min-width": "3.25rem",
@@ -267,17 +272,21 @@ _DIRECTIONS: Final[Mapping[GraphDirection, tuple[Style, Style]]] = {
         ),
     ),
 }
-# a node keeps its own width - up to a limit at which its content wraps - and the graph scrolls
-# instead of squeezing it
+# a node is a fixed width and the graph scrolls instead of squeezing it; its content stays in normal
+# flow (any content), block children are spaced by a margin, and the edge of a hovered one is darker
 _NODE: Final = htmx.style(
     position="relative",
     box_sizing="border-box",
     flex="none",
-    max_width=_NODE_WIDTH,
-    padding="0.75rem 1rem",
+    width=_NODE_WIDTH,
+    padding="0.75rem",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
     border_radius="var(--pv-radius-md)",
+    when={
+        ":hover": {"border-color": "var(--pv-border-strong)"},
+        " > * + *": {"margin-block-start": "0.5rem"},
+    },
 )
 _WAYPOINT: Final = htmx.style(
     flex="none",
@@ -517,12 +526,13 @@ def graph(
     it would take the connection attributes off the root, and htmx closes the connection of an
     element which loses them. A finite stream ends with ``STREAM_END`` and the graph closes it.
 
-    With a ``viewport`` (a ``GraphViewport``) the graph is a frame of a fixed height - bordered as
-    a ``scroll_area`` is - in which the view scrolls both ways, for a graph too large for its
-    place. It opens fitted: zoomed out as far as the whole graph needs to be seen (never beyond
-    100%), and refitted whenever it is drawn again, as long as the user has not zoomed. A toolbar
-    in the corner of the frame has the buttons to zoom out and in, the zoom as a percentage between
-    them (a polite live region), and a button to fit the graph to the view again; a button which
+    With a ``viewport`` (a ``GraphViewport``) the graph is a frame of a fixed height, on the
+    colour of the page and with rounded corners, in which the view scrolls both ways, for a graph
+    too large for its place. It opens fitted: zoomed out as far as the whole graph needs to be
+    seen (never beyond 100%), and refitted whenever it is drawn again, as long as the user has not
+    zoomed. A toolbar in the corner of the frame has the buttons to zoom out and in, the zoom as a
+    percentage between them (a polite live region), and a button to fit the graph to the view
+    again; a button which
     can go no further is ``aria-disabled`` and does nothing. The zoom goes in steps (10, 15, 20,
     25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175 and 200 percent) and keeps the place
     under the pointer (the centre of the view for the buttons and the keys) where it is. Ctrl or

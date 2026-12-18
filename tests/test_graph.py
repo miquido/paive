@@ -241,6 +241,20 @@ def test_a_node_shows_its_content_or_its_label() -> None:
     assert html.count("Rich") == 1  # only the aria-label: the content replaces the text
 
 
+def test_a_node_keeps_its_content_in_normal_flow() -> None:
+    html = render(ui.graph(_node("a", "Plain"), label="G"))
+    name = re.search(r'class="(pv-[0-9a-f]+)"[^>]*data-graph-node="a"', html) or re.search(
+        r'data-graph-node="a"[^>]*class="(pv-[0-9a-f]+)"', html
+    )
+    assert name is not None
+    rule = next(
+        part for part in STYLES.stylesheet().splitlines() if part.startswith(f".{name.group(1)}{{")
+    )
+    # inline content is not split into flex items; block children are spaced by a margin
+    assert "display" not in rule.split("}")[0]
+    assert f".{name.group(1)} > * + *{{margin-block-start:0.5rem}}" in rule
+
+
 def test_the_links_of_a_node_are_a_hidden_list_which_is_the_source_of_the_drawing() -> None:
     html = render(_graph())
     assert html.count('<ul aria-label="Links"') == 2
@@ -703,6 +717,11 @@ def test_a_viewport_has_the_steps_and_the_tools_after_the_view() -> None:
     assert 'type="button"' in tools
 
 
+def test_the_frame_of_a_viewport_keeps_an_edge_in_forced_colors_mode() -> None:
+    sheet = STYLES.stylesheet()
+    assert "outline:1px solid transparent;outline-offset:-1px" in sheet
+
+
 def test_the_buttons_of_a_viewport_are_named_by_the_texts() -> None:
     html = render(_graph(viewport=GraphViewport(height="small")))
     for name in ("Zoom in", "Zoom out", "Fit to view"):
@@ -837,3 +856,22 @@ def test_a_disabled_zoom_button_has_the_flat_look_of_a_button_without_dimming() 
 
     assert "aria-disabled" not in _TOOLS.css
     assert "opacity" not in _TOOLS.css
+
+
+def test_a_node_is_a_fixed_width_with_a_gap_and_its_edge_darkens_under_the_pointer() -> None:
+    sheet = STYLES.stylesheet()
+    assert "width:13rem" in sheet
+    assert "gap:0.5rem" in sheet
+    assert "border-color:var(--pv-border-strong)" in sheet
+
+
+def test_the_links_are_one_and_a_half_pixels_and_the_dashes_are_four_four() -> None:
+    sheet = STYLES.stylesheet()
+    assert "stroke-width:1.5" in sheet
+    assert "stroke-dasharray:4 4" in sheet
+
+
+def test_the_frame_is_the_canvas_with_28px_zoom_buttons() -> None:
+    sheet = STYLES.stylesheet()
+    assert "background:var(--pv-bg)" in sheet
+    assert "width:1.75rem" in sheet

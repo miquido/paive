@@ -1,5 +1,59 @@
 # Changelog
 
+## Unreleased
+
+Restyle to revision 3 of the design: the fields, the tabs, the waterfall and the graph, the chat, the
+code and data views and the charts. Changes of the look which applications notice are marked
+**Breaking** under Changed.
+
+### Added
+
+- The token `--pv-message-own`: the fill of an own (outgoing) chat message, `#ecebff` in light and
+    `rgb(85 36 223 / 0.3)` in dark. `chat_message` draws outgoing bubbles in it.
+
+### Changed
+
+- **Breaking:** the chart palette `--pv-chart-1` to `--pv-chart-6` is new, in a fixed order and
+    without red (left for errors): light `#5524df`, `#f79009`, `#0c66cc`, `#a498fe`, `#166534`,
+    `#4da0ff`; dark `#8469fb`, `#f79009`, `#0c66cc`, `#a498fe`, `#17a34a`, `#4da0ff`. Every chart
+    changes colour. In the light scheme only the first, third and fifth reach 3:1 against the page
+    and the surface (the promise and its test are narrowed to them; in dark all six do), and
+    neighbours are no longer kept apart by luminance in the dark scheme: charts name every series
+    in text (a legend, the data table) and part segments and slices by a gap.
+- **Breaking:** the charts are redrawn: 12px text at 520px (was 17px), bars 16 thick when
+    horizontal (at most 56 wide when vertical) with a 4px radius at the data end, a 2px gap of the
+    surface between segments, bars and slices instead of dashed outlines (kept under forced
+    colors), gridlines on the value axis only, no baseline, lines 2px with markers ringed by the
+    surface, an area at 8%, a donut 9.5rem wide (was 14rem) with a ring 20 thick and no
+    percentage on its slices (the legend gives value and share), a sparkline 28px high with a dot
+    at its last point, and a "show data" summary drawn as a small ghost button.
+- **Breaking:** the focus bar of every field box (text fields and areas, the typed inputs, select,
+    multi-select, combobox, search, value list, the editors) is now drawn as a 2px bar at the very
+    bottom of the field, clipped by its corners, which grows from the centre on focus (200ms) and
+    hides on blur (50ms), with no motion under reduced motion; the error bar is drawn the same way,
+    in `--pv-focus-danger` everywhere (the multi-select drew it in `--pv-bad`). The states of a
+    field set `background-color`, so a `Styles` of an application which sets the `background`
+    shorthand on a field hides the bars.
+- Tabs are 34px high (were 36px): 8px above and below the label.
+- The waterfall: rows 32px high in a grid of name, track and duration, a 12px bar with 2px
+    corners on gridlines at a quarter, half and three quarters, info bars in `--pv-accent-fg`,
+    marks as lines of the surface, the current row with the accent tint and a 3px bar, details on
+    the page ground.
+- The graph: the canvas of a viewport on the page ground with 12px corners and no visible border,
+    nodes 13rem (208px) wide, dashed links 4 4, zoom buttons 28px.
+- The chat: bubbles with no visible border, 12px corners but the one at the author's side, the own
+    one in `--pv-message-own`, the incoming one in `--pv-surface-2`, at most 520px or 85% of the
+    log wide; the author's name at weight 500; steps as rows with a 2px rail, a hover fill and the
+    focus ring inside; notices between two lines; smaller typing dots in a wave; the composer
+    without attachments in one row with a 40px field and a Send button 40 high and at least 88
+    wide.
+- The code and data views: `code_block`, `json_block` and `json_view` on the page ground with 8px
+    corners, `json_view` rows 24px with keys in the accent, numbers in `--pv-warn` and literals
+    italic and muted; `text_diff` in a bordered frame with red and green line fills, tinted changed
+    words and 22px lines; `markdown` with 8px between blocks, quieter table
+    cells, inline code on `--pv-surface-2` and quotes with a 3px rail; the status of `copy_button`
+    with a check.
+
 ## 0.7.1
 
 Dependency updates: paive requires haiway 0.74.2.

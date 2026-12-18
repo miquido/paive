@@ -49,16 +49,16 @@ _TAB_ACTIVE: Final = {
     "border-bottom-color": "var(--pv-accent-fg)",
     "font-weight": 500,
 }
-# the indicator is the bottom border, one pixel over the baseline of the list; the padding below the
-# label makes up for it, so the tab is 36px high. The hidden copy of the label in the selected
-# weight (``::after``, written from ``data-label``) reserves its width, so a tab which is
+# the indicator is the bottom border, one pixel over the baseline of the list, below the padding of
+# the label: 8px above and below it, so the tab is 34px high. The hidden copy of the label in the
+# selected weight (``::after``, written from ``data-label``) reserves its width, so a tab which is
 # selected does not push its neighbours
 _TAB: Final = htmx.style(
     TEXT_STYLES["label-medium"],
     display="inline-flex",
     flex_direction="column",
     align_items="center",
-    padding="0.5rem 0.75rem calc(0.75rem - 2px)",
+    padding="0.5rem 0.75rem",
     font_family="inherit",
     font_weight=400,
     color="var(--pv-muted)",

@@ -19,7 +19,7 @@ from paive.components import (
 )
 from paive.components import _combobox as combobox
 from paive.components._base import ANCHORED_PANEL, TEXT_STYLES
-from paive.components._fields import FIELD_INPUT
+from paive.components._fields import FIELD_FOCUS_TRANSITION, FIELD_INPUT
 from paive.markup import MarkupError, Style, render
 from tests._client import client_source
 from tests._helpers import styles_of
@@ -493,18 +493,17 @@ def test_the_box_of_a_multi_select_is_the_box_of_a_field_with_its_bar() -> None:
     # a bar of 2px at the bottom for the focus inside it, as a field has - and for an error, which
     # the focus replaces; the outline is transparent for the forced-colors mode
     focus = _rule(box, ":focus-within")
-    assert "box-shadow:inset 0 -2px 0 var(--pv-focus)" in focus
+    assert "--bar-focus:100%" in focus
+    assert f"transition:{FIELD_FOCUS_TRANSITION}" in focus
     assert "outline:2px solid transparent" in focus
-    assert "box-shadow:inset 0 -2px 0 var(--pv-bad)" in _rule(
-        box, ':not(:focus-within):has(> input[aria-invalid="true"])'
-    )
+    assert "--bar-error:100%" in _rule(box, ':not(:focus-within):has(> input[aria-invalid="true"])')
     # the quiet look of a disabled field
     disabled = _rule(box, ":has(> input:disabled)")
     assert "color:var(--pv-text-disabled)" in disabled
-    assert "background:var(--pv-bg)" in disabled
+    assert "background-color:var(--pv-bg)" in disabled
     assert "cursor:not-allowed" in disabled
     # the fill, the radius and the hover are the field's
-    assert "background:var(--pv-surface-2)" in FIELD_INPUT.css.replace(": ", ":")
+    assert "background-color:var(--pv-surface-2)" in FIELD_INPUT.css.replace(": ", ":")
     assert "min-height:2rem" in _rule(box, "")
     html = render(ui.multi_select("Tags", name="tags", options=["a"]))
     assert f"{FIELD_INPUT.name} {box.name}" in html

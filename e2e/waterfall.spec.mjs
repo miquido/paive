@@ -27,11 +27,11 @@ const liveControl = (page, key) => page.locator(`${LIVE}-${key}`);
 // the duration a row shows, apart from what it says to assistive technology
 const shown = (item) => item.locator("span[aria-hidden=true]").last();
 // only a running span has the dashes of an open end
-const OPEN_END = 'rect[height="25%"]';
+const OPEN_END = 'rect[height="9.375%"]';
 // the bar of a running span, as a part of the track
 const runningWidth = (item) =>
   item
-    .locator('rect[height="100%"]')
+    .locator('rect[height="37.5%"]')
     .first()
     .getAttribute("width")
     .then((width) => Number.parseFloat(width));
@@ -102,8 +102,9 @@ test("the examined trace passes the accessibility scan, wide and narrow", async 
   }
 });
 
-const SPARKLINE_REMS = 1.5;
-const TRACK_REMS = 1;
+const SPARKLINE_REMS = 1.75;
+// a track is as high as its row
+const TRACK_REMS = 2;
 const SPARKLINE = /^Finished: 5 values/u;
 
 const rem = (page) =>

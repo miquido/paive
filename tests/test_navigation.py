@@ -404,7 +404,7 @@ def test_pagination_and_load_more_take_their_endpoint_by_keyword() -> None:
 
 def test_a_tab_has_its_indicator_states_and_the_ring_inside() -> None:
     sheet = compact(STYLES)
-    assert "padding:0.5rem 0.75rem calc(0.75rem - 2px)" in sheet
+    assert "padding:0.5rem 0.75rem;" in sheet
     assert "border-bottom:2px solid transparent" in sheet
     # hover and pressed darken the indicator, the selected tab keeps the accent after them
     assert (f":hover{{color:var(--pv-text);border-bottom-color:{NEUTRAL_EDGE}}}") in sheet

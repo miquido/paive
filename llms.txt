@@ -768,8 +768,8 @@ Chat and charts:
     `text=None` (a `ChartText`; `Texts.chart` when not given) and `id=`. A figure is an accessible SVG with a legend (the bar charts only
     with several series) and the data as a table; a chart shown twice in a page needs an `id` each
     (the sparkline has none). Colours are `--pv-chart-1` to `--pv-chart-6`.
-    A chart fills its place up to 520px and shrinks, its text with it (no scrolling; 10px text at
-    300px, 17px at 520px).
+    A chart fills its place up to 520px and shrinks, its text with it (no scrolling; 12px text at
+    520px, about 7px at 300px).
 
 ```python
 from paive import Paging, Target, ui
@@ -1309,7 +1309,7 @@ Branding(
     `--pv-accent-fg`, `--pv-accent-soft`, `--pv-ok`, `--pv-ok-soft`, `--pv-warn`,
     `--pv-warn-soft`, `--pv-bad`, `--pv-bad-soft`, `--pv-bad-soft-hover`, `--pv-bad-soft-pressed`,
     `--pv-bad-soft-text`, `--pv-bad-soft-text-pressed`, `--pv-bad-fill`, `--pv-avatar`,
-    `--pv-avatar-soft`, and the chart palette `--pv-chart-1` to
+    `--pv-avatar-soft`, `--pv-message-own`, and the chart palette `--pv-chart-1` to
     `--pv-chart-6`. `TOKENS` in `paive/branding.py` is their only definition.
 - A value is a text, for every scheme, or `LightDark(light=, dark=)` (both required, both checked
     as CSS), for any token. The colours have a dark value of their own, written in the dark scheme

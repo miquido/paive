@@ -20,7 +20,14 @@ from paive.components import (
 )
 from paive.components._base import NARROW, STATE_MOTION
 from paive.components._data import (
-    _JSON_STRING,
+    _JSON_INDEX,  # pyright: ignore[reportPrivateUsage]
+    _JSON_KEY,  # pyright: ignore[reportPrivateUsage]
+    _JSON_LITERAL,  # pyright: ignore[reportPrivateUsage]
+    _JSON_NUMBER,  # pyright: ignore[reportPrivateUsage]
+    _JSON_ROW,  # pyright: ignore[reportPrivateUsage]
+    _JSON_SIZE,  # pyright: ignore[reportPrivateUsage]
+    _JSON_STRING,  # pyright: ignore[reportPrivateUsage]
+    _JSON_VIEW,  # pyright: ignore[reportPrivateUsage]
     Term,
     code_block,
     json_block,
@@ -295,6 +302,9 @@ def test_a_copyable_code_block_is_as_wide_as_a_plain_one() -> None:
     assert "justify-items" not in _CODE_COPYABLE.css
     assert "display:grid" in _CODE_COPYABLE.css.replace(": ", ":")
     assert "justify-self:start" in _COPY_ROW.css.replace(": ", ":")
+    # the status is 8px from the button, and has a check once it has a text
+    assert "gap:0.5rem" in _COPY_ROW.css.replace(": ", ":")
+    assert " > [role=status]:not(:empty)::before{" in _COPY_ROW.css.replace(": ", ":")
 
 
 def test_key_values_put_a_name_and_its_value_on_one_baseline() -> None:
@@ -355,12 +365,21 @@ def test_the_chevron_of_a_numeric_column_comes_before_its_label() -> None:
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-def test_the_strings_of_json_are_readable_on_the_second_surface(scheme: int) -> None:
+def test_the_strings_of_json_are_readable_on_the_ground_of_a_block(scheme: int) -> None:
     colors = scheme_values(scheme)
     found = re.search(r"color:(color-mix\([^;}]*)", _JSON_STRING.css.replace(": ", ":"))
     assert found is not None
-    surface = colors["--pv-surface-2"]
+    surface = colors["--pv-bg"]
     assert contrast(resolved(found.group(1), colors, surface), surface) >= 4.5
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+@pytest.mark.parametrize("style", [_JSON_KEY, _JSON_NUMBER, _JSON_LITERAL, _JSON_SIZE])
+def test_the_marks_of_json_are_readable_on_the_ground_of_a_block(scheme: int, style: Style) -> None:
+    colors = scheme_values(scheme)
+    found = re.search(r"color:var\((--[\w-]+)\)", style.css.replace(": ", ":"))
+    assert found is not None
+    assert contrast(colors[found.group(1)], colors["--pv-bg"]) >= 4.5
 
 
 def test_an_unsortable_column_has_no_button_and_no_aria_sort() -> None:
@@ -397,8 +416,14 @@ def test_the_sort_button_is_a_target_of_at_least_24px() -> None:
     assert "min-height:24px" in compact(_data.STYLES)
 
 
-def test_the_rows_of_a_json_view_which_open_are_targets_of_at_least_24px() -> None:
-    assert "min-block-size:24px" in compact(_data.STYLES)
+def test_the_key_of_a_json_row_keeps_its_width() -> None:
+    assert _rule(_JSON_KEY, "")["flex"] == "none"
+    assert _rule(_JSON_INDEX, "")["flex"] == "none"
+
+
+def test_the_rows_of_a_json_view_are_targets_of_at_least_24px() -> None:
+    assert _rule(_JSON_VIEW, " details > summary")["min-height"] == "24px"
+    assert _rule(_JSON_ROW, "")["min-height"] == "24px"
 
 
 def test_table_region_carries_the_scroll_cue() -> None:
