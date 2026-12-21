@@ -196,7 +196,8 @@ _BAR_STRIPE: Final = htmx.style(
 )
 # the files as chips: a row which wraps, 8 apart, each file a chip 32 high whose long name is cut
 # short (the full name is its tooltip, and the name of its button); the list is hidden while it is
-# empty. The padding takes the edge in, and a button stands 4 from the end of the chip
+# empty. The padding takes the edge in, and a button stands 4 from the end of the chip, whose focus
+# ring the chip does not clip
 _CHIPS: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
@@ -217,7 +218,6 @@ _CHIP: Final = htmx.style(
     max_width="100%",
     height="2rem",
     padding="0 calc(0.25rem - 1px) 0 calc(0.625rem - 1px)",
-    overflow="hidden",
     color="var(--pv-text)",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
@@ -228,20 +228,26 @@ _CHIP: Final = htmx.style(
         " > svg": {"color": "var(--pv-muted)"},
     },
 )
-# a file refused: the edge and the word of an error, the reason in full is the error of the input
+# a file refused: the edge, the icon and the word of an error, the reason in full is the error of
+# the input
 _CHIP_REFUSED: Final = htmx.style(
-    border_color="var(--pv-bad)", when={":hover": {"border-color": "var(--pv-bad)"}}
+    border_color=ERROR_PAINT.color,
+    when={":hover": {"border-color": ERROR_PAINT.color}, " > svg": {"color": ERROR_PAINT.color}},
 )
 _CHIP_WORD: Final = htmx.style(
     {**TEXT_STYLES["paragraph-small"], "font-weight": 500}, flex="none", color=ERROR_PAINT.text
 )
-# the bar of an upload along the bottom of a chip, 2px, clipped by its corners
+# the bar of an upload along the bottom of a chip, 2px, clipped by its corners - those inside its
+# edge of 1px - by itself, as the chip clips nothing
 _CHIP_BAR: Final = htmx.style(
     position="absolute",
     inset_inline=0,
     bottom=0,
     height="2px",
     overflow="hidden",
+    clip_path=(
+        "inset(-1rem 0 0 round 0 0 calc(var(--pv-radius) - 1px) calc(var(--pv-radius) - 1px))"
+    ),
     background="var(--pv-border)",
     media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "GrayText"}},
 )
@@ -547,8 +553,9 @@ def chip_item() -> Node:
 
 
 def refused_chip() -> Node:
-    """A file refused as a chip - its name, the word of its cause in the colour of an error and the
-    button which dismisses it (internal), for ``refused_files`` of the composer of a chat.
+    """A file refused as a chip - the error icon, its name, the word of its cause in the colour of
+    an error and the button which dismisses it (internal), for ``refused_files`` of the composer of
+    a chat.
 
     The word is the one the root gives for the cause (``DROP_ZONE_WRONG_TYPE_WORD`` and the
     others); the button is named by ``drop_zone_remove_label`` of ``Texts``.
@@ -557,6 +564,7 @@ def refused_chip() -> Node:
         state_of(Texts).drop_zone_remove_label, what="The remove button of a drop zone"
     )
     return htmx.li(
+        icon("error", size="small"),
         htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=CHIP_LOOK.name),
         htmx.span(data={DROP_ZONE_PART: DROP_ZONE_REASON}, css=_CHIP_WORD),
         _chip_button(remove, DROP_ZONE_DISMISS),

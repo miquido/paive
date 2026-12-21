@@ -1222,7 +1222,7 @@ def test_retry_is_a_small_ghost_button_named_with_the_message_after_its_status()
     assert '<div id="m-content"' in html
     assert (
         'id="m-retry" type="button" aria-labelledby="m-retry m-content" '
-        f'data-{CHAT_RETRY}="" hx-post="/retry"'
+        f'data-{CHAT_RETRY}="m" hx-post="/retry"'
     ) in html
     assert 'hx-sync="this:drop"' in html
     assert render(icon("rotate-ccw", size="small")) + "Retry</button>" in html
@@ -1297,6 +1297,10 @@ def test_a_step_waiting_for_approval_is_open_with_its_question_and_the_main_acti
     assert all(style.name in reject for style in button_styles("secondary", "small", False))
     assert all(style.name in approve for style in button_styles("primary", "small", False))
     assert _WAITING.name in summary
+    # the two buttons share one sync on the step: one decision is sent at a time
+    sync = f'hx-sync="closest [data-{CHAT_APPROVAL}]:drop"'
+    assert body.count(sync) == 2
+    assert "this:drop" not in body
 
 
 def test_an_approval_is_worded_by_its_fields_or_the_texts() -> None:
@@ -1453,7 +1457,7 @@ async def test_a_log_holds_the_hidden_button_of_new_messages_with_its_text_templ
     assert render(icon("arrow-down", size="small")) + "<span></span>" in button
     assert f'class="{_NEW.name}"' in button
     css = _NEW.css.replace(" ", "")
-    assert "position:sticky;bottom:1rem" in css
+    assert "position:sticky;bottom:0" in css
     assert "background-color:var(--pv-surface);border:1pxsolidvar(--pv-border)" in css
     assert "box-shadow:" not in css
     async with ctx.scope("test", Texts(chat_log_new_text="Nowe: {count}")):
@@ -1462,10 +1466,12 @@ async def test_a_log_holds_the_hidden_button_of_new_messages_with_its_text_templ
         Texts(chat_log_new_text="New messages")
 
 
-def test_chat_earlier_loads_once_in_view_in_place_of_itself() -> None:
+def test_chat_earlier_loads_in_view_in_place_of_itself_and_again_after_a_failure() -> None:
     html = render(chat_earlier(endpoint="/earlier?before=5"))
     assert html.startswith(f'<div data-{CHAT_EARLIER}="" hx-get="/earlier?before=5"')
-    assert 'hx-trigger="intersect once" hx-swap="outerHTML"' in html
+    # not "once": an item left in place by a load which failed asks again when it is seen again,
+    # and never while its request runs
+    assert 'hx-trigger="intersect" hx-sync="this:drop" hx-swap="outerHTML"' in html
     assert "<span>Loading earlier messages</span>" in html
     assert html.count(_TYPING_DOT.name) == 3
     assert "<span>Older &lt;b&gt;</span>" in render(

@@ -40,17 +40,20 @@ from paive._hooks import (
     ERROR_SUFFIX,
     GLINT_SPARK,
     GLINT_STAR,
+    HINT_SUFFIX,
 )
 from paive._routing import Address, address_for, download_address
 from paive._streams import close_source
 from paive.branding import PULSE
 from paive.components._base import (
     STATE_MOTION,
+    SYNC_DROP,
     TEXT_STYLES,
     TONE_MARKS,
     Action,
     Target,
     Tone,
+    Variant,
     accessible_name,
     adopts_id,
     awaiting_id,
@@ -101,7 +104,7 @@ from paive.components._fields import (
     verified_accept,
 )
 from paive.components._forms import form_actions, form_answering
-from paive.components._icons import icon
+from paive.components._icons import IconName, icon
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.formatting import time_of
 from paive.markup import Child, Element, MarkupError, Node, Style, Styles, check_identifier, htmx
@@ -419,14 +422,15 @@ _EMPTY_DESCRIPTION: Final = htmx.style(
 # the first item of a log while earlier messages are left to load: the typing dots and the words,
 # centred
 _EARLIER: Final = htmx.style(display="flex", justify_content="center", flex="none")
-# the button of new messages: it floats over the messages 1rem above the bottom of the log, centred,
-# on the surface with an edge (no shadow); it stands after the items, as the client script keeps it
-# there, so it takes a place of its own only at their end. The fill under the pointer and pressed
+# the button of new messages: it floats over the messages 1rem above the bottom of the log - the
+# padding of the log, which a sticky box keeps off by itself - centred, on the surface with an edge
+# (no shadow); it stands after the items, as the client script keeps it there, so it takes a place
+# of its own only at their end. The fill under the pointer and pressed
 # lies over the surface
 _NEW: Final = htmx.style(
     {**TEXT_STYLES["paragraph-small"], "font-weight": 500},
     position="sticky",
-    bottom="1rem",
+    bottom=0,
     z_index=1,
     align_self="center",
     display="inline-flex",
@@ -474,7 +478,8 @@ _CLOSED: Final = htmx.style(
 # writes on the form); the hints are not shown while an error is, which is written before them for
 # that. An error while empty is out of the flow, so it takes no row and no gap (and stays in the
 # tree of accessibility). A composer which takes files is the root of a drop zone, which shows the
-# files dragged over it
+# files dragged over it. The keys are "<area id>-keys", as the hint is "<area id>-hint"
+_KEYS_SUFFIX: Final = "-keys"
 _COMPOSER: Final = htmx.style(
     display="grid",
     gap="0.25rem",
@@ -483,8 +488,8 @@ _COMPOSER: Final = htmx.style(
     when={
         **dragged_over({"outline": "2px dashed var(--pv-focus)", "outline-offset": "4px"}),
         " > [role=alert]:empty": {"position": "absolute"},
-        ' > [role=alert]:not(:empty) ~ [id$="-hint"]': {"display": "none"},
-        ' > [role=alert]:not(:empty) ~ [id$="-keys"]': {"display": "none"},
+        f' > [role=alert]:not(:empty) ~ [id$="{HINT_SUFFIX}"]': {"display": "none"},
+        f' > [role=alert]:not(:empty) ~ [id$="{_KEYS_SUFFIX}"]': {"display": "none"},
     },
 )
 _HINT: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
@@ -741,12 +746,14 @@ def chat_earlier(*, endpoint: Address, loading: str | None = None) -> Node:
     """The first item of a ``chat_log`` while the conversation has earlier messages to show.
 
     It shows the typing dots and ``loading`` (``Texts.chat_earlier_loading`` by default, "Loading
-    earlier messages") and asks ``endpoint`` for those messages once, as soon as it is scrolled
+    earlier messages") and asks ``endpoint`` for those messages as soon as it is scrolled
     into view; the answer takes its place (``outerHTML``): the earlier messages, first another
     ``chat_earlier`` while more remain. ``endpoint`` is an address - a path, or a handler or
     ``Endpoint`` resolved through the ``routing()`` middleware - answered for ``GET`` with a
     fragment. The client script marks the log ``aria-busy`` meanwhile and keeps the messages the
-    reader sees where they are, as the earlier ones go in above them.
+    reader sees where they are, as the earlier ones go in above them. A load which fails - no
+    answer, or an error which swaps nothing in its place (the toast of ``refusal``) - is asked
+    again the next time the item is scrolled into view.
     """
     return htmx.div(
         htmx.span(
@@ -761,7 +768,9 @@ def chat_earlier(*, endpoint: Address, loading: str | None = None) -> Node:
         data={CHAT_EARLIER: ""},
         css=_EARLIER,
         hx_get=address_for(endpoint, "get"),
-        hx_trigger="intersect once",
+        # each time it comes into view, so a load which failed is tried again; one at a time
+        hx_trigger="intersect",
+        hx_sync=SYNC_DROP,
         hx_swap="outerHTML",
     )
 
@@ -851,8 +860,10 @@ class ChatApproval(State):
     Each button sends its request; the handler answers with ``update`` of the step by its id - the
     same ``description`` and a ``ChatStatus`` which says who decided, as
     ``ChatStatus(text="Approved", tone="success")``, with the time in ``at``. The panel goes with
-    the approval. The client script gives the focus to the summary of the step which took its
-    place, so it is not lost with the button; a step without details takes it itself.
+    the approval. While the request of one button runs the other sends nothing, but a page sends
+    what it likes: the handlers refuse a decision on a step which was decided already. The client
+    script gives the focus to the summary of the step which took its place, so it is not lost with
+    the button; a step without details takes it itself.
 
     Parameters
     ----------
@@ -1090,10 +1101,10 @@ def chat_message(
         _attachments(attachments, None if bubbled else content_id),
         (
             progress
-            if retry is None or content_id is None
+            if retry is None or message_id is None or content_id is None
             else htmx.div(
                 progress,
-                _retry(retry, f"{message_id}-retry", content_id, texts.chat_message_retry_label),
+                _retry(retry, message_id, content_id, texts.chat_message_retry_label),
                 css=_STATUS_ROW,
             )
         ),
@@ -1108,9 +1119,10 @@ def chat_message(
     return root
 
 
-def _retry(action: Action, button_id: str, content_id: str, label: str, /) -> Node:
+def _retry(action: Action, message_id: str, content_id: str, label: str, /) -> Node:
     # the button reads as its text and then the message: its own content, then the bubble
-    sent, written = split_data(action_attributes(action, data={CHAT_RETRY: ""}))
+    button_id: str = f"{message_id}-retry"
+    sent, written = split_data(action_attributes(action, data={CHAT_RETRY: message_id}))
     return htmx.button(
         icon("rotate-ccw", size="small"),
         label,
@@ -1210,27 +1222,45 @@ def chat_step(
     return root
 
 
+# the requests of the two buttons of an approval are synchronized on the step: one decision is
+# sent, the other button is dropped while it runs
+_DECIDING: Final = f"closest [data-{CHAT_APPROVAL}]:drop"
+
+
+def _decision(label: str, action: Action, variant: Variant, icon_name: IconName, /) -> Node:
+    attributes = action_attributes(action)
+    attributes["hx_sync"] = _DECIDING
+    sent, written = split_data(attributes)
+    return htmx.button(
+        icon(icon_name, size="small"),
+        label,
+        type="button",
+        css=button_styles(variant, "small", False),
+        data=written,
+        **sent,
+    )
+
+
 def _approval(approval: ChatApproval, texts: Texts, /) -> Node:
     # the question and its buttons, the main action last
     return htmx.div(
         htmx.p(approval.prompt),
         form_actions(
-            button(
+            _decision(
                 texts.chat_step_reject_label
                 if approval.reject_label is None
                 else approval.reject_label,
                 approval.reject,
-                variant="secondary",
-                size="small",
-                icon="x",
+                "secondary",
+                "x",
             ),
-            button(
+            _decision(
                 texts.chat_step_approve_label
                 if approval.approve_label is None
                 else approval.approve_label,
                 approval.approve,
-                size="small",
-                icon="check",
+                "primary",
+                "check",
             ),
         ),
         css=_APPROVAL_PANEL,
@@ -1523,7 +1553,7 @@ def chat_composer(
         what="The stop button of a chat composer",
     )
     area_id: str = field_id(id, name)
-    keys_id: str = f"{area_id}-keys"
+    keys_id: str = f"{area_id}{_KEYS_SUFFIX}"
     hint_shown: str | None = hint_id(area_id, hint=hint, error=error)
     # an answer of an error status is the composer's error, never a message of the log
     refusal: str = f"target:#{area_id}{ERROR_SUFFIX} swap:innerHTML"

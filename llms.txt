@@ -728,8 +728,8 @@ Chat and charts:
     put at its end; a reader scrolled up is told of new messages by a floating button,
     `Texts.chat_log_new_text` with `{count}`; `empty=ChatEmpty(title, description=None)` is shown
     only while the log holds no item, a spark glinting once as it appears),
-    `ui.chat_earlier(*, endpoint, loading=None)` (the first item of a log: asks `endpoint` once when
-    scrolled into view and is replaced by the earlier messages, led by another `chat_earlier` while
+    `ui.chat_earlier(*, endpoint, loading=None)` (the first item of a log: asks `endpoint` when
+    scrolled into view, again after a load which failed, and is replaced by the earlier messages, led by another `chat_earlier` while
     more remain; the log is `aria-busy` meanwhile, `Texts.chat_earlier_loading`, and the view stays
     in place), `ui.chat_closed(text, *, id=None)` (a lock icon and the reason, in place of the
     composer of a closed conversation), `ui.chat_message(content, *, author, side="incoming"|"outgoing", at=None, status=None,

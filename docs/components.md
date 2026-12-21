@@ -2371,11 +2371,12 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     `prefers-reduced-motion`. A blank `title` or `description` is refused with a `ValidationError`
 - `chat_earlier(endpoint=)` is the first item of a log with more messages before those shown: the
     dots and `loading` (`chat_earlier_loading` of `Texts`, `Loading earlier messages`). It asks
-    `endpoint` once (`GET`), when it is scrolled into view, and is replaced by the answer
-    (`outerHTML`): the earlier messages, oldest first, led by another `chat_earlier` while more
-    remain (or a `chat_notice` of the start of the conversation). Meanwhile the log is `aria-busy`,
-    and what the reader sees stays in place as the messages go in above it. A log which opens at its
-    end asks nothing until the reader scrolls up
+    `endpoint` (`GET`) when it is scrolled into view, and is replaced by the answer (`outerHTML`):
+    the earlier messages, oldest first, led by another `chat_earlier` while more remain (or a
+    `chat_notice` of the start of the conversation). Meanwhile the log is `aria-busy`, and what the
+    reader sees stays in place as the messages go in above it. A log which opens at its end asks
+    nothing until the reader scrolls up. A load which failed (no answer, or an error which swaps
+    nothing, as `refusal`) is asked again the next time the item is scrolled into view
 - `chat_closed(text)` stands in place of the composer of a conversation which takes no more
     messages: a lock icon and the reason, as wide as the composer. A blank `text` is refused with a
     `MarkupError`
@@ -2411,10 +2412,11 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     `chat_step_approve_label` unless given. It needs an `id`. Each button sends its `Action`; the
     handler answers with `update` of the step by its id, with the same `description` and a
     `ChatStatus` saying who decided (`ChatStatus(text="Approved", tone="success")`) and the time
-    `at`: the panel goes with it. The client script gives the focus to the summary of the step which
-    took its place, so it is not lost with the button. A step which a stream morphs keeps the open
-    state the reader left it in, except one waiting for approval, which is always open (the hook
-    `data-chat-approval`)
+    `at`: the panel goes with it. While the request of one button runs the other sends nothing; the
+    handlers still refuse a decision on a step which was decided already. The client script gives
+    the focus to the summary of the step which took its place, so it is not lost with the button. A
+    step which a stream morphs keeps the open state the reader left it in, except one waiting for
+    approval, which is always open (the hook `data-chat-approval`)
 - `chat_notice` is one muted line across the log for what is no message (earlier messages were
     archived, someone joined). A `tone` other than `info` colours it, makes it heavier and puts the
     icon of the tone before it; the time `at` follows the text after a dot, in the muted plain look.

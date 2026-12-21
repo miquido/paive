@@ -38,8 +38,9 @@ CHAT_STREAMING: Final = "streaming"
 # client script keeps no open state of the reader for it, and gives the focus to the summary of the
 # step which replaced it once Approve or Reject was pressed
 CHAT_APPROVAL: Final = "chat-approval"
-# the Retry button of a message: the client script gives the focus to the message which replaced
-# it once its answer came, as the button goes with the message
+# the Retry button of a message, whose value is the id of the message: the client script gives the
+# focus to the message of that id which replaced it once its answer came, as the button goes with
+# the message
 CHAT_RETRY: Final = "chat-retry"
 # the attribute the client script writes on the form of a composer while its text area holds a text
 # which is not blank, or it holds files to send: Send has the primary look, and the keys are told

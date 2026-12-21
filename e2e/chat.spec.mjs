@@ -269,3 +269,35 @@ test("a step with details opens on click and the pushed announcements still arri
   await expect(log.getByText("Earlier messages were archived.")).toBeVisible();
   await expect(log.getByText("Replies usually take a minute.")).toBeVisible();
 });
+
+test("a message sent while one is on its way is not sent and stays in the area", async ({
+  page,
+}) => {
+  const bodies = [];
+  let release = () => undefined;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/chat/send", async (route) => {
+    bodies.push(route.request().postData() ?? "");
+    await gate;
+    await route.continue();
+  });
+  const { area, log } = await open(page);
+  const first = uniqueTitle("First");
+  await area.fill(first);
+  await area.press("Enter");
+  await expect.poll(() => bodies.length).toBe(1);
+  await expect(area).toHaveValue("");
+
+  const second = uniqueTitle("Second");
+  await area.fill(second);
+  await area.press("Enter");
+  await page.getByRole("button", { name: "Send" }).click();
+  release();
+
+  await expect(sent(log, first)).toBeVisible();
+  await expect(area).toHaveValue(second);
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0]).toContain(first);
+});

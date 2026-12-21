@@ -580,9 +580,10 @@ const focusDecided = (id) => {
   }
 };
 
-// The Retry button of a message (CHAT_RETRY) goes with the message its answer replaces: the focus
-// it had goes to the message of that id after the swap, unless the answer put it somewhere else -
-// to its Retry button when it failed again, else to the message itself, by script.
+// The Retry button of a message (CHAT_RETRY, whose value is the id of the message) goes with the
+// message its answer replaces: the focus it had goes to the message of that id after the swap,
+// unless the answer put it somewhere else - to its Retry button when it failed again, else to the
+// message itself, by script.
 const focusRetried = (id) => {
   const message = document.getElementById(id);
   const active = document.activeElement;
@@ -614,8 +615,9 @@ const onBeforeItemSwap = (event) => {
   // the button which sent the request, or the focus in a step which a stream replaces
   ctx.pvDeciding =
     ctx.sourceElement?.closest?.(APPROVAL)?.id || document.activeElement?.closest?.(APPROVAL)?.id;
+  // the id of the message is the value of its Retry button
   ctx.pvRetried = ctx.sourceElement?.matches?.(RETRY)
-    ? ctx.sourceElement.closest("article")?.id
+    ? ctx.sourceElement.getAttribute(`data-${CHAT_RETRY}`)
     : null;
 };
 

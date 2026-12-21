@@ -627,9 +627,10 @@ def editing(value: str, error: str | None = None) -> Node:
     stream - a `chat_message`, `chat_step` or `chat_notice` - at its end; a finite stream ends with
     `STREAM_END`.
 - `ui.chat_earlier(*, endpoint, loading=None)`: the first item of a log with earlier messages: it
-    asks `endpoint` (`GET`) once when scrolled into view and is replaced by the answer - the earlier
-    messages, oldest first, led by another `chat_earlier` while more remain; the log is `aria-busy`
-    meanwhile (`Texts.chat_earlier_loading`) and what the reader sees stays in place.
+    asks `endpoint` (`GET`) when scrolled into view (again after a load which failed) and is
+    replaced by the answer - the earlier messages, oldest first, led by another `chat_earlier` while
+    more remain; the log is `aria-busy` meanwhile (`Texts.chat_earlier_loading`) and what the reader
+    sees stays in place.
 - `ui.chat_closed(text, *, id=None)`: in place of the composer of a conversation which takes no
     more messages, a lock icon and the reason; a blank `text` is a `MarkupError`.
 - `ui.chat_message(content, *, author, side="incoming", at=None, status=None, id=None,
@@ -654,8 +655,8 @@ def editing(value: str, error: str | None = None) -> Node:
     reject_label=None, text=None)` (exported by `paive.components`): the step waits for the reader,
     written open with the question and Reject then Approve, and needs an `id`; each button sends its
     `Action`, whose handler answers with `update` of the step by its id, with
-    `ChatStatus(text="Approved", tone="success")` (or Rejected) and `at`; the focus goes to its
-    summary. With `details` it is a native `details` which opens to them. A blank `title` or
+    `ChatStatus(text="Approved", tone="success")` (or Rejected) and `at`, and refuses a step decided
+    already; the focus goes to its summary. With `details` it is a native `details` which opens to them. A blank `title` or
     `description` is a `MarkupError`.
 - `ui.chat_notice(text, *, tone="info", at=None, id=None)`: one muted line for what is no message,
     the icon of a `tone` other than `info` before it and the time after a dot; a blank `text` or an

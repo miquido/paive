@@ -55,7 +55,8 @@ code and data views and the charts. Changes of the look which applications notic
     the status "Waiting for you" after a clock icon (`Texts.chat_step_waiting_text`) and a panel of
     the question with Reject (secondary) and Approve (primary) small buttons
     (`Texts.chat_step_reject_label`, `Texts.chat_step_approve_label`). It needs an `id`; the
-    handlers answer with `update` of the step, a `ChatStatus` saying who decided. The client script
+    handlers answer with `update` of the step, a `ChatStatus` saying who decided, and refuse a
+    second decision; while the request of one button runs the other sends nothing. The client script
     keeps such a step open when a stream morphs a step into it, and gives the focus to the summary
     of the step which replaced it after the choice.
 - A pending `ui.chat_message` (`ChatPending`) with content ends its bubble with a 2px caret, after
@@ -66,24 +67,24 @@ code and data views and the charts. Changes of the look which applications notic
 - `ui.chat_closed(text, *, id=None)`: the line which stands in place of the composer of a
     conversation which takes no more messages, a lock icon and the reason (required, not blank).
 - `ui.chat_earlier(*, endpoint, loading=None)`: the first item of a `chat_log`, which asks for the
-    earlier messages once it is scrolled into view and is replaced by them (and by another
-    `chat_earlier` while more remain). The log is `aria-busy` meanwhile and what the reader sees
-    stays in place. New text: `Texts.chat_earlier_loading` (`Loading earlier messages`).
+    earlier messages when it is scrolled into view and is replaced by them (and by another
+    `chat_earlier` while more remain); a load which failed is asked again the next time it is
+    scrolled into view. The log is `aria-busy` meanwhile and what the reader sees stays in place.
+    New text: `Texts.chat_earlier_loading` (`Loading earlier messages`).
 - `chat_log(empty=)` with `ChatEmpty(title, description=None)` (exported by `paive.components`):
     what an empty log shows, a centred spark, a title and a muted line, gone as soon as the log
     holds an item. The spark glints once each time it appears, never under reduced motion.
 - A `chat_log` tells of the messages which arrive while the reader is scrolled up with a floating
-    button at its bottom (`Texts.chat_log_new_text`, `New messages: {count}`, hook `CHAT_NEW`),
-    which scrolls to the end; it goes when the end is reached.
+    button at its bottom (`Texts.chat_log_new_text`, `New messages: {count}`), which scrolls to
+    the end; it goes when the end is reached.
 - The chat composer keeps the files of a message on their way as chips marked `Uploading` with a
     bar (`Texts.drop_zone_uploading`) and a button which cancels the whole message
     (`Texts.drop_zone_cancel_label`) and gives its text and files back; it takes no other file
-    meanwhile. A refused file is a chip with a red edge and one word of its cause
+    meanwhile. A refused file is a chip with a red edge, the error icon and one word of its cause
     (`Texts.chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`: `Not
     supported`, `Too large`, `Too many`); the reason in full is the error under the field.
 - The chat composer says a message which got no answer at all (the connection failed) was not sent:
-    `Texts.chat_composer_not_sent_text` in the error under the field (hook `CHAT_NOT_SENT`), with the
-    text given back.
+    `Texts.chat_composer_not_sent_text` in the error under the field, with the text given back.
 - The chat composer tells the keys under the field while it holds a message
     (`Texts.chat_composer_keys_text`, `Enter sends, Shift+Enter adds a line`), in place of its
     `hint`.

@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test, uniqueTitle } from "./fixtures.mjs";
+import { HTTP, test, uniqueTitle } from "./fixtures.mjs";
 
 // The chat log of the showcase starts with the source of its earlier messages (three pages of two
 // messages each, then the start of the conversation); the lab shows a log with nothing in it yet
@@ -9,6 +9,7 @@ const EARLIER = "An earlier message, 1.1.";
 const NEW = /^New messages: \d+$/u;
 const GLINT = "pv-glint-star";
 const EDGE = 1; // px: what a position kept may be off by, as a scroll position is rounded
+const NEW_ABOVE = 16; // px: the button of new messages over the bottom of the log
 
 const open = async (page) => {
   await page.goto("/chat");
@@ -77,6 +78,42 @@ test("earlier messages load once the top is reached, above what the reader sees"
   await expect(log.getByText("An earlier message, 2.1.")).toHaveCount(1);
 });
 
+// a load of the earlier messages which failed is tried again when the top is reached again: once
+// with no answer, once with an error the server shows by itself (a toast, nothing swapped)
+for (const [how, fail] of [
+  ["gets no answer", (route) => route.abort("failed")],
+  [
+    "is refused",
+    (route) =>
+      route.fulfill({ body: "", headers: { "HX-Reswap": "none" }, status: HTTP.serverError }),
+  ],
+]) {
+  test(`a load of earlier messages which ${how} is tried again at the top`, async ({ page }) => {
+    page.tolerateNetworkFailure();
+    page.tolerate(HTTP.serverError);
+    let requests = 0;
+    await page.route("**/chat/earlier**", (route) => {
+      requests += 1;
+      return requests === 1 ? fail(route) : route.continue();
+    });
+    const { log } = await open(page);
+    await expect(log.getByRole("article").filter({ hasText: FIRST })).toBeVisible();
+
+    await scrollTo(log, 0);
+    await expect.poll(() => requests).toBe(1);
+    await expect(log).not.toHaveAttribute("aria-busy", "true");
+    await expect(log.getByText(EARLIER)).toHaveCount(0);
+
+    await log.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await page.waitForTimeout(100);
+    await scrollTo(log, 0);
+    await expect(log.getByText(EARLIER)).toHaveCount(1);
+    expect(requests).toBe(2);
+  });
+}
+
 test("messages which arrive while the reader is scrolled up are told by a button to the end", async ({
   page,
 }) => {
@@ -94,6 +131,12 @@ test("messages which arrive while the reader is scrolled up are told by a button
   await expect(newer).toBeVisible();
   await expect(newer).toHaveText(NEW);
   expect(await atEnd(log)).toBe(false);
+  // it floats 16px above the bottom of the log, inside its edge
+  const above = await log.evaluate((element) => {
+    const bottom = element.getBoundingClientRect().bottom - element.clientTop;
+    return bottom - element.querySelector("[data-chat-new]").getBoundingClientRect().bottom;
+  });
+  expect(Math.abs(above - NEW_ABOVE)).toBeLessThanOrEqual(EDGE);
 
   await newer.click();
   await expect(log).toBeFocused();

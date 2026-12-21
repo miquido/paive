@@ -117,3 +117,26 @@ test("a reply which is still written ends in a caret, which goes when it is done
   const surface = await log.evaluate((element) => getComputedStyle(element).backgroundColor);
   expect(looks).toEqual({ code: surface, pre: surface, wrap: "pre-wrap" });
 });
+
+test("only the first choice of an approval is sent while its answer is on its way", async ({
+  page,
+}) => {
+  const choices = [];
+  let release = () => undefined;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/chat/refund/**", async (route) => {
+    choices.push(new URL(route.request().url()).pathname.split("/").pop());
+    await gate;
+    await route.continue();
+  });
+  const { refund } = await open(page);
+  await refund.getByRole("button", { exact: true, name: "Approve" }).click();
+  await expect.poll(() => choices.length).toBe(1);
+  await refund.getByRole("button", { exact: true, name: "Reject" }).click();
+  release();
+
+  await expect(refund.getByText("Approved", { exact: true })).toBeVisible();
+  expect(choices).toEqual(["approve"]);
+});

@@ -94,6 +94,8 @@ test("a file chosen is a chip with its name and size, and its button removes it"
   await expect(chip).toHaveCount(1);
   await expect(chip).toContainText(FIXTURE_NAME);
   await expect(chip).toContainText(BYTES);
+  // the chip clips nothing, so the focus ring of its button is drawn whole
+  expect(await chip.evaluate((element) => getComputedStyle(element).overflow)).toBe("visible");
   await chips.getByRole("button", { name: `Remove ${FIXTURE_NAME}` }).click();
   await expect(chips).toBeHidden();
   expect(await names(input)).toEqual([]);
@@ -295,6 +297,14 @@ test("a refused file is a red chip with one word of its cause, and the reason un
   await expect(refused).toContainText("odd.xyz");
   await expect(refused).toContainText("Not supported");
   await expect(refused).not.toContainText(NOT_TAKEN);
+  // the error icon first, in the colour of the edge
+  const [icon, edge] = await refused.evaluate((element) => [
+    element.firstElementChild.matches("svg:has(circle)")
+      ? getComputedStyle(element.firstElementChild).color
+      : null,
+    getComputedStyle(element).borderTopColor,
+  ]);
+  expect(icon).toBe(edge);
   await expect(error).toHaveText(NOT_TAKEN);
   await expect(composer.getByText(NOT_TAKEN)).toBeVisible();
 
