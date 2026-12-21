@@ -555,13 +555,15 @@ Layout and content:
 
 Navigation, overlays and updates:
 
-- `ui.nav_tabs(*NavTab(label="Text", endpoint="endpoint"), current, target: Target, label)`:
+- `ui.nav_tabs(*NavTab(label="Text", endpoint="endpoint"), current, target: Target, label,
+    size="medium")`:
     server-loaded navigation, `aria-current` on the tab whose `endpoint` (or `push_url`) is `current`;
     answer each endpoint with tabs and panel. `NavTab(push_url=address)` pushes the address of the
     tab's page into the history: that route must render the whole page with the tab `current`.
-    `Tab`, `LazyTab` and `NavTab` take `icon=None` (an icon before the label).
+    `Tab`, `LazyTab` and `NavTab` take `icon=None` (an icon before the label). `size="small"` on
+    `nav_tabs` and `tabs` makes 26px tabs with 12px text, for a card toolbar.
     `ui.tabs(*Tab(key=, label=, content=) | LazyTab(key=, label=, endpoint=endpoint), label, id,
-  current=None)`:
+  current=None, size="medium")`:
     an in-page ARIA tab widget; a `LazyTab` fetches its panel when first shown; the panel gets the
     event `pv:show` (`SHOW`).
 - `ui.breadcrumbs(Crumb(label="Home", href="/"), Crumb(label="Here"), label=None, id=None,
@@ -768,8 +770,8 @@ Chat and charts:
     `text=None` (a `ChartText`; `Texts.chart` when not given) and `id=`. A figure is an accessible SVG with a legend (the bar charts only
     with several series) and the data as a table; a chart shown twice in a page needs an `id` each
     (the sparkline has none). Colours are `--pv-chart-1` to `--pv-chart-6`.
-    A chart fills its place up to 520px and shrinks, its text with it (no scrolling; 12px text at
-    520px, about 7px at 300px).
+    A chart fills its place up to 520px and shrinks, its text with it (no scrolling; 18px text at
+    520px, 10px at 300px).
 
 ```python
 from paive import Paging, Target, ui
@@ -1336,7 +1338,7 @@ Branding(
     `--pv-fill-disabled` every disabled button with a fill (translucent, over the page or the
     surface); `--pv-fill-subtle` a recessed area (read-only field, stat, editor, drop zone, file
     rows), `--pv-backdrop` the scrim of a modal dialog, a sheet and the side drawer; `--pv-focus` the ring of every control (2px, 2px gap) and the focus bar of fields,
-    `--pv-focus-danger` the ring of a destructive button, `--pv-bad-fill` its fill with
+    `--pv-focus-danger` the ring of a destructive button and the error bar of a field, `--pv-bad-fill` its fill with
     `--pv-accent-text` on it; `--pv-avatar` on `--pv-avatar-soft` the blue avatar.
 - The contrast promise, in both schemes: 4.5:1 for `--pv-text`, `--pv-muted` and `--pv-accent-fg`
     on `--pv-bg`, `--pv-surface`, `--pv-surface-2` and `--pv-accent-soft`; `--pv-text-tertiary` on

@@ -795,6 +795,17 @@ def sections(base: str) -> Node:
             title="Tabs with icons",
         ),
         ui.section(
+            ui.tabs(
+                Tab(key="traces", label="Traces", content=ui.text("Traces of the last hour.")),
+                Tab(key="costs", label="Costs", content=ui.text("Costs of the last hour.")),
+                label="Measures",
+                id="lab-small-tabs",
+                size="small",
+            ),
+            title="Small tabs",
+            description="26px high, for the toolbar of a card",
+        ),
+        ui.section(
             ui.empty_state(
                 "Nothing has been shared with you yet.",
                 title="No files",

@@ -772,8 +772,8 @@ ui.timeline(
 
 | Component                                                                                         | Purpose                                                |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `tabs(*items, label, id, current=None, loading=None)`                                             | A tab widget which switches panels in the browser      |
-| `nav_tabs(*items, current, target, label)`                                                        | Tabs as navigation: each loads its panel into `target` |
+| `tabs(*items, label, id, current=None, loading=None, size="medium")`                              | A tab widget which switches panels in the browser      |
+| `nav_tabs(*items, current, target, label, size="medium")`                                         | Tabs as navigation: each loads its panel into `target` |
 | `breadcrumbs(*items, label=None, id=None, more_label=None)`                                       | The path to the current page                           |
 | `pagination(page, *, endpoint, target, id=None, param="page", previous_label=, next_label=, ...)` | Previous and next buttons around `Page n of m`         |
 | `load_more(*, endpoint, label=None, auto=True, container="div", columns=1)`                       | A button which loads the next items of a list          |
@@ -800,6 +800,9 @@ ui.nav_tabs(
     label="Orders",
 )
 ```
+
+`size` of `tabs` and `nav_tabs` is `"medium"` (34px high, 14px text) or `"small"` (26px high, 12px
+text), for the toolbar of a card.
 
 `tabs` (client-side):
 
@@ -2588,8 +2591,8 @@ Accessibility:
     generated one says the highest and lowest value, the span, or the largest part), and the data as
     a table folded under `data_label` (its first column names each row, as a `th scope="row"`), so
     every value is available without the drawing. The drawing fills its place up to 520px and
-    shrinks, its text with it, where the place is narrower (its text is 12px at 520px and about 7px
-    at 300px); nothing scrolls
+    shrinks, its text with it, where the place is narrower (its text is 18px at 520px and 10px at
+    300px); nothing scrolls
 - Every series is named in text: by the legend (the bar charts only with several series) and the
     table, and each bar, segment or slice by a tooltip title. In the drawing, bars, segments and
     slices are told apart by colour and parted by a 2px gap of the surface (under forced colors each

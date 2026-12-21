@@ -641,3 +641,34 @@ def test_a_tab_with_an_icon_still_reserves_the_width_of_its_bold_label_and_the_i
 def test_an_unknown_icon_of_a_tab_is_refused() -> None:
     with pytest.raises(ValidationError):
         Tab(key="a", label="A", content=None, icon="nope")  # pyright: ignore[reportArgumentType]
+
+
+def test_a_small_tab_is_26_pixels_high_with_12_pixel_text() -> None:
+    from paive.components._navigation import _TAB, _TAB_SIZES
+
+    small = _TAB_SIZES["small"]
+    assert small is not None
+    assert _TAB_SIZES["medium"] is None
+    # 4px above and below the label and the 2px indicator, in the line of 16px
+    assert "padding:0.25rem 0.5rem" in small.css
+    assert "font-size:0.75rem" in small.css
+    assert "line-height:calc(16 / 12)" in small.css
+    assert "padding:0.5rem 0.75rem" in _TAB.css
+    assert "font-size:0.875rem" in _TAB.css
+
+
+def test_a_tab_has_the_style_of_its_size_and_size_is_a_keyword() -> None:
+    items = [NavTab(label="A", endpoint="/a", icon="home"), NavTab(label="B", endpoint="/b")]
+    target = Target(id="p")
+    medium = render(ui.nav_tabs(*items, current="/a", target=target, label="T"))
+    small = render(ui.nav_tabs(*items, current="/a", target=target, label="T", size="small"))
+    assert small != medium
+    assert medium == render(
+        ui.nav_tabs(*items, current="/a", target=target, label="T", size="medium")
+    )
+    in_page = render(tabs(*_items(), label="x", id="sec"))
+    assert in_page != render(tabs(*_items(), label="x", id="sec", size="small"))
+    with pytest.raises(TypeError):
+        ui.tabs(*_items(), "x", "sec", None, None, "small")  # pyright: ignore[reportCallIssue]
+    with pytest.raises(MarkupError):
+        tabs(*_items(), label="x", id="sec", size="large")  # pyright: ignore[reportArgumentType]

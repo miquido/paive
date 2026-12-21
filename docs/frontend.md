@@ -897,8 +897,9 @@ chips, small buttons inside controls), `--pv-radius-md` for panels (popovers, me
 inside content), `--pv-radius-lg` for the larger boxes (a dialog, a drop zone) and
 `--pv-radius-full` for pills (badges, switch tracks). `--pv-focus` is the ring of the keyboard focus
 of every control (2px, with a 2px gap) and the focus bar of the fields, `--pv-focus-danger` the ring
-of a destructive button, `--pv-bad-fill` the fill of that button (`--pv-accent-text` on it), and
-`--pv-avatar` on `--pv-avatar-soft` the text and the background of the blue avatar.
+of a destructive button and the error bar of a field, `--pv-bad-fill` the fill of that button
+(`--pv-accent-text` on it), and `--pv-avatar` on `--pv-avatar-soft` the text and the background of
+the blue avatar.
 
 Motion has six tokens. The durations are `--pv-duration-fast` (a state changing colour: hover,
 press, selection), `--pv-duration` (something appearing or leaving: an overlay, a menu, a toast, a
@@ -937,9 +938,9 @@ not text: `--pv-border-strong`, the boundary of form controls, and `--pv-icon`, 
 dark `--pv-accent-soft`, is checked over the page and the surface it sits on. Other pairs are not
 promised: the colour of a tone on `--pv-surface-2`, for one, may fall below 4.5:1. The box of a
 field, `--pv-surface-2` without a border, is 1.08:1 to 1.32:1 against the page and the card: a gap
-the design accepts, which the 2px `--pv-focus` bar of a focused field and the `--pv-bad` bar of an
-invalid one make up for in state, not in boundary. The skeleton bars, `--pv-fill` (about 1.2:1), are
-decoration and promised nothing.
+the design accepts, which the 2px `--pv-focus` bar of a focused field and the `--pv-focus-danger`
+bar of an invalid one make up for in state, not in boundary. The skeleton bars, `--pv-fill` (about
+1.2:1), are decoration and promised nothing.
 
 The chart colours are the categorical palette of the charts, in a fixed order: a series keeps its
 colour when others are hidden, and red is left for errors. In the dark scheme each is at least 3:1

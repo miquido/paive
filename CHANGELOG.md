@@ -10,6 +10,8 @@ code and data views and the charts. Changes of the look which applications notic
 
 - The token `--pv-message-own`: the fill of an own (outgoing) chat message, `#ecebff` in light and
     `rgb(85 36 223 / 0.3)` in dark. `chat_message` draws outgoing bubbles in it.
+- `size=` on `ui.tabs` and `ui.nav_tabs`: `"small"` tabs are 26px high with 12px text, for toolbars of
+    a card; `"medium"` (the default) is unchanged.
 
 ### Changed
 
@@ -20,12 +22,12 @@ code and data views and the charts. Changes of the look which applications notic
     and the surface (the promise and its test are narrowed to them; in dark all six do), and
     neighbours are no longer kept apart by luminance in the dark scheme: charts name every series
     in text (a legend, the data table) and part segments and slices by a gap.
-- **Breaking:** the charts are redrawn: 12px text at 520px (was 17px), bars 16 thick when
-    horizontal (at most 56 wide when vertical) with a 4px radius at the data end, a 2px gap of the
-    surface between segments, bars and slices instead of dashed outlines (kept under forced
-    colors), gridlines on the value axis only, no baseline, lines 2px with markers ringed by the
-    surface, an area at 8%, a donut 9.5rem wide (was 14rem) with a ring 20 thick and no
-    percentage on its slices (the legend gives value and share), a sparkline 28px high with a dot
+- **Breaking:** the charts are redrawn: text 18px at 520px and 10px at 300px (was 17px and
+    10px), horizontal bars 16 thick in rows of 34 (vertical ones at most 56 wide) with a 4px
+    radius at the data end, a 2px gap of the surface between segments, bars and slices instead of
+    dashed outlines (kept under forced colors), gridlines on the value axis only, no baseline,
+    lines 2px with markers ringed by the surface, an area at 8%, a donut 12.5rem wide (was 14rem)
+    with a ring 20 thick and no percentage on its slices (the legend gives value and share), a sparkline 28px high with a dot
     at its last point, and a "show data" summary drawn as a small ghost button.
 - **Breaking:** the focus bar of every field box (text fields and areas, the typed inputs, select,
     multi-select, combobox, search, value list, the editors) is now drawn as a 2px bar at the very

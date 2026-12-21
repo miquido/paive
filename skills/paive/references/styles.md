@@ -192,7 +192,7 @@ css = BRANDING.stylesheet()
     `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` the ghost button (no fill at rest),
     `--pv-fill-disabled` every disabled button with a fill (translucent, over the page or the
     surface); `--pv-focus` the ring of every control (2px, 2px gap) and the focus bar of fields,
-    `--pv-focus-danger` the ring of a destructive button, `--pv-bad-fill` its fill with
+    `--pv-focus-danger` the ring of a destructive button and the error bar of a field, `--pv-bad-fill` its fill with
     `--pv-accent-text` on it; `--pv-avatar` on `--pv-avatar-soft` the blue avatar.
 - Motion: `--pv-duration-fast` (a state changing colour), `--pv-duration` (something appearing or
     leaving) and `--pv-duration-slow` (larger moves) in seconds, and the easings `--pv-ease` (also the fades of `update`),
@@ -231,7 +231,7 @@ css = BRANDING.stylesheet()
 | `--pv-fill-disabled`                                                | fill of a disabled button                              | `rgb(9 9 9 / 0.05)`                                              | `rgb(255 255 255 / 0.07)`                                        |
 | `--pv-fill-subtle`                                                  | recessed area: read-only field, stat, editor gutter, drop zone at rest (translucent) | `rgb(9 9 9 / 0.04)`                                | `rgb(255 255 255 / 0.06)`                                        |
 | `--pv-backdrop`                                                     | backdrop behind a modal dialog, a sheet and the side drawer | `rgb(0 0 0 / 0.45)`                                         | `rgb(0 0 0 / 0.65)`                                              |
-| `--pv-focus`, `--pv-focus-danger`                                   | focus ring and bar (3:1); ring of a destructive button | `#461db8`, `#9b2219`                                             | `#a498fe`, `#fa796f`                                             |
+| `--pv-focus`, `--pv-focus-danger`                                   | focus ring and bar (3:1); destructive ring, error bar   | `#461db8`, `#9b2219`                                             | `#a498fe`, `#fa796f`                                             |
 | `--pv-text`, `--pv-muted`                                           | text and secondary text                                | `#090909`, `#525252`                                             | `#ffffff`, `#c6c6c6`                                             |
 | `--pv-text-tertiary`, `--pv-text-disabled`                          | helpers on white, not on grey fills; a disabled text              | `#737373`, `#a3a3a3`                                             | `#a3a3a3`, `#525252`                                             |
 | `--pv-icon`                                                         | icons (3:1)                                            | `#525252`                                                        | `#a3a3a3`                                                        |

@@ -419,6 +419,9 @@ def test_the_sort_button_is_a_target_of_at_least_24px() -> None:
 def test_the_key_of_a_json_row_keeps_its_width() -> None:
     assert _rule(_JSON_KEY, "")["flex"] == "none"
     assert _rule(_JSON_INDEX, "")["flex"] == "none"
+    # a long value goes under its key instead of shrinking to a few characters a line
+    assert _rule(_JSON_VIEW, " details > summary")["flex-wrap"] == "wrap"
+    assert _rule(_JSON_ROW, "")["flex-wrap"] == "wrap"
 
 
 def test_the_rows_of_a_json_view_are_targets_of_at_least_24px() -> None:

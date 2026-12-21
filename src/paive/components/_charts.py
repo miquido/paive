@@ -28,17 +28,19 @@ _MAX_CATEGORIES: Final = 200
 _LIMIT: Final = 1e15
 
 _WIDTH: Final = 520
-_HEIGHT: Final = 240
-_TOP: Final = 20
+_HEIGHT: Final = 300
+_TOP: Final = 24
 _RIGHT: Final = 16
-_BOTTOM: Final = 30
-# a character of the 12px text of the drawing, about
-_CHAR: Final = 6.6
-_CATEGORY_MARGIN: Final = 104
+_BOTTOM: Final = 40
+# a character of the 18px text of the drawing, about
+_CHAR: Final = 9.9
+_CATEGORY_MARGIN: Final = 150
 # the most a margin of drawn text takes of the width - longer texts are cut
 _TEXT_MARGIN: Final = _WIDTH / 3
 # the room a label of a category takes along an axis, in units of the drawing
-_LABEL_SPACE: Final = 56
+_LABEL_SPACE: Final = 84
+# the baseline of the labels under the plot, from its bottom edge
+_LABEL_DROP: Final = 24
 _FEW_BARS: Final = 12
 # the share of the span of values which the axis adds below, for the labels of negative bars
 _LABEL_ROOM: Final = 0.15
@@ -81,16 +83,17 @@ _CAPTION: Final = htmx.style({**TEXT_STYLES["paragraph-medium"], "font-weight": 
 _PLOT: Final = htmx.style(
     display="flex", flex_wrap="wrap", align_items="center", gap="1rem 1.5rem", min_width=0
 )
-# The text of a drawing is 12 units of a viewBox 520 wide, so it is as big on the screen as the
-# drawing is scaled: the drawing fills the room it has, up to 520px (12px text), and shrinks with
-# its text where the room is narrower - nothing scrolls, nothing starts out of sight.
+# The text of a drawing is 18 units of a viewBox 520 wide, so it is as big on the screen as the
+# drawing is scaled: the drawing fills the room it has, up to 520px (18px text), and shrinks with
+# its text where the room is narrower - nothing scrolls, nothing starts out of sight. 18 units is
+# what keeps the text at 10px on a drawing 300px wide, the least it is set in.
 _DRAWING_MAX: Final = "520px"
 _FRAME: Final = htmx.style(
     position="relative", flex="1 1 20rem", min_width=0, max_width=_DRAWING_MAX
 )
 _BARS: Final = htmx.style(display="block", width="100%", max_width=_DRAWING_MAX, height="auto")
 _DONUT: Final = htmx.style(
-    display="block", flex="none", width="9.5rem", max_width="100%", height="auto"
+    display="block", flex="none", width="12.5rem", max_width="100%", height="auto"
 )
 _SPARK: Final = htmx.style(
     display="inline-block", width="6rem", height="1.75rem", vertical_align="middle"
@@ -142,10 +145,10 @@ _DETAILS: Final = htmx.style(
 # the font sizes below are units of the viewBox, scaled with the drawing (see above): no style of
 # the type scale fits them
 _TICK_TEXT: Final = htmx.style(
-    fill="var(--pv-muted)", font_size="12px", font_variant_numeric="tabular-nums"
+    fill="var(--pv-muted)", font_size="18px", font_variant_numeric="tabular-nums"
 )
 _VALUE_TEXT: Final = htmx.style(
-    fill="var(--pv-text)", font_size="12px", font_weight=500, font_variant_numeric="tabular-nums"
+    fill="var(--pv-text)", font_size="18px", font_weight=500, font_variant_numeric="tabular-nums"
 )
 _CENTER_TEXT: Final = htmx.style(
     fill="var(--pv-text)", font_size="20px", font_weight=500, font_variant_numeric="tabular-nums"
@@ -623,7 +626,9 @@ class _Plane(NamedTuple):
                 css=_TICK_TEXT,
             )
 
-        return svg.text(text, x=position, y=self.bottom + 18, text_anchor="middle", css=_TICK_TEXT)
+        return svg.text(
+            text, x=position, y=self.bottom + _LABEL_DROP, text_anchor="middle", css=_TICK_TEXT
+        )
 
     def bar(
         self,
@@ -695,7 +700,7 @@ class _Plane(NamedTuple):
             return svg.text(
                 text,
                 x=middle,
-                y=reach - 6 if positive else reach + 14,
+                y=reach - 6 if positive else reach + 20,
                 text_anchor="middle",
                 css=_VALUE_TEXT,
             )
@@ -930,7 +935,7 @@ def _bar_plane(
     )
     # the last label of the axis is centered at the end of it
     right = max(right, min(_CHAR * max(len(write(tick)) for tick in ticks) / 2, _TEXT_MARGIN / 2))
-    band = _BAR * drawn + _GAP * (drawn - 1) + 12
+    band = _BAR * drawn + _GAP * (drawn - 1) + 18
     height: float = 8 + _BOTTOM + band * count
     axis = _Axis(ticks[0], ticks[-1], _CATEGORY_MARGIN, _WIDTH - right)
     plane: _Plane = _Plane(False, _CATEGORY_MARGIN, 8, _WIDTH - right, height - _BOTTOM, axis)
@@ -942,7 +947,7 @@ def _bar_names(plane: _Plane, band: float, categories: Sequence[str]) -> Sequenc
         return _band_labels(
             categories,
             band,
-            lambda index: (plane.left + band * (index + 0.5), plane.bottom + 18),
+            lambda index: (plane.left + band * (index + 0.5), plane.bottom + _LABEL_DROP),
             anchor="middle",
         )
 
@@ -1108,7 +1113,7 @@ def bar_chart(
     available without the drawing. ``format`` writes a value as text. Without data the ``empty``
     text is shown. The other words - table heads and the generated summary - are ``text``. The
     drawing fills its place up to 520px and shrinks with its text where the place is narrower
-    (12px text at 520px, smaller with it); nothing scrolls.
+    (18px text at 520px, 10px at 300px); nothing scrolls.
 
     ``id`` is the id of the figure - what a ``Target`` of it points at; the ids of the drawing's
     name and description are made from it (``<id>-title``, ``<id>-desc``). Without it the figure
@@ -1386,7 +1391,7 @@ def line_chart(
         *_value_axis(plane, ticks, format),
         *groups,
         *_band_labels(
-            names, spacing, lambda index: (at(index), plane.bottom + 18), anchor="middle"
+            names, spacing, lambda index: (at(index), plane.bottom + _LABEL_DROP), anchor="middle"
         ),
         ident=ident,
     )
@@ -1474,7 +1479,9 @@ def _slice(start: float, sweep: float, /) -> str:
     )
 
 
-# the longest text of the hole, which is about 104 units wide
+# the drawing is shown 12.5rem wide, 200px, so its 152 units are 1.3px each: the small text of the
+# hole, 14 units, is 18px - as big as the text of the other charts at their widest.
+# The longest text of the hole, which is about 104 units wide
 _CENTER_LONG: Final = 6
 _CENTER_MAX: Final = 12
 

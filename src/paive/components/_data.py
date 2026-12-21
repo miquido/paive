@@ -168,8 +168,11 @@ _CODE_COPYABLE: Final = htmx.style(display="grid", gap="0.25rem", min_width=0)
 
 # the rows are 24px tall and indent by 16px a level; a row which opens has a chevron of 14px (drawn,
 # as a native marker differs by browser), a leaf the room of one, so keys and values line up
+# a value too long for the rest of the line goes under its key, which keeps its width, so neither is
+# squeezed to a few characters a line in a narrow view
 _JSON_ROW_LOOK: Final = {
     "display": "flex",
+    "flex-wrap": "wrap",
     "align-items": "baseline",
     "gap": "0.375rem",
     # a target of at least 24px whatever the root size (WCAG 2.5.8)

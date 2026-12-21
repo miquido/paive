@@ -71,7 +71,7 @@ def test_the_drawing_is_an_image_named_and_described_by_its_own_elements() -> No
     (drawing,) = _tags(html, "svg")
     assert drawing["role"] == "img"
     assert drawing["focusable"] == "false"
-    assert drawing["viewBox"] == "0 0 520 240"
+    assert drawing["viewBox"] == "0 0 520 300"
     (title,) = _tags(html, "title")[:1]
     (desc,) = _tags(html, "desc")
     assert drawing["aria-labelledby"] == title["id"]
@@ -258,7 +258,7 @@ def test_a_bar_is_rounded_at_its_data_end_only_and_a_stack_at_its_top() -> None:
     assert len(_tags(drawing, "path")) == 1  # the top one is rounded
 
 
-def test_bars_are_16_thick_in_rows_of_28_and_gridlines_include_zero_without_a_baseline() -> None:
+def test_bars_are_16_thick_in_rows_of_34_and_gridlines_include_zero_without_a_baseline() -> None:
     html = render(
         ui.bar_chart(
             "T",
@@ -268,7 +268,7 @@ def test_bars_are_16_thick_in_rows_of_28_and_gridlines_include_zero_without_a_ba
     )
     first, second = _rects(html)
     assert float(first["height"]) == 16
-    assert float(second["y"]) - float(first["y"]) == 28
+    assert float(second["y"]) - float(first["y"]) == 34
     lines = _tags(html.split("</svg>")[0], "line")
     assert len({line["class"] for line in lines}) == 1  # all gridlines alike, none a baseline
     assert len(lines) == 5  # one for each tick 0 to 4, zero's too
@@ -1149,10 +1149,42 @@ def test_the_drawing_scales_to_its_place_and_nothing_scrolls() -> None:
     ):
         assert "width:100%" in _rule_of(render(chart), sheet)
 
-    # the text is 12 units of a drawing 520 wide: 12px at its widest, smaller with the drawing
+    # the text is 18 units of a drawing 520 wide: 18px at its widest, smaller with the drawing
     assert "max-width:520px" in _rule_of(
         render(ui.bar_chart("T", data=[Datum(label="A", value=1)])), sheet
     )
+
+
+def test_the_text_of_a_drawing_stays_readable_on_a_narrow_place() -> None:
+    sheet = _sheet()
+    for chart in (
+        ui.bar_chart("T", data=[Datum(label="A", value=-1), Datum(label="B", value=3)]),
+        ui.bar_chart("T", data=[Datum(label="A", value=2)], orientation="horizontal"),
+        ui.grouped_bar_chart("T", labels=["a", "b"], series=_series(1, 2), stacked=True),
+        ui.line_chart("T", labels=["a", "b"], series=_series(1, 2)),
+    ):
+        html = render(chart)
+        width = float(_tags(html, "svg")[0]["viewBox"].split()[2])
+        classes = {tag["class"] for tag in _tags(html.split("</svg>")[0], "text")}
+        assert classes
+        for name in classes:
+            rule = re.search(rf"\.{name}\{{([^}}]*)\}}", sheet)
+            assert rule
+            size = re.search(r"font-size:([\d.]+)px", rule.group(1))
+            assert size
+            # the drawing takes the width of its place: at 300px the text is at least 10px
+            assert float(size.group(1)) / width * 300 >= 10
+
+    # the ring is shown at a fixed size, 12.5rem of 16px: its text is as big as the others' at 520px
+    for center in ("12", "a long text"):
+        html = render(ui.donut_chart("T", data=[Datum(label="A", value=1)], center=center))
+        width = float(_tags(html, "svg")[0]["viewBox"].split()[2])
+        (name,) = {tag["class"] for tag in _tags(html.split("</svg>")[0], "text")}
+        rule = _rule_of(html.replace(name, _tags(html, "svg")[0]["class"], 1), sheet)
+        shown = float(re.search(r"width:([\d.]+)rem", rule).group(1)) * 16  # pyright: ignore[reportOptionalMemberAccess]
+        text = re.search(rf"\.{name}\{{[^}}]*font-size:([\d.]+)px", sheet)
+        assert text
+        assert float(text.group(1)) / width * shown >= 18
 
 
 def test_every_series_has_a_pattern_under_forced_colors_and_the_swatch_of_the_legend_shows_it() -> (
