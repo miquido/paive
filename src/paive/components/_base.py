@@ -55,6 +55,7 @@ type Variant = Literal["primary", "secondary", "ghost", "danger", "subtle-danger
 type Size = Literal["small", "medium", "large"]
 type ButtonSize = Literal["small", "medium"]
 type Tone = Literal["info", "success", "warning", "error"]
+type BadgeTone = Literal["accent"] | Tone
 type Heading = Literal[2, 3, 4, 5, 6]
 type Anchor = Literal["start", "end"]
 type TextStyle = Literal[
@@ -245,6 +246,8 @@ TONE_TINTS: Final[Mapping[Tone, Style | None]] = {
     tone: htmx.style(color=paint.text, background=paint.soft) if paint else None
     for tone, (_, paint) in TONES.items()
 }
+# the accent as a tint, no tone: a badge, an avatar
+ACCENT_TINT: Final = htmx.style(color="var(--pv-accent-fg)", background="var(--pv-accent-soft)")
 # the colour of the tone: the icon of a toast, the bar of a waterfall
 TONE_COLORS: Final[Mapping[Tone, Style | None]] = {
     tone: htmx.style(color=paint.color) if paint else None for tone, (_, paint) in TONES.items()
@@ -255,10 +258,13 @@ TONE_MARKS: Final[Mapping[Tone, Style | None]] = {
     for tone, (_, paint) in TONES.items()
 }
 STYLES: Final = Styles.of(
-    style
-    for looks in (TONE_TINTS, TONE_COLORS, TONE_MARKS)
-    for style in looks.values()
-    if style is not None
+    ACCENT_TINT,
+    (
+        style
+        for looks in (TONE_TINTS, TONE_COLORS, TONE_MARKS)
+        for style in looks.values()
+        if style is not None
+    ),
 )
 
 # what a request does to the activated control: it is dropped while another one runs, never

@@ -59,13 +59,16 @@ from paive import (
 )
 from paive.components import (
     VISUALLY_HIDDEN,
+    BadgeTone,
     BulkAction,
     Column,
     ColumnSort,
     Crumb,
     FieldText,
+    GraphLegendItem,
     GraphLink,
     GraphNode,
+    GraphStatus,
     GraphViewport,
     MenuAction,
     MenuLink,
@@ -841,7 +844,7 @@ def title_edit(task: Task, title: str, error: str | None, /) -> Node:
 
 # -- the flow page: a graph of a release pipeline
 
-STAGE_TONES: Mapping[str, Tone] = {"waiting": "info", "running": "warning", "done": "success"}
+STAGE_TONES: Mapping[str, BadgeTone] = {"waiting": "info", "running": "accent", "done": "success"}
 
 
 # the links of the pipeline: a branch (build runs the tests and the lint, which join in the
@@ -867,9 +870,17 @@ def pipeline_links() -> Sequence[GraphLink]:
 
 
 def stage_node(
-    key: str, label: str, status: str, /, *, advance: bool, note: bool = False
+    key: str,
+    label: str,
+    status: str,
+    /,
+    *,
+    advance: bool,
+    note: bool = False,
+    optional: bool = False,
 ) -> GraphNode:
-    """A stage: its name, where it is and, to move it on, a button, or a field for a note.
+    """A stage: its name, a badge for where it is, a line for what comes next and, to move it on,
+    a button, or a field for a note. An ``optional`` stage has a dashed edge.
 
     ``label`` is the name in the language of the request and ``status`` the key of the state
     (``waiting``, ``running``, ``done``), whose word comes from the texts of the language.
@@ -881,9 +892,10 @@ def stage_node(
     return GraphNode(
         key=key,
         label=label,
+        status=GraphStatus(text=words.stage_states[status], tone=STAGE_TONES[status]),
+        description=words.stage_notes[status],
+        line="dashed" if optional else "solid",
         content=ui.vstack(
-            ui.text(label, weight="medium"),
-            ui.badge(words.stage_states[status], tone=STAGE_TONES[status]),
             ui.button(
                 words.advance,
                 Action(endpoint=Endpoint(actions.advance_stage, key=key)),
@@ -896,7 +908,9 @@ def stage_node(
             ui.field(words.note, name="note", id=f"note-{key}") if note else None,
             gap="small",
             align="center",
-        ),
+        )
+        if advance or note
+        else None,
     )
 
 
@@ -904,9 +918,19 @@ def stage_node(
 def pipeline() -> Node:
     words = ctx.state(ShowcaseTexts)
     return ui.graph(
-        *(stage_node(key, words.stages[key], PIPELINE[key], advance=True) for key in STAGES),
+        *(
+            stage_node(key, words.stages[key], PIPELINE[key], advance=True, optional=key == "lint")
+            for key in STAGES
+        ),
         links=pipeline_links(),
         label=words.pipeline_title,
+        legend=[
+            GraphLegendItem(label=words.legend["hands"]),
+            GraphLegendItem(label=words.legend["optional"], line="dashed"),
+            GraphLegendItem(label=words.legend["approved"], tone="success"),
+            GraphLegendItem(label=words.legend["sent_back"], tone="warning"),
+            GraphLegendItem(label=words.legend["rolled_back"], tone="error"),
+        ],
     )
 
 

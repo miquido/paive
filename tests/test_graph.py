@@ -11,8 +11,10 @@ from paive.components import (
     GRAPH,
     STYLES,
     GraphDirection,
+    GraphLegendItem,
     GraphLink,
     GraphNode,
+    GraphStatus,
     GraphViewport,
     IconName,
     Size,
@@ -875,3 +877,164 @@ def test_the_frame_is_the_canvas_with_28px_zoom_buttons() -> None:
     sheet = STYLES.stylesheet()
     assert "background:var(--pv-bg)" in sheet
     assert "width:1.75rem" in sheet
+
+
+# -- the status, the description and the line of a node
+
+
+def test_a_node_with_a_status_and_a_description_has_a_title_a_badge_and_a_meta_line() -> None:
+    html = render(
+        ui.graph(
+            _node(
+                "a",
+                "Writer",
+                status=GraphStatus(text="Running", tone="accent"),
+                description="1.4 s",
+            ),
+            label="G",
+        )
+    )
+    title = html.index(">Writer</div>")
+    assert title < html.index(">Running</span>") < html.index(">1.4 s</div>")
+    assert "var(--pv-accent-soft)" in STYLES.stylesheet()
+
+
+def test_the_content_of_a_node_with_a_status_comes_after_the_meta_line() -> None:
+    html = render(
+        ui.graph(
+            _node(
+                "a",
+                "Writer",
+                status=GraphStatus(text="Running"),
+                description="in queue",
+                content=htmx.p("Details"),
+            ),
+            label="G",
+        )
+    )
+    assert html.index("in queue") < html.index("<p>Details</p>")
+    assert ">Writer</div>" in html
+
+
+def test_a_description_alone_has_no_badge() -> None:
+    html = render(ui.graph(_node("a", "Writer", description="not needed"), label="G"))
+    assert ">Writer</div>" in html
+    assert ">not needed</div>" in html
+    assert "<span" not in html
+
+
+def test_a_node_without_a_status_or_description_renders_as_before() -> None:
+    html = render(ui.graph(_node("a", "Plain", content=htmx.p("Rich")), label="G"))
+    assert "><p>Rich</p></div>" in html
+    assert html.count("Plain") == 1  # only the aria-label
+
+
+def test_the_text_of_a_status_and_of_a_description_is_escaped_and_not_blank() -> None:
+    html = render(
+        ui.graph(
+            _node("a", status=GraphStatus(text=HOSTILE), description=HOSTILE),
+            label="G",
+        )
+    )
+    assert "<script>" not in html
+    with pytest.raises((ValidationError, MarkupError)):
+        GraphStatus(text=" ")
+
+    with pytest.raises((ValidationError, MarkupError)):
+        _node("a", description=" ")
+
+
+def test_an_unknown_status_tone_is_refused() -> None:
+    with pytest.raises((ValidationError, MarkupError)):
+        GraphStatus(text="x", tone="loud")  # pyright: ignore[reportArgumentType]
+
+
+def test_a_dashed_node_has_a_dashed_edge_and_the_text_stays_as_it_is() -> None:
+    html = render(ui.graph(_node("a", line="dashed"), _node("b"), label="G"))
+    dashed = re.search(r'class="([^"]*)"[^>]*data-graph-node="a"', html) or re.search(
+        r'data-graph-node="a"[^>]*class="([^"]*)"', html
+    )
+    solid = re.search(r'data-graph-node="b"[^>]*class="([^"]*)"', html) or re.search(
+        r'class="([^"]*)"[^>]*data-graph-node="b"', html
+    )
+    assert dashed is not None
+    assert solid is not None
+    assert len(dashed.group(1).split()) == len(solid.group(1).split()) + 1
+    sheet = STYLES.stylesheet()
+    assert "border-style:dashed" in sheet
+    assert "opacity" not in sheet.split("border-style:dashed")[1].split("}")[0]
+
+
+def test_an_unknown_node_line_is_refused() -> None:
+    with pytest.raises((ValidationError, MarkupError)):
+        _node("a", line="wavy")
+
+
+# -- the legend
+
+
+def _legend_graph(*items: GraphLegendItem, **more: object) -> str:
+    return render(
+        ui.graph(
+            _node("a"),
+            _node("b"),
+            links=[_link("a", "b"), _link("a", "b", tone="success", line="dashed")],
+            label="G",
+            legend=items,
+            **more,  # pyright: ignore[reportArgumentType]
+        )
+    )
+
+
+def test_the_legend_draws_only_the_styles_some_link_uses() -> None:
+    html = _legend_graph(
+        GraphLegendItem(label="Hands over"),
+        GraphLegendItem(label="Optional", line="dashed"),
+        GraphLegendItem(label="Approved later", tone="success", line="dashed"),
+        GraphLegendItem(label="Failed", tone="error"),
+    )
+    assert "Hands over" in html
+    assert "Approved later" in html
+    assert "Optional" not in html
+    assert "Failed" not in html
+    assert html.index("Hands over") < html.index("Approved later")
+
+
+def test_a_legend_with_no_style_in_use_is_not_drawn() -> None:
+    html = _legend_graph(GraphLegendItem(label="Failed", tone="error"))
+    assert 'aria-label="Legend"' not in html
+    assert "Failed" not in html
+    assert 'aria-label="Legend"' not in _legend_graph()
+
+
+def test_the_legend_is_a_named_list_after_the_view_and_outside_the_zoom() -> None:
+    html = _legend_graph(GraphLegendItem(label="Hands over"), viewport=GraphViewport())
+    assert '<ul aria-label="Legend"' in html
+    assert html.index("data-graph-tools") < html.index('aria-label="Legend"')
+    # the zoom scales the canvas inside the view only: the legend follows the toolbar, a child of
+    # the root, which is no part of the view
+    assert html.index("data-graph-canvas") < html.index("data-graph-tools")
+
+
+@pytest.mark.asyncio
+async def test_the_name_of_the_legend_is_a_text() -> None:
+    async with ctx.scope("t", Texts(graph_legend_label="Legenda")):
+        assert 'aria-label="Legenda"' in _legend_graph(GraphLegendItem(label="Hands over"))
+
+
+def test_an_unknown_legend_style_or_a_blank_label_is_refused() -> None:
+    with pytest.raises((ValidationError, MarkupError)):
+        GraphLegendItem(label="x", tone="loud")  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises((ValidationError, MarkupError)):
+        GraphLegendItem(label="x", line="wavy")  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises((ValidationError, MarkupError)):
+        GraphLegendItem(label=" ")
+
+
+def test_the_samples_of_the_legend_have_the_colour_and_the_dash_of_the_links() -> None:
+    sheet = STYLES.stylesheet()
+    assert "stroke:var(--pv-border-strong)" in sheet
+    assert "stroke:var(--pv-ok)" in sheet
+    assert "stroke-dasharray:4 4" in sheet

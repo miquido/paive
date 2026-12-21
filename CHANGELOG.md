@@ -13,6 +13,11 @@ code and data views and the charts. Changes of the look which applications notic
     are said after the row to assistive technology, shown as a tip on hover and focus of the row
     and listed at the end of its details (a row with marks and no `detail` opens to the list).
     A warning or error row draws an icon before its description in the readable colour of the tone.
+- `GraphNode(status=, description=, line=)`: a status badge (`GraphStatus(text, tone)`) and one muted
+    line under the title of a node, and a dashed edge for a skipped node; `ui.graph(legend=)` with
+    `GraphLegendItem(label, tone, line)`: a legend under the graph of the styles of link in use. New
+    text: `Texts.graph_legend_label` (`Legend`).
+- `"accent"` is a badge tone, on `ui.badge` and `GraphStatus` (`BadgeTone`, a `Tone` or `"accent"`).
 - The token `--pv-message-own`: the fill of an own (outgoing) chat message, `#ecebff` in light and
     `rgb(85 36 223 / 0.3)` in dark. `chat_message` draws outgoing bubbles in it.
 - `size=` on `ui.tabs` and `ui.nav_tabs`: `"small"` tabs are 26px high with 12px text, for toolbars of

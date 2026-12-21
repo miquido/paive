@@ -1,5 +1,5 @@
 import re
-from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence
+from collections.abc import Mapping, MutableMapping, MutableSequence, Sequence, Set
 from typing import Annotated, Final, Literal
 
 from haiway import State, Verifier
@@ -37,8 +37,10 @@ from paive._hooks import (
 from paive._routing import Address, address_for
 from paive.components._base import (
     KEY_TEXT,
+    NEUTRAL_EDGE,
     TEXT_STYLES,
     TONES,
+    BadgeTone,
     Size,
     Target,
     Tone,
@@ -53,6 +55,7 @@ from paive.components._base import (
     refuse_live_without_id,
 )
 from paive.components._buttons import icon_button
+from paive.components._feedback import badge
 from paive.components._graph_layout import (
     GraphLayout,
     Slot,
@@ -161,7 +164,8 @@ _VIEWPORTS: Final[Mapping[Size, Style]] = {
 _VIEWPORT: Final = htmx.style(
     display="grid",
     grid_template_columns="minmax(0, 1fr)",
-    grid_template_rows="minmax(0, 1fr)",
+    # the second row is the legend, which has none of the height when there is no legend
+    grid_template_rows="minmax(0, 1fr) auto",
     background="var(--pv-bg)",
     # an edge for forced-colors mode; an outline, so the view keeps its size
     outline="1px solid transparent",
@@ -288,6 +292,37 @@ _NODE: Final = htmx.style(
         " > * + *": {"margin-block-start": "0.5rem"},
     },
 )
+# a node with a status or a description: the title, the badge and the meta line are the three lines
+# of the board, 8px apart by the margin of ``_NODE``
+_NODE_TITLE: Final = htmx.style({**TEXT_STYLES["paragraph-medium"], "font-weight": 500})
+_NODE_STATUS: Final = htmx.style(display="flex")
+_NODE_META: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
+# a node which is skipped: its text stays as it is, only the edge is dashed
+_LINES: Final[Mapping[GraphLine, Style | None]] = {
+    "solid": None,
+    "dashed": htmx.style(border_style="dashed", border_color=NEUTRAL_EDGE),
+}
+_LEGEND: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
+    display="flex",
+    flex_wrap="wrap",
+    gap="0.25rem 1rem",
+    margin=0,
+    padding="0.5rem 1rem",
+    list_style="none",
+    color="var(--pv-muted)",
+)
+_LEGEND_ITEM: Final = htmx.style(display="flex", align_items="center", gap="0.375rem")
+# the sample of a link: its colour and its dash, as the drawn path has them
+_SAMPLE: Final = htmx.style(flex="none", stroke_width="1.5")
+_SAMPLE_TONES: Final[Mapping[Tone, Style]] = {
+    tone: htmx.style(stroke="var(--pv-border-strong)" if paint is None else paint.color)
+    for tone, (_, paint) in TONES.items()
+}
+_SAMPLE_LINES: Final[Mapping[GraphLine, Style | None]] = {
+    "solid": None,
+    "dashed": htmx.style(stroke_dasharray="4 4"),
+}
 _WAYPOINT: Final = htmx.style(
     flex="none",
     width=_WAYPOINT_SIZE,
@@ -308,6 +343,15 @@ STYLES: Final = Styles.of(
     _GRAPH_TONES,
     (style for styles in _DIRECTIONS.values() for style in styles),
     _NODE,
+    (style for style in _LINES.values() if style is not None),
+    _NODE_TITLE,
+    _NODE_STATUS,
+    _NODE_META,
+    _LEGEND,
+    _LEGEND_ITEM,
+    _SAMPLE,
+    _SAMPLE_TONES.values(),
+    (style for style in _SAMPLE_LINES.values() if style is not None),
     _WAYPOINT,
 )
 
@@ -323,6 +367,22 @@ def _key(value: str) -> str:
         )
 
     return value
+
+
+class GraphStatus(State):
+    """The status badge of a ``GraphNode``.
+
+    Parameters
+    ----------
+    text : str
+        What the badge says, not blank.
+    tone : BadgeTone
+        The look of the badge (``info``, the default, ``success``, ``warning``, ``error`` or
+        ``accent``).
+    """
+
+    text: Annotated[str, Verifier(named("A graph node status"))]
+    tone: BadgeTone = "info"
 
 
 class GraphNode(State):
@@ -342,11 +402,26 @@ class GraphNode(State):
         What the node shows - any node. When ``None`` the node shows its ``label`` as plain text:
         that is the only way the label becomes text of the node, otherwise it is the accessible
         name alone, so say it in the content.
+    status : GraphStatus | None
+        A badge under the title. With a ``status`` or a ``description`` the node shows its
+        ``label`` as the title, then the badge, then the description (a muted line), and the
+        ``content`` after them when there is one: the three lines have the same rhythm in every
+        node. The status is said in words, never by the colour alone.
+    description : str | None
+        A short muted line under the badge (or the title), such as what happens next or how long it
+        took; not blank when given.
+    line : GraphLine
+        ``"dashed"`` draws the edge of the node dashed, for a node which is skipped or optional. Its
+        text stays as readable as any - it is not a disabled look, the node can still be used - so
+        say it in a ``status``.
     """
 
     key: Annotated[str, Verifier(_key)]
     label: Annotated[str, Verifier(named("A graph node label"))]
     content: Child = None
+    status: GraphStatus | None = None
+    description: Annotated[str | None, Verifier(named_or_none("A graph node description"))] = None
+    line: GraphLine = "solid"
 
 
 class GraphLink(State):
@@ -375,6 +450,24 @@ class GraphLink(State):
     start: str
     end: str
     label: Annotated[str | None, Verifier(named_or_none("A graph link label"))] = None
+    tone: Tone = "info"
+    line: GraphLine = "solid"
+
+
+class GraphLegendItem(State):
+    """One entry of the legend of a ``graph``: a sample of a style of link and what it means.
+
+    Parameters
+    ----------
+    label : str
+        What the style means, not blank.
+    tone : Tone
+        The ``tone`` of the links it describes.
+    line : GraphLine
+        The ``line`` of the links it describes.
+    """
+
+    label: Annotated[str, Verifier(named("A graph legend label"))]
     tone: Tone = "info"
     line: GraphLine = "solid"
 
@@ -445,15 +538,57 @@ def _node(
     links_label: str,
     /,
 ) -> Node:
+    body: Sequence[Child]
+    if node.status is None and node.description is None:
+        body = [node.label if node.content is None else node.content]
+    else:
+        body = [
+            htmx.div(node.label, css=_NODE_TITLE),
+            None
+            if node.status is None
+            else htmx.div(badge(node.status.text, tone=node.status.tone), css=_NODE_STATUS),
+            None if node.description is None else htmx.div(node.description, css=_NODE_META),
+            None if node.content is None else htmx.div(node.content),
+        ]
     return htmx.div(
-        node.label if node.content is None else node.content,
+        *body,
         htmx.ul(*links, aria_label=links_label, css=VISUALLY_HIDDEN) if links else None,
         id=None if graph_id is None else f"{graph_id}-{node.key}",
         role="group",
         aria_label=node.label,
         data={GRAPH_NODE: node.key},
-        css=_NODE,
+        css=[_NODE, *picked(_LINES, node.line, "graph node line")],
     )
+
+
+def _legend(legend: Sequence[GraphLegendItem], links: Sequence[GraphLink], name: str, /) -> Node:
+    # a sample of every item is built, so a style which is no style is refused whether a link uses
+    # it or not; the legend is only the styles in use
+    samples: Sequence[tuple[GraphLegendItem, Node]] = [
+        (
+            item,
+            svg.svg(
+                svg.line(x1=0, y1=4, x2=28, y2=4),
+                width=28,
+                height=8,
+                aria_hidden=True,
+                focusable="false",
+                css=[
+                    _SAMPLE,
+                    *picked(_SAMPLE_TONES, item.tone, "graph legend tone"),
+                    *picked(_SAMPLE_LINES, item.line, "graph legend line"),
+                ],
+            ),
+        )
+        for item in legend
+    ]
+    used: Set[tuple[Tone, GraphLine]] = {(link.tone, link.line) for link in links}
+    items: Sequence[Node] = [
+        htmx.li(sample, item.label, css=_LEGEND_ITEM)
+        for item, sample in samples
+        if (item.tone, item.line) in used
+    ]
+    return htmx.ul(*items, aria_label=name, css=_LEGEND) if items else None
 
 
 def _slot(
@@ -487,6 +622,7 @@ def graph(
     link_text: str | None = None,
     link_labelled_text: str | None = None,
     viewport: GraphViewport | None = None,
+    legend: Sequence[GraphLegendItem] = (),
 ) -> Node:
     """An interactive display of a directed graph: nodes, which are containers for any content,
     and the arrows between them.
@@ -545,6 +681,11 @@ def graph(
     without an action. Without a viewport the graph is as high as its content, has no frame, no
     buttons and no zoom.
 
+    A ``legend`` is a list under the view, outside the zoom: a sample (a short line in the colour
+    and the dash of the link) with the label of each item whose ``tone`` and ``line`` some link of
+    the graph has - the styles no link uses are left out, and so is the whole list when none is
+    used. It is named by the ``Texts`` field ``graph_legend_label``.
+
     Parameters
     ----------
     *nodes : GraphNode
@@ -572,6 +713,8 @@ def graph(
     viewport : GraphViewport | None
         The frame, its height and the names of its buttons; ``None``, the default, is a graph with
         no frame, no zoom and no buttons.
+    legend : Sequence[GraphLegendItem]
+        What each style of link means; only the ones some link uses are drawn.
 
     Raises
     ------
@@ -579,7 +722,8 @@ def graph(
         When a key is used by two nodes, a link names a key which is no node or joins a node to
         itself, ``live_endpoint`` is given without ``id``, the label or a text is blank, a text
         uses another placeholder or leaves out ``{end}``, or the direction or the height of the
-        viewport is not one of the values.
+        viewport is not one of the values, or the tone or the line of a node status, a node
+        or a legend item is not one of the values.
     """
     name: str = accessible_name(label, what="A graph label")
     graph_id: str | None = own_id(id, what="Graph id")
@@ -682,6 +826,7 @@ def graph(
             css=[_GRAPH_VIEW, *([_VIEWPORT_VIEW] if framed else [])],
         ),
         tools,
+        _legend(legend, links, accessible_name(texts.graph_legend_label, what="The legend label")),
         id=graph_id,
         data={GRAPH: direction}
         | ({GRAPH_STEPS: " ".join(str(step) for step in _ZOOM_STEPS)} if framed else {}),

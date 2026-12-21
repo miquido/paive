@@ -19,10 +19,10 @@ from paive.components import (
     Option,
     Row,
     Target,
-    Tone,
 )
 from paive.components import _buttons as components_buttons
 from paive.components._base import (
+    ACCENT_TINT,
     HEADINGS,
     SPINNER,
     STATE_MOTION,
@@ -324,11 +324,11 @@ def _declared(style: Style, property_: str, /) -> str | None:
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 @pytest.mark.parametrize(
     ("base", "tones"),
-    [(_BADGE, TONE_TINTS), (_TAG, TONE_TINTS)],
-    ids=["badge", "tag"],
+    [(_BADGE, TONE_TINTS), (_TAG, TONE_TINTS), (_BADGE, {"accent": ACCENT_TINT})],
+    ids=["badge", "tag", "badge-accent"],
 )
 def test_the_text_of_a_badge_and_a_tag_is_readable_on_their_tint(
-    scheme: int, base: Style, tones: Mapping[Tone, Style | None]
+    scheme: int, base: Style, tones: Mapping[str, Style | None]
 ) -> None:
     colors = scheme_values(scheme)
     # a tint is read over the surface and over the page
@@ -394,6 +394,7 @@ def test_link_button_and_others() -> None:
     assert 'role="alert"' in render(message("bad", tone="error"))
     assert 'role="status"' in render(message("ok", tone="success"))
     assert _name(TONE_TINTS["warning"]) in render(badge("beta", tone="warning"))
+    assert _name(ACCENT_TINT) in render(badge("running", tone="accent"))
     assert "<h3>Title</h3>" in render(card(htmx.p("body"), title="Title"))
 
 

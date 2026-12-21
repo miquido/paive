@@ -533,7 +533,7 @@ Layout and content:
     `{count}` only (else `MarkupError`); a negative `context` is a `MarkupError`. It scrolls sideways
     with the same edge fade as `ui.table`.
 - `ui.message(text, *, tone="info", id=None)`, `ui.badge(text, *, tone=)`: tones `info`, `success`,
-    `warning`, `error`; errors and warnings are alerts. `ui.loading()`,
+    `warning`, `error` (`ui.badge` also `accent`, a `BadgeTone`); errors and warnings are alerts. `ui.loading()`,
     `ui.lazy(*placeholder, endpoint, id=None)` (asks `endpoint` with a `GET` once, as soon as it is in
     the page - also on a guarded page before its release; the answer replaces it: answer with the
     content alone, `fragment_response`; the placeholder is a `loading` notice when none is given;
@@ -631,8 +631,8 @@ Navigation, overlays and updates:
     `STREAM_END`. A message of 500 spans is some 330 to 400 kB: keep `max_spans` modest for a live
     trace. No script, but for keeping opened rows open in a live one.
 - `ui.graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None,
-    links_label=None, link_text=None, link_labelled_text=None, viewport=None)` with `GraphNode(key=, label=,
-    content=None)` and `GraphLink(start=, end=, label=None, tone="info", line="solid")`
+    links_label=None, link_text=None, link_labelled_text=None, viewport=None, legend=())` with `GraphNode(key=, label=,
+    content=None, status=None, description=None, line="solid")`, `GraphStatus(text=, tone="info")`, `GraphLegendItem(label=, tone="info", line="solid")` and `GraphLink(start=, end=, label=None, tone="info", line="solid")`
     (`paive.components`; `GraphDirection` is `"down"` or `"right"`, `GraphLine` `"solid"` or
     `"dashed"`, `Size` `"small"`, `"medium"` or `"large"`, `GraphViewport(height="medium",
     zoom_in_label=None, zoom_out_label=None, fit_label=None)`): a directed graph whose nodes hold any components. A `key` is 1 to 32 letters,
@@ -653,6 +653,7 @@ Navigation, overlays and updates:
     `region` (its scrolling area, `data-graph-view`, is the region and takes the focus; the root
     has no role), each node a labelled `group`; a visually hidden list in each node says "Leads to ..." for each link which leaves it
     (the `Texts` fields `graph_links_label`, `graph_link_text` and `graph_link_labelled_text`).
+    A node with a `status` (a badge, `BadgeTone`) or a `description` (a muted line) draws its label as the title, then the badge, the line and the `content`; `line="dashed"` draws its edge dashed (skipped, optional). The `legend` (a list under the graph, outside the zoom, named by `Texts.graph_legend_label`) draws a sample for each `GraphLegendItem` whose `tone` and `line` some link has.
     `viewport` (`ui.graph(..., viewport=GraphViewport(height="large"))` for a graph too large for its place) frames the
     graph at a fixed height (20rem, 32rem, or the greater of 32rem and 80% of the window height),
     bordered like `scroll_area`, scrolling both ways, with a toolbar in the top end corner: Zoom

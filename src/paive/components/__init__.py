@@ -67,6 +67,7 @@ from paive.components._base import (
     Action,
     ActionAttributes,
     Anchor,
+    BadgeTone,
     ButtonSize,
     Heading,
     Method,
@@ -108,9 +109,11 @@ from paive.components._fields import (
 from paive.components._forms import ActionsAlign, FormMethod
 from paive.components._graph import (
     GraphDirection,
+    GraphLegendItem,
     GraphLine,
     GraphLink,
     GraphNode,
+    GraphStatus,
     GraphViewport,
 )
 from paive.components._icons import ICON_NAMES, IconName
@@ -204,6 +207,7 @@ __all__ = (
     "Address",
     "Align",
     "Anchor",
+    "BadgeTone",
     "BulkAction",
     "ButtonSize",
     "ChartPending",
@@ -227,9 +231,11 @@ __all__ = (
     "FormMethod",
     "Gap",
     "GraphDirection",
+    "GraphLegendItem",
     "GraphLine",
     "GraphLink",
     "GraphNode",
+    "GraphStatus",
     "GraphViewport",
     "Handler",
     "Heading",

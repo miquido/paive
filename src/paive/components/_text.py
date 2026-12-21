@@ -9,6 +9,7 @@ from paive._routing import Address, address_for
 from paive.branding import DARK_MEDIA, THEME_DARK, THEME_LIGHT, Branding
 from paive.components import _icons
 from paive.components._base import (
+    ACCENT_TINT,
     HEADINGS,
     STATE_MOTION,
     TEXT_STYLES,
@@ -163,14 +164,12 @@ _AVATAR: Final = htmx.style(
     vertical_align="middle",
     border_radius="50%",
 )
-# the pairs of an avatar: two of its own, then the tints of success and warning, declared with the
-# other tone tints
-_AVATAR_OWN_TINTS: Final[Sequence[Style]] = (
-    htmx.style(color="var(--pv-accent-fg)", background="var(--pv-accent-soft)"),
-    htmx.style(color="var(--pv-avatar)", background="var(--pv-avatar-soft)"),
-)
+_AVATAR_TINT: Final = htmx.style(color="var(--pv-avatar)", background="var(--pv-avatar-soft)")
+# the pairs of an avatar: the accent tint and one of its own, then the tints of success and warning,
+# declared with the other tone tints
 _AVATAR_TINTS: Final[Sequence[Style]] = (
-    *_AVATAR_OWN_TINTS,
+    ACCENT_TINT,
+    _AVATAR_TINT,
     *picked(TONE_TINTS, "success", "tone"),
     *picked(TONE_TINTS, "warning", "tone"),
 )
@@ -279,7 +278,7 @@ STYLES: Final = Styles.of(
     _TAG_REMOVABLE,
     _TAG_REMOVE,
     _AVATAR,
-    _AVATAR_OWN_TINTS,
+    _AVATAR_TINT,
     _AVATAR_SIZES.values(),
     _AVATAR_IMAGE,
     _AVATAR_GROUP,

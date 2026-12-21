@@ -141,6 +141,8 @@ OUTSIDE_UI = {
     "graph_zoom_in_label",
     "graph_zoom_out_label",
     "graph_fit_label",
+    # the name of the list of the legend of a graph: said from ``Texts`` alone
+    "graph_legend_label",
     # what a span of a tone says, of a waterfall: said from ``Texts`` alone, a per-call
     # ``span_text`` does not apply to it
     "waterfall_success_text",

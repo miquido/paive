@@ -73,6 +73,8 @@ class ShowcaseTexts(State):
     stages: Mapping[str, str]  # the stages of the pipeline, by key
     live_stages: Mapping[str, str]
     stage_states: Mapping[str, str]  # waiting, running, done
+    stage_notes: Mapping[str, str]  # the line under the badge of a stage, by state
+    legend: Mapping[str, str]  # the legend of the pipeline, by name
     advance: str
     remove: str
     note: str
@@ -204,6 +206,14 @@ ENGLISH = Language(
             },
             live_stages={"queue": "Queue", "build": "Build", "test": "Test", "ship": "Ship"},
             stage_states={"waiting": "waiting", "running": "running", "done": "done"},
+            stage_notes={"waiting": "in queue", "running": "in progress", "done": "finished"},
+            legend={
+                "hands": "Hands over",
+                "optional": "Optional / cached",
+                "approved": "Approved",
+                "sent_back": "Sent back",
+                "rolled_back": "Rolled back",
+            },
             advance="Advance",
             remove="Remove",
             note="Note",
@@ -329,6 +339,7 @@ POLISH = Language(
         graph_zoom_in_label="Powiększ",
         graph_zoom_out_label="Pomniejsz",
         graph_fit_label="Dopasuj do widoku",
+        graph_legend_label="Legenda",
         waterfall_span_text="zaczyna się po {start}, trwa {duration}",
         waterfall_running_text="zaczyna się po {start}, wciąż trwa",
         waterfall_running="w toku",
@@ -456,6 +467,14 @@ POLISH = Language(
                 "ship": "Wysyłka",
             },
             stage_states={"waiting": "czeka", "running": "w toku", "done": "gotowe"},
+            stage_notes={"waiting": "w kolejce", "running": "trwa", "done": "zakończone"},
+            legend={
+                "hands": "Przekazuje",
+                "optional": "Opcjonalne / z pamięci",
+                "approved": "Zatwierdzone",
+                "sent_back": "Odesłane",
+                "rolled_back": "Wycofane",
+            },
             advance="Dalej",
             remove="Usuń",
             note="Notatka",

@@ -212,6 +212,27 @@ const clashesOf = (root, limits) => {
   return { found, names: labels.map((label) => label.name) };
 };
 
+test("the legend names the styles of link in use, outside the view, and a skipped stage has a dashed edge", async ({
+  page,
+}) => {
+  await page.goto("/flow");
+  const graph = pipeline(page);
+  await attached(graph);
+  const legend = graph.getByRole("list", { exact: true, name: "Legend" });
+  await expect(legend.getByRole("listitem")).toHaveText([
+    "Hands over",
+    "Optional / cached",
+    "Approved",
+    "Sent back",
+    "Rolled back",
+  ]);
+  const view = graph.locator("xpath=./*[@data-graph-view]");
+  const [below, above] = await Promise.all([legend.boundingBox(), view.boundingBox()]);
+  expect(below.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
+  await expect(stage(graph, "Lint")).toHaveCSS("border-top-style", "dashed");
+  await expect(stage(graph, "Build")).toHaveCSS("border-top-style", "solid");
+});
+
 test("no label of a graph overlaps another, a stage or the stroke of another link", async ({
   page,
 }) => {

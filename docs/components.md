@@ -38,16 +38,16 @@ What every component shares:
     as an empty name leaves the element unnamed; optional names are checked when given. A name which
     belongs to an item is checked by its type, so a blank one cannot be built (a `ValidationError`):
     `Option`, `DescribedOption`, `OptionGroup`, `FieldText`, `NavItem`, `NavSection`, `NavTab`,
-    `Tab`, `LazyTab`, `Crumb`, `BulkAction`, `AccordionItem`, `MenuAction`, `MenuLink`, `GraphNode`
-    and `GraphLink`; the label of a `button`, `menu`, `popover`, `open_dialog`, `link_button` or
-    `tooltip`, the title of a `header_bar` and the summary of a `disclosure` are checked where they
-    are a plain text (a node is not looked into). A text which overrides what a setting shows -
-    `copy_label` without `copy=True`, `new_tab_text` without `external=True`, `remove_label` without
-    `remove`, `select_label` without a `selection`, `required_text` without `required=True`,
-    `dismiss_label` or `action` of a toast which fades, `folded` of a `text_diff` with
-    `context=None` - is a `MarkupError`, never silently ignored. A text parameter which is `None`
-    for "absent" (the optional `label` of `vstack`, `card`'s `title`, `select`'s `placeholder`) has
-    no `Texts` field
+    `Tab`, `LazyTab`, `Crumb`, `BulkAction`, `AccordionItem`, `MenuAction`, `MenuLink`, `GraphNode`,
+    `GraphStatus`, `GraphLegendItem` and `GraphLink`; the label of a `button`, `menu`, `popover`,
+    `open_dialog`, `link_button` or `tooltip`, the title of a `header_bar` and the summary of a
+    `disclosure` are checked where they are a plain text (a node is not looked into). A text which
+    overrides what a setting shows - `copy_label` without `copy=True`, `new_tab_text` without
+    `external=True`, `remove_label` without `remove`, `select_label` without a `selection`,
+    `required_text` without `required=True`, `dismiss_label` or `action` of a toast which fades,
+    `folded` of a `text_diff` with `context=None` - is a `MarkupError`, never silently ignored. A
+    text parameter which is `None` for "absent" (the optional `label` of `vstack`, `card`'s `title`,
+    `select`'s `placeholder`) has no `Texts` field
 - **Addresses are handlers.** Every address a component takes (`endpoint`, `<what>_endpoint`,
     `href`, `current`) is an `Address`: the handler of a route, or
     `Endpoint(handler, task_id=7, query={"tab": "history"})` for path parameters and a query, with
@@ -397,17 +397,17 @@ Accessibility and behaviour:
 
 ## Feedback
 
-| Component                                                                              | Purpose                                                                               |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `message(text, *, tone="info", id=None)`                                               | A notice: `info`, `success` (`role="status"`), `warning` and `error` (`role="alert"`) |
-| `badge(text, *, tone="info")`                                                          | A short status label in the tone's colour                                             |
-| `progress(label, *, value=None, max=1.0, show_value=True)`                             | How far something has got; indeterminate without a `value`                            |
-| `meter(label, *, value, min=0, max=1, low=None, high=None, optimum=None, format=None)` | A measure within a known range - disk used, a score - not progress                    |
-| `spinner(label=None)`                                                                  | A turning ring with its label beside it                                               |
-| `skeleton(lines=3, label=None)`                                                        | Grey blocks standing for text which is on its way                                     |
-| `loading(label=None)`                                                                  | The placeholder of a fragment which loads when it appears                             |
-| `lazy(*placeholder, endpoint, id=None)`                                                | Content asked for once, as soon as it is in the page, the `placeholder` until then    |
-| `empty_state(*children, title, heading_level=3, icon=None, actions=None, id=None)`     | What a list or panel shows when it has nothing, and what to do about it               |
+| Component                                                                              | Purpose                                                                                    |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `message(text, *, tone="info", id=None)`                                               | A notice: `info`, `success` (`role="status"`), `warning` and `error` (`role="alert"`)      |
+| `badge(text, *, tone="info")`                                                          | A short status label in the tone's colour; `tone` is a `BadgeTone`: a `Tone` or `"accent"` |
+| `progress(label, *, value=None, max=1.0, show_value=True)`                             | How far something has got; indeterminate without a `value`                                 |
+| `meter(label, *, value, min=0, max=1, low=None, high=None, optimum=None, format=None)` | A measure within a known range - disk used, a score - not progress                         |
+| `spinner(label=None)`                                                                  | A turning ring with its label beside it                                                    |
+| `skeleton(lines=3, label=None)`                                                        | Grey blocks standing for text which is on its way                                          |
+| `loading(label=None)`                                                                  | The placeholder of a fragment which loads when it appears                                  |
+| `lazy(*placeholder, endpoint, id=None)`                                                | Content asked for once, as soon as it is in the page, the `placeholder` until then         |
+| `empty_state(*children, title, heading_level=3, icon=None, actions=None, id=None)`     | What a list or panel shows when it has nothing, and what to do about it                    |
 
 ```python
 from paive import ui
@@ -2649,9 +2649,9 @@ Accessibility:
 
 ## Graph
 
-| Component                                                                                                                                                                                                      | Purpose                                                             |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None, viewport=None, ...)`, `GraphNode(key=, label=, content=None)`, `GraphLink(start=, end=, label=None, tone="info", line="solid")` | A directed graph: nodes which hold any content, arrows between them |
+| Component                                                                                                                                                                                                                                                                                                                                                       | Purpose                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None, viewport=None, legend=(), ...)`, `GraphNode(key=, label=, content=None, status=None, description=None, line="solid")`, `GraphStatus(text=, tone="info")`, `GraphLegendItem(label=, tone="info", line="solid")`, `GraphLink(start=, end=, label=None, tone="info", line="solid")` | A directed graph: nodes which hold any content, arrows between them |
 
 `graph` shows a directed graph. The application gives the nodes and the links; the layout is the
 library's. A `GraphNode` is a container: its `key` identifies it (1 to 32 letters, digits,
@@ -2659,9 +2659,18 @@ underscores or hyphens), its `label` is its accessible name, and its `content` i
 label as plain text when left out. A `GraphLink` is an arrow from the node with the key `start` to
 the node with the key `end`.
 
+A node can say where it is in the board's way: a `status` (a `GraphStatus`, a badge in a
+`BadgeTone`, `"accent"` among them) and a `description` (one muted line). A node with either draws
+its `label` as the title, then the badge, then the description, 8px apart, and the `content` after
+them; a node with neither draws its `content`, or its `label`, as before. `line="dashed"` draws the
+edge of a node dashed, for one which is skipped or optional; its text stays as readable, as the node
+can still be used. A `legend` under the graph (outside the zoom) is a list of `GraphLegendItem`s,
+each a sample of a `tone` and `line` of a link with its `label`: only the items some link of the
+graph has are drawn, and the list is named by `Texts.graph_legend_label`.
+
 ```python
 from paive import ui
-from paive.components import GraphLink, GraphNode
+from paive.components import GraphLegendItem, GraphLink, GraphNode, GraphStatus
 
 ui.graph(
     GraphNode(key="commit", label="Commit"),
@@ -2669,14 +2678,10 @@ ui.graph(
     GraphNode(
         key="test",
         label="Test",
-        content=ui.vstack(
-            ui.text("Test", weight="medium"),
-            ui.badge("running", tone="warning"),
-            gap="small",
-            align="center",
-        ),
+        status=GraphStatus(text="Running", tone="accent"),
+        description="1.4 s",
     ),
-    GraphNode(key="ship", label="Ship"),
+    GraphNode(key="ship", label="Ship", description="not needed", line="dashed"),
     links=[
         GraphLink(start="commit", end="build", label="push"),
         GraphLink(start="build", end="test"),
@@ -2688,6 +2693,11 @@ ui.graph(
     id="pipeline",
     direction="right",
     live_endpoint="pipeline/events",
+    legend=[
+        GraphLegendItem(label="Hands over"),
+        GraphLegendItem(label="Optional", line="dashed"),
+        GraphLegendItem(label="Passed", tone="success"),
+    ],
 )
 ```
 
@@ -2974,7 +2984,7 @@ Value types, made with keyword arguments only:
 | `Suggestions(endpoint=, delay=0.3)`                                                                                                                                                | `combobox`, `multi_select`; `QUERY_PARAM` is the parameter of the text typed (`query`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `Datum(label=, value=)`, `Series(name=, values=)`, `ChartText(...)`                                                                                                                | The charts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info", content=None)`                                                                                   | `timeline`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `GraphNode(key=, label=, content=None)`                                                                                                                                            | `graph`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `GraphNode(key=, label=, content=None, status=None, description=None, line="solid")`, `GraphStatus(text=, tone="info")`, `GraphLegendItem(label=, tone="info", line="solid")`      | `graph`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `GraphLink(start=, end=, label=None, tone="info", line="solid")`                                                                                                                   | `graph`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 `Paging` raises for a page beyond the last one in every way of making one - the constructor,
@@ -2987,17 +2997,17 @@ toast region, `Target(id="toasts")`: the default of `toast_region` and of the `t
 
 Literal types of arguments: `Method` (the five request methods), `FormMethod` (`post`, `put`,
 `patch`, `delete`), `EditMethod` (`put`, `patch`, `post`), `ButtonSize` (`small`, `medium`), `Tone`
-(`info`, `success`, `warning`, `error`), `Variant` (`primary`, `secondary`, `ghost`, `danger`,
-`subtle-danger`), `Heading` (2 to 6), `Align`, `Gap`, `Justify`, `LayoutElement` (see
-[Layout](#layout)), `Side` (`incoming`, `outgoing`), `PageWidth`, `SplitPosition`, `TitleHeading` (1
-to 6), `Size` (`small`, `medium`, `large`), `HeadingSize`, `TextTone`, `TextWeight`, `ImageRatio`,
-`ImageFit`, `IconName` (with `ICON_NAMES`), `SheetSide`, `TooltipPlacement`, `Orientation`
-(`vertical`, `horizontal`), `Anchor` (`start`, `end`: the edge a menu or popover lines up with),
-`ActionsAlign` (`start`, `end`, `between`), `Layout` (`stack`, `inline`), `TextType` (the `type` of
-a `field`: the kinds of text), `InputMode`, `InputType` (the `type` of a `value_list`), `Separator`
-(`"separator"`), `MenuVariant` (`default`, `danger`), `SortOrder` (`ascending`, `descending`,
-`none`), `StepState` (`done`, `current`, `upcoming`), `GraphDirection` (`down`, `right`), and
-`GraphLine` (`solid`, `dashed`).
+(`info`, `success`, `warning`, `error`), `BadgeTone` (a `Tone` or `accent`), `Variant` (`primary`,
+`secondary`, `ghost`, `danger`, `subtle-danger`), `Heading` (2 to 6), `Align`, `Gap`, `Justify`,
+`LayoutElement` (see [Layout](#layout)), `Side` (`incoming`, `outgoing`), `PageWidth`,
+`SplitPosition`, `TitleHeading` (1 to 6), `Size` (`small`, `medium`, `large`), `HeadingSize`,
+`TextTone`, `TextWeight`, `ImageRatio`, `ImageFit`, `IconName` (with `ICON_NAMES`), `SheetSide`,
+`TooltipPlacement`, `Orientation` (`vertical`, `horizontal`), `Anchor` (`start`, `end`: the edge a
+menu or popover lines up with), `ActionsAlign` (`start`, `end`, `between`), `Layout` (`stack`,
+`inline`), `TextType` (the `type` of a `field`: the kinds of text), `InputMode`, `InputType` (the
+`type` of a `value_list`), `Separator` (`"separator"`), `MenuVariant` (`default`, `danger`),
+`SortOrder` (`ascending`, `descending`, `none`), `StepState` (`done`, `current`, `upcoming`),
+`GraphDirection` (`down`, `right`), and `GraphLine` (`solid`, `dashed`).
 
 Shared styles, to apply with `css=`: `MONO` (identifiers in monospace), `LIST` (a plain list with
 gaps), `PANEL` (a column with gaps), `MUTED` (secondary text), `VISUALLY_HIDDEN` (text for assistive
