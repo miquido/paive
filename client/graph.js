@@ -313,10 +313,9 @@ const scan = () => {
 // -- picking a node
 
 // what a click in a node is left to: the controls of the node, the button of its title among them
-// what keeps its own click: a control, an element which takes the focus, and whatever is in a
-// dialog or a popover written in the node
-const CONTROLS =
-  "a[href], button, input, select, textarea, summary, label, [tabindex]:not([tabindex='-1']), dialog, [popover]";
+// what keeps its own click: a control, and whatever is in a dialog or a popover written in the node
+// (a click in a graph inside the node, which scrolls by the keys, still picks the node)
+const CONTROLS = "a[href], button, input, select, textarea, summary, label, dialog, [popover]";
 const TITLE = `:scope > * > [data-${GRAPH_SELECT}]`;
 
 // a click elsewhere in a node with an action is a click of the button of its title, which takes
