@@ -159,9 +159,9 @@ docs-server:
 examples:
 	@uv run --frozen uvicorn examples.showcase.app:app --reload
 
-# Run the browser tests (Playwright, Chromium and WebKit) against the showcase; needs `npm ci` and `npx playwright install chromium webkit` once.
+# Run the browser tests (Playwright, Chromium and WebKit) against the showcase; needs `npm ci` and `npx playwright install chromium webkit` once. ARGS passes options on, such as ARGS="--project=chromium" (CI runs one job per browser).
 e2e:
-	@npx --no-install playwright test
+	@npx --no-install playwright test $(ARGS)
 
 # Build and publish the package (releases normally go through the publish workflow).
 release: check
