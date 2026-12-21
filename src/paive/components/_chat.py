@@ -120,7 +120,7 @@ from paive.markup import (
     check_identifier,
     htmx,
 )
-from paive.texts import Texts, client_template, is_blank
+from paive.texts import Texts, client_template
 
 type Side = Literal["incoming", "outgoing"]
 
@@ -817,13 +817,6 @@ def chat_closed(text: str, *, id: str | Target | None = None) -> Node:  # noqa: 
     )
 
 
-def _verified_status_text(value: str) -> str:
-    if is_blank(value):
-        raise ValueError("The text of a status cannot be empty")
-
-    return value
-
-
 class ChatStatus(State):
     """How a ``chat_message`` or a ``chat_step`` went - the short text after it, and what colours
     it.
@@ -838,7 +831,7 @@ class ChatStatus(State):
         the default, is the plain look.
     """
 
-    text: Annotated[str, Verifier(_verified_status_text)]
+    text: Annotated[str, Verifier(named("The text of a status"))]
     tone: Tone = "info"
 
 

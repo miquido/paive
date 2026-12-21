@@ -91,6 +91,15 @@ def test_a_grid_fits_as_many_columns_as_the_minimum_allows(size: str, rem: str) 
     assert f"repeat(auto-fit, minmax(min({rem}, 100%), 1fr))" in _rule(style.name)
 
 
+def test_even_columns_stack_on_a_narrow_screen() -> None:
+    style = layout._COLUMNS_LAYOUTS["even"]
+    assert style is not None
+    rule = _rule(style.name)
+    assert "repeat(2, minmax(0, 1fr))" in rule
+    narrow = f".{style.name}{{grid-template-columns:minmax(0, 1fr)}}"
+    assert f"@media (max-width:1099.98px){{{narrow}}}" in rule
+
+
 def test_a_spacer_takes_the_free_space_and_is_hidden_from_assistive_technology() -> None:
     html = render(ui.spacer())
     assert 'aria-hidden="true"' in html

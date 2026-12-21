@@ -252,7 +252,7 @@ ACCENT_TINT: Final = htmx.style(color="var(--pv-accent-fg)", background="var(--p
 TONE_COLORS: Final[Mapping[Tone, Style | None]] = {
     tone: htmx.style(color=paint.color) if paint else None for tone, (_, paint) in TONES.items()
 }
-# the colour of the tone, bolder: the status and the notice of a chat, the markers of a diff
+# the colour of the tone, bolder: the markers of a diff
 TONE_MARKS: Final[Mapping[Tone, Style | None]] = {
     tone: htmx.style(color=paint.color, font_weight=600) if paint else None
     for tone, (_, paint) in TONES.items()

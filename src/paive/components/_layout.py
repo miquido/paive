@@ -152,7 +152,11 @@ _SCROLL_HEIGHTS: Final[Mapping[Size, Style]] = {
 }
 _COLUMNS_LAYOUTS: Final[Mapping[Literal["sidebar", "even"], Style | None]] = {
     "sidebar": None,
-    "even": htmx.style(grid_template_columns="repeat(2, minmax(0, 1fr))"),
+    # one above another on a narrow screen, as the sidebar layout
+    "even": htmx.style(
+        grid_template_columns="repeat(2, minmax(0, 1fr))",
+        media={WIDE: {"grid-template-columns": "minmax(0, 1fr)"}},
+    ),
 }
 
 # the items of a stack or a grid may shrink below their content, so none pushes the row wider than

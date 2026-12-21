@@ -209,6 +209,11 @@ code and data views and the charts. Changes of the look which applications notic
     cells, inline code on `--pv-surface-2` and quotes with a 3px rail; the status of `copy_button`
     with a check.
 
+### Fixed
+
+- `ui.columns(layout="even")` kept its two columns on a narrow screen: they now stack below the
+    wide breakpoint, as the sidebar layout does.
+
 ## 0.7.1
 
 Dependency updates: paive requires haiway 0.74.2.
