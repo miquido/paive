@@ -1033,8 +1033,21 @@ def test_an_unknown_legend_style_or_a_blank_label_is_refused() -> None:
         GraphLegendItem(label=" ")
 
 
-def test_the_samples_of_the_legend_have_the_colour_and_the_dash_of_the_links() -> None:
-    sheet = STYLES.stylesheet()
-    assert "stroke:var(--pv-border-strong)" in sheet
-    assert "stroke:var(--pv-ok)" in sheet
-    assert "stroke-dasharray:4 4" in sheet
+def test_the_samples_of_the_legend_are_styled_by_the_rules_of_the_links() -> None:
+    html = _legend_graph(
+        GraphLegendItem(label="Hands over"),
+        GraphLegendItem(label="Approved later", tone="success", line="dashed"),
+    )
+    legend = html[html.index('aria-label="Legend"') :]
+    # a sample is a path of the graph, with the tone and the line of its links: the rules of the
+    # root which draw the paths of the links draw it, there are none of its own
+    samples = re.findall(r"<line ([^>]*)>", legend)
+    assert samples == [
+        'x1="0" y1="4" x2="28" y2="4" data-graph-path="" data-graph-tone="info" '
+        'data-graph-line="solid"',
+        'x1="0" y1="4" x2="28" y2="4" data-graph-path="" data-graph-tone="success" '
+        'data-graph-line="dashed"',
+    ]
+    sample = re.search(r'<svg width="28" height="8" [^>]*class="([^"]+)"', legend)
+    assert sample
+    assert "stroke" not in STYLES.stylesheet().split(f".{sample.group(1)}{{")[1].split("}")[0]

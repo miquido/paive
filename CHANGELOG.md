@@ -38,8 +38,10 @@ code and data views and the charts. Changes of the look which applications notic
     or slice under the pointer stays and the others fade to 35%, a line chart draws a dashed
     crosshair with a marker of each line at the nearest point, and one tip, filled from the row of
     the data table, gives the values there. The drawing is one tab stop, a `group` named by the
-    title: the arrow keys, `Home` and `End` move between the marks, a polite live region says the
-    values, Escape hides the tip. New text: `ChartText.key_hint` (`Arrow keys move between the
+    title: the arrow keys (left and up back, right and down on), `Home` and `End` move between the
+    marks, a polite live region says the values, Escape hides the tip until the pointer reaches
+    another mark or leaves the chart. Off its mark the tip stays for 300 ms, and while the pointer
+    is on it, so the pointer can reach it. New text: `ChartText.key_hint` (`Arrow keys move between the
     values.`), the description of the drawing.
 
 - `ui.copy_value(value, *, label=None, copied_label=None, id=None)`: an ID or a key in monospace with
@@ -94,17 +96,19 @@ code and data views and the charts. Changes of the look which applications notic
 
 - **Breaking:** `ui.json_view` writes the size of an object or array in words (`{ 4 keys }`,
     `[ 3 items ]`, was `{4}` and `[3]`) and keeps the colon of a key in a muted span of its own.
-    `max_items` now means the members listed before the fold: the next thousand of a level are
-    behind a closed `<details>` whose summary is the `more` link (no script), only the rest is
-    counted as plain text; `Texts.json_view_more` is `{count} more` (was `… {count} more`).
+    `max_items` now means the members listed before the fold: the others are behind a closed
+    `<details>` whose summary is the `more` link (no script); the folds of the whole value hold a
+    thousand rows together, at every depth, and the members beyond them are counted as plain text; `Texts.json_view_more` is `{count} more` (was `… {count} more`).
 - The copy button of `ui.code_block(copy=True)` has the copy icon, as `ui.copy_button` has, and the
     "Copied" status of the copy buttons clears after 2 seconds (was 3).
 - **Breaking:** `WaterfallSpan.marks` is a `Sequence[WaterfallMark]`, not a `Sequence[float]`.
     Migrate `marks=[1.2]` to `marks=[WaterfallMark(label="retry", at=1.2)]`.
 - The waterfall writes a running span's duration with the muted word `Texts.waterfall_running`
     (`250 ms · running`) in place of an ellipsis, in a duration column of up to 9rem (was 7rem); under
-    640px the description of a row leaves it, and is the first line of the details of a
-    row with inline details, or for assistive technology only.
+    640px the text of the description of a row leaves it, and is the first line of the details of a
+    row with inline details, or for assistive technology only; the icon of a warning or an error
+    stays in the row. The bar of a running span fades out over its last 24px (was closed by a
+    dashed tick); one of no time yet is the tick of its start.
 - **Breaking:** the default words of a pending chat item: `Texts.typing_text` is "Writing…" (was
     "Typing…") and `Texts.chat_step_pending_text` is "Working…" (was "In progress…"); an
     application which shows the old words sets them in its `Texts`.

@@ -155,20 +155,23 @@ _DONUT_FRAME: Final = htmx.style(
     when=_SHOWING,
 )
 # the tip of the values of a mark or a point: the look of a tooltip, the first cell of the row of
-# the table, then a line for each other cell - the swatch of its series, its head and its value
+# the table, then a line for each other cell - the swatch of its series, its head and its value. A
+# long head wraps within the tip, the value keeps its line
 _TIP_HEAD: Final = htmx.style(display="block")
 _TIP_ROW: Final = htmx.style(
     display="flex",
     align_items="center",
     gap="0.375rem",
-    white_space="nowrap",
     when={
+        " > span": {"min-width": 0, "overflow-wrap": "anywhere"},
         " > b": {
+            "flex": "none",
             "margin-inline-start": "auto",
             "padding-inline-start": "0.75rem",
             "font-weight": 500,
             "font-variant-numeric": "tabular-nums",
-        }
+            "white-space": "nowrap",
+        },
     },
 )
 
@@ -290,6 +293,9 @@ _GRID: Final = htmx.style(
     stroke="var(--pv-border)", stroke_width=1, media={_FORCED: {"stroke": "CanvasText"}}
 )
 _TRACK: Final = htmx.style(fill="none", stroke="var(--pv-border)", stroke_width=20)
+# the band of a category whose bars are all zero, which is drawn nowhere else: unseen, it is what
+# the pointer finds and what the tip is placed by
+_EMPTY_BAND: Final = htmx.style(opacity=0)
 # the crosshair of a line chart and the markers of the point under it, shown by the client script
 _CROSS: Final = htmx.style(display="none", when={f"[data-{CHART_ACTIVE}]": {"display": "inline"}})
 _CROSS_LINE: Final = htmx.style(
@@ -414,6 +420,7 @@ STYLES: Final = Styles.of(
     _CENTER_SMALL,
     _CENTER_NOTE,
     _GRID,
+    _EMPTY_BAND,
     _TRACK,
     _PLACEHOLDER,
     _PLACEHOLDER_RING,
@@ -1170,6 +1177,27 @@ class _Bars(NamedTuple):
                     )
                 )
 
+        if all(bar.low == bar.high for bar in bars):
+            plane: _Plane = self.plane
+            band: float = round(self.band, 2)
+            parts.append(
+                svg.rect(
+                    x=round(start, 2),
+                    y=plane.top,
+                    width=band,
+                    height=plane.bottom - plane.top,
+                    css=_EMPTY_BAND,
+                )
+                if plane.vertical
+                else svg.rect(
+                    x=plane.left,
+                    y=round(start, 2),
+                    width=plane.right - plane.left,
+                    height=band,
+                    css=_EMPTY_BAND,
+                )
+            )
+
         return svg.g(*parts, data={CHART_MARK: str(index)})
 
 
@@ -1516,8 +1544,9 @@ def bar_chart(
     Long labels are shortened with an ellipsis in the drawing - the table holds the whole text.
     The drawing is one stop of the focus: with the client script, the bar under the pointer - or
     the one the arrow keys reach (``Home`` and ``End`` too) - stays, the others fade, and a tip
-    shows its row of the table, which a polite live region says; Escape hides it. The words of the
-    keys are ``key_hint`` of the ``text``.
+    shows its row of the table, which a polite live region says; Escape hides it until the pointer
+    reaches another bar or leaves the chart. The words of the keys are ``key_hint`` of the
+    ``text``.
 
     The drawing is named by the ``title`` and described by ``summary`` (what is the highest and
     the lowest, when not given); the table is folded under ``data_label``, so every value is

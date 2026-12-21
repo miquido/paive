@@ -20,6 +20,8 @@ from paive.components import (
 )
 from paive.components._base import NARROW, STATE_MOTION
 from paive.components._data import (
+    _JSON_BRANCH,  # pyright: ignore[reportPrivateUsage]
+    _JSON_FOLD,  # pyright: ignore[reportPrivateUsage]
     _JSON_KEY,  # pyright: ignore[reportPrivateUsage]
     _JSON_LITERAL,  # pyright: ignore[reportPrivateUsage]
     _JSON_NUMBER,  # pyright: ignore[reportPrivateUsage]
@@ -27,7 +29,6 @@ from paive.components._data import (
     _JSON_ROW,  # pyright: ignore[reportPrivateUsage]
     _JSON_SIZE,  # pyright: ignore[reportPrivateUsage]
     _JSON_STRING,  # pyright: ignore[reportPrivateUsage]
-    _JSON_VIEW,  # pyright: ignore[reportPrivateUsage]
     Term,
     code_block,
     json_block,
@@ -184,7 +185,7 @@ def test_json_view_lists_max_items_and_folds_the_rest_behind_a_link() -> None:
     written = _plain(render(json_view(list(range(10)), max_items=3)))
     assert "[ 10 items ]" in written
     # the first three rows are in the tree, the other seven in a closed fold, which is the link
-    before, fold = written.split('<details data-more=""><summary>')
+    before, fold = written.split("<details><summary>")
     assert before.count("<div><span>") == 3
     assert fold.startswith("7 more</summary>")
     assert fold.count("<div><span>") == 7
@@ -202,6 +203,36 @@ def test_json_view_counts_only_the_members_beyond_the_ceiling_of_a_fold() -> Non
     assert "1000 more</summary>" in written
     assert "<div>400 more</div>" in written
     assert "1100:" not in written
+
+
+def test_json_view_draws_one_thousand_rows_in_folds_for_the_whole_value() -> None:
+    # forty lists of 1200: the rows before the folds are drawn as ever, the first fold takes the
+    # thousand, the folds after it only count their members - and the page stays within its size
+    written = _plain(render(json_view([list(range(1200)) for _ in range(40)])))
+    assert written.count("<div><span>") == 40 * 200 + 1000
+    assert written.count("1000 more</summary>") == 1
+    assert written.count("<div>1000 more</div>") == 39
+
+
+def test_json_view_of_a_large_nested_value_is_written_fast() -> None:
+    started = time.perf_counter()
+    written = _plain(render(json_view([list(range(1200)) for _ in range(1200)], max_items=100)))
+    assert time.perf_counter() - started < 5
+    assert written.count("<div><span>") == 100 * 100 + 1000
+
+
+def test_json_view_spends_the_rows_of_its_folds_at_every_depth(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(_data, "_MAX_JSON_FOLDED", 5)
+    written = _plain(render(json_view([[1, 2, 3], [4, 5, 6], [7, 8, 9]], max_items=0)))
+    # the first list and its three members, the second list: then the budget is spent, its
+    # members and the third list are only counted
+    assert written.count("<div><span>") == 3
+    assert "2 more</summary>" in written
+    assert "<div>3 more</div>" in written
+    assert "<div>1 more</div>" in written
+    assert "7" not in written.replace("[ 3 items ]", "")
 
 
 def test_json_view_stops_at_max_depth_and_still_shows_the_value() -> None:
@@ -456,12 +487,13 @@ def test_the_sort_button_is_a_target_of_at_least_24px() -> None:
 def test_the_key_of_a_json_row_keeps_its_width() -> None:
     assert _rule(_JSON_PAIR, "")["flex"] == "none"
     # a long value goes under its key instead of shrinking to a few characters a line
-    assert _rule(_JSON_VIEW, " details > summary")["flex-wrap"] == "wrap"
+    assert _rule(_JSON_BRANCH, "")["flex-wrap"] == "wrap"
     assert _rule(_JSON_ROW, "")["flex-wrap"] == "wrap"
 
 
 def test_the_rows_of_a_json_view_are_targets_of_at_least_24px() -> None:
-    assert _rule(_JSON_VIEW, " details > summary")["min-height"] == "24px"
+    assert _rule(_JSON_BRANCH, "")["min-height"] == "24px"
+    assert _rule(_JSON_FOLD, "")["min-height"] == "24px"
     assert _rule(_JSON_ROW, "")["min-height"] == "24px"
 
 

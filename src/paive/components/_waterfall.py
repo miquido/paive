@@ -47,9 +47,21 @@ _TICK_WIDTH: Final = 2
 # the bar is 12px in the 32px row: its place and height on the track, which is as high as the row
 _BAR_TOP: Final = "31.25%"
 _BAR_HEIGHT: Final = "37.5%"
-# the open end of a running span: dashes of a tick, as the place and the height of each on the track
-# - three of a quarter of the bar each, a gap of an eighth between them
-_OPEN_END: Final = (("31.25%", "9.375%"), ("45.312%", "9.375%"), ("59.375%", "9.375%"))
+# the open end of a running span fades out over its last 24px: the bar is drawn whole again for the
+# body and for each step of 3px, and each is cut to its part by a clip of its own box (an SVG of the
+# markup has no gradient, and a mask of an SVG element is not drawn by WebKit) - a bar shorter than
+# the fade keeps the end of it
+_FADE_STEPS: Final = 8
+_FADE_STEP: Final = 3
+_OPEN_BODY: Final = htmx.style(clip_path=f"inset(0 {_FADE_STEPS * _FADE_STEP}px 0 0)")
+_OPEN_END: Final[Sequence[Style]] = tuple(
+    htmx.style(
+        clip_path=f"inset(0 {(_FADE_STEPS - 1 - step) * _FADE_STEP}px 0 "
+        f"calc(100% - {(_FADE_STEPS - step) * _FADE_STEP}px))",
+        opacity=round(1 - (step + 1) / (_FADE_STEPS + 1), 2),
+    )
+    for step in range(_FADE_STEPS)
+)
 # the row buttons of one waterfall: the last request wins
 _SYNC_ROWS: Final = "closest ol:replace"
 
@@ -146,12 +158,14 @@ _RUNNING_DURATION: Final = htmx.style(media={NARROW: {"line-height": "1rem"}})
 _RUNNING_WORD: Final = htmx.style(media={NARROW: {"display": "block"}})
 _RUNNING_SEPARATOR: Final = htmx.style(media={NARROW: {"display": "none"}})
 # the description of a row: a tone's icon (14px) and the text, which is cut with an ellipsis. Under
-# ``NARROW`` the row has no room for it: with inline details it is written again at the head of
-# them (``_DETAILS_DESCRIPTION``) and goes here, without, it stays for assistive technology only
-_DESCRIPTION: Final = {"display": "flex", "align-items": "center", "gap": "0.25rem", "min-width": 0}
-_ROW_DESCRIPTION: Final = htmx.style(_DESCRIPTION, media={NARROW: {"display": "none"}})
-_SPOKEN_DESCRIPTION: Final = htmx.style(
-    _DESCRIPTION,
+# ``NARROW`` the row has no room for the text: with inline details it is written again at the head
+# of them (``_DETAILS_DESCRIPTION``) and goes here, without, it stays for assistive technology only.
+# The icon stays, so a warning or an error is not told by the colour of its bar alone
+_ROW_DESCRIPTION: Final = htmx.style(
+    display="flex", align_items="center", gap="0.25rem", min_width=0
+)
+_MOVED_TEXT: Final = htmx.style(media={NARROW: {"display": "none"}})
+_SPOKEN_TEXT: Final = htmx.style(
     media={
         NARROW: {
             "position": "absolute",
@@ -244,7 +258,8 @@ STYLES: Final = Styles.of(
     _RUNNING_WORD,
     _RUNNING_SEPARATOR,
     _ROW_DESCRIPTION,
-    _SPOKEN_DESCRIPTION,
+    _MOVED_TEXT,
+    _SPOKEN_TEXT,
     _DETAILS_DESCRIPTION,
     _DESCRIPTION_ICON,
     (style for style in _TONE_TEXT.values() if style is not None),
@@ -253,6 +268,8 @@ STYLES: Final = Styles.of(
     _EVENTS_LIST,
     _TIP_LINE,
     _TRACK,
+    _OPEN_BODY,
+    _OPEN_END,
     _EVENT,
     _SCALE,
     _MARKS,
@@ -348,7 +365,7 @@ class WaterfallSpan(State):
         How long it lasts, in seconds; finite, not negative. A span which ends before it starts
         (clock skew) is for the application to bring to ``0`` with ``max(0, ...)``. A
         ``WaterfallRunning`` is a span which has not ended: it reaches ``start + elapsed`` with an
-        open end - square, closed by a dashed tick - and its duration is followed by
+        open end - square, fading out over its last 24px - and its duration is followed by
         a muted word (``Texts.waterfall_running``); it says the ``running_text`` of the waterfall
         to assistive technology - its start and that it is still running, not how long it has run.
     key : str | None
@@ -481,10 +498,15 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
     begin: float = (span.start - low) / length * 100 if length > 0 else 0.0
     extent: float = reach / length * 100 if length > 0 else 0.0
     end: float = span.start + reach
+    # the bar: whole, or the body and the steps of its open end; none for a span of no length
+    parts: Sequence[Style | None] = (
+        () if extent == 0 else (_OPEN_BODY, *_OPEN_END) if running else (None,)
+    )
     return svg.svg(
-        # a running span starts with its bar and ends with the dashes, a finished one with a tick
+        # a finished span starts with a tick and has rounded corners, a running one fades out at its
+        # open end - one of no length yet is the tick of its start alone
         None
-        if running
+        if parts and running
         else svg.rect(
             x=_percent(begin),
             y=_BAR_TOP,
@@ -492,7 +514,7 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
             height=_BAR_HEIGHT,
             fill="currentColor",
         ),
-        (
+        *(
             svg.rect(
                 x=_percent(begin),
                 y=_BAR_TOP,
@@ -500,22 +522,9 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
                 height=_BAR_HEIGHT,
                 rx=None if running else 2,
                 fill="currentColor",
+                css=part,
             )
-            if extent > 0
-            else None
-        ),
-        *(
-            svg.rect(
-                x=_percent(begin + extent),
-                y=top,
-                width=_TICK_WIDTH,
-                height=height,
-                fill="currentColor",
-                # ending at the end of the bar, not starting there - which a span of no length
-                # yet has not got
-                transform=f"translate(-{_TICK_WIDTH} 0)" if extent > 0 else None,
-            )
-            for top, height in (_OPEN_END if running else ())
+            for part in parts
         ),
         *(
             svg.rect(
@@ -537,16 +546,20 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
     )
 
 
-def _description(span: WaterfallSpan, outer: Style, /) -> Node | None:
+def _description(span: WaterfallSpan, outer: Style, text: Style | None, /) -> Node | None:
     # a warning or an error has its icon before the text, both in the readable colour of the tone;
-    # the others are the muted text alone
+    # the others are the muted text alone. ``text`` is the style of the text alone
     name: IconName | None = _TONE_ICONS.get(span.tone)
     if name is None and span.description is None:
         return None
 
     return htmx.span(
         htmx.span(icon(name), css=_DESCRIPTION_ICON) if name is not None else None,
-        htmx.span(span.description, title=span.description, css=_TRUNCATED)
+        htmx.span(
+            span.description,
+            title=span.description,
+            css=[_TRUNCATED] if text is None else [_TRUNCATED, text],
+        )
         if span.description is not None
         else None,
         css=[outer, *(picked(_TONE_TEXT, span.tone, "waterfall tone") if name else [MUTED])],
@@ -589,7 +602,7 @@ def _row(
     cells: Sequence[Node] = [
         htmx.span(
             htmx.span(span.label, title=span.label, css=[_TRUNCATED, _LABEL]),
-            _description(span, _ROW_DESCRIPTION if openable else _SPOKEN_DESCRIPTION),
+            _description(span, _ROW_DESCRIPTION, _MOVED_TEXT if openable else _SPOKEN_TEXT),
             css=[_NAME, *([_INDENTS[min(depth, _MAX_INDENT)]] if depth > 0 else [])],
         ),
         _track(span, reach, running, low, length),
@@ -678,7 +691,7 @@ def _row(
         htmx.details(
             htmx.summary(*cells, id=control_id, data=tip or None, css=[_GRID, _ROW]),
             htmx.div(
-                _description(span, _DETAILS_DESCRIPTION),
+                _description(span, _DETAILS_DESCRIPTION, None),
                 detail,
                 htmx.div(
                     htmx.p(events_text, css=_EVENTS_TITLE),

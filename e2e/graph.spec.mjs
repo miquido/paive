@@ -324,6 +324,25 @@ test("the legend names the styles of link in use, outside the view, and a skippe
   const view = graph.locator("xpath=./*[@data-graph-view]");
   const [below, above] = await Promise.all([legend.boundingBox(), view.boundingBox()]);
   expect(below.y).toBeGreaterThanOrEqual(above.y + above.height - 1);
+  // each sample is drawn as the links of its style are: colour, width and dash
+  const looks = await graph.evaluate((root) => {
+    const look = (element) => {
+      const style = getComputedStyle(element);
+      return [style.stroke, style.strokeWidth, style.strokeDasharray].join(" | ");
+    };
+    return [...root.querySelectorAll("ul line[data-graph-path]")].map((sample) => {
+      const tone = sample.getAttribute("data-graph-tone");
+      const line = sample.getAttribute("data-graph-line");
+      const drawn = root.querySelector(
+        `path[data-graph-path][data-graph-from][data-graph-tone="${tone}"][data-graph-line="${line}"]`,
+      );
+      return [look(sample), drawn ? look(drawn) : null];
+    });
+  });
+  expect(looks).toHaveLength(5);
+  for (const [sample, drawn] of looks) {
+    expect(sample).toBe(drawn);
+  }
   await expect(stage(graph, "Lint")).toHaveCSS("border-top-style", "dashed");
   await expect(stage(graph, "Build")).toHaveCSS("border-top-style", "solid");
 });

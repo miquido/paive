@@ -513,7 +513,8 @@ Layout and content:
     `ui.code_block(text, *, label=, language=, copy=False, copy_label=None, copied_label=None)`
     (a copy button only with `copy=True`);
     `ui.json_view(value, *, label=, expanded=1, max_items=200, max_depth=32)` (`max_items` members
-    are listed, the next thousand of a level are behind a "N more" link which opens them in place),
+    are listed, the rest behind a "N more" link which opens them in place; the folds of the whole
+    value hold a thousand rows together, the members beyond them are only counted),
     `ui.json_block(value)`, `ui.key_values(*terms, layout="rows"|"columns")` (`terms` are `Term(name=, value=)`, a name may
     repeat);
     `ui.markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200_000, table_label=None, copy=False)` (a safe
@@ -597,8 +598,8 @@ Navigation, overlays and updates:
     description=None, detail=None, marks=(), children=())`, `WaterfallMark(label=, at=)` and `WaterfallRunning(elapsed=)` (`paive.components`): spans of time as bars on one
     axis, nested as a tree. `start` and `duration` are finite seconds (duration not negative) from
     one shared origin; a span which has not ended has `duration=WaterfallRunning(elapsed=...)`
-    (finite, not negative): its bar reaches `start + elapsed` with an open end (square, a
-    dashed end tick), its duration is followed by the muted word `Texts.waterfall_running` and it says `running_text` (`{start}` only,
+    (finite, not negative): its bar reaches `start + elapsed` with an open end (square,
+    fading out over its last 24px), its duration is followed by the muted word `Texts.waterfall_running` and it says `running_text` (`{start}` only,
     no elapsed time, so a focused row is not read again with each live message; `None` is
     `Texts.waterfall_running_text`) in place of `span_text`; the axis and the marks end it there; for OpenTelemetry spans pass offsets from the start of the trace
     (`(span_start_ns - trace_start_ns) / 1e9`), as epoch seconds lose the nanoseconds in a float,
@@ -615,7 +616,7 @@ Navigation, overlays and updates:
     the row and an `Events` list at the end of its details (a row with marks and no `detail` opens
     to that list; an `Action` row has the tip only; `Texts.waterfall_events_text`,
     `waterfall_mark_text` `{label}` `{time}`). A warning or error row draws an icon before its
-    `description` in the tone's text colour; under 640px the description leaves the row (first
+    `description` in the tone's text colour; under 640px the description text leaves the row, the icon stays (first
     line of the details, or for assistive technology only without them). Spans which end before they start
     (clock skew) get `max(0, ...)`. `max_spans` rows at most (at least 1; the axis covers the cut spans, a `more` note
     follows), walked without recursion. `format` writes seconds (default `formatting.duration`);

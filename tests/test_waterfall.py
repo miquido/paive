@@ -9,6 +9,13 @@ from haiway import ValidationError, ctx
 from paive import STREAM_END, Action, Node, update, view
 from paive._hooks import KEEP_OPEN
 from paive.components import STYLES, Target, WaterfallMark, WaterfallRunning, WaterfallSpan, ui
+from paive.components._base import NARROW
+from paive.components._waterfall import (
+    _MOVED_TEXT,  # pyright: ignore[reportPrivateUsage]
+    _OPEN_BODY,  # pyright: ignore[reportPrivateUsage]
+    _OPEN_END,  # pyright: ignore[reportPrivateUsage]
+    _SPOKEN_TEXT,  # pyright: ignore[reportPrivateUsage]
+)
 from paive.formatting import Formats
 from paive.markup import MarkupError, htmx, render
 from paive.pages import ON_READY
@@ -546,57 +553,62 @@ def _running(elapsed: float, /) -> WaterfallRunning:
     return WaterfallRunning(elapsed=elapsed)
 
 
-def _dashes(html: str) -> Sequence[str]:
-    # the open end of a running span: the place of each of its dashes
-    return re.findall(r'<rect x="([^"]+)" y="[^"]+" width="2" height="9.375%"', html)
+def _open_end(html: str) -> Sequence[str]:
+    # the open end of a running span: the bar drawn again for its body and each step of its fade,
+    # each by the class which cuts it to its part
+    end = {style.name for style in (_OPEN_BODY, *_OPEN_END)}
+    return [name for name in re.findall(r'<rect [^>]*class="([^"]+)"', html) if name in end]
 
 
 def test_a_running_span_reaches_its_elapsed_time_and_the_range_follows_it() -> None:
     html = render(ui.waterfall(_span("a", 0, 1), _span("b", 2, _running(2)), label="T"))
     # the range is 0 to 4 seconds: the running span ends where it has reached
     assert '<rect x="50%" y="31.25%" width="50%" height="37.5%" fill="currentColor"' in html
-    assert _dashes(html) == ["100%", "100%", "100%"]
+    assert len(_open_end(html)) == 1 + 8
     assert "<span>4.00 s</span></div>" in html
 
 
-def test_a_running_bar_is_square_and_plain_with_an_open_end_and_no_start_tick() -> None:
+def test_a_running_bar_is_square_and_fades_out_at_its_open_end_with_no_start_tick() -> None:
     html = render(ui.waterfall(_span("a", 0, _running(1)), _span("b", 0, 4), label="T"))
     running, finished = html.split("<li ")[1:]
-    assert 'width="25%" height="37.5%" fill="currentColor"></rect>' in running
+    # the bar, once for its body and once for each step of the fade, all over the same box
+    assert set(_rects(running)) == {("0%", "25%")}
+    assert _open_end(running) == [_OPEN_BODY.name, *(style.name for style in _OPEN_END)]
     assert "fill-opacity" not in running
     assert "rx=" not in running
     assert ' width="2" height="37.5%"' not in running
-    assert _dashes(running) == ["25%", "25%", "25%"]
     assert 'rx="2"' in finished
     assert ' width="2" height="37.5%"' in finished
-    assert _dashes(finished) == []
+    assert _open_end(finished) == []
 
 
-def test_the_open_end_ends_at_the_end_of_the_bar_and_never_lies_past_the_track() -> None:
-    html = render(ui.waterfall(_span("a", 0, _running(4)), _span("b", 0, _running(0)), label="T"))
-    reaching, begun = html.split("<li ")[1:]
-    # at the end of the bar, shifted back by the width of a dash
-    assert reaching.count('fill="currentColor" transform="translate(-2 0)"') == 3
-    assert _dashes(reaching) == ["100%", "100%", "100%"]
-    # a span of no length yet has no bar to end at: its dashes start at its place
-    assert "transform" not in begun
-    assert _dashes(begun) == ["0%", "0%", "0%"]
+def test_the_fade_cuts_the_last_24px_of_the_bar_into_steps_ever_fainter() -> None:
+    body = dict(_OPEN_BODY.rules[0].declarations)
+    assert body == {"clip-path": "inset(0 24px 0 0)"}
+    steps = [dict(style.rules[0].declarations) for style in _OPEN_END]
+    # side by side, 3px each, from the end of the body to the end of the bar
+    assert [step["clip-path"] for step in steps] == [
+        f"inset(0 {21 - 3 * index}px 0 calc(100% - {24 - 3 * index}px))" for index in range(8)
+    ]
+    opacities = [float(step["opacity"]) for step in steps]
+    assert opacities == sorted(opacities, reverse=True)
+    assert 0 < opacities[-1] < opacities[0] < 1
 
 
-def test_a_running_span_of_no_time_yet_is_its_open_end_only() -> None:
+def test_a_running_span_of_no_time_yet_is_the_tick_of_its_start() -> None:
     html = render(ui.waterfall(_span("a", 0, 2), _span("b", 1, _running(0)), label="T"))
     running = html.split("<li ")[2]
-    assert "<rect" in running
+    assert _rects(running) == [("50%", "2")]
+    assert _open_end(running) == []
     assert "fill-opacity" not in running
-    assert _dashes(running) == ["50%", "50%", "50%"]
 
 
 def test_a_mark_is_kept_within_the_running_end() -> None:
     html = render(
         ui.waterfall(_span("a", 0, 4), _span("b", 0, _running(2), marks=_marks(1, 3)), label="T")
     )
-    # the tick and the bar of the first span, the bar of the running one, then its marks
-    assert _rects(html)[3:] == [("25%", "2"), ("50%", "2")]
+    # the tick and the bar of the first span, the nine parts of the running one, then its marks
+    assert _rects(html)[11:] == [("25%", "2"), ("50%", "2")]
 
 
 def test_a_running_span_says_it_is_still_running() -> None:
@@ -802,6 +814,31 @@ def test_a_tone_without_a_description_draws_the_icon_alone() -> None:
 def test_the_other_tones_have_no_icon(tone: str) -> None:
     html = render(ui.waterfall(_span("a", description="ok", tone=tone), label="T"))
     assert html.count("<svg") == 1
+
+
+@pytest.mark.parametrize("detail", [None, htmx.p("more")])
+def test_on_a_narrow_screen_a_row_keeps_its_tone_icon_and_moves_only_its_text(
+    detail: Node | None,
+) -> None:
+    html = render(
+        ui.waterfall(_span("a", description="timed out", tone="error", detail=detail), label="T")
+    )
+    row = html.split("</summary>")[0] if detail is not None else html
+    # the icon and its description: nothing around the icon is hidden on a narrow screen, so an
+    # error is not told by the colour of its bar alone
+    outer = re.search(r'<span class="([^"]+)"><span class="([^"]+)"><svg', row)
+    assert outer
+    narrow = {
+        style.name
+        for style in STYLES.styles
+        if any(rule.condition == NARROW for rule in style.rules)
+    }
+    assert not {*outer.group(1).split(), *outer.group(2).split()} & narrow
+    # the text alone goes: into the details, or out of sight but read
+    text = re.search(r'<span title="timed out" class="([^"]+)"', row)
+    assert text
+    moved = _MOVED_TEXT if detail is not None else _SPOKEN_TEXT
+    assert moved.name in text.group(1).split()
 
 
 def test_the_description_is_written_again_in_the_details_for_a_narrow_screen() -> None:

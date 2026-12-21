@@ -152,8 +152,7 @@ test("the members of a JSON view beyond max_items open in place from a link", as
   await page.getByRole("tab", { name: "Data" }).click();
 
   const view = page.getByRole("region", { name: "Inputs of the last run" });
-  const fold = view.locator("details[data-more]");
   await expect(view.getByText("input_8")).toBeHidden();
-  await fold.locator("summary").click();
+  await view.locator("summary", { hasText: /^\d+ more$/u }).click();
   await expect(view.getByText("input_8")).toBeVisible();
 });

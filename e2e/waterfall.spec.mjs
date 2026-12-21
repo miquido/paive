@@ -26,8 +26,12 @@ const liveRow = (page, key) => page.locator(`${LIVE}_row-${key}`);
 const liveControl = (page, key) => page.locator(`${LIVE}-${key}`);
 // the duration a row shows, apart from what it says to assistive technology
 const shown = (item) => item.locator("span[aria-hidden=true]:not([role=tooltip])").last();
-// only a running span has the dashes of an open end
-const OPEN_END = 'rect[height="9.375%"]';
+// only a running span has an open end: the parts of its bar, each cut to its share by a clip
+const openEnds = (root) =>
+  root
+    .locator("rect")
+    .evaluateAll((rects) => rects.filter((rect) => getComputedStyle(rect).clipPath !== "none"))
+    .then((cut) => cut.length);
 // the bar of a running span, as a part of the track
 const runningWidth = (item) =>
   item
@@ -150,7 +154,7 @@ test("the live trace grows, its spans end, and the stream closes at the end", as
   // then every span ends
   await expect(shown(liveRow(page, "answer"))).toHaveText(ENDED, { timeout: STREAM });
   await expect(rows).toHaveCount(ROWS_AT_END);
-  await expect(trace.locator(OPEN_END)).toHaveCount(0);
+  expect(await openEnds(trace)).toBe(0);
   await expect(trace.getByText(RUNNING)).toHaveCount(0);
 
   // the stream has ended: nothing changes, and it was never opened again
@@ -226,11 +230,51 @@ test("a row shows a running span with its word, a warning with its icon", async 
     expect(word.x + word.width).toBeLessThanOrEqual(box.x + box.width + 1);
     expect(word.y + word.height).toBeLessThanOrEqual(box.y + box.height + 1);
 
-    // the icon of a warning stands before its description
+    // the icon of a warning stands before its description, on a narrow screen too: a warning is
+    // not told by the colour of its bar alone
     const warning = rowOfLabel(page, "Query the stock");
-    await expect(warning.locator("svg").first()).toBeVisible();
+    const sign = warning.locator("svg").first();
+    await expect(sign).toBeVisible();
+    expect(await widthOf(warning.locator("svg").nth(1))).toBeGreaterThan(await widthOf(sign));
+    // drawn where it is: nothing around it cuts it away
+    await warning.scrollIntoViewIfNeeded();
+    const drawn = await sign.evaluate((icon) => {
+      const box = icon.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return box.width >= 12 && icon.contains(hit);
+    });
+    expect(drawn).toBe(true);
     await streamEnded(page);
   }
+});
+
+test("the bar of a running span fades out at its open end", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/lab");
+  const bar = rowOfLabel(page, "Render").locator('rect[height="37.5%"]').first();
+  await expect(bar).toBeVisible();
+  await bar.scrollIntoViewIfNeeded();
+  // along the middle of the bar, the one part of it drawn at each place - the others are cut away
+  // by their clips, which the pointer does not find either - and how opaque it is: solid along the
+  // body, ever fainter over the last 24px
+  const shades = await bar.evaluate((first) => {
+    const box = first.getBoundingClientRect();
+    const middle = box.top + box.height / 2;
+    return [2, box.width - 30, box.width - 16, box.width - 7, box.width - 1].map((offset) => {
+      const parts = document
+        .elementsFromPoint(box.left + offset, middle)
+        .filter((element) => element.parentNode === first.parentNode && element.matches("rect"));
+      return parts.map((part) => Number(getComputedStyle(part).opacity));
+    });
+  });
+  const [start, body, ...fade] = shades;
+  expect(start).toEqual([1]);
+  expect(body).toEqual([1]);
+  for (const [index, [shade]] of fade.entries()) {
+    expect(fade[index]).toHaveLength(1);
+    expect(shade).toBeLessThan(index === 0 ? 1 : fade[index - 1][0]);
+  }
+  await streamEnded(page);
 });
 
 test("under the narrow breakpoint the description moves into the details", async ({ page }) => {

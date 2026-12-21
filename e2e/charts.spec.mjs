@@ -234,6 +234,83 @@ test("the keys move between the bars, and the ones not shown fade", async ({
   expect(await scan(page)).toEqual([]);
 });
 
+test("the pointer reaches the tip over the gap, and Escape keeps it hidden on the same bar", async ({
+  page,
+}) => {
+  const wrapper = chart(page, STACKS);
+  const marks = wrapper.locator("[data-chart-mark]");
+  const drawn = marks.filter({ has: page.locator("path, rect") });
+  const first = drawn.first();
+  await wrapper.scrollIntoViewIfNeeded();
+  const bar = await first.boundingBox();
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + 2);
+  await expect.poll(() => isOpen(wrapper)).toBe(true);
+  // up from the bar, over the gap and onto the tip: it waits, and stays while the pointer is on it
+  const tip = await tipOf(wrapper).boundingBox();
+  await page.mouse.move(bar.x + bar.width / 2, bar.y - 3);
+  expect(await isOpen(wrapper)).toBe(true);
+  await page.mouse.move(tip.x + tip.width / 2, tip.y + tip.height / 2, { steps: 4 });
+  await page.waitForTimeout(500);
+  expect(await isOpen(wrapper)).toBe(true);
+  await expect(first).toHaveAttribute("data-chart-active", "");
+  // off the bar and the tip, it hides after a moment
+  await page.mouse.move(bar.x + bar.width / 2, bar.y - 3);
+  await expect.poll(() => isOpen(wrapper)).toBe(false);
+
+  // Escape hides it: a small move on the same bar does not show it again, another bar does
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + 2);
+  await expect.poll(() => isOpen(wrapper)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => isOpen(wrapper)).toBe(false);
+  await page.mouse.move(bar.x + bar.width / 2 + 1, bar.y + 3);
+  await page.waitForTimeout(100);
+  expect(await isOpen(wrapper)).toBe(false);
+  const other = await drawn.nth(1).boundingBox();
+  await page.mouse.move(other.x + other.width / 2, other.y + other.height - 2);
+  await expect.poll(() => isOpen(wrapper)).toBe(true);
+  // and after the pointer left the chart, the first bar shows it again
+  await page.keyboard.press("Escape");
+  await page.mouse.move(1, 1);
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + 2);
+  await expect.poll(() => isOpen(wrapper)).toBe(true);
+});
+
+test("up and down move between the bars as left and right do, and the page stays", async ({
+  browserName,
+  page,
+}) => {
+  const wrapper = chart(page, STACKS);
+  const marks = wrapper.locator("[data-chart-mark]");
+  await tabTo(page, browserName, DONUT, wrapper);
+  await expect(marks.first()).toHaveAttribute("data-chart-active", "");
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press("ArrowDown");
+  await expect(marks.nth(1)).toHaveAttribute("data-chart-active", "");
+  await page.keyboard.press("ArrowUp");
+  await expect(marks.first()).toHaveAttribute("data-chart-active", "");
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+});
+
+test("a long series name wraps within the tip, and its value stays whole", async ({ page }) => {
+  const wrapper = chart(page, STACKS);
+  await wrapper.locator("[data-chart-mark] :is(path, rect)").first().hover();
+  await expect.poll(() => isOpen(wrapper)).toBe(true);
+  const fits = await tipOf(wrapper).evaluate((tip) => {
+    const value = tip.querySelector("[data-chart-value]");
+    const name = value.previousElementSibling;
+    name.textContent = "Revenue from subscriptions renewed yearly";
+    const edge = tip.getBoundingClientRect();
+    const words = name.getBoundingClientRect();
+    const figure = value.getBoundingClientRect();
+    return {
+      name: words.right <= edge.right + 0.5 && words.left >= edge.left - 0.5,
+      value: figure.right <= edge.right + 0.5 && value.scrollWidth <= value.clientWidth + 0.5,
+      wrapped: words.height > figure.height,
+    };
+  });
+  expect(fits).toEqual({ name: true, value: true, wrapped: true });
+});
+
 test.describe("dark", () => {
   test.use({ colorScheme: "dark" });
 

@@ -2005,11 +2005,12 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     `[ 3 items ]`: `Texts.json_view_keys`, `json_view_one_key`, `json_view_items`,
     `json_view_one_item`), `expanded` levels open at first. Every type has its form besides its
     colour (strings quoted, `null`, `true` and `false` as words). `max_items` is how many members
-    are listed before the fold: the others, at most a thousand more of one level, are behind a link
-    (the `more` text, `{count}` its only placeholder, `Texts.json_view_more`) which opens them in
-    place with no script; any beyond that are only counted. `max_depth` how deep it reaches (at most
-    40, the rest is the `truncated` text). A value which is not JSON is a `MarkupError`. `label`
-    makes it a keyboard-reachable region
+    are listed before the fold: the others are behind a link (the `more` text, `{count}` its only
+    placeholder, `Texts.json_view_more`) which opens them in place with no script. The folds of the
+    whole value hold a thousand rows together, at every depth, the first in the order of the value;
+    the members beyond them are only counted. `max_depth` how deep it reaches (at most 40, the rest
+    is the `truncated` text). A value which is not JSON is a `MarkupError`. `label` makes it a
+    keyboard-reachable region
 - `markdown` is for text which comes from users. Raw HTML is never read: it is shown as text. Links
     are checked as any address and open nothing of their own (`rel="nofollow noopener noreferrer"`).
     Images are shown only with `images=True` and only from `https` or the site's own addresses: it
@@ -2753,9 +2754,12 @@ Accessibility:
     the pointer stays and the others fade to 35%; on a line chart a dashed crosshair, with a marker
     of each line, stands at the point nearest to the pointer and one tip gives the values of every
     series there. The drawing is one stop of the keyboard (a `group` named by the `title`, described
-    by `key_hint` of the `ChartText`): the arrow keys, `Home` and `End` move between the bars,
-    slices or points, a polite live region says the values shown, and Escape hides the tip. The tip
-    is filled from the row of the data table, so without the script nothing is lost
+    by `key_hint` of the `ChartText`): the arrow keys (left and up back, right and down on), `Home`
+    and `End` move between the bars, slices or points, a polite live region says the values shown,
+    and Escape hides the tip until the pointer reaches another mark or leaves the chart. Off its
+    mark the tip stays for 300 ms, and while the pointer is on it, so the pointer can reach it. A
+    long series name wraps within the tip. The tip is filled from the row of the data table, so
+    without the script nothing is lost
 - `id` is the id of the figure (what a `Target` of it points at); the ids of the drawing's name and
     description are made from it (`<id>-title`, `<id>-desc`), or from the title and summary without
     it: **a page which shows the same chart twice gives each an `id`**. The tick texts and the value
@@ -3016,8 +3020,9 @@ ui.waterfall(
     "with a warning", "failed"; `info` says nothing). A `warning` or `error` row also draws a 14px
     icon before its `description` (the icon alone when there is none) and writes the description in
     the readable text colour of the tone; say the outcome in the `description` too ("timed out").
-    Under 640px the description leaves the row: a row with inline details writes it again as the
-    first line of them, shown only there; any other row keeps it for assistive technology only
+    Under 640px the text of the description leaves the row, the icon stays: a row with inline
+    details writes it again as the first line of them, shown only there; any other row keeps it for
+    assistive technology only
 - `key` identifies a span: 1 to 32 letters, digits, underscores or hyphens, each used once in a
     waterfall (a duplicate is a `MarkupError`, a bad key a `ValidationError` of the span). With an
     `id` on the waterfall - or when it is the root of a view, which gives it one - the control of a
@@ -3058,15 +3063,15 @@ ui.waterfall(
     `1 h 02 min`, `0` for zero, with the decimal mark of the `Formats`)
 - Running spans: a `WaterfallRunning(elapsed=)` duration (finite, not negative, else a
     `ValidationError`) is a span which has not ended. Its bar reaches `start + elapsed` and is drawn
-    open: square, without the tick at its start and closed by a dashed tick - not by colour alone.
-    Its visible duration is the elapsed time followed by a muted word (`250 ms · running`,
-    `Texts.waterfall_running`; under 640px the word goes under the time), and the row says
-    `running_text` in place of `span_text` ("starts at +1.50 s, still running"; `{start}` is
-    required and the only placeholder; `None` is `Texts.waterfall_running_text`), with the tone
-    after it as for any span. It says no elapsed time, so a focused row is not read again with each
-    message of a live waterfall. The axis and the marks take a running span as ending at
-    `start + elapsed`; there is no clock of the library, the application says how long each span has
-    run
+    open: square, without the tick at its start, and fading out over its last 24px - not by colour
+    alone. One of no time yet is the tick of its start. Its visible duration is the elapsed time
+    followed by a muted word (`250 ms · running`, `Texts.waterfall_running`; under 640px the word
+    goes under the time), and the row says `running_text` in place of `span_text` ("starts at +1.50
+    s, still running"; `{start}` is required and the only placeholder; `None` is
+    `Texts.waterfall_running_text`), with the tone after it as for any span. It says no elapsed
+    time, so a focused row is not read again with each message of a live waterfall. The axis and the
+    marks take a running span as ending at `start + elapsed`; there is no clock of the library, the
+    application says how long each span has run
 - Live updates: `live_endpoint` is the address of a stream of server-sent events (see
     [Server-Sent Events](frontend.md#server-sent-events); a text, or a handler or an `Endpoint`):
     once the page is ready the waterfall connects to it, and each message is the waterfall again -

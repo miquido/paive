@@ -313,16 +313,9 @@ _LEGEND: Final = htmx.style(
     color="var(--pv-muted)",
 )
 _LEGEND_ITEM: Final = htmx.style(display="flex", align_items="center", gap="0.375rem")
-# the sample of a link: its colour and its dash, as the drawn path has them
-_SAMPLE: Final = htmx.style(flex="none", stroke_width="1.5")
-_SAMPLE_TONES: Final[Mapping[Tone, Style]] = {
-    tone: htmx.style(stroke="var(--pv-border-strong)" if paint is None else paint.color)
-    for tone, (_, paint) in TONES.items()
-}
-_SAMPLE_LINES: Final[Mapping[GraphLine, Style | None]] = {
-    "solid": None,
-    "dashed": htmx.style(stroke_dasharray="4 4"),
-}
+# the sample of a link: a path of the root, which the rules of the drawn paths give their colour,
+# width and dash
+_SAMPLE: Final = htmx.style(flex="none")
 _WAYPOINT: Final = htmx.style(
     flex="none",
     width=_WAYPOINT_SIZE,
@@ -350,8 +343,6 @@ STYLES: Final = Styles.of(
     _LEGEND,
     _LEGEND_ITEM,
     _SAMPLE,
-    _SAMPLE_TONES.values(),
-    (style for style in _SAMPLE_LINES.values() if style is not None),
     _WAYPOINT,
 )
 
@@ -562,30 +553,28 @@ def _node(
 
 
 def _legend(legend: Sequence[GraphLegendItem], links: Sequence[GraphLink], name: str, /) -> Node:
-    # a sample of every item is built, so a style which is no style is refused whether a link uses
-    # it or not; the legend is only the styles in use
-    samples: Sequence[tuple[GraphLegendItem, Node]] = [
-        (
-            item,
+    # the legend is only the styles in use
+    used: Set[tuple[Tone, GraphLine]] = {(link.tone, link.line) for link in links}
+    items: Sequence[Node] = [
+        htmx.li(
             svg.svg(
-                svg.line(x1=0, y1=4, x2=28, y2=4),
+                svg.line(
+                    x1=0,
+                    y1=4,
+                    x2=28,
+                    y2=4,
+                    data={GRAPH_PATH: "", GRAPH_TONE: item.tone, GRAPH_LINE: item.line},
+                ),
                 width=28,
                 height=8,
                 aria_hidden=True,
                 focusable="false",
-                css=[
-                    _SAMPLE,
-                    *picked(_SAMPLE_TONES, item.tone, "graph legend tone"),
-                    *picked(_SAMPLE_LINES, item.line, "graph legend line"),
-                ],
+                css=_SAMPLE,
             ),
+            item.label,
+            css=_LEGEND_ITEM,
         )
         for item in legend
-    ]
-    used: Set[tuple[Tone, GraphLine]] = {(link.tone, link.line) for link in links}
-    items: Sequence[Node] = [
-        htmx.li(sample, item.label, css=_LEGEND_ITEM)
-        for item, sample in samples
         if (item.tone, item.line) in used
     ]
     return htmx.ul(*items, aria_label=name, css=_LEGEND) if items else None

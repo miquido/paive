@@ -65,7 +65,9 @@ CHAT_NEW_COUNT: Final = f"{CHAT_NEW}-count"
 # marker for each polyline in their order). The script writes ``-active`` on the mark it shows, and
 # on the crosshair, with the index of the point. The tip (``-tip``) has a ``-head`` for the first
 # cell of the row and a ``-value`` for each other cell, in their order; ``-status`` is the polite
-# live region the script says the values in
+# live region the script says the values in. On the wrapper it writes ``-leaving`` while the tip
+# waits to hide after the pointer left the mark, and ``-dismissed``, with the index, after Escape
+# hid the tip of a mark or a point
 CHART: Final = "chart"
 CHART_MARKS: Final = "marks"
 CHART_LINES: Final = "lines"
@@ -76,6 +78,8 @@ CHART_TIP: Final = f"{CHART}-tip"
 CHART_HEAD: Final = f"{CHART}-head"
 CHART_VALUE: Final = f"{CHART}-value"
 CHART_STATUS: Final = f"{CHART}-status"
+CHART_LEAVING: Final = f"{CHART}-leaving"
+CHART_DISMISSED: Final = f"{CHART}-dismissed"
 
 # the attribute of the fieldset of a ``checkbox_set``, whose options the client script keeps in step
 # with its head box (``-all``, which checks or clears them all and shows whether all, some or none

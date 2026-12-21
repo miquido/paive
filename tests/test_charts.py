@@ -193,11 +193,15 @@ def _number(value: float) -> str:
 
 def _rects(html: str) -> Sequence[Mapping[str, str]]:
     # the bars of the drawing - not the swatches of the legend, which follow it - as boxes: a bar
-    # which is rounded at its end is a path, the one of a segment which is not is a rect
+    # which is rounded at its end is a path, the one of a segment which is not is a rect; the unseen
+    # band of a category with no bar is none
     boxes: MutableSequence[Mapping[str, str]] = []
     drawing = html.split("</svg>", maxsplit=1)[0]
     for tag in re.finditer(r"<(rect|path)\b([^>]*)>", drawing):
         attributes = dict(re.findall(r'([A-Za-z0-9-]+)="([^"]*)"', tag.group(2)))
+        if attributes.get("class") == _charts._EMPTY_BAND.name:  # pyright: ignore[reportPrivateUsage]
+            continue
+
         if tag.group(1) == "rect":
             boxes.append(attributes)
             continue
@@ -1790,6 +1794,44 @@ def test_the_tip_has_the_look_of_a_tooltip() -> None:
     assert tip
     assert tip.group(1) == _charts.TOOLTIP_TIP.name
     assert "background:var(--pv-text)" in _rule_of_class(tip.group(1), sheet)
+
+
+def test_a_long_name_wraps_within_the_tip_and_its_value_keeps_its_line() -> None:
+    name = "Revenue from subscriptions renewed yearly"
+    assert len(name) >= 40
+    html = render(
+        ui.grouped_bar_chart(
+            "T", labels=["a"], series=[Series(name=name, values=[1]), Series(name="b", values=[2])]
+        )
+    )
+    assert name in _tip(html)
+    sheet = _sheet()
+    row = _charts._TIP_ROW.name  # pyright: ignore[reportPrivateUsage]
+    assert "white-space" not in _rule_of_class(row, sheet)
+    assert re.search(rf"\.{row} > span\{{min-width:0;overflow-wrap:anywhere\}}", sheet)
+    value = re.search(rf"\.{row} > b\{{([^}}]*)\}}", sheet)
+    assert value
+    assert "white-space:nowrap" in value.group(1) and "flex:none" in value.group(1)
+
+
+def test_a_category_whose_bars_are_all_zero_has_an_unseen_band_to_be_shown_by() -> None:
+    band = _charts._EMPTY_BAND.name  # pyright: ignore[reportPrivateUsage]
+    vertical = _sales()
+    horizontal = render(
+        ui.grouped_bar_chart(
+            "T",
+            labels=["a", "b"],
+            series=[Series(name="s", values=[1, 0]), Series(name="t", values=[2, 0])],
+            orientation="horizontal",
+            stacked=True,
+        )
+    )
+    for html, empty in ((vertical, "2"), (horizontal, "1")):
+        groups = dict(re.findall(r'<g data-chart-mark="(\d+)">(.*?)</g>', html))
+        # only the empty category has it - a rect of the band, which the tip is placed above
+        assert [mark for mark, inside in groups.items() if band in inside] == [empty]
+        assert re.search(rf'<rect [^>]*class="{band}"', groups[empty])
+    assert re.search(rf"\.{band}\{{opacity:0\}}", _sheet())
 
 
 def _rule_of_class(name: str, sheet: str, /) -> str:

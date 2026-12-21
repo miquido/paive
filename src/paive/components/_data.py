@@ -1,5 +1,5 @@
 import json
-from collections.abc import Iterable, Mapping, MutableSet, Sequence, Set
+from collections.abc import Iterable, Mapping, MutableSequence, MutableSet, Sequence, Set
 from itertools import islice
 from typing import Annotated, Final, Literal, cast
 
@@ -189,12 +189,16 @@ _JSON_VIEW: Final = htmx.style(
     border_radius="var(--pv-radius-md)",
     when={
         ":focus-visible": focus_ring(2),
-        " details > summary": {
-            **_JSON_ROW_LOOK,
-            "cursor": "pointer",
-            "list-style": "none",
-        },
-        " details > summary::before": {
+        " details[open] > summary::before": {"transform": "rotate(45deg)"},
+    },
+)
+# the summary of an object or an array: the chevron, then its key and size
+_JSON_BRANCH: Final = htmx.style(
+    _JSON_ROW_LOOK,
+    cursor="pointer",
+    list_style="none",
+    when={
+        "::before": {
             "content": '""',
             "flex": "none",
             "width": "0.4rem",
@@ -206,19 +210,23 @@ _JSON_VIEW: Final = htmx.style(
             "border-bottom": "2px solid currentcolor",
             "transform": "rotate(-45deg)",
         },
-        " details[open] > summary::before": {"transform": "rotate(45deg)"},
-        " details > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
-        " details > summary:focus-visible": focus_ring(-2),
-        " details > div": {"padding-left": "1rem"},
-        # the members beyond ``max_items`` open in place from a link: no chevron, the rows keep the
-        # indent of their siblings
-        " details[data-more] > summary": {
-            "padding-inline-start": "1.25rem",
-            "color": "var(--pv-accent-fg)",
-            "text-decoration": "underline",
-        },
-        " details[data-more] > summary::before": {"display": "none"},
-        " details[data-more] > div": {"padding-left": "0"},
+        ":hover": {"background": "var(--pv-fill-ghost-hover)"},
+        ":focus-visible": focus_ring(-2),
+    },
+)
+_JSON_MEMBERS: Final = htmx.style(padding_left="1rem")
+# the members beyond ``max_items`` open in place from a link: no chevron, the rows keep the indent
+# of their siblings
+_JSON_FOLD: Final = htmx.style(
+    _JSON_ROW_LOOK,
+    cursor="pointer",
+    list_style="none",
+    padding_inline_start="1.25rem",
+    color="var(--pv-accent-fg)",
+    text_decoration="underline",
+    when={
+        ":hover": {"background": "var(--pv-fill-ghost-hover)"},
+        ":focus-visible": focus_ring(-2),
     },
 )
 # a leaf is a key and its value, which wraps where it must - it stands where the key of a row which
@@ -299,6 +307,9 @@ STYLES: Final = Styles.of(
     _CODE,
     _CODE_COPYABLE,
     _JSON_VIEW,
+    _JSON_BRANCH,
+    _JSON_MEMBERS,
+    _JSON_FOLD,
     _JSON_ROW,
     _JSON_PAIR,
     _JSON_KEY,
@@ -314,8 +325,9 @@ STYLES: Final = Styles.of(
 )
 # the deepest tree json_view draws: every level is two elements, and a page holds a few around
 _MAX_JSON_DEPTH: Final = 40
-# how many members past ``max_items`` json_view puts in the fold of one level: a page holds the
-# thousand a reader may still scroll through; the rest of a larger level stays the plain text
+# how many rows json_view draws inside its folds, at every depth together: a page holds the thousand
+# a reader may still scroll through, and a fold per level would multiply them with the depth. The
+# members past them stay the plain text of their count
 _MAX_JSON_FOLDED: Final = 1000
 
 
@@ -1024,21 +1036,65 @@ def _json_children(
     raise MarkupError(f"{type(value).__name__} is not a JSON value")
 
 
-def _json_node(
-    value: JsonValue,
-    key: Node,
+def _json_rows(
+    items: Iterable[tuple[str, JsonValue]],
     depth: int,
     *,
+    index: bool,
+    folded: bool,
+    budget: int,
     expanded: int,
     max_items: int,
     max_depth: int,
     more: str,
     truncated: str,
-) -> Node:
-    # the root has no key
+) -> tuple[Sequence[Node], int]:
+    # the rows of the members and what is left of the budget of the folds: inside a fold every row
+    # takes one of it, before the folds of the value none, and none is drawn once it is spent
+    rows: MutableSequence[Node] = []
+    for name, item in items:
+        if folded:
+            if budget == 0:
+                break
+
+            budget -= 1
+
+        row, budget = _json_node(
+            item,
+            _json_key(name, index=index),
+            depth,
+            folded=folded,
+            budget=budget,
+            expanded=expanded,
+            max_items=max_items,
+            max_depth=max_depth,
+            more=more,
+            truncated=truncated,
+        )
+        rows.append(row)
+
+    return rows, budget
+
+
+def _json_node(
+    value: JsonValue,
+    key: Node,
+    depth: int,
+    *,
+    folded: bool,
+    budget: int,
+    expanded: int,
+    max_items: int,
+    max_depth: int,
+    more: str,
+    truncated: str,
+) -> tuple[Node, int]:
+    # the row of a value and what is left of the budget of the folds after it; ``folded`` tells a
+    # row inside a fold, which the budget is spent on, from one before every fold of the value.
+    # The root has no key
     lead: Sequence[Node] = (key, " ") if key else ()
     if value is None or isinstance(value, str | int | float):
-        return htmx.div(*lead, _json_text(value), css=_JSON_ROW)
+        return htmx.div(*lead, _json_text(value), css=_JSON_ROW), budget
 
     # what json writes as an object or an array: never text or bytes as a list of their parts
     if not (isinstance(value, Mapping) or is_json_sequence(value)):
@@ -1054,44 +1110,57 @@ def _json_node(
         hint = htmx.span(f"[ {words} ]", css=_JSON_SIZE)
 
     if size == 0:
-        return htmx.div(*lead, hint, css=_JSON_ROW)
+        return htmx.div(*lead, hint, css=_JSON_ROW), budget
 
     if depth >= max_depth:
-        return htmx.div(*lead, hint, " ", htmx.span(truncated, css=_JSON_SIZE), css=_JSON_ROW)
+        return htmx.div(
+            *lead, hint, " ", htmx.span(truncated, css=_JSON_SIZE), css=_JSON_ROW
+        ), budget
 
-    rows: Sequence[Node] = tuple(
-        _json_node(
-            item,
-            _json_key(name, index=not isinstance(value, Mapping)),
-            depth + 1,
-            expanded=expanded,
-            max_items=max_items,
-            max_depth=max_depth,
-            more=more,
-            truncated=truncated,
-        )
-        for name, item in islice(_json_children(value), max_items + _MAX_JSON_FOLDED)
+    # one iterator: the fold takes the members after those listed before it
+    children = iter(_json_children(value))
+    index = not isinstance(value, Mapping)
+    shown, budget = _json_rows(
+        islice(children, max_items),
+        depth + 1,
+        index=index,
+        folded=folded,
+        budget=budget,
+        expanded=expanded,
+        max_items=max_items,
+        max_depth=max_depth,
+        more=more,
+        truncated=truncated,
     )
-    # the rows past max_items are behind a fold, those past its ceiling only counted
-    folded: Sequence[Node] = rows[max_items:]
-    left_out: int = size - len(rows)
+    hidden, budget = _json_rows(
+        children,
+        depth + 1,
+        index=index,
+        folded=True,
+        budget=budget,
+        expanded=expanded,
+        max_items=max_items,
+        max_depth=max_depth,
+        more=more,
+        truncated=truncated,
+    )
+    # the members the budget had no room for are only counted
+    left_out: int = size - len(shown) - len(hidden)
+    count = htmx.div(more.format(count=left_out), css=_JSON_MORE) if left_out else None
     return htmx.details(
-        htmx.summary(*lead, hint),
+        htmx.summary(*lead, hint, css=_JSON_BRANCH),
         htmx.div(
-            rows[:max_items],
+            shown,
             htmx.details(
-                htmx.summary(more.format(count=len(folded))),
-                htmx.div(
-                    folded,
-                    htmx.div(more.format(count=left_out), css=_JSON_MORE) if left_out else None,
-                ),
-                data={"more": ""},
+                htmx.summary(more.format(count=len(hidden)), css=_JSON_FOLD),
+                htmx.div(hidden, count),
             )
-            if folded
-            else None,
+            if hidden
+            else count,
+            css=_JSON_MEMBERS,
         ),
         open=depth < expanded,
-    )
+    ), budget
 
 
 def json_view(
@@ -1120,9 +1189,10 @@ def json_view(
         How many levels are open at first - ``1`` opens the value itself, and keeps its members
         closed.
     max_items : int
-        How many members of an object or array are listed before the fold: the others, up to a
-        thousand more, are in a closed fold which the ``more`` link opens in place; any beyond
-        that are only counted by the ``more`` text.
+        How many members of an object or array are listed before the fold: the others are in a
+        closed fold which the ``more`` link opens in place. The folds of the whole value hold a
+        thousand rows together, at every depth, the first in the order of the value; the members
+        beyond them are only counted by the ``more`` text.
     max_depth : int
         How deep the tree reaches, at most 40. A container below it is not drawn, only its size
         and the ``truncated`` text - nothing is refused, so a value of any depth is shown.
@@ -1149,17 +1219,20 @@ def json_view(
 
     checked_text(more, frozenset({"count"}))
 
+    tree, _ = _json_node(
+        value,
+        "",
+        0,
+        folded=False,
+        budget=_MAX_JSON_FOLDED,
+        expanded=expanded,
+        max_items=max_items,
+        max_depth=max_depth,
+        more=more,
+        truncated=truncated,
+    )
     return htmx.div(
-        _json_node(
-            value,
-            "",
-            0,
-            expanded=expanded,
-            max_items=max_items,
-            max_depth=max_depth,
-            more=more,
-            truncated=truncated,
-        ),
+        tree,
         css=_JSON_VIEW,
         role="region" if label is not None else None,
         aria_label=optional_name(label, what="A JSON view label"),

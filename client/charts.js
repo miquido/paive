@@ -1,13 +1,17 @@
 // charts (CHART): the values of a bar or a slice (CHART_MARKS), or of a point of the lines
 // (CHART_LINES), in a tip - on hover, and by the keys on the wrapper of the drawing, which is one
-// stop of the focus: the arrow keys move between the marks or the points, Home and End go to the
-// first and the last, and what is shown is said in the polite live region of the wrapper. Escape
-// hides the tip, without moving the focus. The pointer shows the mark under it, or the point of the
-// lines nearest to it along the axis, under the crosshair (CHART_CROSS), which the script moves
-// there with a marker of each line. The tip says the row of the data table of the figure which the
+// stop of the focus: the arrow keys move between the marks or the points (left and up to the
+// previous, right and down to the next), Home and End go to the first and the last, and what is
+// shown is said in the polite live region of the wrapper. Escape hides the tip, without moving the
+// focus; the pointer shows it again only on another mark or point, or after it left the chart
+// (CHART_DISMISSED). The pointer shows the mark under it, or the point of the lines nearest to it
+// along the axis, under the crosshair (CHART_CROSS), which the script moves there with a marker of
+// each line. Off the mark, the tip waits a moment before it hides (CHART_LEAVING), and stays while
+// the pointer is on it, so the pointer can reach it (WCAG 1.4.13). The tip says the row of the data table of the figure which the
 // mark stands for: its text content, which a closed "details" keeps (its "innerText" is empty). It
 // is a manual popover, in the top layer, so no card clips it, placed by anchor.js. What is shown is
-// held by the page alone: CHART_ACTIVE on the mark, or on the crosshair with the index of the point.
+// held by the page alone: CHART_ACTIVE on the mark, or on the crosshair with the index of the point,
+// and the wait and the dismissal on the wrapper.
 import { perFrame, place, reset } from "./anchor.js";
 import { announce, composing, moved, onContent } from "./dom.js";
 import {
@@ -15,7 +19,9 @@ import {
   CHART,
   CHART_ACTIVE,
   CHART_CROSS,
+  CHART_DISMISSED,
   CHART_HEAD,
+  CHART_LEAVING,
   CHART_LINES,
   CHART_MARK,
   CHART_STATUS,
@@ -26,11 +32,22 @@ import {
 const WRAPPER = `[data-${CHART}]`;
 const MARK = `[data-${CHART_MARK}]`;
 const ACTIVE = `data-${CHART_ACTIVE}`;
+const LEAVING = `data-${CHART_LEAVING}`;
+const DISMISSED = `data-${CHART_DISMISSED}`;
 const TIP = `[data-${CHART_TIP}]`;
 const OPEN_TIP = `${TIP}:popover-open`;
 // between a bar or a slice and its tip
 const GAP = 6;
-const KEYS = { ArrowLeft: "previous", ArrowRight: "next", End: "last", Home: "first" };
+// how long a tip stays after the pointer left its mark, for it to be reached
+const GRACE = 300;
+const KEYS = {
+  ArrowDown: "next",
+  ArrowLeft: "previous",
+  ArrowRight: "next",
+  ArrowUp: "previous",
+  End: "last",
+  Home: "first",
+};
 
 const ofLines = (wrapper) => wrapper.getAttribute(`data-${CHART}`) === CHART_LINES;
 const tipOf = (wrapper) => wrapper.querySelector(`:scope > ${TIP}`);
@@ -108,6 +125,8 @@ const showMark = (wrapper, index) => {
 // shows the mark or the point at "index" and returns what the tip says, or null when the figure has
 // no row for it
 const show = (wrapper, index) => {
+  wrapper.removeAttribute(LEAVING);
+  wrapper.removeAttribute(DISMISSED);
   const tip = tipOf(wrapper);
   const at = ofLines(wrapper) ? showPoint(wrapper, index) : showMark(wrapper, index);
   const row = wrapper.closest("figure")?.querySelectorAll(":scope > details tbody tr")[at];
@@ -123,6 +142,7 @@ const show = (wrapper, index) => {
 };
 
 const hide = (wrapper) => {
+  wrapper.removeAttribute(LEAVING);
   crossOf(wrapper)?.removeAttribute(ACTIVE);
   for (const item of wrapper.querySelectorAll(`${MARK}[${ACTIVE}]`)) {
     item.removeAttribute(ACTIVE);
@@ -134,6 +154,22 @@ const hide = (wrapper) => {
   if (tip) {
     reset(tip);
   }
+};
+
+// the tip of a wrapper the pointer left hides after the grace, unless the pointer came back to a
+// mark or to the tip, or the wait was started again, in the meantime: the wait is the value of
+// CHART_LEAVING, and a wait already running keeps its time
+const leave = (wrapper) => {
+  if (wrapper.hasAttribute(LEAVING) || !tipOf(wrapper)?.matches(":popover-open")) {
+    return;
+  }
+  const wait = String(performance.now());
+  wrapper.setAttribute(LEAVING, wait);
+  setTimeout(() => {
+    if (wrapper.getAttribute(LEAVING) === wait) {
+      hide(wrapper);
+    }
+  }, GRACE);
 };
 
 const say = (wrapper, text) => {
@@ -166,25 +202,37 @@ const nearest = (wrapper, event) => {
 
 const onPointerMove = (event) => {
   const wrapper = event.target.closest?.(WRAPPER);
+  if (!wrapper) {
+    return;
+  }
   // the pointer on the tip keeps it, so it can be reached (WCAG 1.4.13)
-  if (!wrapper || tipOf(wrapper)?.contains(event.target)) {
+  if (tipOf(wrapper)?.contains(event.target)) {
+    wrapper.removeAttribute(LEAVING);
     return;
   }
   const index = ofLines(wrapper)
     ? nearest(wrapper, event)
     : marksOf(wrapper).indexOf(event.target.closest(MARK));
+  const dismissed = wrapper.getAttribute(DISMISSED);
   if (index === -1) {
-    hide(wrapper);
-  } else if (index !== shownAt(wrapper)) {
+    leave(wrapper);
+  } else if (dismissed !== null && index === Number(dismissed)) {
+  } else if (index === shownAt(wrapper)) {
+    wrapper.removeAttribute(LEAVING);
+  } else {
     show(wrapper, index);
   }
 };
 
-// a wrapper the pointer left keeps the tip which the keys show in it
+// a wrapper the pointer left ends the dismissal, and keeps the tip which the keys show in it
 const onPointerOut = (event) => {
   const wrapper = event.target.closest?.(WRAPPER);
-  if (wrapper && !wrapper.contains(event.relatedTarget) && !wrapper.matches(":focus-visible")) {
-    hide(wrapper);
+  if (!wrapper || wrapper.contains(event.relatedTarget)) {
+    return;
+  }
+  wrapper.removeAttribute(DISMISSED);
+  if (!wrapper.matches(":focus-visible")) {
+    leave(wrapper);
   }
 };
 
@@ -214,7 +262,9 @@ const onEscape = (event) => {
     return;
   }
   for (const tip of tips) {
-    hide(tip.closest(WRAPPER));
+    const wrapper = tip.closest(WRAPPER);
+    wrapper.setAttribute(DISMISSED, String(shownAt(wrapper)));
+    hide(wrapper);
   }
   event.preventDefault();
   event.stopPropagation();
