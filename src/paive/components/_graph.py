@@ -313,6 +313,8 @@ _NODE: Final = htmx.style(
     when={
         ":hover": {"border-color": "var(--pv-border-strong)"},
         " > * + *": {"margin-block-start": "0.5rem"},
+        # a click anywhere in a node with an action picks it (the client script)
+        f":has({_SELECT})": {"cursor": "pointer"},
         # the node which is current: ``aria-current`` on the button of its title, or on the node
         # itself when it has no action; both rules are more specific than the hover and the line
         **{

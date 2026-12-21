@@ -313,7 +313,10 @@ const scan = () => {
 // -- picking a node
 
 // what a click in a node is left to: the controls of the node, the button of its title among them
-const CONTROLS = "a[href], button, input, select, textarea, summary, label";
+// what keeps its own click: a control, an element which takes the focus, and whatever is in a
+// dialog or a popover written in the node
+const CONTROLS =
+  "a[href], button, input, select, textarea, summary, label, [tabindex]:not([tabindex='-1']), dialog, [popover]";
 const TITLE = `:scope > * > [data-${GRAPH_SELECT}]`;
 
 // a click elsewhere in a node with an action is a click of the button of its title, which takes
@@ -338,10 +341,13 @@ const onClick = (event) => {
   title.click();
 };
 
-// a title which takes the focus brings its whole node into the view, with the focus ring round it
+// a title which takes the focus of the keyboard brings its whole node into the view, with the focus ring round it
 // (the scroll margin of the node), not just the button
 const onFocusIn = (event) => {
-  if (event.target instanceof Element && event.target.matches(`[data-${GRAPH_SELECT}]`)) {
+  if (
+    event.target instanceof Element &&
+    event.target.matches(`[data-${GRAPH_SELECT}]:focus-visible`)
+  ) {
     event.target.closest(NODE)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 };

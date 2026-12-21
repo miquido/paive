@@ -1163,6 +1163,8 @@ def test_a_picked_node_keeps_its_fill_and_gets_an_accent_edge_and_a_ring_on_focu
         "{outline:2px solid var(--pv-focus);outline-offset:2px}"
     ) in sheet
     assert "min-height:1.5rem;margin-block:-0.125rem" in sheet
+    # the whole node is a target of the pointer
+    assert ":has(> * > [data-graph-select]){cursor:pointer}" in sheet
 
 
 def test_an_action_of_a_node_is_kept_through_a_live_message() -> None:
