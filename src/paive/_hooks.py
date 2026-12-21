@@ -34,6 +34,10 @@ CHAT_INTERRUPTED: Final = "interrupted"
 CHAT_STOP: Final = "chat-stop"
 CHAT_STREAM: Final = "chat-stream"
 CHAT_STREAMING: Final = "streaming"
+# marks a chat step which waits for the reader to approve or reject it: it is written open, so the
+# client script keeps no open state of the reader for it, and gives the focus to the summary of the
+# step which replaced it once Approve or Reject was pressed
+CHAT_APPROVAL: Final = "chat-approval"
 
 # the attribute of the fieldset of a ``checkbox_set``, whose options the client script keeps in step
 # with its head box (``-all``, which checks or clears them all and shows whether all, some or none

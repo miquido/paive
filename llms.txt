@@ -724,15 +724,21 @@ Chat and charts:
 - `ui.chat_log(*messages, label=, id=, live_endpoint=None)` (a `role="log"`, `id` a string or
     `Target`; `live_endpoint` connects it to a stream of server-sent events, each message put at its
     end), `ui.chat_message(content, *, author, side="incoming"|"outgoing", at=None, status=None,
-    id=None, attachments=())`
-    (`status` is `ChatStatus(text=, tone="info")` or `ChatPending(text=None)`: still being
-    produced, `aria-busy`; `attachments` are `ChatAttachment(name=, size=None, endpoint=None)`
+    id=None, attachments=(), retry=None)`
+    (`status` is `ChatStatus(text=, tone="info")`, the icon of its tone before a tone other than
+    `info`, or `ChatPending(text=None)`: still being produced, `aria-busy`, a caret at the end of
+    the bubble; `retry` is an `Action`: a small Retry button named with the message, answered with
+    `update` of the message, which then needs an `id`; `attachments` are `ChatAttachment(name=, size=None, endpoint=None)`
     chips under the bubble - `size` in bytes, `endpoint` saved by the one rule of a download as
     `ui.download_button(endpoint=)`, never a plain link, which stops event streams in WebKit; a
     message of attachments and no content has no bubble, no thumbnails),
     `ui.chat_step(title, *details, description=None, status=None, at=None, id=None)` (a compact row
-    for an action on the way to a reply, never a bubble; `details` open as a native `details`),
-    `ui.chat_notice(text, *, tone="info", at=None, id=None)` (one muted line),
+    for an action on the way to a reply, never a bubble; `details` open as a native `details`;
+    `status` may also be `ChatApproval(prompt=, approve=, reject=, approve_label=None,
+    reject_label=None, text=None)`: written open with the question, Reject then Approve, needs an
+    `id`; the handler of a button answers with `update` of the step with
+    `ChatStatus(text="Approved", tone="success")`),
+    `ui.chat_notice(text, *, tone="info", at=None, id=None)` (one muted line, the time after a dot),
     `ui.chat_composer(*, endpoint, target, name="message", label=, send_label=, stop_label=,
     hint=, error=, id=None, attachments=None)` (`attachments=ChatAttachments(name="attachments",
     accept=None, max_size=None, max_files=None, attach_label=None)` makes the form multipart and

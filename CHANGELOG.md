@@ -38,6 +38,23 @@ code and data views and the charts. Changes of the look which applications notic
     an icon button beside it which copies it. New texts: `Texts.copy_value_label` (`Copy {value}`).
 - `Texts.json_view_keys`, `json_view_one_key`, `json_view_items` and `json_view_one_item`: the size
     of an object or an array of `json_view` in words.
+- `retry=` on `ui.chat_message`: an `Action` sent by a small ghost Retry button after the status
+    (`Texts.chat_message_retry_label`, "Retry"), named with the content of the message
+    (`aria-labelledby`); the handler answers with `update` of the message. A message with `retry`
+    needs an `id`, else a `MarkupError` (unless it is the root of a view).
+- `ChatApproval(prompt=, approve=, reject=, approve_label=None, reject_label=None, text=None)`, a
+    status of `ui.chat_step` only: the step waits for the reader, written open with an accent rail,
+    the status "Waiting for you" after a clock icon (`Texts.chat_step_waiting_text`) and a panel of
+    the question with Reject (secondary) and Approve (primary) small buttons
+    (`Texts.chat_step_reject_label`, `Texts.chat_step_approve_label`). It needs an `id`; the
+    handlers answer with `update` of the step, a `ChatStatus` saying who decided. The client script
+    keeps such a step open when a stream morphs a step into it, and gives the focus to the summary
+    of the step which replaced it after the choice.
+- A pending `ui.chat_message` (`ChatPending`) with content ends its bubble with a 2px caret, after
+    its text or its last paragraph, list item, heading or block of code.
+- The status of a `ui.chat_message` or `ui.chat_step` and a `ui.chat_notice` of a tone other than
+    `info` show the icon of the tone before the text (also the Stopped and Interrupted ends of a
+    pending item); the time of a notice follows its text after a dot, in the muted plain look.
 
 ### Changed
 
@@ -54,6 +71,12 @@ code and data views and the charts. Changes of the look which applications notic
     (`250 ms · running`) in place of an ellipsis, in a duration column of up to 9rem (was 7rem); under
     640px the description of a row leaves it, and is the first line of the details of a
     row with inline details, or for assistive technology only.
+- **Breaking:** the default words of a pending chat item: `Texts.typing_text` is "Writing…" (was
+    "Typing…") and `Texts.chat_step_pending_text` is "Working…" (was "In progress…"); an
+    application which shows the old words sets them in its `Texts`.
+- Markdown and code inside a chat bubble: inline code and blocks of code stand on `--pv-surface`
+    (4px and 8px corners), a block in Fira Code 12/18 wraps and never scrolls sideways, lists indent
+    20px and paragraphs stand 8px apart.
 - **Breaking:** the chart palette `--pv-chart-1` to `--pv-chart-6` is new, in a fixed order and
     without red (left for errors): light `#5524df`, `#f79009`, `#0c66cc`, `#a498fe`, `#166534`,
     `#4da0ff`; dark `#8469fb`, `#f79009`, `#0c66cc`, `#a498fe`, `#17a34a`, `#4da0ff`. Every chart

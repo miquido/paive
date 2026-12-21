@@ -729,7 +729,12 @@ async def chat(request: Request) -> Response:
                 status=ChatStatus(text="Failed: the carrier did not answer", tone="error"),
                 at=datetime.now(UTC),
             ),
-            ui.chat_notice("Earlier messages were archived."),
+            ui.chat_notice("Earlier messages were archived.", at=datetime.now(UTC)),
+            actions.unsent_message(ChatStatus(text="Failed · not sent", tone="error"), retry=True),
+            actions.refund_step(actions.refund_request("page"), "page"),
+            ui.chat_notice(
+                "The conversation was shortened to fit.", tone="warning", at=datetime.now(UTC)
+            ),
             ui.chat_message(
                 "Here is the export of your recent activity.",
                 author="Support",

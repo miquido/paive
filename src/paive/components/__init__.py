@@ -77,7 +77,14 @@ from paive.components._base import (
     Variant,
 )
 from paive.components._charts import ChartPending, Datum, Series
-from paive.components._chat import ChatAttachment, ChatAttachments, ChatPending, ChatStatus, Side
+from paive.components._chat import (
+    ChatApproval,
+    ChatAttachment,
+    ChatAttachments,
+    ChatPending,
+    ChatStatus,
+    Side,
+)
 from paive.components._combobox import Suggestions
 from paive.components._containers import (
     AccordionItem,
@@ -212,6 +219,7 @@ __all__ = (
     "ButtonSize",
     "ChartPending",
     "ChartText",
+    "ChatApproval",
     "ChatAttachment",
     "ChatAttachments",
     "ChatPending",

@@ -154,6 +154,12 @@ OUTSIDE_UI = {
     "waterfall_mark_text",
     # the pending line of a ``ChatPending`` step, a field of a ``State`` and no parameter
     "chat_step_pending_text",
+    # the status and the buttons of a ``ChatApproval`` step, fields of a ``State`` and no parameter
+    "chat_step_waiting_text",
+    "chat_step_approve_label",
+    "chat_step_reject_label",
+    # the Retry button of a message, which no parameter replaces
+    "chat_message_retry_label",
     # the end of a pending item which a stream left pending, written with the pending line
     "chat_stopped_text",
     "chat_interrupted_text",

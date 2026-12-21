@@ -1,6 +1,7 @@
 """What changes the data: forms, deletions, the title, the Markdown preview and the chat."""
 
 import asyncio
+import re
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -32,6 +33,8 @@ from paive import (
 )
 from paive.components import (
     QUERY_PARAM,
+    Action,
+    ChatApproval,
     ChatAttachment,
     ChatAttachments,
     ChatPending,
@@ -383,7 +386,8 @@ async def _reply(text: str, attachments: Sequence[ChatAttachment]) -> AsyncItera
     A message with "slow" in it is answered slowly, long enough to press Stop; one with "fail"
     breaks after the reply has begun, which leaves the reply interrupted; one with "broken" breaks
     before anything is answered, which the log says and the composer gets the text back for; one
-    with "late" waits before it answers, long enough to press Stop before anything is placed.
+    with "late" waits before it answers, long enough to press Stop before anything is placed; one
+    with "refund" asks the reader on the way to approve a refund.
     """
     if "broken" in text.lower():
         raise RuntimeError("The answer broke before it began")
@@ -411,6 +415,12 @@ async def _reply(text: str, attachments: Sequence[ChatAttachment]) -> AsyncItera
         await asyncio.sleep(pace)
 
     yield _search(query, CHAT_ARTICLES, ChatStatus(text="Done", tone="success"), step)
+    # a message about a refund is answered by a step which turns into a question to the reader
+    if "refund" in text.lower():
+        yield refund_step(ChatPending(), key)
+        await asyncio.sleep(pace)
+        yield refund_step(refund_request(key), key)
+
     words = (
         f"You said: **{query}**. We read {CHAT_ARTICLES} help articles about it, and this reply "
         "grows a few words at a time, as a reply which is still being written does. Press Stop "
@@ -432,6 +442,66 @@ async def _reply(text: str, attachments: Sequence[ChatAttachment]) -> AsyncItera
     yield ui.chat_message(
         ui.markdown(" ".join(words)), author="Support", at=datetime.now(UTC), id=reply
     )
+
+
+# the key of a refund step: the one of the page, or the key of the reply which asked for one
+REFUND_KEY = re.compile(r"page|[0-9a-f]{12}")
+
+
+def refund_step(status: ChatStatus | ChatPending | ChatApproval, key: str, /) -> Node:
+    """The step which asks the reader to approve a refund, and says what was chosen."""
+    return ui.chat_step(
+        "Approve the refund",
+        ui.key_values(Term(name="Order", value="1042"), Term(name="Amount", value="8.50")),
+        description="8.50 to order 1042",
+        status=status,
+        at=datetime.now(UTC),
+        id=f"chat-refund-{key}",
+    )
+
+
+async def _decided(request: Request, status: ChatStatus, /) -> Response:
+    # the step again, saying what was chosen - the showcase keeps no refund
+    key = request.path_params["key"]
+    if REFUND_KEY.fullmatch(key) is None:
+        return refusal("No such refund.", status_code=404)
+
+    return update(refund_step(status, key))
+
+
+async def chat_approve(request: Request) -> Response:
+    return await _decided(request, ChatStatus(text="Approved", tone="success"))
+
+
+async def chat_reject(request: Request) -> Response:
+    return await _decided(request, ChatStatus(text="Rejected", tone="error"))
+
+
+def refund_request(key: str, /) -> ChatApproval:
+    """What the refund step of ``key`` waits for, its buttons asking the handlers above."""
+    return ChatApproval(
+        prompt="Support wants to refund 8.50 to order 1042. Approve?",
+        approve=Action(endpoint=Endpoint(chat_approve, key=key)),
+        reject=Action(endpoint=Endpoint(chat_reject, key=key)),
+    )
+
+
+def unsent_message(status: ChatStatus, /, *, retry: bool) -> Node:
+    """A message of the reader which failed, with Retry, or was sent once it was retried."""
+    return ui.chat_message(
+        "Is a refund possible for order 1042?",
+        author="Ada Lovelace",
+        side="outgoing",
+        at=datetime.now(UTC),
+        status=status,
+        id="chat-unsent",
+        retry=Action(endpoint=chat_retry) if retry else None,
+    )
+
+
+async def chat_retry(request: Request) -> Response:
+    """Send the failed message again: this time it goes."""
+    return update(unsent_message(ChatStatus(text="Sent"), retry=False))
 
 
 def _search(text: str, read: int, status: ChatStatus | ChatPending, step: str, /) -> Node:

@@ -2277,6 +2277,52 @@ ui.chat_notice("Earlier messages were archived.")
 ui.chat_message("Your order is on its way", author="Ada", status=ChatPending(text="Ada is writing…"))
 ```
 
+A message which failed can be sent again, and a step can wait for the reader to approve what it is
+about to do. The handlers answer with `update` of the item by its id:
+
+```python
+from datetime import UTC, datetime
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import ui, update
+from paive.components import Action, ChatApproval, ChatStatus
+
+
+async def approve(request: Request) -> Response:
+    # the same step, saying who decided and when: the panel goes with the approval
+    return update(
+        ui.chat_step(
+            "Approve the refund",
+            description="8.50 to order 1042",
+            status=ChatStatus(text="Approved", tone="success"),
+            at=datetime.now(UTC),
+            id="refund",
+        )
+    )
+
+
+ui.chat_message(
+    "Is a refund possible?",
+    author="Ada",
+    side="outgoing",
+    status=ChatStatus(text="Failed · not sent", tone="error"),
+    id="message-7",
+    retry=Action(endpoint="support/messages/7/retry", method="post"),
+)
+ui.chat_step(
+    "Approve the refund",
+    description="8.50 to order 1042",
+    status=ChatApproval(
+        prompt="Support wants to refund 8.50 to order 1042. Approve?",
+        approve=Action(endpoint="support/refund/approve", method="post"),
+        reject=Action(endpoint="support/refund/reject", method="post"),
+    ),
+    id="refund",
+)
+```
+
 A log which the server adds to as it goes connects to a stream of server-sent events:
 
 ```python
@@ -2292,23 +2338,45 @@ ui.chat_log(label="Conversation", id=LOG, live_endpoint="support/events")
     log when it first appears and keeps it in view as messages arrive, only while the reader is at
     the end: one who scrolled up is left there (no smooth scrolling under `prefers-reduced-motion`)
 - `chat_message`: the `author` is always written, so who spoke is never told by the side or the
-    colour alone. `content` is any node, `ui.markdown(..., breaks=True)` for formatting. `status` is
-    a `ChatStatus(text=, tone="info")` after the message (sent, failed, edited); its `tone` colours
-    it and makes it heavier, but write the outcome in words as well. A `ChatPending(text=None)`
-    instead marks the message as still being written: it is `aria-busy` (and has the hook
-    `CHAT_PENDING`, `data-chat-pending`) and shows the pulsing dots with the text, `typing_text` of
-    `Texts` by default; send the message again with a `ChatStatus`, or none, when it is done
+    colour alone. `content` is any node, `ui.markdown(..., breaks=True)` for formatting; in the
+    bubble code stands on the surface and a block of code wraps, so nothing scrolls sideways.
+    `status` is a `ChatStatus(text=, tone="info")` after the message (sent, failed, edited); a
+    `tone` other than `info` colours it, makes it heavier and puts the icon of the tone before it,
+    but write the outcome in words as well. A `ChatPending(text=None)` instead marks the message as
+    still being written: it is `aria-busy` (and has the hook `CHAT_PENDING`, `data-chat-pending`),
+    shows the pulsing dots with the text, `typing_text` of `Texts` (`Writing…`) by default, and a
+    2px caret ends the text of its bubble (after the last paragraph, list item, heading or block of
+    code of markdown); send the message again with a `ChatStatus`, or none, when it is done
+- `retry` of `chat_message` is an `Action`: a small Retry button (`chat_message_retry_label` of
+    `Texts`) after the status, whose handler answers with `update` of the message by its id. The
+    button is named by its text and the content of the message (`aria-labelledby`, the chips of a
+    message of files alone), so two of them are told apart; the message then needs an `id` (a
+    `MarkupError` otherwise, unless it is the root of a view)
 - `chat_step` is a row of the log for an action taken on the way to a reply - a lookup, a search, a
     computation, a piece of reasoning - never a bubble: compact and muted, with a 2px rail at its
     start. It shows the `title`, the `description` (muted, a summary of what the step was given,
-    wrapped where it does not fit), the `status` and the time `at`. `status` is a `ChatStatus` or a
-    `ChatPending`; a pending step is `aria-busy` and says `chat_step_pending_text` of `Texts`
-    (`In progress…`) by default. With `details` (any nodes: what it was given or returned) the row
-    is a native `details` with a chevron, shut until opened, which needs no script; without them it
-    cannot be opened. A blank `title` or `description` is refused with a `MarkupError`
+    wrapped where it does not fit), the `status` and the time `at`. `status` is a `ChatStatus`, a
+    `ChatPending` or a `ChatApproval`; a pending step is `aria-busy` and says
+    `chat_step_pending_text` of `Texts` (`Working…`) by default. With `details` (any nodes: what it
+    was given or returned) the row is a native `details` with a chevron, shut until opened, which
+    needs no script; without them it cannot be opened. A blank `title` or `description` is refused
+    with a `MarkupError`
+- A step whose `status` is a `ChatApproval` (`prompt`, `approve`, `reject`, and `approve_label`,
+    `reject_label` and `text`, `None` by default) waits for the reader: its rail and status are in
+    the accent colour (the status `chat_step_waiting_text` of `Texts`, `Waiting for you`, after a
+    clock icon) and it is written open, with a panel of the `prompt` and two small buttons, Reject
+    (secondary) then Approve (primary), worded by `chat_step_reject_label` and
+    `chat_step_approve_label` unless given. It needs an `id`. Each button sends its `Action`; the
+    handler answers with `update` of the step by its id, with the same `description` and a
+    `ChatStatus` saying who decided (`ChatStatus(text="Approved", tone="success")`) and the time
+    `at`: the panel goes with it. The client script gives the focus to the summary of the step which
+    took its place, so it is not lost with the button. A step which a stream morphs keeps the open
+    state the reader left it in, except one waiting for approval, which is always open (the hook
+    `data-chat-approval`)
 - `chat_notice` is one muted line across the log for what is no message (earlier messages were
-    archived, someone joined). A `tone` other than `info` colours it and makes it heavier; the
-    `text` is not blank (a `MarkupError`), and so is an unknown `tone`
+    archived, someone joined). A `tone` other than `info` colours it, makes it heavier and puts the
+    icon of the tone before it; the time `at` follows the text after a dot, in the muted plain look.
+    The `text` is not blank (a `MarkupError`), and so is an unknown `tone`
 - `live_endpoint` of `chat_log` is the address of a stream of server-sent events (see
     [Server-Sent Events](frontend.md#server-sent-events)): once the page is ready the log connects
     to it and puts each message of the stream - a `chat_message`, a `chat_step` or a `chat_notice`,
@@ -2980,6 +3048,7 @@ Value types, made with keyword arguments only:
 | `AccordionItem(title=, content=, open=False)`                                                                                                                                      | `accordion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `ChatAttachments(name="attachments", accept=None, max_size=None, max_files=None, attach_label=None)`, `ChatAttachment(name=, size=None, endpoint=None)`                            | `chat_composer(attachments=)`, `chat_message(attachments=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `ChatStatus(text=, tone="info")`, `ChatPending(text=None)`                                                                                                                         | `chat_message(status=)`, `chat_step(status=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `ChatApproval(prompt=, approve=, reject=, approve_label=None, reject_label=None, text=None)`                                                                                       | `chat_step(status=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                                                                                      | `nav_list`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `Suggestions(endpoint=, delay=0.3)`                                                                                                                                                | `combobox`, `multi_select`; `QUERY_PARAM` is the parameter of the text typed (`query`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `Datum(label=, value=)`, `Series(name=, values=)`, `ChartText(...)`                                                                                                                | The charts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |

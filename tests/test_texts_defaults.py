@@ -18,6 +18,7 @@ from paive import Bounds, FieldMessage, Formats, Length, bind_form, error_respon
 from paive.components import (
     Action,
     BulkAction,
+    ChatApproval,
     ChatAttachment,
     ChatAttachments,
     ChatPending,
@@ -217,6 +218,16 @@ def components() -> Mapping[str, str]:
             "typing": render(ui.typing()),
             "chat_message pending": render(ui.chat_message("x", author="A", status=ChatPending())),
             "chat_step pending": render(ui.chat_step("x", status=ChatPending())),
+            "chat_step approval": render(
+                ui.chat_step(
+                    "x",
+                    status=ChatApproval(prompt="p", approve=action, reject=action),
+                    id="step",
+                )
+            ),
+            "chat_message retry": render(
+                ui.chat_message("x", author="A", id="message", retry=action)
+            ),
             "chat_composer attachments": render(
                 ui.chat_composer(endpoint="/c", target="log", attachments=ChatAttachments())
             ),

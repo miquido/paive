@@ -622,12 +622,15 @@ def editing(value: str, error: str | None = None) -> Node:
     stream - a `chat_message`, `chat_step` or `chat_notice` - at its end; a finite stream ends with
     `STREAM_END`.
 - `ui.chat_message(content, *, author, side="incoming", at=None, status=None, id=None,
-      attachments=())`: the author
+      attachments=(), retry=None)`: the author
     is always written (not told by side or colour alone); `content` is any node, such as
     `ui.markdown(...)`; `at` is a `datetime`; `status` is `ChatStatus(text=, tone="info")` (exported
-    by `paive.components`), whose `tone` colours it: write the outcome in words too, or
-    `ChatPending(text=None)`: still being written, `aria-busy` with the hook `CHAT_PENDING`, shown as
-    the pulsing dots with the text (`Texts.typing_text`); send the message again when done. `side` is
+    by `paive.components`), whose `tone` colours it and puts the icon of the tone before it: write
+    the outcome in words too, or `ChatPending(text=None)`: still being written, `aria-busy` with the
+    hook `CHAT_PENDING`, shown as the pulsing dots with the text (`Texts.typing_text`, "Writing…")
+    and a caret at the end of the bubble; send the message again when done. `retry` is an `Action`:
+    a small Retry button after the status (`Texts.chat_message_retry_label`), named with the
+    message, whose handler answers with `update` of the message; it needs an `id`. `side` is
     a `Side` (exported by `paive.components`). `attachments` are `ChatAttachment(name=, size=None,
     endpoint=None)` (exported by `paive.components`): chips under the bubble with the name, the
     size in bytes and, with an `endpoint`, a button which saves the file by the one rule of a
@@ -635,11 +638,17 @@ def editing(value: str, error: str | None = None) -> Node:
     WebKit); a message with attachments and no content has no bubble; no thumbnails.
 - `ui.chat_step(title, *details, description=None, status=None, at=None, id=None)`: a compact row
     of the log for an action on the way to a reply (a lookup, a search, a computation), never a
-    bubble; `status` is a `ChatStatus` or a `ChatPending` (`Texts.chat_step_pending_text`); with
-    `details` it is a native `details` which opens to them. A blank `title` or `description` is a
-    `MarkupError`.
-- `ui.chat_notice(text, *, tone="info", at=None, id=None)`: one muted line for what is no message;
-    a blank `text` or an unknown `tone` is a `MarkupError`.
+    bubble; `status` is a `ChatStatus`, a `ChatPending` (`Texts.chat_step_pending_text`,
+    "Working…") or a `ChatApproval(prompt=, approve=, reject=, approve_label=None,
+    reject_label=None, text=None)` (exported by `paive.components`): the step waits for the reader,
+    written open with the question and Reject then Approve, and needs an `id`; each button sends its
+    `Action`, whose handler answers with `update` of the step by its id, with
+    `ChatStatus(text="Approved", tone="success")` (or Rejected) and `at`; the focus goes to its
+    summary. With `details` it is a native `details` which opens to them. A blank `title` or
+    `description` is a `MarkupError`.
+- `ui.chat_notice(text, *, tone="info", at=None, id=None)`: one muted line for what is no message,
+    the icon of a `tone` other than `info` before it and the time after a dot; a blank `text` or an
+    unknown `tone` is a `MarkupError`.
 - `ui.chat_composer(*, endpoint, target, name="message", label=None, placeholder=None,
       send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)`:
     a form with a growing text area and a Send button. It posts the text as `name`, puts the answer

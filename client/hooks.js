@@ -12,6 +12,7 @@ export const CHAT_INTERRUPTED = "interrupted";
 export const CHAT_STOP = "chat-stop";
 export const CHAT_STREAM = "chat-stream";
 export const CHAT_STREAMING = "streaming";
+export const CHAT_APPROVAL = "chat-approval";
 export const CHECKBOX_SET = "checkbox-set";
 export const CHECKBOX_SET_ALL = "checkbox-set-all";
 export const CHECKBOX_SET_COUNT = "checkbox-set-count";

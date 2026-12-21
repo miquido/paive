@@ -16,6 +16,7 @@ from paive._context import state_of
 from paive._download_sources import CheckedDownload
 from paive._events import ON_READY, STREAM_END
 from paive._hooks import (
+    CHAT_APPROVAL,
     CHAT_COMPOSER,
     CHAT_END,
     CHAT_INTERRUPTED,
@@ -37,10 +38,12 @@ from paive.components._base import (
     STATE_MOTION,
     TEXT_STYLES,
     TONE_MARKS,
+    Action,
     Target,
     Tone,
     accessible_name,
     adopts_id,
+    awaiting_id,
     element_id,
     focus_ring,
     is_empty,
@@ -55,7 +58,14 @@ from paive.components._base import (
     styled,
     target_selector,
 )
-from paive.components._buttons import button, download_data, icon_button_styles
+from paive.components._buttons import (
+    action_attributes,
+    button,
+    button_styles,
+    download_data,
+    icon_button_styles,
+    split_data,
+)
 from paive.components._drop_zone import (
     CHIP_LOOK,
     FILE_BUTTON,
@@ -130,7 +140,52 @@ _BUBBLE: Final = htmx.style(
     color="var(--pv-text)",
     border="1px solid transparent",
     border_radius="var(--pv-radius-lg)",
-    when={" > :first-child": {"margin-top": 0}, " > :last-child": {"margin-bottom": 0}},
+    when={
+        " > :first-child": {"margin-top": 0},
+        " > :last-child": {"margin-bottom": 0},
+        " p": {"margin": "0 0 0.5rem"},
+        " :is(ul, ol)": {"padding-inline-start": "1.25rem"},
+        # code stands on the surface, as the bubble is a fill of its own; a block of code wraps,
+        # so it never scrolls sideways. Over the rules of ``PROSE`` (declared after these): a span
+        # by one more element in the selector, a block by its own selector over the class of
+        # ``code_block``
+        " :not(pre) > code": {
+            "padding": "0 0.25rem",
+            "background": "var(--pv-surface)",
+            "border-radius": "var(--pv-radius-sm)",
+        },
+        " pre": {
+            **TEXT_STYLES["code-small"],
+            "line-height": "calc(18 / 12)",
+            "padding": "0.5rem 0.75rem",
+            "white-space": "pre-wrap",
+            "overflow-wrap": "anywhere",
+            "background": "var(--pv-surface)",
+            "border-radius": "var(--pv-radius-md)",
+        },
+    },
+)
+# the caret at the end of a message which is still being written: a border, which forced colors
+# keep, after its last text, and generated content, which is not read. It is drawn only while the
+# message is pending (``CHAT_PENDING`` on the message, which the client script takes away when
+# the stream which placed it ends), on the bubble of a plain text, else on the last paragraph,
+# list item, heading or block of code which ends the bubble, three levels deep at most - the
+# markdown of a bubble is a container of its blocks, a list in it the third level
+_CARET: Final = {
+    "content": '""',
+    "display": "inline-block",
+    "height": "1rem",
+    "margin-inline-start": "2px",
+    "vertical-align": "-0.1875rem",
+    "border-inline-start": "2px solid var(--pv-text)",
+}
+_WRITING: Final = f":is([data-{CHAT_PENDING}] > *)"
+_LAST_BLOCK: Final = ":is(p, li, h1, h2, h3, h4, h5, h6, pre):last-child"
+_CARET_TEXT: Final = htmx.style(when={f"{_WRITING}::after": _CARET})
+_CARET_BLOCKS: Final = htmx.style(
+    when={
+        f"{_WRITING}{' > :last-child' * depth} > {_LAST_BLOCK}::after": _CARET for depth in range(3)
+    }
 )
 # a bubble of plain text (a ``str``) keeps the line breaks which were typed; the words which are
 # longer than the bubble wrap by the ``overflow-wrap`` of ``_BUBBLE`` (``pre-wrap`` keeps them
@@ -147,9 +202,36 @@ _BUBBLE_SIDES: Final[Mapping[Side, Style]] = {
         border_start_end_radius="var(--pv-radius-sm)",
     ),
 }
-_STATUS: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
 # a status which is not plain (a failure, a warning) takes the colour of its tone and is heavier,
-# so it is not told by the colour alone
+# with the icon of its tone before it, so it is not told by the colour alone
+_STATUS: Final = htmx.style(
+    TEXT_STYLES["paragraph-small"],
+    color="var(--pv-muted)",
+    when={" > svg": {"margin-inline-end": "0.25rem"}},
+)
+# the status of a message with its Retry button
+_STATUS_ROW: Final = htmx.style(
+    display="flex",
+    flex_wrap="wrap",
+    align_items="center",
+    gap="0.25rem 0.5rem",
+)
+# a step which waits for the reader: the accent rail and status, and the panel of the question
+_WAITING: Final = htmx.style(color="var(--pv-accent-fg)", font_weight=500)
+_STEP_APPROVAL: Final = htmx.style(border_inline_start_color="var(--pv-accent)")
+# the page fill under the question in the light scheme, the second surface in the dark one, where
+# the page is darker than the log (``color-scheme`` is the one of the tokens of ``Branding``)
+_APPROVAL_PANEL: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
+    display="grid",
+    gap="0.5rem",
+    justify_items="start",
+    padding="0.75rem",
+    color="var(--pv-text)",
+    background="light-dark(var(--pv-bg), var(--pv-surface-2))",
+    border_radius="var(--pv-radius-md)",
+    when={" > p": {"margin": 0}},
+)
 _TYPING: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     display="inline-flex",
@@ -251,6 +333,21 @@ _NOTICE: Final = htmx.style(
 )
 # the colour is the tone's alone, so no rule of the base can win over it: info is the muted line
 _NOTICE_INFO: Final = htmx.style(color="var(--pv-muted)")
+# the icon of the tone, the text and the time, after a dot, in the muted plain look
+_NOTICE_TEXT: Final = htmx.style(
+    display="inline-flex",
+    flex_wrap="wrap",
+    align_items="center",
+    justify_content="center",
+    gap="0.25rem",
+    min_width=0,
+)
+_NOTICE_TIME: Final = htmx.style(
+    display="inline-flex",
+    gap="0.25rem",
+    color="var(--pv-muted)",
+    font_weight=400,
+)
 _NOTICE_TONES: Final[Mapping[Tone, Style | None]] = {**TONE_MARKS, "info": _NOTICE_INFO}
 # Send and Stop of a composer, in the row of its actions: Stop is shown, and Send hidden, while the
 # client script marks them streaming (``CHAT_STREAM``). Both are 40 high and 88 wide, so the row
@@ -316,9 +413,14 @@ STYLES: Final = Styles.of(
     _SIDES.values(),
     _MESSAGE_META,
     _BUBBLE,
+    _CARET_TEXT,
+    _CARET_BLOCKS,
     _BUBBLE_TEXT,
     _BUBBLE_SIDES.values(),
     _STATUS,
+    _STATUS_ROW,
+    _WAITING,
+    _APPROVAL_PANEL,
     _TYPING,
     _TYPING_DOTS,
     _TYPING_DOT,
@@ -330,8 +432,11 @@ STYLES: Final = Styles.of(
     _STEP_SUMMARY,
     _STEP_DETAILS,
     _STEP_BODY,
+    _STEP_APPROVAL,
     _NOTICE,
     _NOTICE_INFO,
+    _NOTICE_TEXT,
+    _NOTICE_TIME,
     _COMPOSER_BUTTONS,
     _COMPOSER_ROW,
     _ATTACHING,
@@ -429,6 +534,59 @@ class ChatPending(State):
     text: Annotated[str | None, Verifier(named_or_none("The text of a pending status"))] = None
 
 
+def _verified_prompt(value: str) -> str:
+    if is_blank(value):
+        raise ValueError("The prompt of a chat approval cannot be empty")
+
+    return value
+
+
+class ChatApproval(State):
+    """A ``chat_step`` which waits for the reader to approve or reject what it is about to do.
+
+    The step is written open, with its rail and its status in the accent colour, the status
+    saying it waits (``Texts.chat_step_waiting_text`` by default) after a clock icon, and a panel
+    holding the ``prompt`` and two small buttons: Reject (secondary), then Approve (primary) - the
+    main action last. The step needs an ``id``. The log reads the request as any item added to it;
+    the focus does not move to it.
+
+    Each button sends its request; the handler answers with ``update`` of the step by its id - the
+    same ``description`` and a ``ChatStatus`` which says who decided, as
+    ``ChatStatus(text="Approved", tone="success")``, with the time in ``at``. The panel goes with
+    the approval. The client script gives the focus to the summary of the step which took its
+    place, so it is not lost with the button; a step without details takes it itself.
+
+    Parameters
+    ----------
+    prompt : str
+        The question, in words: what, how much, to what; not empty.
+    approve : Action
+        The request of the Approve button.
+    reject : Action
+        The request of the Reject button.
+    approve_label : str | None
+        The text of the Approve button; not empty when given. ``None``, the default, is
+        ``Texts.chat_step_approve_label``.
+    reject_label : str | None
+        The text of the Reject button; not empty when given. ``None``, the default, is
+        ``Texts.chat_step_reject_label``.
+    text : str | None
+        The status while the step waits; not empty when given. ``None``, the default, is
+        ``Texts.chat_step_waiting_text``.
+    """
+
+    prompt: Annotated[str, Verifier(_verified_prompt)]
+    approve: Action
+    reject: Action
+    approve_label: Annotated[
+        str | None, Verifier(named_or_none("The approve button of a chat approval"))
+    ] = None
+    reject_label: Annotated[
+        str | None, Verifier(named_or_none("The reject button of a chat approval"))
+    ] = None
+    text: Annotated[str | None, Verifier(named_or_none("The text of a chat approval"))] = None
+
+
 def _dots() -> Node:
     return htmx.span(
         htmx.span(css=_TYPING_DOT),
@@ -439,16 +597,35 @@ def _dots() -> Node:
     )
 
 
-def _progress(status: ChatStatus | ChatPending | None, pending_text: str, /) -> Node | None:
-    """What an item says of how it went or goes: the text of its status, or the pending line."""
+def _status(text: str, tone: Tone, /, *, end: str | None = None) -> Node:
+    # the text of a status after the icon of its tone, which the plain one has none of; ``end`` is a
+    # text of the end of a pending item, written hidden
+    return htmx.span(
+        None if tone == "info" else icon(tone, size="small"),
+        text,
+        hidden=end is not None,
+        data=None if end is None else {CHAT_END: end},
+        css=styled(_STATUS, TONE_MARKS, tone, "chat status tone"),
+    )
+
+
+def _progress(
+    status: ChatStatus | ChatPending | ChatApproval | None, pending_text: str, /
+) -> Node | None:
+    """What an item says of how it went or goes: the text of its status, the pending line, or
+    that it waits for the reader."""
     match status:
         case None:
             return None
 
         case ChatStatus():
+            return _status(status.text, status.tone)
+
+        case ChatApproval():
             return htmx.span(
-                status.text,
-                css=styled(_STATUS, TONE_MARKS, status.tone, "chat status tone"),
+                icon("clock", size="small"),
+                state_of(Texts).chat_step_waiting_text if status.text is None else status.text,
+                css=[_STATUS, _WAITING],
             )
 
         case ChatPending():
@@ -463,18 +640,8 @@ def _progress(status: ChatStatus | ChatPending | None, pending_text: str, /) -> 
                     data={CHAT_PENDING_LINE: ""},
                     css=_TYPING,
                 ),
-                htmx.span(
-                    texts.chat_stopped_text,
-                    hidden=True,
-                    data={CHAT_END: CHAT_STOPPED},
-                    css=styled(_STATUS, TONE_MARKS, "warning", "chat status tone"),
-                ),
-                htmx.span(
-                    texts.chat_interrupted_text,
-                    hidden=True,
-                    data={CHAT_END: CHAT_INTERRUPTED},
-                    css=styled(_STATUS, TONE_MARKS, "error", "chat status tone"),
-                ),
+                _status(texts.chat_stopped_text, "warning", end=CHAT_STOPPED),
+                _status(texts.chat_interrupted_text, "error", end=CHAT_INTERRUPTED),
             )
 
 
@@ -512,7 +679,7 @@ class ChatAttachment(State):
     endpoint: Address | None = None
 
 
-def _attachments(attachments: Sequence[ChatAttachment], /) -> Node:
+def _attachments(attachments: Sequence[ChatAttachment], content_id: str | None, /) -> Node:
     if not attachments:
         return None
 
@@ -546,7 +713,7 @@ def _attachments(attachments: Sequence[ChatAttachment], /) -> Node:
             )
         )
 
-    return htmx.ul(*chips, css=CHIP_LOOK.files)
+    return htmx.ul(*chips, id=content_id, css=CHIP_LOOK.files)
 
 
 @adopts_id
@@ -559,6 +726,7 @@ def chat_message(
     status: ChatStatus | ChatPending | None = None,
     id: str | Target | None = None,  # noqa: A002
     attachments: Sequence[ChatAttachment] = (),
+    retry: Action | None = None,
 ) -> Node:
     """One message of a ``chat_log``: who wrote it, when, what, and how it went.
 
@@ -566,46 +734,102 @@ def chat_message(
     ``incoming`` messages sit at the start of the log and ``outgoing`` ones at its end. ``content``
     is any node - ``ui.markdown(...)`` for a message with formatting; long words wrap. A plain
     ``str`` keeps its line breaks and runs of spaces (``white-space: pre-wrap``), as the sender
-    typed them; any other node, markdown included, keeps the normal white-space. ``at`` is
+    typed them; any other node, markdown included, keeps the normal white-space. In the bubble
+    code stands on the surface and a block of code wraps, so nothing scrolls sideways. ``at`` is
     shown as a ``time`` and ``status`` is a ``ChatStatus``: a short text after the message - sent,
-    failed, edited - with a ``tone`` (``warning``, ``error``, ``success``) which colours it and
-    makes it heavier, so a failed message is not told from a sent one by the text alone; write
-    the outcome in words as well - the colour is no more than a hint. With a ``ChatPending`` the
-    message is ``aria-busy`` and a pending line stands where the status text would - the message
-    which is still being written; send it again when it is done.
+    failed, edited - with a ``tone`` (``warning``, ``error``, ``success``) which colours it, makes
+    it heavier and puts the icon of the tone before it, so a failed message is not told from a
+    sent one by the text alone; write the outcome in words as well - the colour is no more than a
+    hint. With a ``ChatPending`` the message is ``aria-busy``, a pending line stands where the
+    status text would and a caret ends the text of the bubble - the message which is still being
+    written; send it again when it is done.
 
     ``attachments`` are the files the message carries (``ChatAttachment``), a row of chips under
     the bubble: the name, the size and, when the file can be saved, a button which saves it. A
     message with attachments may have no content (``None``, or anything which renders nothing):
     it shows the chips alone, without a bubble.
+
+    With ``retry`` a small Retry button (``Texts.chat_message_retry_label``) follows the status:
+    for a message which failed, it sends the request of the ``Action``, whose handler answers with
+    ``update`` of the message by its id. The button is named by its text and the content of the
+    message (``aria-labelledby``; the chips where there is no bubble), so two of them are told
+    apart. The message then needs an ``id``, a ``MarkupError`` otherwise.
     """
     texts: Texts = state_of(Texts)
     pending: bool = isinstance(status, ChatPending)
-    return htmx.article(
+    message_id: str | None = own_id(id, what="Chat message id")
+    # the part which names the Retry button with it: the bubble, or the chips without one
+    content_id: str | None = (
+        None if retry is None or message_id is None else f"{message_id}-content"
+    )
+    bubbled: bool = not (attachments and is_empty(content))
+    progress: Node | None = _progress(status, texts.typing_text)
+    root: Element = htmx.article(
         htmx.div(
             htmx.strong(author),
             time_of(at) if at is not None else None,
             css=_MESSAGE_META,
         ),
         (
-            None
-            if attachments and is_empty(content)
-            else htmx.div(
+            htmx.div(
                 content,
+                id=content_id,
                 css=[
                     _BUBBLE,
                     *picked(_BUBBLE_SIDES, side, "chat message side"),
                     *([_BUBBLE_TEXT] if isinstance(content, str) else []),
+                    *(
+                        ([_CARET_TEXT] if isinstance(content, str) else [_CARET_BLOCKS])
+                        if pending and not is_empty(content)
+                        else []
+                    ),
                 ],
             )
+            if bubbled
+            else None
         ),
-        _attachments(attachments),
-        _progress(status, texts.typing_text),
-        id=own_id(id, what="Chat message id"),
+        _attachments(attachments, None if bubbled else content_id),
+        (
+            progress
+            if retry is None or content_id is None
+            else htmx.div(
+                progress,
+                _retry(retry, f"{message_id}-retry", content_id, texts.chat_message_retry_label),
+                css=_STATUS_ROW,
+            )
+        ),
+        id=message_id,
         aria_busy=True if pending else None,
         data={CHAT_PENDING: ""} if pending else None,
         css=[_MESSAGE, *picked(_SIDES, side, "chat message side")],
     )
+    if retry is not None and message_id is None:
+        _refuse_without_id(root, "chat message with retry", "its Retry button is named by it")
+
+    return root
+
+
+def _retry(action: Action, button_id: str, content_id: str, label: str, /) -> Node:
+    # the button reads as its text and then the message: its own content, then the bubble
+    sent, written = split_data(action_attributes(action))
+    return htmx.button(
+        icon("rotate-ccw", size="small"),
+        label,
+        id=button_id,
+        type="button",
+        aria_labelledby=f"{button_id} {content_id}",
+        css=button_styles("ghost", "small", False),
+        data=written,
+        **sent,
+    )
+
+
+def _refuse_without_id(element: Element, what: str, why: str, /) -> None:
+    # inside a view the refusal is left to the view, which makes the item again with its own id
+    # when the item is its root (see ``awaiting_id``)
+    refusal: str = f"A {what} needs an id: {why} - give it one, or make it the root of a view"
+    if not awaiting_id(element, refusal=refusal):
+        raise MarkupError(refusal)
 
 
 @adopts_id
@@ -613,7 +837,7 @@ def chat_step(
     title: str,
     *details: Child,
     description: str | None = None,
-    status: ChatStatus | ChatPending | None = None,
+    status: ChatStatus | ChatPending | ChatApproval | None = None,
     at: datetime | None = None,
     id: str | Target | None = None,  # noqa: A002
 ) -> Node:
@@ -623,18 +847,24 @@ def chat_step(
     compact and muted, so it is told from a ``chat_message`` at a glance. It shows the ``title``,
     the ``description`` - muted, a summary of what the step was given, wrapped where it does not
     fit - the ``status`` and, when ``at`` is given, the time. The ``status`` is
-    a ``ChatStatus``, as of a message (a failed step is told by its text and its ``tone`` -
-    heavier, coloured), or a ``ChatPending``: the step is still going, ``aria-busy``, with the
-    pending line (``Texts.chat_step_pending_text`` by default).
+    a ``ChatStatus``, as of a message (a failed step is told by its text, its ``tone`` - heavier,
+    coloured - and the icon of the tone), a ``ChatPending``: the step is still going,
+    ``aria-busy``, with the pending line (``Texts.chat_step_pending_text`` by default), or a
+    ``ChatApproval``: the step waits for the reader to approve or reject it, written open with the
+    question and the two buttons first in its body; it needs an ``id``, a ``MarkupError``
+    otherwise.
 
     With ``details`` - any nodes: what the step was given, what it returned, a text of reasoning -
     the row is a native ``details`` whose ``summary`` is the row and whose body holds them, shut
     until it is opened; no script is needed. Without them the row is plain and cannot be opened.
     The summary has a chevron, a focus ring and a border at its start, which forced colors keep;
-    the dots pulse under ``prefers-reduced-motion`` too.
+    the dots pulse under ``prefers-reduced-motion`` too. A step which a stream morphs keeps the
+    open state the reader left it in, except a step waiting for approval, which is always open.
     """
     texts: Texts = state_of(Texts)
     pending: bool = isinstance(status, ChatPending)
+    approval: ChatApproval | None = status if isinstance(status, ChatApproval) else None
+    step_id: str | None = own_id(id, what="Chat step id")
     row: Sequence[Child] = [
         htmx.span(accessible_name(title, what="A chat step title"), css=_STEP_TITLE),
         (
@@ -648,23 +878,63 @@ def chat_step(
         _progress(status, texts.chat_step_pending_text),
         time_of(at) if at is not None else None,
     ]
-    return (
-        htmx.details(
-            htmx.summary(*row, css=[_STEP_HEAD, _STEP_SUMMARY]),
-            htmx.div(*details, css=_STEP_BODY),
-            id=own_id(id, what="Chat step id"),
-            aria_busy=True if pending else None,
-            data={CHAT_PENDING: ""} if pending else None,
-            css=[_STEP, _STEP_DETAILS],
-        )
-        if details
-        else htmx.div(
+    marks: Mapping[str, str] | None = (
+        {CHAT_PENDING: ""} if pending else {CHAT_APPROVAL: ""} if approval is not None else None
+    )
+    if not details and approval is None:
+        return htmx.div(
             *row,
-            id=own_id(id, what="Chat step id"),
+            id=step_id,
             aria_busy=True if pending else None,
-            data={CHAT_PENDING: ""} if pending else None,
+            data=marks,
             css=[_STEP, _STEP_HEAD, _STEP_PLAIN],
         )
+
+    root: Element = htmx.details(
+        htmx.summary(*row, css=[_STEP_HEAD, _STEP_SUMMARY]),
+        htmx.div(
+            None if approval is None else _approval(approval, texts),
+            *details,
+            css=_STEP_BODY,
+        ),
+        id=step_id,
+        open=approval is not None,
+        aria_busy=True if pending else None,
+        data=marks,
+        css=[_STEP, _STEP_DETAILS, *([] if approval is None else [_STEP_APPROVAL])],
+    )
+    if approval is not None and step_id is None:
+        _refuse_without_id(
+            root, "chat step waiting for approval", "the answer to its choice replaces it by it"
+        )
+
+    return root
+
+
+def _approval(approval: ChatApproval, texts: Texts, /) -> Node:
+    # the question and its buttons, the main action last
+    return htmx.div(
+        htmx.p(approval.prompt),
+        form_actions(
+            button(
+                texts.chat_step_reject_label
+                if approval.reject_label is None
+                else approval.reject_label,
+                approval.reject,
+                variant="secondary",
+                size="small",
+                icon="x",
+            ),
+            button(
+                texts.chat_step_approve_label
+                if approval.approve_label is None
+                else approval.approve_label,
+                approval.approve,
+                size="small",
+                icon="check",
+            ),
+        ),
+        css=_APPROVAL_PANEL,
     )
 
 
@@ -679,13 +949,22 @@ def chat_notice(
     """One muted line across a ``chat_log``, for what is no message - earlier messages were
     shortened, someone joined.
 
-    It is never a bubble. ``text`` is not empty; ``at`` is shown as a ``time`` after it. A ``tone``
-    other than ``info`` colours the line and makes it heavier, as the status of a message is, so say
-    what happened in words - the colour is no more than a hint.
+    It is never a bubble. ``text`` is not empty; ``at`` is shown as a ``time`` after it and a dot,
+    in the plain muted look. A ``tone`` other than ``info`` colours the line, makes it heavier and
+    puts the icon of the tone before it, as the status of a message is, so say what happened in
+    words - the colour is no more than a hint.
     """
     return htmx.p(
-        accessible_name(text, what="A chat notice text"),
-        time_of(at) if at is not None else None,
+        htmx.span(
+            None if tone == "info" else icon(tone, size="small"),
+            accessible_name(text, what="A chat notice text"),
+            (
+                htmx.span(htmx.span("·", aria_hidden=True), time_of(at), css=_NOTICE_TIME)
+                if at is not None
+                else None
+            ),
+            css=_NOTICE_TEXT,
+        ),
         id=own_id(id, what="Chat notice id"),
         css=styled(_NOTICE, _NOTICE_TONES, tone, "chat notice tone"),
     )

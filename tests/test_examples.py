@@ -551,8 +551,44 @@ async def test_a_failing_reply_of_the_chat_ends_its_stream_with_the_reply_pendin
     assert 'id="chat-reply-' in pending
     assert "aria-busy" in pending
     # the failure is said in the log too, as a notice of its own
-    assert ">Interrupted</p>" in notice
+    assert ">Interrupted</span></p>" in notice
     assert "Press Stop" not in answer
+
+
+@pytest.mark.asyncio
+async def test_the_chat_page_retries_a_failed_message_and_answers_the_approval(
+    showcase: Starlette,
+) -> None:
+    _, _, page = await request(showcase, "GET", "/chat")
+    assert 'aria-labelledby="chat-unsent-retry chat-unsent-content"' in page
+    assert '<details id="chat-refund-page" open data-chat-approval=""' in page
+    assert 'hx-post="/chat/refund/page/approve"' in page
+    status, _, answer = await request(showcase, "POST", "/chat/retry")
+    assert status == 200
+    assert '<article id="chat-unsent"' in answer
+    assert ">Sent</span>" in answer
+    assert "Retry" not in answer
+    for path, said in (("approve", "Approved"), ("reject", "Rejected")):
+        status, _, answer = await request(showcase, "POST", f"/chat/refund/page/{path}")
+        assert status == 200
+        assert '<details id="chat-refund-page"' in answer
+        assert f"{said}</span>" in answer
+        assert "data-chat-approval" not in answer
+
+    status, _, _ = await request(showcase, "POST", "/chat/refund/x%20y/approve")
+    assert status == 404
+
+
+@pytest.mark.asyncio
+async def test_a_reply_about_a_refund_morphs_its_step_into_an_approval(showcase: Starlette) -> None:
+    status, _, answer = await send_chat(showcase, {"message": "a refund please"})
+    assert status == 200
+    pending, waiting = (
+        message for message in answer.split("\n\n") if 'id="chat-refund-' in message
+    )
+    assert "data-chat-pending" in pending
+    assert "outerMorph" in waiting
+    assert "open data-chat-approval" in waiting
 
 
 @pytest.mark.asyncio

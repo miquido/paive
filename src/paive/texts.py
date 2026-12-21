@@ -594,6 +594,13 @@ class Texts(State):
         ``ui.typing``, and ``ui.chat_message`` while it is pending.
     chat_step_pending_text : str
         ``ui.chat_step`` while it is pending.
+    chat_step_waiting_text : str
+        ``ui.chat_step`` with a ``ChatApproval``: the status while it waits for the reader.
+    chat_step_approve_label, chat_step_reject_label : str
+        ``ui.chat_step`` with a ``ChatApproval``: the buttons which approve and reject.
+    chat_message_retry_label : str
+        ``ui.chat_message`` with ``retry``: the button which sends the message again; it is read
+        with the text of the message, which tells two of them apart.
     chat_stopped_text, chat_interrupted_text : str
         The status of a pending ``ui.chat_message`` or ``ui.chat_step`` whose stream ended before
         it was done: stopped by the reader (Stop of ``ui.chat_composer``), or ended otherwise.
@@ -785,8 +792,12 @@ class Texts(State):
     chat_composer_label: Annotated[str, Verifier(_filled)] = "Message"
     chat_composer_send_label: Annotated[str, Verifier(_filled)] = "Send"
     chat_composer_stop_label: Annotated[str, Verifier(_filled)] = "Stop"
-    typing_text: str = "Typing…"
-    chat_step_pending_text: Annotated[str, Verifier(_filled)] = "In progress…"
+    typing_text: str = "Writing…"
+    chat_step_pending_text: Annotated[str, Verifier(_filled)] = "Working…"
+    chat_step_waiting_text: Annotated[str, Verifier(_filled)] = "Waiting for you"
+    chat_step_approve_label: Annotated[str, Verifier(_filled)] = "Approve"
+    chat_step_reject_label: Annotated[str, Verifier(_filled)] = "Reject"
+    chat_message_retry_label: Annotated[str, Verifier(_filled)] = "Retry"
     chat_stopped_text: Annotated[str, Verifier(_filled)] = "Stopped"
     chat_interrupted_text: Annotated[str, Verifier(_filled)] = "Interrupted"
     chat_composer_attach_label: Annotated[str, Verifier(_filled)] = "Attach files"

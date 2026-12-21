@@ -9,8 +9,9 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from paive import STREAM_END, DownloadSources, Endpoint, event_stream_response
+from paive import STREAM_END, DownloadSources, Endpoint, event_stream_response, view
 from paive._hooks import (
+    CHAT_APPROVAL,
     CHAT_END,
     CHAT_INTERRUPTED,
     CHAT_PENDING_LINE,
@@ -28,6 +29,8 @@ from paive.components import (
     CHAT_LOG,
     CHAT_PENDING,
     STYLES,
+    Action,
+    ChatApproval,
     ChatAttachment,
     ChatAttachments,
     ChatPending,
@@ -36,14 +39,19 @@ from paive.components import (
     ui,
 )
 from paive.components._base import TONE_MARKS
+from paive.components._buttons import button_styles
 from paive.components._chat import (
     _BUBBLE,  # pyright: ignore[reportPrivateUsage]
+    _CARET_BLOCKS,  # pyright: ignore[reportPrivateUsage]
+    _CARET_TEXT,  # pyright: ignore[reportPrivateUsage]
     _COMPOSER_BUTTONS,  # pyright: ignore[reportPrivateUsage]
     _COMPOSER_ROW,  # pyright: ignore[reportPrivateUsage]
+    _STEP_APPROVAL,  # pyright: ignore[reportPrivateUsage]
     _STEP_HEAD,  # pyright: ignore[reportPrivateUsage]
     _STEP_PLAIN,  # pyright: ignore[reportPrivateUsage]
     _STEP_SUMMARY,  # pyright: ignore[reportPrivateUsage]
     _TYPING_DOT,  # pyright: ignore[reportPrivateUsage]
+    _WAITING,  # pyright: ignore[reportPrivateUsage]
     chat_composer,
     chat_log,
     chat_message,
@@ -52,6 +60,7 @@ from paive.components._chat import (
     chat_stream,
     typing,
 )
+from paive.components._icons import icon
 from paive.formatting import Formats, time_of
 from paive.markup import MarkupError, Node, htmx, render
 from paive.pages import ON_READY
@@ -220,7 +229,7 @@ def test_typing_is_a_polite_status_with_hidden_dots() -> None:
     assert html.startswith('<div role="status"')
     assert html.count('aria-hidden="true"') == 1
     assert html.count("<span class=") == 3  # the dots
-    assert "<span>Typing…</span>" in html
+    assert "<span>Writing…</span>" in html
     assert "<span>Pisze…</span>" in render(typing("Pisze…"))
     assert "<script>" not in render(typing(HOSTILE))
 
@@ -368,11 +377,12 @@ def test_a_pending_message_is_busy_and_shows_the_pending_line_in_place_of_a_stat
     html = render(chat_message("Draft", author="Ann", status=ChatPending()))
     assert 'aria-busy="true"' in html
     assert f"data-{CHAT_PENDING}" in html
-    assert html.count('aria-hidden="true"') == 1
+    # the dots, and the icons of the two end texts written hidden
+    assert html.count('aria-hidden="true"') == 3
     assert f"<span>{Texts().typing_text}</span></span>" in html
     assert 'role="' not in html
-    own = render(chat_message("Draft", author="Ann", status=ChatPending(text="Writing")))
-    assert "<span>Writing</span>" in own
+    own = render(chat_message("Draft", author="Ann", status=ChatPending(text="Drafting")))
+    assert "<span>Drafting</span>" in own
     assert Texts().typing_text not in own
     settled = render(chat_message("Draft", author="Ann", status=ChatStatus(text="Sent")))
     assert "aria-busy" not in settled
@@ -1073,3 +1083,227 @@ def test_the_chat_script_reaches_the_files_of_a_composer_through_the_drop_zone_s
     assert "clipboardData" in chat
     assert "DROP_ZONE" in chat
     assert "htmx:before:request" in client_source()
+
+
+# -- the design of revision 3: icons of the tones, Retry, approval, the caret, code in a bubble
+
+_ACTION = Action(endpoint="/retry", method="post")
+_APPROVE = Action(endpoint="/approve", method="post")
+_REJECT = Action(endpoint="/reject", method="post")
+
+
+def _approval(**given: str) -> ChatApproval:
+    return ChatApproval(prompt="Refund 8.50?", approve=_APPROVE, reject=_REJECT, **given)
+
+
+def test_a_status_of_a_tone_has_the_icon_of_its_tone_before_its_text() -> None:
+    for tone in ("success", "warning", "error"):
+        html = render(chat_message("a", author="x", status=ChatStatus(text="Said", tone=tone)))
+        drawn = render(icon(tone, size="small"))
+        assert drawn in html
+        assert html.index(drawn) < html.index("Said")
+        step = render(chat_step("a", status=ChatStatus(text="Said", tone=tone)))
+        assert drawn in step
+
+    plain = render(chat_message("a", author="x", status=ChatStatus(text="Sent")))
+    assert "<svg" not in plain
+
+
+def test_the_end_texts_of_a_pending_item_carry_the_icons_of_their_tones() -> None:
+    html = render(chat_step("a", status=ChatPending()))
+    stopped = html[html.index(f'data-{CHAT_END}="{CHAT_STOPPED}"') :]
+    interrupted = html[html.index(f'data-{CHAT_END}="{CHAT_INTERRUPTED}"') :]
+    assert stopped.index(render(icon("warning", size="small"))) < stopped.index("Stopped")
+    assert interrupted.index(render(icon("error", size="small"))) < interrupted.index("Interrupted")
+
+
+def test_the_default_pending_words_are_writing_and_working() -> None:
+    assert Texts().typing_text == "Writing…"
+    assert Texts().chat_step_pending_text == "Working…"
+
+
+def test_retry_is_a_small_ghost_button_named_with_the_message_after_its_status() -> None:
+    failed = ChatStatus(text="Failed · not sent", tone="error")
+    html = render(chat_message("Approve it", author="A", status=failed, id="m", retry=_ACTION))
+    assert '<div id="m-content"' in html
+    assert 'id="m-retry" type="button" aria-labelledby="m-retry m-content" hx-post="/retry"' in html
+    assert 'hx-sync="this:drop"' in html
+    assert render(icon("rotate-ccw", size="small")) + "Retry</button>" in html
+    assert html.index("Failed · not sent") < html.index("m-retry")
+    for style in button_styles("ghost", "small", False):
+        assert style.name in html[html.index('id="m-retry"') :]
+
+    assert "-retry" not in render(chat_message("Approve it", author="A", id="m"))
+    assert "-content" not in render(chat_message("Approve it", author="A", id="m"))
+
+
+def test_retry_of_a_message_of_files_alone_is_named_with_its_chips() -> None:
+    html = render(
+        chat_message(
+            None, author="A", attachments=[ChatAttachment(name="a.txt")], id="m", retry=_ACTION
+        )
+    )
+    assert '<ul id="m-content"' in html
+    assert 'aria-labelledby="m-retry m-content"' in html
+
+
+def test_retry_needs_an_id_or_the_root_of_a_view() -> None:
+    with pytest.raises(MarkupError, match="needs an id"):
+        chat_message("x", author="A", retry=_ACTION)
+
+    html = render(_retried())
+    identifier = _retried.target().id
+    assert f'aria-labelledby="{identifier}-retry {identifier}-content"' in html
+    with pytest.raises(MarkupError, match="needs an id"):
+        _nested_retried()
+
+
+@view()
+def _retried() -> Node:
+    return chat_message("x", author="A", retry=_ACTION)
+
+
+@view()
+def _nested_retried() -> Node:
+    return ui.vstack(chat_message("x", author="A", retry=_ACTION))
+
+
+@pytest.mark.asyncio
+async def test_the_retry_label_is_the_text_of_the_context() -> None:
+    async with ctx.scope("test", Texts(chat_message_retry_label="Again")):
+        html = render(chat_message("x", author="A", id="m", retry=_ACTION))
+
+    assert "Again</button>" in html
+    assert "Retry" not in html
+
+
+def test_an_approval_has_a_prompt_and_names_which_are_not_blank() -> None:
+    for blank in ({"prompt": " "}, {"approve_label": ""}, {"reject_label": " "}, {"text": ""}):
+        with pytest.raises(ValidationError):
+            ChatApproval(
+                **{"prompt": "p", "approve": _APPROVE, "reject": _REJECT, **blank}  # pyright: ignore[reportArgumentType]
+            )
+
+
+def test_a_step_waiting_for_approval_is_open_with_its_question_and_the_main_action_last() -> None:
+    html = render(chat_step("Approve the refund", description="8.50", status=_approval(), id="s"))
+    assert html.startswith(f'<details id="s" open data-{CHAT_APPROVAL}=""')
+    assert _STEP_APPROVAL.name in html
+    assert "aria-busy" not in html
+    summary = html[: html.index("</summary>")]
+    clock = render(icon("clock", size="small"))
+    assert summary.index(clock) < summary.index("Waiting for you")
+    body = html[html.index("</summary>") :]
+    assert body.index("<p>Refund 8.50?</p>") < body.index("Reject") < body.index("Approve")
+    reject = body[body.index('hx-post="/reject"') :]
+    approve = body[body.index('hx-post="/approve"') :]
+    assert all(style.name in reject for style in button_styles("secondary", "small", False))
+    assert all(style.name in approve for style in button_styles("primary", "small", False))
+    assert _WAITING.name in summary
+
+
+def test_an_approval_is_worded_by_its_fields_or_the_texts() -> None:
+    html = render(
+        chat_step(
+            "x",
+            status=_approval(approve_label="Yes", reject_label="No", text="Your turn"),
+            id="s",
+        )
+    )
+    assert ">Yes</button>" in html
+    assert ">No</button>" in html
+    assert "Your turn" in html
+    assert "Waiting for you" not in html
+
+
+@pytest.mark.asyncio
+async def test_the_approval_words_are_the_texts_of_the_context() -> None:
+    texts = Texts(
+        chat_step_approve_label="Zatwierdź",
+        chat_step_reject_label="Odrzuć",
+        chat_step_waiting_text="Czeka",
+    )
+    async with ctx.scope("test", texts):
+        html = render(chat_step("x", status=_approval(), id="s"))
+
+    assert ">Zatwierdź</button>" in html
+    assert ">Odrzuć</button>" in html
+    assert "Czeka" in html
+
+
+def test_an_approval_comes_before_the_details_and_needs_an_id() -> None:
+    html = render(chat_step("x", ui.text("the query"), status=_approval(), id="s"))
+    assert html.index("Refund 8.50?") < html.index("the query")
+    with pytest.raises(MarkupError, match="needs an id"):
+        chat_step("x", status=_approval())
+
+    identifier = _waiting.target().id
+    assert render(_waiting()).startswith(f'<details id="{identifier}" open')
+
+
+@view()
+def _waiting() -> Node:
+    return chat_step("x", status=_approval())
+
+
+def test_a_decided_step_is_no_approval_any_more() -> None:
+    html = render(chat_step("x", status=ChatStatus(text="Approved", tone="success"), id="s"))
+    assert CHAT_APPROVAL not in html
+    assert " open" not in html
+
+
+def test_a_pending_message_with_content_ends_in_a_caret() -> None:
+    text = render(chat_message("Draft", author="A", status=ChatPending()))
+    markdown = render(chat_message(ui.markdown("- one"), author="A", status=ChatPending()))
+    assert _CARET_TEXT.name in text
+    assert _CARET_BLOCKS.name not in text
+    assert _CARET_BLOCKS.name in markdown
+    for settled in (
+        render(chat_message("Draft", author="A")),
+        render(chat_message("Draft", author="A", status=ChatStatus(text="Sent"))),
+        render(chat_message("", author="A", status=ChatPending())),
+    ):
+        assert _CARET_TEXT.name not in settled
+        assert _CARET_BLOCKS.name not in settled
+
+
+def test_the_caret_is_a_border_drawn_only_while_its_message_is_pending() -> None:
+    for style in (_CARET_TEXT, _CARET_BLOCKS):
+        css = style.css.replace(" ", "")
+        assert "border-inline-start:2pxsolidvar(--pv-text)" in css
+        # every rule waits for the mark which the end of the stream takes away
+        selectors = [part.split("{")[0] for part in css.split("}") if "{" in part]
+        assert selectors
+        assert all(f":is([data-{CHAT_PENDING}]>*)" in selector for selector in selectors)
+        assert all(selector.endswith("::after") for selector in selectors)
+
+    blocks = _CARET_BLOCKS.css.replace(" ", "")
+    assert ">:last-child>:last-child>:is(p,li,h1,h2,h3,h4,h5,h6,pre):last-child::after" in blocks
+    assert _CARET_BLOCKS.name in STYLES.stylesheet()
+
+
+def test_code_in_a_bubble_stands_on_the_surface_and_wraps() -> None:
+    css = _BUBBLE.css.replace(" ", "")
+    assert ":not(pre)>code{" in css
+    pre = css[css.index("pre{") :].split("}")[0]
+    assert "white-space:pre-wrap" in pre
+    assert "background:var(--pv-surface)" in pre
+    assert "border-radius:var(--pv-radius-md)" in pre
+    assert "font-size:0.75rem" in pre
+
+
+def test_a_notice_of_a_tone_has_its_icon_and_its_time_after_a_hidden_dot() -> None:
+    moment = datetime(2026, 3, 4, 12, 30, tzinfo=UTC)
+    html = render(chat_notice("Shortened", tone="warning", at=moment))
+    drawn = render(icon("warning", size="small"))
+    assert html.index(drawn) < html.index("Shortened")
+    assert '<span aria-hidden="true">·</span>' + render(time_of(moment)) in html
+    plain = render(chat_notice("Archived", at=moment))
+    assert "<svg" not in plain
+    assert "·" not in render(chat_notice("Archived"))
+
+
+def test_the_client_script_keeps_an_approval_open_and_gives_the_focus_back_after_it() -> None:
+    source = client_source()
+    assert "focusDecided" in source
+    assert CHAT_APPROVAL in source

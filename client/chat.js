@@ -10,6 +10,7 @@
 import { composing } from "./dom.js";
 import { addFiles, heldFiles, holdFiles } from "./drop_zone.js";
 import {
+  CHAT_APPROVAL,
   CHAT_COMPOSER,
   CHAT_END,
   CHAT_INTERRUPTED,
@@ -28,6 +29,7 @@ import {
 const LOG = `[data-${CHAT_LOG}]`;
 const COMPOSER = `[data-${CHAT_COMPOSER}]`;
 const PENDING = `[data-${CHAT_PENDING}]`;
+const APPROVAL = `[data-${CHAT_APPROVAL}]`;
 const STOP = `[data-${CHAT_STOP}]`;
 const STREAM = `data-${CHAT_STREAM}`;
 const FILES = `[data-${DROP_ZONE}]`;
@@ -310,7 +312,24 @@ const onStreamEnd = (event) => {
 };
 
 // A morph puts the "open" of a details back to the HTML of the server. Of the chat items a
-// partial morphs in a log, the state the reader left is read before the swap and given back after.
+// partial morphs in a log, the state the reader left is read before the swap and given back after
+// - not of a step waiting for approval (CHAT_APPROVAL), which the server writes open: one is not
+// the reader's state before the swap, and one after it is open whatever the reader left.
+// The focus on a button of a step waiting for approval is lost when the answer to the choice
+// replaces the step. The script of the focus (focus.js) gives it to the first control of what was
+// swapped in, else to the new step itself - a summary is no control of its list - so after the
+// swap it goes on to the summary of the step of that id, where the reader acts on it, unless the
+// answer put it somewhere else. A step without details keeps it.
+const focusDecided = (id) => {
+  const step = document.getElementById(id);
+  const summary = step?.querySelector(":scope > summary");
+  const active = document.activeElement;
+  const lost = !active || active === document.body || !active.isConnected || active === step;
+  if (summary && lost) {
+    summary.focus();
+  }
+};
+
 const onBeforeItemSwap = (event) => {
   const { ctx, tasks } = event.detail;
   const opened = [];
@@ -318,24 +337,31 @@ const onBeforeItemSwap = (event) => {
     const target = task.type === "partial" ? task.target : null;
     if (target instanceof Element && target.closest(LOG)) {
       for (const details of [target, ...target.querySelectorAll("details")]) {
-        if (details instanceof HTMLDetailsElement) {
+        if (details instanceof HTMLDetailsElement && !details.matches(APPROVAL)) {
           opened.push([details, details.open]);
         }
       }
     }
   }
   ctx.pvOpened = opened;
+  // the button which sent the request, or the focus in a step which a stream replaces
+  ctx.pvDeciding =
+    ctx.sourceElement?.closest?.(APPROVAL)?.id || document.activeElement?.closest?.(APPROVAL)?.id;
 };
 
 const onAfterItemSwap = (event) => {
   const { ctx } = event.detail;
   for (const [details, open] of ctx?.pvOpened ?? []) {
-    if (details.isConnected && details.open !== open) {
+    if (details.isConnected && details.open !== open && !details.matches(APPROVAL)) {
       details.open = open;
     }
   }
+  if (ctx?.pvDeciding) {
+    focusDecided(ctx.pvDeciding);
+  }
   if (ctx) {
     ctx.pvOpened = null;
+    ctx.pvDeciding = null;
   }
 };
 

@@ -365,6 +365,12 @@ POLISH = Language(
         confirm_dialog_confirm_label="Potwierdź",
         confirm_dialog_cancel_label="Anuluj",
         chart=ChartText(loading="Wczytywanie"),
+        typing_text="Pisze…",
+        chat_step_pending_text="Pracuje…",
+        chat_step_waiting_text="Czeka na Ciebie",
+        chat_step_approve_label="Zatwierdź",
+        chat_step_reject_label="Odrzuć",
+        chat_message_retry_label="Ponów",
         binding=BindingText(
             too_short="Liczba znaków: co najmniej {count}",
             too_long="Liczba znaków: najwyżej {count}",
