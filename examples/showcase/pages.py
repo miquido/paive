@@ -324,6 +324,17 @@ async def task_page(request: Request) -> Response:
                         content=ui.vstack(
                             ui.json_view(metadata, label="Metadata"),
                             ui.json_block(metadata, label="As JSON"),
+                            ui.copy_value(f"run_{task.id}"),
+                            ui.json_view(
+                                {
+                                    "tags": ["first"],
+                                    "steps": ["plan", "answer"],
+                                    "limits": {"depth": 3},
+                                    **{f"input_{number}": number for number in range(1, 9)},
+                                },
+                                label="Inputs of the last run",
+                                max_items=3,
+                            ),
                             ui.hstack(
                                 htmx.code(f"/tasks/{task.id}", id=address.id),
                                 ui.copy_button(value=address, label="Copy the address"),

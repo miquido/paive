@@ -191,6 +191,7 @@ def components() -> Mapping[str, str]:
         {
             "code_block": render(ui.code_block("x", copy=True)),
             "copy_button": render(ui.copy_button(value="x")),
+            "copy_value": render(ui.copy_value("x")),
         }
     )
     written["json_view more"] = render(ui.json_view([1, 2, 3, 4], max_items=1))

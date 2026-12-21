@@ -325,6 +325,7 @@ def test_empty_state_takes_its_children_by_position_and_the_title_by_keyword() -
 def test_the_copy_button_of_a_code_block_is_switched_by_copy_and_named_by_copy_label() -> None:
     html = render(code_block("x", copy=True, copy_label="Kopiuj", copied_label="Skopiowano"))
     assert ">Kopiuj</button>" in html
+    assert "<svg" in html
     assert "Skopiowano" in html
     assert "<button" not in render(code_block("x"))
     # the texts alone do not make a button: they are refused, not ignored
@@ -428,3 +429,38 @@ def test_the_copy_buttons_share_one_row_of_a_button_and_its_status() -> None:
         assert '<span role="status"></span></span>' in html
         assert html.index("<button") < html.index('role="status"')
     assert plain.split(">")[0] in block
+
+
+def test_a_copy_value_shows_the_value_and_a_button_which_copies_it() -> None:
+    html = render(ui.copy_value('r_8"<c>', label="Copy run ID", copied_label="Skopiowano"))
+    assert html.startswith("<span")
+    assert f'data-{COPY}="Skopiowano"' in html
+    assert f'data-{COPY_TEXT}="r_8&quot;&lt;c&gt;"' in html
+    assert f"data-{COPY_FROM}" not in html
+    assert 'aria-label="Copy run ID"' in html
+    assert ">r_8&quot;&lt;c&gt;</span>" in html
+    assert "<svg" in html
+    # the one row of the copy buttons: an empty live region after the button
+    assert '<span role="status"></span></span>' in html
+    assert html.index("<button") < html.index('role="status"')
+    assert html.index("r_8") < html.index("<button")
+
+
+def test_a_copy_value_names_its_button_by_the_text_and_takes_its_own_id() -> None:
+    plain = render(ui.copy_value("r_1"))
+    assert 'aria-label="Copy r_1"' in plain
+    assert f'data-{COPY}="Copied"' in plain
+    assert "id=" not in plain
+    assert 'id="run-id"' in render(ui.copy_value("r_1", id="run-id"))
+    assert 'id="run-id"' in render(ui.copy_value("r_1", id=Target(id="run-id")))
+
+
+def test_a_copy_value_refuses_what_it_cannot_copy_or_say() -> None:
+    for bad in (
+        lambda: ui.copy_value(""),
+        lambda: ui.copy_value("x", label=" "),
+        lambda: ui.copy_value("x", copied_label=""),
+        lambda: ui.copy_value("x", id="1a"),
+    ):
+        with pytest.raises(MarkupError):
+            bad()

@@ -10,7 +10,7 @@
 import { announce } from "./dom.js";
 import { COPY, COPY_CODE, COPY_FROM, COPY_TEXT } from "./hooks.js";
 
-const CLEAR_DELAY = 3000;
+const CLEAR_DELAY = 2000;
 const clearing = new WeakMap();
 
 const select = (block) => {

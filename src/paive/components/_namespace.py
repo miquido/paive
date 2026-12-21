@@ -3,6 +3,7 @@ from typing import final
 from paive.components._buttons import (
     button,
     copy_button,
+    copy_value,
     download_button,
     icon_button,
     link_button,
@@ -174,6 +175,7 @@ class ui:
     checkbox_set = staticmethod(checkbox_set)
     code_block = staticmethod(code_block)
     copy_button = staticmethod(copy_button)
+    copy_value = staticmethod(copy_value)
     columns = staticmethod(columns)
     combobox = staticmethod(combobox)
     confirm_dialog = staticmethod(confirm_dialog)

@@ -74,6 +74,8 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "code_block copied": lambda name: ui.code_block("x", copy=True, copied_label=name),
     "copy_button": lambda name: ui.copy_button(value="x", label=name),
     "copy_button copied": lambda name: ui.copy_button(value="x", copied_label=name),
+    "copy_value": lambda name: ui.copy_value("x", label=name),
+    "copy_value copied": lambda name: ui.copy_value("x", copied_label=name),
     "json_view": lambda name: ui.json_view({}, label=name),
     "json_block": lambda name: ui.json_block({}, label=name),
     "bulk_actions": lambda name: ui.bulk_actions(

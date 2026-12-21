@@ -126,6 +126,11 @@ OUTSIDE_UI = {
     "drop_zone_too_many",
     # the word of a file of a drop zone while its form is sent, which no parameter replaces
     "drop_zone_uploading",
+    # the size of an object or an array of a json_view, said from ``Texts`` alone
+    "json_view_keys",
+    "json_view_one_key",
+    "json_view_items",
+    "json_view_one_item",
     "page_skip_label",
     "page_menu_label",
     "page_side_label",
@@ -459,6 +464,11 @@ def test_a_template_with_another_placeholder_is_refused_when_the_texts_are_made(
         ("code_block_copied_label", " "),
         ("copy_button_label", " "),
         ("copy_button_copied_label", " "),
+        ("copy_value_label", " "),
+        ("copy_value_label", "Copy"),
+        ("copy_value_label", "Copy {value!r}"),
+        ("json_view_keys", "{count!r}"),
+        ("json_view_one_key", "{count}"),
         ("link_new_tab_text", " "),
     ):
         with pytest.raises(ValidationError, match=field):

@@ -7,7 +7,7 @@ from collections.abc import Mapping, MutableMapping, MutableSequence
 from types import MappingProxyType
 
 import pytest
-from haiway import ValidationError
+from haiway import ValidationError, ctx
 
 from paive._hooks import SCROLL_CUE
 from paive.components import (
@@ -20,10 +20,10 @@ from paive.components import (
 )
 from paive.components._base import NARROW, STATE_MOTION
 from paive.components._data import (
-    _JSON_INDEX,  # pyright: ignore[reportPrivateUsage]
     _JSON_KEY,  # pyright: ignore[reportPrivateUsage]
     _JSON_LITERAL,  # pyright: ignore[reportPrivateUsage]
     _JSON_NUMBER,  # pyright: ignore[reportPrivateUsage]
+    _JSON_PAIR,  # pyright: ignore[reportPrivateUsage]
     _JSON_ROW,  # pyright: ignore[reportPrivateUsage]
     _JSON_SIZE,  # pyright: ignore[reportPrivateUsage]
     _JSON_STRING,  # pyright: ignore[reportPrivateUsage]
@@ -36,6 +36,7 @@ from paive.components._data import (
     table,
 )
 from paive.markup import MarkupError, Style, htmx, render
+from paive.texts import Texts
 from tests._helpers import compact, contrast, scheme_values, shallow_then_endless
 from tests._mixes import resolved
 
@@ -117,8 +118,8 @@ def test_json_block_and_json_view_refuse_numbers_which_json_has_no_form_for() ->
 
 def test_json_view_shows_every_type_by_its_form() -> None:
     written = _plain(render(json_view({"s": "a<b", "n": 1.5, "t": True, "f": False, "z": None})))
-    assert written.startswith("<div><details open><summary><span>{5}</span></summary>")
-    assert "&quot;s&quot;:</span> <span>&quot;a&lt;b&quot;</span>" in written
+    assert written.startswith("<div><details open><summary><span>{ 5 keys }</span></summary>")
+    assert "&quot;s&quot;</span><span>:</span></span> <span>&quot;a&lt;b&quot;</span>" in written
     assert "<span>1.5</span>" in written
     assert "<span>true</span>" in written
     assert "<span>false</span>" in written
@@ -126,9 +127,9 @@ def test_json_view_shows_every_type_by_its_form() -> None:
 
 
 def test_json_view_gives_every_type_its_own_style() -> None:
-    written = render(json_view(["s", 1, True, None]))
+    written = render(json_view(["s", 7, True, None]))
     names = re.findall(
-        r'<span class="(pv-[0-9a-f]+)">(?:&quot;s&quot;|1|true|null)</span>', written
+        r'<span class="(pv-[0-9a-f]+)">(?:&quot;s&quot;|7|true|null)</span>', written
     )
     assert len(names) == 4
     # a string and a number and a literal differ, and true and null are of one kind
@@ -146,25 +147,61 @@ def test_json_view_opens_the_levels_it_is_told_to() -> None:
 
 def test_json_view_shows_the_size_of_objects_and_arrays() -> None:
     written = _plain(render(json_view({"a": [1, 2, 3], "b": {"c": 1}, "d": [], "e": {}})))
-    assert "&quot;a&quot;:</span> <span>[3]</span>" in written
-    assert "&quot;b&quot;:</span> <span>{1}</span>" in written
+    assert "<span>[ 3 items ]</span>" in written
+    assert "<span>{ 1 key }</span>" in written
+    assert "<span>{ 4 keys }</span>" in written
+    assert render(json_view([1])).count("[ 1 item ]") == 1
     # an empty one is a row, with nothing to open
     assert written.count("<details") == 3
-    assert "<span>[0]</span>" in written
-    assert "<span>{0}</span>" in written
+    assert "<span>[ 0 items ]</span>" in written
+    assert "<span>{ 0 keys }</span>" in written
 
 
-def test_json_view_lists_no_more_than_max_items() -> None:
+@pytest.mark.asyncio
+async def test_json_view_writes_the_sizes_as_the_texts_say() -> None:
+    words = Texts(
+        json_view_keys="{count} kluczy",
+        json_view_one_key="1 klucz",
+        json_view_items="{count} pozycji",
+        json_view_one_item="1 pozycja",
+    )
+    async with ctx.scope("test", words):
+        written = render(json_view({"a": [1], "b": [1, 2], "c": {"d": 1}}))
+    assert "{ 3 kluczy }" in written
+    assert "[ 1 pozycja ]" in written
+    assert "[ 2 pozycji ]" in written
+    assert "{ 1 klucz }" in written
+
+
+def test_json_view_keeps_the_colon_of_a_key_in_a_muted_span_of_its_own() -> None:
+    written = _plain(render(json_view({"a": 1, "b": [5]}, expanded=2)))
+    assert "<span><span>&quot;a&quot;</span><span>:</span></span>" in written
+    assert "<span><span>0</span><span>:</span></span>" in written
+    assert "&quot;a&quot;:" not in written
+
+
+def test_json_view_lists_max_items_and_folds_the_rest_behind_a_link() -> None:
     written = _plain(render(json_view(list(range(10)), max_items=3)))
-    assert "<span>[10]</span>" in written
-    assert written.count("<div><span>") == 3
-    assert "… 7 more" in written
-    assert "8:" not in written
+    assert "[ 10 items ]" in written
+    # the first three rows are in the tree, the other seven in a closed fold, which is the link
+    before, fold = written.split('<details data-more=""><summary>')
+    assert before.count("<div><span>") == 3
+    assert fold.startswith("7 more</summary>")
+    assert fold.count("<div><span>") == 7
+    assert "<details open>" not in fold
     translated = render(
         json_view({str(index): index for index in range(5)}, max_items=1, more="{count} de plus")
     )
     assert "4 de plus" in translated
     assert "more" not in render(json_view(list(range(3)), max_items=3))
+
+
+def test_json_view_counts_only_the_members_beyond_the_ceiling_of_a_fold() -> None:
+    written = _plain(render(json_view(list(range(1500)), max_items=100)))
+    assert written.count("<div><span>") == 100 + 1000
+    assert "1000 more</summary>" in written
+    assert "<div>400 more</div>" in written
+    assert "1100:" not in written
 
 
 def test_json_view_stops_at_max_depth_and_still_shows_the_value() -> None:
@@ -210,7 +247,7 @@ def test_json_view_shows_a_scalar_and_refuses_what_is_not_json() -> None:
     for value in (object(), b"x", {1, 2}, UserString("ab"), array("w", "ab"), memoryview(b"x")):
         with pytest.raises(MarkupError):
             json_view(value)  # pyright: ignore[reportArgumentType]
-    assert "[2]" in render(json_view(array("i", (1, 2))))  # pyright: ignore[reportArgumentType]
+    assert "[ 2 items ]" in render(json_view(array("i", (1, 2))))  # pyright: ignore[reportArgumentType]
     with pytest.raises(MarkupError):
         json_view({"n": 10**5000})
 
@@ -417,8 +454,7 @@ def test_the_sort_button_is_a_target_of_at_least_24px() -> None:
 
 
 def test_the_key_of_a_json_row_keeps_its_width() -> None:
-    assert _rule(_JSON_KEY, "")["flex"] == "none"
-    assert _rule(_JSON_INDEX, "")["flex"] == "none"
+    assert _rule(_JSON_PAIR, "")["flex"] == "none"
     # a long value goes under its key instead of shrinking to a few characters a line
     assert _rule(_JSON_VIEW, " details > summary")["flex-wrap"] == "wrap"
     assert _rule(_JSON_ROW, "")["flex-wrap"] == "wrap"

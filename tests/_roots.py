@@ -48,6 +48,7 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "columns": lambda: ui.columns("x"),
     "combobox": lambda: ui.combobox("L", name="n", options=OPTIONS),
     "copy_button": lambda: ui.copy_button(value="x"),
+    "copy_value": lambda: ui.copy_value("x"),
     "date_field": lambda: ui.date_field("L", name="n"),
     "datetime_field": lambda: ui.datetime_field("L", name="n"),
     "disclosure": lambda: ui.disclosure("S", "x"),

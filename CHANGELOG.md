@@ -13,8 +13,20 @@ code and data views and the charts. Changes of the look which applications notic
 - `size=` on `ui.tabs` and `ui.nav_tabs`: `"small"` tabs are 26px high with 12px text, for toolbars of
     a card; `"medium"` (the default) is unchanged.
 
+- `ui.copy_value(value, *, label=None, copied_label=None, id=None)`: an ID or a key in monospace with
+    an icon button beside it which copies it. New texts: `Texts.copy_value_label` (`Copy {value}`).
+- `Texts.json_view_keys`, `json_view_one_key`, `json_view_items` and `json_view_one_item`: the size
+    of an object or an array of `json_view` in words.
+
 ### Changed
 
+- **Breaking:** `ui.json_view` writes the size of an object or array in words (`{ 4 keys }`,
+    `[ 3 items ]`, was `{4}` and `[3]`) and keeps the colon of a key in a muted span of its own.
+    `max_items` now means the members listed before the fold: the next thousand of a level are
+    behind a closed `<details>` whose summary is the `more` link (no script), only the rest is
+    counted as plain text; `Texts.json_view_more` is `{count} more` (was `… {count} more`).
+- The copy button of `ui.code_block(copy=True)` has the copy icon, as `ui.copy_button` has, and the
+    "Copied" status of the copy buttons clears after 2 seconds (was 3).
 - **Breaking:** the chart palette `--pv-chart-1` to `--pv-chart-6` is new, in a fixed order and
     without red (left for errors): light `#5524df`, `#f79009`, `#0c66cc`, `#a498fe`, `#166534`,
     `#4da0ff`; dark `#8469fb`, `#f79009`, `#0c66cc`, `#a498fe`, `#17a34a`, `#4da0ff`. Every chart

@@ -219,6 +219,20 @@ _COPY_ROW: Final = htmx.style(
     },
 )
 
+# the value of a copied value: monospace on the subtle surface, as high as the button beside it
+_COPY_VALUE_TEXT: Final = htmx.style(
+    TEXT_STYLES["code-medium"],
+    display="inline-flex",
+    align_items="center",
+    min_height="2rem",
+    padding_inline="0.75rem",
+    border_radius="var(--pv-radius-sm)",
+    background="var(--pv-bg)",
+    color="var(--pv-text)",
+    overflow_wrap="anywhere",
+)
+_COPY_VALUE: Final = htmx.style(display="inline-flex", align_items="center", gap="0.25rem")
+
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
     _BUTTON,
@@ -228,6 +242,8 @@ STYLES: Final = Styles.of(
     _ICON_BUTTON,
     (style for style in _ICON_BUTTON_SIZES.values() if style is not None),
     _COPY_ROW,
+    _COPY_VALUE_TEXT,
+    _COPY_VALUE,
 )
 
 
@@ -535,6 +551,65 @@ def copy_button(
             css=button_styles(variant, size, False),
         ),
         id=own_id(id, what="Copy button id"),
+    )
+
+
+@adopts_id
+def copy_value(
+    value: str,
+    *,
+    label: str | None = None,
+    copied_label: str | None = None,
+    id: str | Target | None = None,  # noqa: A002
+) -> Node:
+    """A value - an ID, a key - in monospace, with an icon button beside it which copies it.
+
+    The button is the one of ``copy_button`` (the client script, ``COPY``): the text is written to
+    the clipboard and ``copied_label`` is announced politely in a muted status beside the button.
+    Without the script the button does nothing.
+
+    Parameters
+    ----------
+    value : str
+        The text shown and copied; not empty.
+    label : str | None
+        The accessible name and the tooltip of the button - what is copied;
+        ``Texts.copy_value_label`` (with the ``{value}``) when not given.
+    copied_label : str | None
+        What is announced once the value was copied; ``Texts.copy_button_copied_label`` when not
+        given.
+    id : str | Target | None
+        Identifier of the component, which is a ``span`` holding the value and the button.
+
+    Raises
+    ------
+    MarkupError
+        When ``value`` is empty, an id which is not allowed, or ``label`` or ``copied_label`` is
+        blank.
+    """
+    if value == "":
+        raise MarkupError("A copied value needs a text to copy, not an empty one")
+
+    texts: Texts = state_of(Texts)
+    label = accessible_name(
+        texts.copy_value_label.format(value=value) if label is None else label,
+        what="A copy value label",
+    )
+    copied_label = accessible_name(
+        texts.copy_button_copied_label if copied_label is None else copied_label,
+        what="The text announced after a copy",
+    )
+    return htmx.span(
+        htmx.span(value, css=_COPY_VALUE_TEXT),
+        copy_row(
+            icon_button(
+                "copy",
+                label,
+                data={COPY: copied_label, COPY_TEXT: value},
+            )
+        ),
+        id=own_id(id, what="Copy value id"),
+        css=_COPY_VALUE,
     )
 
 

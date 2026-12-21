@@ -326,6 +326,7 @@ ui.icon("warning", label="Late")
 | `button(label, action=None, *, variant="primary", size="medium", block=False, id=None, data=None, disabled=False, icon=None)` | A button which sends an `Action`, submits (`"submit"`) or resets (`"reset"`) its form, or does nothing itself        |
 | `icon_button(icon, label, action=None, *, variant="ghost", size="medium", id=None, data=None, disabled=False)`                | A square button which shows an icon alone, named by `label`                                                          |
 | `copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`                           | A button which copies a text, or the text of an element, to the clipboard                                            |
+| `copy_value(value, *, label=None, copied_label=None, id=None)`                                                                | A value in monospace with an icon button beside it which copies it                                                   |
 | `link_button(label, *, href, variant="secondary", size="medium", block=False, id=None, data=None, icon=None)`                 | A link which looks like a button, for leaving the page                                                               |
 | `download_button(label, *, endpoint, variant="secondary", size="medium", block=False, id=None, data=None, icon="download")`   | A link which looks like a button and saves the file a route sends with `download_response`, without leaving the page |
 | `button_group(*buttons, label)`                                                                                               | Buttons which belong together, in a row, as a named group                                                            |
@@ -380,7 +381,12 @@ Accessibility and behaviour:
     any other element by its text content; an empty text and an id which is not in the page copy
     nothing and announce nothing. Where the clipboard is not available, a text is copied through the
     browser's copy command (nothing is announced if that fails too) and an element is selected for
-    the user to copy. Without the script it does nothing, as the copy button of `code_block`
+    the user to copy. Without the script it does nothing, as the copy button of `code_block`. The
+    status says "Copied" for 2 seconds and is then cleared
+- `copy_value(value)` shows an ID or a key in monospace on the subtle surface, with an icon button
+    beside it which copies it, as `copy_button` does. The button is named by `label`
+    (`Texts.copy_value_label`, `Copy {value}`), the status by `copied_label`
+    (`Texts.copy_button_copied_label`); an empty `value` is a `MarkupError`
 - Options of the request (`include`, `disable`, `push_url`, `confirm`, `trigger`) are fields of
     `Action`, options of the look (`block`, `data`) arguments of `button`
 - Where the answer goes is the handler's to say: `update` replaces the elements of the ids it is
@@ -1995,12 +2001,15 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
 - `markdown(copy=True)` gives each fenced code block the copy row of `code_block(copy=True)`, with
     the same words (`Texts.code_block_copy_label`, `Texts.code_block_copied_label`); code spans have
     none
-- `json_view`: objects and arrays open and close with their size, `expanded` levels open at first.
-    Every type has its form besides its colour (strings quoted, `null`, `true` and `false` as
-    words). `max_items` limits the listed members (the others are the `more` text, `{count}` its
-    only placeholder) and `max_depth` how deep it reaches (at most 40, the rest is the `truncated`
-    text). A value which is not JSON is a `MarkupError`. `label` makes it a keyboard-reachable
-    region
+- `json_view`: objects and arrays open and close with their size written in words (`{ 4 keys }`,
+    `[ 3 items ]`: `Texts.json_view_keys`, `json_view_one_key`, `json_view_items`,
+    `json_view_one_item`), `expanded` levels open at first. Every type has its form besides its
+    colour (strings quoted, `null`, `true` and `false` as words). `max_items` is how many members
+    are listed before the fold: the others, at most a thousand more of one level, are behind a link
+    (the `more` text, `{count}` its only placeholder, `Texts.json_view_more`) which opens them in
+    place with no script; any beyond that are only counted. `max_depth` how deep it reaches (at most
+    40, the rest is the `truncated` text). A value which is not JSON is a `MarkupError`. `label`
+    makes it a keyboard-reachable region
 - `markdown` is for text which comes from users. Raw HTML is never read: it is shown as text. Links
     are checked as any address and open nothing of their own (`rel="nofollow noopener noreferrer"`).
     Images are shown only with `images=True` and only from `https` or the site's own addresses: it

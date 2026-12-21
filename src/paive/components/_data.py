@@ -210,6 +210,15 @@ _JSON_VIEW: Final = htmx.style(
         " details > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
         " details > summary:focus-visible": focus_ring(-2),
         " details > div": {"padding-left": "1rem"},
+        # the members beyond ``max_items`` open in place from a link: no chevron, the rows keep the
+        # indent of their siblings
+        " details[data-more] > summary": {
+            "padding-inline-start": "1.25rem",
+            "color": "var(--pv-accent-fg)",
+            "text-decoration": "underline",
+        },
+        " details[data-more] > summary::before": {"display": "none"},
+        " details[data-more] > div": {"padding-left": "0"},
     },
 )
 # a leaf is a key and its value, which wraps where it must - it stands where the key of a row which
@@ -221,9 +230,11 @@ _JSON_ROW: Final = htmx.style(
     when={":hover": {"background": "var(--pv-fill-ghost-hover)"}},
 )
 # the key keeps its width, only the value shrinks and wraps
-_JSON_KEY: Final = htmx.style(flex="none", color="var(--pv-accent-fg)")
-_JSON_INDEX: Final = htmx.style(flex="none", color="var(--pv-muted)")
-# the size of an object or an array, and what stands in for the members left out
+_JSON_PAIR: Final = htmx.style(flex="none")
+_JSON_KEY: Final = htmx.style(color="var(--pv-accent-fg)")
+_JSON_INDEX: Final = htmx.style(color="var(--pv-muted)")
+_JSON_COLON: Final = htmx.style(color="var(--pv-muted)")
+# the size of an object or an array, and what stands in for the members beyond the ceiling
 _JSON_SIZE: Final = htmx.style(TEXT_STYLES["code-small"], color="var(--pv-muted)")
 _JSON_MORE: Final = htmx.style(
     TEXT_STYLES["code-small"], padding_inline_start="1.25rem", color="var(--pv-muted)"
@@ -289,8 +300,10 @@ STYLES: Final = Styles.of(
     _CODE_COPYABLE,
     _JSON_VIEW,
     _JSON_ROW,
+    _JSON_PAIR,
     _JSON_KEY,
     _JSON_INDEX,
+    _JSON_COLON,
     _JSON_SIZE,
     _JSON_MORE,
     _JSON_STRING,
@@ -301,6 +314,9 @@ STYLES: Final = Styles.of(
 )
 # the deepest tree json_view draws: every level is two elements, and a page holds a few around
 _MAX_JSON_DEPTH: Final = 40
+# how many members past ``max_items`` json_view puts in the fold of one level: a page holds the
+# thousand a reader may still scroll through; the rest of a larger level stays the plain text
+_MAX_JSON_FOLDED: Final = 1000
 
 
 def _verified_cells(value: Sequence[Child]) -> Sequence[Child]:
@@ -944,6 +960,7 @@ def code_block(
         block,
         copy_row(
             htmx.button(
+                icon("copy", size="small"),
                 copy_label,
                 type="button",
                 data={COPY_CODE: copied_label},
@@ -986,10 +1003,13 @@ def _json_text(value: str | int | float | bool | None) -> Node:
 
 
 def _json_key(key: str, *, index: bool) -> Node:
-    if index:
-        return htmx.span(f"{key}:", css=_JSON_INDEX)
-
-    return htmx.span(json.dumps(key, ensure_ascii=False), ":", css=_JSON_KEY)
+    # the colon is muted on its own and stays in the text, so a selection copies it
+    name = (
+        htmx.span(key, css=_JSON_INDEX)
+        if index
+        else htmx.span(json.dumps(key, ensure_ascii=False), css=_JSON_KEY)
+    )
+    return htmx.span(name, htmx.span(":", css=_JSON_COLON), css=_JSON_PAIR)
 
 
 def _json_children(
@@ -1025,7 +1045,14 @@ def _json_node(
         raise MarkupError(f"{type(value).__name__} is not a JSON value")
 
     size = len(value)
-    hint = htmx.span(f"{{{size}}}" if isinstance(value, Mapping) else f"[{size}]", css=_JSON_SIZE)
+    texts: Texts = state_of(Texts)
+    if isinstance(value, Mapping):
+        words = texts.json_view_one_key if size == 1 else texts.json_view_keys.format(count=size)
+        hint = htmx.span(f"{{ {words} }}", css=_JSON_SIZE)
+    else:
+        words = texts.json_view_one_item if size == 1 else texts.json_view_items.format(count=size)
+        hint = htmx.span(f"[ {words} ]", css=_JSON_SIZE)
+
     if size == 0:
         return htmx.div(*lead, hint, css=_JSON_ROW)
 
@@ -1043,14 +1070,24 @@ def _json_node(
             more=more,
             truncated=truncated,
         )
-        for name, item in islice(_json_children(value), max_items)
+        for name, item in islice(_json_children(value), max_items + _MAX_JSON_FOLDED)
     )
+    # the rows past max_items are behind a fold, those past its ceiling only counted
+    folded: Sequence[Node] = rows[max_items:]
+    left_out: int = size - len(rows)
     return htmx.details(
         htmx.summary(*lead, hint),
         htmx.div(
-            rows,
-            htmx.div(more.format(count=size - max_items), css=_JSON_MORE)
-            if size > max_items
+            rows[:max_items],
+            htmx.details(
+                htmx.summary(more.format(count=len(folded))),
+                htmx.div(
+                    folded,
+                    htmx.div(more.format(count=left_out), css=_JSON_MORE) if left_out else None,
+                ),
+                data={"more": ""},
+            )
+            if folded
             else None,
         ),
         open=depth < expanded,
@@ -1083,14 +1120,16 @@ def json_view(
         How many levels are open at first - ``1`` opens the value itself, and keeps its members
         closed.
     max_items : int
-        How many members of an object or array are listed; the others are the ``more`` text.
+        How many members of an object or array are listed before the fold: the others, up to a
+        thousand more, are in a closed fold which the ``more`` link opens in place; any beyond
+        that are only counted by the ``more`` text.
     max_depth : int
         How deep the tree reaches, at most 40. A container below it is not drawn, only its size
         and the ``truncated`` text - nothing is refused, so a value of any depth is shown.
     more : str | None
-        The text of the members left out; ``{count}`` is their number and the only placeholder
-        allowed - a text which cannot be formatted with it is refused. ``None`` is the text of
-        ``Texts``.
+        The link which opens the members beyond ``max_items``; ``{count}`` is their number and the
+        only placeholder allowed - a text which cannot be formatted with it is refused. ``None`` is
+        the text of ``Texts``.
     truncated : str
         The text which stands in for what lies below ``max_depth``.
 

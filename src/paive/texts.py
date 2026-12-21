@@ -507,8 +507,14 @@ class Texts(State):
         ``ui.copy_button``: the button.
     copy_button_copied_label : str
         ``ui.copy_button``: announced once its text was copied.
+    copy_value_label : str
+        ``ui.copy_value``: the name of its button - ``{value}``, the text copied.
+    json_view_keys, json_view_items : str
+        ``ui.json_view``: the size of an object or of an array - ``{count}``.
+    json_view_one_key, json_view_one_item : str
+        The same for one member, with no placeholder.
     json_view_more : str
-        ``ui.json_view``: the members left out - ``{count}``.
+        ``ui.json_view``: the link which opens the members beyond ``max_items`` - ``{count}``.
     editable_edit_label : str
         ``ui.editable``: the Edit button.
     edit_form_save_label, edit_form_cancel_label : str
@@ -708,7 +714,14 @@ class Texts(State):
     code_block_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
     copy_button_label: Annotated[str, Verifier(_filled)] = "Copy"
     copy_button_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
-    json_view_more: Annotated[str, Verifier(_template("count"))] = "… {count} more"
+    copy_value_label: Annotated[str, Verifier(_filled_template("value", required={"value"}))] = (
+        "Copy {value}"
+    )
+    json_view_keys: Annotated[str, Verifier(_template("count"))] = "{count} keys"
+    json_view_one_key: Annotated[str, Verifier(_template())] = "1 key"
+    json_view_items: Annotated[str, Verifier(_template("count"))] = "{count} items"
+    json_view_one_item: Annotated[str, Verifier(_template())] = "1 item"
+    json_view_more: Annotated[str, Verifier(_template("count"))] = "{count} more"
     editable_edit_label: Annotated[str, Verifier(_filled)] = "Edit"
     edit_form_save_label: Annotated[str, Verifier(_filled)] = "Save"
     edit_form_cancel_label: Annotated[str, Verifier(_filled)] = "Cancel"
