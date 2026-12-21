@@ -12,6 +12,7 @@ const EDGE = 1; // px: what a position kept may be off by, as a scroll position 
 const NEW_ABOVE = 16; // px: the button of new messages over the bottom of the log
 const LOG_ID = "chat-log";
 const PUSHED_LAST = "Replies usually take a minute.";
+const ANY = /./u; // an attribute which is there, whatever its value
 
 const open = async (page) => {
   await page.goto("/chat");
@@ -121,13 +122,19 @@ test("earlier messages load once the top is reached, above what the reader sees"
   await expect(log).not.toHaveAttribute("aria-busy", "true");
   // they were not read out as they went in, and the log is live again after
   await expect(log).toHaveAttribute("data-test-live", "off");
-  await expect(log).not.toHaveAttribute("aria-live", /./u);
+  await expect(log).not.toHaveAttribute("aria-live", ANY);
   const after = await first.evaluate((element) => element.getBoundingClientRect().top);
   expect(Math.abs(after - before)).toBeLessThanOrEqual(EDGE);
   // the next page is asked for only when the top is reached again
   expect(requests).toBe(1);
   await scrollTo(log, 0);
   await expect(log.getByText("An earlier message, 2.1.")).toHaveCount(1);
+  await expect(log).not.toHaveAttribute("aria-live", ANY);
+  // the last page, which brings no loader of its own, leaves the log live too
+  await scrollTo(log, 0);
+  await expect(log.getByText("This is the start of the conversation.")).toHaveCount(1);
+  await expect(log).toHaveAttribute("data-test-live", "off");
+  await expect(log).not.toHaveAttribute("aria-live", ANY);
 });
 
 // a load of the earlier messages which failed is tried again when the top is reached again: once

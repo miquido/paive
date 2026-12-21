@@ -175,6 +175,8 @@ const onBeforeSwap = (event) => {
   }
   ctx.pvFollowing = following;
   ctx.pvKept = earlier ? [earlier, earlier.scrollHeight - earlier.scrollTop] : null;
+  // kept on the request: once the item has swapped itself out, the context names what came in
+  ctx.pvQuiet = earlier;
   earlier?.setAttribute("aria-live", "off");
 };
 
@@ -210,7 +212,11 @@ const onAfterSwap = (event) => {
 // the log of the earlier messages is live again once their swap is over, however it ended (a swap
 // another listener cancelled never gets to htmx:after:swap)
 const onFinallySwap = (event) => {
-  const log = earlierOf(event.detail.ctx);
+  const { ctx } = event.detail;
+  const log = ctx?.pvQuiet;
+  if (ctx) {
+    ctx.pvQuiet = null;
+  }
   if (log?.getAttribute("aria-live") === "off") {
     requestAnimationFrame(() => requestAnimationFrame(() => log.removeAttribute("aria-live")));
   }
