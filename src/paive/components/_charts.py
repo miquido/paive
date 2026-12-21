@@ -27,10 +27,11 @@ from paive.components._base import (
     accessible_name,
     adopts_id,
     focus_ring,
+    named_or_none,
     optional_name,
     own_id,
 )
-from paive.components._data import Column, table
+from paive.components._data import CHEVRON, CHEVRON_OPEN, Column, table
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.components._lists import Orientation
 from paive.components._overlays import TOOLTIP_TIP
@@ -76,7 +77,7 @@ _END_GAP: Final = 4
 _TICKS: Final = 5
 # the leaps of a round step: below the fraction, the step of a power of ten times the factor
 _STEPS: Final[Sequence[tuple[float, int]]] = ((1.5, 1), (3, 2), (7, 5))
-# the gap of the surface between segments and slices, and the radius of the end of a bar
+# the gap between bars and between segments, and the radius of the end of a bar
 _GAP: Final = 2
 _RADIUS: Final = 4
 # the thickness of a bar, and the widest a vertical one is
@@ -97,7 +98,7 @@ _DASHES: Final[Sequence[str | None]] = (
 # under forced colors every series is of one colour: how opaque it is tells bars and slices apart,
 # alternating strong and faint like the luminance of the palette, and light enough for the dashed
 # outline to show on it - the outline, in the dash pattern of the series, is drawn only there; else
-# the segments and slices are told apart by a gap of the surface between them and by the legend
+# the segments and slices are told apart by a gap between them and by the legend
 _OPACITY: Final[Sequence[float]] = (0.7, 0.1, 0.55, 0.2, 0.4, 0.05)
 _FORCED: Final = "(forced-colors: active)"
 
@@ -120,8 +121,9 @@ _PLOT: Final = htmx.style(
 # its text where the room is narrower - nothing scrolls, nothing starts out of sight. 18 units is
 # what keeps the text at 10px on a drawing 300px wide, the least it is set in.
 _DRAWING_MAX: Final = "520px"
-# the wrapper of a drawing whose values the client script shows takes the focus, and while it shows
-# the value of a mark (on hover, or by the keys) the other marks fade
+# the wrapper of a drawing whose values the client script shows takes the focus (the script makes
+# it a stop), and while it shows the value of a mark (on hover, a tap, or by the keys) the other
+# marks fade
 _MARK: Final = f"[data-{CHART_MARK}]"
 _SHOWING: Final[Mapping[str, Mapping[str, str | float]]] = {
     ":focus-visible": focus_ring(2),
@@ -154,10 +156,18 @@ _DONUT_FRAME: Final = htmx.style(
     border_radius="var(--pv-radius)",
     when=_SHOWING,
 )
-# the tip of the values of a mark or a point: the look of a tooltip, the first cell of the row of
-# the table, then a line for each other cell - the swatch of its series, its head and its value. A
-# long head wraps within the tip, the value keeps its line
+# the tip of the values of a mark or a point: the look of a tooltip, in the metrics of the chart
+# tip of the design - more room around, the corner of a control - the first cell of the row of the
+# table, then a line for each other cell - the swatch of its series (8px), its head and its value.
+# A long head wraps within the tip, the value keeps its line. The metrics are a rule of the tip's
+# own attribute, which outweighs the single class of the tooltip whatever their order
+_TIP: Final = htmx.style(
+    when={
+        f"[data-{CHART_TIP}]": {"padding": "0.375rem 0.5rem", "border-radius": "var(--pv-radius)"}
+    }
+)
 _TIP_HEAD: Final = htmx.style(display="block")
+_TIP_SWATCH: Final = htmx.style(display="block", flex="none", width="0.5rem", height="0.5rem")
 _TIP_ROW: Final = htmx.style(
     display="flex",
     align_items="center",
@@ -255,19 +265,8 @@ _DETAILS: Final = htmx.style(
             "font-weight": 500,
             "color": "var(--pv-text)",
         },
-        # the chevron is drawn, as a native marker differs by browser, and turns when it is open
-        " > summary::before": {
-            "content": '""',
-            "flex": "none",
-            "width": "0.4rem",
-            "height": "0.4rem",
-            "margin-inline-end": "0.5rem",
-            "color": "var(--pv-muted)",
-            "border-inline-end": "2px solid currentcolor",
-            "border-bottom": "2px solid currentcolor",
-            "transform": "rotate(-45deg)",
-        },
-        "[open] > summary::before": {"transform": "rotate(45deg)"},
+        " > summary::before": {**CHEVRON, "margin-inline-end": "0.5rem"},
+        "[open] > summary::before": CHEVRON_OPEN,
         " > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
         " > div": {"margin-top": "0.5rem"},
         " > p": {"margin-top": "0.5rem"},
@@ -330,9 +329,10 @@ _FILLS: Final[Sequence[Style]] = tuple(
     )
     for index in range(_PALETTE)
 )
-# bars and the swatches of the legend: the colour of the series; slices the same with a 2px gap of
-# the surface between them. Under forced colors, where the colours are gone, both get an outline
-# in the dash pattern of the series, so none is told by colour alone there
+# bars, slices and the swatches of the legend: the colour of the series - bars and slices are apart
+# by a gap of their geometry, through which whatever is behind the chart shows. Under forced
+# colors, where the colours are gone, they get an outline in the dash pattern of the series, so
+# none is told by colour alone there
 _OUTLINE: Final = 1.5
 
 
@@ -348,16 +348,6 @@ def _forced_block(index: int, /) -> Mapping[str, str | float]:
 
 _BLOCKS: Final[Sequence[Style]] = tuple(
     htmx.style(fill=_color(index), media={_FORCED: _forced_block(index)})
-    for index in range(_PALETTE)
-)
-_SLICES: Final[Sequence[Style]] = tuple(
-    htmx.style(
-        fill=_color(index),
-        stroke="var(--pv-surface)",
-        stroke_width=2,
-        stroke_linejoin="round",
-        media={_FORCED: _forced_block(index)},
-    )
     for index in range(_PALETTE)
 )
 _STROKES: Final[Sequence[Style]] = tuple(
@@ -404,7 +394,9 @@ STYLES: Final = Styles.of(
     _OVERLAY_NAMED_ROWS,
     _OVERLAY_HOLE,
     _FRAME,
+    _TIP,
     _TIP_HEAD,
+    _TIP_SWATCH,
     _TIP_ROW,
     _CROSS,
     _CROSS_LINE,
@@ -426,7 +418,6 @@ STYLES: Final = Styles.of(
     _PLACEHOLDER_RING,
     _FILLS,
     _BLOCKS,
-    _SLICES,
     _STROKES,
     _AREAS,
 )
@@ -513,13 +504,6 @@ class Datum(State):
     value: Annotated[float, Verifier(_verified_value)]
 
 
-def _verified_pending_text(value: str | None) -> str | None:
-    if value is not None and is_blank(value):
-        raise ValueError("The text of a pending chart cannot be empty")
-
-    return value
-
-
 class ChartPending(State):
     """A chart whose data is on the way: grey placeholder bars with no values, in place of the data.
 
@@ -534,7 +518,7 @@ class ChartPending(State):
         ``ChartText``.
     """
 
-    text: Annotated[str | None, Verifier(_verified_pending_text)] = None
+    text: Annotated[str | None, Verifier(named_or_none("The text of a pending chart"))] = None
 
 
 def _plain(value: float, /) -> str:
@@ -733,18 +717,20 @@ def _showing(
     text: ChartText,
     css: Style,
 ) -> Node:
-    """The drawing in its wrapper, one stop of the focus, whose values the client script shows on
-    hover and by the arrow keys: in a tip it fills from a row of the data table - with which it
-    shares the ``columns`` - and in a polite live region. Without the script the drawing, the
-    legend and the table say it all."""
-    hint_id: str = f"{base}-keys"
+    """The drawing in its wrapper, whose values the client script shows on hover, on a tap and by
+    the arrow keys: in a tip it fills from a row of the data table - with which it shares the
+    ``columns`` - and in a polite live region. The script makes the wrapper one stop of the focus,
+    described by the hidden words of the keys; without it the wrapper takes no focus and promises
+    no keys, and the drawing, the legend and the table say it all."""
     return htmx.div(
         drawing,
         htmx.div(
             htmx.span(data={CHART_HEAD: ""}, css=_TIP_HEAD),
             *(
                 htmx.span(
-                    _block_mark(column.series) if column.series is not None else None,
+                    _block_mark(column.series, 8, _TIP_SWATCH)
+                    if column.series is not None
+                    else None,
                     htmx.span(column.name),
                     htmx.b(data={CHART_VALUE: ""}),
                     css=_TIP_ROW,
@@ -756,14 +742,12 @@ def _showing(
             # what it shows is said in the live region below
             aria_hidden=True,
             data={CHART_TIP: ""},
-            css=TOOLTIP_TIP,
+            css=[TOOLTIP_TIP, _TIP],
         ),
         htmx.span(role="status", data={CHART_STATUS: ""}, css=VISUALLY_HIDDEN),
-        htmx.span(text.key_hint, id=hint_id, hidden=True),
-        tabindex=0,
+        htmx.span(text.key_hint, id=f"{base}-keys", hidden=True),
         role="group",
         aria_label=title,
-        aria_describedby=hint_id,
         data={CHART: kind},
         css=css,
     )
@@ -789,19 +773,24 @@ def _legend(items: Sequence[Child], /) -> Node:
     return htmx.ul(*items, css=_LEGEND)
 
 
-def _block_mark(index: int, /) -> Node:
-    """The mark of a series of bars or slices in the legend: a square of the same fill."""
+def _block_mark(index: int, side: int, css: Style, /) -> Node:
+    """The mark of a series of bars or slices in the legend (10px) and the tip (8px): a square of
+    the same fill, of corners 2px round."""
     return svg.svg(
-        svg.rect(x=0, y=0, width=10, height=10, rx=2, css=_BLOCKS[index]),
-        view_box=(0, 0, 10, 10),
+        svg.rect(x=0, y=0, width=side, height=side, rx=2, css=_BLOCKS[index]),
+        view_box=(0, 0, side, side),
         aria_hidden=True,
         focusable="false",
-        css=_LEGEND_BLOCK,
+        css=css,
     )
 
 
 def _swatch_item(index: int, name: str, *notes: str) -> Node:
-    return htmx.li(_block_mark(index), htmx.span(name), *(htmx.span(note) for note in notes))
+    return htmx.li(
+        _block_mark(index, 10, _LEGEND_BLOCK),
+        htmx.span(name),
+        *(htmx.span(note) for note in notes),
+    )
 
 
 def _plot(*parts: Child) -> Node:
@@ -1377,18 +1366,17 @@ def _bar_table(
     series: Sequence[Series],
     columns: Sequence[_Column],
     *,
-    totals: bool,
+    sums: Sequence[float] | None,
     title: str,
     data_label: str,
     write: Callable[[float], str],
     text: ChartText,
 ) -> Node:
-    sums: Sequence[float] = _totals(series, len(categories))
     rows: Sequence[Sequence[Child]] = [
         [
             label,
             *(write(item.values[index]) for item in series),
-            *([write(sums[index])] if totals else []),
+            *([write(sums[index])] if sums is not None else []),
         ]
         for index, label in enumerate(categories)
     ]
@@ -1440,9 +1428,12 @@ def _bar_figure(
     if labelled and low < 0:
         low -= (high - low) * _LABEL_ROOM
 
-    totals: Sequence[float] | None = (
-        _totals(series, len(categories)) if few and stacked and len(series) > 1 else None
+    # a stack of several series has a total - in the table always, above the stack where the
+    # columns are few
+    sums: Sequence[float] | None = (
+        _totals(series, len(categories)) if stacked and len(series) > 1 else None
     )
+    totals: Sequence[float] | None = sums if few else None
     ticks: Sequence[float] = _nice_ticks(low, high if high > low else 1.0)
     plane, band, height, fits = _bar_plane(
         vertical=vertical,
@@ -1477,8 +1468,7 @@ def _bar_figure(
     drawn_summary: str = (
         summary if summary is not None else _bar_summary(categories, series, format, text)
     )
-    totalled: bool = stacked and len(series) > 1
-    columns: Sequence[_Column] = _bar_columns(series, totals=totalled, text=text)
+    columns: Sequence[_Column] = _bar_columns(series, totals=sums is not None, text=text)
     drawing: Node = _root(
         heading,
         drawn_summary,
@@ -1511,7 +1501,7 @@ def _bar_figure(
             categories,
             series,
             columns,
-            totals=totalled,
+            sums=sums,
             title=heading,
             data_label=data_label,
             write=format,
@@ -1542,11 +1532,11 @@ def bar_chart(
     always includes zero and draws negative values below (``vertical``) or left of
     (``horizontal``) the baseline. Values are written at the bars when there are few of them.
     Long labels are shortened with an ellipsis in the drawing - the table holds the whole text.
-    The drawing is one stop of the focus: with the client script, the bar under the pointer - or
-    the one the arrow keys reach (``Home`` and ``End`` too) - stays, the others fade, and a tip
-    shows its row of the table, which a polite live region says; Escape hides it until the pointer
-    reaches another bar or leaves the chart. The words of the keys are ``key_hint`` of the
-    ``text``.
+    With the client script the drawing is one stop of the focus, and the bar under the pointer, a
+    tapped one, or the one the arrow keys reach (``Home`` and ``End`` too) stays, the others fade,
+    and a tip shows its row of the table, which a polite live region says; Escape hides it until
+    the pointer reaches another bar or leaves the chart. The words of the keys are ``key_hint`` of
+    the ``text``. Without the script the drawing takes no focus.
 
     The drawing is named by the ``title`` and described by ``summary`` (what is the highest and
     the lowest, when not given); the table is folded under ``data_label``, so every value is
@@ -1613,13 +1603,13 @@ def grouped_bar_chart(
 ) -> Node:
     """A bar chart of several ``Series`` over the category ``labels``, side by side or ``stacked``.
 
-    Each series has a value for each label and its own colour, named in the legend; a gap of the
-    surface lies between the bars and the segments. Stacked, the positives go up from zero and the
-    negatives down from zero, apart; the table then has a total column, and the net total of each
-    stack is written above it - written by ``format``, where the values are written at the bars
-    of a ``bar_chart``: when there are few columns. Everything else - axis, labels, ``description``,
-    ``summary``, ``format``, ``data_label``, ``empty``, ``text``, ``id``, a ``ChartPending`` as
-    the ``series``, the size of the text - is as for ``bar_chart``.
+    Each series has a value for each label and its own colour, named in the legend; a gap lies
+    between the bars and the segments, which shows what is behind the chart. Stacked, the positives
+    go up from zero and the negatives down from zero, apart; the table then has a total column, and
+    the net total of each stack is written above it - written by ``format``, where the values are
+    written at the bars of a ``bar_chart``: when there are few columns. Everything else - axis,
+    labels, ``description``, ``summary``, ``format``, ``data_label``, ``empty``, ``text``, ``id``, a
+    ``ChartPending`` as the ``series``, the size of the text - is as for ``bar_chart``.
     More than 6 series or 200 categories and series which do not match the labels are a
     ``MarkupError``.
     """
@@ -1780,7 +1770,8 @@ def line_chart(
     ``markers`` are drawn at the first and the last point when not given, at every point with
     ``True`` and at none with ``False`` (a single point always has one). The client script draws a
     crosshair, with a marker of each line, at the point nearest to the pointer or reached by the
-    arrow keys, and a tip with the values of every series there, as for ``bar_chart``. ``area``
+    arrow keys, and a tip with the values of every series there, above the plot, as for
+    ``bar_chart``. ``area``
     fills below the lines, from zero. Strokes keep their width when the drawing scales.
     Each line is also named at its end, in the margin right of the plot, when the ends are far
     enough apart for the names not to touch - else the legend alone names them. ``description`` is
@@ -1949,11 +1940,12 @@ def line_chart(
 
 # -- donut chart
 
-# the ring is 20 thick, of outer radius 72: its slices are outlined 2px in the surface, which is a
-# 1px gap on each side of an edge, so the edges lie 1px beyond
+# the ring is 20 thick, of outer radius 72; between two slices lies a gap of 1.5 units - 2px where
+# the drawing is shown 200px wide (below) - as wide at the hole as at the rim
 _CENTER: Final = 76.0
-_OUTER: Final = 73.0
-_INNER: Final = 51.0
+_OUTER: Final = 72.0
+_INNER: Final = 52.0
+_SEAM: Final = 1.5
 
 
 def _donut_angles(values: Sequence[float], /) -> Sequence[float]:
@@ -1987,8 +1979,18 @@ def _on_circle(radius: float, degrees: float, /) -> str:
     return f"{_n(x)} {_n(y)}"
 
 
+def _within_seams(start: float, sweep: float, radius: float, /) -> tuple[float, float]:
+    """Where the arc of a slice at ``radius`` starts and how far it sweeps: each edge is half a seam
+    off the radius of the slice's edge, parallel to it - an arc narrower than the seams is none,
+    at the middle of the slice."""
+    inset: float = math.degrees(math.asin(_SEAM / 2 / radius))
+    span: float = max(sweep - 2 * inset, 0.0)
+    return start + (sweep - span) / 2, span
+
+
 def _slice(start: float, sweep: float, /) -> str:
-    """The path of a slice of the ring, from the angle ``start`` (from the top, clockwise)."""
+    """The path of a slice of the ring, from the angle ``start`` (from the top, clockwise) - a whole
+    ring when it is all of it, else apart from the slices beside it by the seams."""
     outer: str = f"{_n(_OUTER)} {_n(_OUTER)}"
     inner: str = f"{_n(_INNER)} {_n(_INNER)}"
     if sweep >= _FULL - 1e-6:
@@ -2000,10 +2002,13 @@ def _slice(start: float, sweep: float, /) -> str:
             f"A{inner} 0 1 0 {_on_circle(_INNER, 0)}Z"
         )
 
-    large: int = 1 if sweep > _HALF else 0
+    rim, rim_span = _within_seams(start, sweep, _OUTER)
+    hole, hole_span = _within_seams(start, sweep, _INNER)
     return (
-        f"M{_on_circle(_OUTER, start)}A{outer} 0 {large} 1 {_on_circle(_OUTER, start + sweep)}"
-        f"L{_on_circle(_INNER, start + sweep)}A{inner} 0 {large} 0 {_on_circle(_INNER, start)}Z"
+        f"M{_on_circle(_OUTER, rim)}"
+        f"A{outer} 0 {int(rim_span > _HALF)} 1 {_on_circle(_OUTER, rim + rim_span)}"
+        f"L{_on_circle(_INNER, hole + hole_span)}"
+        f"A{inner} 0 {int(hole_span > _HALF)} 0 {_on_circle(_INNER, hole)}Z"
     )
 
 
@@ -2035,7 +2040,7 @@ def _donut_shapes(angles: Sequence[float], center: str, note: str | None) -> Seq
                     d=_slice(start, sweep),
                     vector_effect="non-scaling-stroke",
                     data={CHART_MARK: str(index)},
-                    css=_SLICES[index],
+                    css=_BLOCKS[index],
                 )
             )
 
@@ -2124,11 +2129,12 @@ def donut_chart(
     """A donut chart as a figure: the ring, a legend with the share of each part, and a table.
 
     ``data`` is a ``Datum`` for each part, with values which are not negative, at most 6 - group the
-    rest as one part. The slices start at the top and run clockwise, each in its colour, a
-    2px gap of the surface between them; the legend, so no part is told by colour alone, writes
-    the swatch, the name, the value and the percentage of every part, also of those too small to
-    see; when every value is zero the ring is empty. The slice under the pointer, or reached by the
-    keys, stays while the others fade, with a tip of its value and share, as for ``bar_chart``.
+    rest as one part. The slices start at the top and run clockwise, each in its colour, a 2px gap
+    between them, which shows what is behind the chart; the legend, so no part is told by colour
+    alone, writes the swatch, the name, the value and the percentage of every part, also of those
+    too small to see; when every value is zero the ring is empty. The slice under the pointer, or
+    reached by the keys, stays while the others fade, with a tip of its value and share, as for
+    ``bar_chart``.
 
     The hole holds the ``center`` text - short, up to 12 characters. Without it the hole shows the
     total, written by ``format`` (the shares of the parts add up to 100%, which says nothing); an

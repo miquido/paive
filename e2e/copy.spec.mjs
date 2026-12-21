@@ -152,7 +152,14 @@ test("the members of a JSON view beyond max_items open in place from a link", as
   await page.getByRole("tab", { name: "Data" }).click();
 
   const view = page.getByRole("region", { name: "Inputs of the last run" });
+  const more = view.locator("summary", { hasText: /^\d+ more$/u });
+  // the chevron after the link tells whether the members are open: it turns
+  const chevron = () => more.evaluate((summary) => getComputedStyle(summary, "::after").transform);
+  const closed = await chevron();
   await expect(view.getByText("input_8")).toBeHidden();
-  await view.locator("summary", { hasText: /^\d+ more$/u }).click();
+  await more.click();
   await expect(view.getByText("input_8")).toBeVisible();
+  expect(closed).toMatch(/^matrix/u);
+  expect(await chevron()).toMatch(/^matrix/u);
+  expect(await chevron()).not.toBe(closed);
 });

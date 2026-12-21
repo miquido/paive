@@ -166,8 +166,24 @@ _CODE: Final = htmx.style(
 # the button after the text
 _CODE_COPYABLE: Final = htmx.style(display="grid", gap="0.25rem", min_width=0)
 
-# the rows are 24px tall and indent by 16px a level; a row which opens has a chevron of 14px (drawn,
-# as a native marker differs by browser), a leaf the room of one, so keys and values line up
+# the chevron of what opens in place - a branch of a json_view, its fold, the data of a chart:
+# drawn, as a native marker differs by browser, pointing to the end, and down where it is open
+# (``_OPEN``, the selector of an element whose parent is open)
+CHEVRON: Final[Mapping[str, str]] = {
+    "content": '""',
+    "flex": "none",
+    "width": "0.4rem",
+    "height": "0.4rem",
+    "color": "var(--pv-muted)",
+    "border-inline-end": "2px solid currentcolor",
+    "border-bottom": "2px solid currentcolor",
+    "transform": "rotate(-45deg)",
+}
+CHEVRON_OPEN: Final[Mapping[str, str]] = {"transform": "rotate(45deg)"}
+_OPEN: Final = ":where([open] > *)"
+
+# the rows are 24px tall and indent by 16px a level; a row which opens has a chevron of 14px, a leaf
+# the room of one, so keys and values line up
 # a value too long for the rest of the line goes under its key, which keeps its width, so neither is
 # squeezed to a few characters a line in a narrow view
 _JSON_ROW_LOOK: Final = {
@@ -187,10 +203,7 @@ _JSON_VIEW: Final = htmx.style(
     overflow="auto",
     background="var(--pv-bg)",
     border_radius="var(--pv-radius-md)",
-    when={
-        ":focus-visible": focus_ring(2),
-        " details[open] > summary::before": {"transform": "rotate(45deg)"},
-    },
+    when={":focus-visible": focus_ring(2)},
 )
 # the summary of an object or an array: the chevron, then its key and size
 _JSON_BRANCH: Final = htmx.style(
@@ -199,24 +212,18 @@ _JSON_BRANCH: Final = htmx.style(
     list_style="none",
     when={
         "::before": {
-            "content": '""',
-            "flex": "none",
-            "width": "0.4rem",
-            "height": "0.4rem",
+            **CHEVRON,
             "margin-inline": "calc((14px - 0.4rem) / 2)",
             "align-self": "center",
-            "color": "var(--pv-muted)",
-            "border-inline-end": "2px solid currentcolor",
-            "border-bottom": "2px solid currentcolor",
-            "transform": "rotate(-45deg)",
         },
+        f"{_OPEN}::before": CHEVRON_OPEN,
         ":hover": {"background": "var(--pv-fill-ghost-hover)"},
         ":focus-visible": focus_ring(-2),
     },
 )
 _JSON_MEMBERS: Final = htmx.style(padding_left="1rem")
-# the members beyond ``max_items`` open in place from a link: no chevron, the rows keep the indent
-# of their siblings
+# the members beyond ``max_items`` open in place from a link, whose chevron after it tells whether
+# they are open; the rows keep the indent of their siblings
 _JSON_FOLD: Final = htmx.style(
     _JSON_ROW_LOOK,
     cursor="pointer",
@@ -225,6 +232,8 @@ _JSON_FOLD: Final = htmx.style(
     color="var(--pv-accent-fg)",
     text_decoration="underline",
     when={
+        "::after": {**CHEVRON, "align-self": "center"},
+        f"{_OPEN}::after": CHEVRON_OPEN,
         ":hover": {"background": "var(--pv-fill-ghost-hover)"},
         ":focus-visible": focus_ring(-2),
     },
@@ -237,11 +246,10 @@ _JSON_ROW: Final = htmx.style(
     padding_inline_start="1.25rem",
     when={":hover": {"background": "var(--pv-fill-ghost-hover)"}},
 )
-# the key keeps its width, only the value shrinks and wraps
-_JSON_PAIR: Final = htmx.style(flex="none")
+# the key and its colon keep their width, only the value shrinks and wraps; the colon, and an index
+# of an array, are muted, a key has its own colour
+_JSON_PAIR: Final = htmx.style(flex="none", color="var(--pv-muted)")
 _JSON_KEY: Final = htmx.style(color="var(--pv-accent-fg)")
-_JSON_INDEX: Final = htmx.style(color="var(--pv-muted)")
-_JSON_COLON: Final = htmx.style(color="var(--pv-muted)")
 # the size of an object or an array, and what stands in for the members beyond the ceiling
 _JSON_SIZE: Final = htmx.style(TEXT_STYLES["code-small"], color="var(--pv-muted)")
 _JSON_MORE: Final = htmx.style(
@@ -313,8 +321,6 @@ STYLES: Final = Styles.of(
     _JSON_ROW,
     _JSON_PAIR,
     _JSON_KEY,
-    _JSON_INDEX,
-    _JSON_COLON,
     _JSON_SIZE,
     _JSON_MORE,
     _JSON_STRING,
@@ -1015,13 +1021,13 @@ def _json_text(value: str | int | float | bool | None) -> Node:
 
 
 def _json_key(key: str, *, index: bool) -> Node:
-    # the colon is muted on its own and stays in the text, so a selection copies it
-    name = (
-        htmx.span(key, css=_JSON_INDEX)
-        if index
-        else htmx.span(json.dumps(key, ensure_ascii=False), css=_JSON_KEY)
-    )
-    return htmx.span(name, htmx.span(":", css=_JSON_COLON), css=_JSON_PAIR)
+    # the colon stays in the text, so a selection copies it, muted by the pair - as few elements as
+    # can be, as a large value has tens of thousands of rows
+    if index:
+        return htmx.span(f"{key}:", css=_JSON_PAIR)
+
+    name: str = json.dumps(key, ensure_ascii=False)
+    return htmx.span(htmx.span(name, css=_JSON_KEY), ":", css=_JSON_PAIR)
 
 
 def _json_children(

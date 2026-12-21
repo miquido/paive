@@ -48,12 +48,13 @@ const composing = (event) => event.isComposing || event.keyCode === IME_KEY_CODE
 
 // the text goes into a live region after the region was emptied - a text said twice in a row is
 // announced again - and a moment later, for assistive technology to see a change; a region which
-// left the page meanwhile is left alone
+// left the page meanwhile is left alone, and so is one for which "current" says the text is no
+// longer the one to say (a later one replaced it)
 const ANNOUNCE_DELAY = 50;
-const announce = (status, text) => {
+const announce = (status, text, current = () => true) => {
   status.textContent = "";
   setTimeout(() => {
-    if (status.isConnected) {
+    if (status.isConnected && current()) {
       status.textContent = text;
     }
   }, ANNOUNCE_DELAY);

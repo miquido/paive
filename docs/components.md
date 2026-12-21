@@ -2006,11 +2006,11 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
     `json_view_one_item`), `expanded` levels open at first. Every type has its form besides its
     colour (strings quoted, `null`, `true` and `false` as words). `max_items` is how many members
     are listed before the fold: the others are behind a link (the `more` text, `{count}` its only
-    placeholder, `Texts.json_view_more`) which opens them in place with no script. The folds of the
-    whole value hold a thousand rows together, at every depth, the first in the order of the value;
-    the members beyond them are only counted. `max_depth` how deep it reaches (at most 40, the rest
-    is the `truncated` text). A value which is not JSON is a `MarkupError`. `label` makes it a
-    keyboard-reachable region
+    placeholder, `Texts.json_view_more`, with a chevron which turns when they are open) which opens
+    them in place with no script. The folds of the whole value hold a thousand rows together, at
+    every depth, the first in the order of the value; the members beyond them are only counted.
+    `max_depth` how deep it reaches (at most 40, the rest is the `truncated` text). A value which is
+    not JSON is a `MarkupError`. `label` makes it a keyboard-reachable region
 - `markdown` is for text which comes from users. Raw HTML is never read: it is shown as text. Links
     are checked as any address and open nothing of their own (`rel="nofollow noopener noreferrer"`).
     Images are shown only with `images=True` and only from `https` or the site's own addresses: it
@@ -2748,19 +2748,23 @@ Accessibility:
     300px); nothing scrolls
 - Every series is named in text: by the legend (the bar charts only with several series) and the
     table. In the drawing, bars, segments and slices are told apart by colour and parted by a 2px
-    gap of the surface (under forced colors each series but the first also gets a dashed outline of
-    its own); lines differ by dash patterns and marker shapes too (markers at the first and the last
-    point by default, `markers=True` at every point, `markers=False` at none). The colours are the
-    tokens `--pv-chart-1` to `--pv-chart-6`
+    gap, through which whatever is behind the chart shows (under forced colors each series but the
+    first also gets a dashed outline of its own); lines differ by dash patterns and marker shapes
+    too (markers at the first and the last point by default, `markers=True` at every point,
+    `markers=False` at none). The colours are the tokens `--pv-chart-1` to `--pv-chart-6`
 - With the client script, the values of a drawing are shown in a tip: the bar, stack or slice under
     the pointer stays and the others fade to 35%; on a line chart a dashed crosshair, with a marker
     of each line, stands at the point nearest to the pointer and one tip gives the values of every
-    series there. The drawing is one stop of the keyboard (a `group` named by the `title`, described
-    by `key_hint` of the `ChartText`): the arrow keys (left and up back, right and down on), `Home`
-    and `End` move between the bars, slices or points, a polite live region says the values shown,
-    and Escape hides the tip until the pointer reaches another mark or leaves the chart. Off its
-    mark the tip stays for 300 ms, and while the pointer is on it, so the pointer can reach it. A
-    long series name wraps within the tip. The tip is filled from the row of the data table, so
+    series there, in a tip above the plot, on the side of the crosshair towards the middle of the
+    drawing, so it covers neither the lines nor the legend. A tap shows the tip of the mark or point
+    under the finger, and a tap elsewhere hides it. The script makes the drawing one stop of the
+    keyboard (a `group` named by the `title`, described by `key_hint` of the `ChartText`; without
+    the script it takes no focus): the arrow keys (left and up back, right and down on), `Home` and
+    `End` move between the bars, slices or points, a polite live region says the values shown (a key
+    held down says only the last one), and Escape hides the tip until the pointer reaches another
+    mark or leaves the chart. Off its mark the tip stays for 300 ms, and while the pointer is on it,
+    so the pointer can reach it. A long series name wraps within the tip. A chart which a morph
+    refreshes keeps the mark or point it shows. The tip is filled from the row of the data table, so
     without the script nothing is lost
 - `id` is the id of the figure (what a `Target` of it points at); the ids of the drawing's name and
     description are made from it (`<id>-title`, `<id>-desc`), or from the title and summary without

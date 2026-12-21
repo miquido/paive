@@ -1,17 +1,22 @@
 // charts (CHART): the values of a bar or a slice (CHART_MARKS), or of a point of the lines
-// (CHART_LINES), in a tip - on hover, and by the keys on the wrapper of the drawing, which is one
-// stop of the focus: the arrow keys move between the marks or the points (left and up to the
-// previous, right and down to the next), Home and End go to the first and the last, and what is
-// shown is said in the polite live region of the wrapper. Escape hides the tip, without moving the
-// focus; the pointer shows it again only on another mark or point, or after it left the chart
-// (CHART_DISMISSED). The pointer shows the mark under it, or the point of the lines nearest to it
-// along the axis, under the crosshair (CHART_CROSS), which the script moves there with a marker of
-// each line. Off the mark, the tip waits a moment before it hides (CHART_LEAVING), and stays while
-// the pointer is on it, so the pointer can reach it (WCAG 1.4.13). The tip says the row of the data table of the figure which the
-// mark stands for: its text content, which a closed "details" keeps (its "innerText" is empty). It
-// is a manual popover, in the top layer, so no card clips it, placed by anchor.js. What is shown is
-// held by the page alone: CHART_ACTIVE on the mark, or on the crosshair with the index of the point,
-// and the wait and the dismissal on the wrapper.
+// (CHART_LINES), in a tip - on hover, on a tap, and by the keys on the wrapper of the drawing, which
+// the script makes one stop of the focus, described by the words of the keys (the hidden element of
+// the wrapper) - without the script it is neither: no key would move anything. The arrow keys move
+// between the marks or the points (left and up to the previous, right and down to the next), Home
+// and End go to the first and the last, and what is shown is said in the polite live region of the
+// wrapper - one saying at a time: a key held down replaces the one still waiting, whose turn is the
+// value of CHART_STATUS. Escape hides the tip, without moving the focus; the pointer shows it again
+// only on another mark or point, or after it left the chart (CHART_DISMISSED). The pointer shows
+// the mark under it, or the point of the lines nearest to it along the axis, under the crosshair
+// (CHART_CROSS), which the script moves there with a marker of each line. Off the mark, the tip
+// waits a moment before it hides (CHART_LEAVING), and stays while the pointer is on it, so the
+// pointer can reach it (WCAG 1.4.13). A finger cannot hover: a tap shows what is under it, and a
+// tap anywhere else hides it. The tip says the row of the data table of the figure which the mark
+// stands for: its text content, which a closed "details" keeps (its "innerText" is empty). It is a
+// manual popover, in the top layer, so no card clips it, placed by anchor.js. What is shown is held
+// by the page alone: CHART_ACTIVE on the mark, or on the crosshair with the index of the point, and
+// the wait and the dismissal on the wrapper - which a morph of the chart keeps (it would make the
+// attributes those of the new content), so the tip shows the same index again after it.
 import { perFrame, place, reset } from "./anchor.js";
 import { announce, composing, moved, onContent } from "./dom.js";
 import {
@@ -35,6 +40,9 @@ const ACTIVE = `data-${CHART_ACTIVE}`;
 const LEAVING = `data-${CHART_LEAVING}`;
 const DISMISSED = `data-${CHART_DISMISSED}`;
 const TIP = `[data-${CHART_TIP}]`;
+const STATUS = `data-${CHART_STATUS}`;
+// the words of the keys, which describe the wrapper once the script makes it a stop of the focus
+const HINT = ":scope > [hidden]";
 const OPEN_TIP = `${TIP}:popover-open`;
 // between a bar or a slice and its tip
 const GAP = 6;
@@ -69,11 +77,20 @@ const shownAt = (wrapper) => {
   return marksOf(wrapper).findIndex((mark) => mark.hasAttribute(ACTIVE));
 };
 
-// what the tip is placed by: the crosshair, beside which it stands, or the mark, above it
+// what the tip is placed by: the mark, above it, or the line of the crosshair, above the plot - on
+// the side of the crosshair towards the middle of the drawing, so the tip stays over the drawing
+// and off the legend beside or under it, and off the lines it tells of
 const position = (wrapper) => {
   const tip = tipOf(wrapper);
   if (ofLines(wrapper)) {
-    place(tip, crossOf(wrapper).firstElementChild, { gap: GAP, side: ANCHOR_END });
+    const line = crossOf(wrapper).firstElementChild;
+    const at = line.getBoundingClientRect();
+    const box = wrapper.getBoundingClientRect();
+    const right = at.left + at.width / 2 > box.left + box.width / 2;
+    const rtl = getComputedStyle(wrapper).direction === "rtl";
+    // anchor.js lines the tip up with the end edge of the line for ANCHOR_END, the start edge else
+    const area = right === rtl ? "start" : ANCHOR_END;
+    place(tip, line, { area, gap: GAP, side: "top" });
     return;
   }
   const mark = wrapper.querySelector(`${MARK}[${ACTIVE}]`);
@@ -173,10 +190,14 @@ const leave = (wrapper) => {
   }, GRACE);
 };
 
+// the saying replaces the one which still waits: the turn of the last one is the value of
+// CHART_STATUS
 const say = (wrapper, text) => {
-  const status = wrapper.querySelector(`[data-${CHART_STATUS}]`);
+  const status = wrapper.querySelector(`[${STATUS}]`);
   if (status && text !== null) {
-    announce(status, text);
+    const turn = String(Number(status.getAttribute(STATUS)) + 1);
+    status.setAttribute(STATUS, turn);
+    announce(status, text, () => status.getAttribute(STATUS) === turn);
   }
 };
 
@@ -201,6 +222,10 @@ const nearest = (wrapper, event) => {
   return best;
 };
 
+// the mark under the pointer, or the point of the lines nearest to it; -1 when none is
+const pointedAt = (wrapper, event) =>
+  ofLines(wrapper) ? nearest(wrapper, event) : marksOf(wrapper).indexOf(event.target.closest(MARK));
+
 const onPointerMove = (event) => {
   const wrapper = event.target.closest?.(WRAPPER);
   if (!wrapper) {
@@ -211,9 +236,7 @@ const onPointerMove = (event) => {
     wrapper.removeAttribute(LEAVING);
     return;
   }
-  const index = ofLines(wrapper)
-    ? nearest(wrapper, event)
-    : marksOf(wrapper).indexOf(event.target.closest(MARK));
+  const index = pointedAt(wrapper, event);
   const dismissed = wrapper.getAttribute(DISMISSED);
   if (index === -1) {
     leave(wrapper);
@@ -226,15 +249,39 @@ const onPointerMove = (event) => {
   }
 };
 
-// a wrapper the pointer left ends the dismissal, and keeps the tip which the keys show in it
+// a wrapper the pointer left ends the dismissal, and keeps the tip which the keys show in it; a
+// finger leaves on every tap, and its tip stays until the next tap
 const onPointerOut = (event) => {
   const wrapper = event.target.closest?.(WRAPPER);
-  if (!wrapper || wrapper.contains(event.relatedTarget)) {
+  if (!wrapper || wrapper.contains(event.relatedTarget) || event.pointerType === "touch") {
     return;
   }
   wrapper.removeAttribute(DISMISSED);
   if (!wrapper.matches(":focus-visible")) {
     leave(wrapper);
+  }
+};
+
+// a tap shows the mark or the point under it, and hides every other tip; a tap on the tip keeps it
+const onPointerDown = (event) => {
+  if (event.pointerType !== "touch") {
+    return;
+  }
+  const wrapper = event.target.closest?.(WRAPPER) ?? null;
+  for (const tip of document.querySelectorAll(OPEN_TIP)) {
+    if (tip.closest(WRAPPER) !== wrapper) {
+      hide(tip.closest(WRAPPER));
+    }
+  }
+  if (!wrapper || tipOf(wrapper)?.contains(event.target)) {
+    return;
+  }
+  const index = pointedAt(wrapper, event);
+  if (index === -1) {
+    hide(wrapper);
+  } else {
+    wrapper.removeAttribute(LEAVING);
+    show(wrapper, index);
   }
 };
 
@@ -293,8 +340,20 @@ const onKeyDown = (event) => {
   say(wrapper, show(wrapper, moved(positions, shownAt(wrapper), direction)));
 };
 
+// the wrappers the script reaches are stops of the focus, described by the words of the keys
+const enable = () => {
+  for (const wrapper of document.querySelectorAll(`${WRAPPER}:not([tabindex])`)) {
+    wrapper.tabIndex = 0;
+    const hint = wrapper.querySelector(HINT);
+    if (hint) {
+      wrapper.setAttribute("aria-describedby", hint.id);
+    }
+  }
+};
+
 // after a swap a tip shows what its wrapper shows now, or goes when that is nothing
 const refresh = () => {
+  enable();
   for (const tip of document.querySelectorAll(OPEN_TIP)) {
     const wrapper = tip.closest(WRAPPER);
     const at = shownAt(wrapper);
@@ -311,8 +370,25 @@ const follow = perFrame(() => {
   }
 });
 
+// a morph makes the attributes of an element those of the new content, which has none of the
+// script: what the script wrote on a chart stays - the stop of the focus and its description, what
+// is shown, the wait, the dismissal and the turn of the saying - and the refresh after the swap
+// shows the same index again
+const SCRIPTED = [
+  [WRAPPER, ["tabindex", "aria-describedby", LEAVING, DISMISSED]],
+  [`${MARK}, [data-${CHART_CROSS}]`, [ACTIVE]],
+];
+const scripted = (element, { attrName, newValue }) =>
+  attrName === STATUS ||
+  (newValue === null &&
+    SCRIPTED.some(([selector, names]) => names.includes(attrName) && element.matches(selector)));
+
 export const install = () => {
+  htmx.registerExtension("pv-charts", {
+    htmx_before_morph_attr: (element, detail) => !scripted(element, detail),
+  });
   document.addEventListener("keydown", onKeyDown, true);
+  document.addEventListener("pointerdown", onPointerDown);
   document.addEventListener("pointermove", onPointerMove);
   document.addEventListener("pointerout", onPointerOut);
   document.addEventListener("focusin", onFocusIn);

@@ -810,9 +810,10 @@ Chat and charts:
     with no table; a chart without data keeps its plot and says `empty` in it. A stacked
     `grouped_bar_chart` writes the total above each stack; a `line_chart` names each line at its
     end when the ends are far apart, with markers at its ends (`markers=True` every point, `False`
-    none). The client script shows the values of the bar, slice or point under the pointer in a
-    tip (the other marks fade; lines get a crosshair); the drawing is one tab stop whose arrow
-    keys, `Home` and `End` move between them, said in a polite live region, Escape hides the tip.
+    none). The client script shows the values of the bar, slice or point under the pointer (or a
+    tapping finger) in a tip (the other marks fade; lines get a crosshair); it makes the drawing
+    one tab stop whose arrow keys, `Home` and `End` move between them, said in a polite live
+    region, Escape hides the tip.
     A chart fills its place up to 520px and shrinks, its text with it (no scrolling; 18px text at
     520px, 10px at 300px).
 

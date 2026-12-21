@@ -740,9 +740,10 @@ negatives) and `ui.sparkline(*values, label, size="medium", ...)` (`"small"` is 
     when not given: the table heads and the generated summaries, templates with known
     placeholders only - refused when the `ChartText` is made - in the language of the page), which the sparkline takes too (with its own `empty`, `sparkline_empty` of `Texts`, `-`); `orientation="vertical"` or
     `"horizontal"` for bars. The client script adds a tip of the values (the bar, slice or point
-    under the pointer, or reached by the arrow keys, `Home` and `End` on the drawing, which is one
-    tab stop; lines get a crosshair; a polite live region says it; Escape hides it); without it the
-    legend and the table say everything.
+    under the pointer or the finger, or reached by the arrow keys, `Home` and `End` on the drawing,
+    which the script makes one tab stop; lines get a crosshair and the tip above the plot; a polite
+    live region says it; Escape hides it); without it the drawing takes no focus, and the legend
+    and the table say everything.
 - Every chart but the sparkline is a `figure`: a caption, an SVG named and described for assistive
     technology, a legend (the bar charts only with several series) and the data as a table under
     "Show data". Data on the way is `ChartPending(text=None)` as `data` (bar, donut) or `series`

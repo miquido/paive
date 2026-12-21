@@ -654,9 +654,53 @@ def test_the_legend_and_the_table_give_every_part_with_its_percentage() -> None:
     assert _texts(html, "desc") == ["Donut chart of 3 parts, total 4. Largest: c, 75%."]
 
 
-def test_slices_are_apart_by_a_gap_of_the_surface_and_outlined_by_pattern_under_forced_colors() -> (
-    None
-):
+def _ends(path: str, /) -> tuple[complex, complex, complex, complex]:
+    """The corners of a slice: where its rim starts and ends, where its hole ends and starts."""
+    numbers = [float(number) for number in re.findall(r"-?\d+(?:\.\d+)?", path)]
+    # M x y A rx ry 0 large 1 x y L x y A rx ry 0 large 0 x y Z
+    return (
+        complex(numbers[0], numbers[1]),
+        complex(numbers[7], numbers[8]),
+        complex(numbers[9], numbers[10]),
+        complex(numbers[16], numbers[17]),
+    )
+
+
+def test_slices_are_apart_by_a_real_gap_as_wide_at_the_hole_as_at_the_rim() -> None:
+    html = render(
+        ui.donut_chart(
+            "T",
+            data=[Datum(label="a", value=1), Datum(label="b", value=2), Datum(label="c", value=3)],
+        )
+    )
+    slices = [_ends(path["d"]) for path in _tags(html, "path")]
+    assert len(slices) == 3
+    # nothing is painted in the gap - whatever is behind the chart shows through it
+    for index, (_, rim_end, hole_end, _) in enumerate(slices):
+        rim_start, _, _, hole_start = slices[(index + 1) % 3]
+        assert abs(rim_start - rim_end) == pytest.approx(1.5, abs=0.03)
+        assert abs(hole_start - hole_end) == pytest.approx(1.5, abs=0.03)
+    # the ring is 20 thick, of outer radius 72, around the middle of the drawing
+    rim_start, _, _, hole_start = slices[0]
+    assert abs(rim_start - complex(76, 76)) == pytest.approx(72, abs=0.02)
+    assert abs(hole_start - complex(76, 76)) == pytest.approx(52, abs=0.02)
+
+
+def test_a_slice_narrower_than_the_gaps_is_still_a_mark_but_draws_nothing() -> None:
+    html = render(
+        ui.donut_chart("T", data=[Datum(label="a", value=1), Datum(label="b", value=2000)])
+    )
+    tiny, _ = (_ends(path["d"]) for path in _tags(html, "path"))
+    rim_start, rim_end, hole_end, hole_start = tiny
+    assert rim_start == rim_end
+    assert hole_start == hole_end
+    assert 'data-chart-mark="0"' in html
+    # a whole ring has no gap
+    (whole,) = _tags(render(ui.donut_chart("T", data=[Datum(label="a", value=1)])), "path")
+    assert whole["d"].count("M") == 2
+
+
+def test_slices_are_outlined_by_pattern_under_forced_colors_only() -> None:
     html = render(
         ui.donut_chart(
             "T",
@@ -669,8 +713,7 @@ def test_slices_are_apart_by_a_gap_of_the_surface_and_outlined_by_pattern_under_
         assert path["vector-effect"] == "non-scaling-stroke"
         rule = re.search(rf"\.{path['class']}\{{([^}}]*)\}}", sheet)
         assert rule
-        assert "stroke:var(--pv-surface);stroke-width:2" in rule.group(1)
-        assert "stroke-dasharray" not in rule.group(1).split("@media")[0]
+        assert "stroke" not in rule.group(1)
         forced = re.search(
             rf"@media \(forced-colors: ?active\)\{{\.{path['class']}\{{([^}}]*)\}}", sheet
         )
@@ -1186,9 +1229,8 @@ def test_the_drawing_scales_to_its_place_and_nothing_scrolls() -> None:
         # the drawing comes before the table of the data, which is a region of its own
         drawing = html.split("<details")[0]
         # no region to scroll: the one stop of the keyboard is the group whose values the keys
-        # read
-        assert drawing.count("tabindex") == 1
-        assert 'tabindex="0" role="group" aria-label="T"' in drawing
+        # read, which the client script makes one
+        assert 'role="group" aria-label="T"' in drawing
         assert 'role="region"' not in drawing
         assert "viewBox" in _tags(html, "svg")[0]
         rule = _rule_of(html, sheet)
@@ -1701,16 +1743,21 @@ def _charts_of_every_kind() -> Mapping[str, str]:
     }
 
 
-def test_the_drawing_is_one_named_stop_of_the_focus_described_by_the_keys() -> None:
+def test_the_drawing_is_a_named_group_with_the_words_of_the_keys_for_the_script() -> None:
     for kind, html in _charts_of_every_kind().items():
         wrapper = _wrapper(html)
-        assert wrapper["tabindex"] == "0", kind
         assert wrapper["role"] == "group"
         assert wrapper["aria-label"] == ("Sales" if kind == "bar" else "T")
         assert wrapper["data-chart"] == ("lines" if kind == "line" else "marks")
-        hint = re.search(rf'<span id="{wrapper["aria-describedby"]}" hidden>([^<]*)</span>', html)
+        # without the script no key moves anything: the wrapper takes no focus and promises no
+        # keys - the script makes it a stop of the focus, described by the one hidden element
+        # among its children
+        assert "tabindex" not in wrapper, kind
+        assert "aria-describedby" not in wrapper, kind
+        hint = re.search(r'<span id="pv-chart-[0-9a-f]{12}-keys" hidden>([^<]*)</span>', html)
         assert hint
         assert hint.group(1) == "Arrow keys move between the values."
+        assert html.split("data-chart=")[1].count(" hidden>") == 1
         # the polite live region the script says the values in, which only assistive technology
         # reads
         assert html.count('role="status" data-chart-status=""') == 1
@@ -1731,7 +1778,7 @@ def test_the_words_of_the_keys_are_the_chart_text() -> None:
 
 def test_the_ids_of_the_tip_and_the_hint_follow_the_id_of_the_chart() -> None:
     html = render(ui.bar_chart("T", data=[Datum(label="a", value=1)], id="sales"))
-    assert _wrapper(html)["aria-describedby"] == "sales-keys"
+    assert '<span id="sales-keys" hidden>' in html
     assert 'id="sales-tip"' in html
 
 
@@ -1788,12 +1835,27 @@ def test_the_tip_has_a_line_for_each_column_of_the_table() -> None:
     assert _tip_lines(charts["donut"]) == [(False, "Value"), (False, "Share")]
 
 
-def test_the_tip_has_the_look_of_a_tooltip() -> None:
+def test_the_tip_has_the_look_of_a_tooltip_in_the_metrics_of_the_chart_tip() -> None:
     sheet = _sheet()
     tip = re.search(r'data-chart-tip="" class="([^"]+)"', _sales())
     assert tip
-    assert tip.group(1) == _charts.TOOLTIP_TIP.name
-    assert "background:var(--pv-text)" in _rule_of_class(tip.group(1), sheet)
+    tooltip, own = tip.group(1).split()
+    assert tooltip == _charts.TOOLTIP_TIP.name
+    assert "background:var(--pv-text)" in _rule_of_class(tooltip, sheet)
+    # padding 6 8 and a radius of 6, in a rule which outweighs the one class of the tooltip
+    metrics = re.search(rf"\.{own}\[data-chart-tip\]\{{([^}}]*)\}}", sheet)
+    assert metrics
+    assert "padding:0.375rem 0.5rem" in metrics.group(1)
+    assert "border-radius:var(--pv-radius)" in metrics.group(1)
+    assert TOKENS["--pv-radius"][0] == "6px"
+    # the swatch of a series is 8px, of corners 2px round
+    grouped = render(ui.grouped_bar_chart("T", labels=["a"], series=_series(2, 1)))
+    swatches = _tags(_tip(grouped), "rect")
+    assert [(tag["width"], tag["height"], tag["rx"]) for tag in swatches] == [("8", "8", "2")] * 2
+    (svg_tag, *_) = _tags(_tip(grouped), "svg")
+    assert svg_tag["viewBox"] == "0 0 8 8"
+    swatch = _rule_of_class(svg_tag["class"], sheet)
+    assert "width:0.5rem" in swatch and "height:0.5rem" in swatch
 
 
 def test_a_long_name_wraps_within_the_tip_and_its_value_keeps_its_line() -> None:

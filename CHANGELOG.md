@@ -47,12 +47,15 @@ code and data views and the charts. Changes of the look which applications notic
 - Charts show their values on hover and from the keyboard (with the client script): the bar, stack
     or slice under the pointer stays and the others fade to 35%, a line chart draws a dashed
     crosshair with a marker of each line at the nearest point, and one tip, filled from the row of
-    the data table, gives the values there. The drawing is one tab stop, a `group` named by the
-    title: the arrow keys (left and up back, right and down on), `Home` and `End` move between the
-    marks, a polite live region says the values, Escape hides the tip until the pointer reaches
-    another mark or leaves the chart. Off its mark the tip stays for 300 ms, and while the pointer
-    is on it, so the pointer can reach it. New text: `ChartText.key_hint` (`Arrow keys move between the
-    values.`), the description of the drawing.
+    the data table, gives the values there - for the lines above the plot, on the side of the
+    crosshair towards the middle, off the legend - and a tap shows it as well. The script makes the
+    drawing one tab stop, a `group` named by the title (without the script it takes no focus): the
+    arrow keys (left and up back, right and down on), `Home` and `End` move between the marks, a
+    polite live region says the values (only the last of a held key), Escape hides the tip until
+    the pointer reaches another mark or leaves the chart. Off its mark the tip stays for 300 ms,
+    and while the pointer is on it, so the pointer can reach it; a morph of the chart keeps what it
+    shows. New text: `ChartText.key_hint` (`Arrow keys move between the values.`), the description
+    of the drawing.
 
 - `ui.copy_value(value, *, label=None, copied_label=None, id=None)`: an ID or a key in monospace with
     an icon button beside it which copies it. New texts: `Texts.copy_value_label` (`Copy {value}`).
@@ -105,10 +108,10 @@ code and data views and the charts. Changes of the look which applications notic
 ### Changed
 
 - **Breaking:** `ui.json_view` writes the size of an object or array in words (`{ 4 keys }`,
-    `[ 3 items ]`, was `{4}` and `[3]`) and keeps the colon of a key in a muted span of its own.
+    `[ 3 items ]`, was `{4}` and `[3]`) and mutes the colon of a key, which stays in its text.
     `max_items` now means the members listed before the fold: the others are behind a closed
-    `<details>` whose summary is the `more` link (no script); the folds of the whole value hold a
-    thousand rows together, at every depth, and the members beyond them are counted as plain text; `Texts.json_view_more` is `{count} more` (was `… {count} more`).
+    `<details>` whose summary is the `more` link with a chevron of its state (no script); the folds
+    of the whole value hold a thousand rows together, at every depth, and the members beyond them are counted as plain text; `Texts.json_view_more` is `{count} more` (was `… {count} more`).
 - The copy button of `ui.code_block(copy=True)` has the copy icon, as `ui.copy_button` has, and the
     "Copied" status of the copy buttons clears after 2 seconds (was 3).
 - **Breaking:** `WaterfallSpan.marks` is a `Sequence[WaterfallMark]`, not a `Sequence[float]`.
@@ -134,7 +137,7 @@ code and data views and the charts. Changes of the look which applications notic
     in text (a legend, the data table) and part segments and slices by a gap.
 - **Breaking:** the charts are redrawn: text 18px at 520px and 10px at 300px (was 17px and
     10px), horizontal bars 16 thick in rows of 34 (vertical ones at most 56 wide) with a 4px
-    radius at the data end, a 2px gap of the surface between segments, bars and slices instead of
+    radius at the data end, a 2px gap between segments, bars and slices instead of
     dashed outlines (kept under forced colors), gridlines on the value axis only, no baseline,
     lines 2px with markers ringed by the surface, an area at 8%, a donut 12.5rem wide (was 14rem)
     with a ring 20 thick and no percentage on its slices (the legend gives value and share), a sparkline 28px high with a dot

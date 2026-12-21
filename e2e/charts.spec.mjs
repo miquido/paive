@@ -123,10 +123,23 @@ test("a slice has the tip of its row, of the row it stands for", async ({ page }
   await wrapper.scrollIntoViewIfNeeded();
   const box = await last.boundingBox();
   // a point of the ring of the slice: its outer edge at the middle of its bounding box may be the
-  // hole or another slice, so the point is found on the path
+  // hole or another slice, so the point is found from the path - a point of its edge, moved into
+  // the ring, towards the middle of the drawing or away from it
   const point = await last.evaluate((slice) => {
-    const at = slice.getPointAtLength(slice.getTotalLength() / 4);
-    const { x, y } = new DOMPoint(at.x, at.y).matrixTransform(slice.getScreenCTM());
+    const edge = slice.getPointAtLength(slice.getTotalLength() / 4);
+    const { width } = slice.ownerSVGElement.viewBox.baseVal;
+    const toMiddle = new DOMPoint(width / 2 - edge.x, width / 2 - edge.y);
+    const length = Math.hypot(toMiddle.x, toMiddle.y);
+    const inside = [10, -10]
+      .map(
+        (step) =>
+          new DOMPoint(
+            edge.x + (toMiddle.x * step) / length,
+            edge.y + (toMiddle.y * step) / length,
+          ),
+      )
+      .find((candidate) => slice.isPointInFill(candidate));
+    const { x, y } = inside.matrixTransform(slice.getScreenCTM());
     return { x, y };
   });
   expect(box.width).toBeGreaterThan(0);
@@ -349,4 +362,135 @@ test("the tip is light-on-dark on a light page", async ({ page }) => {
   await expect.poll(() => isOpen(wrapper)).toBe(true);
   await expect(tipOf(wrapper)).toHaveCSS("background-color", "rgb(9, 9, 9)");
   await expect(tipOf(wrapper)).toHaveCSS("color", "rgb(255, 255, 255)");
+});
+
+test("the script makes the drawing a stop of the focus, described by the words of the keys", async ({
+  page,
+}) => {
+  const wrapper = chart(page, BARS);
+  await expect(wrapper).toHaveAttribute("tabindex", "0");
+  const hint = await wrapper.getAttribute("aria-describedby");
+  expect(hint).toMatch(/-keys$/u);
+  await expect(wrapper.locator(`[id="${hint}"]`)).toHaveText("Arrow keys move between the values.");
+});
+
+test("the tip has the metrics of the chart tip", async ({ page }) => {
+  const wrapper = chart(page, STACKS);
+  await wrapper.locator("[data-chart-mark] :is(path, rect)").first().hover();
+  await expect.poll(() => isOpen(wrapper)).toBe(true);
+  const tip = tipOf(wrapper);
+  await expect(tip).toHaveCSS("padding", "6px 8px");
+  await expect(tip).toHaveCSS("border-radius", "6px");
+  await expect(tip).toHaveCSS("font-size", "12px");
+  await expect(tip).toHaveCSS("line-height", "16px");
+  const swatch = await tip.locator("svg").first().boundingBox();
+  expect([swatch.width, swatch.height]).toEqual([8, 8]);
+});
+
+test("a key held down says only the value it stops at", async ({ browserName, page }) => {
+  const wrapper = chart(page, STACKS);
+  const marks = wrapper.locator("[data-chart-mark]");
+  await tabTo(page, browserName, DONUT, wrapper);
+  await expect(marks.first()).toHaveAttribute("data-chart-active", "");
+  const status = wrapper.getByRole("status");
+  await expect(status).not.toHaveText("");
+  // every text the live region takes from here, and the repeats of a key held down
+  const said = await wrapper.evaluate(async (element) => {
+    const region = element.querySelector("[data-chart-status]");
+    const texts = [];
+    const observer = new MutationObserver(() => {
+      if (region.textContent !== "") {
+        texts.push(region.textContent);
+      }
+    });
+    observer.observe(region, { characterData: true, childList: true, subtree: true });
+    for (let press = 0; press < 3; press += 1) {
+      element.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight", repeat: press > 0 }),
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    observer.disconnect();
+    return texts;
+  });
+  await expect(marks.nth(3 % (await marks.count()))).toHaveAttribute("data-chart-active", "");
+  expect(said).toEqual([await status.textContent()]);
+  const [head] = await rowOf(wrapper, 3 % (await marks.count()));
+  expect(said[0].startsWith(`${head}:`)).toBe(true);
+});
+
+test("a morph of the chart keeps what it shows, and the focus", async ({ browserName, page }) => {
+  const wrapper = chart(page, STACKS);
+  const marks = wrapper.locator("[data-chart-mark]");
+  await tabTo(page, browserName, DONUT, wrapper);
+  await page.keyboard.press("ArrowRight");
+  await expect(marks.nth(1)).toHaveAttribute("data-chart-active", "");
+  // the same chart again from the server, morphed over this one
+  const selector = `[data-chart][aria-label="${STACKS}"]`;
+  await page.evaluate(
+    (at) => globalThis.htmx.ajax("GET", "/", { select: at, swap: "outerMorph", target: at }),
+    selector,
+  );
+  await page.waitForTimeout(100);
+  await expect(marks.nth(1)).toHaveAttribute("data-chart-active", "");
+  expect(await isOpen(wrapper)).toBe(true);
+  expect(await tipText(wrapper)).toEqual(await rowOf(wrapper, 1));
+  await expect(wrapper).toBeFocused();
+  await expect(wrapper).toHaveAttribute("tabindex", "0");
+  // the keys go on from there
+  await page.keyboard.press("ArrowRight");
+  await expect(marks.nth(2)).toHaveAttribute("data-chart-active", "");
+});
+
+test("the tip of the lines stays off the legend and the lines, at either end", async ({ page }) => {
+  const wrapper = chart(page, LINES);
+  const legend = figureOf(wrapper).locator("ul").first();
+  const count = await pointCount(wrapper);
+  await wrapper.scrollIntoViewIfNeeded();
+  const drawing = await wrapper.locator("svg").first().boundingBox();
+  for (const index of [count - 1, 0]) {
+    const { x } = await pointOf(wrapper, index);
+    await page.mouse.move(x, drawing.y + drawing.height / 2);
+    await expect(crossOf(wrapper)).toHaveAttribute("data-chart-active", String(index));
+    const plot = (await crossOf(wrapper).locator("line").boundingBox()).y;
+    expect(await inSight(wrapper)).toBe(true);
+    const tip = await tipOf(wrapper).boundingBox();
+    const list = await legend.boundingBox();
+    const apart =
+      tip.x + tip.width <= list.x ||
+      list.x + list.width <= tip.x ||
+      tip.y + tip.height <= list.y ||
+      list.y + list.height <= tip.y;
+    expect(apart).toBe(true);
+    // above the plot, and over the drawing
+    expect(tip.y + tip.height).toBeLessThanOrEqual(plot + 1);
+    expect(tip.x).toBeGreaterThanOrEqual(drawing.x - 1);
+    expect(tip.x + tip.width).toBeLessThanOrEqual(drawing.x + drawing.width + 1);
+  }
+});
+
+test.describe("touch", () => {
+  test.use({ hasTouch: true });
+
+  test("a tap shows the tip of the bar under it, and a tap elsewhere hides it", async ({
+    page,
+  }) => {
+    const wrapper = chart(page, BARS);
+    const drawn = wrapper.locator("[data-chart-mark]").filter({ has: page.locator("path, rect") });
+    const tapped = drawn.last();
+    const index = Number(await tapped.getAttribute("data-chart-mark"));
+    await wrapper.scrollIntoViewIfNeeded();
+    const bar = await tapped.boundingBox();
+    await page.touchscreen.tap(bar.x + bar.width / 2, bar.y + bar.height - 2);
+    await expect(tapped).toHaveAttribute("data-chart-active", "");
+    await expect.poll(() => isOpen(wrapper)).toBe(true);
+    expect(await tipText(wrapper)).toEqual(await rowOf(wrapper, index));
+    // the finger is gone, the tip stays
+    await page.waitForTimeout(600);
+    expect(await isOpen(wrapper)).toBe(true);
+    const caption = await figureOf(wrapper).locator("figcaption").boundingBox();
+    await page.touchscreen.tap(caption.x + 4, caption.y + caption.height / 2);
+    await expect.poll(() => isOpen(wrapper)).toBe(false);
+    await expect(tapped).not.toHaveAttribute("data-chart-active", "");
+  });
 });

@@ -120,7 +120,7 @@ def test_json_block_and_json_view_refuse_numbers_which_json_has_no_form_for() ->
 def test_json_view_shows_every_type_by_its_form() -> None:
     written = _plain(render(json_view({"s": "a<b", "n": 1.5, "t": True, "f": False, "z": None})))
     assert written.startswith("<div><details open><summary><span>{ 5 keys }</span></summary>")
-    assert "&quot;s&quot;</span><span>:</span></span> <span>&quot;a&lt;b&quot;</span>" in written
+    assert "&quot;s&quot;</span>:</span> <span>&quot;a&lt;b&quot;</span>" in written
     assert "<span>1.5</span>" in written
     assert "<span>true</span>" in written
     assert "<span>false</span>" in written
@@ -161,24 +161,40 @@ def test_json_view_shows_the_size_of_objects_and_arrays() -> None:
 @pytest.mark.asyncio
 async def test_json_view_writes_the_sizes_as_the_texts_say() -> None:
     words = Texts(
-        json_view_keys="{count} kluczy",
+        json_view_keys="kluczy: {count}",
         json_view_one_key="1 klucz",
-        json_view_items="{count} pozycji",
+        json_view_items="pozycji: {count}",
         json_view_one_item="1 pozycja",
     )
     async with ctx.scope("test", words):
         written = render(json_view({"a": [1], "b": [1, 2], "c": {"d": 1}}))
-    assert "{ 3 kluczy }" in written
+    assert "{ kluczy: 3 }" in written
     assert "[ 1 pozycja ]" in written
-    assert "[ 2 pozycji ]" in written
+    assert "[ pozycji: 2 ]" in written
     assert "{ 1 klucz }" in written
 
 
-def test_json_view_keeps_the_colon_of_a_key_in_a_muted_span_of_its_own() -> None:
-    written = _plain(render(json_view({"a": 1, "b": [5]}, expanded=2)))
-    assert "<span><span>&quot;a&quot;</span><span>:</span></span>" in written
-    assert "<span><span>0</span><span>:</span></span>" in written
-    assert "&quot;a&quot;:" not in written
+def test_json_view_keeps_the_colon_of_a_key_in_the_text_muted_by_the_pair() -> None:
+    written = render(json_view({"a": 1, "b": [5]}, expanded=2))
+    pair, key = _JSON_PAIR.name, _JSON_KEY.name
+    # a key has its own colour inside the muted pair, an index is muted with its colon
+    assert f'<span class="{pair}"><span class="{key}">&quot;a&quot;</span>:</span> ' in written
+    assert f'<span class="{pair}">0:</span> <span' in written
+    assert _rule(_JSON_PAIR, "")["color"] == "var(--pv-muted)"
+    assert _rule(_JSON_KEY, "")["color"] == "var(--pv-accent-fg)"
+
+
+def test_json_view_of_a_value_of_1200_by_1200_fits_the_size_of_a_render() -> None:
+    # at the default max_items, 200 by 200 rows and the thousand of the folds: every row is as
+    # small as it can be, so neither an array of arrays nor an object of objects outgrows the
+    # 8 MB a render takes by default
+    arrays = render(json_view([list(range(1200)) for _ in range(1200)]))
+    assert _plain(arrays).count("<div><span>") == 200 * 200 + 1000
+    objects = render(
+        json_view({f"key{row}": {f"key{at}": at for at in range(1200)} for row in range(1200)})
+    )
+    assert len(objects.encode()) < 8 * 1024 * 1024
+    assert "1000 more" in objects
 
 
 def test_json_view_lists_max_items_and_folds_the_rest_behind_a_link() -> None:
@@ -442,7 +458,7 @@ def test_the_strings_of_json_are_readable_on_the_ground_of_a_block(scheme: int) 
 
 
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-@pytest.mark.parametrize("style", [_JSON_KEY, _JSON_NUMBER, _JSON_LITERAL, _JSON_SIZE])
+@pytest.mark.parametrize("style", [_JSON_KEY, _JSON_PAIR, _JSON_NUMBER, _JSON_LITERAL, _JSON_SIZE])
 def test_the_marks_of_json_are_readable_on_the_ground_of_a_block(scheme: int, style: Style) -> None:
     colors = scheme_values(scheme)
     found = re.search(r"color:var\((--[\w-]+)\)", style.css.replace(": ", ":"))
@@ -489,6 +505,28 @@ def test_the_key_of_a_json_row_keeps_its_width() -> None:
     # a long value goes under its key instead of shrinking to a few characters a line
     assert _rule(_JSON_BRANCH, "")["flex-wrap"] == "wrap"
     assert _rule(_JSON_ROW, "")["flex-wrap"] == "wrap"
+
+
+def test_a_branch_of_a_json_view_has_its_chevron_turning_where_it_is_open_in_its_own_style() -> (
+    None
+):
+    chevron = _rule(_JSON_BRANCH, "::before")
+    assert chevron["transform"] == "rotate(-45deg)"
+    assert chevron["border-bottom"] == "2px solid currentcolor"
+    assert _rule(_JSON_BRANCH, ":where([open] > *)::before") == {"transform": "rotate(45deg)"}
+    # the view holds no rule of the chevron of its own
+    assert "::before" not in _data._JSON_VIEW.css  # pyright: ignore[reportPrivateUsage]
+
+
+def test_the_fold_of_a_json_view_tells_whether_it_is_open_by_a_chevron_after_its_link() -> None:
+    chevron = _rule(_JSON_FOLD, "::after")
+    assert chevron["transform"] == "rotate(-45deg)"
+    assert chevron["content"] == '""'
+    assert _rule(_JSON_FOLD, ":where([open] > *)::after") == {"transform": "rotate(45deg)"}
+    # one chevron for the branches, the fold and the data of a chart
+    for key, value in _data.CHEVRON.items():
+        assert _rule(_JSON_BRANCH, "::before")[key] == value
+        assert chevron[key] == value
 
 
 def test_the_rows_of_a_json_view_are_targets_of_at_least_24px() -> None:
