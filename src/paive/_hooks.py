@@ -58,16 +58,17 @@ CHAT_EARLIER: Final = "chat-earlier"
 CHAT_NEW: Final = "chat-new"
 CHAT_NEW_COUNT: Final = f"{CHAT_NEW}-count"
 
-# the attribute of the focusable wrapper of the drawing of a chart, whose values the client script
-# shows in a tip on hover and on the arrow keys; its value is the kind - ``marks`` (bars and slices,
-# each marked by ``-mark``, whose value is the row of the data table it stands for) or ``lines``
-# (the points of the polylines, under the crosshair ``-cross``: its first child is the line, then a
+# the attribute of the wrapper of the drawing of a chart (the client script makes it a stop of the
+# focus, described by its hidden child, the words of the keys), whose values the client script shows
+# in a tip on hover and on the arrow keys; its value is the kind - ``marks`` (bars and slices, each
+# marked by ``-mark``, whose value is the row of the data table it stands for) or ``lines`` (the
+# points of the polylines, under the crosshair ``-cross``: its first child is the line, then a
 # marker for each polyline in their order). The script writes ``-active`` on the mark it shows, and
 # on the crosshair, with the index of the point. The tip (``-tip``) has a ``-head`` for the first
 # cell of the row and a ``-value`` for each other cell, in their order; ``-status`` is the polite
-# live region the script says the values in. On the wrapper it writes ``-leaving`` while the tip
-# waits to hide after the pointer left the mark, and ``-dismissed``, with the index, after Escape
-# hid the tip of a mark or a point
+# live region the script says the values in (its value counts the turns, so only the last is said).
+# On the wrapper it writes ``-leaving`` while the tip waits to hide after the pointer left the mark,
+# and ``-dismissed``, with the index, after Escape hid the tip of a mark or a point
 CHART: Final = "chart"
 CHART_MARKS: Final = "marks"
 CHART_LINES: Final = "lines"

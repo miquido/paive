@@ -175,7 +175,7 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     # and --pv-surface; in the light one only the first, third and fifth are (the second, fourth
     # and sixth are 2.2 to 2.7), so a chart names its series in text beside the colour: a legend
     # and the data as a table. Neighbours differ in luminance in the light scheme (2.2 or more);
-    # segments and slices are parted by a gap of the surface in both
+    # segments and slices are parted by a gap in both (a gap, which shows what is behind)
     "--pv-chart-1": ("#5524df", "#8469fb"),
     "--pv-chart-2": ("#f79009", "#f79009"),
     "--pv-chart-3": ("#0c66cc", "#0c66cc"),

@@ -891,7 +891,7 @@ async def test_the_refusals_of_the_services_are_polish(showcase: Starlette) -> N
     _, _, answer = await request(
         showcase, "POST", "/flow/services", headers=headers, body=form_of(name="more")
     )
-    assert "Jest już 12 usług" in answer
+    assert "Osiągnięto limit usług (12)" in answer
     status, _, answer = await request(
         showcase, "POST", "/flow/services/svc-99/remove", headers=POLISH_PAGE
     )
