@@ -124,8 +124,9 @@ const showMark = (wrapper, index) => {
 
 // shows the mark or the point at "index" and returns what the tip says, or null when the figure has
 // no row for it
+// a wait to hide is ended by the reader only (the pointer, the keys), never by a swap which shows the
+// tip again
 const show = (wrapper, index) => {
-  wrapper.removeAttribute(LEAVING);
   wrapper.removeAttribute(DISMISSED);
   const tip = tipOf(wrapper);
   const at = ofLines(wrapper) ? showPoint(wrapper, index) : showMark(wrapper, index);
@@ -220,6 +221,7 @@ const onPointerMove = (event) => {
   } else if (index === shownAt(wrapper)) {
     wrapper.removeAttribute(LEAVING);
   } else {
+    wrapper.removeAttribute(LEAVING);
     show(wrapper, index);
   }
 };
@@ -241,6 +243,7 @@ const onFocusIn = (event) => {
   const wrapper = event.target;
   if (wrapper.matches?.(WRAPPER) && wrapper.matches(":focus-visible") && countOf(wrapper) > 0) {
     const at = shownAt(wrapper);
+    wrapper.removeAttribute(LEAVING);
     say(wrapper, show(wrapper, at === -1 ? 0 : at));
   }
 };
@@ -286,6 +289,7 @@ const onKeyDown = (event) => {
   }
   event.preventDefault();
   const positions = Array.from({ length: count }, (_, index) => index);
+  wrapper.removeAttribute(LEAVING);
   say(wrapper, show(wrapper, moved(positions, shownAt(wrapper), direction)));
 };
 

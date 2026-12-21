@@ -275,6 +275,25 @@ test("the pointer reaches the tip over the gap, and Escape keeps it hidden on th
   await expect.poll(() => isOpen(wrapper)).toBe(true);
 });
 
+test("a swap while the tip waits to hide does not keep it open", async ({ page }) => {
+  const wrapper = chart(page, STACKS);
+  await wrapper.scrollIntoViewIfNeeded();
+  const bar = await wrapper
+    .locator("[data-chart-mark]")
+    .filter({ has: page.locator("path, rect") })
+    .first()
+    .boundingBox();
+  await page.mouse.move(bar.x + bar.width / 2, bar.y + 2);
+  await expect.poll(() => isOpen(wrapper)).toBe(true);
+  // off the chart, then a swap somewhere on the page within the wait: the tip still hides
+  await page.mouse.move(1, 1);
+  await page.evaluate(() =>
+    globalThis.htmx.ajax("GET", "/", { select: "h1", swap: "outerHTML", target: "h1" }),
+  );
+  await page.waitForTimeout(600);
+  expect(await isOpen(wrapper)).toBe(false);
+});
+
 test("up and down move between the bars as left and right do, and the page stays", async ({
   browserName,
   page,
