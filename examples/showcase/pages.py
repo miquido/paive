@@ -5,6 +5,7 @@ import csv
 import io
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 from haiway import ValidationError, ctx
 from starlette.exceptions import HTTPException
@@ -744,6 +745,8 @@ async def chat_earlier(request: Request) -> Response:
 
 
 async def chat(request: Request) -> Response:
+    # the refund step of this page: its own key, so each page shown asks anew
+    refund = f"page-{uuid4().hex[:12]}"
     return views.shell(
         request,
         "Chat",
@@ -766,7 +769,7 @@ async def chat(request: Request) -> Response:
             ),
             ui.chat_notice("Earlier messages were archived.", at=datetime.now(UTC)),
             actions.unsent_message(ChatStatus(text="Failed · not sent", tone="error"), retry=True),
-            actions.refund_step(actions.refund_request("page"), "page"),
+            actions.refund_step(actions.refund_request(refund), refund),
             ui.chat_notice(
                 "The conversation was shortened to fit.", tone="warning", at=datetime.now(UTC)
             ),

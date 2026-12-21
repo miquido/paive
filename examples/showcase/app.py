@@ -41,6 +41,8 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
             # every answer of `update` fades its changes for 0.33s unless it names its own
             # `transition` (the reviewers of the lab do); nothing moves under reduced motion
             Motion(transition=0.33),
+            # the choices of the refund steps of the chat page, one record of this application
+            actions.Refunds(decided=actions.Decisions()),
         ),
         # handlers are addresses: `Action(endpoint=handler)`, `Endpoint(handler, task_id=7)`
         routes=routes(),

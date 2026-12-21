@@ -80,6 +80,8 @@ TARGETS: Sequence[str] = (
 
 # the moment a page was made at is not part of what it says
 MOMENT = re.compile(r"<time datetime=\"[^\"]*\">[^<]*</time>")
+# the key of the refund step of the chat page, new on each page shown
+REFUND = re.compile(r"(?<=refund[-/]page-)[0-9a-f]{12}")
 
 FORM = {"content-type": "application/x-www-form-urlencoded"}
 
@@ -361,7 +363,8 @@ async def pages_of(app: Starlette) -> Mapping[str, str]:
     async with app.router.lifespan_context(app):
         for target in TARGETS:
             status, _, content = await call(app, "GET", target)
-            written[f"GET {target}"] = f"{status} {MOMENT.sub('<time>', content.decode())}"
+            shown = REFUND.sub("<key>", MOMENT.sub("<time>", content.decode()))
+            written[f"GET {target}"] = f"{status} {shown}"
 
         headers, body = multipart_of({**VALID, "title": " ", "estimate": "99", "metadata": "{"})
         status, _, content = await call(app, "POST", "/tasks", headers=headers, body=body)

@@ -3,7 +3,8 @@ import { test, uniqueTitle } from "./fixtures.mjs";
 
 // The chat page of the showcase holds a message which failed, with Retry, and a step waiting for
 // the reader to approve a refund; a message with "refund" in it is answered by a step which a
-// stream morphs into such a question. The handlers keep nothing: each page starts anew.
+// stream morphs into such a question. Each page shown has its own refund step, whose first choice
+// holds.
 const UNSENT = "Is a refund possible for order 1042?";
 const CARET = "2px";
 
@@ -13,7 +14,7 @@ const open = async (page) => {
   return {
     area: page.getByRole("textbox", { name: "Your message" }),
     log,
-    refund: log.locator("#chat-refund-page"),
+    refund: log.locator('details[id^="chat-refund-page-"]'),
     reply: log.locator('article[id^="chat-reply-"]'),
   };
 };
@@ -71,7 +72,7 @@ test("a step a stream morphs into an approval opens, and its choice is answered"
   await area.press("Enter");
 
   // written closed while pending, morphed into the question: open, though the reader left it shut
-  const step = log.locator('details[id^="chat-refund-"]:not(#chat-refund-page)');
+  const step = log.locator('details[id^="chat-refund-"]:not([id^="chat-refund-page-"])');
   await expect(step).toHaveAttribute("data-chat-approval", "");
   await expect(step).toHaveAttribute("open", "");
   const approve = step.getByRole("button", { exact: true, name: "Approve" });

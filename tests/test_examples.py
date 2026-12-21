@@ -561,19 +561,31 @@ async def test_the_chat_page_retries_a_failed_message_and_answers_the_approval(
 ) -> None:
     _, _, page = await request(showcase, "GET", "/chat")
     assert 'aria-label="Retry Is a refund possible for order 1042?"' in page
-    assert '<details id="chat-refund-page" open data-chat-approval=""' in page
-    assert 'hx-post="/chat/refund/page/approve"' in page
+    key = re.search(r'<details id="chat-refund-(page-\w{12})" open data-chat-approval=""', page)
+    assert key is not None
+    assert f'hx-post="/chat/refund/{key[1]}/approve"' in page
     status, _, answer = await request(showcase, "POST", "/chat/retry")
     assert status == 200
     assert '<article id="chat-unsent"' in answer
     assert ">Sent</span>" in answer
     assert "Retry" not in answer
-    for path, said in (("approve", "Approved"), ("reject", "Rejected")):
-        status, _, answer = await request(showcase, "POST", f"/chat/refund/page/{path}")
+    # the first choice holds: a second one, from another tab, is answered with the first
+    for path in ("approve", "reject"):
+        status, _, answer = await request(showcase, "POST", f"/chat/refund/{key[1]}/{path}")
         assert status == 200
-        assert '<details id="chat-refund-page"' in answer
-        assert f"{said}</span>" in answer
+        assert f'<details id="chat-refund-{key[1]}"' in answer
+        assert "Approved</span>" in answer
+        assert "Rejected" not in answer
         assert "data-chat-approval" not in answer
+
+    # another page asks anew
+    _, _, again = await request(showcase, "GET", "/chat")
+    other = re.search(r'id="chat-refund-(page-[0-9a-f]{12})"', again)
+    assert other is not None
+    assert other[1] != key[1]
+    status, _, answer = await request(showcase, "POST", f"/chat/refund/{other[1]}/reject")
+    assert status == 200
+    assert "Rejected</span>" in answer
 
     status, _, _ = await request(showcase, "POST", "/chat/refund/x%20y/approve")
     assert status == 404

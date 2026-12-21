@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from collections import UserDict
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -444,8 +445,23 @@ async def _reply(text: str, attachments: Sequence[ChatAttachment]) -> AsyncItera
     )
 
 
-# the key of a refund step: the one of the page, or the key of the reply which asked for one
-REFUND_KEY = re.compile(r"page|[0-9a-f]{12}")
+# the key of a refund step: one of each chat page shown, or the key of the reply which asked for one
+REFUND_KEY = re.compile(r"(?:page-)?[0-9a-f]{12}")
+
+
+class Decisions(UserDict[str, ChatStatus]):
+    """What was chosen for each refund step, by its key; a mapping which changes, as a `State`
+    holds only ones which do not."""
+
+
+class Refunds(State):
+    """The choices of the refund steps: one record of the application, entered into its context.
+
+    The first choice holds: another one sent for the same step (from a second tab, or a page left
+    open) is answered with the step as it was decided.
+    """
+
+    decided: Decisions
 
 
 def refund_step(status: ChatStatus | ChatPending | ChatApproval, key: str, /) -> Node:
@@ -461,12 +477,12 @@ def refund_step(status: ChatStatus | ChatPending | ChatApproval, key: str, /) ->
 
 
 async def _decided(request: Request, status: ChatStatus, /) -> Response:
-    # the step again, saying what was chosen - the showcase keeps no refund
+    # the step again, saying what was chosen first
     key = request.path_params["key"]
     if REFUND_KEY.fullmatch(key) is None:
         return refusal("No such refund.", status_code=404)
 
-    return update(refund_step(status, key))
+    return update(refund_step(ctx.state(Refunds).decided.setdefault(key, status), key))
 
 
 async def chat_approve(request: Request) -> Response:
