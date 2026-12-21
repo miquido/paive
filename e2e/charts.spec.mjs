@@ -122,23 +122,29 @@ test("a slice has the tip of its row, of the row it stands for", async ({ page }
   const index = Number(await last.getAttribute("data-chart-mark"));
   await wrapper.scrollIntoViewIfNeeded();
   const box = await last.boundingBox();
-  // a point of the ring of the slice: its outer edge at the middle of its bounding box may be the
-  // hole or another slice, so the point is found from the path - a point of its edge, moved into
-  // the ring, towards the middle of the drawing or away from it
+  // a point inside the slice: the tasks of earlier tests change its size, so it may be a thin
+  // sliver - points of its edge are moved into it by a few steps, towards the middle of the
+  // drawing or away from it, until one lies in its fill
   const point = await last.evaluate((slice) => {
-    const edge = slice.getPointAtLength(slice.getTotalLength() / 4);
+    const total = slice.getTotalLength();
     const { width } = slice.ownerSVGElement.viewBox.baseVal;
-    const toMiddle = new DOMPoint(width / 2 - edge.x, width / 2 - edge.y);
-    const length = Math.hypot(toMiddle.x, toMiddle.y);
-    const inside = [10, -10]
-      .map(
+    const candidates = Array.from({ length: 40 }, (_, at) =>
+      slice.getPointAtLength((total * at) / 40),
+    ).flatMap((edge) => {
+      const toMiddle = new DOMPoint(width / 2 - edge.x, width / 2 - edge.y);
+      const length = Math.hypot(toMiddle.x, toMiddle.y) || 1;
+      return [10, -10, 4, -4, 1, -1].map(
         (step) =>
           new DOMPoint(
             edge.x + (toMiddle.x * step) / length,
             edge.y + (toMiddle.y * step) / length,
           ),
-      )
-      .find((candidate) => slice.isPointInFill(candidate));
+      );
+    });
+    const inside = candidates.find((candidate) => slice.isPointInFill(candidate));
+    if (inside === undefined) {
+      throw new Error(`no point inside the slice ${slice.getAttribute("d")}`);
+    }
     const { x, y } = inside.matrixTransform(slice.getScreenCTM());
     return { x, y };
   });
