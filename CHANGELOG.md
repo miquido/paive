@@ -19,6 +19,14 @@ code and data views and the charts. Changes of the look which applications notic
     line under the title of a node, and a dashed edge for a skipped node; `ui.graph(legend=)` with
     `GraphLegendItem(label, tone, line)`: a legend under the graph of the styles of link in use. New
     text: `Texts.graph_legend_label` (`Legend`).
+- `GraphNode(action=)` and `ui.graph(current=)`: a node with an `Action` is picked by the button of
+    its title, which sends it (reached by Tab in the order of the ranks; a click elsewhere in the node
+    goes to it, except on a control of the node or at the end of a text selection), with the focus ring
+    round the node; the handler answers with the graph again with `current` set to the key of the
+    node, whose button is `aria-current="true"` and which gets a 2px edge in the accent without
+    moving. A `current` node without an action is `aria-current` itself; a `current` which names no
+    node is a `MarkupError`. The toolbar of a `GraphViewport` has a row of its own above the view, so
+    it never covers a node.
 - `"accent"` is a badge tone, on `ui.badge` and `GraphStatus` (`BadgeTone`, a `Tone` or `"accent"`).
 - The token `--pv-message-own`: the fill of an own (outgoing) chat message, `#ecebff` in light and
     `rgb(85 36 223 / 0.3)` in dark. `chat_message` draws outgoing bubbles in it.

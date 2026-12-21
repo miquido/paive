@@ -39,9 +39,12 @@ once and the main features of the library:
     server)
 - `/flow`: a `graph` of a release pipeline (branches, a retry which closes a cycle, a link which
     skips a rank, dashed links, two links between the same stages) whose buttons (with ids of their own, so the focus returns) answer with
-    `update(view(...))`, a link back over several ranks, and a second graph, laid out left to right,
-    which a stream (`live_endpoint`) morphs in place, with a field for a note which the messages keep,
-    the last of them changing only a link,
+    `update(view(...))`, a link back over several ranks, and whose stages are picked by their title
+    or a click in them (`GraphNode(action=)`, answered with the graph with `current=`), a second
+    graph, laid out left to right, which a stream (`live_endpoint`) morphs in place, with a field for
+    a note which the messages keep and the Build stage current in each, the last of them changing
+    only a link, a graph of jobs in a viewport whose jobs are picked (one holds a graph of its own,
+    a click in which picks the job),
     and a third graph, "Services", which the user changes: a form adds a service (with the one it
     depends on) and a button in each node removes it, the form answered again with the choices of the
     services there are (`update(views.services(), views.service_form(...))`, a refused name in the

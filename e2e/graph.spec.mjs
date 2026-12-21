@@ -41,6 +41,22 @@ const connectionOf = (graph) =>
     (element, names) => names.map((name) => [name, element.getAttribute(name)]),
     CONNECTION,
   );
+// the button of the title of a stage, which picks it
+const titleOf = (graph, name) => stage(graph, name).locator("xpath=./*/button[@data-graph-select]");
+// the labels of the nodes of a graph which are current
+const currentOf = (graph) =>
+  graph.evaluate((root) =>
+    [...root.querySelectorAll("[data-graph-node]")]
+      .filter(
+        (node) =>
+          node.closest("[data-graph]") === root &&
+          (node.matches("[aria-current=true]") ||
+            node.querySelector(":scope > * > [data-graph-select][aria-current=true]") !== null),
+      )
+      .map((node) => node.getAttribute("aria-label")),
+  );
+// the muted line of a stage, under its badge
+const metaOf = (node) => node.locator(":scope > div").nth(2);
 const STATUS = /^(?:waiting|running|done)$/u;
 const status = (node) => node.getByText(STATUS);
 
@@ -550,6 +566,9 @@ test("the focus in a node marks it as the pointer does, and leaving clears it", 
   const graph = pipeline(page);
   await attached(graph);
   await stage(graph, "Commit").getByRole("button", { name: "Advance" }).focus();
+  // the title of the next stage, then its own button
+  await page.keyboard.press(tab);
+  await expect(titleOf(graph, "Build")).toBeFocused();
   await page.keyboard.press(tab);
   await expect(stage(graph, "Build").getByRole("button", { name: "Advance" })).toBeFocused();
   await expect.poll(async () => (await nearOf(graph)).nodes).toEqual(AROUND_BUILD);
@@ -558,7 +577,7 @@ test("the focus in a node marks it as the pointer does, and leaving clears it", 
   expect(focused.touching).toBe(BUILD_LINKS);
   await page.keyboard.press(tab);
   await expect.poll(async () => (await nearOf(graph)).nodes).not.toEqual(AROUND_BUILD);
-  await stage(graph, "Unit tests").getByRole("button", { name: "Advance" }).blur();
+  await page.evaluate(() => document.activeElement?.blur());
   await page.locator("body").click({ position: { x: 1, y: 1 } });
   await expect.poll(async () => (await nearOf(graph)).focused).toBe(false);
   expect((await nearOf(graph)).nodes).toEqual([]);
@@ -614,6 +633,8 @@ test("the live graph keeps its root and its connection through every message", a
   await expect(status(stage(live(page), "Test"))).toHaveText("running", { timeout: STREAM });
   await expect(status(stage(live(page), "Ship"))).toHaveText("running", { timeout: STREAM });
   await expect(status(stage(live(page), "Queue"))).toHaveText("done");
+  // every message sends the Build stage as the current one, and it stays so
+  expect(await currentOf(live(page))).toEqual(["Build"]);
   await attached(live(page));
   // the root is the element the page had, kept in the page by the morph
   expect(await root.evaluate((element) => element.isConnected)).toBe(true);
@@ -634,6 +655,170 @@ test("the live graph keeps its root and its connection through every message", a
   expect(await connectionOf(live(page))).toEqual(connection);
   expect(connection.every(([, value]) => value !== null)).toBe(true);
   expect(requests).toHaveLength(1);
+});
+
+// -- picking a node: the button of its title, or a click anywhere else in it
+
+// the accent edge of a picked node, in the light and in the dark
+const EDGES = { dark: "rgb(164, 152, 254)", light: "rgb(85, 36, 223)" };
+
+// the nodes of a graph in the order the focus reaches their titles, from the view on, with the
+// index of the rank of each; the focus moves by Tab (Option and Tab in Safari)
+const tabbedTitles = async (page, graph, tab) => {
+  await viewOf(graph).focus();
+  const count = await graph.evaluate(
+    (root) =>
+      [...root.querySelectorAll("[data-graph-select]")].filter(
+        (button) => button.closest("[data-graph]") === root,
+      ).length,
+  );
+  const reached = [];
+  while (reached.length < count) {
+    await page.keyboard.press(tab);
+    const focused = await graph.evaluate((root) => {
+      const active = document.activeElement;
+      if (!active?.matches("[data-graph-select]") || active.closest("[data-graph]") !== root) {
+        return null;
+      }
+      const node = active.closest("[data-graph-node]");
+      const ranks = [...root.querySelector(":scope > * > [data-graph-canvas]").children];
+      return { key: node.dataset.graphNode, rank: ranks.findIndex((rank) => rank.contains(node)) };
+    });
+    if (focused !== null) {
+      reached.push(focused);
+    }
+  }
+  return reached;
+};
+
+// the violations of the page once nothing is hovered or has the focus, so no node of any graph
+// steps back (a node which steps back is faded on purpose)
+const scanUnmarked = async (page) => {
+  await page.mouse.move(1, 1);
+  await page.evaluate(() => document.activeElement?.blur());
+  await expect(page.locator("[data-graph-far]")).toHaveCount(0);
+  return scan(page);
+};
+
+// the requests which pick a node, from now on
+const picks = (page) => {
+  const sent = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.endsWith("/pick")) {
+      sent.push(request.url());
+    }
+  });
+  return sent;
+};
+
+test("the titles of the nodes are reached by Tab in the order of the ranks", async ({
+  browserName,
+  page,
+}) => {
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await page.goto("/flow");
+  const graph = pipeline(page);
+  await attached(graph);
+  const reached = await tabbedTitles(page, graph, tab);
+  const keys = await graph.evaluate((root) =>
+    [...root.querySelectorAll("[data-graph-node]")].map((node) => node.dataset.graphNode),
+  );
+  expect(reached.map(({ key }) => key)).toEqual(keys);
+  const ranks = reached.map(({ rank }) => rank);
+  expect(ranks).toEqual(ranks.toSorted((one, other) => one - other));
+  // a skipped stage is reached and picked as any
+  await expect(titleOf(graph, "Lint")).toBeVisible();
+});
+
+test("Enter and Space pick a node, which keeps its size and gets the accent edge", async ({
+  page,
+}) => {
+  await page.goto("/flow");
+  const graph = pipeline(page);
+  await attached(graph);
+  expect(await currentOf(graph)).toEqual([]);
+  const before = await stage(graph, "Build").boundingBox();
+  await titleOf(graph, "Build").focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => currentOf(pipeline(page))).toEqual(["Build"]);
+  await expect(titleOf(pipeline(page), "Build")).toHaveAttribute("aria-current", "true");
+  // the whole graph was replaced: the focus is on the same title of the new one, and the ring is
+  // drawn round the node
+  await expect(titleOf(pipeline(page), "Build")).toBeFocused();
+  const build = stage(pipeline(page), "Build");
+  await expect(build).toHaveCSS("outline-style", "solid");
+  await expect(build).toHaveCSS("border-top-color", EDGES.light);
+  await expect(build).toHaveCSS("box-shadow", `${EDGES.light} 0px 0px 0px 1px`);
+  expect(await build.boundingBox()).toEqual(before);
+  await attached(pipeline(page));
+  // a skipped stage is picked as any other
+  await titleOf(pipeline(page), "Lint").focus();
+  await page.keyboard.press("Space");
+  await expect.poll(() => currentOf(pipeline(page))).toEqual(["Lint"]);
+  await expect(stage(pipeline(page), "Build")).not.toHaveCSS("border-top-color", EDGES.light);
+  expect(await scanUnmarked(page)).toEqual([]);
+});
+
+test("in the dark the edge of a picked node is the readable accent", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/flow");
+  await attached(pipeline(page));
+  await titleOf(pipeline(page), "Package").click();
+  await expect.poll(() => currentOf(pipeline(page))).toEqual(["Package"]);
+  const node = stage(pipeline(page), "Package");
+  await expect(node).toHaveCSS("border-top-color", EDGES.dark);
+  await expect(node).toHaveCSS("box-shadow", `${EDGES.dark} 0px 0px 0px 1px`);
+  expect(await scanUnmarked(page)).toEqual([]);
+});
+
+test("a click elsewhere in a node picks it, a click on a control of its own does not", async ({
+  page,
+}) => {
+  await page.goto("/flow");
+  const graph = pipeline(page);
+  await attached(graph);
+  // on the muted line of the node, and on its padding
+  await metaOf(stage(graph, "Deploy")).click();
+  await expect.poll(() => currentOf(pipeline(page))).toEqual(["Deploy"]);
+  await expect(titleOf(pipeline(page), "Deploy")).toBeFocused();
+  await stage(pipeline(page), "Commit").click({ position: { x: 4, y: 4 } });
+  await expect.poll(() => currentOf(pipeline(page))).toEqual(["Commit"]);
+  // the button of a stage moves it on and leaves the picked stage as it is
+  const unit = stage(pipeline(page), "Unit tests");
+  const before = await status(unit).textContent();
+  const after = STATES[(STATES.indexOf(before) + 1) % STATES.length];
+  const sent = picks(page);
+  await unit.getByRole("button", { name: "Advance" }).click();
+  await expect(status(stage(pipeline(page), "Unit tests"))).toHaveText(after);
+  await page.waitForTimeout(AFTER_END);
+  expect(sent).toEqual([]);
+  expect(await currentOf(pipeline(page))).toEqual(["Commit"]);
+});
+
+test("a click which ends a selection of text in a node does not pick it", async ({ page }) => {
+  await page.goto("/flow");
+  const graph = pipeline(page);
+  await attached(graph);
+  const line = metaOf(stage(graph, "Monitor"));
+  await line.scrollIntoViewIfNeeded();
+  const box = await line.boundingBox();
+  const sent = picks(page);
+  // the drag ends in a click of the line, which the page sees
+  const clicked = page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        document.addEventListener("click", () => resolve(true), { capture: true, once: true });
+      }),
+  );
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect(await clicked).toBe(true);
+  expect(await page.evaluate(() => document.getSelection().toString().length)).toBeGreaterThan(0);
+  await page.waitForTimeout(AFTER_END);
+  expect(sent).toEqual([]);
+  expect(await currentOf(graph)).toEqual([]);
 });
 
 // -- the services: a graph which the user changes
@@ -1040,3 +1225,63 @@ for (const direction of ["ltr", "rtl"]) {
     }
   });
 }
+
+// -- picking a node of a graph in a viewport
+
+test("a click in a graph inside a node picks that node; the live graph keeps its current", async ({
+  page,
+}) => {
+  const graph = await opened(page);
+  await steps(page).getByRole("group", { exact: true, name: "Build" }).click();
+  await expect.poll(() => currentOf(large(page))).toEqual(["Job 8"]);
+  await expect(currentOf(steps(page))).resolves.toEqual([]);
+  await attached(graph);
+  expect(await scanUnmarked(page)).toEqual([]);
+  // a graph without actions shows the node which is current, marked on the node
+  await expect(stage(live(page), "Build")).toHaveAttribute("aria-current", "true");
+  await expect(stage(live(page), "Build")).toHaveCSS("border-top-color", EDGES.light);
+});
+
+test("a node with the focus is never under the toolbar of the viewport", async ({
+  browserName,
+  page,
+}) => {
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  const graph = await opened(page);
+  // at its own size the graph scrolls both ways under the toolbar
+  for (let step = 0; step < MAX_STEPS && (await zoomOf(graph)) < FULL_ZOOM; step += 1) {
+    await zoomIn(graph).click();
+  }
+  await viewOf(graph).focus();
+  const clashes = [];
+  const count = await graph.locator("[data-graph-select]").count();
+  for (let index = 0; index < count; index += 1) {
+    await page.keyboard.press(tab);
+    clashes.push(
+      ...(await graph.evaluate((root) => {
+        const active = document.activeElement;
+        const node = active?.closest("[data-graph-node]");
+        if (!node || node.closest("[data-graph]") !== root) {
+          return [];
+        }
+        // the ring is 2px with a gap of 2px round the node
+        const ring = 4;
+        const box = node.getBoundingClientRect();
+        const tools = root.querySelector("[data-graph-tools]").getBoundingClientRect();
+        const view = root.querySelector(":scope > [data-graph-view]").getBoundingClientRect();
+        const under =
+          box.left - ring < tools.right &&
+          box.right + ring > tools.left &&
+          box.top - ring < tools.bottom &&
+          box.bottom + ring > tools.top;
+        const cut =
+          box.left - ring < view.left ||
+          box.right + ring > view.right ||
+          box.top - ring < view.top ||
+          box.bottom + ring > view.bottom;
+        return under || cut ? [`${node.dataset.graphNode}: ${under ? "under" : "cut"}`] : [];
+      })),
+    );
+  }
+  expect(clashes).toEqual([]);
+});

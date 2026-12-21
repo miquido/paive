@@ -5,7 +5,7 @@ from typing import get_args
 import pytest
 from haiway import ValidationError, ctx
 
-from paive import STREAM_END, Target, ui, update, view
+from paive import STREAM_END, Action, Target, ui, update, view
 from paive._hooks import GRAPH_DOWN, GRAPH_RIGHT
 from paive.components import (
     GRAPH,
@@ -1051,3 +1051,151 @@ def test_the_samples_of_the_legend_are_styled_by_the_rules_of_the_links() -> Non
     sample = re.search(r'<svg width="28" height="8" [^>]*class="([^"]+)"', legend)
     assert sample
     assert "stroke" not in STYLES.stylesheet().split(f".{sample.group(1)}{{")[1].split("}")[0]
+
+
+# -- picking a node: the button of its title and the current node
+
+
+def _picked(*more: GraphNode, **given: object) -> str:
+    return render(
+        ui.graph(  # pyright: ignore[reportCallIssue]
+            _node("a", "Writer", status=GraphStatus(text="Running"), action=_PICK_A),
+            _node("b", "Reader", action=_PICK_B),
+            _node("c", "Plain"),
+            *more,
+            links=[_link("a", "b"), _link("b", "c")],
+            label="G",
+            **given,  # pyright: ignore[reportArgumentType]
+        )
+    )
+
+
+_PICK_A = Action(endpoint="/pick/a", method="post")
+_PICK_B = Action(endpoint="/pick/b", method="get", busy=Target(id="panel"))
+
+
+def _title_buttons(html: str) -> Sequence[str]:
+    return re.findall(r"<button [^>]*data-graph-select[^>]*>[^<]*</button>", html)
+
+
+def test_the_title_of_a_node_with_an_action_is_a_button_which_sends_it() -> None:
+    html = _picked(id="flow")
+    writer, reader = _title_buttons(html)
+    assert 'type="button"' in writer
+    assert 'hx-post="/pick/a"' in writer
+    assert ">Writer</button>" in writer
+    assert 'id="flow_select-a"' in writer
+    assert 'hx-get="/pick/b"' in reader
+    assert 'data-busy="panel"' in reader
+    # the button is the title, in its wrapper, which has the look of the title
+    assert re.search(r'<div class="[^"]+"><button [^>]*>Writer</button></div>', html)
+    # a node without a status shows its label as the button alone, with the plain look
+    assert re.search(r"<div><button [^>]*>Reader</button></div>", html)
+    # the plain node has no button and no current
+    plain = html[html.index('data-graph-node="c"') :]
+    assert "<button" not in plain.split("</div>")[0]
+
+
+def test_the_buttons_of_one_graph_are_synced_the_last_pick_winning() -> None:
+    html = _picked()
+    for button in _title_buttons(html):
+        assert 'hx-sync="closest [data-graph]:replace"' in button
+        assert "id=" not in button  # a graph without an id gives its buttons none
+
+
+def test_the_label_of_a_node_with_an_action_and_content_is_its_title_above_the_content() -> None:
+    html = render(ui.graph(_node("a", "Job", content=htmx.p("Steps"), action=_PICK_A), label="G"))
+    assert html.index(">Job</button>") < html.index("<p>Steps</p>")
+    assert "<div><p>Steps</p></div>" in html
+
+
+def test_the_current_node_with_an_action_is_marked_on_its_button() -> None:
+    html = _picked(current="a")
+    writer, reader = _title_buttons(html)
+    assert 'aria-current="true"' in writer
+    assert "aria-current" not in reader
+    assert html.count("aria-current") == 1
+
+
+def test_the_current_node_without_an_action_is_marked_on_the_node() -> None:
+    html = _picked(current="c")
+    assert re.search(r'<div [^>]*aria-current="true" data-graph-node="c"', html)
+    assert html.count("aria-current") == 1
+
+
+def test_a_current_key_which_names_no_node_is_refused() -> None:
+    with pytest.raises(MarkupError, match="The current node 'z' is not the key of a node"):
+        _picked(current="z")
+
+    with pytest.raises(MarkupError, match="The current node 'a' is not"):
+        render(ui.graph(label="G", current="a"))
+
+
+def test_nodes_without_an_action_render_as_before() -> None:
+    nodes = (
+        _node("a", "Writer", status=GraphStatus(text="Running"), description="1.4 s"),
+        _node("b", "Reader", content=htmx.p("Rich")),
+        _node("c", "Plain"),
+    )
+    html = render(ui.graph(*nodes, links=[_link("a", "b")], label="G", id="flow"))
+    assert "<button" not in html
+    assert "aria-current" not in html
+    assert "data-graph-select" not in html
+    assert ">Writer</div>" in html
+    assert "><p>Rich</p></div>" in html
+
+
+def test_a_picked_node_keeps_its_fill_and_gets_an_accent_edge_and_a_ring_on_focus() -> None:
+    sheet = STYLES.stylesheet()
+    edge = "light-dark(var(--pv-accent), var(--pv-accent-fg))"
+    # forced colours drop the shadow: a transparent outline, drawn there, is the second pixel
+    assert f"border-color:{edge};box-shadow:0 0 0 1px {edge};outline:1px solid transparent" in sheet
+    # the ring of the focus comes later, so it wins on a picked node with the focus
+    assert sheet.index("outline:1px solid transparent}") < sheet.index(
+        "[data-graph-select]:focus-visible){outline:2px"
+    )
+    # on the node which is current itself, and on the node whose title button is
+    assert "[data-graph-node][aria-current=true]{" in sheet
+    assert ":has(> * > [data-graph-select][aria-current=true]){" in sheet
+    # the ring is round the node, not the button, 2px with a gap of 2px
+    assert (
+        ":has(> * > [data-graph-select]:focus-visible)"
+        "{outline:2px solid var(--pv-focus);outline-offset:2px}"
+    ) in sheet
+    assert "min-height:1.5rem;margin-block:-0.125rem" in sheet
+
+
+def test_an_action_of_a_node_is_kept_through_a_live_message() -> None:
+    def live(current: str) -> str:
+        return render(
+            ui.graph(
+                _node("a", action=_PICK_A),
+                _node("b", action=_PICK_B),
+                links=[_link("a", "b")],
+                label="G",
+                id="flow",
+                live_endpoint="/events",
+                current=current,
+            )
+        )
+
+    # each message carries the current node it is sent with, the root as it was
+    first, second = live("a"), live("b")
+    assert 'id="flow_select-a" type="button" aria-current="true"' in first
+    assert 'id="flow_select-b" type="button" aria-current="true"' in second
+    assert first.split("<div", 2)[1] == second.split("<div", 2)[1]
+
+
+def test_a_graph_with_picked_nodes_is_the_root_of_a_view_whose_id_the_buttons_take() -> None:
+    @view
+    def flow() -> Node:
+        return ui.graph(_node("a", action=_PICK_A), label="G", current="a")
+
+    html = render(flow())
+    identifier = flow.target().id
+    assert f'id="{identifier}_select-a"' in html
+
+
+def test_a_node_takes_an_action() -> None:
+    assert _node("a").action is None
+    assert _node("a", action=_PICK_A).action == _PICK_A

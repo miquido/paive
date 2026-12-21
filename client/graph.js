@@ -13,7 +13,8 @@
 // left the page is forgotten at the next pass, so graphs which live updates replace again and again
 // leave nothing behind. All the boxes are measured first and the whole drawing is built after, then
 // put in the layer in one go; the geometry is in graph_geometry.js, what is marked as near in
-// graph_marks.js, the zoom of a graph with a viewport in graph_zoom.js.
+// graph_marks.js, the zoom of a graph with a viewport in graph_zoom.js. A click in a node with an
+// action goes to the button of its title (the markup sends the action).
 import { onContent } from "./dom.js";
 import {
   endsOf,
@@ -38,6 +39,7 @@ import {
   GRAPH_NODE,
   GRAPH_PATH,
   GRAPH_RIGHT,
+  GRAPH_SELECT,
   GRAPH_TEXT,
   GRAPH_TO,
   GRAPH_TONE,
@@ -308,7 +310,45 @@ const scan = () => {
   prune();
 };
 
+// -- picking a node
+
+// what a click in a node is left to: the controls of the node, the button of its title among them
+const CONTROLS = "a[href], button, input, select, textarea, summary, label";
+const TITLE = `:scope > * > [data-${GRAPH_SELECT}]`;
+
+// a click elsewhere in a node with an action is a click of the button of its title, which takes
+// the focus as a button clicked does, so it gets it back after the answer replaced the graph. The
+// innermost node with an action around the click is the one picked: a click in a graph inside a
+// node, on a node of its own without one, picks the node around it. A click on a control, or one
+// which ends a selection of text, is left as it is
+const onClick = (event) => {
+  let node = event.target instanceof Element ? event.target.closest(NODE) : null;
+  while (node && !node.querySelector(TITLE)) {
+    node = node.parentElement?.closest(NODE);
+  }
+  if (!node || document.getSelection()?.type === "Range") {
+    return;
+  }
+  const control = event.target.closest(CONTROLS);
+  if (control && node.contains(control)) {
+    return;
+  }
+  const title = node.querySelector(TITLE);
+  title.focus({ preventScroll: true });
+  title.click();
+};
+
+// a title which takes the focus brings its whole node into the view, with the focus ring round it
+// (the scroll margin of the node), not just the button
+const onFocusIn = (event) => {
+  if (event.target instanceof Element && event.target.matches(`[data-${GRAPH_SELECT}]`)) {
+    event.target.closest(NODE)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+};
+
 export const install = () => {
+  document.addEventListener("click", onClick);
+  document.addEventListener("focusin", onFocusIn);
   onContent(scan);
   document.fonts?.ready.then(scan);
   installMarks();

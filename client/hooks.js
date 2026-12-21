@@ -136,6 +136,7 @@ export const GRAPH_TO = "graph-to";
 export const GRAPH_FOCUS = "graph-focus";
 export const GRAPH_NEAR = "graph-near";
 export const GRAPH_FAR = "graph-far";
+export const GRAPH_SELECT = "graph-select";
 export const JSON_EDITOR = "json-editor";
 export const JSON_INVALID = "json-invalid";
 export const JSON_FORMAT = "json-format";

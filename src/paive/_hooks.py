@@ -250,7 +250,8 @@ HINT_SUFFIX: Final = "-hint"
 # ``-layer`` and the ``-canvas`` (the ranks). A root with a viewport has the zoom steps it offers
 # (percentages, a space between them) as ``-steps`` and, after the ``-view``, the ``-tools``: the
 # buttons ``-zoom-in``, ``-zoom-out`` and ``-fit`` and the ``-level`` text. The script writes the
-# percentage the canvas is shown at as ``-zoom`` on the root, and into the ``-level``
+# percentage the canvas is shown at as ``-zoom`` on the root, and into the ``-level``. The button of
+# the title of a node with an action is marked ``-select``: a click elsewhere in the node goes to it
 GRAPH: Final = "graph"
 GRAPH_DOWN: Final = "down"
 GRAPH_RIGHT: Final = "right"
@@ -281,6 +282,7 @@ GRAPH_TO: Final = f"{GRAPH}-to"
 GRAPH_FOCUS: Final = f"{GRAPH}-focus"
 GRAPH_NEAR: Final = f"{GRAPH}-near"
 GRAPH_FAR: Final = f"{GRAPH}-far"
+GRAPH_SELECT: Final = f"{GRAPH}-select"
 
 # the attributes of the JSON editor: on the text area, the id of the element its message is written
 # to; on the message, the text of it with ``{reason}``; on the Format button, the id of the area

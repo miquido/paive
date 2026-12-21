@@ -518,16 +518,37 @@ def _search(text: str, read: int, status: ChatStatus | ChatPending, step: str, /
 
 
 async def advance_stage(request: Request) -> Response:
-    """Move a stage of the release pipeline on: the whole graph, drawn again, is the answer."""
+    """Move a stage of the release pipeline on: the whole graph, drawn again, is the answer, with
+    the stage which was picked (the query ``picked``) still picked."""
     if data.advance_stage(request.path_params["key"]) is None:
         return refusal(ctx.state(ShowcaseTexts).no_such_stage, status_code=404)
 
-    return update(views.pipeline())
+    picked = request.query_params.get("picked")
+    return update(views.pipeline(picked if picked in data.PIPELINE else None))
+
+
+async def pick_stage(request: Request) -> Response:
+    """A stage picked: the whole graph again, with the stage as the current one."""
+    key = request.path_params["key"]
+    if key not in data.PIPELINE:
+        return refusal(ctx.state(ShowcaseTexts).no_such_stage, status_code=404)
+
+    return update(views.pipeline(key))
 
 
 async def rebuild_jobs(request: Request) -> Response:
     """Answer with the whole graph of the jobs again: a graph with a viewport keeps its zoom."""
     return update(views.large_pipeline())
+
+
+async def pick_job(request: Request) -> Response:
+    """A job picked: the whole graph of the jobs again, with the job as the current one; the zoom
+    is kept."""
+    key = request.path_params["key"]
+    if key not in views.LARGE_KEYS:
+        return refusal(ctx.state(ShowcaseTexts).no_such_stage, status_code=404)
+
+    return update(views.large_pipeline(key))
 
 
 async def add_service(request: Request) -> Response:

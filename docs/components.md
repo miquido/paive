@@ -2793,9 +2793,9 @@ Accessibility:
 
 ## Graph
 
-| Component                                                                                                                                                                                                                                                                                                                                                       | Purpose                                                             |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None, viewport=None, legend=(), ...)`, `GraphNode(key=, label=, content=None, status=None, description=None, line="solid")`, `GraphStatus(text=, tone="info")`, `GraphLegendItem(label=, tone="info", line="solid")`, `GraphLink(start=, end=, label=None, tone="info", line="solid")` | A directed graph: nodes which hold any content, arrows between them |
+| Component                                                                                                                                                                                                                                                                                                                                                                                  | Purpose                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None, viewport=None, legend=(), current=None, ...)`, `GraphNode(key=, label=, content=None, status=None, description=None, line="solid", action=None)`, `GraphStatus(text=, tone="info")`, `GraphLegendItem(label=, tone="info", line="solid")`, `GraphLink(start=, end=, label=None, tone="info", line="solid")` | A directed graph: nodes which hold any content, arrows between them |
 
 `graph` shows a directed graph. The application gives the nodes and the links; the layout is the
 library's. A `GraphNode` is a container: its `key` identifies it (1 to 32 letters, digits,
@@ -2845,6 +2845,55 @@ ui.graph(
 )
 ```
 
+A node with an `action` is picked: its title (the `label`) is a button which sends the `Action`,
+reached by Tab in the order of the ranks, and a click anywhere else in the node goes to it - except
+a click on a control of the node (a button, a link, a field, a `summary` or a `label`) or one which
+ends a selection of text. A node with neither a `status` nor a `description` shows its label as the
+button, above its `content` when it has one. The focus ring is drawn round the whole node. The
+handler answers with the graph again, `current` set to the key of the node: the button of its title
+is `aria-current="true"`, and the node keeps its fill and gets a 2px edge in the accent (its border
+and a 1px ring, so nothing moves). A `current` node without an `action` is `aria-current` itself,
+drawn the same; a `current` which names no node is a `MarkupError`. The buttons of one graph are
+synced with `replace` (the last pick wins), and with an `id` the button of a node has the id
+`<id>_select-<key>`, so the focus returns to it after `update(view(...))`. A node whose title takes
+the focus is scrolled into the view whole, its ring included.
+
+```python
+from paive import Action, Endpoint, ui, update, view
+from paive.components import GraphLink, GraphNode
+from paive.markup import Node
+from paive.serving import refusal
+from starlette.requests import Request
+from starlette.responses import Response
+
+STAGES = ("build", "test", "ship")
+
+
+@view
+def pipeline(current: str | None = None) -> Node:
+    return ui.graph(
+        *(
+            GraphNode(
+                key=key,
+                label=key.title(),
+                action=Action(endpoint=Endpoint(pick_stage, key=key)),
+            )
+            for key in STAGES
+        ),
+        links=[GraphLink(start="build", end="test"), GraphLink(start="test", end="ship")],
+        label="Release pipeline",
+        current=current,
+    )
+
+
+async def pick_stage(request: Request) -> Response:
+    key = request.path_params["key"]
+    if key not in STAGES:  # a current which names no node is refused by the graph
+        return refusal("No such stage.", status_code=404)
+
+    return update(pipeline(key))
+```
+
 A graph too large for its place gets a `viewport`: a frame of a fixed height in which it scrolls and
 zooms.
 
@@ -2891,21 +2940,21 @@ ui.graph(
     buttons (below). The frame has a fixed height and the border, background and radius of a
     `scroll_area`; the graph scrolls in it both ways. Without a `viewport`, the default `None`, the
     graph is as high as its content and has no frame, no toolbar and no zoom
-- Zoom: with a `viewport` a toolbar in the corner of the frame (the end of the top edge) has the
-    buttons Zoom out and Zoom in (icons `minus` and `plus`), the level as a percentage between them,
-    and Fit to view (the icon `fit`). The level goes in steps: 10, 15, 20, 25, 30, 40, 50, 60, 70,
-    80, 90, 100, 110, 125, 150, 175 and 200 percent; a button which can go no further (Zoom out at
-    10%, Zoom in at 200%) is `aria-disabled` and does nothing, and keeps the focus. The level is a
-    polite live region, written as a percentage in the language of the page. The strokes of the
-    links keep their width at any zoom, so they stay visible at 10%. The graph opens fitted - the
-    largest step up to 100% which shows all of it - and is fitted again whenever it is drawn again,
-    until the user zooms; Fit to view, or `0`, goes back to fitting. Ctrl or Cmd with the mouse
-    wheel, and the pinch of a trackpad where the browser reports it as a gesture (WebKit), zoom
-    around the pointer, and a plain wheel scrolls. With the focus on the scrolling area of the
-    graph, `+` (or `=`) zooms in, `-` zooms out and `0` fits, around the centre of the view; in a
-    control inside a node the keys are the control's. The zoom is kept across redraws, live stream
-    messages and a replacement by `update(view(...))` when the graph has an `id`; without one it is
-    kept while the element stays
+- Zoom: with a `viewport` a toolbar in the corner of the frame (the end of the top edge, in a row of
+    its own above the view, so it never covers a node) has the buttons Zoom out and Zoom in (icons
+    `minus` and `plus`), the level as a percentage between them, and Fit to view (the icon `fit`).
+    The level goes in steps: 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175 and
+    200 percent; a button which can go no further (Zoom out at 10%, Zoom in at 200%) is
+    `aria-disabled` and does nothing, and keeps the focus. The level is a polite live region,
+    written as a percentage in the language of the page. The strokes of the links keep their width
+    at any zoom, so they stay visible at 10%. The graph opens fitted - the largest step up to 100%
+    which shows all of it - and is fitted again whenever it is drawn again, until the user zooms;
+    Fit to view, or `0`, goes back to fitting. Ctrl or Cmd with the mouse wheel, and the pinch of a
+    trackpad where the browser reports it as a gesture (WebKit), zoom around the pointer, and a
+    plain wheel scrolls. With the focus on the scrolling area of the graph, `+` (or `=`) zooms in,
+    `-` zooms out and `0` fits, around the centre of the view; in a control inside a node the keys
+    are the control's. The zoom is kept across redraws, live stream messages and a replacement by
+    `update(view(...))` when the graph has an `id`; without one it is kept while the element stays
 - Links: `start` and `end` are keys of nodes of the graph; a link to no node, a link of a node to
     itself and two nodes with one key are a `MarkupError`, a key which breaks the rule above a
     `ValidationError` of the type. A pair may be linked more than once, and a link back to an
