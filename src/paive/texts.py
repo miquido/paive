@@ -216,6 +216,9 @@ class ChartText(State):
     loading : str
         What a chart given a ``ChartPending`` without a text of its own says while its data
         is on the way; not empty.
+    key_hint : str
+        The description of a drawing which takes the focus: how its values are read with the
+        keys; not empty.
     """
 
     category_head: Annotated[str, Verifier(_filled)] = "Category"
@@ -246,6 +249,7 @@ class ChartText(State):
         str, Verifier(_template("label", "count", "first", "last", "low", "high"))
     ] = "{label}: {count} values, first {first}, last {last}, lowest {low}, highest {high}"
     loading: Annotated[str, Verifier(_filled)] = "Loading"
+    key_hint: Annotated[str, Verifier(_filled)] = "Arrow keys move between the values."
 
 
 class DiffGutter(State):

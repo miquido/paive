@@ -715,15 +715,18 @@ negatives) and `ui.sparkline(*values, label, size="medium", ...)` (`"small"` is 
     `float -> str`; `decimal` of `paive.formatting` is a good one) and `text=None` (a `ChartText`, `Texts.chart`
     when not given: the table heads and the generated summaries, templates with known
     placeholders only - refused when the `ChartText` is made - in the language of the page), which the sparkline takes too (with its own `empty`, `sparkline_empty` of `Texts`, `-`); `orientation="vertical"` or
-    `"horizontal"` for bars. No JavaScript.
+    `"horizontal"` for bars. The client script adds a tip of the values (the bar, slice or point
+    under the pointer, or reached by the arrow keys, `Home` and `End` on the drawing, which is one
+    tab stop; lines get a crosshair; a polite live region says it; Escape hides it); without it the
+    legend and the table say everything.
 - Every chart but the sparkline is a `figure`: a caption, an SVG named and described for assistive
     technology, a legend (the bar charts only with several series) and the data as a table under
     "Show data". Data on the way is `ChartPending(text=None)` as `data` (bar, donut) or `series`
     (grouped bar, line): grey placeholders, `aria-busy`, no table; no data keeps the plot and says
     `empty` in it. A stacked `grouped_bar_chart` writes the total above each stack, a `line_chart`
     names each line at its end when the ends are far apart. The `title` is required and names the drawing. Series are told apart by colour,
-    dash and marker shape (a line has markers by default only up to 12 points, `markers=`
-    overrides). At most 6 series and 2000 points (200 categories for bars); more is a `MarkupError`.
+    dash and marker shape (a line has markers at its first and last point by default,
+    `markers=True` at every point, `markers=False` at none). At most 6 series and 2000 points (200 categories for bars); more is a `MarkupError`.
 - **`id`** is the base of the ids of the drawing's name and description: a page that shows one chart
     twice (a fragment loaded many times, the same chart for two periods) gives each its own `id`.
     The sparkline has no `id` and no table: show the values next to it.

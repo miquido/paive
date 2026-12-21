@@ -1,0 +1,256 @@
+import { expect } from "@playwright/test";
+import { DESKTOP, scan, test } from "./fixtures.mjs";
+
+// the charts of the dashboard: their values come from the tasks, which other specs add to, so a
+// test reads what to expect from the data table of the figure, as the client script does
+const BARS = "Tasks by status";
+const DONUT = "Tasks by assignee";
+const STACKS = "Tasks per assignee and status";
+const LINES = "Tasks finished per week";
+const FADED = "0.35";
+const MARGIN = 8;
+
+const chart = (page, title) => page.getByRole("group", { exact: true, name: title });
+const figureOf = (wrapper) => wrapper.locator("xpath=ancestor::figure[1]");
+const tipOf = (wrapper) => wrapper.locator("[data-chart-tip]");
+const crossOf = (wrapper) => wrapper.locator("[data-chart-cross]");
+
+// the cells of the row of the data table, by their text content (the table is folded)
+const rowOf = (wrapper, index) =>
+  figureOf(wrapper)
+    .locator("details tbody tr")
+    .nth(index)
+    .evaluate((row) => [...row.cells].map((cell) => cell.textContent));
+
+// what the tip shows: its head and its values
+const tipText = (wrapper) =>
+  tipOf(wrapper).evaluate((tip) => [
+    tip.querySelector("[data-chart-head]").textContent,
+    ...[...tip.querySelectorAll("[data-chart-value]")].map((value) => value.textContent),
+  ]);
+
+const isOpen = (wrapper) => tipOf(wrapper).evaluate((tip) => tip.matches(":popover-open"));
+
+// the tip is in the viewport, and on top at its middle: no card clips or covers it
+const inSight = (wrapper) =>
+  tipOf(wrapper).evaluate((tip, margin) => {
+    const box = tip.getBoundingClientRect();
+    const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return (
+      box.width > 0 &&
+      box.left >= margin - 1 &&
+      box.top >= margin - 1 &&
+      box.right <= document.documentElement.clientWidth - margin + 1 &&
+      box.bottom <= window.innerHeight - margin + 1 &&
+      tip.contains(top)
+    );
+  }, MARGIN);
+
+const opacities = (wrapper) =>
+  wrapper
+    .locator("[data-chart-mark]")
+    .evaluateAll((marks) => marks.map((mark) => getComputedStyle(mark).opacity));
+
+// the place on the screen of the point "index" of the first line
+const pointOf = (wrapper, index) =>
+  wrapper
+    .locator("polyline")
+    .first()
+    .evaluate((line, at) => {
+      const point = line.points.getItem(at);
+      const { x, y } = new DOMPoint(point.x, point.y).matrixTransform(line.getScreenCTM());
+      return { x, y };
+    }, index);
+
+const pointCount = (wrapper) =>
+  wrapper
+    .locator("polyline")
+    .first()
+    .evaluate((line) => line.points.numberOfItems);
+
+// Safari takes the elements of a page into the tab order with Option held
+const tabKey = (browserName) => (browserName === "webkit" ? "Alt+Tab" : "Tab");
+
+// the focus of the keyboard on the chart: from the control before it, the summary of the data of
+// the chart before
+const tabTo = async (page, browserName, before, wrapper) => {
+  await figureOf(chart(page, before)).locator("summary").focus();
+  await page.keyboard.press(tabKey(browserName));
+  await expect(wrapper).toBeFocused();
+};
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/");
+  await expect(chart(page, BARS)).toBeVisible();
+});
+
+test("the bar under the pointer stays, the others fade, and a tip says its row", async ({
+  page,
+}) => {
+  const wrapper = chart(page, BARS);
+  const marks = wrapper.locator("[data-chart-mark]");
+  expect(await opacities(wrapper)).not.toContain(FADED);
+  expect(await isOpen(wrapper)).toBe(false);
+  // the last status with a bar: the one hovered is any one which is drawn
+  const drawn = marks.filter({ has: page.locator("path, rect") });
+  const hovered = drawn.last();
+  const index = Number(await hovered.getAttribute("data-chart-mark"));
+  await hovered.locator("path, rect").first().hover();
+  await expect(hovered).toHaveAttribute("data-chart-active", "");
+  await expect.poll(() => isOpen(wrapper)).toBe(true);
+  const faded = await opacities(wrapper);
+  expect(faded.filter((opacity) => opacity === FADED)).toHaveLength(faded.length - 1);
+  expect(await hovered.evaluate((mark) => getComputedStyle(mark).opacity)).toBe("1");
+  expect(await tipText(wrapper)).toEqual(await rowOf(wrapper, index));
+  expect(await inSight(wrapper)).toBe(true);
+  // the tip stands above the bar
+  const tip = await tipOf(wrapper).boundingBox();
+  const bar = await hovered.boundingBox();
+  expect(tip.y + tip.height).toBeLessThanOrEqual(bar.y + 1);
+  // away from the chart, the tip goes and nothing fades
+  await page.mouse.move(1, 1);
+  await expect.poll(() => isOpen(wrapper)).toBe(false);
+  await expect(marks.and(page.locator("[data-chart-active]"))).toHaveCount(0);
+  expect(await opacities(wrapper)).not.toContain(FADED);
+});
+
+test("a slice has the tip of its row, of the row it stands for", async ({ page }) => {
+  const wrapper = chart(page, DONUT);
+  const slices = wrapper.locator("[data-chart-mark]");
+  const last = slices.last();
+  const index = Number(await last.getAttribute("data-chart-mark"));
+  await wrapper.scrollIntoViewIfNeeded();
+  const box = await last.boundingBox();
+  // a point of the ring of the slice: its outer edge at the middle of its bounding box may be the
+  // hole or another slice, so the point is found on the path
+  const point = await last.evaluate((slice) => {
+    const at = slice.getPointAtLength(slice.getTotalLength() / 4);
+    const { x, y } = new DOMPoint(at.x, at.y).matrixTransform(slice.getScreenCTM());
+    return { x, y };
+  });
+  expect(box.width).toBeGreaterThan(0);
+  await page.mouse.move(point.x, point.y);
+  await expect(last).toHaveAttribute("data-chart-active", "");
+  expect(await tipText(wrapper)).toEqual(await rowOf(wrapper, index));
+  expect(await inSight(wrapper)).toBe(true);
+});
+
+test("the crosshair of the lines follows the pointer, with one tip for every series", async ({
+  page,
+}) => {
+  const wrapper = chart(page, LINES);
+  const cross = crossOf(wrapper);
+  await expect(cross).toBeHidden();
+  const count = await pointCount(wrapper);
+  await wrapper.scrollIntoViewIfNeeded();
+  const drawing = await wrapper.locator("svg").first().boundingBox();
+  for (const index of [1, count - 1, 0]) {
+    const { x, y } = await pointOf(wrapper, index);
+    // a little off the point, nearer to it than to the next one, anywhere up the drawing
+    await page.mouse.move(x + 3, drawing.y + drawing.height / 3);
+    await expect(cross).toHaveAttribute("data-chart-active", String(index));
+    await expect(cross).toBeVisible();
+    expect(await tipText(wrapper)).toEqual(await rowOf(wrapper, index));
+    expect(await inSight(wrapper)).toBe(true);
+    // the crosshair and the marker of the first line are at the point
+    const line = await cross.locator("line").boundingBox();
+    expect(Math.abs(line.x - x)).toBeLessThan(2);
+    const marker = await cross.locator("circle").boundingBox();
+    expect(Math.abs(marker.x + marker.width / 2 - x)).toBeLessThan(2);
+    expect(Math.abs(marker.y + marker.height / 2 - y)).toBeLessThan(2);
+  }
+  // one tip for all the series: a line of values for each
+  expect(await tipText(wrapper)).toHaveLength(1 + (await wrapper.locator("polyline").count()));
+  // the marks of the lines do not fade
+  expect(await opacities(wrapper)).toEqual([]);
+  await page.mouse.move(1, 1);
+  await expect(cross).toBeHidden();
+  expect(await isOpen(wrapper)).toBe(false);
+});
+
+test("the keys move between the points, say them politely, and Escape hides the tip", async ({
+  browserName,
+  page,
+}) => {
+  const wrapper = chart(page, LINES);
+  const cross = crossOf(wrapper);
+  const status = wrapper.getByRole("status");
+  const count = await pointCount(wrapper);
+  await tabTo(page, browserName, STACKS, wrapper);
+  // the focus of the keyboard shows the first point
+  await expect(cross).toHaveAttribute("data-chart-active", "0");
+  const said = async (index) => {
+    const [head, ...values] = await rowOf(wrapper, index);
+    const names = await tipOf(wrapper)
+      .locator("[data-chart-value]")
+      .evaluateAll((all) => all.map((value) => value.previousElementSibling.textContent));
+    return `${head}: ${names.map((name, at) => `${name} ${values[at]}`).join(", ")}`;
+  };
+  await expect(status).toHaveText(await said(0));
+  await page.keyboard.press("ArrowRight");
+  await expect(cross).toHaveAttribute("data-chart-active", "1");
+  await expect(status).toHaveText(await said(1));
+  expect(await tipText(wrapper)).toEqual(await rowOf(wrapper, 1));
+  await page.keyboard.press("End");
+  await expect(cross).toHaveAttribute("data-chart-active", String(count - 1));
+  // past the last, the first
+  await page.keyboard.press("ArrowRight");
+  await expect(cross).toHaveAttribute("data-chart-active", "0");
+  await page.keyboard.press("ArrowLeft");
+  await expect(cross).toHaveAttribute("data-chart-active", String(count - 1));
+  await page.keyboard.press("Home");
+  await expect(cross).toHaveAttribute("data-chart-active", "0");
+  expect(await inSight(wrapper)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect.poll(() => isOpen(wrapper)).toBe(false);
+  await expect(cross).toBeHidden();
+  await expect(wrapper).toBeFocused();
+  // the keys show it again
+  await page.keyboard.press("ArrowRight");
+  await expect(cross).toHaveAttribute("data-chart-active", "0");
+  // the focus leaving takes the tip along
+  await page.keyboard.press(tabKey(browserName));
+  await expect.poll(() => isOpen(wrapper)).toBe(false);
+});
+
+test("the keys move between the bars, and the ones not shown fade", async ({
+  browserName,
+  page,
+}) => {
+  const wrapper = chart(page, STACKS);
+  const marks = wrapper.locator("[data-chart-mark]");
+  await tabTo(page, browserName, DONUT, wrapper);
+  await expect(marks.first()).toHaveAttribute("data-chart-active", "");
+  await page.keyboard.press("ArrowRight");
+  await expect(marks.nth(1)).toHaveAttribute("data-chart-active", "");
+  await expect(marks.first()).not.toHaveAttribute("data-chart-active", "");
+  expect(await tipText(wrapper)).toEqual(await rowOf(wrapper, 1));
+  const faded = await opacities(wrapper);
+  expect(faded[1]).toBe("1");
+  expect(faded.filter((opacity) => opacity === FADED)).toHaveLength(faded.length - 1);
+  expect(await inSight(wrapper)).toBe(true);
+  // with the tip shown, the page has no violations
+  expect(await scan(page)).toEqual([]);
+});
+
+test.describe("dark", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("the tip turns light on a dark page", async ({ page }) => {
+    const wrapper = chart(page, BARS);
+    await wrapper.locator("[data-chart-mark] :is(path, rect)").first().hover();
+    await expect.poll(() => isOpen(wrapper)).toBe(true);
+    const tip = tipOf(wrapper);
+    await expect(tip).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(tip).toHaveCSS("color", "rgb(23, 23, 23)");
+  });
+});
+
+test("the tip is light-on-dark on a light page", async ({ page }) => {
+  const wrapper = chart(page, BARS);
+  await wrapper.locator("[data-chart-mark] :is(path, rect)").first().hover();
+  await expect.poll(() => isOpen(wrapper)).toBe(true);
+  await expect(tipOf(wrapper)).toHaveCSS("background-color", "rgb(9, 9, 9)");
+  await expect(tipOf(wrapper)).toHaveCSS("color", "rgb(255, 255, 255)");
+});

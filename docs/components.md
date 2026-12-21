@@ -2681,11 +2681,18 @@ Accessibility:
     shrinks, its text with it, where the place is narrower (its text is 18px at 520px and 10px at
     300px); nothing scrolls
 - Every series is named in text: by the legend (the bar charts only with several series) and the
-    table, and each bar, segment or slice by a tooltip title. In the drawing, bars, segments and
-    slices are told apart by colour and parted by a 2px gap of the surface (under forced colors each
-    series but the first also gets a dashed outline of its own); lines differ by dash patterns and
-    marker shapes too (a line carries markers by default only up to 12 points, `markers=`
-    overrides). The colours are the tokens `--pv-chart-1` to `--pv-chart-6`
+    table. In the drawing, bars, segments and slices are told apart by colour and parted by a 2px
+    gap of the surface (under forced colors each series but the first also gets a dashed outline of
+    its own); lines differ by dash patterns and marker shapes too (markers at the first and the last
+    point by default, `markers=True` at every point, `markers=False` at none). The colours are the
+    tokens `--pv-chart-1` to `--pv-chart-6`
+- With the client script, the values of a drawing are shown in a tip: the bar, stack or slice under
+    the pointer stays and the others fade to 35%; on a line chart a dashed crosshair, with a marker
+    of each line, stands at the point nearest to the pointer and one tip gives the values of every
+    series there. The drawing is one stop of the keyboard (a `group` named by the `title`, described
+    by `key_hint` of the `ChartText`): the arrow keys, `Home` and `End` move between the bars,
+    slices or points, a polite live region says the values shown, and Escape hides the tip. The tip
+    is filled from the row of the data table, so without the script nothing is lost
 - `id` is the id of the figure (what a `Target` of it points at); the ids of the drawing's name and
     description are made from it (`<id>-title`, `<id>-desc`), or from the title and summary without
     it: **a page which shows the same chart twice gives each an `id`**. The tick texts and the value

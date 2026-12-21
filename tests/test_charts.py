@@ -22,7 +22,7 @@ HOSTILE = '"><script>alert(1)</script>'
 
 def _tags(markup: str, tag: str) -> Sequence[Mapping[str, str]]:
     return [
-        dict(re.findall(r'([A-Za-z-]+)="([^"]*)"', attributes))
+        dict(re.findall(r'([A-Za-z0-9-]+)="([^"]*)"', attributes))
         for attributes in re.findall(rf"<{tag}\b([^>]*)>", markup)
     ]
 
@@ -33,6 +33,10 @@ def _texts(markup: str, tag: str) -> Sequence[str]:
 
 def _heads(markup: str) -> Sequence[str]:
     return re.findall(r'<th scope="col"[^>]*>([^<]*)</th>', markup)
+
+
+def _legend(markup: str) -> str:
+    return markup[markup.index("<ul") :].split("</ul>", maxsplit=1)[0]
 
 
 def _cells(markup: str) -> Sequence[Sequence[str]]:
@@ -193,7 +197,7 @@ def _rects(html: str) -> Sequence[Mapping[str, str]]:
     boxes: MutableSequence[Mapping[str, str]] = []
     drawing = html.split("</svg>", maxsplit=1)[0]
     for tag in re.finditer(r"<(rect|path)\b([^>]*)>", drawing):
-        attributes = dict(re.findall(r'([A-Za-z-]+)="([^"]*)"', tag.group(2)))
+        attributes = dict(re.findall(r'([A-Za-z0-9-]+)="([^"]*)"', tag.group(2)))
         if tag.group(1) == "rect":
             boxes.append(attributes)
             continue
@@ -360,7 +364,7 @@ def test_stacked_negatives_go_down_apart_from_the_positives() -> None:
     assert float(c["y"]) + float(c["height"]) == pytest.approx(float(a["y"]) - 2, abs=0.02)
 
 
-def test_long_labels_are_cut_in_the_drawing_and_whole_in_the_table_and_the_title() -> None:
+def test_long_labels_are_cut_in_the_drawing_and_whole_in_the_table() -> None:
     long = "A very long category name which cannot fit"
     html = render(
         ui.bar_chart(
@@ -372,7 +376,8 @@ def test_long_labels_are_cut_in_the_drawing_and_whole_in_the_table_and_the_title
     shown = _texts(html, "text")
     assert any(text.endswith("…") and long.startswith(text[:-1]) for text in shown)
     assert long not in shown
-    assert f"<title>{long}: 1</title>" in html
+    # the marks have no titles of their own: the tip of the client script gives way to none
+    assert _texts(html, "title") == ["T"]
     assert _cells(html)[0][0] == long
 
 
@@ -436,14 +441,23 @@ def _series(count: int, points: int = 3) -> Sequence[Series]:
     ]
 
 
-def test_a_line_chart_draws_one_path_for_each_series() -> None:
+def _points(polyline: Mapping[str, str], /) -> Sequence[tuple[float, float]]:
+    return [
+        (float(x), float(y)) for x, y in (point.split(",") for point in polyline["points"].split())
+    ]
+
+
+def test_a_line_chart_draws_one_polyline_for_each_series() -> None:
     html = render(ui.line_chart("T", labels=["a", "b", "c"], series=_series(2)))
-    paths = _tags(html, "path")
-    assert len(paths) == 2
-    for path in paths:
-        assert path["d"].startswith("M")
-        assert path["d"].count("L") == 2
-        assert path["vector-effect"] == "non-scaling-stroke"
+    assert _tags(html, "path") == []
+    lines = _tags(html, "polyline")
+    assert len(lines) == 2
+    for line in lines:
+        assert len(_points(line)) == 3
+        assert line["vector-effect"] == "non-scaling-stroke"
+
+    # the points of every series are at the same places along the axis, one for each label
+    assert [x for x, _ in _points(lines[0])] == [x for x, _ in _points(lines[1])]
 
     assert _cells(html) == [["a", "0", "1"], ["b", "1", "2"], ["c", "2", "3"]]
     assert _texts(html, "desc") == [
@@ -455,12 +469,11 @@ def test_series_differ_by_dashes_and_marker_shapes_and_not_by_colour_alone() -> 
     labels = ["a", "b"]
     html = render(ui.line_chart("T", labels=labels, series=_series(6, 2)))
     drawing = html.split("</svg>")[0]
-    groups = drawing.split("<g>")[1:]
+    groups = [group.split("</g>")[0] for group in drawing.split("<g>")[1:]]
     assert len(groups) == 6
     marks = []
     for group in groups:
-        paths = _tags(group, "path")
-        dash = paths[0].get("stroke-dasharray")
+        dash = _tags(group, "polyline")[0].get("stroke-dasharray")
         shapes = tuple(tag for tag in ("circle", "rect", "polygon") if f"<{tag} " in group)
         points = [_outline(tag["points"]) for tag in _tags(group, "polygon")]
         marks.append((dash, shapes, tuple(points)))
@@ -483,40 +496,74 @@ def test_the_legend_repeats_the_dashes_and_markers_of_the_drawing() -> None:
     assert all('aria-hidden="true"' in mark for mark in marks)
 
 
-def test_markers_follow_the_number_of_points_unless_told() -> None:
-    few = render(ui.line_chart("T", labels=[str(n) for n in range(5)], series=_series(1, 5)))
-    many_labels = [str(n) for n in range(40)]
-    many = render(ui.line_chart("T", labels=many_labels, series=_series(1, 40)))
-    assert len(_tags(few.split("</svg>")[0], "circle")) == 5
-    assert _tags(many.split("</svg>")[0], "circle") == []
-    forced = render(ui.line_chart("T", labels=many_labels, series=_series(1, 40), markers=True))
-    assert len(_tags(forced.split("</svg>")[0], "circle")) == 40
-    hidden = render(ui.line_chart("T", labels=["a", "b"], series=_series(1, 2), markers=False))
-    assert _tags(hidden.split("</svg>")[0], "circle") == []
+def _cross(markup: str, /) -> str:
+    """The crosshair of a line chart, with the markers the client script moves to a point."""
+    return markup.split("data-chart-cross")[1].split("</g>", maxsplit=1)[0]
+
+
+def _marked(markup: str, /) -> Sequence[tuple[float, float]]:
+    """The centres of the circles drawn at points of the line, apart from the crosshair."""
+    drawing = _drawing(markup).split("data-chart-cross")[0]
+    return [(float(tag["cx"]), float(tag["cy"])) for tag in _tags(drawing, "circle")]
+
+
+def test_markers_are_at_the_ends_of_a_line_unless_told() -> None:
+    labels = [str(n) for n in range(40)]
+    ends = render(ui.line_chart("T", labels=labels, series=_series(1, 40)))
+    points = _points(_tags(ends, "polyline")[0])
+    assert _marked(ends) == [points[0], points[-1]]
+    every = render(ui.line_chart("T", labels=labels, series=_series(1, 40), markers=True))
+    assert _marked(every) == list(points)
+    hovered = render(ui.line_chart("T", labels=labels, series=_series(1, 40), markers=False))
+    assert _marked(hovered) == []
+    # in every case the point under the crosshair has its marker, moved there by the script
+    for html in (ends, every, hovered):
+        assert len(_tags(_cross(html), "circle")) == 1
+
+
+def test_the_crosshair_holds_a_line_across_the_plot_and_a_marker_of_each_series() -> None:
+    html = render(ui.line_chart("T", labels=["a", "b"], series=_series(3, 2)))
+    cross = _cross(html)
+    (line,) = _tags(cross, "line")
+    assert (line["x1"], line["x2"], line["y1"], line["y2"]) == ("0", "0", "24", "260")
+    assert line["stroke-dasharray"] == "2 2"
+    # the marker of each series, in its shape, at the origin until the script moves it
+    assert len(_tags(cross, "circle")) == len(_tags(cross, "rect")) == 1
+    assert len(_tags(cross, "polygon")) == 1
+    assert _tags(cross, "circle")[0]["cx"] == "0"
+    # hidden until the script marks it active
+    group = re.search(r"<g data-chart-cross=\"\" class=\"([^\"]+)\"", html)
+    assert group
+    assert re.search(rf"\.{group.group(1)}\{{display:none\}}", _sheet())
+    assert re.search(rf"\.{group.group(1)}\[data-chart-active\]\{{display:inline\}}", _sheet())
 
 
 def test_a_single_point_is_a_marker_as_a_line_of_one_point_is_nothing() -> None:
     html = render(
         ui.line_chart("T", labels=["a"], series=[Series(name="s", values=[3])], markers=False)
     )
-    assert _tags(html.split("</svg>")[0], "path") == []
-    assert len(_tags(html.split("</svg>")[0], "circle")) == 1
+    assert _tags(_drawing(html), "path") == []
+    # the polyline of one point draws nothing, and is there for the script to read
+    assert len(_points(_tags(html, "polyline")[0])) == 1
+    assert len(_marked(html)) == 1
 
 
 def test_an_area_is_filled_down_to_zero_and_the_axis_includes_it() -> None:
     html = render(
         ui.line_chart("T", labels=["a", "b"], series=[Series(name="s", values=[10, 20])], area=True)
     )
-    area, line = _tags(html, "path")
+    (area,) = _tags(html, "path")
+    (line,) = _tags(html, "polyline")
     assert area["d"].endswith("Z")
     assert "stroke-dasharray" not in area
-    assert line["d"] in area["d"]
+    drawn = "M" + "L".join(f"{x:g} {y:g}" for x, y in _points(line))
+    assert area["d"].startswith(drawn)
     assert "0" in _texts(html, "text")
     plain = render(
         ui.line_chart("T", labels=["a", "b"], series=[Series(name="s", values=[10, 20])])
     )
     assert "0" not in _texts(plain, "text")
-    assert len(_tags(plain, "path")) == 1
+    assert _tags(plain, "path") == []
 
 
 def test_a_flat_series_and_negatives_have_an_axis() -> None:
@@ -537,7 +584,7 @@ def test_the_points_of_a_line_are_compact() -> None:
         )
     )
     assert len(html) < 200_000
-    assert len(_tags(html, "path")) == 1
+    assert len(_tags(html, "polyline")) == 1
 
 
 # -- donut
@@ -766,7 +813,7 @@ def _inside(markup: str, width: float = 520) -> None:
             assert 0 <= float(x) <= width
 
     for match in re.finditer(r"<text\b([^>]*)>([^<]*)</text>", markup):
-        attributes = dict(re.findall(r'([A-Za-z-]+)="([^"]*)"', match.group(1)))
+        attributes = dict(re.findall(r'([A-Za-z0-9-]+)="([^"]*)"', match.group(1)))
         if "x" not in attributes:
             continue
 
@@ -927,7 +974,7 @@ def test_forced_colors_keep_the_series_apart_by_more_than_colour() -> None:
     sheet = _sheet()
     assert "@media (forced-colors: active){" in sheet or "@media (forced-colors: active) {" in sheet
     html = render(ui.line_chart("T", labels=["a", "b"], series=_series(2, 2)))
-    classes = {tag["class"] for tag in _tags(html, "path")}
+    classes = {tag["class"] for tag in _tags(html, "polyline")}
     assert len(classes) == 2
     for name in classes:
         forced = re.search(
@@ -936,7 +983,7 @@ def test_forced_colors_keep_the_series_apart_by_more_than_colour() -> None:
         assert forced
         assert "CanvasText" in forced.group(1)
 
-    assert all("stroke-dasharray" in tag for tag in _tags(html, "path")[1:])
+    assert all("stroke-dasharray" in tag for tag in _tags(html, "polyline")[1:])
 
 
 def test_small_values_keep_their_digits_in_the_table_and_on_the_axis() -> None:
@@ -1134,8 +1181,10 @@ def test_the_drawing_scales_to_its_place_and_nothing_scrolls() -> None:
         html = render(chart)
         # the drawing comes before the table of the data, which is a region of its own
         drawing = html.split("<details")[0]
-        # no region to scroll, no stop of the keyboard which scrolls nothing
-        assert "tabindex" not in drawing
+        # no region to scroll: the one stop of the keyboard is the group whose values the keys
+        # read
+        assert drawing.count("tabindex") == 1
+        assert 'tabindex="0" role="group" aria-label="T"' in drawing
         assert 'role="region"' not in drawing
         assert "viewBox" in _tags(html, "svg")[0]
         rule = _rule_of(html, sheet)
@@ -1582,7 +1631,7 @@ def test_a_line_is_named_at_its_end_when_the_ends_are_far_apart() -> None:
     last = max(float(tag["cx"]) for tag in _tags(drawing, "circle"))
     assert all(float(tag["x"]) > last for tag in ends)
     assert max(float(edge) for edge in re.findall(r'x2="([^"]*)"', drawing)) < 504 - 9.9 * 6
-    assert far.count("<span>top</span>") == 1  # the legend names them too
+    assert _legend(far).count("<span>top</span>") == 1  # the legend names them too
 
 
 def test_a_line_is_not_named_where_the_ends_touch_and_the_legend_stays() -> None:
@@ -1594,7 +1643,7 @@ def test_a_line_is_not_named_where_the_ends_touch_and_the_legend_stays() -> None
         )
     )
     assert "top" not in _texts(_drawing(near), "text")
-    assert near.count("<span>top</span>") == 1
+    assert _legend(near).count("<span>top</span>") == 1
     assert max(float(edge) for edge in re.findall(r'x2="([^"]*)"', _drawing(near))) == 504
 
 
@@ -1611,4 +1660,153 @@ def test_the_names_at_the_ends_are_cut_to_the_margin() -> None:
     assert len(shown) == 1
     assert shown[0].endswith("…")
     assert 5 < len(shown[0]) < 20
-    assert long in html  # the legend and the title of the line hold it whole
+    assert long in _legend(html)  # the legend holds it whole
+
+
+# -- the values shown on hover and by the keys
+
+
+def _wrapper(markup: str, /) -> Mapping[str, str]:
+    """The attributes of the element which holds the drawing."""
+    (attributes,) = re.findall(r"<div ([^>]*)><svg", markup)
+    return dict(re.findall(r'([A-Za-z0-9-]+)="([^"]*)"', attributes))
+
+
+def _tip(markup: str, /) -> str:
+    return markup.split("data-chart-tip")[1].split("</div>", maxsplit=1)[0]
+
+
+def _tip_lines(markup: str, /) -> Sequence[tuple[bool, str]]:
+    """Each line of the values of the tip: whether it has a swatch, and its name."""
+    return [
+        ("<svg" in line, re.findall(r"<span>([^<]*)</span>", line)[0])
+        for line in _tip(markup).split("</b>")[:-1]
+    ]
+
+
+def _charts_of_every_kind() -> Mapping[str, str]:
+    return {
+        "bar": _sales(),
+        "grouped": render(
+            ui.grouped_bar_chart("T", labels=["a", "b"], series=_series(2, 2), stacked=True)
+        ),
+        "line": render(ui.line_chart("T", labels=["a", "b"], series=_series(2, 2))),
+        "donut": render(
+            ui.donut_chart("T", data=[Datum(label="A", value=1), Datum(label="B", value=2)])
+        ),
+    }
+
+
+def test_the_drawing_is_one_named_stop_of_the_focus_described_by_the_keys() -> None:
+    for kind, html in _charts_of_every_kind().items():
+        wrapper = _wrapper(html)
+        assert wrapper["tabindex"] == "0", kind
+        assert wrapper["role"] == "group"
+        assert wrapper["aria-label"] == ("Sales" if kind == "bar" else "T")
+        assert wrapper["data-chart"] == ("lines" if kind == "line" else "marks")
+        hint = re.search(rf'<span id="{wrapper["aria-describedby"]}" hidden>([^<]*)</span>', html)
+        assert hint
+        assert hint.group(1) == "Arrow keys move between the values."
+        # the polite live region the script says the values in, which only assistive technology
+        # reads
+        assert html.count('role="status" data-chart-status=""') == 1
+        # the tip is a manual popover of the script, hidden from assistive technology, which hears
+        # the live region
+        tip = re.search(r"<div ([^>]*data-chart-tip[^>]*)>", html)
+        assert tip
+        assert 'popover="manual"' in tip.group(1) and 'aria-hidden="true"' in tip.group(1)
+        assert re.search(r'id="pv-chart-[0-9a-f]{12}-tip"', tip.group(1))
+
+
+def test_the_words_of_the_keys_are_the_chart_text() -> None:
+    html = render(
+        ui.bar_chart("T", data=[Datum(label="a", value=1)], text=ChartText(key_hint="Strzałki."))
+    )
+    assert "<span id=" in html and " hidden>Strzałki.</span>" in html
+
+
+def test_the_ids_of_the_tip_and_the_hint_follow_the_id_of_the_chart() -> None:
+    html = render(ui.bar_chart("T", data=[Datum(label="a", value=1)], id="sales"))
+    assert _wrapper(html)["aria-describedby"] == "sales-keys"
+    assert 'id="sales-tip"' in html
+
+
+def test_a_chart_without_values_has_nothing_to_show_and_takes_no_focus() -> None:
+    blank = (
+        *_pending().values(),
+        render(ui.bar_chart("T", data=[])),
+        render(ui.line_chart("T", labels=[], series=[])),
+        render(ui.donut_chart("T", data=[])),
+    )
+    for html in blank:
+        assert "tabindex" not in html.split("<details")[0]
+        assert "data-chart" not in html
+
+
+def test_every_bar_group_is_a_mark_of_its_row_without_a_title() -> None:
+    html = render(ui.grouped_bar_chart("T", labels=["a", "b", "c"], series=_series(2)))
+    assert re.findall(r'<g data-chart-mark="(\d+)"', html) == ["0", "1", "2"]
+    assert _texts(html, "title") == ["T"]
+    # one mark for each row of the table, in its order
+    assert [row[0] for row in _cells(html)] == ["a", "b", "c"]
+
+
+def test_a_slice_is_a_mark_of_its_row_and_a_part_too_small_to_draw_is_none() -> None:
+    html = render(
+        ui.donut_chart(
+            "T",
+            data=[
+                Datum(label="A", value=1),
+                Datum(label="B", value=0),
+                Datum(label="C", value=3),
+            ],
+        )
+    )
+    assert re.findall(r'<path [^>]*data-chart-mark="(\d+)"', html) == ["0", "2"]
+    assert _texts(html, "title") == ["T"]
+    # the drawing is in a wrapper of its own, apart from the legend
+    assert html.index("data-chart=") < html.index("<svg") < html.index("<ul")
+    assert "</div><ul" in html
+
+
+def test_the_tip_has_a_line_for_each_column_of_the_table() -> None:
+    charts = _charts_of_every_kind()
+    for html in charts.values():
+        # a head, filled from the first cell of the row, and a value for each other cell
+        assert _tip(html).count('data-chart-head=""') == 1
+        assert _tip(html).count('data-chart-value=""') == len(_heads(html)) - 1
+        assert [name for _, name in _tip_lines(html)] == _heads(html)[1:]
+
+    # a series has the swatch of its colour, a value of no series - the total, the share - none
+    assert _tip_lines(charts["bar"]) == [(False, "Value")]
+    assert _tip_lines(charts["grouped"]) == [(True, "s0"), (True, "s1"), (False, "Total")]
+    assert _tip_lines(charts["line"]) == [(True, "s0"), (True, "s1")]
+    assert _tip_lines(charts["donut"]) == [(False, "Value"), (False, "Share")]
+
+
+def test_the_tip_has_the_look_of_a_tooltip() -> None:
+    sheet = _sheet()
+    tip = re.search(r'data-chart-tip="" class="([^"]+)"', _sales())
+    assert tip
+    assert tip.group(1) == _charts.TOOLTIP_TIP.name
+    assert "background:var(--pv-text)" in _rule_of_class(tip.group(1), sheet)
+
+
+def _rule_of_class(name: str, sheet: str, /) -> str:
+    match = re.search(rf"\.{name}\{{([^}}]*)\}}", sheet)
+    assert match
+    return match.group(1)
+
+
+def test_the_other_marks_fade_while_one_is_shown_and_the_wrapper_shows_its_focus() -> None:
+    sheet = _sheet()
+    for html in _charts_of_every_kind().values():
+        name = _wrapper(html)["class"]
+        assert re.search(
+            rf"\.{name}:has\(\[data-chart-mark\]\[data-chart-active\]\) "
+            rf"\[data-chart-mark\]:not\(\[data-chart-active\]\)\{{opacity:0?\.35\}}",
+            sheet,
+        )
+        assert re.search(rf"\.{name}:focus-visible\{{outline:2px solid var\(--pv-focus\)", sheet)
+        # the fading follows the motion tokens, which are 0s where less motion is asked for
+        assert re.search(rf"\.{name} \[data-chart-mark\]\{{transition:opacity var\(--pv-", sheet)

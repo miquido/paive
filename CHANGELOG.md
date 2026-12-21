@@ -34,6 +34,14 @@ code and data views and the charts. Changes of the look which applications notic
     no table, `aria-busy`, announced by the text or `loading` of `ChartText` (`Loading`, a new
     field).
 
+- Charts show their values on hover and from the keyboard (with the client script): the bar, stack
+    or slice under the pointer stays and the others fade to 35%, a line chart draws a dashed
+    crosshair with a marker of each line at the nearest point, and one tip, filled from the row of
+    the data table, gives the values there. The drawing is one tab stop, a `group` named by the
+    title: the arrow keys, `Home` and `End` move between the marks, a polite live region says the
+    values, Escape hides the tip. New text: `ChartText.key_hint` (`Arrow keys move between the
+    values.`), the description of the drawing.
+
 - `ui.copy_value(value, *, label=None, copied_label=None, id=None)`: an ID or a key in monospace with
     an icon button beside it which copies it. New texts: `Texts.copy_value_label` (`Copy {value}`).
 - `Texts.json_view_keys`, `json_view_one_key`, `json_view_items` and `json_view_one_item`: the size
@@ -91,6 +99,10 @@ code and data views and the charts. Changes of the look which applications notic
     lines 2px with markers ringed by the surface, an area at 8%, a donut 12.5rem wide (was 14rem)
     with a ring 20 thick and no percentage on its slices (the legend gives value and share), a sparkline 28px high with a dot
     at its last point, and a "show data" summary drawn as a small ghost button with a chevron.
+- **Breaking:** `line_chart(markers=None)` draws markers at the first and the last point of a line
+    (was: at every point up to 12 points, else none); `markers=False` draws none but the one of the
+    hovered point. The lines are `<polyline>`s (were `<path>`s), and bars, segments, slices and
+    lines lose their `<title>` (the native hover text), which the tip of the values replaces.
 - A chart with no data keeps its plot (the gridlines without numbers, and the labels of the
     categories where it has them) and says its `empty` text in the middle of it, in a muted line,
     where it was a line of text in place of the chart; a donut is a grey ring with the text in its

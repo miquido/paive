@@ -4,6 +4,7 @@
 // they are registered in - several listen to the same htmx event, and the shared "afterReset" list
 // of forms.js is filled in this order.
 import { install as installBusy } from "./busy.js";
+import { install as installCharts } from "./charts.js";
 import { install as installChat } from "./chat.js";
 import { install as installCheckboxSet } from "./checkbox_set.js";
 import { install as installCombobox } from "./combobox.js";
@@ -72,5 +73,8 @@ installDownload();
 installPopovers();
 installSide();
 installTooltip();
+// after the tooltip module: both take Escape in the capture phase, each only when a tip of its own
+// was shown
+installCharts();
 installGraph();
 installKeepOpen();

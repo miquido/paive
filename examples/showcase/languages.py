@@ -364,7 +364,10 @@ POLISH = Language(
         breadcrumbs_more_label="Pokaż ukryte poziomy",
         confirm_dialog_confirm_label="Potwierdź",
         confirm_dialog_cancel_label="Anuluj",
-        chart=ChartText(loading="Wczytywanie"),
+        chart=ChartText(
+            loading="Wczytywanie",
+            key_hint="Strzałki przechodzą między wartościami.",
+        ),
         typing_text="Pisze…",
         chat_step_pending_text="Pracuje…",
         chat_step_waiting_text="Czeka na Ciebie",

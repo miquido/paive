@@ -39,6 +39,25 @@ CHAT_STREAMING: Final = "streaming"
 # step which replaced it once Approve or Reject was pressed
 CHAT_APPROVAL: Final = "chat-approval"
 
+# the attribute of the focusable wrapper of the drawing of a chart, whose values the client script
+# shows in a tip on hover and on the arrow keys; its value is the kind - ``marks`` (bars and slices,
+# each marked by ``-mark``, whose value is the row of the data table it stands for) or ``lines``
+# (the points of the polylines, under the crosshair ``-cross``: its first child is the line, then a
+# marker for each polyline in their order). The script writes ``-active`` on the mark it shows, and
+# on the crosshair, with the index of the point. The tip (``-tip``) has a ``-head`` for the first
+# cell of the row and a ``-value`` for each other cell, in their order; ``-status`` is the polite
+# live region the script says the values in
+CHART: Final = "chart"
+CHART_MARKS: Final = "marks"
+CHART_LINES: Final = "lines"
+CHART_MARK: Final = f"{CHART}-mark"
+CHART_CROSS: Final = f"{CHART}-cross"
+CHART_ACTIVE: Final = f"{CHART}-active"
+CHART_TIP: Final = f"{CHART}-tip"
+CHART_HEAD: Final = f"{CHART}-head"
+CHART_VALUE: Final = f"{CHART}-value"
+CHART_STATUS: Final = f"{CHART}-status"
+
 # the attribute of the fieldset of a ``checkbox_set``, whose options the client script keeps in step
 # with its head box (``-all``, which checks or clears them all and shows whether all, some or none
 # are checked) and its count (``-count``, whose value is the template of the count, with
