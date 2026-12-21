@@ -2779,9 +2779,9 @@ ui.graph(
 
 ## Waterfall
 
-| Component                                                                                                                                                                                                                                                                                                  | Purpose                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None, running_text=None, more=None, id=None, live_endpoint=None)`, `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())`, `WaterfallRunning(elapsed=)` | Spans of time as bars on one shared axis, nested as a tree: a trace, a build |
+| Component                                                                                                                                                                                                                                                                                                                                | Purpose                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None, running_text=None, more=None, id=None, live_endpoint=None)`, `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())`, `WaterfallMark(label=, at=)`, `WaterfallRunning(elapsed=)` | Spans of time as bars on one shared axis, nested as a tree: a trace, a build |
 
 `waterfall` shows what took how long, and inside what. A `WaterfallSpan` is a named stretch of time:
 `start` and `duration` in seconds (finite, `duration` not negative; the origin is the application's,
@@ -2791,7 +2791,7 @@ not ended yet has a `WaterfallRunning(elapsed=)` as its `duration`, the seconds 
 
 ```python
 from paive import Action, ui
-from paive.components import WaterfallSpan
+from paive.components import WaterfallMark, WaterfallSpan
 from paive.markup import htmx
 
 ui.waterfall(
@@ -2800,7 +2800,7 @@ ui.waterfall(
         description="gateway",
         start=0,
         duration=1.24,
-        marks=[0.02],
+        marks=[WaterfallMark(label="request received", at=0.02)],
         children=[
             WaterfallSpan(label="Authorize", description="auth", start=0.01, duration=0.18),
             WaterfallSpan(
@@ -2833,9 +2833,10 @@ ui.waterfall(
 
 - Rows: an `ol` named by `label`, one `li` for each span, depth first, with `aria-level` the true
     depth. A row has the name (indented by its depth, up to 12 levels, then it stays; the
-    `description` follows, muted), a track with the bar and the duration as text (tabular digits).
-    Names which do not fit are cut with an ellipsis. Over the track a scale of five marks, from 0 to
-    the total, written by `format`; below 640px the track narrows and the middle marks go
+    `description` follows, muted; under 640px it leaves the row, see `tone`), a track with the bar
+    and the duration as text (tabular digits). Names which do not fit are cut with an ellipsis. Over
+    the track a scale of five marks, from 0 to the total, written by `format`; below 640px the track
+    narrows and the middle marks go
 - The axis: from the earliest `start` to the latest end of **every** span - also of those cut by
     `max_spans` - so the scale does not move when rows are cut. It runs from left to right also on a
     right-to-left page. When every span is an instant the range is nil: the spans are drawn as a
@@ -2844,8 +2845,11 @@ ui.waterfall(
 - `tone` colours the bar (`success`, `warning`, `error`; `info`, the default, is the accent). It is
     also said to assistive technology, after the start and the duration of the row
     (`Texts.waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: "succeeded",
-    "with a warning", "failed"; `info` says nothing). To the eye it is colour alone: say the outcome
-    in the `label` or the `description` too ("prices - timed out")
+    "with a warning", "failed"; `info` says nothing). A `warning` or `error` row also draws a 14px
+    icon before its `description` (the icon alone when there is none) and writes the description in
+    the readable text colour of the tone; say the outcome in the `description` too ("timed out").
+    Under 640px the description leaves the row: a row with inline details writes it again as the
+    first line of them, shown only there; any other row keeps it for assistive technology only
 - `key` identifies a span: 1 to 32 letters, digits, underscores or hyphens, each used once in a
     waterfall (a duplicate is a `MarkupError`, a bad key a `ValidationError` of the span). With an
     `id` on the waterfall - or when it is the root of a view, which gives it one - the control of a
@@ -2862,9 +2866,15 @@ ui.waterfall(
     (on the button of an `Action` row, on the row otherwise). A key which no span has, or any key
     when no span has one, is a `MarkupError`, and so is the key of a span which `max_spans` leaves
     out of the rows
-- `marks` are moments - in seconds, from the same origin as `start` - drawn as thin ticks on the bar
-    of a span, the events of a trace. Any finite number; one outside the span (clock skew) is drawn
-    at the nearer end of it. A mark which is not finite is a `ValidationError` of the span
+- `marks` are `WaterfallMark(label=, at=)` events of a span, the events of a trace: `label` is not
+    blank, `at` is seconds from the same origin as `start`, finite (else a `ValidationError` of the
+    mark). Each is a thin tick on the bar - one outside the span (clock skew) is drawn at the nearer
+    end of it - and is also said to assistive technology after the row (`Events: retry · 500 ms`),
+    shown as a tip while the row is hovered or focused, and listed under
+    `Texts.waterfall_events_text` ("Events") at the end of the details of the row, written by
+    `Texts.waterfall_mark_text` (`{label} · {time}`, both required; `{time}` by `format`, from the
+    start of the axis, with a minus before an event which precedes it). A row with marks and no
+    `detail` opens to show only that list; an `Action` row lists them in the tip only
 - `max_spans` (500; `None` for every span) is the most rows written, from the first in order; when
     spans are cut, a note follows the list (`more`, `{shown}` and `{total}`;
     `Texts.waterfall_more`). At least 1; a `bool` is refused. Walking the tree needs no recursion,
@@ -2881,7 +2891,8 @@ ui.waterfall(
 - Running spans: a `WaterfallRunning(elapsed=)` duration (finite, not negative, else a
     `ValidationError`) is a span which has not ended. Its bar reaches `start + elapsed` and is drawn
     open: square, without the tick at its start and closed by a dashed tick - not by colour alone.
-    Its visible duration is the elapsed time followed by an ellipsis (`250 ms…`), and the row says
+    Its visible duration is the elapsed time followed by a muted word (`250 ms · running`,
+    `Texts.waterfall_running`; under 640px the word goes under the time), and the row says
     `running_text` in place of `span_text` ("starts at +1.50 s, still running"; `{start}` is
     required and the only placeholder; `None` is `Texts.waterfall_running_text`), with the tone
     after it as for any span. It says no elapsed time, so a focused row is not read again with each

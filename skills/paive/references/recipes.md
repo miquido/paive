@@ -1196,7 +1196,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from paive import Action, Endpoint, Node, refusal, ui, update, view
-from paive.components import Term, WaterfallSpan
+from paive.components import Term, WaterfallMark, WaterfallSpan
 
 
 class Event(State):
@@ -1259,7 +1259,7 @@ def spans_of(records: Sequence[Record], /) -> Sequence[WaterfallSpan]:
             # clock skew can end a span before it starts; a duration is never negative
             duration=max(0, record.duration),
             tone="error" if record.failed else "info",
-            marks=[event.at for event in record.events],  # outside the span: drawn at its end
+            marks=[WaterfallMark(label=event.name, at=event.at) for event in record.events],  # outside the span: drawn at its end
             detail=Action(endpoint=Endpoint(examine, key=record.span_id), method="get"),
             children=[build(child) for child in children.get(record.span_id, ())],
         )

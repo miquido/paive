@@ -8,6 +8,11 @@ code and data views and the charts. Changes of the look which applications notic
 
 ### Added
 
+- `WaterfallMark(label=, at=)` (exported by `paive.components`) and `Texts.waterfall_running`,
+    `waterfall_events_text` and `waterfall_mark_text`: the events of a waterfall span are named. They
+    are said after the row to assistive technology, shown as a tip on hover and focus of the row
+    and listed at the end of its details (a row with marks and no `detail` opens to the list).
+    A warning or error row draws an icon before its description in the readable colour of the tone.
 - The token `--pv-message-own`: the fill of an own (outgoing) chat message, `#ecebff` in light and
     `rgb(85 36 223 / 0.3)` in dark. `chat_message` draws outgoing bubbles in it.
 - `size=` on `ui.tabs` and `ui.nav_tabs`: `"small"` tabs are 26px high with 12px text, for toolbars of
@@ -27,6 +32,12 @@ code and data views and the charts. Changes of the look which applications notic
     counted as plain text; `Texts.json_view_more` is `{count} more` (was `… {count} more`).
 - The copy button of `ui.code_block(copy=True)` has the copy icon, as `ui.copy_button` has, and the
     "Copied" status of the copy buttons clears after 2 seconds (was 3).
+- **Breaking:** `WaterfallSpan.marks` is a `Sequence[WaterfallMark]`, not a `Sequence[float]`.
+    Migrate `marks=[1.2]` to `marks=[WaterfallMark(label="retry", at=1.2)]`.
+- The waterfall writes a running span's duration with the muted word `Texts.waterfall_running`
+    (`250 ms · running`) in place of an ellipsis, in a duration column of up to 9rem (was 7rem); under
+    640px the description of a row leaves it, and is the first line of the details of a
+    row with inline details, or for assistive technology only.
 - **Breaking:** the chart palette `--pv-chart-1` to `--pv-chart-6` is new, in a fixed order and
     without red (left for errors): light `#5524df`, `#f79009`, `#0c66cc`, `#a498fe`, `#166534`,
     `#4da0ff`; dark `#8469fb`, `#f79009`, `#0c66cc`, `#a498fe`, `#17a34a`, `#4da0ff`. Every chart

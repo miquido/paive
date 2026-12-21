@@ -8,7 +8,7 @@ from haiway import ValidationError, ctx
 
 from paive import STREAM_END, Action, Node, update, view
 from paive._hooks import KEEP_OPEN
-from paive.components import STYLES, Target, WaterfallRunning, WaterfallSpan, ui
+from paive.components import STYLES, Target, WaterfallMark, WaterfallRunning, WaterfallSpan, ui
 from paive.formatting import Formats
 from paive.markup import MarkupError, htmx, render
 from paive.pages import ON_READY
@@ -21,6 +21,10 @@ def _span(
     label: str = "span", start: float = 0, duration: float = 1, **more: object
 ) -> WaterfallSpan:
     return WaterfallSpan(label=label, start=start, duration=duration, **more)  # pyright: ignore[reportArgumentType]
+
+
+def _marks(*moments: float) -> Sequence[WaterfallMark]:
+    return [WaterfallMark(label=f"event {at}", at=at) for at in moments]
 
 
 def _labels(html: str) -> Sequence[str]:
@@ -70,7 +74,7 @@ def test_siblings_are_sorted_by_start_and_equal_starts_keep_their_order() -> Non
 
 
 def test_the_range_is_from_the_first_start_to_the_last_end_and_percents_are_exact() -> None:
-    html = render(ui.waterfall(_span("a", 100, 10), _span("b", 105, 5, tone="error"), label="T"))
+    html = render(ui.waterfall(_span("a", 100, 10), _span("b", 105, 5, tone="success"), label="T"))
     # the range is 10 to 15 seconds from 100
     assert _rects(html) == [("0%", "2"), ("0%", "100%"), ("50%", "2"), ("50%", "50%")]
     assert '<svg aria-hidden="true" focusable="false"' in html
@@ -159,7 +163,7 @@ def test_the_scale_has_five_marks_and_hides_the_middle_ones_on_narrow_screens() 
 
 def test_the_columns_keep_the_track_a_floor_at_any_width() -> None:
     sheet = STYLES.stylesheet()
-    assert "minmax(5rem, 18.75rem) minmax(8rem, 1fr) minmax(3.5rem, 7rem)" in sheet
+    assert "minmax(5rem, 18.75rem) minmax(8rem, 1fr) minmax(3.5rem, 9rem)" in sheet
 
 
 def test_a_row_with_a_node_is_a_details_with_the_row_as_its_summary() -> None:
@@ -360,12 +364,14 @@ def test_an_action_keeps_its_confirm_and_method() -> None:
 
 
 def test_marks_are_ticks_on_the_bar_placed_in_percent() -> None:
-    html = render(ui.waterfall(_span("a", 10, 4, marks=[10, 11, 14]), _span("b", 14, 0), label="T"))
+    html = render(
+        ui.waterfall(_span("a", 10, 4, marks=_marks(10, 11, 14)), _span("b", 14, 0), label="T")
+    )
     assert ("0%", "2") in _rects(html)
     assert ("25%", "2") in _rects(html)
     # the last mark is the end of the range, kept within the track
     assert ("100%", "2") in _rects(html)
-    assert render(ui.waterfall(_span("a", marks=[]), label="T")).count("<rect") == 2
+    assert render(ui.waterfall(_span("a", marks=()), label="T")).count("<rect") == 2
 
 
 def test_a_span_takes_a_node_or_an_action_as_its_detail() -> None:
@@ -493,7 +499,9 @@ def test_a_cut_off_name_has_its_full_text_as_a_title() -> None:
 
 def test_a_mark_is_any_finite_moment_drawn_within_its_span() -> None:
     html = render(
-        ui.waterfall(_span("a", 10, 4, marks=[5, 10, 12, 14, 99]), _span("b", 14, 0), label="T")
+        ui.waterfall(
+            _span("a", 10, 4, marks=_marks(5, 10, 12, 14, 99)), _span("b", 14, 0), label="T"
+        )
     )
     # the start tick of the first span, its bar, its five marks, the start tick of the second
     marks = _rects(html)[2:-1]
@@ -503,20 +511,23 @@ def test_a_mark_is_any_finite_moment_drawn_within_its_span() -> None:
 @pytest.mark.parametrize("mark", [float("nan"), float("inf"), float("-inf")])
 def test_a_mark_which_is_not_finite_is_refused_like_any_field(mark: float) -> None:
     with pytest.raises(ValidationError, match="mark"):
-        _span("a", 0, 1, marks=[0.5, mark])
+        WaterfallMark(label="event", at=mark)
+
+
+@pytest.mark.parametrize("label", ["", "  "])
+def test_a_mark_needs_a_label(label: str) -> None:
+    with pytest.raises(ValidationError, match="mark label"):
+        WaterfallMark(label=label, at=1)
 
 
 def test_replacing_a_span_keeps_what_it_holds() -> None:
     action = Action(endpoint="/x", method="get")
-    span = _span("a", 0, 1, detail=action, key="k", marks=[0.5], children=[_span("b")])
+    span = _span("a", 0, 1, detail=action, key="k", marks=_marks(0.5), children=[_span("b")])
     for changed in (replace(span, tone="error"), span.updating(tone="error")):
         assert changed.tone == "error"
         assert changed.detail == action
         assert isinstance(changed.children[0], WaterfallSpan)
-        assert tuple(changed.marks) == (0.5,)
-
-    with pytest.raises(ValidationError, match="mark"):
-        replace(span, marks=[float("nan")])
+        assert tuple(changed.marks) == tuple(_marks(0.5))
 
 
 def test_the_span_text_needs_both_the_start_and_the_duration() -> None:
@@ -582,7 +593,7 @@ def test_a_running_span_of_no_time_yet_is_its_open_end_only() -> None:
 
 def test_a_mark_is_kept_within_the_running_end() -> None:
     html = render(
-        ui.waterfall(_span("a", 0, 4), _span("b", 0, _running(2), marks=[1, 3]), label="T")
+        ui.waterfall(_span("a", 0, 4), _span("b", 0, _running(2), marks=_marks(1, 3)), label="T")
     )
     # the tick and the bar of the first span, the bar of the running one, then its marks
     assert _rects(html)[3:] == [("25%", "2"), ("50%", "2")]
@@ -592,7 +603,8 @@ def test_a_running_span_says_it_is_still_running() -> None:
     html = render(
         ui.waterfall(_span("a", 10, 1), _span("b", 11.5, _running(0.25), tone="error"), label="T")
     )
-    assert '<span aria-hidden="true">250 ms…</span>' in html
+    assert '<span aria-hidden="true">250 ms' in html
+    assert "running</span></span><span" in html
     assert "starts at +1.50 s, still running, failed" in html
     # the finished span says its duration as before
     assert '<span aria-hidden="true">1.00 s</span>' in html
@@ -630,7 +642,7 @@ def test_a_running_row_says_the_same_from_one_message_to_the_next() -> None:
     # the visible duration grows, what assistive technology is told of the row does not
     for elapsed, shown in ((0.5, "500 ms"), (2.5, "2.50 s")):
         html = rendered(elapsed)
-        assert f'<span aria-hidden="true">{shown}…</span>' in html
+        assert f'<span aria-hidden="true">{shown}<span class=' in html
         assert '">starts at +1.00 s, still running</span>' in html
 
 
@@ -754,3 +766,127 @@ def test_a_live_waterfall_without_an_id_inside_a_view_but_not_its_root_is_refuse
 
 def test_a_live_waterfall_with_an_id_inside_a_view_is_kept() -> None:
     assert '<div id="w" data-keep-open=""' in render(_nested_live_with_id())
+
+
+@pytest.mark.asyncio
+async def test_a_running_span_writes_its_word_after_the_duration() -> None:
+    html = render(ui.waterfall(_span("a", 0, _running(0.25)), label="T"))
+    assert re.search(
+        r'aria-hidden="true">250 ms<span class="[^"]+"><span class="[^"]+"> · </span>'
+        r"running</span>",
+        html,
+    )
+    assert "…" not in html.split("<ol")[1]
+    async with ctx.scope("t", Texts(waterfall_running="w toku")):
+        assert "</span>w toku</span>" in render(ui.waterfall(_span("a", 0, _running(1)), label="T"))
+
+    with pytest.raises(ValidationError, match="waterfall_running"):
+        Texts(waterfall_running=" ")
+
+
+@pytest.mark.parametrize("tone", ["warning", "error"])
+def test_a_warning_or_an_error_draws_an_icon_before_its_description(tone: str) -> None:
+    html = render(ui.waterfall(_span("a", description="timed out", tone=tone), label="T"))
+    # the icon is decoration, the first drawing of the row, and stands before the description
+    assert re.search(r'<svg[^>]*aria-hidden="true"', html)
+    assert html.index("<svg") < html.index(">timed out<")
+
+
+def test_a_tone_without_a_description_draws_the_icon_alone() -> None:
+    html = render(ui.waterfall(_span("a", tone="error"), label="T"))
+    assert html.count("<svg") == 2  # the icon and the track
+    assert 'title="None"' not in html
+
+
+@pytest.mark.parametrize("tone", ["info", "success"])
+def test_the_other_tones_have_no_icon(tone: str) -> None:
+    html = render(ui.waterfall(_span("a", description="ok", tone=tone), label="T"))
+    assert html.count("<svg") == 1
+
+
+def test_the_description_is_written_again_in_the_details_for_a_narrow_screen() -> None:
+    html = render(ui.waterfall(_span("a", description="gateway", detail=htmx.p("more")), label="T"))
+    assert html.count(">gateway</span>") == 2
+    content = html.split("</summary>")[1]
+    assert content.index("gateway") < content.index("more")
+    assert "(max-width: 639.98px)" in STYLES.stylesheet()
+
+
+def test_a_row_without_inline_details_keeps_its_description_for_assistive_technology() -> None:
+    plain = render(ui.waterfall(_span("a", description="gateway"), label="T"))
+    action = render(
+        ui.waterfall(
+            _span("a", description="gateway", detail=Action(endpoint="/x", method="get")),
+            label="T",
+        )
+    )
+    for html in (plain, action):
+        assert html.count(">gateway</span>") == 1
+
+
+def _events() -> WaterfallSpan:
+    return _span(
+        "a",
+        0,
+        2,
+        marks=[WaterfallMark(label="retry", at=0.5), WaterfallMark(label="done", at=1.5)],
+    )
+
+
+def test_marks_are_said_to_assistive_technology_after_the_row() -> None:
+    html = render(ui.waterfall(_events(), label="T"))
+    assert "starts at +0, lasts 2.00 s, Events: retry · 500 ms; done · 1.50 s</span>" in html
+
+
+def test_marks_are_listed_in_the_tip_of_the_row_and_at_the_end_of_its_details() -> None:
+    html = render(ui.waterfall(_events(), label="T"))
+    # a row of marks alone opens to the events
+    assert "<details" in html
+    summary, content = html.split("</summary>")
+    assert 'data-tooltip="top"' in summary
+    tip = re.search(
+        r'<span role="tooltip" popover="manual" aria-hidden="true"[^>]*>(.*?)</span></span>',
+        summary,
+    )
+    assert tip is not None
+    assert "retry · 500 ms" in tip.group(1)
+    assert "done · 1.50 s" in tip.group(1)
+    assert "<p" in content
+    assert ">Events</p>" in content
+    assert "<li>retry · 500 ms</li><li>done · 1.50 s</li>" in content
+
+
+def test_the_events_come_after_the_node_of_the_details() -> None:
+    html = render(ui.waterfall(_events().updating(detail=htmx.p("node")), label="T"))
+    content = html.split("</summary>")[1]
+    assert content.index("node") < content.index("Events")
+
+
+def test_an_action_row_lists_the_marks_in_the_tip_only() -> None:
+    action = Action(endpoint="/x", method="get")
+    html = render(ui.waterfall(_events().updating(detail=action), label="T"))
+    assert "<details" not in html
+    assert 'data-tooltip="top"' in html
+    assert "<li>retry" not in html
+    assert html.count("retry · 500 ms") == 2  # said, and the tip
+
+
+def test_a_row_without_marks_has_no_tip() -> None:
+    html = render(ui.waterfall(_span("a", detail=htmx.p("x")), label="T"))
+    assert "tooltip" not in html
+
+
+@pytest.mark.asyncio
+async def test_the_mark_texts_are_words_of_texts() -> None:
+    async with ctx.scope(
+        "t", Texts(waterfall_events_text="Zdarzenia", waterfall_mark_text="{time}: {label}")
+    ):
+        html = render(ui.waterfall(_events(), label="T"))
+    assert ">Zdarzenia</p>" in html
+    assert "<li>500 ms: retry</li>" in html
+    for text in ("{label}", "{time}", "{label} {other}", "nothing", " "):
+        with pytest.raises(ValidationError, match="waterfall_mark_text"):
+            Texts(waterfall_mark_text=text)
+
+    with pytest.raises(ValidationError, match="waterfall_events_text"):
+        Texts(waterfall_events_text="")

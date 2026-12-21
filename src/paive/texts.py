@@ -649,6 +649,15 @@ class Texts(State):
         duration) says in place of ``waterfall_span_text`` - ``{start}``, which is required, and
         no other placeholder: how long it has run is not said, so the text stays the same from one
         message of a live waterfall to the next.
+    waterfall_running : str
+        ``ui.waterfall``: the word after the duration so far of a span which is still running,
+        shown muted; not empty.
+    waterfall_events_text : str
+        ``ui.waterfall``: the title of the list of the events (``WaterfallMark``) of a span, in its
+        details; not empty.
+    waterfall_mark_text : str
+        ``ui.waterfall``: one event of a span - ``{label}`` and ``{time}`` (from the start of the
+        axis, written by the ``format`` of the waterfall); both are required.
     waterfall_success_text, waterfall_warning_text, waterfall_error_text : str
         ``ui.waterfall``: the tone of a span (``success``, ``warning``, ``error``) said to assistive
         technology after its start and duration; not empty. The ``info`` tone says nothing.
@@ -833,6 +842,11 @@ class Texts(State):
     waterfall_running_text: Annotated[
         str, Verifier(_filled_template("start", required={"start"}))
     ] = "starts at +{start}, still running"
+    waterfall_running: Annotated[str, Verifier(_filled)] = "running"
+    waterfall_events_text: Annotated[str, Verifier(_filled)] = "Events"
+    waterfall_mark_text: Annotated[
+        str, Verifier(_filled_template("label", "time", required={"label", "time"}))
+    ] = "{label} · {time}"
     waterfall_success_text: Annotated[str, Verifier(_filled)] = "succeeded"
     waterfall_warning_text: Annotated[str, Verifier(_filled)] = "with a warning"
     waterfall_error_text: Annotated[str, Verifier(_filled)] = "failed"

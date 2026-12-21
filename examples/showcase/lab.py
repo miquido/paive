@@ -54,6 +54,7 @@ from paive.components import (
     Selection,
     Tab,
     Term,
+    WaterfallMark,
     WaterfallRunning,
     WaterfallSpan,
 )
@@ -894,6 +895,10 @@ def sections(base: str) -> Node:
                     description="gateway",
                     start=0,
                     duration=1.24,
+                    marks=[
+                        WaterfallMark(label="request received", at=0.02),
+                        WaterfallMark(label="response sent", at=1.22),
+                    ],
                     children=[
                         WaterfallSpan(
                             label="Authorize",
@@ -906,7 +911,12 @@ def sections(base: str) -> Node:
                             description="orders",
                             start=0.2,
                             duration=0.9,
-                            detail=ui.text("SELECT * FROM orders WHERE owner = ?", mono=True),
+                            detail=ui.key_values(
+                                Term(name="Service", value="orders"),
+                                Term(
+                                    name="Statement", value="SELECT * FROM orders WHERE owner = ?"
+                                ),
+                            ),
                             children=[
                                 WaterfallSpan(
                                     label="Query",
@@ -916,12 +926,25 @@ def sections(base: str) -> Node:
                                 ),
                                 WaterfallSpan(
                                     label="Query the prices",
-                                    description="prices - timed out",
+                                    description="timed out",
                                     start=0.6,
                                     duration=0.45,
                                     tone="error",
                                 ),
+                                WaterfallSpan(
+                                    label="Query the stock",
+                                    description="2 retries",
+                                    start=0.6,
+                                    duration=0.3,
+                                    tone="warning",
+                                ),
                             ],
+                        ),
+                        WaterfallSpan(
+                            label="Render",
+                            description="web",
+                            start=1.1,
+                            duration=WaterfallRunning(elapsed=0.14),
                         ),
                     ],
                 ),
@@ -1326,7 +1349,7 @@ def trace_spans() -> Sequence[WaterfallSpan]:
             duration=max(0, record.duration),
             tone="error" if record.failed else "info",
             # an event may lie outside its span (skew again): it is drawn at the nearer end
-            marks=[event.at for event in record.events],
+            marks=[WaterfallMark(label=event.name, at=event.at) for event in record.events],
             detail=Action(endpoint=Endpoint(examine, key=record.span_id)),
             children=[build(child) for child in children.get(record.span_id, ())],
         )

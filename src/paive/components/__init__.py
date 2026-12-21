@@ -151,7 +151,7 @@ from paive.components._text import (
 )
 from paive.components._timeline import TimelineEntry
 from paive.components._toasts import TOASTS
-from paive.components._waterfall import WaterfallRunning, WaterfallSpan
+from paive.components._waterfall import WaterfallMark, WaterfallRunning, WaterfallSpan
 from paive.markup import Styles
 from paive.texts import ChartText, DiffGutter
 
@@ -278,6 +278,7 @@ __all__ = (
     "Tone",
     "TooltipPlacement",
     "Variant",
+    "WaterfallMark",
     "WaterfallRunning",
     "WaterfallSpan",
     "parse_json_field",

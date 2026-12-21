@@ -16,8 +16,8 @@ const STREAM = 20_000;
 const AFTER_END = 2500;
 const ROWS_AT_START = 1;
 const ROWS_AT_END = 6;
-// the duration of a span which is still running ends with an ellipsis
-const RUNNING = /…$/u;
+// the duration of a span which is still running ends with the word of the running state
+const RUNNING = /· running$/u;
 const ENDED = /^2\.40 s$/u;
 // the attributes of the root which make and close the connection
 const CONNECTION = ["hx-sse:connect", "hx-sse:close", "hx-swap", "hx-trigger"];
@@ -25,7 +25,7 @@ const CONNECTION = ["hx-sse:connect", "hx-sse:close", "hx-swap", "hx-trigger"];
 const liveRow = (page, key) => page.locator(`${LIVE}_row-${key}`);
 const liveControl = (page, key) => page.locator(`${LIVE}-${key}`);
 // the duration a row shows, apart from what it says to assistive technology
-const shown = (item) => item.locator("span[aria-hidden=true]").last();
+const shown = (item) => item.locator("span[aria-hidden=true]:not([role=tooltip])").last();
 // only a running span has the dashes of an open end
 const OPEN_END = 'rect[height="9.375%"]';
 // the bar of a running span, as a part of the track
@@ -182,4 +182,73 @@ test("a row the reader opened stays open, and the focus stays, through the messa
   await expect(retrieve).toBeFocused();
   // a row which was not opened is closed as the messages have it
   await expect(liveRow(page, "retrieve").locator("details")).not.toHaveAttribute("open", "");
+});
+
+// -- the static waterfall of the lab: events, tones, the running word, the narrow screen
+
+const REQUEST = "A request";
+const request = (page) => page.getByRole("list", { exact: true, name: REQUEST });
+const rowOfLabel = (page, label) =>
+  request(page).getByRole("listitem").filter({ hasText: label }).last();
+// the width of what is drawn, where a visually hidden text is a pixel
+const widthOf = async (locator) => (await locator.boundingBox())?.width ?? 0;
+
+test("the events of a span are a tip on its row and a list in its details", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/lab");
+  const root = request(page).getByRole("listitem").first();
+  await root.locator("summary").first().hover();
+  const tip = root.locator("summary").first().locator("[role=tooltip]");
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("request received · 20 ms");
+  await expect(tip).toContainText("response sent · 1.22 s");
+  // a tip is the description of the row, not another list for assistive technology
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+
+  // the row opens to the same events
+  await root.locator("summary").first().click();
+  const list = root.locator("details > div > div").first();
+  await expect(list.getByText("Events", { exact: true })).toBeVisible();
+  await expect(list.getByRole("listitem").first()).toHaveText("request received · 20 ms");
+  await streamEnded(page);
+});
+
+test("a row shows a running span with its word, a warning with its icon", async ({ page }) => {
+  for (const size of [DESKTOP, PHONE]) {
+    await page.setViewportSize(size);
+    await page.goto("/lab");
+    const running = rowOfLabel(page, "Render");
+    const runningWord = running.locator("span[aria-hidden=true] > span").first();
+    await expect(runningWord).toBeVisible();
+    const box = await running.boundingBox();
+    const word = await runningWord.boundingBox();
+    expect(word.x + word.width).toBeLessThanOrEqual(box.x + box.width + 1);
+    expect(word.y + word.height).toBeLessThanOrEqual(box.y + box.height + 1);
+
+    // the icon of a warning stands before its description
+    const warning = rowOfLabel(page, "Query the stock");
+    await expect(warning.locator("svg").first()).toBeVisible();
+    await streamEnded(page);
+  }
+});
+
+test("under the narrow breakpoint the description moves into the details", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/lab");
+  // a row without details keeps its description for assistive technology only
+  const plain = rowOfLabel(page, "Authorize").getByText("auth", { exact: true });
+  expect(await widthOf(plain)).toBeLessThanOrEqual(1);
+  // a row with details hides it, and writes it again as the first line of the details
+  const opened = rowOfLabel(page, "Load the orders");
+  const inRow = opened.locator("summary").getByText("orders", { exact: true });
+  const inDetails = opened.locator("details > div > span").first();
+  await expect(inRow).toBeHidden();
+  await opened.locator("summary").first().click();
+  await expect(inDetails).toBeVisible();
+
+  await page.setViewportSize(DESKTOP);
+  await expect(inRow).toBeVisible();
+  await expect(inDetails).toBeHidden();
+  await streamEnded(page);
 });
