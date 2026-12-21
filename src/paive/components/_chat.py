@@ -2,6 +2,8 @@ from collections.abc import (
     AsyncGenerator,
     AsyncIterable,
     AsyncIterator,
+    Iterable,
+    Iterator,
     Mapping,
     MutableSequence,
     MutableSet,
@@ -41,15 +43,15 @@ from paive._hooks import (
     GLINT_SPARK,
     GLINT_STAR,
     HINT_SUFFIX,
+    TYPING_WAVE,
 )
 from paive._routing import Address, address_for, download_address
 from paive._streams import close_source
-from paive.branding import PULSE
 from paive.components._base import (
     STATE_MOTION,
     SYNC_DROP,
     TEXT_STYLES,
-    TONE_MARKS,
+    TONES,
     Action,
     Target,
     Tone,
@@ -107,7 +109,17 @@ from paive.components._forms import form_actions, form_answering
 from paive.components._icons import IconName, icon
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.formatting import time_of
-from paive.markup import Child, Element, MarkupError, Node, Style, Styles, check_identifier, htmx
+from paive.markup import (
+    Child,
+    Element,
+    Fragment,
+    MarkupError,
+    Node,
+    Style,
+    Styles,
+    check_identifier,
+    htmx,
+)
 from paive.texts import Texts, client_template, is_blank
 
 type Side = Literal["incoming", "outgoing"]
@@ -221,8 +233,13 @@ _BUBBLE_SIDES: Final[Mapping[Side, Style]] = {
         border_start_end_radius="var(--pv-radius-sm)",
     ),
 }
-# a status which is not plain (a failure, a warning) takes the colour of its tone and is heavier,
-# with the icon of its tone before it, so it is not told by the colour alone
+# a status which is not plain (a failure, a warning) takes the colour of its tone and is heavier
+# (500, a step above the text around it), with the icon of its tone before it, so it is not told by
+# the colour alone; a notice of a tone is coloured and weighted alike
+_TONED: Final[Mapping[Tone, Style | None]] = {
+    tone: htmx.style(color=paint.color, font_weight=500) if paint else None
+    for tone, (_, paint) in TONES.items()
+}
 _STATUS: Final = htmx.style(
     TEXT_STYLES["paragraph-small"],
     color="var(--pv-muted)",
@@ -259,20 +276,22 @@ _TYPING: Final = htmx.style(
     color="var(--pv-muted)",
 )
 _TYPING_DOTS: Final = htmx.style(display="inline-flex", gap="3px")
-# a wave runs along the dots, each 0.16s after the one before; under reduced motion it is slower,
-# and never stopped. In forced colors the dots take a colour of the system, as a background is lost
+# a wave runs along the dots, each fading from 30% to full and back, 0.16s after the one before;
+# under reduced motion it is slower and softer (from 60%), and never stopped - ``TYPING_WAVE`` reads
+# the low point from ``--typing-low``. In forced colors the dots take a colour of the system, as a
+# background is lost
 _TYPING_DOT: Final = htmx.style(
     width="0.25rem",
     height="0.25rem",
     background="var(--pv-border-strong)",
     border_radius="50%",
-    animation=f"{PULSE} 1.2s ease-in-out infinite",
+    animation=f"{TYPING_WAVE} 1.2s ease-in-out infinite",
     when={
         ":nth-child(2)": {"animation-delay": "0.16s"},
         ":nth-child(3)": {"animation-delay": "0.32s"},
     },
     media={
-        "(prefers-reduced-motion: reduce)": {"animation-duration": "2.4s"},
+        "(prefers-reduced-motion: reduce)": {"animation-duration": "2.4s", "--typing-low": "0.6"},
         "(forced-colors: active)": {"forced-color-adjust": "none", "background": "GrayText"},
     },
 )
@@ -367,7 +386,7 @@ _NOTICE_TIME: Final = htmx.style(
     color="var(--pv-muted)",
     font_weight=400,
 )
-_NOTICE_TONES: Final[Mapping[Tone, Style | None]] = {**TONE_MARKS, "info": _NOTICE_INFO}
+_NOTICE_TONES: Final[Mapping[Tone, Style | None]] = {**_TONED, "info": _NOTICE_INFO}
 # the empty state of a log: centred in it, shown only while nothing follows it - the log has no
 # item (the button of new messages stands before it while it is hidden). Each time it appears its
 # star glints: it grows past its size and settles, while two small sparks flash beside it, 0.2s and
@@ -616,6 +635,8 @@ STYLES: Final = Styles.of(
     _STEP_APPROVAL,
     _NOTICE,
     _NOTICE_INFO,
+    # after the bases of a status and of a notice, which they change
+    (style for style in _TONED.values() if style is not None),
     _NOTICE_TEXT,
     _NOTICE_TIME,
     _EMPTY,
@@ -693,7 +714,10 @@ def chat_log(
     first appears and keeps it in view as messages arrive - only while the reader is at the end: one
     who scrolled up to read is left there, and a small button floating at the bottom of the log
     says how many messages arrived meanwhile (``Texts.chat_log_new_text``, ``New messages:
-    {count}``); it goes to the end, which also hides it. Smooth scrolling is left out for
+    {count}``) - the messages added at its end (``beforeend``), not those which change in place;
+    the log does not read the button out as one of its messages. It goes to the end, which also
+    hides it. A message the reader sends with a ``chat_composer`` takes the log to its end
+    first, so it and its answer are followed. Smooth scrolling is left out for
     ``prefers-reduced-motion``. ``id`` is the id of the log, or the ``Target`` which holds it,
     checked by the one rule of ids (``selectable_id``).
 
@@ -703,7 +727,7 @@ def chat_log(
     of the motion tokens, so never under ``prefers-reduced-motion``.
 
     A first item ``chat_earlier`` loads the earlier messages of the conversation when the reader
-    scrolls up to it.
+    scrolls up to it; the log does not read them out as they go in.
 
     With ``live_endpoint`` the log connects to a server-sent event stream at that address once the
     page is ready, and puts what each message holds at its end - a ``chat_message``, a
@@ -714,12 +738,14 @@ def chat_log(
     live_address: str | None = None if live_endpoint is None else address_for(live_endpoint, "get")
     return htmx.div(
         # filled and shown by the client script, which puts it after the items while it shows and
-        # back before them when it hides - the empty state shows while nothing follows it
+        # back before them when it hides - the empty state shows while nothing follows it. It is no
+        # message: the log does not read it out as it shows and counts (``aria-live`` off)
         htmx.button(
             icon("arrow-down", size="small"),
             htmx.span(),
             type="button",
             hidden=True,
+            aria_live="off",
             data={
                 CHAT_NEW: client_template(
                     state_of(Texts).chat_log_new_text, frozenset({"count"}), required={"count"}
@@ -841,13 +867,6 @@ class ChatPending(State):
     text: Annotated[str | None, Verifier(named_or_none("The text of a pending status"))] = None
 
 
-def _verified_prompt(value: str) -> str:
-    if is_blank(value):
-        raise ValueError("The prompt of a chat approval cannot be empty")
-
-    return value
-
-
 class ChatApproval(State):
     """A ``chat_step`` which waits for the reader to approve or reject what it is about to do.
 
@@ -884,7 +903,7 @@ class ChatApproval(State):
         ``Texts.chat_step_waiting_text``.
     """
 
-    prompt: Annotated[str, Verifier(_verified_prompt)]
+    prompt: Annotated[str, Verifier(named("The prompt of a chat approval"))]
     approve: Action
     reject: Action
     approve_label: Annotated[
@@ -914,7 +933,7 @@ def _status(text: str, tone: Tone, /, *, end: str | None = None) -> Node:
         text,
         hidden=end is not None,
         data=None if end is None else {CHAT_END: end},
-        css=styled(_STATUS, TONE_MARKS, tone, "chat status tone"),
+        css=styled(_STATUS, _TONED, tone, "chat status tone"),
     )
 
 
@@ -988,7 +1007,7 @@ class ChatAttachment(State):
     endpoint: Address | None = None
 
 
-def _attachments(attachments: Sequence[ChatAttachment], content_id: str | None, /) -> Node:
+def _attachments(attachments: Sequence[ChatAttachment], /) -> Node:
     if not attachments:
         return None
 
@@ -1023,7 +1042,7 @@ def _attachments(attachments: Sequence[ChatAttachment], content_id: str | None, 
             )
         )
 
-    return htmx.ul(*chips, id=content_id, css=CHIP_LOOK.files)
+    return htmx.ul(*chips, css=CHIP_LOOK.files)
 
 
 @adopts_id
@@ -1061,17 +1080,21 @@ def chat_message(
 
     With ``retry`` a small Retry button (``Texts.chat_message_retry_label``) follows the status:
     for a message which failed, it sends the request of the ``Action``, whose handler answers with
-    ``update`` of the message by its id. The button is named by its text and the content of the
-    message (``aria-labelledby``; the chips where there is no bubble), so two of them are told
-    apart. The message then needs an ``id``, a ``MarkupError`` otherwise.
+    ``update`` of the message by its id. The button is named by its text and the start of the
+    message - its first words, about 40 characters, cut with an ellipsis; the names of its files
+    where it has no bubble - so two of them are told apart. The message then needs an ``id``, and
+    a status which is not ``ChatPending`` (a message still being written has not failed), a
+    ``MarkupError`` otherwise.
     """
     texts: Texts = state_of(Texts)
     pending: bool = isinstance(status, ChatPending)
+    if pending and retry is not None:
+        raise MarkupError(
+            "A pending chat message cannot have retry: it is still being written, so it has not"
+            " failed - send it again with its status once it is done"
+        )
+
     message_id: str | None = own_id(id, what="Chat message id")
-    # the part which names the Retry button with it: the bubble, or the chips without one
-    content_id: str | None = (
-        None if retry is None or message_id is None else f"{message_id}-content"
-    )
     bubbled: bool = not (attachments and is_empty(content))
     progress: Node | None = _progress(status, texts.typing_text)
     root: Element = htmx.article(
@@ -1083,7 +1106,6 @@ def chat_message(
         (
             htmx.div(
                 content,
-                id=content_id,
                 css=[
                     _BUBBLE,
                     *picked(_BUBBLE_SIDES, side, "chat message side"),
@@ -1098,13 +1120,22 @@ def chat_message(
             if bubbled
             else None
         ),
-        _attachments(attachments, None if bubbled else content_id),
+        _attachments(attachments),
         (
             progress
-            if retry is None or message_id is None or content_id is None
+            if retry is None or message_id is None
             else htmx.div(
                 progress,
-                _retry(retry, message_id, content_id, texts.chat_message_retry_label),
+                _retry(
+                    retry,
+                    message_id,
+                    texts.chat_message_retry_label,
+                    _start(
+                        _words(content)
+                        if bubbled
+                        else (word for item in attachments for word in item.name.split())
+                    ),
+                ),
                 css=_STATUS_ROW,
             )
         ),
@@ -1119,16 +1150,63 @@ def chat_message(
     return root
 
 
-def _retry(action: Action, message_id: str, content_id: str, label: str, /) -> Node:
-    # the button reads as its text and then the message: its own content, then the bubble
-    button_id: str = f"{message_id}-retry"
+# the characters of the start of a message which name its Retry button with the text of the button
+_RETRY_START: Final = 40
+
+
+def _words(content: Child, /) -> Iterator[str]:
+    # the words a reader sees in ``content``, in order: what is hidden, scripts, styles, templates,
+    # comments and trusted markup (of ``htmx.unsafe``, inside the library) are left out
+    match content:
+        case str():
+            yield from content.split()
+
+        case int():
+            yield str(content)
+
+        case Fragment():
+            yield from _words(content.children)
+
+        case Element():
+            tag, attributes, children = content.parts()
+            if (
+                tag not in ("script", "style", "template")
+                and attributes.get("hidden") is not True
+                and attributes.get("aria-hidden") not in (True, "true")
+            ):
+                yield from _words(children)
+
+        case Sequence():
+            for child in content:
+                yield from _words(child)
+
+        case _:  # nothing, a comment or trusted markup
+            return
+
+
+def _start(words: Iterable[str], /) -> str:
+    # the first words, to ``_RETRY_START`` characters: a longer text is cut after its last whole
+    # word in them (or inside a word longer than them), and ends in an ellipsis
+    text: str = ""
+    for word in words:
+        joined: str = f"{text} {word}" if text else word
+        if len(joined) > _RETRY_START:
+            return f"{text or word[:_RETRY_START]}…"
+
+        text = joined
+
+    return text
+
+
+def _retry(action: Action, message_id: str, label: str, start: str, /) -> Node:
+    # the button shows its text and is named by it and the start of its message, which follows the
+    # text as the words of two elements named together would
     sent, written = split_data(action_attributes(action, data={CHAT_RETRY: message_id}))
     return htmx.button(
         icon("rotate-ccw", size="small"),
         label,
-        id=button_id,
         type="button",
-        aria_labelledby=f"{button_id} {content_id}",
+        aria_label=f"{label} {start}" if start else None,
         css=button_styles("ghost", "small", False),
         data=written,
         **sent,

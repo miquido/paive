@@ -560,7 +560,7 @@ async def test_the_chat_page_retries_a_failed_message_and_answers_the_approval(
     showcase: Starlette,
 ) -> None:
     _, _, page = await request(showcase, "GET", "/chat")
-    assert 'aria-labelledby="chat-unsent-retry chat-unsent-content"' in page
+    assert 'aria-label="Retry Is a refund possible for order 1042?"' in page
     assert '<details id="chat-refund-page" open data-chat-approval=""' in page
     assert 'hx-post="/chat/refund/page/approve"' in page
     status, _, answer = await request(showcase, "POST", "/chat/retry")

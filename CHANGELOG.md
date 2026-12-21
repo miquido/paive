@@ -66,9 +66,10 @@ code and data views and the charts. Changes of the look which applications notic
 - `Texts.json_view_keys`, `json_view_one_key`, `json_view_items` and `json_view_one_item`: the size
     of an object or an array of `json_view` in words.
 - `retry=` on `ui.chat_message`: an `Action` sent by a small ghost Retry button after the status
-    (`Texts.chat_message_retry_label`, "Retry"), named with the content of the message
-    (`aria-labelledby`); the handler answers with `update` of the message. A message with `retry`
-    needs an `id`, else a `MarkupError` (unless it is the root of a view).
+    (`Texts.chat_message_retry_label`, "Retry"), named with the start of the message (its first
+    words, about 40 characters); the handler answers with `update` of the message. A message with
+    `retry` needs an `id`, else a `MarkupError` (unless it is the root of a view), and cannot be
+    pending (`ChatPending`, a `MarkupError`).
 - `ChatApproval(prompt=, approve=, reject=, approve_label=None, reject_label=None, text=None)`, a
     status of `ui.chat_step` only: the step waits for the reader, written open with an accent rail,
     the status "Waiting for you" after a clock icon (`Texts.chat_step_waiting_text`) and a panel of
@@ -88,14 +89,16 @@ code and data views and the charts. Changes of the look which applications notic
 - `ui.chat_earlier(*, endpoint, loading=None)`: the first item of a `chat_log`, which asks for the
     earlier messages when it is scrolled into view and is replaced by them (and by another
     `chat_earlier` while more remain); a load which failed is asked again the next time it is
-    scrolled into view. The log is `aria-busy` meanwhile and what the reader sees stays in place.
+    scrolled into view. The log is `aria-busy` meanwhile and what the reader sees stays in place;
+    the earlier messages are not read out as they go in.
     New text: `Texts.chat_earlier_loading` (`Loading earlier messages`).
 - `chat_log(empty=)` with `ChatEmpty(title, description=None)` (exported by `paive.components`):
     what an empty log shows, a centred spark, a title and a muted line, gone as soon as the log
     holds an item. The spark glints once each time it appears, never under reduced motion.
 - A `chat_log` tells of the messages which arrive while the reader is scrolled up with a floating
     button at its bottom (`Texts.chat_log_new_text`, `New messages: {count}`), which scrolls to
-    the end; it goes when the end is reached.
+    the end; it goes when the end is reached. It counts the messages added at the end, is not read
+    out as a message, and a message the reader sends takes the log to its end first.
 - The chat composer keeps the files of a message on their way as chips marked `Uploading` with a
     bar (`Texts.drop_zone_uploading`) and a button which cancels the whole message
     (`Texts.drop_zone_cancel_label`) and gives its text and files back; it takes no other file

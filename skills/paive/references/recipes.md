@@ -763,7 +763,8 @@ async def reply(request: Request) -> Response:
     )
 ```
 
-The log keeps the reader's place: it follows new messages only while they are at the end. The
+The log keeps the reader's place: it follows new messages only while they are at the end, and
+goes to its end when the reader sends one. The
 composer's text area has its own id (`id=`) when two composers share a page; the text area is
 cleared as soon as the request is built, and put back when the request fails (an answer which is
 not 2xx, or none) while the area is still empty; the body of such an answer is the error of the

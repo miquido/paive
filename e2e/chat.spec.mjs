@@ -228,6 +228,50 @@ test("a request which gets no answer says it was not sent and puts the text back
   await expect(area).not.toHaveAttribute("aria-invalid", "true");
 });
 
+// the composer became the one of another conversation while the send was on its way (as a morph
+// does it: the same elements, another id or address)
+for (const [how, become] of [
+  ["by its id", (area) => area.evaluate((element) => element.setAttribute("id", "other-message"))],
+  [
+    "by its address",
+    (area) => area.evaluate((element) => element.form.setAttribute("hx-post", "/other/send")),
+  ],
+]) {
+  test(`a send which failed is not put back into a composer which became another ${how}`, async ({
+    page,
+  }) => {
+    page.tolerateNetworkFailure();
+    let release = () => undefined;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/chat/send", async (route) => {
+      await gate;
+      await route.abort("failed");
+    });
+    const { area, composer } = await open(page);
+    // the end of the request, after the listeners of the composer
+    await composer.evaluate((form) => {
+      document.addEventListener("htmx:finally:request", () => {
+        form.dataset.testEnded = "";
+      });
+    });
+    await area.fill("hello there");
+    await area.press("Enter");
+    await expect(area).toHaveValue("");
+
+    await become(area);
+    release();
+
+    // the area, which its label no longer finds by another id
+    const text = composer.locator("textarea");
+    await expect(composer).toHaveAttribute("data-test-ended", "");
+    await expect(text).toHaveValue("");
+    await expect(composer.getByText(NOT_SENT)).toHaveCount(0);
+    await expect(text).not.toHaveAttribute("aria-invalid", "true");
+  });
+}
+
 test("a refusal with no message to show does not leave the area marked invalid", async ({
   page,
 }) => {

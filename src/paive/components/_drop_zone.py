@@ -197,7 +197,8 @@ _BAR_STRIPE: Final = htmx.style(
 # the files as chips: a row which wraps, 8 apart, each file a chip 32 high whose long name is cut
 # short (the full name is its tooltip, and the name of its button); the list is hidden while it is
 # empty. The padding takes the edge in, and a button stands 4 from the end of the chip, whose focus
-# ring the chip does not clip
+# ring the chip does not clip; a chip without one (a file a message carries which cannot be saved)
+# ends as far from its text as it starts
 _CHIPS: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
@@ -217,7 +218,7 @@ _CHIP: Final = htmx.style(
     min_width=0,
     max_width="100%",
     height="2rem",
-    padding="0 calc(0.25rem - 1px) 0 calc(0.625rem - 1px)",
+    padding="0 calc(0.625rem - 1px)",
     color="var(--pv-text)",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
@@ -226,6 +227,8 @@ _CHIP: Final = htmx.style(
     when={
         ":hover": {"border-color": "var(--pv-border-strong)"},
         " > svg": {"color": "var(--pv-muted)"},
+        ":has(> a)": {"padding-inline-end": "calc(0.25rem - 1px)"},
+        ":has(> button)": {"padding-inline-end": "calc(0.25rem - 1px)"},
     },
 )
 # a file refused: the edge, the icon and the word of an error, the reason in full is the error of
@@ -409,10 +412,7 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
         texts.drop_zone_prompt if prompt is None else prompt, what="The prompt of a drop zone"
     )
     notes: str | None = described(control_id, hint=hint, error=error, error_slot=True)
-    remove: str = _named_label(
-        texts.drop_zone_remove_label if remove_label is None else remove_label,
-        what="The remove button of a drop zone",
-    )
+    remove: str = _remove_label(remove_label)
     cancel: str = _named_label(
         texts.drop_zone_cancel_label if cancel_label is None else cancel_label,
         what="The cancel button of a drop zone",
@@ -496,6 +496,14 @@ def _named_label(label: str, /, *, what: str) -> str:
     return named if f"{{{_NAME}}}" in named else f"{named} {{{_NAME}}}"
 
 
+def _remove_label(given: str | None, /) -> str:
+    # the name of the button which removes a file, given or of ``Texts``, a template of ``{name}``
+    return _named_label(
+        state_of(Texts).drop_zone_remove_label if given is None else given,
+        what="The remove button of a drop zone",
+    )
+
+
 def refused_files(control_id: str, *, files_css: Style, item: Node) -> Node:
     """The list of the files the script refused and the template of its items (internal).
 
@@ -534,9 +542,7 @@ def chip_item() -> Node:
     request (``drop_zone_cancel_label``).
     """
     texts: Texts = state_of(Texts)
-    remove: str = _named_label(
-        texts.drop_zone_remove_label, what="The remove button of a drop zone"
-    )
+    remove: str = _remove_label(None)
     cancel: str = _named_label(
         texts.drop_zone_cancel_label, what="The cancel button of a drop zone"
     )
@@ -560,9 +566,7 @@ def refused_chip() -> Node:
     The word is the one the root gives for the cause (``DROP_ZONE_WRONG_TYPE_WORD`` and the
     others); the button is named by ``drop_zone_remove_label`` of ``Texts``.
     """
-    remove: str = _named_label(
-        state_of(Texts).drop_zone_remove_label, what="The remove button of a drop zone"
-    )
+    remove: str = _remove_label(None)
     return htmx.li(
         icon("error", size="small"),
         htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=CHIP_LOOK.name),

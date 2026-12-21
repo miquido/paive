@@ -727,7 +727,7 @@ Chat and charts:
 - `ui.chat_log(*messages, label=, id=, live_endpoint=None, empty=None)` (a `role="log"`, `id` a
     string or `Target`; `live_endpoint` connects it to a stream of server-sent events, each message
     put at its end; a reader scrolled up is told of new messages by a floating button,
-    `Texts.chat_log_new_text` with `{count}`; `empty=ChatEmpty(title, description=None)` is shown
+    `Texts.chat_log_new_text` with `{count}`, and an own send takes the log to its end; `empty=ChatEmpty(title, description=None)` is shown
     only while the log holds no item, a spark glinting once as it appears),
     `ui.chat_earlier(*, endpoint, loading=None)` (the first item of a log: asks `endpoint` when
     scrolled into view, again after a load which failed, and is replaced by the earlier messages, led by another `chat_earlier` while
@@ -737,8 +737,8 @@ Chat and charts:
     id=None, attachments=(), retry=None)`
     (`status` is `ChatStatus(text=, tone="info")`, the icon of its tone before a tone other than
     `info`, or `ChatPending(text=None)`: still being produced, `aria-busy`, a caret at the end of
-    the bubble; `retry` is an `Action`: a small Retry button named with the message, answered with
-    `update` of the message, which then needs an `id`; `attachments` are `ChatAttachment(name=, size=None, endpoint=None)`
+    the bubble; `retry` is an `Action`: a small Retry button named with the start of the message,
+    answered with `update` of the message, which then needs an `id` and is not pending; `attachments` are `ChatAttachment(name=, size=None, endpoint=None)`
     chips under the bubble - `size` in bytes, `endpoint` saved by the one rule of a download as
     `ui.download_button(endpoint=)`, never a plain link, which stops event streams in WebKit; a
     message of attachments and no content has no bubble, no thumbnails),

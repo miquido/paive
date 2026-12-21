@@ -30,7 +30,9 @@ from paive._hooks import (
     DROP_ZONE_ADDED,
     DROP_ZONE_PART,
     DROP_ZONE_STATUS,
+    TYPING_WAVE,
 )
+from paive.branding import PULSE
 from paive.components import (
     CHAT_COMPOSER,
     CHAT_LOG,
@@ -69,6 +71,7 @@ from paive.components._chat import (
     _STEP_HEAD,  # pyright: ignore[reportPrivateUsage]
     _STEP_PLAIN,  # pyright: ignore[reportPrivateUsage]
     _STEP_SUMMARY,  # pyright: ignore[reportPrivateUsage]
+    _TONED,  # pyright: ignore[reportPrivateUsage]
     _TYPING_DOT,  # pyright: ignore[reportPrivateUsage]
     _WAITING,  # pyright: ignore[reportPrivateUsage]
     chat_closed,
@@ -327,11 +330,13 @@ def test_typing_is_a_polite_status_with_hidden_dots() -> None:
 
 def test_typing_pulses_and_keeps_pulsing_for_reduced_motion() -> None:
     sheet = STYLES.stylesheet()
-    assert "animation:pv-pulse 1.2s" in sheet.replace(" 1.2s ease-in-out infinite", " 1.2s")
-    # reduced motion slows the dots, never stops them: dots which stood still would look stuck
+    assert f"animation:{TYPING_WAVE} 1.2s" in sheet.replace(" 1.2s ease-in-out infinite", " 1.2s")
+    # reduced motion slows the dots and softens them, never stops them: dots which stood still
+    # would look stuck
     css = _TYPING_DOT.css.replace(" ", "")
     assert "prefers-reduced-motion:reduce){" in css
     assert "animation-duration:2.4s" in css
+    assert "--typing-low:0.6" in css
     assert "animation:none" not in css
     assert "animation-delay:0.16s" in css
     assert "animation-delay:0.32s" in css
@@ -368,6 +373,16 @@ def test_a_composer_gives_its_text_area_the_id_it_is_given() -> None:
     html = render(chat_composer(endpoint="/m", target="#log", id="reply-text"))
     assert 'id="reply-text"' in html
     assert 'id="pv-message"' not in html
+
+
+def test_the_typing_wave_fades_its_dots_from_30_percent_and_leaves_the_shared_pulse_alone() -> None:
+    base = (Path(paive.__file__).parent / "base.css").read_text()
+    wave = base.split(f"@keyframes {TYPING_WAVE} ")[1].split("\n}\n")[0].replace(" ", "")
+    assert "opacity:var(--typing-low,0.3);" in wave
+    assert "opacity:1;" in wave
+    # the pulse of a skeleton keeps its own low point
+    pulse = base.split(f"@keyframes {PULSE} ")[1].split("\n}\n")[0].replace(" ", "")
+    assert "opacity:0.35;" in pulse
 
 
 def test_a_status_tone_is_not_a_plain_status() -> None:
@@ -557,11 +572,28 @@ def test_a_failed_step_is_heavier_and_coloured_by_its_tone() -> None:
     plain = render(chat_step("x", status=ChatStatus(text="Done")))
     failed = render(chat_step("x", status=ChatStatus(text="Failed", tone="error")))
     assert plain != failed.replace("Failed", "Done")
-    error = TONE_MARKS["error"]
+    error = _TONED["error"]
     assert error is not None
     assert error.name in failed
     assert error.name not in plain
-    assert "font-weight:600" in error.css.replace(" ", "")
+    assert "font-weight:500" in error.css.replace(" ", "")
+
+
+def test_the_statuses_and_notices_of_a_tone_are_500_not_the_shared_600() -> None:
+    for tone in ("success", "warning", "error"):
+        toned, shared = _TONED[tone], TONE_MARKS[tone]
+        assert toned is not None
+        assert shared is not None
+        for html in (
+            render(chat_message("a", author="x", status=ChatStatus(text="Said", tone=tone))),
+            render(chat_step("a", status=ChatStatus(text="Said", tone=tone))),
+            render(chat_notice("Said", tone=tone)),
+        ):
+            assert toned.name in html
+            assert shared.name not in html
+
+        # the colour of the shared look, a step lighter
+        assert toned.css.split("{", 1)[1].replace("500", "600") == shared.css.split("{", 1)[1]
 
 
 def test_a_step_is_muted_and_distinct_from_a_bubble() -> None:
@@ -849,7 +881,7 @@ def test_a_pending_item_writes_its_end_texts_hidden_after_its_pending_line(item:
     assert f">{Texts().chat_stopped_text}</span>" in html[stopped:]
     assert f">{Texts().chat_interrupted_text}</span>" in html[interrupted:]
     # the tones of a status: stopped is a warning, interrupted an error
-    warning, error = TONE_MARKS["warning"], TONE_MARKS["error"]
+    warning, error = _TONED["warning"], _TONED["error"]
     assert warning is not None
     assert error is not None
     assert warning.name in html[stopped:interrupted]
@@ -1026,6 +1058,14 @@ def test_a_message_shows_its_attachments_as_escaped_chips_under_the_bubble() -> 
     # without a size there is none, without an endpoint nothing to save
     assert "<a " not in html
     assert "<ul" not in render(chat_message("see", author="A"))
+
+
+def test_a_chip_ends_as_far_from_its_text_as_it_starts_unless_a_button_ends_it() -> None:
+    css = CHIP_LOOK.item.css
+    name = CHIP_LOOK.item.name
+    assert "height:2rem;padding:0 calc(0.625rem - 1px);" in css
+    for button in ("a", "button"):
+        assert f".{name}:has(> {button}){{padding-inline-end:calc(0.25rem - 1px)}}" in css
 
 
 def test_a_message_of_attachments_alone_has_no_bubble() -> None:
@@ -1219,29 +1259,59 @@ def test_the_default_pending_words_are_writing_and_working() -> None:
 def test_retry_is_a_small_ghost_button_named_with_the_message_after_its_status() -> None:
     failed = ChatStatus(text="Failed · not sent", tone="error")
     html = render(chat_message("Approve it", author="A", status=failed, id="m", retry=_ACTION))
-    assert '<div id="m-content"' in html
     assert (
-        'id="m-retry" type="button" aria-labelledby="m-retry m-content" '
-        f'data-{CHAT_RETRY}="m" hx-post="/retry"'
+        f'<button type="button" aria-label="Retry Approve it" data-{CHAT_RETRY}="m" '
+        'hx-post="/retry"'
     ) in html
     assert 'hx-sync="this:drop"' in html
     assert render(icon("rotate-ccw", size="small")) + "Retry</button>" in html
-    assert html.index("Failed · not sent") < html.index("m-retry")
+    assert html.index("Failed · not sent") < html.index("Retry Approve it")
     for style in button_styles("ghost", "small", False):
-        assert style.name in html[html.index('id="m-retry"') :]
+        assert style.name in html[html.index("Retry Approve it") :]
 
-    assert "-retry" not in render(chat_message("Approve it", author="A", id="m"))
-    assert "-content" not in render(chat_message("Approve it", author="A", id="m"))
+    assert "Retry" not in render(chat_message("Approve it", author="A", id="m"))
+    assert " id=" not in render(chat_message("Approve it", author="A", id="m")).split(">", 1)[1]
 
 
-def test_retry_of_a_message_of_files_alone_is_named_with_its_chips() -> None:
+def _retry_name(content: Node, /) -> str:
+    html = render(chat_message(content, author="A", id="m", retry=_ACTION))
+    return html.split('aria-label="', 1)[1].split('"', 1)[0]
+
+
+def test_retry_is_named_by_the_start_of_its_message_so_two_are_told_apart() -> None:
+    long = "Is a refund possible for order 1042 and for the order after it?"
+    assert _retry_name(long) == "Retry Is a refund possible for order 1042 and…"
+    other = long.replace("1042", "1043")
+    assert _retry_name(other) == "Retry Is a refund possible for order 1043 and…"
+    assert _retry_name("Is a refund possible for order 1042?") == (
+        "Retry Is a refund possible for order 1042?"
+    )
+    # a word longer than the start is cut inside it; the white-space is the words' alone
+    assert _retry_name("x" * 60) == f"Retry {'x' * 40}…"
+    assert _retry_name("  two\n\nlines ") == "Retry two lines"
+    # the words of markdown are read, escaped; what is hidden is not
+    assert _retry_name(ui.markdown("**Bold** start\n\n- item <x>")) == (
+        "Retry Bold start item &lt;x&gt;"
+    )
+    hidden = htmx.span(htmx.span("not", hidden=True), icon("check", size="small"), "shown")
+    assert _retry_name(hidden) == "Retry shown"
+    assert _retry_name(htmx.fragment("a ", 7, [" b"])) == "Retry a 7 b"
+    # a message which shows no word is named by the text of the button alone
+    html = render(chat_message(htmx.span(hidden=True), author="A", id="m", retry=_ACTION))
+    assert "aria-label" not in html
+
+
+def test_retry_of_a_message_of_files_alone_is_named_with_their_names() -> None:
     html = render(
         chat_message(
-            None, author="A", attachments=[ChatAttachment(name="a.txt")], id="m", retry=_ACTION
+            None,
+            author="A",
+            attachments=[ChatAttachment(name="a.txt"), ChatAttachment(name="b c.txt")],
+            id="m",
+            retry=_ACTION,
         )
     )
-    assert '<ul id="m-content"' in html
-    assert 'aria-labelledby="m-retry m-content"' in html
+    assert 'aria-label="Retry a.txt b c.txt"' in html
 
 
 def test_retry_needs_an_id_or_the_root_of_a_view() -> None:
@@ -1250,9 +1320,18 @@ def test_retry_needs_an_id_or_the_root_of_a_view() -> None:
 
     html = render(_retried())
     identifier = _retried.target().id
-    assert f'aria-labelledby="{identifier}-retry {identifier}-content"' in html
+    assert f'aria-label="Retry x" data-{CHAT_RETRY}="{identifier}"' in html
     with pytest.raises(MarkupError, match="needs an id"):
         _nested_retried()
+
+
+def test_a_pending_message_cannot_be_retried() -> None:
+    with pytest.raises(MarkupError, match="pending chat message cannot have retry"):
+        chat_message("x", author="A", id="m", status=ChatPending(), retry=_ACTION)
+
+    for status in (None, ChatStatus(text="Failed", tone="error")):
+        html = render(chat_message("x", author="A", id="m", status=status, retry=_ACTION))
+        assert "Retry" in html
 
 
 @view()
@@ -1452,7 +1531,7 @@ def test_an_empty_chat_needs_a_title_and_a_description_which_is_not_blank() -> N
 async def test_a_log_holds_the_hidden_button_of_new_messages_with_its_text_template() -> None:
     html = render(chat_log(label="L", id="log"))
     button = html.split("<button", 1)[1].split("</button>", 1)[0]
-    assert ' type="button" hidden ' in button
+    assert ' type="button" hidden aria-live="off" ' in button
     assert f'data-{CHAT_NEW}="New messages: {{count}}"' in button
     assert render(icon("arrow-down", size="small")) + "<span></span>" in button
     assert f'class="{_NEW.name}"' in button

@@ -8,13 +8,15 @@
 // a chat log (CHAT_LOG) shows its end when it first appears and keeps it
 // in view while messages are swapped into it - only when it was at the end before the swap, so a
 // reader who scrolled up is not pulled down. The geometry is read once, before the swap, and
-// only of the logs the swap touches; it travels on the context to the event after. Smooth
-// scrolling is left out for a user who asks for less motion.
+// only of the logs the swap touches; it travels on the context to the event after. A message the
+// reader sends takes the log to its end first. Smooth scrolling is left out for a user who asks
+// for less motion.
 import { composing, filled, focusScripted } from "./dom.js";
 import { addFiles, heldFiles, holdFiles } from "./drop_zone.js";
 import {
   BUSY,
   CHAT_APPROVAL,
+  CHAT_ARRIVING,
   CHAT_COMPOSER,
   CHAT_EARLIER,
   CHAT_END,
@@ -49,19 +51,20 @@ const STREAM = `data-${CHAT_STREAM}`;
 const FILES = `[data-${DROP_ZONE}]`;
 const NEAR_END = 48;
 const LINES = /\r\n|\r|\n/u;
+const ARRIVING = `data-${CHAT_ARRIVING}`;
 const known = new WeakSet();
-// a smooth scroll still on its way leaves the log short of its end: until it should be done,
-// the log counts as at the end, so a message arriving meanwhile is followed too
-const arriving = new WeakMap();
 
+// a smooth scroll still on its way leaves the log short of its end: until it should be done (the
+// moment ARRIVING on the log holds), the log counts as at the end, so a message arriving meanwhile
+// is followed too
 const atEnd = (log) =>
-  performance.now() < (arriving.get(log) ?? 0) ||
+  performance.now() < Number(log.getAttribute(ARRIVING) ?? 0) ||
   log.scrollHeight - log.scrollTop - log.clientHeight <= NEAR_END;
 
 const toEnd = (log, smooth) => {
   const animated = smooth && !globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (animated) {
-    arriving.set(log, performance.now() + 600);
+    log.setAttribute(ARRIVING, String(performance.now() + 600));
   }
   log.scrollTo({ behavior: animated ? "smooth" : "instant", top: log.scrollHeight });
 };
@@ -84,7 +87,8 @@ const settle = () => {
 // scrolled up: their number is CHAT_NEW_COUNT on it, its text the template its CHAT_NEW holds. It
 // stands after the items while it shows, as it floats at the bottom of the log (sticky), and
 // before them while it is hidden, as the empty state of a log shows while nothing follows it. A
-// button which moves keeps the focus it had.
+// button which moves keeps the focus it had. It is no live part of the log (aria-live off on it),
+// so its showing and its count are not read out as a message.
 const newOf = (log) => log.querySelector(`:scope > ${NEW}`);
 
 const moveNew = (log, button, last) => {
@@ -130,56 +134,61 @@ const seenAll = (log) => {
   moveNew(log, button, false);
 };
 
-// the last item of a log, the button of new messages left out
-const lastItem = (log) => {
-  const button = newOf(log);
-  let item = log.lastElementChild;
-  while (item && item === button) {
-    item = item.previousElementSibling;
-  }
-  return item;
-};
-
-// the items after the one which was last before a swap
-const arrivedAfter = (log, last) => {
-  const button = newOf(log);
-  let count = 0;
-  for (let item = last ? last.nextElementSibling : log.firstElementChild; item; ) {
-    if (item !== button) {
-      count += 1;
-    }
-    item = item.nextElementSibling;
-  }
-  return count;
-};
-
 // a request of the first item of a log which loads the earlier messages (CHAT_EARLIER): the log is
 // what is busy meanwhile (BUSY of the item names it for busy.js), and its earlier messages go in
-// above what the reader sees, which stays where it is - read as the distance from the end
+// above what the reader sees, which stays where it is - read as the distance from the end. They
+// are no news: the log is no live region (aria-live off on it) from before they go in until the
+// frame after the swap was drawn, by when the accessibility tree took them in, so they are not
+// read out, while what arrives later is
 const earlierOf = (ctx) =>
-  ctx.sourceElement instanceof Element && ctx.sourceElement.matches(EARLIER)
+  ctx?.sourceElement instanceof Element && ctx.sourceElement.matches(EARLIER)
     ? ctx.sourceElement.closest(LOG)
     : null;
 
+// the log a target is or is in, of those the script keeps: a selector of the page or an element
+const logOf = (candidate) => {
+  const target = typeof candidate === "string" ? document.querySelector(candidate) : candidate;
+  const log = target instanceof Element ? target.closest(LOG) : null;
+  return log && known.has(log) ? log : null;
+};
+
+// The logs an answer swaps into are followed when they were at their end before the swap. In the
+// others, the tasks which add at the end of the log (beforeend) are marked with it (pvUnseen, on
+// the task, which ends with the answer): what each places is counted as it is placed (see
+// onBeforeSettle), so two answers swapped at once - one waiting for a fade - count each their own
+// items, and an item which changes in place is no new one.
 const onBeforeSwap = (event) => {
   const { ctx, tasks } = event.detail;
   const following = new Set();
-  const unseen = new Map();
   const earlier = earlierOf(ctx);
   for (const candidate of [ctx.target, ...(tasks ?? []).map((task) => task.target)]) {
-    const target = typeof candidate === "string" ? document.querySelector(candidate) : candidate;
-    const log = target instanceof Element ? target.closest(LOG) : null;
-    if (log && known.has(log) && log !== earlier) {
-      if (atEnd(log)) {
-        following.add(log);
-      } else if (!unseen.has(log)) {
-        unseen.set(log, lastItem(log));
-      }
+    const log = logOf(candidate);
+    if (log && log !== earlier && atEnd(log)) {
+      following.add(log);
+    }
+  }
+  for (const task of tasks ?? []) {
+    const log = logOf(task.target);
+    if (log && log !== earlier && !following.has(log)) {
+      task.pvUnseen = log;
     }
   }
   ctx.pvFollowing = following;
-  ctx.pvUnseen = unseen;
   ctx.pvKept = earlier ? [earlier, earlier.scrollHeight - earlier.scrollTop] : null;
+  earlier?.setAttribute("aria-live", "off");
+};
+
+const onBeforeSettle = (event) => {
+  const { task, newContent } = event.detail;
+  const log = task?.pvUnseen;
+  if (!log || task.swapSpec?.style !== "beforeend") {
+    return;
+  }
+  const button = newOf(log);
+  tellNew(
+    log,
+    (newContent ?? []).filter((node) => node.parentElement === log && node !== button).length,
+  );
 };
 
 const onAfterSwap = (event) => {
@@ -187,22 +196,24 @@ const onAfterSwap = (event) => {
   for (const log of ctx?.pvFollowing ?? []) {
     toEnd(log, true);
   }
-  for (const [log, last] of ctx?.pvUnseen ?? []) {
-    if (!ctx.pvFollowing.has(log)) {
-      // an item which was last and left the log meanwhile leaves nothing to count from
-      tellNew(log, !last || last.isConnected ? arrivedAfter(log, last) : 0);
-    }
-  }
   if (ctx?.pvKept) {
     const [log, fromEnd] = ctx.pvKept;
     log.scrollTop = log.scrollHeight - fromEnd;
   }
   if (ctx) {
     ctx.pvFollowing = null;
-    ctx.pvUnseen = null;
     ctx.pvKept = null;
   }
   settle();
+};
+
+// the log of the earlier messages is live again once their swap is over, however it ended (a swap
+// another listener cancelled never gets to htmx:after:swap)
+const onFinallySwap = (event) => {
+  const log = earlierOf(event.detail.ctx);
+  if (log?.getAttribute("aria-live") === "off") {
+    requestAnimationFrame(() => requestAnimationFrame(() => log.removeAttribute("aria-live")));
+  }
 };
 
 // a log scrolled to its end has nothing new below: the button goes
@@ -299,6 +310,10 @@ const onBeforeRequest = (event) => {
   const { ctx } = event.detail;
   const area = composerArea(ctx.sourceElement);
   if (area) {
+    // what sent it, so a failed message goes back only into the composer it came from - one which
+    // was morphed into another meanwhile (of another conversation) is another area, or the same
+    // one by another id or address: a snapshot, compared at the end of the request
+    ctx.pvComposerFrom = [area, area.id, ctx.sourceElement.getAttribute("hx-post")];
     ctx.pvComposerText = area.value;
     area.value = "";
     const input = fileInputOf(ctx.sourceElement);
@@ -312,6 +327,13 @@ const onBeforeRequest = (event) => {
     const active = document.activeElement;
     if (!active || active === document.body || ctx.sourceElement.contains(active)) {
       area.focus();
+    }
+    // the reader's own message is no news to them: the log goes to its end, so the message and
+    // its answer are followed and not counted
+    const log = logOf(ctx.target);
+    if (log) {
+      seenAll(log);
+      toEnd(log, true);
     }
   }
 };
@@ -391,9 +413,11 @@ const onFinallyRequest = (event) => {
   const text = ctx.pvComposerText;
   const sent = ctx.pvComposerFiles ?? [];
   const unanswered = ctx.pvNotSent;
+  const [from, id, address] = ctx.pvComposerFrom ?? [];
   ctx.pvComposerText = null;
   ctx.pvComposerFiles = null;
   ctx.pvNotSent = null;
+  ctx.pvComposerFrom = null;
   if (!area) {
     return;
   }
@@ -401,6 +425,11 @@ const onFinallyRequest = (event) => {
   const input = fileInputOf(form);
   if (input && sent.length > 0) {
     input.disabled = false;
+  }
+  // a composer which became another one meanwhile is not told of this send, nor given it back
+  if (area !== from || area.id !== id || form.getAttribute("hx-post") !== address) {
+    mark(form);
+    return;
   }
   showAnswer(area, ctx.response?.raw?.status ?? 0);
   if (unanswered) {
@@ -646,7 +675,9 @@ export const install = () => {
   // a log in a hidden panel has no height until the panel is shown (SHOW in _events.py,
   // sent by the tabs): it goes to its end then
   document.addEventListener(SHOW, settle);
+  document.addEventListener("htmx:before:settle", onBeforeSettle);
   document.addEventListener("htmx:after:swap", onAfterSwap);
+  document.addEventListener("htmx:finally:swap", onFinallySwap);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", settle, { once: true });
   } else {

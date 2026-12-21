@@ -57,6 +57,10 @@ CHAT_EARLIER: Final = "chat-earlier"
 # of those messages, which the client script writes, and the button is hidden while there is none
 CHAT_NEW: Final = "chat-new"
 CHAT_NEW_COUNT: Final = f"{CHAT_NEW}-count"
+# the attribute the client script writes on a log while a smooth scroll to its end is on its way:
+# the moment (of ``performance.now()``) by which it is done. Until then the log counts as at its
+# end, so a message which arrives meanwhile is followed too
+CHAT_ARRIVING: Final = "chat-arriving"
 
 # the attribute of the wrapper of the drawing of a chart (the client script makes it a stop of the
 # focus, described by its hidden child, the words of the keys), whose values the client script shows
@@ -467,6 +471,9 @@ SLIDE: Final = "pv-slide"
 # two small sparks flash beside it; for a time of the motion tokens, so never under reduced motion
 GLINT_STAR: Final = "pv-glint-star"
 GLINT_SPARK: Final = "pv-glint-spark"
+# the wave of the dots of a typing indicator (internal): each dot fades from ``--typing-low`` (30%
+# by default, softer under reduced motion) to full and back
+TYPING_WAVE: Final = "pv-typing"
 # a loader (the ring of a spinner, the bar of an upload and its word): a busy area which holds one
 # dims what is around it, not the loader (base.css; a ``progress`` is a loader by its element)
 LOADER: Final = "loader"

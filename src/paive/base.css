@@ -564,6 +564,19 @@ body > main > form:last-child {
   }
 }
 
+/* the dots of a typing indicator fade from 30% to full and back (TYPING_WAVE in _hooks.py names it);
+   a dot under reduced motion sets --typing-low higher, so the wave is softer */
+@keyframes pv-typing {
+  0%,
+  100% {
+    opacity: var(--typing-low, 0.3);
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
 /* the stripe moves by translate, which a percentage reads against the stripe itself: from wholly
    off the start edge of the bar to wholly off its end edge, 100% of the bar being 250% of the
    stripe. In a right-to-left text the stripe starts at the right edge, and the bar (a loader) sets

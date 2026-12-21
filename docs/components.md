@@ -2364,8 +2364,11 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     log when it first appears and keeps it in view as messages arrive, only while the reader is at
     the end: one who scrolled up is left there (no smooth scrolling under `prefers-reduced-motion`),
     and a floating button at the bottom of the log tells how many messages arrived meanwhile
-    (`chat_log_new_text` of `Texts`, `New messages: {count}`, the hook `CHAT_NEW`); it scrolls to
-    the end and gives the focus to the log, and goes as soon as the end is reached
+    (`chat_log_new_text` of `Texts`, `New messages: {count}`, the hook `CHAT_NEW`) - those added at
+    its end (`beforeend`), not those which change in place; the log does not read the button out as
+    a message (`aria-live="off"` on it). It scrolls to the end and gives the focus to the log, and
+    goes as soon as the end is reached. A message the reader sends with a `chat_composer` takes the
+    log to its end first, so it and its answer are followed and never counted
 - `empty` of `chat_log` is a `ChatEmpty(title, description=None)`: a spark, the `title` and one
     muted line, centred, shown only while the log holds no item (by style alone: the first message
     to arrive hides it). The spark glints once each time it appears, never under
@@ -2375,9 +2378,10 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     `endpoint` (`GET`) when it is scrolled into view, and is replaced by the answer (`outerHTML`):
     the earlier messages, oldest first, led by another `chat_earlier` while more remain (or a
     `chat_notice` of the start of the conversation). Meanwhile the log is `aria-busy`, and what the
-    reader sees stays in place as the messages go in above it. A log which opens at its end asks
-    nothing until the reader scrolls up. A load which failed (no answer, or an error which swaps
-    nothing, as `refusal`) is asked again the next time the item is scrolled into view
+    reader sees stays in place as the messages go in above it; the log is no live region while they
+    go in, so they are not read out. A log which opens at its end asks nothing until the reader
+    scrolls up. A load which failed (no answer, or an error which swaps nothing, as `refusal`) is
+    asked again the next time the item is scrolled into view
 - `chat_closed(text)` stands in place of the composer of a conversation which takes no more
     messages: a lock icon and the reason, as wide as the composer. A blank `text` is refused with a
     `MarkupError`
@@ -2393,9 +2397,10 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     code of markdown); send the message again with a `ChatStatus`, or none, when it is done
 - `retry` of `chat_message` is an `Action`: a small Retry button (`chat_message_retry_label` of
     `Texts`) after the status, whose handler answers with `update` of the message by its id. The
-    button is named by its text and the content of the message (`aria-labelledby`, the chips of a
-    message of files alone), so two of them are told apart; the message then needs an `id` (a
-    `MarkupError` otherwise, unless it is the root of a view)
+    button is named by its text and the start of the message (its first words, about 40 characters,
+    cut with an ellipsis; the names of the files of a message of files alone), so two of them are
+    told apart; the message then needs an `id` (a `MarkupError` otherwise, unless it is the root of
+    a view), and a pending message (`ChatPending`) takes no `retry` (a `MarkupError`)
 - `chat_step` is a row of the log for an action taken on the way to a reply - a lookup, a search, a
     computation, a piece of reasoning - never a bubble: compact and muted, with a 2px rail at its
     start. It shows the `title`, the `description` (muted, a summary of what the step was given,

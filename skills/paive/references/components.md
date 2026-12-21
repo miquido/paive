@@ -645,7 +645,8 @@ def editing(value: str, error: str | None = None) -> Node:
     hook `CHAT_PENDING`, shown as the pulsing dots with the text (`Texts.typing_text`, "Writing…")
     and a caret at the end of the bubble; send the message again when done. `retry` is an `Action`:
     a small Retry button after the status (`Texts.chat_message_retry_label`), named with the
-    message, whose handler answers with `update` of the message; it needs an `id`. `side` is
+    start of the message, whose handler answers with `update` of the message; it needs an `id`,
+    and a pending message takes none. `side` is
     a `Side` (exported by `paive.components`). `attachments` are `ChatAttachment(name=, size=None,
     endpoint=None)` (exported by `paive.components`): chips under the bubble with the name, the
     size in bytes and, with an `endpoint`, a button which saves the file by the one rule of a
