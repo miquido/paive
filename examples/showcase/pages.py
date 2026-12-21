@@ -187,7 +187,7 @@ async def dashboard(request: Request) -> Response:
             min="large",
             label="Charts",
         ),
-        ui.columns(
+        ui.grid(
             ui.section(
                 ui.meter("Share of tasks done", value=done / total if total else 0, high=0.8),
                 ui.progress("Sprint", value=0.6),
@@ -213,7 +213,7 @@ async def dashboard(request: Request) -> Response:
                 title="Newest",
                 actions=ui.link_button("All tasks", href=tasks, variant="ghost"),
             ),
-            layout="even",
+            min="medium",
         ),
         current=dashboard,
     )

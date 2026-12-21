@@ -1,6 +1,6 @@
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import MutableSequence, Sequence
 from copy import replace
 
 import pytest
@@ -11,9 +11,12 @@ from paive._hooks import KEEP_OPEN
 from paive.components import STYLES, Target, WaterfallMark, WaterfallRunning, WaterfallSpan, ui
 from paive.components._base import NARROW
 from paive.components._waterfall import (
+    _INDENTS,  # pyright: ignore[reportPrivateUsage]
     _MOVED_TEXT,  # pyright: ignore[reportPrivateUsage]
+    _MOVING,  # pyright: ignore[reportPrivateUsage]
     _OPEN_BODY,  # pyright: ignore[reportPrivateUsage]
     _OPEN_END,  # pyright: ignore[reportPrivateUsage]
+    _SPEAKING,  # pyright: ignore[reportPrivateUsage]
     _SPOKEN_TEXT,  # pyright: ignore[reportPrivateUsage]
 )
 from paive.formatting import Formats
@@ -517,7 +520,7 @@ def test_a_mark_is_any_finite_moment_drawn_within_its_span() -> None:
 
 @pytest.mark.parametrize("mark", [float("nan"), float("inf"), float("-inf")])
 def test_a_mark_which_is_not_finite_is_refused_like_any_field(mark: float) -> None:
-    with pytest.raises(ValidationError, match="mark"):
+    with pytest.raises(ValidationError, match="moment"):
         WaterfallMark(label="event", at=mark)
 
 
@@ -568,31 +571,55 @@ def test_a_running_span_reaches_its_elapsed_time_and_the_range_follows_it() -> N
     assert "<span>4.00 s</span></div>" in html
 
 
-def test_a_running_bar_is_square_and_fades_out_at_its_open_end_with_no_start_tick() -> None:
+def test_a_running_bar_is_square_and_fades_out_at_its_open_end_after_its_start_tick() -> None:
     html = render(ui.waterfall(_span("a", 0, _running(1)), _span("b", 0, 4), label="T"))
     running, finished = html.split("<li ")[1:]
-    # the bar, once for its body and once for each step of the fade, all over the same box
-    assert set(_rects(running)) == {("0%", "25%")}
+    # the tick of the start, then the bar once for its body and once for each step of the fade, all
+    # over the same box
+    assert _rects(running)[0] == ("0%", "2")
+    assert set(_rects(running)[1:]) == {("0%", "25%")}
     assert _open_end(running) == [_OPEN_BODY.name, *(style.name for style in _OPEN_END)]
     assert "fill-opacity" not in running
     assert "rx=" not in running
-    assert ' width="2" height="37.5%"' not in running
     assert 'rx="2"' in finished
     assert ' width="2" height="37.5%"' in finished
     assert _open_end(finished) == []
 
 
-def test_the_fade_cuts_the_last_24px_of_the_bar_into_steps_ever_fainter() -> None:
+def test_the_fade_lays_steps_of_3px_one_over_another_so_no_two_edges_meet() -> None:
     body = dict(_OPEN_BODY.rules[0].declarations)
     assert body == {"clip-path": "inset(0 24px 0 0)"}
     steps = [dict(style.rules[0].declarations) for style in _OPEN_END]
-    # side by side, 3px each, from the end of the body to the end of the bar
+    # each one from the start of the bar to the end of its own 3px, the last one the whole bar: the
+    # edge of a step lies on the steps under it, never on the edge of another
     assert [step["clip-path"] for step in steps] == [
-        f"inset(0 {21 - 3 * index}px 0 calc(100% - {24 - 3 * index}px))" for index in range(8)
+        f"inset(0 {21 - 3 * index}px 0 0)" for index in range(8)
     ]
-    opacities = [float(step["opacity"]) for step in steps]
-    assert opacities == sorted(opacities, reverse=True)
-    assert 0 < opacities[-1] < opacities[0] < 1
+
+
+def test_the_piled_steps_leave_each_place_of_the_fade_ever_fainter() -> None:
+    opacities = [float(dict(style.rules[0].declarations)["opacity"]) for style in _OPEN_END]
+    unpiled: MutableSequence[float] = []
+    # the colour left at the place of step n is what the steps n to the last do not cover
+    for index in range(len(opacities)):
+        left = 1.0
+        for opacity in opacities[index:]:
+            left *= 1 - opacity
+        unpiled.append(left)
+
+    expected = [(index + 1) / 9 for index in range(8)]
+    assert unpiled == pytest.approx(expected, abs=0.02)
+    piled = [1 - value for value in unpiled]
+    assert piled == sorted(piled, reverse=True)
+    assert 0 < piled[-1] < piled[0] < 1
+
+
+def test_a_running_span_shorter_than_its_fade_keeps_its_start_whole() -> None:
+    # 0.5 s of 10 on a track: the bar is far shorter than the 24px of the fade, which clips it away
+    html = render(ui.waterfall(_span("a", 0, 10), _span("b", 4, _running(0.0001)), label="T"))
+    running = html.split("<li ")[2]
+    assert _rects(running)[0] == ("40%", "2")
+    assert len(_open_end(running)) == 9
 
 
 def test_a_running_span_of_no_time_yet_is_the_tick_of_its_start() -> None:
@@ -607,8 +634,9 @@ def test_a_mark_is_kept_within_the_running_end() -> None:
     html = render(
         ui.waterfall(_span("a", 0, 4), _span("b", 0, _running(2), marks=_marks(1, 3)), label="T")
     )
-    # the tick and the bar of the first span, the nine parts of the running one, then its marks
-    assert _rects(html)[11:] == [("25%", "2"), ("50%", "2")]
+    # the tick and the bar of the first span, the tick and the nine parts of the running one, then
+    # its marks
+    assert _rects(html)[12:] == [("25%", "2"), ("50%", "2")]
 
 
 def test_a_running_span_says_it_is_still_running() -> None:
@@ -839,6 +867,40 @@ def test_on_a_narrow_screen_a_row_keeps_its_tone_icon_and_moves_only_its_text(
     assert text
     moved = _MOVED_TEXT if detail is not None else _SPOKEN_TEXT
     assert moved.name in text.group(1).split()
+
+
+@pytest.mark.parametrize("detail", [None, htmx.p("more")])
+def test_a_description_without_an_icon_leaves_the_row_whole_on_a_narrow_screen(
+    detail: Node | None,
+) -> None:
+    html = render(ui.waterfall(_span("a", description="gateway", detail=detail), label="T"))
+    row = html.split("</summary>")[0] if detail is not None else html
+    # the box of the description is the one which goes, not only its text: a box which stayed would
+    # still take the gap which separates it from the label
+    box = re.search(r'<span class="([^"]+)"><span title="gateway" class="([^"]+)"', row)
+    assert box
+    leaving = _MOVING if detail is not None else _SPEAKING
+    assert leaving.box.name in box.group(1).split()
+    assert leaving.text.name not in box.group(2).split()
+
+
+def test_on_a_narrow_screen_a_level_moves_the_name_a_quarter_and_stops_at_the_fourth() -> None:
+    indents = {
+        level: [rule for rule in style.rules if rule.condition == NARROW]
+        for level, style in _INDENTS.items()
+    }
+    narrow = {
+        level: dict(rules[0].declarations)["padding-inline-start"]
+        for level, rules in indents.items()
+    }
+    assert [narrow[level] for level in (1, 2, 3, 4, 5, 12)] == [
+        "0.25rem",
+        "0.5rem",
+        "0.75rem",
+        "1rem",
+        "1rem",
+        "1rem",
+    ]
 
 
 def test_the_description_is_written_again_in_the_details_for_a_narrow_screen() -> None:

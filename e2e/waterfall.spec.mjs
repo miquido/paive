@@ -32,11 +32,11 @@ const openEnds = (root) =>
     .locator("rect")
     .evaluateAll((rects) => rects.filter((rect) => getComputedStyle(rect).clipPath !== "none"))
     .then((cut) => cut.length);
-// the bar of a running span, as a part of the track
+// the bar of a running span, as a part of the track: after the tick of its start
 const runningWidth = (item) =>
   item
     .locator('rect[height="37.5%"]')
-    .first()
+    .nth(1)
     .getAttribute("width")
     .then((width) => Number.parseFloat(width));
 const connectionOf = (root) =>
@@ -84,7 +84,7 @@ test("a click shows the attributes and the events of the span, the error span sa
   await row(page, "d1").click();
   await expect(panel(page, "llm.chat")).toBeVisible();
   await expect(page.getByText("gen_ai.request.model")).toBeVisible();
-  const events = page.getByRole("region", { exact: true, name: "Events" });
+  const events = page.getByRole("list", { exact: true, name: "Events" });
   await expect(events.getByText("first.token")).toBeVisible();
   await expect(row(page, "d1")).toBeFocused();
 
@@ -248,40 +248,111 @@ test("a row shows a running span with its word, a warning with its icon", async 
   }
 });
 
+// the bar of a running span: the rect after the tick of its start
+const barOf = (page) => rowOfLabel(page, "Render").locator('rect[height="37.5%"]').nth(1);
+const FADE = 24;
+const STEP = 3;
+const STEPS = 8;
+const RGBA = 4;
+
 test("the bar of a running span fades out at its open end", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await page.goto("/lab");
-  const bar = rowOfLabel(page, "Render").locator('rect[height="37.5%"]').first();
+  const bar = barOf(page);
   await expect(bar).toBeVisible();
   await bar.scrollIntoViewIfNeeded();
-  // along the middle of the bar, the one part of it drawn at each place - the others are cut away
-  // by their clips, which the pointer does not find either - and how opaque it is: solid along the
-  // body, ever fainter over the last 24px
-  const shades = await bar.evaluate((first) => {
-    const box = first.getBoundingClientRect();
-    const middle = box.top + box.height / 2;
-    return [2, box.width - 30, box.width - 16, box.width - 7, box.width - 1].map((offset) => {
-      const parts = document
-        .elementsFromPoint(box.left + offset, middle)
-        .filter((element) => element.parentNode === first.parentNode && element.matches("rect"));
-      return parts.map((part) => Number(getComputedStyle(part).opacity));
-    });
-  });
-  const [start, body, ...fade] = shades;
-  expect(start).toEqual([1]);
-  expect(body).toEqual([1]);
-  for (const [index, [shade]] of fade.entries()) {
-    expect(fade[index]).toHaveLength(1);
-    expect(shade).toBeLessThan(index === 0 ? 1 : fade[index - 1][0]);
+  // along the middle of the bar, the parts of it drawn at each place - the others are cut away by
+  // their clips, which the pointer does not find either - and how opaque they are together: solid
+  // along the body, ever fainter over the last 24px, a ninth less with each step
+  const shades = await bar.evaluate(
+    (first, [length, width, count]) => {
+      const box = first.getBoundingClientRect();
+      const middle = box.top + box.height / 2;
+      const at = (offset) =>
+        document
+          .elementsFromPoint(box.left + offset, middle)
+          .filter((element) => element.parentNode === first.parentNode && element.matches("rect"))
+          .reduce((left, part) => left * (1 - Number(getComputedStyle(part).opacity)), 1);
+      return [
+        1 - at(box.width - length - width),
+        ...Array.from(
+          { length: count },
+          (_, index) => 1 - at(box.width - length + index * width + width / 2),
+        ),
+      ];
+    },
+    [FADE, STEP, STEPS],
+  );
+  const [body, ...fade] = shades;
+  expect(body).toBe(1);
+  for (const [index, shade] of fade.entries()) {
+    expect(shade).toBeCloseTo(1 - (index + 1) / (STEPS + 1), 1);
   }
   await streamEnded(page);
+});
+
+// the colour of the pixels along the middle of the bar, from the screenshot of it
+const lightness = (page, box) =>
+  page
+    .screenshot({
+      clip: { height: 1, width: box.width, x: box.x, y: Math.floor(box.y + box.height / 2) },
+    })
+    .then((png) =>
+      page.evaluate(
+        async ([base64, stride]) => {
+          const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+          const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+          const canvas = new OffscreenCanvas(image.width, image.height);
+          const context = canvas.getContext("2d");
+          context.drawImage(image, 0, 0);
+          const { data } = context.getImageData(0, 0, image.width, 1);
+          return Array.from(
+            { length: image.width },
+            (_, x) => data[x * stride] + data[x * stride + 1] + data[x * stride + 2],
+          );
+        },
+        [png.toString("base64"), RGBA],
+      ),
+    );
+
+// a screenshot in WebKit toggles a style sheet to take the animations in sync, which the policy of
+// the page refuses: the page of this test is one of a context which does not apply the policy
+test("the fade of a running bar has no seam: it only gets lighter to its end", async ({
+  baseURL: base,
+  browser,
+}) => {
+  const context = await browser.newContext({
+    ["baseURL"]: base,
+    ["bypassCSP"]: true,
+    viewport: DESKTOP,
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto("/lab");
+    const bar = barOf(page);
+    await expect(bar).toBeVisible();
+    await bar.scrollIntoViewIfNeeded();
+    const pixels = await lightness(page, await bar.boundingBox());
+    // from where the bar is whole (its first pixel is the antialiased edge of its start) to its
+    // end: a seam is a place lighter than the pixel after it - the edges of two steps which met at
+    // a fractional pixel, each covering part of it, show the surface between them
+    const whole = pixels.indexOf(Math.min(...pixels));
+    for (let index = whole + 1; index < pixels.length; index += 1) {
+      expect(pixels[index], `pixel ${index} of ${pixels.join(" ")}`).toBeGreaterThanOrEqual(
+        pixels[index - 1],
+      );
+    }
+    expect(pixels.at(-1)).toBeGreaterThan(pixels[whole]);
+  } finally {
+    await context.close();
+  }
 });
 
 test("under the narrow breakpoint the description moves into the details", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto("/lab");
   // a row without details keeps its description for assistive technology only
-  const plain = rowOfLabel(page, "Authorize").getByText("auth", { exact: true });
+  const plain = rowOfLabel(page, "Authorize").getByText("auth", { exact: true }).locator("..");
   expect(await widthOf(plain)).toBeLessThanOrEqual(1);
   // a row with details hides it, and writes it again as the first line of the details
   const opened = rowOfLabel(page, "Load the orders");
@@ -295,4 +366,86 @@ test("under the narrow breakpoint the description moves into the details", async
   await expect(inRow).toBeVisible();
   await expect(inDetails).toBeHidden();
   await streamEnded(page);
+});
+
+// -- the narrow screens: 320px is the width the reflow rule of WCAG names
+
+const SMALL = { height: 800, width: 320 };
+const SMALL_PHONE = { height: 800, width: 360 };
+const ROW = 32;
+const ROWS = 8;
+const controlOf = (item) =>
+  item.locator(":scope > details > summary, :scope > button, :scope > div").first();
+
+test("on a phone every row keeps its 32px, the running word under the time within them", async ({
+  page,
+}) => {
+  for (const size of [SMALL, SMALL_PHONE]) {
+    await page.setViewportSize(size);
+    await page.goto("/lab");
+    const rows = request(page).getByRole("listitem");
+    await expect(rows).toHaveCount(ROWS);
+    for (const item of await rows.all()) {
+      expect((await controlOf(item).boundingBox()).height).toBe(ROW);
+    }
+
+    // the word of a running span stands under its time, both in the height of the row
+    const duration = controlOf(rowOfLabel(page, "Render")).locator(":scope > span").nth(1);
+    expect(await duration.evaluate((cell) => cell.scrollHeight <= cell.clientHeight)).toBe(true);
+    await streamEnded(page);
+  }
+});
+
+test("a description without an icon takes no room of the row on a phone", async ({ page }) => {
+  await page.setViewportSize(SMALL);
+  await page.goto("/lab");
+  // with no details its box is taken out of the line, where it is still read; with details, off
+  const plain = rowOfLabel(page, "Authorize").getByText("auth", { exact: true }).locator("..");
+  expect(await plain.evaluate((box) => getComputedStyle(box).position)).toBe("absolute");
+  const opened = rowOfLabel(page, "Load the orders")
+    .locator("summary")
+    .getByText("orders", { exact: true });
+  expect(await opened.locator("..").evaluate((box) => getComputedStyle(box).display)).toBe("none");
+  await streamEnded(page);
+});
+
+test("a deep name keeps its width on a phone", async ({ page }) => {
+  await page.setViewportSize(SMALL);
+  await page.goto("/lab");
+  // the third level of the nesting: its name is not cut though the column is a few rems wide
+  const name = request(page).locator('span[title="Query"]');
+  await expect(name).toBeVisible();
+  expect(await name.evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(true);
+  await streamEnded(page);
+});
+
+test("the events of a span fit a phone without scrolling sideways", async ({ page }) => {
+  for (const size of [SMALL, SMALL_PHONE]) {
+    await page.setViewportSize(size);
+    await page.goto("/lab");
+    await row(page, "d1").click();
+    const events = page.getByRole("list", { exact: true, name: "Events" });
+    await expect(events.getByText("first.token")).toBeVisible();
+    const scrolling = await page.locator("#lab-span").evaluate(
+      (card) =>
+        [card, ...card.querySelectorAll("*")].filter((element) => {
+          const { overflowX } = getComputedStyle(element);
+          return (
+            (overflowX === "auto" || overflowX === "scroll") &&
+            element.scrollWidth > element.clientWidth
+          );
+        }).length,
+    );
+    expect(scrolling).toBe(0);
+    await streamEnded(page);
+  }
+});
+
+test("the dashboard stacks its two sections on a phone", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/");
+  const progress = await page.getByRole("heading", { exact: true, name: "Progress" }).boundingBox();
+  const newest = await page.getByRole("heading", { exact: true, name: "Newest" }).boundingBox();
+  expect(newest.x).toBe(progress.x);
+  expect(newest.y).toBeGreaterThan(progress.y);
 });

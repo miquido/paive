@@ -3068,11 +3068,12 @@ ui.waterfall(
 ```
 
 - Rows: an `ol` named by `label`, one `li` for each span, depth first, with `aria-level` the true
-    depth. A row has the name (indented by its depth, up to 12 levels, then it stays; the
-    `description` follows, muted; under 640px it leaves the row, see `tone`), a track with the bar
-    and the duration as text (tabular digits). Names which do not fit are cut with an ellipsis. Over
-    the track a scale of five marks, from 0 to the total, written by `format`; below 640px the track
-    narrows and the middle marks go
+    depth. A row has the name (indented by its depth, up to 12 levels, then it stays - under 640px
+    by a quarter of that, up to 4 levels, so a deep name keeps its width; the `description` follows,
+    muted; under 640px it leaves the row, see `tone`), a track with the bar and the duration as text
+    (tabular digits). Names which do not fit are cut with an ellipsis. Over the track a scale of
+    five marks, from 0 to the total, written by `format`; below 640px the track narrows and the
+    middle marks go
 - The axis: from the earliest `start` to the latest end of **every** span - also of those cut by
     `max_spans` - so the scale does not move when rows are cut. It runs from left to right also on a
     right-to-left page. When every span is an instant the range is nil: the spans are drawn as a
@@ -3127,15 +3128,16 @@ ui.waterfall(
     `1 h 02 min`, `0` for zero, with the decimal mark of the `Formats`)
 - Running spans: a `WaterfallRunning(elapsed=)` duration (finite, not negative, else a
     `ValidationError`) is a span which has not ended. Its bar reaches `start + elapsed` and is drawn
-    open: square, without the tick at its start, and fading out over its last 24px - not by colour
-    alone. One of no time yet is the tick of its start. Its visible duration is the elapsed time
-    followed by a muted word (`250 ms · running`, `Texts.waterfall_running`; under 640px the word
-    goes under the time), and the row says `running_text` in place of `span_text` ("starts at +1.50
-    s, still running"; `{start}` is required and the only placeholder; `None` is
-    `Texts.waterfall_running_text`), with the tone after it as for any span. It says no elapsed
-    time, so a focused row is not read again with each message of a live waterfall. The axis and the
-    marks take a running span as ending at `start + elapsed`; there is no clock of the library, the
-    application says how long each span has run
+    open: square, fading out over its last 24px - not by colour alone. Like any span it starts with
+    a tick, so one shorter than its fade keeps its start whole; one of no time yet is that tick
+    alone. Its visible duration is the elapsed time followed by a muted word (`250 ms · running`,
+    `Texts.waterfall_running`; under 640px the word goes under the time), and the row says
+    `running_text` in place of `span_text` ("starts at +1.50 s, still running"; `{start}` is
+    required and the only placeholder; `None` is `Texts.waterfall_running_text`), with the tone
+    after it as for any span. It says no elapsed time, so a focused row is not read again with each
+    message of a live waterfall. The axis and the marks take a running span as ending at
+    `start + elapsed`; there is no clock of the library, the application says how long each span has
+    run
 - Live updates: `live_endpoint` is the address of a stream of server-sent events (see
     [Server-Sent Events](frontend.md#server-sent-events); a text, or a handler or an `Endpoint`):
     once the page is ready the waterfall connects to it, and each message is the waterfall again -

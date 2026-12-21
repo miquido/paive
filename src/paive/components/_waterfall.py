@@ -37,6 +37,11 @@ from paive.texts import Texts, checked_text
 # how many levels of nesting move the name to the right - deeper ones sit at the last indent, the
 # ``aria-level`` of a row stays the true one
 _MAX_INDENT: Final = 12
+# on a narrow screen a level moves the name a quarter of what it does elsewhere, and the name stops
+# moving at the fourth: the name column is a few rems wide there, and a deep name would keep none
+# of it
+_NARROW_INDENT: Final = 0.25
+_NARROW_MAX_INDENT: Final = 4
 # the number of marks on the scale, the first and the last are always shown
 _SCALE_MARKS: Final = 5
 # the board's widths where there is room: the name and the duration grow to them last, and the
@@ -48,17 +53,20 @@ _TICK_WIDTH: Final = 2
 _BAR_TOP: Final = "31.25%"
 _BAR_HEIGHT: Final = "37.5%"
 # the open end of a running span fades out over its last 24px: the bar is drawn whole again for the
-# body and for each step of 3px, and each is cut to its part by a clip of its own box (an SVG of the
-# markup has no gradient, and a mask of an SVG element is not drawn by WebKit) - a bar shorter than
-# the fade keeps the end of it
+# body, and for each step of 3px up to the end of the bar, each cut by a clip of its own box (an SVG
+# of the markup has no gradient, and a mask of an SVG element is not drawn by WebKit). The steps
+# lie one over another, from the start of the bar to the end of their own step: the edge of a step
+# ends on the steps under it, so two edges never meet at a fractional pixel, which would show a
+# seam. A step adds 1 / (step + 2) of opacity, so the pile at the place of step n is
+# 1 - (n + 1) / (_FADE_STEPS + 1) of the colour. A bar shorter than the fade keeps the start of it:
+# the tick, drawn whole
 _FADE_STEPS: Final = 8
 _FADE_STEP: Final = 3
 _OPEN_BODY: Final = htmx.style(clip_path=f"inset(0 {_FADE_STEPS * _FADE_STEP}px 0 0)")
 _OPEN_END: Final[Sequence[Style]] = tuple(
     htmx.style(
-        clip_path=f"inset(0 {(_FADE_STEPS - 1 - step) * _FADE_STEP}px 0 "
-        f"calc(100% - {(_FADE_STEPS - step) * _FADE_STEP}px))",
-        opacity=round(1 - (step + 1) / (_FADE_STEPS + 1), 2),
+        clip_path=f"inset(0 {(_FADE_STEPS - 1 - step) * _FADE_STEP}px 0 0)",
+        opacity=round(1 / (step + 2), 2),
     )
     for step in range(_FADE_STEPS)
 )
@@ -140,7 +148,15 @@ _NAME: Final = htmx.style(
     },
 )
 _INDENTS: Final[Mapping[int, Style]] = {
-    level: htmx.style(padding_inline_start=f"{level}rem") for level in range(1, _MAX_INDENT + 1)
+    level: htmx.style(
+        padding_inline_start=f"{level}rem",
+        media={
+            NARROW: {
+                "padding-inline-start": f"{min(level, _NARROW_MAX_INDENT) * _NARROW_INDENT:g}rem"
+            }
+        },
+    )
+    for level in range(1, _MAX_INDENT + 1)
 }
 _TRUNCATED: Final = htmx.style(
     min_width=0, overflow="hidden", text_overflow="ellipsis", white_space="nowrap"
@@ -161,25 +177,45 @@ _RUNNING_SEPARATOR: Final = htmx.style(media={NARROW: {"display": "none"}})
 # ``NARROW`` the row has no room for the text: with inline details it is written again at the head
 # of them (``_DETAILS_DESCRIPTION``) and goes here, without, it stays for assistive technology only.
 # The icon stays, so a warning or an error is not told by the colour of its bar alone
-_ROW_DESCRIPTION: Final = htmx.style(
-    display="flex", align_items="center", gap="0.25rem", min_width=0
-)
-_MOVED_TEXT: Final = htmx.style(media={NARROW: {"display": "none"}})
-_SPOKEN_TEXT: Final = htmx.style(
-    media={
-        NARROW: {
-            "position": "absolute",
-            "width": "1px",
-            "height": "1px",
-            "margin": "-1px",
-            "padding": 0,
-            "border": 0,
-            "overflow": "hidden",
-            "clip-path": "inset(50%)",
-            "white-space": "nowrap",
-        }
-    },
-)
+_MOVED: Final[Mapping[str, str | int | float]] = {"display": "none"}
+_SPOKEN: Final[Mapping[str, str | int | float]] = {
+    "position": "absolute",
+    "width": "1px",
+    "height": "1px",
+    "margin": "-1px",
+    "padding": 0,
+    "border": 0,
+    "overflow": "hidden",
+    "clip-path": "inset(50%)",
+    "white-space": "nowrap",
+}
+
+
+def _description_box(leaves: Mapping[str, str | int | float] | None, /) -> Style:
+    return htmx.style(
+        display="flex",
+        align_items="center",
+        gap="0.25rem",
+        min_width=0,
+        media=None if leaves is None else {NARROW: leaves},
+    )
+
+
+_ROW_DESCRIPTION: Final = _description_box(None)
+_MOVED_TEXT: Final = htmx.style(media={NARROW: _MOVED})
+_SPOKEN_TEXT: Final = htmx.style(media={NARROW: _SPOKEN})
+
+
+class _Leaving(NamedTuple):
+    # what leaves the row under ``NARROW``: the text beside an icon, or - with no icon - the whole
+    # box of the description, as a box which stayed would still take the gap of the name. The box
+    # has its own display, so the rule of the narrow screen sits in the same style, after it
+    text: Style
+    box: Style
+
+
+_MOVING: Final = _Leaving(_MOVED_TEXT, _description_box(_MOVED))
+_SPEAKING: Final = _Leaving(_SPOKEN_TEXT, _description_box(_SPOKEN))
 _DETAILS_DESCRIPTION: Final = htmx.style(
     display="none",
     align_items="center",
@@ -258,8 +294,8 @@ STYLES: Final = Styles.of(
     _RUNNING_WORD,
     _RUNNING_SEPARATOR,
     _ROW_DESCRIPTION,
-    _MOVED_TEXT,
-    _SPOKEN_TEXT,
+    _MOVING,
+    _SPEAKING,
     _DETAILS_DESCRIPTION,
     _DESCRIPTION_ICON,
     (style for style in _TONE_TEXT.values() if style is not None),
@@ -279,9 +315,10 @@ STYLES: Final = Styles.of(
 )
 
 
-def _finite_start(value: float) -> float:
+def _finite_moment(value: float) -> float:
+    # a span start and an event are moments of the one axis
     if not isfinite(value):
-        raise ValueError("A waterfall span start has to be finite")
+        raise ValueError(f"A waterfall moment has to be finite, got {value!r}")
 
     return value
 
@@ -303,13 +340,6 @@ def _finite_duration(value: float | WaterfallRunning) -> float | WaterfallRunnin
         return value
 
     return _finite_length(value, what="A waterfall span duration")
-
-
-def _finite_at(value: float) -> float:
-    if not isfinite(value):
-        raise ValueError(f"A waterfall mark moment has to be finite, got {value!r}")
-
-    return value
 
 
 def _key(value: str | None) -> str | None:
@@ -349,7 +379,7 @@ class WaterfallMark(State):
     """
 
     label: Annotated[str, Verifier(named("A waterfall mark label"))]
-    at: Annotated[float, Verifier(_finite_at)]
+    at: Annotated[float, Verifier(_finite_moment)]
 
 
 class WaterfallSpan(State):
@@ -404,7 +434,7 @@ class WaterfallSpan(State):
     """
 
     label: Annotated[str, Verifier(named("A waterfall span label"))]
-    start: Annotated[float, Verifier(_finite_start)]
+    start: Annotated[float, Verifier(_finite_moment)]
     duration: Annotated[float | WaterfallRunning, Verifier(_finite_duration)]
     key: Annotated[str | None, Verifier(_key)] = None
     tone: Tone = "info"
@@ -503,11 +533,9 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
         () if extent == 0 else (_OPEN_BODY, *_OPEN_END) if running else (None,)
     )
     return svg.svg(
-        # a finished span starts with a tick and has rounded corners, a running one fades out at its
-        # open end - one of no length yet is the tick of its start alone
-        None
-        if parts and running
-        else svg.rect(
+        # every span starts with a tick, a running one too: a bar shorter than its fade is nearly
+        # clipped away, the tick keeps its start whole - one of no length yet is the tick alone
+        svg.rect(
             x=_percent(begin),
             y=_BAR_TOP,
             width=_TICK_WIDTH,
@@ -546,9 +574,9 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
     )
 
 
-def _description(span: WaterfallSpan, outer: Style, text: Style | None, /) -> Node | None:
+def _description(span: WaterfallSpan, outer: Style, leaving: _Leaving | None, /) -> Node | None:
     # a warning or an error has its icon before the text, both in the readable colour of the tone;
-    # the others are the muted text alone. ``text`` is the style of the text alone
+    # the others are the muted text alone
     name: IconName | None = _TONE_ICONS.get(span.tone)
     if name is None and span.description is None:
         return None
@@ -558,11 +586,16 @@ def _description(span: WaterfallSpan, outer: Style, text: Style | None, /) -> No
         htmx.span(
             span.description,
             title=span.description,
-            css=[_TRUNCATED] if text is None else [_TRUNCATED, text],
+            css=[_TRUNCATED, leaving.text]
+            if leaving is not None and name is not None
+            else [_TRUNCATED],
         )
         if span.description is not None
         else None,
-        css=[outer, *(picked(_TONE_TEXT, span.tone, "waterfall tone") if name else [MUTED])],
+        css=[
+            outer if leaving is None or name is not None else leaving.box,
+            *(picked(_TONE_TEXT, span.tone, "waterfall tone") if name else [MUTED]),
+        ],
     )
 
 
@@ -572,17 +605,22 @@ def _offset(seconds: float, format: Callable[[float], str], /) -> str:  # noqa: 
     return format(seconds) if seconds >= 0 else f"-{format(-seconds)}"
 
 
+class _Words(NamedTuple):
+    # the texts of a waterfall, resolved once for all its rows
+    span: str
+    running: str
+    running_word: str
+    events: str
+    mark: str
+    tones: Mapping[Tone, str | None]
+
+
 def _row(
     row: _Row,
     low: float,
     length: float,
     format: Callable[[float], str],  # noqa: A002
-    span_text: str,
-    running_text: str,
-    running_word: str,
-    events_text: str,
-    mark_text: str,
-    tone_texts: Mapping[Tone, str | None],
+    words: _Words,
     list_id: str | None,
     current: str | None,
     /,
@@ -593,7 +631,7 @@ def _row(
     elapsed: str = format(reach)
     detail: Child | Action = span.detail
     marks: Sequence[str] = [
-        mark_text.format(label=mark.label, time=_offset(mark.at - low, format))
+        words.mark.format(label=mark.label, time=_offset(mark.at - low, format))
         for mark in span.marks
     ]
     # a row with a node or events opens to show them; an ``Action`` row is a button, it has no
@@ -602,7 +640,7 @@ def _row(
     cells: Sequence[Node] = [
         htmx.span(
             htmx.span(span.label, title=span.label, css=[_TRUNCATED, _LABEL]),
-            _description(span, _ROW_DESCRIPTION, _MOVED_TEXT if openable else _SPOKEN_TEXT),
+            _description(span, _ROW_DESCRIPTION, _MOVING if openable else _SPEAKING),
             css=[_NAME, *([_INDENTS[min(depth, _MAX_INDENT)]] if depth > 0 else [])],
         ),
         _track(span, reach, running, low, length),
@@ -612,7 +650,7 @@ def _row(
                 elapsed,
                 htmx.span(
                     htmx.span(" · ", css=_RUNNING_SEPARATOR),
-                    running_word,
+                    words.running_word,
                     css=[MUTED, _RUNNING_WORD],
                 )
                 if running
@@ -624,11 +662,11 @@ def _row(
                     [
                         # a running span says no duration: its text stays the same from one message
                         # of a live waterfall to the next
-                        running_text.format(start=format(span.start - low))
+                        words.running.format(start=format(span.start - low))
                         if running
-                        else span_text.format(start=format(span.start - low), duration=elapsed),
-                        *([tone_text] if (tone_text := tone_texts[span.tone]) else []),
-                        *([f"{events_text}: {'; '.join(marks)}"] if marks else []),
+                        else words.span.format(start=format(span.start - low), duration=elapsed),
+                        *([tone_text] if (tone_text := words.tones[span.tone]) else []),
+                        *([f"{words.events}: {'; '.join(marks)}"] if marks else []),
                     ]
                 ),
                 css=VISUALLY_HIDDEN,
@@ -694,7 +732,7 @@ def _row(
                 _description(span, _DETAILS_DESCRIPTION, None),
                 detail,
                 htmx.div(
-                    htmx.p(events_text, css=_EVENTS_TITLE),
+                    htmx.p(words.events, css=_EVENTS_TITLE),
                     htmx.ul([htmx.li(line) for line in marks], css=_EVENTS_LIST),
                     css=_EVENTS,
                 )
@@ -836,11 +874,6 @@ def waterfall(
         frozenset({"start", "duration"}),
         required=frozenset({"start", "duration"}),
     )
-    mark_row_text: str = checked_text(
-        texts.waterfall_mark_text,
-        frozenset({"label", "time"}),
-        required=frozenset({"label", "time"}),
-    )
     running_row_text: str = checked_text(
         accessible_name(running_text, what="The running text of a waterfall")
         if running_text is not None
@@ -848,13 +881,20 @@ def waterfall(
         frozenset({"start"}),
         required=frozenset({"start"}),
     )
-    # the tone said in words: the plain one says nothing
-    tone_texts: Mapping[Tone, str | None] = {
-        "info": None,
-        "success": texts.waterfall_success_text,
-        "warning": texts.waterfall_warning_text,
-        "error": texts.waterfall_error_text,
-    }
+    words: _Words = _Words(
+        span=row_text,
+        running=running_row_text,
+        running_word=texts.waterfall_running,
+        events=texts.waterfall_events_text,
+        mark=texts.waterfall_mark_text,
+        # the tone said in words: the plain one says nothing
+        tones={
+            "info": None,
+            "success": texts.waterfall_success_text,
+            "warning": texts.waterfall_warning_text,
+            "error": texts.waterfall_error_text,
+        },
+    )
     more_text: str = checked_text(
         more if more is not None else texts.waterfall_more, frozenset({"shown", "total"})
     )
@@ -886,12 +926,7 @@ def waterfall(
                     walked.low,
                     length,
                     format,
-                    row_text,
-                    running_row_text,
-                    texts.waterfall_running,
-                    texts.waterfall_events_text,
-                    mark_row_text,
-                    tone_texts,
+                    words,
                     list_id,
                     current,
                 )

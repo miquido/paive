@@ -1396,19 +1396,24 @@ def span_panel(selected: str | None = None) -> Node:
             Term(name="Status", value="error" if record.failed else "ok"),
             *(Term(name=name, value=value) for name, value in record.attributes.items()),
         ),
-        ui.table(
-            ["Event", "At", "Attributes"],
-            [
-                [
+        # a list, not a table: its rows fit a narrow screen, which a table of three columns would
+        # scroll sideways
+        ui.list_view(
+            *(
+                ui.list_row(
                     event.name,
-                    f"+{event.at:.2f} s",
-                    ", ".join(f"{name}={value}" for name, value in event.attributes.items()),
-                ]
+                    description=", ".join(
+                        f"{name}={value}" for name, value in event.attributes.items()
+                    )
+                    or None,
+                    trailing=f"+{event.at:.2f} s",
+                )
                 for event in record.events
-            ],
+            ),
             label="Events",
-            empty="No events.",
-        ),
+        )
+        if record.events
+        else ui.text("No events.", tone="muted"),
         title=record.name,
     )
 

@@ -125,7 +125,10 @@ code and data views and the charts. Changes of the look which applications notic
     640px the text of the description of a row leaves it, and is the first line of the details of a
     row with inline details, or for assistive technology only; the icon of a warning or an error
     stays in the row. The bar of a running span fades out over its last 24px (was closed by a
-    dashed tick); one of no time yet is the tick of its start.
+    dashed tick), as steps which lie one over another, so no seam shows at a fractional pixel; every
+    span starts with a tick, so a running one shorter than its fade keeps its start whole. Under
+    640px the name moves a quarter of what it does elsewhere per level, up to 4 levels, and a
+    description without an icon takes no room of the row.
 - **Breaking:** the default words of a pending chat item: `Texts.typing_text` is "Writing…" (was
     "Typing…") and `Texts.chat_step_pending_text` is "Working…" (was "In progress…"); an
     application which shows the old words sets them in its `Texts`.
