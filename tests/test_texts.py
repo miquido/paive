@@ -169,6 +169,15 @@ OUTSIDE_UI = {
     "chat_composer_attached_text",
     # the words of the chips of a ``ChatAttachment``, which no parameter replaces
     "chat_attachment_download_label",
+    # what the composer says under its field while it holds a message, and of a send which got
+    # no answer, and the words of its refused files: said from ``Texts`` alone
+    "chat_composer_keys_text",
+    "chat_composer_not_sent_text",
+    "chat_composer_wrong_type",
+    "chat_composer_too_large",
+    "chat_composer_too_many",
+    # the button of the messages which arrived while the reader was scrolled up
+    "chat_log_new_text",
     "file_size_bytes_text",
     "file_size_kilobytes_text",
     "file_size_megabytes_text",

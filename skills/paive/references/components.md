@@ -615,12 +615,23 @@ def editing(value: str, error: str | None = None) -> Node:
 
 ## Chat
 
-- `ui.chat_log(*messages, label, id, live_endpoint=None)`: a named, focusable `role="log"` (`id` is a
-    string or a `Target`). The client script shows its end when it appears and keeps it in view as
-    messages arrive, only while the reader is at the end. With `live_endpoint` (an address) it
+- `ui.chat_log(*messages, label, id, live_endpoint=None, empty=None)`: a named, focusable
+    `role="log"` (`id` is a string or a `Target`). The client script shows its end when it appears
+    and keeps it in view as messages arrive, only while the reader is at the end; to a reader
+    scrolled up a floating button tells how many arrived (`Texts.chat_log_new_text`, `"New
+    messages: {count}"`, hook `CHAT_NEW`) and scrolls to the end. `empty` is a
+    `ChatEmpty(title, description=None)` (exported by `paive.components`): a spark, the title and a
+    muted line, shown only while the log holds no item, the spark glinting once as it appears
+    (never under reduced motion). With `live_endpoint` (an address) it
     connects to a stream of server-sent events once the page is ready and puts each message of the
     stream - a `chat_message`, `chat_step` or `chat_notice` - at its end; a finite stream ends with
     `STREAM_END`.
+- `ui.chat_earlier(*, endpoint, loading=None)`: the first item of a log with earlier messages: it
+    asks `endpoint` (`GET`) once when scrolled into view and is replaced by the answer - the earlier
+    messages, oldest first, led by another `chat_earlier` while more remain; the log is `aria-busy`
+    meanwhile (`Texts.chat_earlier_loading`) and what the reader sees stays in place.
+- `ui.chat_closed(text, *, id=None)`: in place of the composer of a conversation which takes no
+    more messages, a lock icon and the reason; a blank `text` is a `MarkupError`.
 - `ui.chat_message(content, *, author, side="incoming", at=None, status=None, id=None,
       attachments=(), retry=None)`: the author
     is always written (not told by side or colour alone); `content` is any node, such as
@@ -651,11 +662,16 @@ def editing(value: str, error: str | None = None) -> Node:
     unknown `tone` is a `MarkupError`.
 - `ui.chat_composer(*, endpoint, target, name="message", label=None, placeholder=None,
       send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)`:
-    a form with a growing text area and a Send button. It posts the text as `name`, puts the answer
+    one row (at most 720px) of a field holding a growing text area (and the attach button and chips)
+    and a Send button beside it, secondary while the composer holds no message and primary once it
+    does, never disabled; `label` names the area for assistive technology only. It posts the text as `name`, puts the answer
     (`chat_message`s) at the end of `target` (a CSS selector such as `"#chat"`, or the `Target` of
     the log; `swap="beforeend"`). The text area is cleared as soon as the request is built and put back, caret at its end, when the request
-    fails (4xx, 5xx, no answer), only while the area is still empty. Enter sends, Shift+Enter writes
-    a new line. The server refuses a message (an empty one) with a 4xx and the error text as the
+    fails (4xx, 5xx, no answer), only while the area is still empty; no answer at all also shows
+    `Texts.chat_composer_not_sent_text` under the field (hook `CHAT_NOT_SENT`). Enter sends,
+    Shift+Enter writes a new line; a composer holding no message (blank text, no file) sends
+    nothing. While the area holds a text the keys are told under it in place of `hint`
+    (`Texts.chat_composer_keys_text`): do not write them in `hint`. The server refuses a message (an empty one) with a 4xx and the error text as the
         body: `fragment_response(htmx.fragment("Write a message first."), status_code=422)`. The body of
     any 4xx or 5xx answer goes into the error element of the text area (`<area id>-error`), never
     into the log or over the text, so what was typed stays; `error=` fills that element from the
@@ -670,8 +686,13 @@ def editing(value: str, error: str | None = None) -> Node:
     it holds files too, while a text of only their names, one a line, is not - and told, with those
     put back, in a polite status
     (`Texts.chat_composer_attached_text`, `"{names} attached"`); Enter sends files with a blank
-    text; the files are taken at send and put back when it fails (not 2xx, or a stream
-    which placed no item), as the text is. The file input is `<area id>-attachments`, its client
+    text; the files of a message on their way stay as chips marked `Texts.drop_zone_uploading` with
+    a bar, no other file is taken meanwhile, and the cancel button of a chip
+    (`Texts.drop_zone_cancel_label`) aborts the whole message and gives its text and files back;
+    they go when the answer comes and are put back when it fails (not 2xx, no answer, or a stream
+    which placed no item), as the text is. A refused file is a red-edged chip with one word of its
+    cause (`Texts.chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`),
+    the reason in full under the field. The file input is `<area id>-attachments`, its client
     error `<area id>-attachments-error`. A size, of a file held and of a sent chip alike, is
     written by the `chat_attachment_*_text` words of `Texts` and the marks of the `Formats`, which
     the server puts on the composer. Read the body with `read_multipart(request, limit=...)`,

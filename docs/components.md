@@ -299,7 +299,7 @@ Accessibility:
 | ------------------------------------------ | -------------------------------------------- |
 | `icon(name, *, label=None, size="medium")` | A small drawn icon in the colour of its text |
 
-There are 85 stroke icons, named in `ICON_NAMES` (the literal type is `IconName`). Those up to `fit`
+There are 86 stroke icons, named in `ICON_NAMES` (the literal type is `IconName`). Those up to `fit`
 are the library's own drawings; the rest are drawn after [Lucide](https://lucide.dev) (ISC licence;
 `database`, `square`, `command` and `code` derive from Feather and `list` follows its drawing, also
 MIT - the notice ships as `src/paive/components/lucide.LICENSE`). `settings` and `sliders` draw the
@@ -2227,11 +2227,13 @@ async def preview(request):
 
 | Component                                                                                                                                                              | Purpose                                                                     |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `chat_log(*messages, label, id, live_endpoint=None)`                                                                                                                   | The conversation, in a scrolling, named log                                 |
+| `chat_log(*messages, label, id, live_endpoint=None, empty=None)`                                                                                                       | The conversation, in a scrolling, named log                                 |
+| `chat_earlier(*, endpoint, loading=None)`                                                                                                                              | The first item of a log, which loads the earlier messages                   |
 | `chat_message(content, *, author, side="incoming", at=None, status=None, id=None, attachments=())`                                                                     | One message                                                                 |
 | `chat_step(title, *details, description=None, status=None, at=None, id=None)`                                                                                          | One action on the way to a reply, a compact row                             |
 | `chat_notice(text, *, tone="info", at=None, id=None)`                                                                                                                  | One muted line for what is no message                                       |
 | `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)` | The form which sends a message                                              |
+| `chat_closed(text, *, id=None)`                                                                                                                                        | What stands in place of the composer of a closed conversation               |
 | `chat_stream(items, /)`                                                                                                                                                | The answer of the composer as a stream: the items of a reply as they change |
 | `typing(text=None)`                                                                                                                                                    | A status that the other side is writing                                     |
 
@@ -2251,7 +2253,7 @@ ui.chat_log(
 ui.chat_composer(
     endpoint="support/send",
     target=LOG,
-    hint="Enter sends, Shift+Enter starts a new line",
+    hint="Questions about orders and refunds.",
     id="support-message",
 )
 ui.typing("Ada is writing…")
@@ -2333,10 +2335,50 @@ LOG = Target(id="support-log")
 ui.chat_log(label="Conversation", id=LOG, live_endpoint="support/events")
 ```
 
+A log can start with what it shows while it is empty, or with the source of the messages before
+those shown, and a conversation which takes no more messages shows why in place of its composer:
+
+```python
+from paive import Target, ui
+from paive.components import ChatEmpty
+
+LOG = Target(id="support-log")
+
+ui.chat_log(
+    label="Conversation",
+    id=LOG,
+    empty=ChatEmpty(title="Ask support", description="Orders, refunds and deliveries."),
+)
+ui.chat_log(
+    ui.chat_earlier(endpoint="support/earlier?before=message-7"),
+    ui.chat_message("Hello", author="Support"),
+    label="Conversation",
+    id=LOG,
+)
+ui.chat_closed("This conversation is closed. Start a new one to ask support.")
+```
+
 - `chat_log` is a focusable `role="log"` region, which assistive technology reads new messages of
     politely. `id` is its id or the `Target` which holds it. The client script shows the end of the
     log when it first appears and keeps it in view as messages arrive, only while the reader is at
-    the end: one who scrolled up is left there (no smooth scrolling under `prefers-reduced-motion`)
+    the end: one who scrolled up is left there (no smooth scrolling under `prefers-reduced-motion`),
+    and a floating button at the bottom of the log tells how many messages arrived meanwhile
+    (`chat_log_new_text` of `Texts`, `New messages: {count}`, the hook `CHAT_NEW`); it scrolls to
+    the end and gives the focus to the log, and goes as soon as the end is reached
+- `empty` of `chat_log` is a `ChatEmpty(title, description=None)`: a spark, the `title` and one
+    muted line, centred, shown only while the log holds no item (by style alone: the first message
+    to arrive hides it). The spark glints once each time it appears, never under
+    `prefers-reduced-motion`. A blank `title` or `description` is refused with a `ValidationError`
+- `chat_earlier(endpoint=)` is the first item of a log with more messages before those shown: the
+    dots and `loading` (`chat_earlier_loading` of `Texts`, `Loading earlier messages`). It asks
+    `endpoint` once (`GET`), when it is scrolled into view, and is replaced by the answer
+    (`outerHTML`): the earlier messages, oldest first, led by another `chat_earlier` while more
+    remain (or a `chat_notice` of the start of the conversation). Meanwhile the log is `aria-busy`,
+    and what the reader sees stays in place as the messages go in above it. A log which opens at its
+    end asks nothing until the reader scrolls up
+- `chat_closed(text)` stands in place of the composer of a conversation which takes no more
+    messages: a lock icon and the reason, as wide as the composer. A blank `text` is refused with a
+    `MarkupError`
 - `chat_message`: the `author` is always written, so who spoke is never told by the side or the
     colour alone. `content` is any node, `ui.markdown(..., breaks=True)` for formatting; in the
     bubble code stands on the surface and a block of code wraps, so nothing scrolls sideways.
@@ -2389,9 +2431,20 @@ ui.chat_log(label="Conversation", id=LOG, live_endpoint="support/events")
     message can be typed meanwhile, and put back - with the caret at its end - when the request
     fails (a `4xx`, a `5xx` or no answer), only into an area which is still empty: what was typed
     meanwhile is kept. The focus stays in the area. The client script sends on Enter and writes a
-    new line on Shift+Enter, except while an input method is composing a character; a blank text is
-    not sent that way. The Send button is for whoever does not use the keyboard for it. The `hint`
-    is the place to tell about the keys, in the language of the page
+    new line on Shift+Enter, except while an input method is composing a character; a composer which
+    holds no message (a blank text and no file) sends nothing, by Enter or by Send. The Send button
+    is never disabled: it is secondary while the composer holds no message and primary as soon as it
+    does. While the area holds a text, the keys are told under it in place of the `hint`
+    (`chat_composer_keys_text` of `Texts`, `Enter sends, Shift+Enter adds a line`): the `hint` is
+    for what the composer takes, not for the keys
+- The composer is one row, at most 720px wide: the field (the attach button and the chips of the
+    files inside it) and Send beside it, at the bottom of the row. `label` names the area for
+    assistive technology only (`chat_composer_label` of `Texts` when `None`); `placeholder` is the
+    text shown in the empty area
+- A request which gets no answer at all (the connection failed, not a stop) shows
+    `chat_composer_not_sent_text` of `Texts` (`Not sent. Check the connection and try again.`, the
+    hook `CHAT_NOT_SENT`) in the error element of the area and marks it `aria-invalid`; the text and
+    the files are put back as after a refusal
 - A refusal is answered with a `4xx` status and the text of the error as the body. The body of any
     answer of a `4xx` or `5xx` status is put into the error element of the text area
     (`<area id>-error`, `hx-status:4xx` and `hx-status:5xx`, `innerHTML`), never into `target` -
@@ -2522,9 +2575,17 @@ async def send(request: Request) -> Response:
 - The files a drop or a paste adds, and those put back after a failed send, are told in a polite
     status by their names, joined in the language of the page: `chat_composer_attached_text` of
     `Texts` (`{names} attached`)
-- The files are taken out of the composer when the message is sent and put back when the send fails
-    (an answer which is not `2xx`, or a stream which placed no item), as the text is, only into a
+- The files of a message on their way stay in the composer as chips marked `drop_zone_uploading` of
+    `Texts` (`Uploading`) with a bar, and the composer takes no other file meanwhile. The button of
+    such a chip (`drop_zone_cancel_label`, `Cancel upload {name}`) cancels the whole message: the
+    request is aborted and its text and files are back in the composer. The chips go when the answer
+    comes (`2xx`, or the stream opens) and are files held again when the send fails (an answer which
+    is not `2xx`, no answer, or a stream which placed no item), as the text is put back, only into a
     composer which holds none meanwhile
+- A file the script refuses is a chip with a red edge, its name and one word of its cause
+    (`chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many` of `Texts`:
+    `Not supported`, `Too large`, `Too many`) and a button which dismisses it; the reason in full is
+    the error under the field
 - Read the body with `read_multipart(request, limit=...)` and keep the `limit` low: all of the body
     is held, and the memory is three to four times its size. The names and types of the files are
     those the browser sent, never to be trusted; the count, size and type are checked on the server
@@ -2540,8 +2601,8 @@ async def send(request: Request) -> Response:
     (`{size}` is the number, written by the `Formats`, kilobytes and megabytes of 1000 with one
     decimal at most, rounded half up). It is the one rule of a size: the server puts the steps, the
     words and the marks on the composer, and the script writes the chips of the files it holds by
-    them, so a file shows the same size held and sent (`1 000 kB`, `1.2 MB`). A message with
-    attachments and no content has no bubble. There are no thumbnails
+    them, so a file shows the same size held and sent (`1 000 kB`, `1.2 MB`). A chip starts with a
+    file icon. A message with attachments and no content has no bubble. There are no thumbnails
 
 ### A reply which grows
 

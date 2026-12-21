@@ -63,6 +63,31 @@ code and data views and the charts. Changes of the look which applications notic
 - The status of a `ui.chat_message` or `ui.chat_step` and a `ui.chat_notice` of a tone other than
     `info` show the icon of the tone before the text (also the Stopped and Interrupted ends of a
     pending item); the time of a notice follows its text after a dot, in the muted plain look.
+- `ui.chat_closed(text, *, id=None)`: the line which stands in place of the composer of a
+    conversation which takes no more messages, a lock icon and the reason (required, not blank).
+- `ui.chat_earlier(*, endpoint, loading=None)`: the first item of a `chat_log`, which asks for the
+    earlier messages once it is scrolled into view and is replaced by them (and by another
+    `chat_earlier` while more remain). The log is `aria-busy` meanwhile and what the reader sees
+    stays in place. New text: `Texts.chat_earlier_loading` (`Loading earlier messages`).
+- `chat_log(empty=)` with `ChatEmpty(title, description=None)` (exported by `paive.components`):
+    what an empty log shows, a centred spark, a title and a muted line, gone as soon as the log
+    holds an item. The spark glints once each time it appears, never under reduced motion.
+- A `chat_log` tells of the messages which arrive while the reader is scrolled up with a floating
+    button at its bottom (`Texts.chat_log_new_text`, `New messages: {count}`, hook `CHAT_NEW`),
+    which scrolls to the end; it goes when the end is reached.
+- The chat composer keeps the files of a message on their way as chips marked `Uploading` with a
+    bar (`Texts.drop_zone_uploading`) and a button which cancels the whole message
+    (`Texts.drop_zone_cancel_label`) and gives its text and files back; it takes no other file
+    meanwhile. A refused file is a chip with a red edge and one word of its cause
+    (`Texts.chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`: `Not
+    supported`, `Too large`, `Too many`); the reason in full is the error under the field.
+- The chat composer says a message which got no answer at all (the connection failed) was not sent:
+    `Texts.chat_composer_not_sent_text` in the error under the field (hook `CHAT_NOT_SENT`), with the
+    text given back.
+- The chat composer tells the keys under the field while it holds a message
+    (`Texts.chat_composer_keys_text`, `Enter sends, Shift+Enter adds a line`), in place of its
+    `hint`.
+- The icon `"arrow-down"`.
 
 ### Changed
 
@@ -134,6 +159,19 @@ code and data views and the charts. Changes of the look which applications notic
     focus ring inside; notices between two lines; smaller typing dots in a wave; the composer
     without attachments in one row with a 40px field and a Send button 40 high and at least 88
     wide.
+- **Breaking:** the chat composer is one row at most 720px wide: the field (on `--pv-surface-2`,
+    with the focus and error bars of the fields) holds the attach button and the chips of the files,
+    and Send, 40 by at least 88, stands beside it at the bottom of the row. Its `label` names the
+    field for assistive technology only (no longer shown). Send is never disabled: secondary while
+    the field holds no message, primary as soon as it does; Send and Stop show icons. A blank
+    message (no text, no file) is no longer sent at all: the client script cancels it, so a
+    handler no longer sees one (it still refuses one sent without the script). The keys are told
+    by the composer itself (see Added): an application which wrote them in its `hint` should drop
+    them. The files of a message on their way stay in the composer as chips (were taken out at
+    once), and the attach button is disabled until the answer comes.
+- The file chips of a `chat_message` start with a file icon and are 32px high with a 1px edge.
+- After Retry of a `chat_message`, the focus goes to the message which replaced it (to its Retry
+    button when it has one again).
 - The code and data views: `code_block`, `json_block` and `json_view` on the page ground with 8px
     corners, `json_view` rows 24px with keys in the accent, numbers in `--pv-warn` and literals
     italic and muted; `text_diff` in a bordered frame with red and green line fills, tinted changed

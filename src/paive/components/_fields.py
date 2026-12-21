@@ -105,7 +105,7 @@ FIELD_TRANSITION: Final = f"{STATE_MOTION}, {_BAR_HIDE}"
 FIELD_FOCUS_TRANSITION: Final = f"{STATE_MOTION}, {_BAR_GROW}"
 # the bars of a box: 2px at its very bottom, edge to edge, clipped by the corners of the box - the
 # error one below the focus one. A state sets how wide each is (``--bar-focus``, ``--bar-error``)
-_FIELD_BARS: Final[Mapping[str, str]] = {
+FIELD_BARS: Final[Mapping[str, str]] = {
     "--bar-focus": "0%",
     "--bar-error": "0%",
     "background-image": (
@@ -117,12 +117,12 @@ _FIELD_BARS: Final[Mapping[str, str]] = {
     "background-size": "var(--bar-focus) 2px, var(--bar-error) 2px",
 }
 # the box of a field: a fill and no visible edge - the edge is transparent, which the forced-colors
-# mode draws. The focus and an error are a bar at the bottom of the box (``_FIELD_BARS``); the
+# mode draws. The focus and an error are a bar at the bottom of the box (``FIELD_BARS``); the
 # outline of the focus is transparent, drawn only in the forced-colors mode, which drops the bar.
 # The padding takes the edge in, so a one-line box is 2rem high; a select and an input are held at
 # that height. The states set ``background-color``, never the shorthand, which would drop the bars
 FIELD_INPUT: Final = htmx.style(
-    {**TEXT_STYLES["label-medium"], **_FIELD_BARS},
+    {**TEXT_STYLES["label-medium"], **FIELD_BARS},
     width="100%",
     padding="calc(0.5rem - 1px) calc(0.75rem - 1px)",
     color="var(--pv-text)",

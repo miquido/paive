@@ -2,6 +2,9 @@ import { expect } from "@playwright/test";
 import { HTTP, test, uniqueTitle } from "./fixtures.mjs";
 
 const EMPTY = /Write a message first\./u;
+const NOT_SENT = /Not sent\. Check the connection and try again\./u;
+const HINT = "Text, Markdown, CSV, PDF or images, up to 1 MB each.";
+const KEYS = "Enter sends, Shift+Enter adds a line";
 const TOO_LONG = /The message is too long\./u;
 const YOU = /^You/u;
 const BODY_LIMIT = 9000; // above the 8 KiB limit of the body in the showcase
@@ -21,19 +24,95 @@ const open = async (page) => {
 const sent = (log, text) =>
   log.getByRole("article").filter({ hasText: YOU }).filter({ hasText: text });
 
+// the server refuses every message, as the showcase refuses a blank one
+const refuseAll = (page) =>
+  page.route("**/chat/send", (route) =>
+    route.fulfill({
+      body: "Write a message first.",
+      contentType: "text/html",
+      status: HTTP.unprocessable,
+    }),
+  );
+
+test("a blank message is not sent, by Send or by Enter: no request leaves", async ({ page }) => {
+  let requests = 0;
+  await page.route("**/chat/send", (route) => {
+    requests += 1;
+    return route.continue();
+  });
+  const { area, composer, log } = await open(page);
+  await area.fill("   ");
+  await page.getByRole("button", { name: "Send" }).click();
+  await area.press("Enter");
+
+  await expect(area).toHaveValue("   ");
+  await expect(area).not.toHaveAttribute("aria-invalid", "true");
+  await expect(composer.getByText(EMPTY)).toHaveCount(0);
+  await expect(log.getByRole("article").filter({ hasText: YOU })).toHaveCount(0);
+  expect(requests).toBe(0);
+});
+
+test("Send is quiet while the field is empty and turns primary with a text", async ({ page }) => {
+  const { area } = await open(page);
+  const send = page.getByRole("button", { name: "Send" });
+  const fill = () => send.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const quiet = await fill();
+  await expect(send).toBeEnabled();
+  await area.fill("Hello");
+  await expect.poll(fill).not.toBe(quiet);
+  const primary = await fill();
+  const accent = await page.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue("--pv-accent").trim(),
+  );
+  expect(primary).toBe(
+    await page.evaluate((color) => {
+      const probe = document.createElement("span");
+      probe.style.color = color;
+      document.body.append(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    }, accent),
+  );
+  // only whitespace is no message: quiet again
+  await area.fill("  ");
+  await expect.poll(fill).toBe(quiet);
+});
+
+test("the keys are told under the field in place of the hint while it holds a text", async ({
+  page,
+}) => {
+  const { area, composer } = await open(page);
+  const hint = composer.getByText(HINT);
+  const keys = composer.getByText(KEYS);
+  await expect(hint).toBeVisible();
+  await expect(keys).toBeHidden();
+  await area.fill("Hello");
+  await expect(keys).toBeVisible();
+  await expect(hint).toBeHidden();
+  await expect(area).toHaveAccessibleDescription(`${HINT} ${KEYS}`);
+  await area.fill("");
+  await expect(hint).toBeVisible();
+  await expect(keys).toBeHidden();
+});
+
 test("a refused message shows its error in the composer, keeps the text and adds nothing", async ({
   page,
 }) => {
   page.tolerate(HTTP.unprocessable);
+  await refuseAll(page);
   const { area, composer, log } = await open(page);
-  await area.fill("   ");
+  await area.fill("Refused");
   await page.getByRole("button", { name: "Send" }).click();
 
   await expect(composer.getByText(EMPTY)).toBeVisible();
-  await expect(area).toHaveAccessibleDescription(EMPTY);
+  await expect(area).toHaveAccessibleDescription(new RegExp(`${EMPTY.source}$`, "u"));
   await expect(area).toHaveAttribute("aria-invalid", "true");
-  await expect(area).toHaveValue("   ");
+  await expect(area).toHaveValue("Refused");
   await expect(area).toBeFocused();
+  // the error replaces the hints under the field
+  await expect(composer.getByText(HINT)).toBeHidden();
+  await expect(composer.getByText(KEYS)).toBeHidden();
   await expect(log.getByText(EMPTY)).toHaveCount(0);
   await expect(log.getByRole("article").filter({ hasText: YOU })).toHaveCount(0);
 });
@@ -42,10 +121,12 @@ test("a good message after a refused one is appended, clears the area and the er
   page,
 }) => {
   page.tolerate(HTTP.unprocessable);
+  await refuseAll(page);
   const { area, composer, log } = await open(page);
-  await area.fill(" ");
+  await area.fill("Refused");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(area).toHaveAttribute("aria-invalid", "true");
+  await page.unrouteAll();
 
   const text = uniqueTitle("Ping");
   await area.fill(text);
@@ -55,7 +136,7 @@ test("a good message after a refused one is appended, clears the area and the er
   await expect(area).toHaveValue("");
   await expect(area).not.toHaveAttribute("aria-invalid", "true");
   await expect(composer.getByText(EMPTY)).toHaveCount(0);
-  await expect(area).toHaveAccessibleDescription(/^Enter sends, Shift\+Enter adds a line\.$/u);
+  await expect(area).toHaveAccessibleDescription(`${HINT} ${KEYS}`);
   await expect(area).toBeFocused();
 });
 
@@ -83,10 +164,14 @@ test("text typed while a refusal is on its way is kept", async ({ page }) => {
   });
   await page.route("**/chat/send", async (route) => {
     await gate;
-    await route.continue();
+    await route.fulfill({
+      body: "Write a message first.",
+      contentType: "text/html",
+      status: HTTP.unprocessable,
+    });
   });
   const { area, composer } = await open(page);
-  await area.fill("  ");
+  await area.fill("Refused");
   await page.getByRole("button", { name: "Send" }).click();
   // the area was cleared when the request was built; the answer is held back
   await expect(area).toHaveValue("");
@@ -118,17 +203,29 @@ test("a server failure shows its error in the composer, puts the text back and a
   await expect(log.getByRole("article").filter({ hasText: YOU })).toHaveCount(0);
 });
 
-test("a request which gets no answer puts the text back and marks nothing", async ({ page }) => {
+test("a request which gets no answer says it was not sent and puts the text back", async ({
+  page,
+}) => {
   page.tolerateNetworkFailure();
-  await page.route("**/chat/send", (route) => route.abort("failed"));
-  const { area, log } = await open(page);
+  let failing = true;
+  await page.route("**/chat/send", (route) => (failing ? route.abort("failed") : route.continue()));
+  const { area, composer, log } = await open(page);
   await area.fill("hello there");
   await page.getByRole("button", { name: "Send" }).click();
 
+  await expect(composer.getByText(NOT_SENT)).toBeVisible();
+  await expect(area).toHaveAttribute("aria-invalid", "true");
+  await expect(area).toHaveAccessibleDescription(new RegExp(`${NOT_SENT.source}$`, "u"));
   await expect(area).toHaveValue("hello there");
-  await expect(area).not.toHaveAttribute("aria-invalid", "true");
   await expect(area).toBeFocused();
   await expect(log.getByRole("article").filter({ hasText: YOU })).toHaveCount(0);
+
+  // the next send which is answered clears it
+  failing = false;
+  await area.press("Enter");
+  await expect(sent(log, "hello there")).toBeVisible();
+  await expect(composer.getByText(NOT_SENT)).toHaveCount(0);
+  await expect(area).not.toHaveAttribute("aria-invalid", "true");
 });
 
 test("a refusal with no message to show does not leave the area marked invalid", async ({
@@ -137,12 +234,14 @@ test("a refusal with no message to show does not leave the area marked invalid",
   page.tolerate(HTTP.unprocessable, HTTP.badRequest);
   let empty = false;
   await page.route("**/chat/send", (route) =>
-    empty
-      ? route.fulfill({ body: "", contentType: "text/html", status: HTTP.badRequest })
-      : route.continue(),
+    route.fulfill(
+      empty
+        ? { body: "", contentType: "text/html", status: HTTP.badRequest }
+        : { body: "Write a message first.", contentType: "text/html", status: HTTP.unprocessable },
+    ),
   );
   const { area, composer } = await open(page);
-  await area.fill(" ");
+  await area.fill("Refused");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(area).toHaveAttribute("aria-invalid", "true");
 

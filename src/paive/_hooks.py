@@ -38,6 +38,24 @@ CHAT_STREAMING: Final = "streaming"
 # client script keeps no open state of the reader for it, and gives the focus to the summary of the
 # step which replaced it once Approve or Reject was pressed
 CHAT_APPROVAL: Final = "chat-approval"
+# the Retry button of a message: the client script gives the focus to the message which replaced
+# it once its answer came, as the button goes with the message
+CHAT_RETRY: Final = "chat-retry"
+# the attribute the client script writes on the form of a composer while its text area holds a text
+# which is not blank, or it holds files to send: Send has the primary look, and the keys are told
+# under the field in place of the hint
+CHAT_FILLED: Final = "chat-filled"
+# the attribute of the form of a composer whose value is what its error says of a send which got
+# no answer at all (the connection failed)
+CHAT_NOT_SENT: Final = "chat-not-sent"
+# the first item of a log, which loads the earlier messages once it is scrolled into view: the log
+# is marked busy meanwhile, and the reader keeps their place in it
+CHAT_EARLIER: Final = "chat-earlier"
+# the button of a log which tells of the messages which arrived while the reader was scrolled up
+# and goes to its end: its value is the template of its text (``{count}``), ``-count`` the number
+# of those messages, which the client script writes, and the button is hidden while there is none
+CHAT_NEW: Final = "chat-new"
+CHAT_NEW_COUNT: Final = f"{CHAT_NEW}-count"
 
 # the attribute of the focusable wrapper of the drawing of a chart, whose values the client script
 # shows in a tip on hover and on the arrow keys; its value is the kind - ``marks`` (bars and slices,
@@ -152,6 +170,11 @@ DROP_ZONE_WRONG_TYPE: Final = f"{DROP_ZONE}-wrong-type"
 DROP_ZONE_TOO_LARGE: Final = f"{DROP_ZONE}-too-large"
 DROP_ZONE_TOO_MANY: Final = f"{DROP_ZONE}-too-many"
 DROP_ZONE_ADDED: Final = f"{DROP_ZONE}-added"
+# the short word a refused file shows in place of its reason, by the cause, where the zone gives
+# one (the chips of a chat composer): the reason is said in full in the error of the input
+DROP_ZONE_WRONG_TYPE_WORD: Final = f"{DROP_ZONE}-wrong-type-word"
+DROP_ZONE_TOO_LARGE_WORD: Final = f"{DROP_ZONE}-too-large-word"
+DROP_ZONE_TOO_MANY_WORD: Final = f"{DROP_ZONE}-too-many-word"
 DROP_ZONE_KILOBYTE: Final = f"{DROP_ZONE}-kilobyte"
 DROP_ZONE_MEGABYTE: Final = f"{DROP_ZONE}-megabyte"
 DROP_ZONE_BYTES_TEXT: Final = f"{DROP_ZONE}-bytes-text"
@@ -432,6 +455,10 @@ ENTER: Final = "pv-enter"
 SPIN: Final = "pv-spin"
 PULSE: Final = "pv-pulse"
 SLIDE: Final = "pv-slide"
+# the glint of the empty state of a chat log (internal): the star grows past its size and back,
+# two small sparks flash beside it; for a time of the motion tokens, so never under reduced motion
+GLINT_STAR: Final = "pv-glint-star"
+GLINT_SPARK: Final = "pv-glint-spark"
 # a loader (the ring of a spinner, the bar of an upload and its word): a busy area which holds one
 # dims what is around it, not the loader (base.css; a ``progress`` is a loader by its element)
 LOADER: Final = "loader"

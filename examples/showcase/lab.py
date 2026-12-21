@@ -43,6 +43,7 @@ from paive import view as view_of
 from paive.components import (
     AccordionItem,
     BulkAction,
+    ChatEmpty,
     Crumb,
     DescribedOption,
     FieldText,
@@ -826,6 +827,20 @@ def sections(base: str) -> Node:
             ui.steps("Cart", "Address", "Payment", current=1),
             ui.typing("Ada is writing…"),
             title="Feedback",
+        ),
+        ui.section(
+            # an empty conversation shows who it is with until the first message
+            ui.chat_log(
+                label="A new conversation",
+                id="lab-chat",
+                empty=ChatEmpty(
+                    title="Ask support",
+                    description="Orders, refunds and deliveries. Type below to start.",
+                ),
+            ),
+            # and one which takes no message any more says why in place of the composer
+            ui.chat_closed("This conversation is closed. Start a new one to ask support."),
+            title="Chat states",
         ),
         ui.section(
             ui.disclosure("More about this page", ui.text("Nothing here is stored.", tone="muted")),

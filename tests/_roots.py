@@ -38,6 +38,7 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "button": lambda: ui.button("Go", GO),
     "button_group": lambda: ui.button_group(ui.button("A"), label="L"),
     "card": lambda: ui.card("x"),
+    "chat_closed": lambda: ui.chat_closed("This conversation is closed."),
     "chat_composer": lambda: ui.chat_composer(endpoint="/c", target="log"),
     "chat_message": lambda: ui.chat_message("hi", author="A"),
     "chat_notice": lambda: ui.chat_notice("Earlier messages were archived."),

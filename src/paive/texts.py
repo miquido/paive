@@ -617,6 +617,20 @@ class Texts(State):
     chat_attachment_download_label : str
         ``ui.chat_message``: the name of the button which saves a ``ChatAttachment`` - ``{name}``
         is the name of the file, and has to be in it.
+    chat_composer_keys_text : str
+        ``ui.chat_composer``: shown under the field in place of its hint while it holds a text or
+        files - what Enter and Shift+Enter do; not empty.
+    chat_composer_not_sent_text : str
+        ``ui.chat_composer``: its error after a send which got no answer at all; not empty.
+    chat_composer_wrong_type, chat_composer_too_large, chat_composer_too_many : str
+        ``ui.chat_composer`` with ``ChatAttachments``: the word on the chip of a file which is
+        refused - of a type it does not take, too large, one too many; not empty. The reason in
+        full is the error under the field (``drop_zone_wrong_type`` and the others).
+    chat_earlier_loading : str
+        ``ui.chat_earlier``: what it says while it loads the earlier messages; not empty.
+    chat_log_new_text : str
+        ``ui.chat_log``: the button which goes to the messages that arrived while the reader was
+        scrolled up - ``{count}`` is their number, and has to be in it.
     file_size_bytes_text, file_size_kilobytes_text, file_size_megabytes_text : str
         ``ui.chat_message``, ``ui.chat_composer``, ``ui.drop_zone``: the size of a file - the
         chips of a ``ChatAttachment``, the files a composer holds and those a drop zone lists -
@@ -636,11 +650,12 @@ class Texts(State):
         ``ui.drop_zone``: the name of the button which removes a file from the list - ``{name}``
         is the name of the file. A text without it is followed by the name.
     drop_zone_cancel_label : str
-        ``ui.drop_zone``: the name of the button of a file which cancels the upload of the form
-        while it is sent - ``{name}`` is the name of the file. A text without it is followed by the
-        name.
+        ``ui.drop_zone``, and ``ui.chat_composer`` with ``ChatAttachments``: the name of the button
+        of a file which cancels the upload of the form while it is sent (of the composer: the whole
+        message) - ``{name}`` is the name of the file. A text without it is followed by the name.
     drop_zone_uploading : str
-        ``ui.drop_zone``: what a file listed says while the form is sent.
+        ``ui.drop_zone``, and ``ui.chat_composer`` with ``ChatAttachments``: what a file says while
+        the form is sent.
     drop_zone_wrong_type, drop_zone_too_large, drop_zone_too_many : str
         ``ui.drop_zone``: what the script says of a file which is refused - of a type the zone does
         not accept (``{name}``), above the size it takes (``{name}`` and ``{limit}``, the size as a
@@ -811,6 +826,19 @@ class Texts(State):
     chat_attachment_download_label: Annotated[
         str, Verifier(_filled_template("name", required={"name"}))
     ] = "Download {name}"
+    chat_composer_keys_text: Annotated[str, Verifier(_filled)] = (
+        "Enter sends, Shift+Enter adds a line"
+    )
+    chat_composer_not_sent_text: Annotated[str, Verifier(_filled)] = (
+        "Not sent. Check the connection and try again."
+    )
+    chat_composer_wrong_type: Annotated[str, Verifier(_filled)] = "Not supported"
+    chat_composer_too_large: Annotated[str, Verifier(_filled)] = "Too large"
+    chat_composer_too_many: Annotated[str, Verifier(_filled)] = "Too many"
+    chat_earlier_loading: Annotated[str, Verifier(_filled)] = "Loading earlier messages"
+    chat_log_new_text: Annotated[
+        str, Verifier(_filled_client_template("count", required={"count"}))
+    ] = "New messages: {count}"
     file_size_bytes_text: Annotated[str, Verifier(_filled_template("size", required={"size"}))] = (
         "{size} byte"
     )

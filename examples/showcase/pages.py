@@ -710,11 +710,46 @@ async def chat_events(request: Request) -> Response:
     return event_stream_response(announcements())
 
 
+# the pages of earlier messages the chat loads as the reader scrolls up, two messages each
+CHAT_EARLIER_PAGES = 3
+
+
+async def chat_earlier(request: Request) -> Response:
+    """The messages before those shown: another ``chat_earlier`` first while more remain."""
+    try:
+        page = int(request.query_params.get("page", "1"))
+
+    except ValueError:
+        page = 1
+
+    page = min(max(page, 1), CHAT_EARLIER_PAGES)
+    return fragment_response(
+        htmx.fragment(
+            (
+                ui.chat_earlier(endpoint=Endpoint(chat_earlier, query={"page": page + 1}))
+                if page < CHAT_EARLIER_PAGES
+                else ui.chat_notice("This is the start of the conversation.")
+            ),
+            *(
+                ui.chat_message(
+                    f"An earlier message, {page}.{number}.",
+                    author="Support" if number % 2 else "You",
+                    side="incoming" if number % 2 else "outgoing",
+                    id=f"chat-earlier-{page}-{number}",
+                )
+                for number in (2, 1)
+            ),
+        )
+    )
+
+
 async def chat(request: Request) -> Response:
     return views.shell(
         request,
         "Chat",
         ui.chat_log(
+            # loads the earlier messages when the reader scrolls up to it
+            ui.chat_earlier(endpoint=chat_earlier),
             ui.chat_message("Hello! How can we help?", author="Support", at=datetime.now(UTC)),
             ui.chat_step(
                 "Looked up your order",
@@ -757,7 +792,9 @@ async def chat(request: Request) -> Response:
             endpoint=actions.chat_send,
             target=CHAT_LOG,
             label="Your message",
-            hint="Enter sends, Shift+Enter adds a line.",
+            placeholder="Message support…",
+            # what the field takes; while it holds a message, the keys are told in its place
+            hint="Text, Markdown, CSV, PDF or images, up to 1 MB each.",
             attachments=actions.CHAT_FILES,
         ),
         current=chat,

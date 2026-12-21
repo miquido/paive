@@ -47,9 +47,12 @@ import {
   DROP_ZONE_SIZE,
   DROP_ZONE_STATUS,
   DROP_ZONE_TOO_LARGE,
+  DROP_ZONE_TOO_LARGE_WORD,
   DROP_ZONE_TOO_MANY,
+  DROP_ZONE_TOO_MANY_WORD,
   DROP_ZONE_UPLOADING,
   DROP_ZONE_WRONG_TYPE,
+  DROP_ZONE_WRONG_TYPE_WORD,
   ERROR_SUFFIX,
   HINT_SUFFIX,
 } from "./hooks.js";
@@ -192,7 +195,8 @@ const hintFor = (input, shown) => {
 };
 
 // the message of the refused files, or the end of it: the element the input is described by, and
-// the list of the files refused with the reason of each, where the zone has one
+// the list of the files refused with the reason of each, where the zone has one - or the short word
+// of its cause, where the zone gives one (the chips of a chat composer), as the message says it all
 const say = (root, { messages, refused }) => {
   const input = inputOf(root);
   const slot = document.getElementById(`${input.id}${ERROR_SUFFIX}`);
@@ -209,9 +213,9 @@ const say = (root, { messages, refused }) => {
   const template = part(root, DROP_ZONE_REFUSED_ITEM);
   if (list && template) {
     list.replaceChildren(
-      ...refused.map(({ name, reason }) => {
+      ...refused.map(({ name, reason, word }) => {
         const item = itemOf(template, name);
-        part(item, DROP_ZONE_REASON).textContent = reason;
+        part(item, DROP_ZONE_REASON).textContent = textOf(root, word) ?? reason;
         return item;
       }),
     );
@@ -275,14 +279,14 @@ const take = (root, incoming) => {
     if (!accepts(accept, file)) {
       const reason = filled(textOf(root, DROP_ZONE_WRONG_TYPE) ?? "", { name: file.name });
       messages.push(reason);
-      refused.push({ name: file.name, reason });
+      refused.push({ name: file.name, reason, word: DROP_ZONE_WRONG_TYPE_WORD });
     } else if (maxSize !== null && file.size > maxSize) {
       const reason = filled(textOf(root, DROP_ZONE_TOO_LARGE) ?? "", {
         limit: sized(root, maxSize),
         name: file.name,
       });
       messages.push(reason);
-      refused.push({ name: file.name, reason });
+      refused.push({ name: file.name, reason, word: DROP_ZONE_TOO_LARGE_WORD });
     } else if (!known.has(keyOf(file))) {
       if (maxFiles !== null && kept.length >= maxFiles) {
         beyond.push(file.name);
@@ -295,7 +299,7 @@ const take = (root, incoming) => {
   if (beyond.length > FIRST) {
     const reason = filled(textOf(root, DROP_ZONE_TOO_MANY) ?? "", { limit: String(maxFiles) });
     messages.push(reason);
-    refused.push(...beyond.map((name) => ({ name, reason })));
+    refused.push(...beyond.map((name) => ({ name, reason, word: DROP_ZONE_TOO_MANY_WORD })));
   }
   // a choice which gave nothing to hold does not empty a single-file input
   return {

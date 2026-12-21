@@ -93,6 +93,7 @@ def routes() -> Sequence[BaseRoute]:
         Route("/flow/services", actions.add_service, methods=["POST"]),
         Route("/flow/services/{key}/remove", actions.remove_service, methods=["POST"]),
         Route("/chat", pages.chat),
+        Route("/chat/earlier", pages.chat_earlier),
         Route("/chat/send", actions.chat_send, methods=["POST"]),
         Route("/chat/retry", actions.chat_retry, methods=["POST"]),
         Route("/chat/refund/{key}/approve", actions.chat_approve, methods=["POST"]),

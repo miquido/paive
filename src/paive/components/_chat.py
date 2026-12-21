@@ -18,18 +18,28 @@ from paive._events import ON_READY, STREAM_END
 from paive._hooks import (
     CHAT_APPROVAL,
     CHAT_COMPOSER,
+    CHAT_EARLIER,
     CHAT_END,
+    CHAT_FILLED,
     CHAT_INTERRUPTED,
     CHAT_LOG,
+    CHAT_NEW,
+    CHAT_NOT_SENT,
     CHAT_PENDING,
     CHAT_PENDING_LINE,
+    CHAT_RETRY,
     CHAT_STOP,
     CHAT_STOPPED,
     CHAT_STREAM,
     DROP_ZONE_ADDED,
     DROP_ZONE_PART,
     DROP_ZONE_STATUS,
+    DROP_ZONE_TOO_LARGE_WORD,
+    DROP_ZONE_TOO_MANY_WORD,
+    DROP_ZONE_WRONG_TYPE_WORD,
     ERROR_SUFFIX,
+    GLINT_SPARK,
+    GLINT_STAR,
 )
 from paive._routing import Address, address_for, download_address
 from paive._streams import close_source
@@ -74,14 +84,20 @@ from paive.components._drop_zone import (
     chip_item,
     dragged_over,
     held_files,
+    refused_chip,
+    refused_files,
     size_text,
     verified_limit,
 )
 from paive.components._fields import (
+    FIELD_BARS,
+    FIELD_FOCUS_TRANSITION,
+    FIELD_LABEL_WHAT,
+    FIELD_TRANSITION,
     described,
+    error_note,
     field_id,
-    field_notes,
-    unlabelled_text_area,
+    hint_id,
     verified_accept,
 )
 from paive.components._forms import form_actions, form_answering
@@ -349,62 +365,222 @@ _NOTICE_TIME: Final = htmx.style(
     font_weight=400,
 )
 _NOTICE_TONES: Final[Mapping[Tone, Style | None]] = {**TONE_MARKS, "info": _NOTICE_INFO}
-# Send and Stop of a composer, in the row of its actions: Stop is shown, and Send hidden, while the
-# client script marks them streaming (``CHAT_STREAM``). Both are 40 high and 88 wide, so the row
-# does not move when one takes the place of the other
+# the empty state of a log: centred in it, shown only while nothing follows it - the log has no
+# item (the button of new messages stands before it while it is hidden). Each time it appears its
+# star glints: it grows past its size and settles, while two small sparks flash beside it, 0.2s and
+# 0.5s later; all of it in times of ``--pv-duration-slow`` (1.4s is 2.8 times its 0.5s), which is 0s
+# under reduced motion, so the star just stands there
+_EMPTY: Final = htmx.style(
+    display="flex",
+    flex_direction="column",
+    align_items="center",
+    gap="0.25rem",
+    margin="auto",
+    text_align="center",
+    when={":not(:last-child)": {"display": "none"}},
+)
+_GLINT_TIME: Final = "calc(var(--pv-duration-slow) * 2.8)"
+_GLINT: Final = htmx.style(
+    position="relative",
+    display="grid",
+    place_items="center",
+    width="1.5rem",
+    height="1.5rem",
+    color="var(--pv-accent)",
+    when={" > svg": {"animation": f"{GLINT_STAR} {_GLINT_TIME} ease-out"}},
+)
+# a spark is a star of four points cut out of a square of the light accent; it is shown only while
+# it flashes
+_SPARK: Final = htmx.style(
+    position="absolute",
+    opacity=0,
+    background="color-mix(in srgb, var(--pv-accent) 55%, var(--pv-surface))",
+    clip_path="polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%)",
+    animation=f"{GLINT_SPARK} {_GLINT_TIME} ease-out calc(var(--pv-duration-slow) * 0.4) both",
+)
+_SPARK_LATE: Final = htmx.style(
+    width="0.5rem",
+    height="0.5rem",
+    bottom="-0.375rem",
+    inset_inline_start="-0.75rem",
+    animation_delay="var(--pv-duration-slow)",
+)
+_SPARK_EARLY: Final = htmx.style(
+    width="0.625rem", height="0.625rem", top="-0.5rem", inset_inline_end="-0.625rem"
+)
+_EMPTY_TITLE: Final = htmx.style(
+    {**TEXT_STYLES["heading-small"], "font-weight": 500},
+    margin="0.25rem 0 0",
+    color="var(--pv-text)",
+)
+_EMPTY_DESCRIPTION: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"], margin=0, color="var(--pv-muted)"
+)
+# the first item of a log while earlier messages are left to load: the typing dots and the words,
+# centred
+_EARLIER: Final = htmx.style(display="flex", justify_content="center", flex="none")
+# the button of new messages: it floats over the messages 1rem above the bottom of the log, centred,
+# on the surface with an edge (no shadow); it stands after the items, as the client script keeps it
+# there, so it takes a place of its own only at their end. The fill under the pointer and pressed
+# lies over the surface
+_NEW: Final = htmx.style(
+    {**TEXT_STYLES["paragraph-small"], "font-weight": 500},
+    position="sticky",
+    bottom="1rem",
+    z_index=1,
+    align_self="center",
+    display="inline-flex",
+    flex="none",
+    align_items="center",
+    gap="0.25rem",
+    box_sizing="border-box",
+    height="1.5rem",
+    min_height="24px",
+    padding="0 calc(0.5rem - 1px)",
+    font_family="inherit",
+    color="var(--pv-text)",
+    white_space="nowrap",
+    cursor="pointer",
+    background_color="var(--pv-surface)",
+    border="1px solid var(--pv-border)",
+    border_radius="var(--pv-radius)",
+    transition=STATE_MOTION,
+    when={
+        "[hidden]": {"display": "none"},
+        ":hover": {"background-image": "linear-gradient(var(--pv-fill-ghost-hover) 0 0)"},
+        ":active": {"background-image": "linear-gradient(var(--pv-fill-ghost-pressed) 0 0)"},
+        ":focus-visible": focus_ring(2),
+    },
+)
+# a conversation which takes no message: a bar of the page fill with a lock and the reason, as wide
+# and as high as the field of a composer; the edge is transparent, which forced colors draw
+_CLOSED: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
+    display="flex",
+    align_items="center",
+    gap="0.5rem",
+    box_sizing="border-box",
+    max_width="45rem",
+    min_height="2.5rem",
+    margin=0,
+    padding="calc(0.5rem - 1px) calc(0.75rem - 1px)",
+    color="var(--pv-muted)",
+    background="var(--pv-bg)",
+    border="1px solid transparent",
+    border_radius="var(--pv-radius)",
+)
+# a composer: one row of the field and the buttons, at most 720 wide, and under it the errors, the
+# hint and the keys while the field holds something (``CHAT_FILLED``, which the client script
+# writes on the form); the hints are not shown while an error is, which is written before them for
+# that. An error while empty is out of the flow, so it takes no row and no gap (and stays in the
+# tree of accessibility). A composer which takes files is the root of a drop zone, which shows the
+# files dragged over it
+_COMPOSER: Final = htmx.style(
+    display="grid",
+    gap="0.25rem",
+    max_width="45rem",
+    border_radius="var(--pv-radius)",
+    when={
+        **dragged_over({"outline": "2px dashed var(--pv-focus)", "outline-offset": "4px"}),
+        " > [role=alert]:empty": {"position": "absolute"},
+        ' > [role=alert]:not(:empty) ~ [id$="-hint"]': {"display": "none"},
+        ' > [role=alert]:not(:empty) ~ [id$="-keys"]': {"display": "none"},
+    },
+)
+_HINT: Final = htmx.style(TEXT_STYLES["paragraph-small"], color="var(--pv-muted)")
+_HINT_AT_REST: Final = htmx.style(when={f":is([data-{CHAT_FILLED}] *)": {"display": "none"}})
+_HINT_FILLED: Final = htmx.style(when={f":not([data-{CHAT_FILLED}] *)": {"display": "none"}})
+# the field and the buttons 8 apart, the buttons kept at the bottom of the row as the field grows
+_COMPOSER_ROW: Final = htmx.style(display="flex", align_items="flex-end", gap="0.5rem")
+# the field: a box of 40 high at least, filled, with no visible edge (the edge is transparent, which
+# forced colors draw), holding the files above the line of its text. Its focus and its error are
+# the bars of a field box at its bottom, by the text area in it; the outline of the focus is
+# transparent, drawn only in forced colors
+_COMPOSER_BOX: Final = htmx.style(
+    FIELD_BARS,
+    display="flex",
+    flex="1 1 auto",
+    flex_direction="column",
+    justify_content="center",
+    gap="0.375rem",
+    box_sizing="border-box",
+    min_width=0,
+    min_height="2.5rem",
+    padding="calc(0.5rem - 1px) calc(0.75rem - 1px)",
+    background_color="var(--pv-surface-2)",
+    border="1px solid transparent",
+    border_radius="var(--pv-radius)",
+    transition=FIELD_TRANSITION,
+    when={
+        ":hover": {"background-color": "var(--pv-fill-hover)"},
+        ':has(textarea[aria-invalid="true"])': {"--bar-error": "100%"},
+        ":has(textarea:focus-visible)": {
+            "outline": "2px solid transparent",
+            "outline-offset": "-2px",
+            "--bar-focus": "100%",
+            "transition": FIELD_FOCUS_TRANSITION,
+        },
+    },
+)
+# the field of a composer which takes files: the attach button 4 from its start, and the files
+# lined up with the text after it
+_COMPOSER_BOX_FILES: Final = htmx.style(
+    padding_inline_start="calc(0.25rem - 1px)", when={" > ul": {"margin-inline-start": "0.5rem"}}
+)
+# the line of the text: the attach button, 8 before the text, at the bottom of the line
+_COMPOSER_LINE: Final = htmx.style(
+    display="flex", align_items="flex-end", gap="0.5rem", min_width=0
+)
+# the text area of a composer: no box of its own, 14/20, which grows with its text to 8 lines and
+# then scrolls; the field shows its focus
+_COMPOSER_TEXT: Final = htmx.style(
+    TEXT_STYLES["paragraph-medium"],
+    flex="1 1 auto",
+    min_width=0,
+    min_height="1.25rem",
+    max_height="10rem",
+    margin=0,
+    padding=0,
+    field_sizing="content",
+    font_family="inherit",
+    color="var(--pv-text)",
+    background="transparent",
+    border="none",
+    outline="none",
+    resize="none",
+    when={"::placeholder": {"color": "var(--pv-muted)", "opacity": 1}},
+)
+# the attach button is the label of the file input in it, which is hidden: it shows the focus of
+# the input, and is quiet while the input takes no files (a message with files is being sent)
+_ATTACH: Final = htmx.style(
+    margin_bottom="-2px",
+    when={
+        ":has(input:focus-visible)": focus_ring(2),
+        ":has(input:disabled)": {
+            "color": "var(--pv-text-disabled)",
+            "background": "transparent",
+            "cursor": "not-allowed",
+        },
+    },
+)
+# Send and Stop of a composer: Stop is shown, and Send hidden, while the client script marks them
+# streaming (``CHAT_STREAM``). Both are 40 high and 88 wide, so the row does not move when one takes
+# the place of the other. Send is never disabled: it is quiet (secondary) while the field is empty,
+# and takes the look of the primary button while it holds a text or files (``CHAT_FILLED``)
+_FILLED_SEND: Final = f":is([data-{CHAT_FILLED}] *) > [type=submit]"
 _COMPOSER_BUTTONS: Final = htmx.style(
     display="contents",
     when={
         f":not([data-{CHAT_STREAM}]) > [data-{CHAT_STOP}]": {"display": "none"},
         f"[data-{CHAT_STREAM}] > [type=submit]": {"display": "none"},
-        " > button": {"height": "2.5rem", "min-width": "5.5rem"},
+        " > button": {"flex": "none", "height": "2.5rem", "min-width": "5.5rem"},
+        _FILLED_SEND: {"color": "var(--pv-accent-text)", "background": "var(--pv-accent)"},
+        f"{_FILLED_SEND}:not([disabled]):hover": {"background": "var(--pv-accent-hover)"},
+        f"{_FILLED_SEND}:not([disabled]):active": {
+            "background": "color-mix(in srgb, var(--pv-accent-hover), black 23%)"
+        },
     },
 )
-# the text area of a composer is a field of 40 high which grows to 8 lines, then scrolls
-_COMPOSER_AREA: Final[Mapping[str, Mapping[str, str]]] = {
-    " textarea": {"min-height": "2.5rem", "max-height": "9.25rem"}
-}
-# a composer without files: the label across the top, then the text area and, 8 apart, the buttons,
-# kept at the bottom of that row while the area grows. The hint and the error of the area (whatever
-# the field writes besides its label and area) take the rows below, one each, across the grid, by
-# the order they are written in; the error while empty is out of the flow, so it takes no row and
-# no gap. The field is the grid's own, as its parts are placed (its element lays no box out of
-# its own)
-_COMPOSER_ROW: Final = htmx.style(
-    display="grid",
-    grid_template_columns="minmax(0, 1fr) auto",
-    gap="0.25rem 0.5rem",
-    max_width="45rem",
-    when={
-        **_COMPOSER_AREA,
-        " > :first-child": {"display": "contents"},
-        " > :first-child > label": {"grid-area": "1 / 1 / 2 / -1"},
-        " > :first-child > textarea": {"grid-area": "2 / 1"},
-        " > :first-child > :not(label, textarea)": {"grid-column": "1 / -1"},
-        " > :first-child > [role=alert]:empty": {"position": "absolute"},
-        " > :last-child": {"grid-area": "2 / 2", "align-self": "end"},
-    },
-)
-
-# a composer which takes files: the text area, the files held, their error and the actions, in one
-# box the files are dropped on - which shows them being dragged over it. Its gap is the one of a
-# form, as between the text area and the actions of a composer without files. The error of the
-# files is there from the start, for the script to fill; while it is empty it is out of the flow,
-# so it takes no row and no gap of the grid (and stays in the tree of accessibility)
-_ATTACHING: Final = htmx.style(
-    display="grid",
-    gap="0.75rem",
-    max_width="45rem",
-    border_radius="var(--pv-radius)",
-    when={
-        **_COMPOSER_AREA,
-        **dragged_over({"outline": "2px dashed var(--pv-focus)", "outline-offset": "4px"}),
-        " > [role=alert]:empty": {"position": "absolute"},
-    },
-)
-# the attach button is the label of the file input in it, which is hidden: it shows the focus of
-# the input
-_ATTACH: Final = htmx.style(when={":has(input:focus-visible)": focus_ring(2)})
 
 # every style above, for the application to declare them
 STYLES: Final = Styles.of(
@@ -437,11 +613,62 @@ STYLES: Final = Styles.of(
     _NOTICE_INFO,
     _NOTICE_TEXT,
     _NOTICE_TIME,
-    _COMPOSER_BUTTONS,
+    _EMPTY,
+    _GLINT,
+    _SPARK,
+    _SPARK_LATE,
+    _SPARK_EARLY,
+    _EMPTY_TITLE,
+    _EMPTY_DESCRIPTION,
+    _EARLIER,
+    _NEW,
+    _CLOSED,
+    _COMPOSER,
+    _HINT,
+    _HINT_AT_REST,
+    _HINT_FILLED,
     _COMPOSER_ROW,
-    _ATTACHING,
+    _COMPOSER_BOX,
+    _COMPOSER_BOX_FILES,
+    _COMPOSER_LINE,
+    _COMPOSER_TEXT,
     _ATTACH,
+    _COMPOSER_BUTTONS,
 )
+
+
+class ChatEmpty(State):
+    """What an empty ``chat_log`` shows: a spark, a title and one muted line, centred.
+
+    Parameters
+    ----------
+    title : str
+        Who or what the conversation is with - the name of an agent, a team; not empty.
+    description : str | None
+        One line of what it can help with, or how to start; not empty when given. ``None``, the
+        default, shows none.
+    """
+
+    title: Annotated[str, Verifier(named("The title of an empty chat"))]
+    description: Annotated[
+        str | None, Verifier(named_or_none("The description of an empty chat"))
+    ] = None
+
+
+def _empty(empty: ChatEmpty, /) -> Node:
+    # the spark is decoration: the title says who the conversation is with
+    return htmx.div(
+        htmx.span(
+            icon("sparkles", size="large"),
+            htmx.span(css=[_SPARK, _SPARK_EARLY]),
+            htmx.span(css=[_SPARK, _SPARK_LATE]),
+            aria_hidden=True,
+            css=_GLINT,
+        ),
+        htmx.p(empty.title, css=_EMPTY_TITLE),
+        None if empty.description is None else htmx.p(empty.description, css=_EMPTY_DESCRIPTION),
+        css=_EMPTY,
+    )
 
 
 def chat_log(
@@ -449,6 +676,7 @@ def chat_log(
     label: str,
     id: str | Target,  # noqa: A002
     live_endpoint: Address | None = None,
+    empty: ChatEmpty | None = None,
 ) -> Node:
     """The conversation: ``chat_message``, ``chat_step`` and ``chat_notice`` items one under
     another, in a scrolling, named log.
@@ -458,9 +686,19 @@ def chat_log(
     ``target`` of ``chat_composer`` and of any request or poll answering with ``chat_message``s,
     swapped ``beforeend``. The client script (by ``CHAT_LOG``) shows the end of the log when it
     first appears and keeps it in view as messages arrive - only while the reader is at the end: one
-    who scrolled up to read is left there. Smooth scrolling is left out for
+    who scrolled up to read is left there, and a small button floating at the bottom of the log
+    says how many messages arrived meanwhile (``Texts.chat_log_new_text``, ``New messages:
+    {count}``); it goes to the end, which also hides it. Smooth scrolling is left out for
     ``prefers-reduced-motion``. ``id`` is the id of the log, or the ``Target`` which holds it,
     checked by the one rule of ids (``selectable_id``).
+
+    With ``empty`` (``ChatEmpty``) the log shows a spark, the title and the description, centred,
+    while it holds no item - by its style alone, so it goes as the first message arrives and comes
+    back when the last one is taken out. The spark glints each time the state appears, for a time
+    of the motion tokens, so never under ``prefers-reduced-motion``.
+
+    A first item ``chat_earlier`` loads the earlier messages of the conversation when the reader
+    scrolls up to it.
 
     With ``live_endpoint`` the log connects to a server-sent event stream at that address once the
     page is ready, and puts what each message holds at its end - a ``chat_message``, a
@@ -470,6 +708,21 @@ def chat_log(
     """
     live_address: str | None = None if live_endpoint is None else address_for(live_endpoint, "get")
     return htmx.div(
+        # filled and shown by the client script, which puts it after the items while it shows and
+        # back before them when it hides - the empty state shows while nothing follows it
+        htmx.button(
+            icon("arrow-down", size="small"),
+            htmx.span(),
+            type="button",
+            hidden=True,
+            data={
+                CHAT_NEW: client_template(
+                    state_of(Texts).chat_log_new_text, frozenset({"count"}), required={"count"}
+                )
+            },
+            css=_NEW,
+        ),
+        None if empty is None else _empty(empty),
         *messages,
         id=element_id(id, what="Chat log id"),
         role="log",
@@ -481,6 +734,51 @@ def chat_log(
         hx_trigger=ON_READY if live_address is not None else None,
         hx_swap="beforeend" if live_address is not None else None,
         hx_sse_close=STREAM_END if live_address is not None else None,
+    )
+
+
+def chat_earlier(*, endpoint: Address, loading: str | None = None) -> Node:
+    """The first item of a ``chat_log`` while the conversation has earlier messages to show.
+
+    It shows the typing dots and ``loading`` (``Texts.chat_earlier_loading`` by default, "Loading
+    earlier messages") and asks ``endpoint`` for those messages once, as soon as it is scrolled
+    into view; the answer takes its place (``outerHTML``): the earlier messages, first another
+    ``chat_earlier`` while more remain. ``endpoint`` is an address - a path, or a handler or
+    ``Endpoint`` resolved through the ``routing()`` middleware - answered for ``GET`` with a
+    fragment. The client script marks the log ``aria-busy`` meanwhile and keeps the messages the
+    reader sees where they are, as the earlier ones go in above them.
+    """
+    return htmx.div(
+        htmx.span(
+            _dots(),
+            htmx.span(
+                state_of(Texts).chat_earlier_loading
+                if loading is None
+                else accessible_name(loading, what="The loading text of chat_earlier")
+            ),
+            css=_TYPING,
+        ),
+        data={CHAT_EARLIER: ""},
+        css=_EARLIER,
+        hx_get=address_for(endpoint, "get"),
+        hx_trigger="intersect once",
+        hx_swap="outerHTML",
+    )
+
+
+@adopts_id
+def chat_closed(text: str, *, id: str | Target | None = None) -> Node:  # noqa: A002
+    """The bar in place of a ``chat_composer`` of a conversation which takes no message.
+
+    A lock and ``text``, the reason in words - closed, or not permitted; not empty. It is read only:
+    no field and no button, and no disabled one, so the reason is text which is read and has the
+    contrast of text.
+    """
+    return htmx.p(
+        icon("lock", size="small"),
+        accessible_name(text, what="A chat closed text"),
+        id=own_id(id, what="Chat closed id"),
+        css=_CLOSED,
     )
 
 
@@ -702,6 +1000,7 @@ def _attachments(attachments: Sequence[ChatAttachment], content_id: str | None, 
 
         chips.append(
             htmx.li(
+                icon("file", size="small"),
                 htmx.span(attachment.name, title=attachment.name, css=CHIP_LOOK.name),
                 (
                     None
@@ -811,7 +1110,7 @@ def chat_message(
 
 def _retry(action: Action, button_id: str, content_id: str, label: str, /) -> Node:
     # the button reads as its text and then the message: its own content, then the bubble
-    sent, written = split_data(action_attributes(action))
+    sent, written = split_data(action_attributes(action, data={CHAT_RETRY: ""}))
     return htmx.button(
         icon("rotate-ccw", size="small"),
         label,
@@ -1130,10 +1429,20 @@ def chat_composer(
     id: str | Target | None = None,  # noqa: A002
     attachments: ChatAttachments | None = None,
 ) -> Node:
-    """The form which sends a message: a growing text area and a ``Send`` button.
+    """The form which sends a message: one row of a field and a ``Send`` button.
 
     The ``endpoint`` is an address - a path, or a handler or ``Endpoint`` resolved through the
     ``routing()`` middleware.
+
+    The field is a growing text area (to eight lines, then it scrolls) in a filled box with the bar
+    of a field at its bottom for the focus and an error; the ``label`` names it and is not shown,
+    the ``placeholder`` says what to write. Send stands outside the field, 40 high and 88 wide,
+    and is never disabled: it is quiet (secondary) while the field is empty and turns primary while
+    it holds a text or files (the client script marks the form by ``CHAT_FILLED``). A blank text
+    with no files is not sent: the client script cancels it before any request, whether by Send
+    or by Enter. Under the field the ``hint`` is shown at rest - what the field takes - and, while
+    the field holds a text or files, ``Texts.chat_composer_keys_text`` ("Enter sends, Shift+Enter
+    adds a line") in its place; the area is described by both. An error replaces them.
 
     The message is posted to ``endpoint`` as ``name`` and the answer - the new ``chat_message``s -
     is put at the end of ``target`` - a CSS selector such as ``"#chat"``, or the ``Target`` of the
@@ -1141,12 +1450,10 @@ def chat_composer(
     request is built, so the next message is typed while the answer is on its way and the first one
     is not sent again with it; the focus stays in the area. The form is not a ``reset`` one: the
     text is not cleared by the answer. The client script also sends on Enter and lets Shift+Enter
-    write a new line, except while an input method is composing a character; a blank text is not
-    sent that way. The button stays for whoever does not use the keyboard for it. The ``hint`` is
-    the place to tell about the keys, in the language of the page.
+    write a new line, except while an input method is composing a character.
 
-    The server refuses what it does not accept - an empty message too, the form does not. A refusal
-    is answered with a ``4xx`` status and the text of the error as the body, for instance
+    The server refuses what it does not accept. A refusal is answered with a ``4xx`` status and the
+    text of the error as the body, for instance
     ``fragment_response(htmx.fragment("Write a message first."), status_code=422)``. The body of
     any answer of a ``4xx`` or ``5xx`` status is put into the error of the text area
     (``hx-status:4xx`` and ``hx-status:5xx``, ``innerHTML``)
@@ -1155,13 +1462,15 @@ def chat_composer(
     (``<area id>-error``, a ``role="alert"`` the area is described by), and ``error`` is its text
     from the start, with ``aria-invalid``.
     The client script marks the area ``aria-invalid`` after such an answer and, after a ``2xx``,
-    empties the element and removes the mark; the focus stays in the area. A failed send (any
-    answer but a ``2xx``, or none) puts the sent text back, only into an area which is still empty
-    - what was typed meanwhile is left alone - with the caret at its end. An out-of-band element
-    of a refusal is processed as in any answer, so a ``toast`` can come with it, as
-    ``htmx.fragment("Write a message first.", ui.toast(...))`` - the toast is taken out of the
-    body, the error is what is left. So is the answer of ``server_error`` to a failure of the
-    server: it is a toast alone, which is shown, and the error is left empty.
+    empties the element and removes the mark; the focus stays in the area. A send which got no
+    answer at all (the connection failed, or the request timed out) says so there:
+    ``Texts.chat_composer_not_sent_text`` ("Not sent. Check the connection and try again."), with
+    the mark. A failed send (any answer but a ``2xx``, or none) puts the sent text back, only into
+    an area which is still empty - what was typed meanwhile is left alone - with the caret at its
+    end. An out-of-band element of a refusal is processed as in any answer, so a ``toast`` can come
+    with it, as ``htmx.fragment("Write a message first.", ui.toast(...))`` - the toast is taken out
+    of the body, the error is what is left. So is the answer of ``server_error`` to a failure of
+    the server: it is a toast alone, which is shown, and the error is left empty.
 
     An answer may be an event stream - ``event_stream_response(ui.chat_stream(...))``, in the one
     request of the form. While it streams, the client script shows a Stop button
@@ -1174,29 +1483,37 @@ def chat_composer(
     An answer which does not stream never shows Stop.
 
     ``id`` is the id of the text area, left to the field when not given; two composers in one
-    page need one each, or their labels and hints point at the same control.
+    page need one each, or their labels and hints point at the same control. A conversation
+    which takes no message shows a ``chat_closed`` in place of the composer.
 
     With ``attachments`` (``ChatAttachments``) the message takes files: the form is sent as
     ``multipart/form-data`` - read it with ``read_multipart`` and a low ``limit``, as its whole
-    body is held - and an attach button chooses the files, which the file input
-    (``<area id>-attachments``) sends as ``attachments.name``. Without the script it is that file
-    input. With it, the composer works as a ``ui.drop_zone``: the files held are chips above the
-    actions, each with a button which removes it; files are also dropped anywhere on the composer
-    or pasted into the text area - a paste which holds a text of its own is the text's, though it
-    holds files too (cells of a spreadsheet come with a picture of them), while a text which is
-    only the names of its files, one a line (what a file manager writes), is not; a file which
-    breaks a limit is not taken and the reason is said in the error of the input
-    (``<area id>-attachments-error``). The files a drop or a paste adds, and those put back, are
-    told in a polite status by their names (``Texts.chat_composer_attached_text``). The size of a
-    file held is written as the size of a ``ChatAttachment``, by the same steps, words and marks.
-    The files are taken out of the composer with the text when the request is built, and put back
-    as the text is when the send fails - only into a composer which holds none meanwhile. Enter
-    sends a message with files and a blank text. The server decides what it accepts: the names
-    and types of the files are those the browser sent, never to be trusted, and their sizes are
-    known only once they are read.
+    body is held - and an attach button inside the field, before the text, chooses the files, which
+    the file input (``<area id>-attachments``) sends as ``attachments.name``. Without the script it
+    is that file input. With it, the composer works as a ``ui.drop_zone``: the files held are chips
+    inside the field above the text, each with a button which removes it; files are also dropped
+    anywhere on the composer or pasted into the text area - a paste which holds a text of its own
+    is the text's, though it holds files too (cells of a spreadsheet come with a picture of them),
+    while a text which is only the names of its files, one a line (what a file manager writes), is
+    not. A file which breaks a limit is not taken: it shows as a chip with the edge of an error and
+    a word of the cause (``Texts.chat_composer_wrong_type``, ``chat_composer_too_large``,
+    ``chat_composer_too_many``) until it is dismissed, and the reason is said in full in the error
+    of the input (``<area id>-attachments-error``) under the field. The files a drop or a paste
+    adds, and those put back, are told in a polite status by their names
+    (``Texts.chat_composer_attached_text``). The size of a file held is written as the size of a
+    ``ChatAttachment``, by the same steps, words and marks.
+
+    While the message and its files are sent, the chips stay, each saying it is uploading
+    (``Texts.drop_zone_uploading``) over a moving bar of no measure, and their button cancels the
+    whole message (``Texts.drop_zone_cancel_label``): the request is aborted and the text is put
+    back, the files are still held. Meanwhile the composer takes no other file. Once the answer
+    comes the files leave the composer - unless it is a refusal, which leaves them held - and a
+    send which placed nothing puts them back, as the text, only into a composer which holds none
+    meanwhile. Enter sends a message with files and a blank text. The server decides what it
+    accepts: the names and types of the files are those the browser sent, never to be trusted,
+    and their sizes are known only once they are read.
     """
     texts: Texts = state_of(Texts)
-    label = texts.chat_composer_label if label is None else label
     send_label = accessible_name(
         texts.chat_composer_send_label if send_label is None else send_label,
         what="The send button of a chat composer",
@@ -1206,45 +1523,78 @@ def chat_composer(
         what="The stop button of a chat composer",
     )
     area_id: str = field_id(id, name)
+    keys_id: str = f"{area_id}-keys"
+    hint_shown: str | None = hint_id(area_id, hint=hint, error=error)
     # an answer of an error status is the composer's error, never a message of the log
     refusal: str = f"target:#{area_id}{ERROR_SUFFIX} swap:innerHTML"
-    area: Node = unlabelled_text_area(
-        label,
-        name=name,
-        rows=1,
-        autogrow=True,
-        id=area_id,
-        placeholder=placeholder,
-        hint=hint,
-        error=error,
-        error_slot=True,
+    # the label names the area and is not shown: the placeholder and the place say what it is
+    text: Sequence[Node] = (
+        htmx.label(
+            accessible_name(
+                texts.chat_composer_label if label is None else label, what=FIELD_LABEL_WHAT
+            ),
+            for_=area_id,
+            css=VISUALLY_HIDDEN,
+        ),
+        htmx.textarea(
+            id=area_id,
+            name=name,
+            rows=1,
+            placeholder=placeholder,
+            aria_describedby=" ".join(
+                note for note in (hint_shown, keys_id, f"{area_id}{ERROR_SUFFIX}") if note
+            ),
+            aria_invalid=True if error else None,
+            css=_COMPOSER_TEXT,
+        ),
     )
     buttons: Node = htmx.div(
-        button(send_label, "submit"),
-        button(stop_label, variant="secondary", data={CHAT_STOP: ""}),
+        button(send_label, "submit", variant="secondary", icon="send"),
+        button(stop_label, variant="secondary", icon="square", data={CHAT_STOP: ""}),
         css=_COMPOSER_BUTTONS,
+    )
+    # the errors before the hints, which they hide while they say something
+    notes: Node = htmx.fragment(
+        error_note(area_id, error=error, error_slot=True),
+        htmx.span(hint, id=hint_shown, css=[_HINT, _HINT_AT_REST]) if hint_shown else None,
+        htmx.span(texts.chat_composer_keys_text, id=keys_id, css=[_HINT, _HINT_FILLED]),
     )
     return form_answering(
         (
-            htmx.div(area, form_actions(buttons, align="end"), css=_COMPOSER_ROW)
+            htmx.div(
+                htmx.div(
+                    htmx.div(htmx.div(*text, css=_COMPOSER_LINE), css=_COMPOSER_BOX),
+                    buttons,
+                    css=_COMPOSER_ROW,
+                ),
+                notes,
+                css=_COMPOSER,
+            )
             if attachments is None
-            else _attaching(area, buttons, attachments, f"{area_id}-attachments", texts)
+            else _attaching(text, buttons, notes, attachments, f"{area_id}-attachments", texts)
         ),
         endpoint=endpoint,
         target=target_selector(target),
         swap="beforeend",
-        data={CHAT_COMPOSER: ""},
+        data={CHAT_COMPOSER: "", CHAT_NOT_SENT: texts.chat_composer_not_sent_text},
         statuses={"4xx": refusal, "5xx": refusal},
         multipart=attachments is not None,
     )
 
 
 def _attaching(
-    area: Node, buttons: Node, attachments: ChatAttachments, files_id: str, texts: Texts, /
+    text: Sequence[Node],
+    buttons: Node,
+    notes: Node,
+    attachments: ChatAttachments,
+    files_id: str,
+    texts: Texts,
+    /,
 ) -> Node:
     # the composer as the root of a drop zone (client/drop_zone.js): the files are dropped anywhere
-    # on it; the chips of the files held come before the actions, so the order of the focus is the
-    # order on the screen - the area, the remove buttons, the attach button, Send
+    # on it. In the field the chips of the files held and refused come first, then the attach
+    # button and the text, so the order of the focus is the order on the screen - the remove
+    # buttons, the attach button, the area, Send
     # not blank: the field of ``ChatAttachments`` and the text of ``Texts`` are both checked
     attach_label: str = (
         texts.chat_composer_attach_label
@@ -1263,32 +1613,43 @@ def _attaching(
         described_by=described(files_id, hint=None, error=None, error_slot=True),
     )
     return htmx.div(
-        area,
-        held.files,
-        field_notes(files_id, hint=None, error=None, error_slot=True),
+        htmx.div(
+            htmx.div(
+                held.files,
+                refused_files(files_id, files_css=CHIP_LOOK.files, item=refused_chip()),
+                htmx.div(
+                    # the label of the input, which the input is in: a click on it opens the
+                    # choice of the files, and the input, hidden, takes the focus and the keys
+                    htmx.label(
+                        icon("paperclip", size="small"),
+                        htmx.span(attach_label, css=VISUALLY_HIDDEN),
+                        held.input,
+                        title=attach_label,
+                        css=[*icon_button_styles("ghost", "small"), _ATTACH],
+                    ),
+                    *text,
+                    css=_COMPOSER_LINE,
+                ),
+                css=[_COMPOSER_BOX, _COMPOSER_BOX_FILES],
+            ),
+            buttons,
+            css=_COMPOSER_ROW,
+        ),
+        error_note(files_id, error=None, error_slot=True),
+        notes,
         # where the files added by a drop or a paste, or put back, are told: there from the start
         # and empty, as a live region added later is not announced reliably
         htmx.span(role="status", data={DROP_ZONE_PART: DROP_ZONE_STATUS}, css=VISUALLY_HIDDEN),
-        form_actions(
-            # the label of the input, which the input is in: a click on it opens the choice of the
-            # files, and the input, hidden, takes the focus and the keys
-            htmx.label(
-                icon("paperclip"),
-                htmx.span(attach_label, css=VISUALLY_HIDDEN),
-                held.input,
-                title=attach_label,
-                css=[*icon_button_styles("ghost", "medium"), _ATTACH],
-            ),
-            buttons,
-            align="between",
-        ),
         data={
             **held.data,
             DROP_ZONE_ADDED: client_template(
                 texts.chat_composer_attached_text, frozenset({"names"})
             ),
+            DROP_ZONE_WRONG_TYPE_WORD: texts.chat_composer_wrong_type,
+            DROP_ZONE_TOO_LARGE_WORD: texts.chat_composer_too_large,
+            DROP_ZONE_TOO_MANY_WORD: texts.chat_composer_too_many,
         },
-        css=_ATTACHING,
+        css=_COMPOSER,
     )
 
 

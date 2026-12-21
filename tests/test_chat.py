@@ -2,6 +2,7 @@ import asyncio
 import inspect
 from collections.abc import AsyncIterable, AsyncIterator, MutableSequence
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from haiway import ObservabilityLevel, ValidationError, ctx
@@ -9,12 +10,18 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
+import paive
 from paive import STREAM_END, DownloadSources, Endpoint, event_stream_response, view
 from paive._hooks import (
     CHAT_APPROVAL,
+    CHAT_EARLIER,
     CHAT_END,
+    CHAT_FILLED,
     CHAT_INTERRUPTED,
+    CHAT_NEW,
+    CHAT_NOT_SENT,
     CHAT_PENDING_LINE,
+    CHAT_RETRY,
     CHAT_STOP,
     CHAT_STOPPED,
     CHAT_STREAM,
@@ -33,6 +40,7 @@ from paive.components import (
     ChatApproval,
     ChatAttachment,
     ChatAttachments,
+    ChatEmpty,
     ChatPending,
     ChatStatus,
     Target,
@@ -44,15 +52,28 @@ from paive.components._chat import (
     _BUBBLE,  # pyright: ignore[reportPrivateUsage]
     _CARET_BLOCKS,  # pyright: ignore[reportPrivateUsage]
     _CARET_TEXT,  # pyright: ignore[reportPrivateUsage]
+    _CLOSED,  # pyright: ignore[reportPrivateUsage]
+    _COMPOSER,  # pyright: ignore[reportPrivateUsage]
+    _COMPOSER_BOX,  # pyright: ignore[reportPrivateUsage]
     _COMPOSER_BUTTONS,  # pyright: ignore[reportPrivateUsage]
     _COMPOSER_ROW,  # pyright: ignore[reportPrivateUsage]
+    _COMPOSER_TEXT,  # pyright: ignore[reportPrivateUsage]
+    _EMPTY,  # pyright: ignore[reportPrivateUsage]
+    _GLINT,  # pyright: ignore[reportPrivateUsage]
+    _HINT_AT_REST,  # pyright: ignore[reportPrivateUsage]
+    _HINT_FILLED,  # pyright: ignore[reportPrivateUsage]
+    _NEW,  # pyright: ignore[reportPrivateUsage]
+    _SPARK,  # pyright: ignore[reportPrivateUsage]
+    _SPARK_LATE,  # pyright: ignore[reportPrivateUsage]
     _STEP_APPROVAL,  # pyright: ignore[reportPrivateUsage]
     _STEP_HEAD,  # pyright: ignore[reportPrivateUsage]
     _STEP_PLAIN,  # pyright: ignore[reportPrivateUsage]
     _STEP_SUMMARY,  # pyright: ignore[reportPrivateUsage]
     _TYPING_DOT,  # pyright: ignore[reportPrivateUsage]
     _WAITING,  # pyright: ignore[reportPrivateUsage]
+    chat_closed,
     chat_composer,
+    chat_earlier,
     chat_log,
     chat_message,
     chat_notice,
@@ -60,7 +81,9 @@ from paive.components._chat import (
     chat_stream,
     typing,
 )
+from paive.components._drop_zone import CHIP_LOOK
 from paive.components._icons import icon
+from paive.components._layout import VISUALLY_HIDDEN
 from paive.formatting import Formats, time_of
 from paive.markup import MarkupError, Node, htmx, render
 from paive.pages import ON_READY
@@ -139,18 +162,84 @@ def test_the_bubble_wraps_long_words_and_is_limited_in_width() -> None:
     assert "max-width:min(520px,85%)" in sheet.replace(" ", "")
 
 
-def test_the_composer_grid_gives_each_part_its_own_place() -> None:
-    css = _COMPOSER_ROW.css.replace(" ", "")
-    # the label is the row above, across; the area and the buttons share the next one, the buttons
-    # at its bottom; the hint and the error take the rows below by themselves, across
-    assert ">label{grid-area:1/1/2/-1}" in css
-    assert ">textarea{grid-area:2/1}" in css
-    assert ">:last-child{grid-area:2/2;align-self:end}" in css
-    assert ">:not(label,textarea){grid-column:1/-1}" in css
-    # nothing else is put into the row of the area, and an empty error takes no row
-    assert "grid-row" not in css
-    assert "[role=alert]:empty{position:absolute}" in css
-    assert "display:contents" in css
+def test_the_composer_is_one_row_of_the_field_and_the_buttons_kept_at_its_bottom() -> None:
+    row = _COMPOSER_ROW.css.replace(" ", "")
+    assert "display:flex;align-items:flex-end;gap:0.5rem" in row
+    composer = _COMPOSER.css.replace(" ", "")
+    assert "max-width:45rem" in composer
+    # an empty error takes no row, and an error which says something hides the hints after it
+    assert "[role=alert]:empty{position:absolute}" in composer
+    assert '>[role=alert]:not(:empty)~[id$="-hint"]{display:none}' in composer
+    assert '>[role=alert]:not(:empty)~[id$="-keys"]{display:none}' in composer
+    box = _COMPOSER_BOX.css.replace(" ", "")
+    # 40 high at least, filled, with no visible edge, the bars of a field at its bottom
+    assert "min-height:2.5rem" in box
+    assert "background-color:var(--pv-surface-2)" in box
+    assert "border:1pxsolidtransparent" in box
+    assert "border-radius:var(--pv-radius)" in box
+    assert ":has(textarea:focus-visible){outline:2pxsolidtransparent" in box
+    assert "--bar-focus:100%" in box
+    assert ':has(textarea[aria-invalid="true"]){--bar-error:100%}' in box
+    # the text area has no box of its own and grows to eight lines of 20
+    text = _COMPOSER_TEXT.css.replace(" ", "")
+    assert "field-sizing:content" in text
+    assert "max-height:10rem" in text
+    assert "background:transparent" in text
+    assert "resize:none" in text
+    buttons = _COMPOSER_BUTTONS.css.replace(" ", "")
+    assert "display:contents" in buttons
+    assert ">button{flex:none;height:2.5rem;min-width:5.5rem}" in buttons
+
+
+def test_send_is_secondary_and_takes_the_primary_look_while_the_composer_holds_a_message() -> None:
+    html = render(chat_composer(endpoint="/s", target="#log"))
+    send = html[html.index('<button type="submit"') :].split("</button>", 1)[0]
+    for style in button_styles("secondary", "medium", False):
+        assert style.name in send
+    assert render(icon("send", size="small")) in send
+    assert "disabled" not in send
+    stop = html[html.index(f"data-{CHAT_STOP}") :].split("</button>", 1)[0]
+    assert render(icon("square", size="small")) in stop
+    buttons = _COMPOSER_BUTTONS.css.replace(" ", "")
+    filled = f":is([data-{CHAT_FILLED}]*)>[type=submit]"
+    assert f"{filled}{{color:var(--pv-accent-text);background:var(--pv-accent)}}" in buttons
+    assert f"{filled}:not([disabled]):hover{{background:var(--pv-accent-hover)}}" in buttons
+
+
+def test_the_label_of_the_composer_names_its_area_and_is_not_shown() -> None:
+    html = render(chat_composer(endpoint="/s", target="#log", label="Your message"))
+    assert f'<label for="pv-message" class="{VISUALLY_HIDDEN.name}">Your message</label>' in html
+
+
+@pytest.mark.asyncio
+async def test_the_composer_tells_the_keys_in_place_of_its_hint_while_it_holds_a_message() -> None:
+    html = render(chat_composer(endpoint="/s", target="#log", hint="Text or images"))
+    hint = html.split('id="pv-message-hint"', 1)[1].split("</span>", 1)[0]
+    keys = html.split('id="pv-message-keys"', 1)[1].split("</span>", 1)[0]
+    assert hint.endswith(">Text or images")
+    assert keys.endswith(">Enter sends, Shift+Enter adds a line")
+    assert _HINT_AT_REST.name in hint
+    assert _HINT_FILLED.name in keys
+    assert f":is([data-{CHAT_FILLED}] *){{display:none}}" in _HINT_AT_REST.css
+    assert f":not([data-{CHAT_FILLED}] *){{display:none}}" in _HINT_FILLED.css
+    # described by both, and the error; the error stands before them, which it hides
+    assert 'aria-describedby="pv-message-hint pv-message-keys pv-message-error"' in html
+    assert html.index('id="pv-message-error"') < html.index('id="pv-message-hint"')
+    # an error replaces the hint, never the keys, which its style hides
+    refused = render(chat_composer(endpoint="/s", target="#log", hint="Text", error="Too long"))
+    assert "pv-message-hint" not in refused
+    assert 'aria-describedby="pv-message-keys pv-message-error"' in refused
+    async with ctx.scope("test", Texts(chat_composer_keys_text="Enter wysyła")):
+        assert ">Enter wysyła</span>" in render(chat_composer(endpoint="/s", target="#log"))
+
+
+@pytest.mark.asyncio
+async def test_the_composer_carries_what_it_says_of_a_send_which_got_no_answer() -> None:
+    html = render(chat_composer(endpoint="/s", target="#log"))
+    assert f'data-{CHAT_NOT_SENT}="Not sent. Check the connection and try again."' in html
+    async with ctx.scope("test", Texts(chat_composer_not_sent_text='Nie wysłano "<b>"')):
+        html = render(chat_composer(endpoint="/s", target="#log"))
+    assert f'data-{CHAT_NOT_SENT}="Nie wysłano &quot;&lt;b&gt;&quot;"' in html
 
 
 def test_the_composer_buttons_grow_with_their_label() -> None:
@@ -199,13 +288,15 @@ def test_chat_composer_takes_a_target_and_its_texts() -> None:
     assert 'name="text"' in html
     assert ">Wiadomość</label>" in html
     assert 'placeholder="Napisz…"' in html
-    assert ">Wyślij</button>" in html
+    assert "Wyślij</button>" in html
     assert "Enter wysyła, Shift+Enter nowa linia" in html
-    assert 'aria-describedby="pv-text-hint pv-text-error"' in html
+    assert 'aria-describedby="pv-text-hint pv-text-keys pv-text-error"' in html
 
 
-def test_chat_composer_without_a_hint_says_nothing_of_keys_and_escapes() -> None:
-    assert "Enter" not in render(chat_composer(endpoint="s", target="#c"))
+def test_chat_composer_without_a_hint_says_only_the_keys_and_escapes() -> None:
+    plain = render(chat_composer(endpoint="s", target="#c"))
+    assert plain.count("Enter sends") == 1
+    assert "pv-message-hint" not in plain
     html = render(
         chat_composer(
             endpoint="s",
@@ -321,13 +412,13 @@ def test_a_refusal_is_shown_in_the_error_element_of_the_area_not_in_the_log() ->
 
 
 def test_the_composer_always_writes_the_empty_error_element_its_area_is_described_by() -> None:
-    html = render(chat_composer(endpoint="send", target="#chat", hint="Enter sends"))
-    assert 'aria-describedby="pv-message-hint pv-message-error"' in html
+    html = render(chat_composer(endpoint="send", target="#chat", hint="Text only"))
+    assert 'aria-describedby="pv-message-hint pv-message-keys pv-message-error"' in html
     assert '<span id="pv-message-error"' in html
     assert 'role="alert"' in html
     assert "></span>" in html.split('id="pv-message-error"', 1)[1][:80]
     assert "aria-invalid" not in html
-    assert 'aria-describedby="pv-message-error"' in render(
+    assert 'aria-describedby="pv-message-keys pv-message-error"' in render(
         chat_composer(endpoint="send", target="#chat")
     )
     assert html.count('id="pv-message-error"') == 1
@@ -927,7 +1018,10 @@ def test_a_message_shows_its_attachments_as_escaped_chips_under_the_bubble() -> 
     assert HOSTILE not in html
     assert html.count("&lt;script&gt;") == 2  # the name and its tooltip
     assert html.index(_BUBBLE.name) < html.index("<ul")
-    assert html.count("<li") == 2
+    assert html.count("<li ") == 2
+    # each chip begins with the icon of a file
+    chip = f'<li class="{CHIP_LOOK.item.name}">{render(icon("file", size="small"))}'
+    assert html.count(chip) == 2
     assert ">7 byte</span>" in html
     # without a size there is none, without an endpoint nothing to save
     assert "<a " not in html
@@ -1126,7 +1220,10 @@ def test_retry_is_a_small_ghost_button_named_with_the_message_after_its_status()
     failed = ChatStatus(text="Failed · not sent", tone="error")
     html = render(chat_message("Approve it", author="A", status=failed, id="m", retry=_ACTION))
     assert '<div id="m-content"' in html
-    assert 'id="m-retry" type="button" aria-labelledby="m-retry m-content" hx-post="/retry"' in html
+    assert (
+        'id="m-retry" type="button" aria-labelledby="m-retry m-content" '
+        f'data-{CHAT_RETRY}="" hx-post="/retry"'
+    ) in html
     assert 'hx-sync="this:drop"' in html
     assert render(icon("rotate-ccw", size="small")) + "Retry</button>" in html
     assert html.index("Failed · not sent") < html.index("m-retry")
@@ -1307,3 +1404,108 @@ def test_the_client_script_keeps_an_approval_open_and_gives_the_focus_back_after
     source = client_source()
     assert "focusDecided" in source
     assert CHAT_APPROVAL in source
+
+
+def test_an_empty_log_shows_its_spark_title_and_description_only_while_it_has_no_item() -> None:
+    html = render(
+        chat_log(
+            label="L", id="log", empty=ChatEmpty(title="Ask <support>", description="Orders & more")
+        )
+    )
+    empty = html.split(f'class="{_EMPTY.name}"', 1)[1]
+    assert "Ask &lt;support&gt;</p>" in empty
+    assert "Orders &amp; more</p>" in empty
+    # the spark is decoration, before the words; the state stands after the button of new messages
+    assert f'<span aria-hidden="true" class="{_GLINT.name}">' in empty
+    assert html.index(f"data-{CHAT_NEW}") < html.index(_EMPTY.name)
+    assert ":not(:last-child){display:none}" in _EMPTY.css
+    # a message after it hides it
+    assert html.index(_EMPTY.name) < render(
+        chat_log(chat_message("Hi", author="A"), label="L", id="log", empty=ChatEmpty(title="T"))
+    ).index("<article")
+    assert "<p " not in render(chat_log(label="L", id="log"))
+    assert html.count("<p ") == 2
+    assert render(chat_log(label="L", id="log", empty=ChatEmpty(title="T"))).count("<p ") == 1
+
+
+def test_the_glint_runs_for_a_time_of_the_motion_tokens_so_never_under_reduced_motion() -> None:
+    assert "animation:pv-glint-star calc(var(--pv-duration-slow) * 2.8) ease-out" in _GLINT.css
+    assert "animation:pv-glint-spark calc(var(--pv-duration-slow) * 2.8) ease-out" in _SPARK.css
+    assert "opacity:0" in _SPARK.css
+    assert "animation-delay:var(--pv-duration-slow)" in _SPARK_LATE.css
+    for frames in ("@keyframes pv-glint-star ", "@keyframes pv-glint-spark "):
+        assert frames in (Path(paive.__file__).parent / "base.css").read_text()
+
+
+def test_an_empty_chat_needs_a_title_and_a_description_which_is_not_blank() -> None:
+    with pytest.raises(ValidationError):
+        ChatEmpty(title=" ")
+    with pytest.raises(ValidationError):
+        ChatEmpty(title="T", description="")
+
+
+@pytest.mark.asyncio
+async def test_a_log_holds_the_hidden_button_of_new_messages_with_its_text_template() -> None:
+    html = render(chat_log(label="L", id="log"))
+    button = html.split("<button", 1)[1].split("</button>", 1)[0]
+    assert ' type="button" hidden ' in button
+    assert f'data-{CHAT_NEW}="New messages: {{count}}"' in button
+    assert render(icon("arrow-down", size="small")) + "<span></span>" in button
+    assert f'class="{_NEW.name}"' in button
+    css = _NEW.css.replace(" ", "")
+    assert "position:sticky;bottom:1rem" in css
+    assert "background-color:var(--pv-surface);border:1pxsolidvar(--pv-border)" in css
+    assert "box-shadow:" not in css
+    async with ctx.scope("test", Texts(chat_log_new_text="Nowe: {count}")):
+        assert f'data-{CHAT_NEW}="Nowe: {{count}}"' in render(chat_log(label="L", id="log"))
+    with pytest.raises(ValidationError):
+        Texts(chat_log_new_text="New messages")
+
+
+def test_chat_earlier_loads_once_in_view_in_place_of_itself() -> None:
+    html = render(chat_earlier(endpoint="/earlier?before=5"))
+    assert html.startswith(f'<div data-{CHAT_EARLIER}="" hx-get="/earlier?before=5"')
+    assert 'hx-trigger="intersect once" hx-swap="outerHTML"' in html
+    assert "<span>Loading earlier messages</span>" in html
+    assert html.count(_TYPING_DOT.name) == 3
+    assert "<span>Older &lt;b&gt;</span>" in render(
+        chat_earlier(endpoint="/e", loading="Older <b>")
+    )
+    with pytest.raises(MarkupError):
+        chat_earlier(endpoint="/e", loading=" ")
+
+
+def test_chat_closed_is_a_bar_of_a_lock_and_the_reason() -> None:
+    html = render(chat_closed("Closed <now>", id="closed"))
+    assert html == (
+        f'<p id="closed" class="{_CLOSED.name}">'
+        f"{render(icon('lock', size='small'))}Closed &lt;now&gt;</p>"
+    )
+    css = _CLOSED.css.replace(" ", "")
+    assert "min-height:2.5rem" in css
+    assert "background:var(--pv-bg)" in css
+    assert "color:var(--pv-muted)" in css
+    assert "<input" not in html
+    assert "<button" not in html
+    with pytest.raises(MarkupError):
+        chat_closed(" ")
+
+
+def test_the_chips_of_a_composer_say_they_upload_and_cancel_the_message() -> None:
+    html = render(chat_composer(endpoint="/s", target="#log", attachments=ChatAttachments()))
+    item = html.split('data-drop-zone-part="item">', 1)[1].split("</template>", 1)[0]
+    assert 'aria-label="Remove {name}"' in item
+    assert 'aria-label="Cancel upload {name}"' in item
+    assert ">Uploading</span>" in item
+    assert 'data-drop-zone-part="cancel"' in item
+    # the refused files are chips too, with the word of their cause from the root
+    refused = html.split('data-drop-zone-part="refused-item">', 1)[1].split("</template>", 1)[0]
+    assert 'data-drop-zone-part="reason"' in refused
+    assert 'data-drop-zone-part="dismiss"' in refused
+    assert 'data-drop-zone-wrong-type-word="Not supported"' in html
+    assert 'data-drop-zone-too-large-word="Too large"' in html
+    assert 'data-drop-zone-too-many-word="Too many"' in html
+    # in the field: the chips, then the attach button before the area
+    box = html.split(f'class="{_COMPOSER_BOX.name}', 1)[1]
+    assert box.index("-files") < box.index("-refused") < box.index("Attach files")
+    assert box.index("Attach files") < box.index("<textarea")

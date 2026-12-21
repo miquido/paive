@@ -1,22 +1,32 @@
-// the chat components (components/_chat.py): the log keeps its end in view, the composer is
-// cleared once its request is built and sends on Enter, and an answer streamed to the composer can
-// be stopped; its items left pending say how it ended.
+// the chat components (components/_chat.py): the log keeps its end in view, tells of the messages
+// which arrive while the reader is scrolled up and loads its earlier messages in place; the
+// composer turns Send primary while it holds a message, sends nothing blank, is cleared once its
+// request is built and sends on Enter, keeps the files it sends as uploading chips, says when a
+// send got no answer, and an answer streamed to it can be stopped; its items left pending say how
+// it ended.
 
 // a chat log (CHAT_LOG) shows its end when it first appears and keeps it
 // in view while messages are swapped into it - only when it was at the end before the swap, so a
 // reader who scrolled up is not pulled down. The geometry is read once, before the swap, and
 // only of the logs the swap touches; it travels on the context to the event after. Smooth
 // scrolling is left out for a user who asks for less motion.
-import { composing } from "./dom.js";
+import { composing, filled, focusScripted } from "./dom.js";
 import { addFiles, heldFiles, holdFiles } from "./drop_zone.js";
 import {
+  BUSY,
   CHAT_APPROVAL,
   CHAT_COMPOSER,
+  CHAT_EARLIER,
   CHAT_END,
+  CHAT_FILLED,
   CHAT_INTERRUPTED,
   CHAT_LOG,
+  CHAT_NEW,
+  CHAT_NEW_COUNT,
+  CHAT_NOT_SENT,
   CHAT_PENDING,
   CHAT_PENDING_LINE,
+  CHAT_RETRY,
   CHAT_STOP,
   CHAT_STOPPED,
   CHAT_STREAM,
@@ -30,6 +40,10 @@ const LOG = `[data-${CHAT_LOG}]`;
 const COMPOSER = `[data-${CHAT_COMPOSER}]`;
 const PENDING = `[data-${CHAT_PENDING}]`;
 const APPROVAL = `[data-${CHAT_APPROVAL}]`;
+const RETRY = `[data-${CHAT_RETRY}]`;
+const EARLIER = `[data-${CHAT_EARLIER}]`;
+const NEW = `[data-${CHAT_NEW}]`;
+const NEW_COUNT = `data-${CHAT_NEW_COUNT}`;
 const STOP = `[data-${CHAT_STOP}]`;
 const STREAM = `data-${CHAT_STREAM}`;
 const FILES = `[data-${DROP_ZONE}]`;
@@ -52,7 +66,8 @@ const toEnd = (log, smooth) => {
   log.scrollTo({ behavior: animated ? "smooth" : "instant", top: log.scrollHeight });
 };
 
-// a log which is not shown (in a hidden panel) has no height to scroll: it waits
+// a log which is not shown (in a hidden panel) has no height to scroll: it waits. The composers
+// take the look of what they hold - restored by the browser, or put in by a swap
 const settle = () => {
   for (const log of document.querySelectorAll(LOG)) {
     if (!known.has(log) && log.clientHeight > 0) {
@@ -60,26 +75,152 @@ const settle = () => {
       toEnd(log, false);
     }
   }
+  for (const form of document.querySelectorAll(`form${COMPOSER}`)) {
+    mark(form);
+  }
 };
+
+// The button of a log (CHAT_NEW) which tells of the messages that arrived while the reader was
+// scrolled up: their number is CHAT_NEW_COUNT on it, its text the template its CHAT_NEW holds. It
+// stands after the items while it shows, as it floats at the bottom of the log (sticky), and
+// before them while it is hidden, as the empty state of a log shows while nothing follows it. A
+// button which moves keeps the focus it had.
+const newOf = (log) => log.querySelector(`:scope > ${NEW}`);
+
+const moveNew = (log, button, last) => {
+  if ((last ? log.lastElementChild : log.firstElementChild) === button) {
+    return;
+  }
+  const focused = document.activeElement === button;
+  if (last) {
+    log.append(button);
+  } else {
+    log.prepend(button);
+  }
+  if (focused) {
+    button.focus({ preventScroll: true });
+  }
+};
+
+const tellNew = (log, arrived) => {
+  const button = newOf(log);
+  if (!button || arrived === 0) {
+    return;
+  }
+  const count = Number(button.getAttribute(NEW_COUNT) ?? 0) + arrived;
+  button.setAttribute(NEW_COUNT, String(count));
+  button.lastElementChild.textContent = filled(button.getAttribute(`data-${CHAT_NEW}`) ?? "", {
+    count: String(count),
+  });
+  button.hidden = false;
+  moveNew(log, button, true);
+};
+
+// the reader reached the end: the button goes, and the focus it held goes to the log
+const seenAll = (log) => {
+  const button = newOf(log);
+  if (!button || button.hidden) {
+    return;
+  }
+  if (document.activeElement === button) {
+    log.focus({ preventScroll: true });
+  }
+  button.removeAttribute(NEW_COUNT);
+  button.hidden = true;
+  moveNew(log, button, false);
+};
+
+// the last item of a log, the button of new messages left out
+const lastItem = (log) => {
+  const button = newOf(log);
+  let item = log.lastElementChild;
+  while (item && item === button) {
+    item = item.previousElementSibling;
+  }
+  return item;
+};
+
+// the items after the one which was last before a swap
+const arrivedAfter = (log, last) => {
+  const button = newOf(log);
+  let count = 0;
+  for (let item = last ? last.nextElementSibling : log.firstElementChild; item; ) {
+    if (item !== button) {
+      count += 1;
+    }
+    item = item.nextElementSibling;
+  }
+  return count;
+};
+
+// a request of the first item of a log which loads the earlier messages (CHAT_EARLIER): the log is
+// what is busy meanwhile (BUSY of the item names it for busy.js), and its earlier messages go in
+// above what the reader sees, which stays where it is - read as the distance from the end
+const earlierOf = (ctx) =>
+  ctx.sourceElement instanceof Element && ctx.sourceElement.matches(EARLIER)
+    ? ctx.sourceElement.closest(LOG)
+    : null;
 
 const onBeforeSwap = (event) => {
   const { ctx, tasks } = event.detail;
   const following = new Set();
+  const unseen = new Map();
+  const earlier = earlierOf(ctx);
   for (const candidate of [ctx.target, ...(tasks ?? []).map((task) => task.target)]) {
     const target = typeof candidate === "string" ? document.querySelector(candidate) : candidate;
     const log = target instanceof Element ? target.closest(LOG) : null;
-    if (log && known.has(log) && atEnd(log)) {
-      following.add(log);
+    if (log && known.has(log) && log !== earlier) {
+      if (atEnd(log)) {
+        following.add(log);
+      } else if (!unseen.has(log)) {
+        unseen.set(log, lastItem(log));
+      }
     }
   }
   ctx.pvFollowing = following;
+  ctx.pvUnseen = unseen;
+  ctx.pvKept = earlier ? [earlier, earlier.scrollHeight - earlier.scrollTop] : null;
 };
 
 const onAfterSwap = (event) => {
-  for (const log of event.detail.ctx?.pvFollowing ?? []) {
+  const { ctx } = event.detail;
+  for (const log of ctx?.pvFollowing ?? []) {
     toEnd(log, true);
   }
+  for (const [log, last] of ctx?.pvUnseen ?? []) {
+    if (!ctx.pvFollowing.has(log)) {
+      // an item which was last and left the log meanwhile leaves nothing to count from
+      tellNew(log, !last || last.isConnected ? arrivedAfter(log, last) : 0);
+    }
+  }
+  if (ctx?.pvKept) {
+    const [log, fromEnd] = ctx.pvKept;
+    log.scrollTop = log.scrollHeight - fromEnd;
+  }
+  if (ctx) {
+    ctx.pvFollowing = null;
+    ctx.pvUnseen = null;
+    ctx.pvKept = null;
+  }
   settle();
+};
+
+// a log scrolled to its end has nothing new below: the button goes
+const onScroll = (event) => {
+  const log = event.target;
+  if (log instanceof Element && log.matches(LOG) && atEnd(log)) {
+    seenAll(log);
+  }
+};
+
+const onNewClick = (event) => {
+  const button = event.target instanceof Element ? event.target.closest(NEW) : null;
+  const log = button?.closest(LOG);
+  if (log) {
+    log.focus({ preventScroll: true });
+    seenAll(log);
+    toEnd(log, true);
+  }
 };
 
 // the form of a chat composer (CHAT_COMPOSER) is not a reset-on-success
@@ -102,6 +243,46 @@ const composerArea = (source) => composerForm(source)?.querySelector("textarea")
 // the files of a composer which takes them (ChatAttachments): a drop zone around the composer,
 // whose files are taken and put back with the text
 const filesOf = (form) => form?.querySelector(FILES) ?? null;
+const fileInputOf = (form) => filesOf(form)?.querySelector("input[type=file]") ?? null;
+
+// the files a composer would send: those it holds while its input takes them - it is disabled
+// while a message with files is sent, and a disabled input sends none
+const sendable = (form) => {
+  const input = fileInputOf(form);
+  return input && !input.disabled ? heldFiles(filesOf(form)) : [];
+};
+
+// a composer holds a message: a text which is not blank, or files to send. It is marked by
+// CHAT_FILLED, by which Send takes the primary look and the keys are told under the field
+const holdsMessage = (form) =>
+  (form.querySelector("textarea")?.value.trim() ?? "") !== "" || sendable(form).length > 0;
+
+const mark = (form) => {
+  form.toggleAttribute(`data-${CHAT_FILLED}`, holdsMessage(form));
+};
+
+// what the user types, chooses, drops or removes
+const onEdit = (event) => {
+  const form = event.target instanceof Element ? composerForm(event.target.form ?? null) : null;
+  if (form) {
+    mark(form);
+  }
+};
+
+// a composer which holds no message sends nothing, by Send or by Enter: the request is cancelled
+// before it is issued (its body is built, nothing is sent and nothing ends)
+const onConfigRequest = (event) => {
+  const { ctx } = event.detail;
+  const form = composerForm(ctx.sourceElement);
+  if (form && !holdsMessage(form)) {
+    event.preventDefault();
+    return;
+  }
+  const log = earlierOf(ctx);
+  if (log?.id) {
+    ctx.sourceElement.setAttribute(`data-${BUSY}`, log.id);
+  }
+};
 
 // the element holding Send and Stop of a composer. CHAT_STREAM on it, from the opening of an event
 // stream answering the form to the end of its request, is the one record of that stream -
@@ -109,22 +290,66 @@ const filesOf = (form) => form?.querySelector(FILES) ?? null;
 // answer which does not stream never shows Stop.
 const controlsOf = (form) => form?.querySelector(STOP)?.parentElement ?? null;
 
+// The files sent stay in the composer as chips, which drop_zone.js shows uploading, with a button
+// which cancels the request (htmx:abort at the form): the input takes no other file meanwhile (it
+// is disabled), so they are the files of this message. Once the answer comes the upload is over:
+// an answer of 2xx takes them out of the composer, one of an error leaves them; a request which
+// ends without an answer (cancelled, failed) leaves them where they are.
 const onBeforeRequest = (event) => {
   const { ctx } = event.detail;
   const area = composerArea(ctx.sourceElement);
   if (area) {
     ctx.pvComposerText = area.value;
     area.value = "";
-    const files = filesOf(ctx.sourceElement);
-    if (files) {
-      ctx.pvComposerFiles = heldFiles(files);
-      holdFiles(files, []);
+    const input = fileInputOf(ctx.sourceElement);
+    const sent = sendable(ctx.sourceElement);
+    if (input && sent.length > 0) {
+      ctx.pvComposerFiles = sent;
+      input.disabled = true;
     }
+    mark(ctx.sourceElement);
     // on the body is where Safari leaves the focus after a click on a button
     const active = document.activeElement;
     if (!active || active === document.body || ctx.sourceElement.contains(active)) {
       area.focus();
     }
+  }
+};
+
+// the files of a composer were sent, and the answer is coming: they leave it - its input is disabled
+// while they are sent, and only then. The chips go, and a focus on one of their buttons goes to the
+// text area
+const sentFiles = (form) => {
+  const input = fileInputOf(form);
+  if (!input?.disabled) {
+    return;
+  }
+  const files = filesOf(form);
+  const chips = files.contains(document.activeElement) && document.activeElement.closest("li");
+  input.disabled = false;
+  holdFiles(files, []);
+  mark(form);
+  if (chips) {
+    form.querySelector("textarea")?.focus();
+  }
+};
+
+// an answer of 2xx which does not stream (a stream is opened by htmx:sse:after:connection in place
+// of this event)
+const onBeforeResponse = (event) => {
+  const { ctx } = event.detail;
+  const form = composerForm(ctx.sourceElement);
+  if (form && ctx.response?.raw?.ok) {
+    sentFiles(form);
+  }
+};
+
+// a send which got no answer at all (the connection failed, or the request timed out): htmx
+// reports it as an error with no response, while a request which was aborted is not reported
+const onError = (event) => {
+  const { ctx } = event.detail;
+  if (ctx && composerForm(ctx.sourceElement) && !ctx.response) {
+    ctx.pvNotSent = true;
   }
 };
 
@@ -150,17 +375,37 @@ const showAnswer = (area, status) => {
   }
 };
 
+// the error of a composer whose send got no answer: what CHAT_NOT_SENT of the form says
+const notSent = (form, area) => {
+  const slot = document.getElementById(`${area.id}${ERROR_SUFFIX}`);
+  if (slot) {
+    slot.textContent = form.getAttribute(`data-${CHAT_NOT_SENT}`) ?? "";
+    area.setAttribute("aria-invalid", "true");
+  }
+};
+
 const onFinallyRequest = (event) => {
   const { ctx } = event.detail;
+  const form = composerForm(ctx.sourceElement);
   const area = composerArea(ctx.sourceElement);
   const text = ctx.pvComposerText;
-  const sentFiles = ctx.pvComposerFiles ?? [];
+  const sent = ctx.pvComposerFiles ?? [];
+  const unanswered = ctx.pvNotSent;
   ctx.pvComposerText = null;
   ctx.pvComposerFiles = null;
+  ctx.pvNotSent = null;
   if (!area) {
     return;
   }
+  // the input takes files again: the upload is over, however it ended
+  const input = fileInputOf(form);
+  if (input && sent.length > 0) {
+    input.disabled = false;
+  }
   showAnswer(area, ctx.response?.raw?.status ?? 0);
+  if (unanswered) {
+    notSent(form, area);
+  }
   // a stream which placed no item (it failed or was stopped first) sent nothing of the message:
   // its text is put back as for a refusal. Read before the end of the stream is handled below
   const streamedNothing =
@@ -172,16 +417,17 @@ const onFinallyRequest = (event) => {
   }
   // the files likewise, only into a composer which holds none: those chosen meanwhile stay
   const files = filesOf(ctx.sourceElement);
-  if (files && sentFiles.length > 0 && failed && heldFiles(files).length === 0) {
-    holdFiles(files, sentFiles);
+  if (files && sent.length > 0 && failed && heldFiles(files).length === 0) {
+    holdFiles(files, sent);
   }
+  mark(form);
 };
 
 // the text area of a chat composer (CHAT_COMPOSER) sends on Enter and
 // writes a new line on Shift+Enter. Not while an input method composes a character (its Enter
 // commits it - Safari reports that with keyCode 229) and not with another modifier. The form is
-// submitted the way a click on its button does it, so htmx and the browser's checks run; a blank
-// text is not sent from the keyboard, unless the composer holds files.
+// submitted the way a click on its button does it, so htmx and the browser's checks run; a
+// composer which holds no message sends nothing (see onConfigRequest).
 const onKeyDown = (event) => {
   const area = event.target;
   if (
@@ -198,9 +444,7 @@ const onKeyDown = (event) => {
   }
   event.preventDefault();
   // while the answer streams Enter sends nothing: what is typed stays for the next message
-  const files = filesOf(area.form);
-  const filled = area.value.trim() !== "" || (files !== null && heldFiles(files).length > 0);
-  if (filled && !controlsOf(area.form)?.hasAttribute(STREAM)) {
+  if (!controlsOf(area.form)?.hasAttribute(STREAM)) {
     area.form?.requestSubmit();
   }
 };
@@ -226,7 +470,9 @@ const onPaste = (event) => {
   const files = [...(clipboard?.files ?? [])];
   const zone =
     area instanceof HTMLTextAreaElement && area.closest(COMPOSER) ? filesOf(area.form) : null;
-  if (zone && files.length > 0 && onlyNames(clipboard.getData("text/plain"), files)) {
+  // not while a message with files is sent: the composer takes no other file meanwhile
+  const taking = zone !== null && !fileInputOf(area.form)?.disabled;
+  if (taking && files.length > 0 && onlyNames(clipboard.getData("text/plain"), files)) {
     event.preventDefault();
     addFiles(zone, files);
   }
@@ -236,7 +482,11 @@ const onPaste = (event) => {
 // items. The focus is in the text area already (see onBeforeRequest); at the end it goes back
 // from Stop, hidden in turn, to the text area.
 const onStreamOpen = (event) => {
-  controlsOf(composerForm(event.target))?.setAttribute(STREAM, CHAT_STREAMING);
+  const form = composerForm(event.target);
+  controlsOf(form)?.setAttribute(STREAM, CHAT_STREAMING);
+  if (form) {
+    sentFiles(form);
+  }
 };
 
 // Stop aborts the request - the server sees the connection close; nothing else is sent
@@ -330,6 +580,23 @@ const focusDecided = (id) => {
   }
 };
 
+// The Retry button of a message (CHAT_RETRY) goes with the message its answer replaces: the focus
+// it had goes to the message of that id after the swap, unless the answer put it somewhere else -
+// to its Retry button when it failed again, else to the message itself, by script.
+const focusRetried = (id) => {
+  const message = document.getElementById(id);
+  const active = document.activeElement;
+  const lost = !active || active === document.body || !active.isConnected;
+  if (message && lost) {
+    const retry = message.querySelector(RETRY);
+    if (retry) {
+      retry.focus();
+    } else {
+      focusScripted(message, { temporary: true });
+    }
+  }
+};
+
 const onBeforeItemSwap = (event) => {
   const { ctx, tasks } = event.detail;
   const opened = [];
@@ -347,6 +614,9 @@ const onBeforeItemSwap = (event) => {
   // the button which sent the request, or the focus in a step which a stream replaces
   ctx.pvDeciding =
     ctx.sourceElement?.closest?.(APPROVAL)?.id || document.activeElement?.closest?.(APPROVAL)?.id;
+  ctx.pvRetried = ctx.sourceElement?.matches?.(RETRY)
+    ? ctx.sourceElement.closest("article")?.id
+    : null;
 };
 
 const onAfterItemSwap = (event) => {
@@ -359,9 +629,13 @@ const onAfterItemSwap = (event) => {
   if (ctx?.pvDeciding) {
     focusDecided(ctx.pvDeciding);
   }
+  if (ctx?.pvRetried) {
+    focusRetried(ctx.pvRetried);
+  }
   if (ctx) {
     ctx.pvOpened = null;
     ctx.pvDeciding = null;
+    ctx.pvRetried = null;
   }
 };
 
@@ -376,7 +650,17 @@ export const install = () => {
   } else {
     settle();
   }
+  // pages restored by the browser come back with their texts
+  document.addEventListener("pageshow", settle);
+  // scroll does not bubble: it is caught on its way down
+  document.addEventListener("scroll", onScroll, true);
+  document.addEventListener("click", onNewClick);
+  document.addEventListener("input", onEdit);
+  document.addEventListener("change", onEdit);
+  document.addEventListener("htmx:config:request", onConfigRequest);
   document.addEventListener("htmx:before:request", onBeforeRequest);
+  document.addEventListener("htmx:before:response", onBeforeResponse);
+  document.addEventListener("htmx:error", onError);
   document.addEventListener("htmx:finally:request", onFinallyRequest);
   document.addEventListener("keydown", onKeyDown);
   document.addEventListener("paste", onPaste);
