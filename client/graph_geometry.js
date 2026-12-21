@@ -91,7 +91,15 @@ const centre = (box, axis) => ({
   along: middleOf(axis.along(box)),
 });
 
-const groupInto = (groups, key, entry) => groups.set(key, [...(groups.get(key) ?? []), entry]);
+// the groups are the caller's own, made for the one pass: an entry is added in place
+const groupInto = (groups, key, entry) => {
+  const group = groups.get(key);
+  if (group) {
+    group.push(entry);
+  } else {
+    groups.set(key, [entry]);
+  }
+};
 
 // the places of "count" ends spread evenly around the middle of an edge, "spacing" apart, or less
 // where the middle part of the edge holds no more
@@ -347,40 +355,65 @@ const precedes = (one, other) => within(one.first, other) || within(other.second
 
 // for each step the ones it has to be before, all but those which would close a cycle (a run
 // crosses a step there whatever is done), found by a depth-first search; and the steps in an order
-// which puts each after all the ones it has to be after
+// which puts each after all the ones it has to be after. The search keeps its own stack - a step
+// and the next one it looks at - so a chain of thousands of steps does not run out of the stack
 const orderOf = (steps) => {
   const after = steps.map(() => []);
   const state = steps.map(() => UNSEEN);
   const finished = [];
-  const visit = (index) => {
-    state[index] = OPEN;
-    for (const [other, step] of steps.entries()) {
-      if (other !== index && state[other] !== OPEN && precedes(steps[index], step)) {
-        after[index].push(other);
-        if (state[other] === UNSEEN) {
-          visit(other);
+  for (const first of steps.keys()) {
+    if (state[first] !== UNSEEN) {
+      continue;
+    }
+    state[first] = OPEN;
+    const stack = [{ index: first, other: 0 }];
+    while (stack.length > 0) {
+      const frame = stack.at(-1);
+      const { index } = frame;
+      let entered = false;
+      while (!entered && frame.other < steps.length) {
+        const other = frame.other;
+        frame.other += 1;
+        if (other !== index && state[other] !== OPEN && precedes(steps[index], steps[other])) {
+          after[index].push(other);
+          if (state[other] === UNSEEN) {
+            state[other] = OPEN;
+            stack.push({ index: other, other: 0 });
+            entered = true;
+          }
         }
       }
-    }
-    state[index] = DONE;
-    finished.push(index);
-  };
-  for (const index of steps.keys()) {
-    if (state[index] === UNSEEN) {
-      visit(index);
+      if (!entered) {
+        state[index] = DONE;
+        finished.push(index);
+        stack.pop();
+      }
     }
   }
   return { after, order: finished.toReversed() };
 };
 
-// the longest chain of steps from each one, following "next"
+// the longest chain of steps from each one, following "next", which closes no cycle: each step
+// once all the ones it leads to are known, by a stack of its own as the search above
 const depths = (next) => {
   const found = next.map(() => null);
-  const depthOf = (index) => {
-    found[index] ??= Math.max(0, ...next[index].map((other) => depthOf(other) + 1));
-    return found[index];
-  };
-  return next.map((_, index) => depthOf(index));
+  for (const first of next.keys()) {
+    const stack = [first];
+    while (stack.length > 0) {
+      const index = stack.at(-1);
+      const unknown = next[index].filter((other) => found[other] === null);
+      if (unknown.length > 0) {
+        stack.push(...unknown);
+      } else {
+        found[index] ??= next[index].reduce(
+          (deepest, other) => Math.max(deepest, found[other] + 1),
+          0,
+        );
+        stack.pop();
+      }
+    }
+  }
+  return found;
 };
 
 // the place along of each step of one gap: near the rank it goes near, at least a track after the
@@ -652,18 +685,30 @@ const overlap = (one, other) =>
 
 const area = (box) => (box.x1 - box.x0) * (box.y1 - box.y0);
 
+// the points of the stroke of a link, as places for its label where it has no straight run along the
+// ranks: from the middle of it outwards
+const fromTheMiddle = (samples) => {
+  const middle = (samples.length - 1) * HALF;
+  return samples
+    .map((point, index) => ({ away: Math.abs(index - middle), point }))
+    .toSorted((one, other) => one.away - other.away)
+    .map(({ point }) => point);
+};
+
 // the place of each label, in the order given: the candidate of the lowest cost, the earlier one
 // when two cost the same. A candidate costs heavily for each pixel of its box which overlaps a
 // label placed before or a node (the obstacles) or lies outside the drawing ("bounds"), and a
 // little for each sampled point of the stroke of another link in it. A label is {link, size:
 // {width, height}, straights}, "link" the index of its link in "paths", the sampled points of
-// every link; gives a point for each, or null for a label with nowhere to go
+// every link; gives a point for each. A label whose link has no straight run along the ranks to
+// sit on (a rare route) is not left out: its candidates are the points of its own stroke
 const placeLabels = (labels, { axis, bounds, obstacles, paths }) => {
   const taken = [];
   return labels.map((label) => {
     const strokes = paths.filter((_, index) => index !== label.link).flat();
+    const straight = candidatesOf(label.straights, label.size, axis);
     let best = null;
-    for (const point of candidatesOf(label.straights, label.size, axis)) {
+    for (const point of straight.length > 0 ? straight : fromTheMiddle(paths[label.link])) {
       const box = around(point, label.size, LABEL_MARGIN);
       const covered = [...obstacles, ...taken].reduce((sum, other) => sum + overlap(box, other), 0);
       const outside = area(box) - overlap(box, bounds);
@@ -677,10 +722,8 @@ const placeLabels = (labels, { axis, bounds, obstacles, paths }) => {
         break;
       }
     }
-    if (best !== null) {
-      taken.push(best.box);
-    }
-    return best?.point ?? null;
+    taken.push(best.box);
+    return best.point;
   });
 };
 

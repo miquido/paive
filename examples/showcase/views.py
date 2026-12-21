@@ -1045,7 +1045,9 @@ def large_pipeline(picked: str | None = None) -> Node:
         ),
         links=links,
         label=words.large_title,
-        viewport=GraphViewport(height="medium"),
+        # large: on a wide window the whole graph fits at the least zoom which keeps every job, a
+        # target of the pointer, 24px high
+        viewport=GraphViewport(height="large"),
         current=picked,
     )
 

@@ -1,8 +1,8 @@
 // the zoom of a graph with a viewport (GRAPH_STEPS on its root): a step, in percent, written on the
 // root as GRAPH_ZOOM, which the root styles - the canvas is zoomed by a rule for each step, so no
 // style is written here. A graph is either fitted - the largest step which shows all of it in its
-// view, never beyond GRAPH_FULL - and then fitted again whenever it is drawn, or at a step the user
-// chose. The user changes the step by the buttons of the toolbar, by the keys (+, -, 0) on the view
+// view, never beyond GRAPH_FULL nor below the one at which every node with an action is a target of
+// 24 by 24 pixels - and then fitted again whenever it is drawn, or at a step the user chose. The user changes the step by the buttons of the toolbar, by the keys (+, -, 0) on the view
 // itself, and by Ctrl or Cmd with the wheel and, in WebKit, by the pinch of a trackpad; whichever
 // way, the point under the pointer (the centre of the view for the buttons and the keys) stays
 // where it is: it is measured before and after, so it holds at any size and in either writing
@@ -11,7 +11,7 @@
 // root and for its id: a graph which is replaced whole, or morphed, is a new root or has lost the
 // attribute, and keeps its zoom. Entries of ids which are in no root are dropped when the page is
 // scanned.
-import { holdLayer, OWN_CANVAS, OWN_VIEW, ROOT } from "./graph_dom.js";
+import { holdLayer, NODE, OWN_CANVAS, OWN_VIEW, owned, ROOT, TITLE } from "./graph_dom.js";
 import {
   GRAPH_FIT,
   GRAPH_FULL,
@@ -38,6 +38,12 @@ const WHEEL_LINE = 16;
 const PINCH_STEP = 1.15;
 const ROUNDING = 0.01;
 const PERCENT = 100;
+// the least size of a target of the pointer, in pixels of the page (WCAG 2.5.8): a node with an
+// action, which a click anywhere in picks, is never fitted smaller. A node is sized at one step and
+// judged at another, where the browser rounds its parts its own way: a pixel of room keeps the
+// least size at any step, and the same step chosen whichever step the node was measured at
+const TARGET = 24;
+const TARGET_ROOM = 1;
 // what the keys on the view do: a number of steps, or null for a fit
 const KEYS = new Map([
   ["+", 1],
@@ -122,10 +128,27 @@ const show = (root, steps, state) => {
   }
 };
 
-// the largest step at which the canvas is all in the view. The natural size of the canvas is what
-// it is shown at over the factor which scales it, its own zoom and the one of whatever is zoomed
-// around the view, which the view shows by its size on the page against its own. The layer is held
-// at nothing, or what it was drawn at would keep the area, and its scrollbars, open
+// the least step at which every node of the root with an action is a target of the pointer large
+// enough, both ways, on the page: its size there over the zoom of the graph is what one step scales
+const floorOf = (root, steps, state) => {
+  const sides = owned(root, NODE)
+    .filter((node) => node.querySelector(TITLE) !== null)
+    .map((node) => {
+      const box = node.getBoundingClientRect();
+      return (Math.min(box.width, box.height) * FULL) / state.step;
+    });
+  if (sides.length === 0) {
+    return steps[0];
+  }
+  const least = Math.min(...sides);
+  return steps.find((step) => (least * step) / FULL >= TARGET + TARGET_ROOM) ?? FULL;
+};
+
+// the largest step at which the canvas is all in the view, but none below the floor of the targets.
+// The natural size of the canvas is what it is shown at over the factor which scales it, its own
+// zoom and the one of whatever is zoomed around the view, which the view shows by its size on the
+// page against its own. The layer is held at nothing, or what it was drawn at would keep the area,
+// and its scrollbars, open
 const fitted = (root, steps, state) => {
   holdLayer(root);
   const view = root.querySelector(OWN_VIEW);
@@ -140,7 +163,8 @@ const fitted = (root, steps, state) => {
     view.clientHeight / (box.height / factor),
   );
   const limit = Math.min(FULL, ratio * FULL + ROUNDING);
-  return steps.filter((step) => step <= limit).at(-1) ?? steps[0];
+  const fit = steps.filter((step) => step <= limit).at(-1) ?? steps[0];
+  return Math.max(fit, floorOf(root, steps, state));
 };
 
 // the zoom of the root as it is, a fitted one fitted again, with the listeners of a root first

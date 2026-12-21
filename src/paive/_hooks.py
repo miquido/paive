@@ -249,7 +249,7 @@ HINT_SUFFIX: Final = "-hint"
 # the root is ``GRAPH_DOWN`` or ``GRAPH_RIGHT``, the two directions of ``GraphDirection``. The
 # root holds the ``-view`` (the element which scrolls and takes the focus), which holds the
 # ``-layer`` and the ``-canvas`` (the ranks). A root with a viewport has the zoom steps it offers
-# (percentages, a space between them) as ``-steps`` and, after the ``-view``, the ``-tools``: the
+# (percentages, a space between them) as ``-steps`` and, before the ``-view``, the ``-tools``: the
 # buttons ``-zoom-in``, ``-zoom-out`` and ``-fit`` and the ``-level`` text. The script writes the
 # percentage the canvas is shown at as ``-zoom`` on the root, and into the ``-level``. The button of
 # the title of a node with an action is marked ``-select``: a click elsewhere in the node goes to it

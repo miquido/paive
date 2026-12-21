@@ -25,6 +25,7 @@ import {
   OWN_LAYER,
   owned,
   ROOT,
+  TITLE,
   WAYPOINT,
 } from "./graph_dom.js";
 import { DOWN_AXIS, LEFT_AXIS, placeLabels, RIGHT_AXIS, round, routes } from "./graph_geometry.js";
@@ -168,8 +169,8 @@ const partsOf = (link, route) => {
 
 // the labels are put on the straight runs of their links where they clash with no other label, no
 // node and, as far as there is room, no stroke of another link: the layer is filled, all the sizes
-// are read, and then all the places are written - no read comes after a write. A label with
-// nowhere to go is left out
+// are read, and then all the places are written - no read comes after a write. Every label gets a
+// place: one with no straight run is put on its arrow
 const placeTexts = (drawn, planned, boxes, axis) => {
   const labels = drawn.map((one, link) => ({ ...one, link })).filter(({ text }) => text);
   const sizes = labels.map(({ text }) => text.getBBox());
@@ -187,12 +188,8 @@ const placeTexts = (drawn, planned, boxes, axis) => {
     },
   );
   for (const [index, { text }] of labels.entries()) {
-    if (points[index] === null) {
-      text.remove();
-    } else {
-      text.setAttribute("x", round(points[index].x));
-      text.setAttribute("y", round(points[index].y));
-    }
+    text.setAttribute("x", round(points[index].x));
+    text.setAttribute("y", round(points[index].y));
   }
 };
 
@@ -316,7 +313,6 @@ const scan = () => {
 // what keeps its own click: a control, and whatever is in a dialog or a popover written in the node
 // (a click in a graph inside the node, which scrolls by the keys, still picks the node)
 const CONTROLS = "a[href], button, input, select, textarea, summary, label, dialog, [popover]";
-const TITLE = `:scope > * > [data-${GRAPH_SELECT}]`;
 
 // a click elsewhere in a node with an action is a click of the button of its title, which takes
 // the focus as a button clicked does, so it gets it back after the answer replaced the graph. The

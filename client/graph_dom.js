@@ -6,6 +6,7 @@ import {
   GRAPH_LAYER,
   GRAPH_LINK,
   GRAPH_NODE,
+  GRAPH_SELECT,
   GRAPH_VIEW,
   GRAPH_WAYPOINT,
 } from "./hooks.js";
@@ -15,6 +16,9 @@ const NODE = `[data-${GRAPH_NODE}]`;
 const WAYPOINT = `[data-${GRAPH_WAYPOINT}]`;
 const LINK = `[data-${GRAPH_LINK}]`;
 const VIEW = `[data-${GRAPH_VIEW}]`;
+// the button of the title of a node with an action, from the node: a click anywhere in the node
+// picks it
+const TITLE = `:scope > * > [data-${GRAPH_SELECT}]`;
 // the view, the layer and the canvas of a root, as its own children; the ranks are the children of
 // the canvas
 const OWN_VIEW = `:scope > ${VIEW}`;
@@ -53,6 +57,7 @@ export {
   OWN_VIEW,
   owned,
   ROOT,
+  TITLE,
   VIEW,
   WAYPOINT,
 };

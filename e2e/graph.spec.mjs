@@ -34,7 +34,16 @@ const rootOf = (region) => region.locator("xpath=..");
 const pipeline = (page) =>
   rootOf(page.getByRole("region", { exact: true, name: "Release pipeline" }));
 const live = (page) => rootOf(page.getByRole("region", { exact: true, name: "Live build" }));
-const stage = (graph, name) => graph.getByRole("group", { exact: true, name });
+// a stage by its label: the group it names, or, for a stage with an action, whose group has no name,
+// the group whose title button says it
+const stage = (graph, name) =>
+  graph.getByRole("group", { exact: true, name }).or(
+    graph.locator("[data-graph-node]").filter({
+      has: graph
+        .page()
+        .locator(`xpath=./*/button[@data-graph-select][normalize-space()="${name}"]`),
+    }),
+  );
 // the attributes of a root which make and close its connection, with their values
 const connectionOf = (graph) =>
   graph.evaluate(
@@ -53,7 +62,11 @@ const currentOf = (graph) =>
           (node.matches("[aria-current=true]") ||
             node.querySelector(":scope > * > [data-graph-select][aria-current=true]") !== null),
       )
-      .map((node) => node.getAttribute("aria-label")),
+      .map(
+        (node) =>
+          node.getAttribute("aria-label") ??
+          node.querySelector(":scope > * > [data-graph-select]").textContent,
+      ),
   );
 // the muted line of a stage, under its badge
 const metaOf = (node) => node.locator(":scope > div").nth(2);
@@ -222,7 +235,11 @@ const nearOf = (graph) =>
     return {
       focused: root.hasAttribute("data-graph-focus"),
       nodes: owned("[data-graph-node][data-graph-near]")
-        .map((node) => node.getAttribute("aria-label"))
+        .map(
+          (node) =>
+            node.getAttribute("aria-label") ??
+            node.querySelector(":scope > * > [data-graph-select]").textContent,
+        )
         .toSorted((one, other) => one.localeCompare(other)),
       paths: owned("path[data-graph-path][data-graph-near]").length,
     };
@@ -730,6 +747,22 @@ test("the titles of the nodes are reached by Tab in the order of the ranks", asy
   await expect(titleOf(graph, "Lint")).toBeVisible();
 });
 
+test("the title of a node says its label once, described by its status and its meta line", async ({
+  page,
+}) => {
+  await page.goto("/flow");
+  const graph = pipeline(page);
+  await attached(graph);
+  const build = stage(graph, "Build");
+  // the group of a node with an action has no name, the button says the label
+  await expect(build).toHaveAttribute("role", "group");
+  await expect(build).not.toHaveAttribute("aria-label");
+  const title = titleOf(graph, "Build");
+  await expect(title).toHaveAccessibleName("Build");
+  const said = `${await status(build).textContent()} ${await metaOf(build).textContent()}`;
+  await expect(title).toHaveAccessibleDescription(said);
+});
+
 test("Enter and Space pick a node, which keeps its size and gets the accent edge", async ({
   page,
 }) => {
@@ -987,6 +1020,8 @@ test("removing while another service is hovered keeps the highlight of that one"
 // -- a graph in a viewport: fitted, zoomed by the buttons, the wheel and the keys
 
 const FULL_ZOOM = 100;
+// the least size of a target of the pointer, both ways (WCAG 2.5.8)
+const TARGET = 24;
 const MAX_ZOOM = 200;
 const MAX_STEPS = 20;
 const WHEEL = 100;
@@ -1240,6 +1275,52 @@ test("a click in a graph inside a node picks that node; the live graph keeps its
   // a graph without actions shows the node which is current, marked on the node
   await expect(stage(live(page), "Build")).toHaveAttribute("aria-current", "true");
   await expect(stage(live(page), "Build")).toHaveCSS("border-top-color", EDGES.light);
+});
+
+test("the toolbar comes before the view in the order of Tab", async ({ browserName, page }) => {
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  const graph = await opened(page);
+  await zoomOut(graph).focus();
+  await page.keyboard.press(tab);
+  await expect(zoomIn(graph)).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(fitButton(graph)).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(viewOf(graph)).toBeFocused();
+  // and the toolbar is still drawn above the view
+  const [tools, view] = await Promise.all([
+    graph.locator("[data-graph-tools]").boundingBox(),
+    viewOf(graph).boundingBox(),
+  ]);
+  expect(tools.y + tools.height).toBeLessThanOrEqual(view.y);
+});
+
+test("a graph opened fitted keeps every node with an action a target of 24 by 24 pixels", async ({
+  page,
+}) => {
+  // narrow, the large graph would fit only far below the size of a target
+  await page.setViewportSize(NARROW);
+  await page.goto("/flow");
+  const graph = large(page);
+  await graph.scrollIntoViewIfNeeded();
+  await attached(graph);
+  const sizes = await graph.evaluate((root) =>
+    [...root.querySelectorAll("[data-graph-node]")]
+      .filter(
+        (node) =>
+          node.closest("[data-graph]") === root &&
+          node.querySelector(":scope > * > [data-graph-select]") !== null,
+      )
+      .map((node) => {
+        const box = node.getBoundingClientRect();
+        return Math.min(box.width, box.height);
+      }),
+  );
+  expect(sizes.length).toBeGreaterThan(0);
+  expect(Math.min(...sizes)).toBeGreaterThanOrEqual(TARGET);
+  // the graph scrolls at that step, which is still below its own size
+  expect((await fitOf(graph)).scrolls).toBe(true);
+  expect(await zoomOf(graph)).toBeLessThan(FULL_ZOOM);
 });
 
 test("a node with the focus is never under the toolbar of the viewport", async ({

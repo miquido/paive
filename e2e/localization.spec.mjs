@@ -46,7 +46,15 @@ test("the flow page in Polish: headings, link lists, answers and live messages",
   await expect(page.getByRole("heading", { level: 2, name: "Budowa na żywo" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Usługi" })).toBeVisible();
   const pipeline = page.getByRole("region", { exact: true, name: "Potok wydań" });
-  const stage = (graph, name) => graph.getByRole("group", { exact: true, name });
+  // a node by the name of its group, or by its title when the title is the button which picks it
+  const stage = (graph, name) =>
+    graph.getByRole("group", { exact: true, name }).or(
+      graph.locator("[data-graph-node]").filter({
+        has: graph
+          .page()
+          .locator(`xpath=./*/button[@data-graph-select][normalize-space()="${name}"]`),
+      }),
+    );
   // the hidden list of the links which leave a node, in the words of the library in Polish
   await expect(
     stage(pipeline, "Budowanie").getByRole("list", { name: "Powiązania" }),

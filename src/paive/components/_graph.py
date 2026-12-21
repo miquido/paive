@@ -100,9 +100,8 @@ _NODE_PART: Final = f"[data-{GRAPH_NODE}]"
 _PATH: Final = f"[data-{GRAPH_PATH}]"
 _HEAD: Final = f"[data-{GRAPH_HEAD}]"
 _TEXT: Final = f"[data-{GRAPH_TEXT}]"
-_DRAWN: Final = f":is({_PATH}, {_HEAD}, {_TEXT})"
+_STROKES: Final = f":is({_PATH}, {_HEAD})"
 _FOCUS: Final = f"[data-{GRAPH_FOCUS}]"
-_VIEW: Final = f"[data-{GRAPH_VIEW}]"
 _CANVAS: Final = f"[data-{GRAPH_CANVAS}]"
 _NEAR: Final = f"[data-{GRAPH_NEAR}]"
 _FAR: Final = f"[data-{GRAPH_FAR}]"
@@ -113,6 +112,18 @@ _SELECT: Final = f"> * > [data-{GRAPH_SELECT}]"
 _SELECTED_EDGE: Final = "light-dark(var(--pv-accent), var(--pv-accent-fg))"
 # the title buttons of one graph: the last node picked wins over one still on its way
 _SYNC_NODES: Final = f"closest [data-{GRAPH}]:replace"
+# the ids of the title button of a node, of its status and of its meta line: ``<prefix><node id>``.
+# No other id starts with ``-`` - the one rule of ids wants a letter or ``_`` first, and every id a
+# component derives starts with the id it was given - so these meet no node id, of this graph or of
+# another, and no id of the application; ``#`` selects them as written
+_SELECT_ID: Final = "-select-"
+_STATUS_ID: Final = "-status-"
+_META_ID: Final = "-meta-"
+# what is far from the node which is hovered or focused steps back: the nodes and the labels of the
+# links to the least opacity at which their texts keep 4.5:1 on the page in both schemes (the tests
+# prove it for the texts the library writes), the strokes of the links further
+_FAR_TEXT: Final = 0.85
+_FAR_STROKE: Final = 0.2
 
 # the root is a positioning context and holds the view, the element which scrolls
 # and takes the focus. The layer is drawn by script over the whole scroll area of the view and sits
@@ -143,9 +154,12 @@ _GRAPH: Final = htmx.style(
             "dominant-baseline": "central",
         },
         # while a node is hovered or focused, what does not touch it steps back: the script marks
-        # the nodes and the parts of its own graph as far, so a graph inside a node is left alone
-        f" {_NODE_PART}{_FAR}": {"opacity": 0.35},
-        f" {_DRAWN}{_FAR}": {"opacity": 0.2},
+        # the nodes and the parts of its own graph as far, so a graph inside a node is left alone.
+        # A far label is muted, not in the colour of its tone, which would not keep 4.5:1 faded;
+        # the root marked focused makes the rule win over the one of the tone
+        f" {_NODE_PART}{_FAR}": {"opacity": _FAR_TEXT},
+        f" {_STROKES}{_FAR}": {"opacity": _FAR_STROKE},
+        f"{_FOCUS} {_TEXT}{_FAR}": {"opacity": _FAR_TEXT, "fill": "var(--pv-muted)"},
         f"{_FOCUS} {_PATH}{_NEAR}": {"stroke-width": "2.5"},
     },
 )
@@ -179,8 +193,8 @@ _VIEWPORTS: Final[Mapping[Size, Style]] = {
 }
 # the root of a viewport is the frame, as a ``scroll_area`` is, and its view fills it; the canvas
 # is as large as its content, which centres it where it is smaller than the view and lets the view
-# scroll where it is larger. The toolbar has the first row, its own corner over the view, so it
-# never covers a node; the view follows it in the markup, but comes second
+# scroll where it is larger. The toolbar comes first, in its own row in the corner over the view, so
+# it never covers a node and Tab reaches it before the nodes
 _VIEWPORT: Final = htmx.style(
     display="grid",
     grid_template_columns="minmax(0, 1fr)",
@@ -191,7 +205,6 @@ _VIEWPORT: Final = htmx.style(
     outline="1px solid transparent",
     outline_offset="-1px",
     border_radius="var(--pv-radius-lg)",
-    when={f" > {_VIEW}": {"grid-row": "2"}, f" > [data-{GRAPH_TOOLS}]": {"grid-row": "1"}},
 )
 _VIEWPORT_VIEW: Final = htmx.style(
     display="flex",
@@ -589,21 +602,33 @@ def _link(
     )
 
 
-def _title(node: GraphNode, graph_id: str | None, current: bool, /) -> Child:
+def _part_id(prefix: str, node: GraphNode, node_id: str | None, /) -> str | None:
+    # the id of the button of the title of a node, or of a part which describes it (the status, the
+    # meta line): only a node with an action has the button, and only a node with an id gives one
+    return None if node_id is None or node.action is None else f"{prefix}{node_id}"
+
+
+def _title(node: GraphNode, node_id: str | None, current: bool, /) -> Child:
     # the label, or the button of the title which sends the action of the node; the button has an
-    # id of its own, so the focus returns to it after the answer replaced the graph: the ``_`` right
-    # after the id of the graph keeps it apart from the id of every node, which has a ``-`` there
+    # id of its own, so the focus returns to it after the answer replaced the graph, and it is
+    # described by the status and the meta line, which are said with it when it takes the focus
     if node.action is None:
         return node.label
 
     sent, written = split_data(action_attributes(node.action))
     # the last node picked wins over one still on its way
     sent = cast(HxAttributes, {**sent, "hx_sync": _SYNC_NODES})
+    parts: Sequence[str] = [
+        part_id
+        for prefix, part in ((_STATUS_ID, node.status), (_META_ID, node.description))
+        if part is not None and (part_id := _part_id(prefix, node, node_id)) is not None
+    ]
     return htmx.button(
         node.label,
-        id=None if graph_id is None else f"{graph_id}_select-{node.key}",
+        id=_part_id(_SELECT_ID, node, node_id),
         type="button",
         aria_current="true" if current else None,
+        aria_describedby=" ".join(parts) or None,
         data={**(written or {}), GRAPH_SELECT: ""},
         css=_TITLE_BUTTON,
         **sent,
@@ -618,7 +643,8 @@ def _node(
     links_label: str,
     /,
 ) -> Node:
-    title: Child = _title(node, graph_id, current)
+    node_id: str | None = None if graph_id is None else f"{graph_id}-{node.key}"
+    title: Child = _title(node, node_id, current)
     body: Sequence[Child]
     if node.status is None and node.description is None and node.action is None:
         body = [node.label if node.content is None else node.content]
@@ -629,16 +655,24 @@ def _node(
             htmx.div(title, css=_NODE_TITLE),
             None
             if node.status is None
-            else htmx.div(badge(node.status.text, tone=node.status.tone), css=_NODE_STATUS),
-            None if node.description is None else htmx.div(node.description, css=_NODE_META),
+            else htmx.div(
+                badge(node.status.text, tone=node.status.tone),
+                id=_part_id(_STATUS_ID, node, node_id),
+                css=_NODE_STATUS,
+            ),
+            None
+            if node.description is None
+            else htmx.div(node.description, id=_part_id(_META_ID, node, node_id), css=_NODE_META),
             None if node.content is None else htmx.div(node.content),
         ]
     return htmx.div(
         *body,
         htmx.ul(*links, aria_label=links_label, css=VISUALLY_HIDDEN) if links else None,
-        id=None if graph_id is None else f"{graph_id}-{node.key}",
+        id=node_id,
         role="group",
-        aria_label=node.label,
+        # the button of the title says the label of a node with an action: a name of the group
+        # too would have it said twice as the button takes the focus
+        aria_label=node.label if node.action is None else None,
         # a node without an action is current itself, the button of the title otherwise
         aria_current="true" if current and node.action is None else None,
         data={GRAPH_NODE: node.key},
@@ -726,17 +760,21 @@ def graph(
     the nodes between. Links which leave or enter one edge of a node are spread along the middle
     of it, 40px apart where it has room, in the order of the nodes at their other ends, so links
     between the same two nodes run side by side. Hovering or focusing a node steps everything back
-    but the node, its neighbours and the links which touch it. A graph is meant for tens of nodes,
-    not thousands: the layout and the drawing are made again after every change. The label of a
-    link sits on a straight part of its arrow along the ranks, placed clear of the nodes, of each
-    other and, where there is room, of other arrows; a halo in the colour of the page
+    but the node, its neighbours and the links which touch it: the strokes of the other links fade
+    far, the other nodes and the labels of their links only as far as their text stays readable
+    (4.5:1), the labels muted. A graph is meant for tens of nodes, not thousands: the layout and the
+    drawing are made again after every change. The label of a link sits on a straight part of its
+    arrow along the ranks, placed clear of the nodes, of each other and, where there is room, of
+    other arrows (on its arrow, where it has no straight part, clear of what it can); a halo in the
+    colour of the page
     (``--pv-bg``) hides what still passes under one, so a graph on another surface, such as a
     ``card``, shows that halo in the page colour.
 
     The graph is a ``region`` named ``label``: the view (``GRAPH_VIEW``) which holds its content,
     scrolls where the graph is wider or higher than its place and is reachable by the keyboard, so
     it takes the focus, as ``scroll_area`` does. The root, which keeps the ``id`` and the
-    connection of a live graph, has no role. Each node is a ``group`` named by its ``label``.
+    connection of a live graph, has no role. Each node is a ``group`` named by its ``label`` - but
+    for a node with an ``action``, whose group has no name, as the button of its title says it.
     What the arrows show is also written as text, which is how it is read to assistive technology: a
     visually hidden list in each node says which nodes its links lead to (and the label of each
     link), words of ``Texts``. It is also the one source the script draws from.
@@ -754,11 +792,13 @@ def graph(
     With a ``viewport`` (a ``GraphViewport``) the graph is a frame of a fixed height, on the
     colour of the page and with rounded corners, in which the view scrolls both ways, for a graph
     too large for its place. It opens fitted: zoomed out as far as the whole graph needs to be
-    seen (never beyond 100%), and refitted whenever it is drawn again, as long as the user has not
-    zoomed. A toolbar in the corner of the frame, above the view - never over a node - has the
-    buttons to zoom out and in, the zoom as a percentage between them (a polite live region), and
-    a button to fit the graph to the view again; a button which can go no further is
-    ``aria-disabled`` and does nothing. The zoom goes in steps (10, 15, 20,
+    seen (never beyond 100%) - but no further than the step at which every node with an ``action``,
+    which a click anywhere in picks, is still 24 by 24 pixels or more; such a graph may scroll at
+    its fit - and refitted whenever it is drawn again, as long as the user has not zoomed. A
+    toolbar in the corner of the frame, above the view and before it in the order of Tab - never
+    over a node - has the buttons to zoom out and in, the zoom as a percentage between them (a
+    polite live region), and a button to fit the graph to the view again; a button which can go
+    no further is ``aria-disabled`` and does nothing. The zoom goes in steps (10, 15, 20,
     25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175 and 200 percent) and keeps the place
     under the pointer (the centre of the view for the buttons and the keys) where it is. Ctrl or
     Cmd with the mouse wheel - over the view or the toolbar - and the pinch of a trackpad (as
@@ -779,8 +819,11 @@ def graph(
     size unchanged, so nothing moves; a node without an action which is ``current`` is
     ``aria-current`` itself, drawn the same. The buttons of one graph are synced with ``replace``:
     of several clicks the last one wins. Give the graph an ``id`` (a view gives it one): the button
-    of a node then has the id ``<id>_select-<key>``, and the focus returns to it after the answer
-    replaced the graph. A live graph shows the ``current`` each message sends. A node whose title
+    of a node then has the id ``-select-<node id>`` (``-select-<id>-<key>``; no id the library
+    accepts or derives elsewhere starts with ``-``), and the focus returns to it after the answer
+    replaced the graph; and it is described (``aria-describedby``) by the status and the meta line
+    of its node, ``-status-<node id>`` and ``-meta-<node id>``, so the three are said together. A
+    live graph shows the ``current`` each message sends. A node whose title
     takes the focus is scrolled into the view whole, with its ring.
 
     A ``legend`` is a list under the view, outside the zoom: a sample (a short line in the colour
@@ -919,6 +962,7 @@ def graph(
             css=_TOOLS,
         )
     root: Element = htmx.div(
+        tools,
         htmx.div(
             svg.svg(aria_hidden=True, focusable="false", data={GRAPH_LAYER: ""}),
             htmx.div(
@@ -935,8 +979,7 @@ def graph(
             data={GRAPH_VIEW: ""},
             css=[_GRAPH_VIEW, *([_VIEWPORT_VIEW] if framed else [])],
         ),
-        tools,
-        _legend(legend, links, accessible_name(texts.graph_legend_label, what="The legend label")),
+        _legend(legend, links, texts.graph_legend_label),
         id=graph_id,
         data={GRAPH: direction}
         | ({GRAPH_STEPS: " ".join(str(step) for step in _ZOOM_STEPS)} if framed else {}),

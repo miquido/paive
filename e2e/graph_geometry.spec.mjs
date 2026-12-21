@@ -19,6 +19,8 @@ const TRACK = 8;
 const SPREAD = 0.6;
 const LABEL = { height: 16, width: 40 };
 const CLOSE = 0.01;
+// a line which rises less than this runs across
+const STEEP = 0.5;
 // a command of path data, between the numbers
 const COMMAND = /^[LMQZ]$/u;
 
@@ -356,6 +358,53 @@ test("steps which do not fit in a gap are spread evenly over it, in order", () =
       expect(clashes(data, other)).toEqual([]);
     }
   }
+});
+
+test("ten thousand steps in one gap, each to come before the next, are routed in order", () => {
+  // as the test above, the other way round across: every step has to come before the next, a chain
+  // as long as the links, which a search or a depth by recursion would run out of the stack on
+  const count = 10_000;
+  const nodes = Object.fromEntries(
+    Array.from({ length: count }, (_, index) => [
+      [`s${index}`, [(count - 1 - index) * 24, 0, 16]],
+      [`e${index}`, [(count - 1 - index) * 24 + 300, 1, 16]],
+    ]).flat(),
+  );
+  const graph = graphOf(
+    nodes,
+    Array.from({ length: count }, (_, index) => [`s${index}`, `e${index}`]),
+  );
+  // so many steps hug the edges of the gap, where a run along is too short to be drawn: the step
+  // is the longest line of a route which runs across, and where it ends is its place along
+  const levels = routes(graph.links, graph.drawing).map(({ data }) => {
+    const across = segmentsOf(data).filter(([from, to]) => Math.abs(from.y - to.y) < STEEP);
+    const [, end] = across.toSorted(
+      ([one, two], [three, four]) => Math.abs(four.x - three.x) - Math.abs(two.x - one.x),
+    )[0];
+    return end.y;
+  });
+  expect(levels).toHaveLength(count);
+  for (const level of levels) {
+    expect(level).toBeGreaterThanOrEqual(rowOf(0) + NODE_HEIGHT);
+    expect(level).toBeLessThanOrEqual(rowOf(1));
+  }
+  expect(levels).toEqual(levels.toSorted((one, other) => one - other));
+  expect(levels[0]).toBeLessThan(levels.at(-1));
+});
+
+test("a label whose link has no straight run along the ranks is put on its arrow", () => {
+  // the points of a stroke 50 apart, with a node over the middle one: the label goes to the
+  // nearest point to the middle where it is clear of the node
+  const samples = [0, 50, 100, 150, 200].map((x) => ({ x: 100 + x, y: 100 }));
+  const place = (obstacles) =>
+    placeLabels([{ link: 0, size: LABEL, straights: [] }], {
+      axis: DOWN_AXIS,
+      bounds: BOUNDS,
+      obstacles,
+      paths: [samples],
+    });
+  expect(place([])).toEqual([{ x: 200, y: 100 }]);
+  expect(place([box(190, 90, 20, 20)])).toEqual([{ x: 150, y: 100 }]);
 });
 
 test("links back over several ranks keep clear of the nodes and get lanes of their own", () => {

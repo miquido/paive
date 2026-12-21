@@ -25,8 +25,12 @@ code and data views and the charts. Changes of the look which applications notic
     round the node; the handler answers with the graph again with `current` set to the key of the
     node, whose button is `aria-current="true"` and which gets a 2px edge in the accent without
     moving. A `current` node without an action is `aria-current` itself; a `current` which names no
-    node is a `MarkupError`. The toolbar of a `GraphViewport` has a row of its own above the view, so
-    it never covers a node.
+    node is a `MarkupError`. With an `id` the button has the id `-select-<id>-<key>` and is described
+    by the status and the meta line of its node (`-status-<id>-<key>`, `-meta-<id>-<key>`); the
+    group of a node with an action has no name, as the button says the label. A graph with a
+    viewport is never fitted below the step at which each node with an action is 24 by 24 pixels.
+    The toolbar of a `GraphViewport` has a row of its own above the view, before it in the order of
+    Tab, so it never covers a node.
 - `"accent"` is a badge tone, on `ui.badge` and `GraphStatus` (`BadgeTone`, a `Tone` or `"accent"`).
 - The token `--pv-message-own`: the fill of an own (outgoing) chat message, `#ecebff` in light and
     `rgb(85 36 223 / 0.3)` in dark. `chat_message` draws outgoing bubbles in it.
@@ -163,7 +167,9 @@ code and data views and the charts. Changes of the look which applications notic
     marks as lines of the surface, the current row with the accent tint and a 3px bar, details on
     the page ground.
 - The graph: the canvas of a viewport on the page ground with 12px corners and no visible border,
-    nodes 13rem (208px) wide, dashed links 4 4, zoom buttons 28px.
+    nodes 13rem (208px) wide, dashed links 4 4, zoom buttons 28px. While a node is hovered or
+    focused, the nodes and the labels which do not touch it fade to 85% (was 35% and 20%), so their
+    text keeps 4.5:1, the labels muted; the strokes still fade to 20%.
 - The arrows of `ui.graph` are routed as the design draws them: out of the far edge of a node and
     into the near edge of the next, along the ranks, with one step across between two ranks and
     8px rounded corners (they were curves), an 8 by 8 arrowhead (was 9 by 9) with its tip on the

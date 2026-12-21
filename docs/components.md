@@ -2859,8 +2859,12 @@ is `aria-current="true"`, and the node keeps its fill and gets a 2px edge in the
 and a 1px ring, so nothing moves). A `current` node without an `action` is `aria-current` itself,
 drawn the same; a `current` which names no node is a `MarkupError`. The buttons of one graph are
 synced with `replace` (the last pick wins), and with an `id` the button of a node has the id
-`<id>_select-<key>`, so the focus returns to it after `update(view(...))`. A node whose title takes
-the focus is scrolled into the view whole, its ring included.
+`-select-<node id>` (`-select-<id>-<key>`; no id the library accepts or derives elsewhere starts
+with `-`, so it meets no other), so the focus returns to it after `update(view(...))`, and it is
+described (`aria-describedby`) by the status and the meta line of its node (`-status-<node id>`,
+`-meta-<node id>`): the three are said together as it takes the focus. The group of a node with an
+`action` has no name, as its button says the label. A node whose title takes the focus is scrolled
+into the view whole, its ring included.
 
 ```python
 from paive import Action, Endpoint, ui, update, view
@@ -2935,9 +2939,11 @@ ui.graph(
     are spread along the middle of it, 40px apart where it has room, so no two end in one point and
     links between the same two nodes run side by side. While a node is hovered or has the focus (the
     hovered one wins), what does not touch it steps back: the node, its neighbours and the links
-    which touch it stay. A graph inside a node of another has its own marks (`data-graph-near` and
-    `data-graph-far` on its own parts). A graph is meant for tens of nodes: the drawing is made
-    again on every change of size
+    which touch it stay. The strokes of the other links fade far (to 20%); the other nodes and the
+    labels of their links only as far as their text keeps 4.5:1 on the page in both schemes (85%),
+    and the labels lose the colour of their tone, which would not. A graph inside a node of another
+    has its own marks (`data-graph-near` and `data-graph-far` on its own parts). A graph is meant
+    for tens of nodes: the drawing is made again on every change of size
 - Viewport: `viewport` is a `GraphViewport`, one type for what goes together: `height` is a `Size`,
     `"small"` (20rem), `"medium"` (32rem, the default) or `"large"` (the greater of 32rem and 80% of
     the height of the window), and `zoom_in_label`, `zoom_out_label` and `fit_label` name the
@@ -2945,20 +2951,23 @@ ui.graph(
     `scroll_area`; the graph scrolls in it both ways. Without a `viewport`, the default `None`, the
     graph is as high as its content and has no frame, no toolbar and no zoom
 - Zoom: with a `viewport` a toolbar in the corner of the frame (the end of the top edge, in a row of
-    its own above the view, so it never covers a node) has the buttons Zoom out and Zoom in (icons
-    `minus` and `plus`), the level as a percentage between them, and Fit to view (the icon `fit`).
-    The level goes in steps: 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175 and
-    200 percent; a button which can go no further (Zoom out at 10%, Zoom in at 200%) is
-    `aria-disabled` and does nothing, and keeps the focus. The level is a polite live region,
-    written as a percentage in the language of the page. The strokes of the links keep their width
-    at any zoom, so they stay visible at 10%. The graph opens fitted - the largest step up to 100%
-    which shows all of it - and is fitted again whenever it is drawn again, until the user zooms;
-    Fit to view, or `0`, goes back to fitting. Ctrl or Cmd with the mouse wheel, and the pinch of a
-    trackpad where the browser reports it as a gesture (WebKit), zoom around the pointer, and a
-    plain wheel scrolls. With the focus on the scrolling area of the graph, `+` (or `=`) zooms in,
-    `-` zooms out and `0` fits, around the centre of the view; in a control inside a node the keys
-    are the control's. The zoom is kept across redraws, live stream messages and a replacement by
-    `update(view(...))` when the graph has an `id`; without one it is kept while the element stays
+    its own above the view, so it never covers a node, and before the view in the order of Tab) has
+    the buttons Zoom out and Zoom in (icons `minus` and `plus`), the level as a percentage between
+    them, and Fit to view (the icon `fit`). The level goes in steps: 10, 15, 20, 25, 30, 40, 50, 60,
+    70, 80, 90, 100, 110, 125, 150, 175 and 200 percent; a button which can go no further (Zoom out
+    at 10%, Zoom in at 200%) is `aria-disabled` and does nothing, and keeps the focus. The level is
+    a polite live region, written as a percentage in the language of the page. The strokes of the
+    links keep their width at any zoom, so they stay visible at 10%. The graph opens fitted - the
+    largest step up to 100% which shows all of it, but never one at which a node with an `action`
+    (which a click anywhere in picks) is smaller than 24 by 24 pixels, with a pixel to spare; such a
+    graph may scroll at its fit - and is fitted again whenever it is drawn again, until the user
+    zooms; Fit to view, or `0`, goes back to fitting. Ctrl or Cmd with the mouse wheel, and the
+    pinch of a trackpad where the browser reports it as a gesture (WebKit), zoom around the pointer,
+    and a plain wheel scrolls. With the focus on the scrolling area of the graph, `+` (or `=`) zooms
+    in, `-` zooms out and `0` fits, around the centre of the view; in a control inside a node the
+    keys are the control's. The zoom is kept across redraws, live stream messages and a replacement
+    by `update(view(...))` when the graph has an `id`; without one it is kept while the element
+    stays
 - Links: `start` and `end` are keys of nodes of the graph; a link to no node, a link of a node to
     itself and two nodes with one key are a `MarkupError`, a key which breaks the rule above a
     `ValidationError` of the type. A pair may be linked more than once, and a link back to an
@@ -2984,16 +2993,16 @@ ui.graph(
 - Structure: for every graph the root (with the `id` and the stream attributes, and no role) holds
     `data-graph-view`, the scrolling area and the `region`, which holds the SVG layer and
     `data-graph-canvas`, the ranks of nodes. With a `viewport` the root also holds
-    `data-graph-tools`, the toolbar. The script writes `data-graph-zoom`, the percentage, on the
-    root
+    `data-graph-tools`, the toolbar, before the view. The script writes `data-graph-zoom`, the
+    percentage, on the root
 - Accessibility: the graph is a `region` named by `label`, and it is the scrolling area
     (`data-graph-view`) which is the region and takes the focus (`tabindex="0"`, as `scroll_area`
     does) so that a graph which overflows can be scrolled by the keyboard; each node is a `group`
-    named by its `label`. The arrows are drawn in a layer hidden from assistive technology; what
-    they show is also written as text, a visually hidden list in each node of the links which leave
-    it ("Leads to Build", "Leads to Build: retry" for a link with a label), which is also the one
-    source the script draws from. The `tone` and the `line` are not spoken: say the meaning in a
-    `label`
+    named by its `label`, but for a node with an `action`, whose title button says it. The arrows
+    are drawn in a layer hidden from assistive technology; what they show is also written as text, a
+    visually hidden list in each node of the links which leave it ("Leads to Build", "Leads to
+    Build: retry" for a link with a label), which is also the one source the script draws from. The
+    `tone` and the `line` are not spoken: say the meaning in a `label`
 - Texts: `links_label` is the name of the hidden list (`graph_links_label` of `Texts`), `link_text`
     and `link_labelled_text` what it says of a link without and with a label (`graph_link_text`,
     `graph_link_labelled_text`) - `{end}` is the label of the node the link leads to and is

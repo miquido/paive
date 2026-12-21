@@ -346,7 +346,7 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     `done_text` to assistive technology.
 - `ui.graph`: a duplicate key, a link to no node or of a node to itself, a `current` which names no
     node, and a `live_endpoint` without an `id` are a `MarkupError`. A node with an `action` is picked
-    by its title button (id `<id>_select-<key>`, synced with `replace`): answer
+    by its title button (id `-select-<id>-<key>`, described by the status and meta line, synced with `replace`; its group has no name): answer
     `update(view(...))` of the graph with `current=<key>`, and the focus returns to the button. `update(view(...))` replaces the graph whole and the script
     draws it again; the stream of `live_endpoint` (`event_stream_response`) yields the same
     `ui.graph(...)` with the same `id` and the same `live_endpoint` (without it the morph closes the connection), which is morphed onto the root
@@ -355,7 +355,8 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     ids); a finite stream ends with `STREAM_END`. The graph is a `region` named by its
     `label` (the focusable `data-graph-view`; the root has no role), each node a `group`; `{end}` is required in `link_text` and `link_labelled_text`; a hidden list in each node says where its links lead (the `Texts`
     fields `graph_links_label`, `graph_link_text`, `graph_link_labelled_text`), so use a `tone` or a dashed `line` only as a hint: the label carries the meaning.
-    With a `viewport` the graph opens fitted (never beyond 100%), is fitted again on every redraw
+    With a `viewport` the graph opens fitted (never beyond 100%, nor below the step which keeps
+    each node with an `action` 24 by 24 pixels), is fitted again on every redraw
     until the user zooms, and has a toolbar (zoom out, level, zoom in, fit; steps 10 to 200%); Ctrl
     or Cmd with the wheel, the pinch, and `+`/`=`, `-`, `0` on the focused scrolling area zoom too.
     The zoom is kept across redraws, stream messages and `update(view(...))` when the graph has an

@@ -1,5 +1,5 @@
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import get_args
 
 import pytest
@@ -22,6 +22,7 @@ from paive.components import (
 from paive.components import (
     _graph as graph_module,
 )
+from paive.components._base import TONES
 from paive.components._graph_layout import (
     GraphLayout,
     Slot,
@@ -33,6 +34,8 @@ from paive.components._graph_layout import (
 from paive.markup import MarkupError, Node, htmx, render
 from paive.pages import ON_READY
 from paive.texts import Texts
+from tests._helpers import composited, contrast, scheme_values
+from tests._mixes import resolved
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -704,11 +707,13 @@ def test_a_graph_without_a_viewport_has_no_frame_no_tools_and_no_zoom() -> None:
     assert "<button" not in html
 
 
-def test_a_viewport_has_the_steps_and_the_tools_after_the_view() -> None:
+def test_a_viewport_has_the_steps_and_the_tools_before_the_view() -> None:
     html = render(_graph(viewport=GraphViewport(height="medium")))
     assert f'data-graph-steps="{" ".join(str(step) for step in STEPS)}"' in html
-    assert html.index("data-graph-view") < html.index("data-graph-tools")
-    tools = html[html.index("data-graph-tools") :]
+    # first in the markup, so first in the order of Tab, and in its row by the order alone
+    assert html.index("data-graph-tools") < html.index("data-graph-view")
+    assert "grid-row" not in graph_module.STYLES.stylesheet()
+    tools = html[html.index("data-graph-tools") : html.index("data-graph-view")]
     assert html.count("<button") == 3
     assert '<span aria-live="polite" data-graph-level="">100%</span>' in tools
     assert tools.index("data-graph-zoom-out") < tools.index("data-graph-level")
@@ -1011,9 +1016,9 @@ def test_the_legend_is_a_named_list_after_the_view_and_outside_the_zoom() -> Non
     html = _legend_graph(GraphLegendItem(label="Hands over"), viewport=GraphViewport())
     assert '<ul aria-label="Legend"' in html
     assert html.index("data-graph-tools") < html.index('aria-label="Legend"')
-    # the zoom scales the canvas inside the view only: the legend follows the toolbar, a child of
-    # the root, which is no part of the view
-    assert html.index("data-graph-canvas") < html.index("data-graph-tools")
+    # the zoom scales the canvas inside the view only: the legend follows the view, a child of the
+    # root, which is no part of the view
+    assert html.index("data-graph-canvas") < html.index('aria-label="Legend"')
 
 
 @pytest.mark.asyncio
@@ -1084,7 +1089,7 @@ def test_the_title_of_a_node_with_an_action_is_a_button_which_sends_it() -> None
     assert 'type="button"' in writer
     assert 'hx-post="/pick/a"' in writer
     assert ">Writer</button>" in writer
-    assert 'id="flow_select-a"' in writer
+    assert 'id="-select-flow-a"' in writer
     assert 'hx-get="/pick/b"' in reader
     assert 'data-busy="panel"' in reader
     # the button is the title, in its wrapper, which has the look of the title
@@ -1183,8 +1188,8 @@ def test_an_action_of_a_node_is_kept_through_a_live_message() -> None:
 
     # each message carries the current node it is sent with, the root as it was
     first, second = live("a"), live("b")
-    assert 'id="flow_select-a" type="button" aria-current="true"' in first
-    assert 'id="flow_select-b" type="button" aria-current="true"' in second
+    assert 'id="-select-flow-a" type="button" aria-current="true"' in first
+    assert 'id="-select-flow-b" type="button" aria-current="true"' in second
     assert first.split("<div", 2)[1] == second.split("<div", 2)[1]
 
 
@@ -1195,9 +1200,125 @@ def test_a_graph_with_picked_nodes_is_the_root_of_a_view_whose_id_the_buttons_ta
 
     html = render(flow())
     identifier = flow.target().id
-    assert f'id="{identifier}_select-a"' in html
+    assert f'id="-select-{identifier}-a"' in html
 
 
 def test_a_node_takes_an_action() -> None:
     assert _node("a").action is None
     assert _node("a", action=_PICK_A).action == _PICK_A
+
+
+def test_the_title_is_described_by_the_status_and_the_meta_line_and_says_the_label_once() -> None:
+    html = render(
+        ui.graph(
+            _node(
+                "a",
+                "Writer",
+                status=GraphStatus(text="Running"),
+                description="1.4 s",
+                action=_PICK_A,
+            ),
+            _node("b", "Reader", status=GraphStatus(text="Waiting"), action=_PICK_B),
+            _node("c", "Plain", description="in queue"),
+            label="G",
+            id="flow",
+        )
+    )
+    writer, reader = _title_buttons(html)
+    assert 'aria-describedby="-status-flow-a -meta-flow-a"' in writer
+    assert 'aria-describedby="-status-flow-b"' in reader
+    assert re.search(
+        r'<div id="-status-flow-a" class="[^"]+"><span [^>]*>Running</span></div>', html
+    )
+    assert re.search(r'<div id="-meta-flow-a" class="[^"]+">1.4 s</div>', html)
+    # the group of a node with an action has no name: the button says the label, once
+    assert re.search(r'<div id="flow-a" role="group" data-graph-node="a"', html)
+    assert html.count("Writer") == 1
+    assert html.count("Reader") == 1
+    # a node without an action is still a group named by its label, its parts without ids
+    assert re.search(r'<div id="flow-c" role="group" aria-label="Plain" data-graph-node="c"', html)
+    assert 'id="-meta-flow-c"' not in html
+
+
+def test_without_an_id_the_title_button_is_described_by_nothing() -> None:
+    html = render(
+        ui.graph(
+            _node("a", "Writer", status=GraphStatus(text="Running"), action=_PICK_A), label="G"
+        )
+    )
+    assert "aria-describedby" not in html
+    assert " id=" not in html
+    assert html.count("Writer") == 1
+
+
+def test_the_ids_of_the_title_buttons_and_their_parts_meet_no_id_of_a_node() -> None:
+    # a second graph whose id is the first one's and a suffix, and keys which end as the suffixes
+    def picked(*keys: str, graph_id: str) -> Node:
+        return ui.graph(
+            *(
+                _node(key, status=GraphStatus(text="Running"), description="x", action=_PICK_A)
+                for key in keys
+            ),
+            label=graph_id,
+            id=graph_id,
+        )
+
+    html = render(
+        htmx.div(
+            picked("a", "a-select", "a-status", "a-meta", graph_id="flow"),
+            picked("a", "flow-a", graph_id="flow_select"),
+            picked("a", graph_id="select"),
+        )
+    )
+    ids = re.findall(r' id="([^"]+)"', html)
+    assert len(ids) == len(set(ids))
+    assert len(ids) == 3 + 7 * 4
+
+
+# the pairs of a text and what it is drawn on which a node writes, over the surface, and the label
+# of a far link, drawn on the page
+def _far_pairs(colors: Mapping[str, str]) -> Sequence[tuple[str, str]]:
+    surface = colors["--pv-surface"]
+    paints = [paint for _, paint in TONES.values() if paint is not None]
+    node = [
+        ("var(--pv-text)", "var(--pv-surface)"),
+        ("var(--pv-muted)", "var(--pv-surface)"),
+        ("var(--pv-muted)", "var(--pv-fill)"),
+        ("var(--pv-accent-fg)", "var(--pv-accent-soft)"),
+        *((paint.text, paint.soft) for paint in paints),
+    ]
+    return [
+        (resolved(text, colors, surface), resolved(ground, colors, surface))
+        for text, ground in node
+    ]
+
+
+def _faded(color: str, page: str, opacity: float, /) -> str:
+    channels = " ".join(str(int(color[index : index + 2], 16)) for index in (1, 3, 5))
+    return composited(f"rgb({channels} / {opacity:g})", page)
+
+
+def test_what_steps_back_keeps_its_text_readable_in_both_schemes() -> None:
+    sheet = graph_module.STYLES.stylesheet()
+    node = re.search(r"\[data-graph-node\]\[data-graph-far\]\{opacity:([\d.]+)\}", sheet)
+    label = re.search(
+        r"\[data-graph-focus\] \[data-graph-text\]\[data-graph-far\]"
+        r"\{opacity:([\d.]+);fill:var\(--pv-muted\)\}",
+        sheet,
+    )
+    strokes = re.search(
+        r"\[data-graph-path\], \[data-graph-head\]\)\[data-graph-far\]\{opacity:([\d.]+)\}", sheet
+    )
+    assert node is not None
+    assert label is not None
+    assert strokes is not None
+    # the strokes step back further than any text
+    assert float(strokes.group(1)) < float(node.group(1))
+    for scheme in (0, 1):
+        colors = scheme_values(scheme)
+        page = colors["--pv-bg"]
+        for text, ground in _far_pairs(colors):
+            faded = float(node.group(1))
+            assert contrast(_faded(text, page, faded), _faded(ground, page, faded)) >= 4.5
+        faded = float(label.group(1))
+        assert contrast(_faded(colors["--pv-muted"], page, faded), page) >= 4.5
