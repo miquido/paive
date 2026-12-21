@@ -772,12 +772,17 @@ Chat and charts:
 - `ui.bar_chart(title, *, data=[Datum(label=, value=)], ...)`,
     `ui.grouped_bar_chart(title, *, labels=, series=[Series(name=, values=)], stacked=False, ...)`,
     `ui.line_chart(title, *, labels=, series=, area=False, ...)`,
-    `ui.donut_chart(title, *, data=, center=None, ...)` (at most 6 parts),
-    `ui.sparkline(*values, label, format=, empty=None, text=)`. The four figure charts share
+    `ui.donut_chart(title, *, data=, center=None, center_description=None, ...)` (at most 6 parts),
+    `ui.sparkline(*values, label, size="medium", format=, empty=None, text=)` (`size="small"` is
+    64x20px). The four figure charts share `description=None` (the muted line under the title),
     `summary=`, `data_label=`, `empty=None`, `format=` (a function),
     `text=None` (a `ChartText`; `Texts.chart` when not given) and `id=`. A figure is an accessible SVG with a legend (the bar charts only
     with several series) and the data as a table; a chart shown twice in a page needs an `id` each
-    (the sparkline has none). Colours are `--pv-chart-1` to `--pv-chart-6`.
+    (the sparkline has none). Colours are `--pv-chart-1` to `--pv-chart-6`. `ChartPending(text=None)`
+    as the `data` (bar, donut) or `series` (grouped bar, line) draws grey placeholders, `aria-busy`,
+    with no table; a chart without data keeps its plot and says `empty` in it. A stacked
+    `grouped_bar_chart` writes the total above each stack; a `line_chart` names each line at its
+    end when the ends are far apart.
     A chart fills its place up to 520px and shrinks, its text with it (no scrolling; 18px text at
     520px, 10px at 300px).
 

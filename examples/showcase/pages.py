@@ -31,6 +31,7 @@ from paive import (
     update,
 )
 from paive.components import (
+    ChartPending,
     ChatAttachment,
     ChatStatus,
     Crumb,
@@ -119,7 +120,9 @@ async def dashboard(request: Request) -> Response:
                 ui.donut_chart(
                     "Tasks by assignee",
                     data=[Datum(label=name, value=by_assignee.get(name, 0)) for name in ASSIGNEES],
+                    description="All tasks",
                     center=str(total),
+                    center_description="tasks",
                 ),
                 title="Assignees",
                 heading_level=2,
@@ -142,6 +145,7 @@ async def dashboard(request: Request) -> Response:
                         )
                         for status in STATUSES
                     ],
+                    description="Tasks by status, per assignee",
                     stacked=True,
                 ),
                 title="Workload",
@@ -160,8 +164,24 @@ async def dashboard(request: Request) -> Response:
                 ui.hstack(
                     ui.text("Last week", tone="muted", size="small"),
                     ui.sparkline(2, 4, 3, 6, 5, label="Finished"),
+                    ui.sparkline(3, 3, 5, 4, 6, label="Opened", size="small"),
                 ),
                 title="Throughput",
+                heading_level=2,
+            ),
+            ui.card(
+                ui.bar_chart("Reviews being counted", data=ChartPending()),
+                title="Loading",
+                heading_level=2,
+            ),
+            ui.card(
+                ui.bar_chart(
+                    "Reviews per reviewer",
+                    data=[],
+                    description="This week",
+                    orientation="horizontal",
+                ),
+                title="No data",
                 heading_level=2,
             ),
             min="large",

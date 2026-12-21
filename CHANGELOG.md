@@ -17,6 +17,17 @@ code and data views and the charts. Changes of the look which applications notic
     `rgb(85 36 223 / 0.3)` in dark. `chat_message` draws outgoing bubbles in it.
 - `size=` on `ui.tabs` and `ui.nav_tabs`: `"small"` tabs are 26px high with 12px text, for toolbars of
     a card; `"medium"` (the default) is unchanged.
+- Charts: `description=` on `bar_chart`, `grouped_bar_chart`, `line_chart` and `donut_chart`, a muted
+    line under the title (the period, the unit; the `summary` still describes the drawing);
+    `size="small"` on `sparkline` (64 by 20px, `"medium"` is the 96 by 28px it was);
+    `center_description=` on `donut_chart`, a second muted line under the value in the hole (a
+    `MarkupError` with `center=""`); the net total of each stack above a stacked `grouped_bar_chart`
+    when its columns are few; the name of each line at its end in `line_chart`, when the ends are
+    far enough apart, else the legend alone. `ChartPending(text=None)` (exported from
+    `paive.components`), as the `data` of `bar_chart` and `donut_chart` and the `series` of
+    `grouped_bar_chart` and `line_chart`: grey placeholder bars (a grey ring) with no values and
+    no table, `aria-busy`, announced by the text or `loading` of `ChartText` (`Loading`, a new
+    field).
 
 - `ui.copy_value(value, *, label=None, copied_label=None, id=None)`: an ID or a key in monospace with
     an icon button beside it which copies it. New texts: `Texts.copy_value_label` (`Copy {value}`).
@@ -51,7 +62,11 @@ code and data views and the charts. Changes of the look which applications notic
     dashed outlines (kept under forced colors), gridlines on the value axis only, no baseline,
     lines 2px with markers ringed by the surface, an area at 8%, a donut 12.5rem wide (was 14rem)
     with a ring 20 thick and no percentage on its slices (the legend gives value and share), a sparkline 28px high with a dot
-    at its last point, and a "show data" summary drawn as a small ghost button.
+    at its last point, and a "show data" summary drawn as a small ghost button with a chevron.
+- A chart with no data keeps its plot (the gridlines without numbers, and the labels of the
+    categories where it has them) and says its `empty` text in the middle of it, in a muted line,
+    where it was a line of text in place of the chart; a donut is a grey ring with the text in its
+    hole.
 - **Breaking:** the focus bar of every field box (text fields and areas, the typed inputs, select,
     multi-select, combobox, search, value list, the editors) is now drawn as a 2px bar at the very
     bottom of the field, clipped by its corners, which grows from the centre on focus (200ms) and

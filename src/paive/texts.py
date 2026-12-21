@@ -213,6 +213,9 @@ class ChartText(State):
     sparkline : str
         The accessible name of a sparkline - ``{label}``, ``{count}``, ``{first}``, ``{last}``,
         ``{low}``, ``{high}``.
+    loading : str
+        What a chart given a ``ChartPending`` without a text of its own says while its data
+        is on the way; not empty.
     """
 
     category_head: Annotated[str, Verifier(_filled)] = "Category"
@@ -242,6 +245,7 @@ class ChartText(State):
     sparkline: Annotated[
         str, Verifier(_template("label", "count", "first", "last", "low", "high"))
     ] = "{label}: {count} values, first {first}, last {last}, lowest {low}, highest {high}"
+    loading: Annotated[str, Verifier(_filled)] = "Loading"
 
 
 class DiffGutter(State):

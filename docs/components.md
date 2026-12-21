@@ -2557,11 +2557,20 @@ async def send(request: Request) -> Response:
 | `bar_chart(title, *, data, orientation="vertical", ...)`                                  | One series of bars, from `Datum`s        |
 | `grouped_bar_chart(title, *, labels, series, stacked=False, orientation="vertical", ...)` | Several `Series` of bars over the labels |
 | `line_chart(title, *, labels, series, area=False, markers=None, ...)`                     | Lines, one for each `Series`             |
-| `donut_chart(title, *, data, center=None, ...)`                                           | A ring of at most 6 parts                |
-| `sparkline(*values, label, format=, empty=None, text=)`                                   | A small line for the flow of a text      |
+| `donut_chart(title, *, data, center=None, center_description=None, ...)`                  | A ring of at most 6 parts                |
+| `sparkline(*values, label, size="medium", format=, empty=None, text=)`                    | A small line for the flow of a text      |
 
-The four charts share `summary`, `format`, `data_label=None`, `empty` and `text`, and `id`; a
-`Datum(label=, value=)` is one bar or part, a `Series(name=, values=)` a named run of values.
+The four charts share `description=None`, `summary`, `format`, `data_label=None`, `empty` and
+`text`, and `id`; a `Datum(label=, value=)` is one bar or part, a `Series(name=, values=)` a named
+run of values. `description` is the muted line under the title (the period, the unit); `summary` is
+the text which describes the drawing for assistive technology.
+
+While the data is on the way, give `ChartPending()` as the `data` (`bar_chart`, `donut_chart`) or
+the `series` (`grouped_bar_chart`, `line_chart`): grey placeholder bars, or a grey ring, with no
+values, no table and `aria-busy` on the figure; `ChartPending(text=...)` words it, else it says
+`loading` of the `ChartText` (`Loading`). A chart with no data keeps its plot: the gridlines without
+numbers, the category labels where the chart has some (`labels` without series), and the `empty`
+text in the middle of it (a donut: a grey ring with the text in its hole).
 
 ```python
 from paive import ui
@@ -2584,12 +2593,13 @@ ui.donut_chart(
     data=[Datum(label="EU", value=60), Datum(label="US", value=30), Datum(label="Other", value=10)],
     id="regions",
 )
-ui.sparkline(3, 5, 4, 6, label="Visits")
+ui.sparkline(3, 5, 4, 6, label="Visits", size="small")  # 64 by 20px, in a line of text
 ui.grouped_bar_chart(
     "Orders by channel",
     labels=["Mon", "Tue"],
     series=[Series(name="Web", values=[5, 8]), Series(name="Shop", values=[7, 10])],
     stacked=True,
+    description="Last 2 days",
     id="channels",
 )
 ```
@@ -2615,13 +2625,18 @@ Accessibility:
     where they are longer; the table holds the values whole
 - `bar_chart` always includes zero on the axis and draws negative values below the baseline (left of
     it when `horizontal`); `grouped_bar_chart(stacked=True)` with two or more series adds a total
-    column to the table; `line_chart` fills below the lines with `area=True`; `donut_chart` takes
+    column to the table, and writes the net total above each stack (the way `bar_chart` writes its
+    values at the bars: when there are few columns); `line_chart` fills below the lines with
+    `area=True` and names each line at its end, in the margin right of the plot, when no two ends
+    are close enough for the names to touch (the legend always names them); `donut_chart` takes
     values which are not negative, writes no text on its slices, and its legend gives the value and
-    percentage of every part, with the `center` text (up to 12 characters) or the total in the hole;
-    the percentages are rounded to one decimal each (`formatting.percent`), so the shown texts may
-    add up to a little more or less than 100%
-- `sparkline` is an image named by the `label` and its first, last, lowest and highest value: a
-    trend at a glance, not the place to read values from. Without values it says `empty`, by default
+    percentage of every part, with the `center` text (up to 12 characters) or the total in the hole
+    and, under it, the muted `center_description` (also cut at 12 characters; a `MarkupError` with
+    an empty `center`); the percentages are rounded to one decimal each (`formatting.percent`), so
+    the shown texts may add up to a little more or less than 100%
+- `sparkline` is `size="medium"` (96 by 28px, beside a number) or `"small"` (64 by 20px, in text),
+    an image named by the `label` and its first, last, lowest and highest value: a trend at a
+    glance, not the place to read values from. Without values it says `empty`, by default
     `sparkline_empty` of `Texts` (`-`)
 - The words which are not data (table heads, the templates of the summaries) are a `ChartText`, to
     be written in the language of the page, and are the `chart` of `Texts` unless `text=` is given;

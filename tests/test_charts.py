@@ -94,7 +94,7 @@ def test_the_data_label_and_the_empty_text_are_the_callers() -> None:
     ) == ["Dane"]
     html = render(ui.bar_chart("T", data=[], empty="Brak danych"))
     assert "Brak danych" in html
-    assert "<svg" not in html
+    assert "<details" not in html
     assert _texts(html, "figcaption") == ["T"]
 
 
@@ -1318,3 +1318,297 @@ def test_every_bar_has_a_positive_size_however_narrow_its_band(
         assert max(xs) > min(xs)
         assert max(ys) > min(ys)
         assert max(radii) <= min(max(xs) - min(xs), max(ys) - min(ys)) / 2 + 0.01
+
+
+# -- description, sizes, totals, names at the ends, pending and empty charts
+
+DATA = [Datum(label="a", value=3), Datum(label="b", value=5)]
+
+
+def _drawing(html: str) -> str:
+    return html.split("</svg>", maxsplit=1)[0]
+
+
+def _stacked(values: Sequence[Sequence[float]], **options: object) -> str:
+    return render(
+        ui.grouped_bar_chart(
+            "T",
+            labels=[f"c{index}" for index in range(len(values[0]))],
+            series=[Series(name=f"s{index}", values=row) for index, row in enumerate(values)],
+            stacked=True,
+            **options,  # pyright: ignore[reportArgumentType]
+        )
+    )
+
+
+def test_a_description_is_the_muted_line_in_the_caption_and_the_summary_stays_the_drawings() -> (
+    None
+):
+    charts = {
+        "bar": ui.bar_chart("T", data=DATA, description="This week", summary="Mostly b"),
+        "grouped": ui.grouped_bar_chart(
+            "T", labels=["a"], series=_series(1, 1), description="This week", summary="Mostly b"
+        ),
+        "line": ui.line_chart(
+            "T", labels=["a"], series=_series(1, 1), description="This week", summary="Mostly b"
+        ),
+        "donut": ui.donut_chart("T", data=DATA, description="This week", summary="Mostly b"),
+    }
+    for kind, node in charts.items():
+        html = render(node)
+        caption = re.search(r"<figcaption[^>]*>(.*?)</figcaption>", html)
+        assert caption, kind
+        assert re.fullmatch(r'T<span class="[^"]+">This week</span>', caption.group(1)), kind
+        assert _texts(html, "desc") == ["Mostly b"], kind
+
+    assert "<span" not in re.search(r"<figcaption.*?</figcaption>", _sales())[0]  # pyright: ignore[reportOptionalSubscript]
+
+
+def test_a_blank_description_is_refused() -> None:
+    with pytest.raises(MarkupError, match="description"):
+        ui.bar_chart("T", data=DATA, description=" ")
+
+    with pytest.raises(MarkupError, match="description"):
+        ui.donut_chart("T", data=DATA, center_description="")
+
+
+def test_a_small_sparkline_is_64_by_20_and_keeps_its_line_inside() -> None:
+    medium = render(ui.sparkline(1, 3, 2, label="L"))
+    small = render(ui.sparkline(1, 3, 2, label="L", size="small"))
+    assert 'viewBox="0 0 96 28"' in medium
+    assert 'viewBox="0 0 64 20"' in small
+    assert medium != small
+    for html, width, height in ((medium, 96, 28), (small, 64, 20)):
+        path = _tags(html, "path")[0]["d"]
+        points = [tuple(map(float, point.split())) for point in path[1:].split("L")]
+        assert all(2 <= x <= width - 4 and 3 <= y <= height - 3 for x, y in points), html
+        dot = _tags(html, "circle")[0]
+        assert (float(dot["cx"]), float(dot["cy"])) == points[-1]
+
+    flat = _tags(render(ui.sparkline(5, 5, label="L", size="small")), "path")[0]["d"]
+    assert flat == "M2 10L60 10"
+    sheet = _sheet()
+    assert all(f".{style.name}" in sheet for style in (_charts._SPARK, _charts._SPARK_SMALL))  # pyright: ignore[reportPrivateUsage]
+
+
+def test_the_net_total_is_written_above_each_stack_where_the_columns_are_few() -> None:
+    html = _stacked([[1, 2], [2, 3]])
+    drawing = _drawing(html)
+    assert _texts(drawing, "text")[-4:] == ["3", "5", "c0", "c1"]
+    assert [row[-1] for row in _cells(html)] == ["3", "5"]  # the table's total column agrees
+    totals = [tag for tag in _tags(drawing, "text") if tag.get("y") != "284"][-2:]
+    _, top_of_first, _, top_of_second = _rects(html)
+    assert float(totals[0]["y"]) == pytest.approx(float(top_of_first["y"]) - 6, abs=0.02)
+    assert float(totals[1]["y"]) == pytest.approx(float(top_of_second["y"]) - 6, abs=0.02)
+
+    wide = _stacked([[1] * 13, [2] * 13])
+    assert all(
+        tag["text-anchor"] == "end" or tag["y"] == "284"  # a tick, or a label of a category
+        for tag in _tags(_drawing(wide), "text")
+    )
+
+
+def test_a_total_is_the_net_sum_at_the_positive_end_and_follows_the_format() -> None:
+    html = _stacked([[3], [-2], [1]], format=lambda value: f"<{value:g}>")
+    drawing = _drawing(html)
+    assert "&lt;2&gt;" in _texts(drawing, "text")
+    _, _, top = _rects(html)  # the one which is on the other positive
+    total = next(
+        tag
+        for tag in _tags(drawing, "text")
+        if tag["text-anchor"] == "middle" and tag["y"] != "284"
+    )
+    assert float(total["y"]) == pytest.approx(float(top["y"]) - 6, abs=0.02)
+
+    nothing_above = _stacked([[-2], [-1]])
+    assert "-3" in _texts(_drawing(nothing_above), "text")
+
+
+def test_totals_are_for_stacks_of_several_series_only() -> None:
+    assert "3" not in _texts(_drawing(_stacked([[3, 4]])), "text")[-2:]
+    side_by_side = render(
+        ui.grouped_bar_chart(
+            "T", labels=["a"], series=[Series(name="s", values=[1]), *_series(1, 1)]
+        )
+    )
+    assert _texts(_drawing(side_by_side), "text")[-3:-1] == ["1", "0"]
+
+
+def test_a_donut_writes_a_second_muted_line_under_the_value_of_its_hole() -> None:
+    html = render(ui.donut_chart("T", data=DATA, center="8", center_description="tasks"))
+    texts = _texts(_drawing(html), "text")
+    assert texts == ["8", "tasks"]
+    value, note = _tags(html, "text")
+    assert float(value["y"]) < 76 < float(note["y"])
+    assert value["class"] != note["class"]
+    assert _tags(render(ui.donut_chart("T", data=DATA)), "text")[0]["y"] == "76"
+    cut = render(ui.donut_chart("T", data=DATA, center_description="x" * 30))
+    assert _texts(_drawing(cut), "text")[-1] == "x" * 11 + "…"
+    assert _texts(_drawing(cut), "text")[0] == "8"  # the total, still in the hole
+
+
+def test_a_donut_without_a_center_has_no_room_for_a_description_of_it() -> None:
+    with pytest.raises(MarkupError, match="center"):
+        ui.donut_chart("T", data=DATA, center="", center_description="tasks")
+
+    assert _texts(_drawing(render(ui.donut_chart("T", data=DATA, center=""))), "text") == []
+
+
+def _pending() -> Mapping[str, str]:
+    return {
+        "bar": render(ui.bar_chart("T", data=_charts.ChartPending())),
+        "horizontal": render(
+            ui.bar_chart("T", data=_charts.ChartPending(), orientation="horizontal")
+        ),
+        "grouped": render(
+            ui.grouped_bar_chart("T", labels=["a"], series=_charts.ChartPending(), stacked=True)
+        ),
+        "line": render(ui.line_chart("T", labels=["a", "b"], series=_charts.ChartPending())),
+        "donut": render(ui.donut_chart("T", data=_charts.ChartPending())),
+    }
+
+
+def test_a_pending_chart_is_busy_grey_and_has_no_values_legend_or_table() -> None:
+    for kind, html in _pending().items():
+        assert _tags(html, "figure")[0]["aria-busy"] == "true", kind
+        assert "<details" not in html and "<table" not in html and "<ul" not in html, kind
+        assert "<text" not in html, kind
+        assert _texts(html, "desc") == ["Loading"], kind
+        assert _texts(html, "figcaption") == ["T"], kind
+        # the placeholders are the loader of the busy figure: its dimming leaves them be
+        assert html.count("data-loader") == 1, kind
+
+    assert "data-loader" not in render(ui.bar_chart("T", data=[]))
+    for kind in ("bar", "horizontal", "grouped", "line"):
+        html = _pending()[kind]
+        assert len(_rects(html) + _tags(html, "line")) >= 5 + 5, kind
+        assert len({tag["class"] for tag in _rects(html)}) == 1, kind
+
+    assert len(_tags(_pending()["donut"], "circle")) == 1
+
+
+def test_the_bars_of_a_pending_chart_are_fixed_and_round_only_at_their_ends() -> None:
+    horizontal = _rects(_pending()["horizontal"])
+    assert len(horizontal) == 5
+    assert {float(rect["height"]) for rect in horizontal} == {16.0}
+    assert len({rect["width"] for rect in horizontal}) > 1
+    assert "A4 4" in _tags(_pending()["horizontal"], "path")[0]["d"]
+    assert len(_tags(_pending()["bar"], "line")) == 5  # the gridlines, without numbers
+
+
+@pytest.mark.asyncio
+async def test_the_text_of_a_pending_chart_is_its_own_or_the_word_of_the_chart_text() -> None:
+    own = render(ui.bar_chart("T", data=_charts.ChartPending(text="Fetching")))
+    assert _texts(own, "desc") == ["Fetching"]
+    words = ChartText(loading="Wczytywanie")
+    given = render(ui.donut_chart("T", data=_charts.ChartPending(), text=words))
+    assert _texts(given, "desc") == ["Wczytywanie"]
+    assert _texts(
+        render(ui.line_chart("T", labels=[], series=_charts.ChartPending(text="Soon"), text=words)),
+        "desc",
+    ) == ["Soon"]
+    with pytest.raises(ValidationError):
+        _charts.ChartPending(text=" ")
+
+    with pytest.raises(ValidationError, match="loading"):
+        ChartText(loading="")
+
+
+def test_a_chart_without_data_keeps_its_plot_and_says_the_empty_text_in_it() -> None:
+    bare = render(ui.bar_chart("T", data=[], empty="None here"))
+    assert len(_tags(bare, "line")) == 5
+    assert _texts(_drawing(bare), "text") == []
+    assert re.search(r'<div aria-hidden="true" class="[^"]+">None here</div>', bare)
+    assert "<details" not in bare
+    assert "aria-busy" not in bare
+    assert _texts(bare, "desc") == ["None here"]
+
+    named = render(ui.grouped_bar_chart("T", labels=["a", "b"], series=[], empty="None here"))
+    assert _texts(_drawing(named), "text") == ["a", "b"]
+    assert "None here" in named
+
+    line = render(ui.line_chart("T", labels=["a", "b", "c"], series=[], empty="None here"))
+    assert _texts(_drawing(line), "text") == ["a", "b", "c"]
+
+    rows = render(
+        ui.grouped_bar_chart(
+            "T", labels=["a", "b"], series=[], orientation="horizontal", empty="None here"
+        )
+    )
+    assert _texts(_drawing(rows), "text") == ["a", "b"]
+    assert len(_tags(rows, "line")) == 5
+    assert re.search(r'<div aria-hidden="true" class="([^"]+)">None here', rows)
+    assert (
+        re.search(r'<div aria-hidden="true" class="([^"]+)">None here', bare)[1]
+        != (  # pyright: ignore[reportOptionalSubscript]
+            re.search(r'<div aria-hidden="true" class="([^"]+)">None here', rows)[1]  # pyright: ignore[reportOptionalSubscript]
+        )
+    )
+
+
+def test_an_empty_donut_is_a_grey_ring_with_the_text_in_its_hole() -> None:
+    html = render(ui.donut_chart("T", data=[], empty="None here"))
+    assert len(_tags(html, "circle")) == 1
+    assert re.search(r'<div aria-hidden="true" class="[^"]+">None here</div>', html)
+    assert "<details" not in html and "<ul" not in html
+
+
+def test_the_data_table_summary_has_a_chevron_which_turns_when_it_opens() -> None:
+    sheet = _sheet()
+    details = _charts._DETAILS.name  # pyright: ignore[reportPrivateUsage]
+    assert re.search(rf"\.{details} > summary::before\{{[^}}]*rotate\(-45deg\)", sheet)
+    assert re.search(rf"\.{details}\[open\] > summary::before\{{[^}}]*rotate\(45deg\)", sheet)
+
+
+def test_a_line_is_named_at_its_end_when_the_ends_are_far_apart() -> None:
+    far = render(
+        ui.line_chart(
+            "T",
+            labels=["a", "b"],
+            series=[Series(name="top", values=[1, 10]), Series(name="bottom", values=[1, 2])],
+        )
+    )
+    drawing = _drawing(far)
+    names = [tag for tag in _tags(drawing, "text") if tag.get("dominant-baseline") == "central"]
+    ticks = [tag for tag in names if tag.get("text-anchor") == "end"]
+    ends = [tag for tag in names if tag.get("text-anchor") != "end"]
+    assert ticks
+    assert [text for text in _texts(drawing, "text") if text in ("top", "bottom")] == [
+        "top",
+        "bottom",
+    ]
+    assert len(ends) == 2
+    # the name stands past the plot, which leaves room for it
+    last = max(float(tag["cx"]) for tag in _tags(drawing, "circle"))
+    assert all(float(tag["x"]) > last for tag in ends)
+    assert max(float(edge) for edge in re.findall(r'x2="([^"]*)"', drawing)) < 504 - 9.9 * 6
+    assert far.count("<span>top</span>") == 1  # the legend names them too
+
+
+def test_a_line_is_not_named_where_the_ends_touch_and_the_legend_stays() -> None:
+    near = render(
+        ui.line_chart(
+            "T",
+            labels=["a", "b"],
+            series=[Series(name="top", values=[1, 10]), Series(name="bottom", values=[1, 9.9])],
+        )
+    )
+    assert "top" not in _texts(_drawing(near), "text")
+    assert near.count("<span>top</span>") == 1
+    assert max(float(edge) for edge in re.findall(r'x2="([^"]*)"', _drawing(near))) == 504
+
+
+def test_the_names_at_the_ends_are_cut_to_the_margin() -> None:
+    long = "x" * 80
+    html = render(
+        ui.line_chart(
+            "T",
+            labels=["a", "b"],
+            series=[Series(name=long, values=[1, 10]), Series(name="y", values=[1, 2])],
+        )
+    )
+    shown = [text for text in _texts(_drawing(html), "text") if text.startswith("x")]
+    assert len(shown) == 1
+    assert shown[0].endswith("…")
+    assert 5 < len(shown[0]) < 20
+    assert long in html  # the legend and the title of the line hold it whole

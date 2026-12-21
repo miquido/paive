@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from haiway import State
 
 from paive import BindingText, ErrorText, ErrorWording, Formats, Language, Localization, Texts
+from paive.components import ChartText
 
 
 class ShowcaseTexts(State):
@@ -352,6 +353,7 @@ POLISH = Language(
         breadcrumbs_more_label="Pokaż ukryte poziomy",
         confirm_dialog_confirm_label="Potwierdź",
         confirm_dialog_cancel_label="Anuluj",
+        chart=ChartText(loading="Wczytywanie"),
         binding=BindingText(
             too_short="Liczba znaków: co najmniej {count}",
             too_long="Liczba znaków: najwyżej {count}",
