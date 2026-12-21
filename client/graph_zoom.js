@@ -11,9 +11,8 @@
 // root and for its id: a graph which is replaced whole, or morphed, is a new root or has lost the
 // attribute, and keeps its zoom. Entries of ids which are in no root are dropped when the page is
 // scanned.
-import { holdLayer, OWN_VIEW, ROOT } from "./graph_dom.js";
+import { holdLayer, OWN_CANVAS, OWN_VIEW, ROOT } from "./graph_dom.js";
 import {
-  GRAPH_CANVAS,
   GRAPH_FIT,
   GRAPH_FULL,
   GRAPH_LEVEL,
@@ -24,7 +23,6 @@ import {
   GRAPH_ZOOM_OUT,
 } from "./hooks.js";
 
-const OWN_CANVAS = `${OWN_VIEW} > [data-${GRAPH_CANVAS}]`;
 const tool = (name) => `:scope > [data-${GRAPH_TOOLS}] [data-${name}]`;
 const BUTTONS = [GRAPH_ZOOM_IN, GRAPH_ZOOM_OUT, GRAPH_FIT]
   .map((name) => `[data-${name}]`)

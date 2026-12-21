@@ -634,15 +634,20 @@ def graph(
     or ``"right"``. A link which spans more than one rank passes through a waypoint in each rank in
     between, a small empty space the arrow runs through. The client script (by ``GRAPH``) then
     draws the arrows over the nodes, with an arrowhead, and the label of a link on it: after every
-    swap, when the graph or a node changes size, and once the fonts have loaded. Links which
-    leave or enter one edge of a node are spread along it, in the order of the nodes at their
-    other ends, and links between the same two nodes bow apart. Hovering or focusing a node steps
-    everything back but the node, its neighbours and the links which touch it. A graph is meant
-    for tens of nodes, not thousands: the layout and the drawing are made again after every
-    change. The labels on the arrows are placed clear of the nodes, of each other and, where
-    there is room, of other arrows; a halo in the colour of the page (``--pv-bg``) hides what
-    still passes under one, so a graph on another surface, such as a ``card``, shows that halo
-    in the page colour.
+    swap, when the graph or a node changes size, and once the fonts have loaded. An arrow runs out
+    of the far edge of its node (the bottom for ``"down"``, the edge towards the next rank for
+    ``"right"``) and into the near edge of the next, along the ranks, with one step across in each
+    gap between two ranks and 8px rounded corners; its 8 by 8 arrowhead has its tip on the edge of
+    the node. A link back to an earlier node leaves and enters its nodes by a side and runs round
+    the nodes between. Links which leave or enter one edge of a node are spread along the middle
+    of it, 40px apart where it has room, in the order of the nodes at their other ends, so links
+    between the same two nodes run side by side. Hovering or focusing a node steps everything back
+    but the node, its neighbours and the links which touch it. A graph is meant for tens of nodes,
+    not thousands: the layout and the drawing are made again after every change. The label of a
+    link sits on a straight part of its arrow along the ranks, placed clear of the nodes, of each
+    other and, where there is room, of other arrows; a halo in the colour of the page
+    (``--pv-bg``) hides what still passes under one, so a graph on another surface, such as a
+    ``card``, shows that halo in the page colour.
 
     The graph is a ``region`` named ``label``: the view (``GRAPH_VIEW``) which holds its content,
     scrolls where the graph is wider or higher than its place and is reachable by the keyboard, so

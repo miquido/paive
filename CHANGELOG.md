@@ -121,6 +121,13 @@ code and data views and the charts. Changes of the look which applications notic
     the page ground.
 - The graph: the canvas of a viewport on the page ground with 12px corners and no visible border,
     nodes 13rem (208px) wide, dashed links 4 4, zoom buttons 28px.
+- The arrows of `ui.graph` are routed as the design draws them: out of the far edge of a node and
+    into the near edge of the next, along the ranks, with one step across between two ranks and
+    8px rounded corners (they were curves), an 8 by 8 arrowhead (was 9 by 9) with its tip on the
+    edge of the node, and the label on a straight part. A link back to an earlier node leaves and
+    enters by a side and runs round the nodes between. The links at one edge of a node are 40px
+    apart where it has room (they were spread over the middle of it), and links between the same
+    two nodes run side by side instead of bowing apart.
 - The chat: bubbles with no visible border, 12px corners but the one at the author's side, the own
     one in `--pv-message-own`, the incoming one in `--pv-surface-2`, at most 520px or 85% of the
     log wide; the author's name at weight 500; steps as rows with a 2px rail, a hover fill and the

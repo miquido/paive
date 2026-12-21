@@ -2805,12 +2805,17 @@ ui.graph(
 - Drawing, in the browser: the client script (the hook `GRAPH`, `data-graph`) draws the arrows as
     SVG over the measured boxes of the nodes, with an arrowhead and the `label` of a link on it. It
     draws again after a swap, when the graph or a node changes size, and once the fonts have loaded,
-    so nodes may hold content of any size. Links between the same two nodes are bowed apart, and the
-    links which end at one edge of a node are spread along the middle of it, so no two end in one
-    point. While a node is hovered or has the focus (the hovered one wins), what does not touch it
-    steps back: the node, its neighbours and the links which touch it stay. A graph inside a node of
-    another has its own marks (`data-graph-near` and `data-graph-far` on its own parts). A graph is
-    meant for tens of nodes: the drawing is made again on every change of size
+    so nodes may hold content of any size. An arrow runs out of the far edge of its node and into
+    the near edge of the next one, along the ranks, with one step across in each gap between two
+    ranks and 8px rounded corners, so its label sits on a straight part; the arrowhead is 8 by 8,
+    its tip on the edge of the node. A link back to an earlier node leaves and enters its nodes by a
+    side and runs round the nodes between, through its waypoints. The links at one edge of a node
+    are spread along the middle of it, 40px apart where it has room, so no two end in one point and
+    links between the same two nodes run side by side. While a node is hovered or has the focus (the
+    hovered one wins), what does not touch it steps back: the node, its neighbours and the links
+    which touch it stay. A graph inside a node of another has its own marks (`data-graph-near` and
+    `data-graph-far` on its own parts). A graph is meant for tens of nodes: the drawing is made
+    again on every change of size
 - Viewport: `viewport` is a `GraphViewport`, one type for what goes together: `height` is a `Size`,
     `"small"` (20rem), `"medium"` (32rem, the default) or `"large"` (the greater of 32rem and 80% of
     the height of the window), and `zoom_in_label`, `zoom_out_label` and `fit_label` name the

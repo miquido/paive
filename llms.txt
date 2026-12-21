@@ -642,8 +642,10 @@ Navigation, overlays and updates:
     lays it out - ranks (a link which closes a cycle does not move a node), waypoints for links
     which skip ranks, a deterministic barycenter ordering - and the client script (the hook is
     `GRAPH`) draws the arrows, arrowheads, labels, tones and dashed links as SVG between the
-    measured nodes, again after swaps, resizes and font loading; links between the same two nodes
-    are bowed apart, links at one edge of a node are spread along it, and hovering or focusing a
+    measured nodes, again after swaps, resizes and font loading; an arrow leaves the far edge of
+    its node and enters the near edge of the next with one step across between two ranks and
+    rounded corners (a link back runs round the side and enters from it), links at one edge of a
+    node are spread along it 40px apart, and hovering or focusing a
     node highlights it, its neighbours and the links which touch it. Meant for tens of nodes.
     Each node has the id `<id>-<key>`. `update(view(...))` replaces the graph whole (the focus
     stays only on controls with an id, input values are not kept); `live_endpoint` is the address

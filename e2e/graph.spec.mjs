@@ -1,10 +1,16 @@
 import { expect } from "@playwright/test";
 import { HTTP, scan, test } from "./fixtures.mjs";
 
-const EDGE = 4;
+// how far the start of a link and the tip of its arrow may be from the edge of their node, in
+// pixels
+const EDGE = 1;
 // the part of an edge, in the middle of it, which the links are spread in (and a little more)
 const SPREAD = 0.6;
 const SLACK = 2;
+// how far apart the links which enter one edge of a node are
+const PORT_SPACING = 40;
+// the distance between the points of a path which are looked at for one inside a node
+const CROSS_STEP = 2;
 // the distance between the points of a path which are looked at for a label on it
 const STROKE_STEP = 4;
 const BY_THE_WAY = 6;
@@ -39,64 +45,153 @@ const STATUS = /^(?:waiting|running|done)$/u;
 const status = (node) => node.getByText(STATUS);
 
 /**
- * What is wrong with the drawing of a graph, as a list of texts (empty when it is right): the number
- * of paths against the hidden links, and the two ends of every path against the boxes of its nodes.
- * Runs in the page; the points are measured in the coordinates of the viewport, as the boxes are.
+ * The drawing of a graph as measured in the page, in the coordinates of the viewport, as the boxes
+ * of the nodes are: the number of links, paths and heads, the boxes of the nodes by key, and for
+ * each path its nodes, its points "step" apart from its start, the tip of its arrow and the middle
+ * of the base of the arrowhead (the head is drawn from its tip, then its two other corners).
  */
-const problemsOf = (root, limits) => {
-  const problems = [];
+const measuredOf = (root, step) => {
   const owned = (selector) =>
     [...root.querySelectorAll(selector)].filter(
       (element) => element.closest("[data-graph]") === root,
     );
-  const paths = owned("path[data-graph-path]");
-  const links = owned("li[data-graph-link]");
-  if (paths.length === 0 || paths.length !== links.length) {
-    problems.push(`${paths.length} paths for ${links.length} links`);
-  }
-  const nodes = new Map(owned("[data-graph-node]").map((node) => [node.dataset.graphNode, node]));
-  const inViewport = (path, at) => {
-    const point = path.getPointAtLength(at);
-    const mapped = new DOMPoint(point.x, point.y).matrixTransform(path.getScreenCTM());
+  const onScreen = (element, x, y) => {
+    const mapped = new DOMPoint(x, y).matrixTransform(element.getScreenCTM());
     return { x: mapped.x, y: mapped.y };
   };
-  // a point is on the edge of a box which faces along the ranks (the bottom or the right one when
-  // "after", the top or the left one otherwise), within the middle part of it the links are spread in
-  const vertical = root.dataset.graph === "down";
-  const onEdge = (point, box, after) => {
-    const along = vertical ? point.y : point.x;
-    const across = vertical ? point.x : point.y;
-    const [low, high] = vertical ? [box.top, box.bottom] : [box.left, box.right];
-    const [start, end] = vertical ? [box.left, box.right] : [box.top, box.bottom];
-    const margin = ((end - start) * (1 - limits.spread)) / 2 - limits.slack;
-    return (
-      Math.abs(along - (after ? high : low)) <= limits.edge &&
-      across >= start + margin &&
-      across <= end - margin
-    );
+  const heads = owned("path[data-graph-head]");
+  const paths = owned("path[data-graph-path]").map((path, index) => {
+    const points = [];
+    for (let at = 0; at <= path.getTotalLength(); at += step) {
+      const point = path.getPointAtLength(at);
+      points.push(onScreen(path, point.x, point.y));
+    }
+    const corners = (heads[index]?.getAttribute("d") ?? "")
+      .split(" L ")
+      .map((pair) => pair.replace("M ", "").replace(" Z", "").split(" ").map(Number))
+      .map(([x, y]) => onScreen(heads[index], x, y));
+    return { corners, from: path.dataset.graphFrom, points, to: path.dataset.graphTo };
+  });
+  const nodes = Object.fromEntries(
+    owned("[data-graph-node]").map((node) => {
+      const { bottom, left, right, top } = node.getBoundingClientRect();
+      return [node.dataset.graphNode, { bottom, left, right, top }];
+    }),
+  );
+  return {
+    heads: heads.length,
+    links: owned("li[data-graph-link]").length,
+    nodes,
+    paths,
+    // the way the ranks run: down, or across the line - to the left where it is written that way
+    way: {
+      reversed: root.dataset.graph !== "down" && getComputedStyle(root).direction === "rtl",
+      vertical: root.dataset.graph === "down",
+    },
   };
-  const centreAlong = (box) => (vertical ? box.top + box.bottom : box.left + box.right);
-  for (const path of paths) {
-    const from = nodes.get(path.dataset.graphFrom)?.getBoundingClientRect();
-    const to = nodes.get(path.dataset.graphTo)?.getBoundingClientRect();
-    const name = `${path.dataset.graphFrom} to ${path.dataset.graphTo}`;
-    if (!(from && to)) {
-      problems.push(`${name}: a node is missing`);
-      continue;
-    }
-    const forward = centreAlong(to) >= centreAlong(from);
-    if (!onEdge(inViewport(path, 0), from, forward)) {
-      problems.push(`${name}: the start is not on the facing edge of its node`);
-    } else if (!onEdge(inViewport(path, path.getTotalLength()), to, !forward)) {
-      problems.push(`${name}: the end is not on the facing edge of its node`);
-    }
+};
+
+// the places of a point along the ranks (growing the way they run) and across them, and the edges
+// of a box that way, the earlier first
+const alongOf = (point, way) => {
+  if (way.vertical) {
+    return point.y;
   }
-  return problems;
+  return way.reversed ? -point.x : point.x;
+};
+const acrossOf = (point, way) => (way.vertical ? point.x : point.y);
+const alongEdges = (box, way) =>
+  [
+    alongOf({ x: box.left, y: box.top }, way),
+    alongOf({ x: box.right, y: box.bottom }, way),
+  ].toSorted((one, other) => one - other);
+const acrossEdges = (box, way) => (way.vertical ? [box.left, box.right] : [box.top, box.bottom]);
+const atEdge = (one, other) => Math.abs(one - other) <= EDGE;
+
+// a point on an edge of a box which faces along the ranks (the later one when "after"), within the middle part of it the links are spread in
+const onEdge = (point, box, after, way) => {
+  const [low, high] = alongEdges(box, way);
+  const [start, end] = acrossEdges(box, way);
+  const margin = ((end - start) * (1 - SPREAD)) / 2 - SLACK;
+  const across = acrossOf(point, way);
+  return (
+    atEdge(alongOf(point, way), after ? high : low) &&
+    across >= start + margin &&
+    across <= end - margin
+  );
+};
+
+// a point on a side of a box, between the edges which face along the ranks
+const onSide = (point, box, way) => {
+  const [low, high] = acrossEdges(box, way);
+  const [start, end] = alongEdges(box, way);
+  const along = alongOf(point, way);
+  return (
+    (atEdge(acrossOf(point, way), low) || atEdge(acrossOf(point, way), high)) &&
+    along > start &&
+    along < end
+  );
+};
+
+const insideAny = (point, boxes) =>
+  boxes.some(
+    (box) =>
+      point.x > box.left + EDGE &&
+      point.x < box.right - EDGE &&
+      point.y > box.top + EDGE &&
+      point.y < box.bottom - EDGE,
+  );
+
+// what is wrong with one path: a link which goes the way of the ranks leaves the far edge of its
+// start and its arrow points straight into the near edge of its end, both within the middle part of
+// the edge; a link back leaves and enters by a side, its arrow level with the ranks; no point of it
+// is inside a node
+const pathProblem = (path, nodes, way) => {
+  const [from, to] = [nodes[path.from], nodes[path.to]];
+  if (!(from && to) || path.corners.length !== 3) {
+    return "a node or the head is missing";
+  }
+  const centre = (box) => alongEdges(box, way).reduce((sum, edge) => sum + edge);
+  const forward = centre(to) >= centre(from);
+  const [tip, ...sides] = path.corners;
+  const base = { x: (sides[0].x + sides[1].x) / 2, y: (sides[0].y + sides[1].y) / 2 };
+  const level = forward
+    ? atEdge(acrossOf(base, way), acrossOf(tip, way)) && alongOf(base, way) < alongOf(tip, way)
+    : atEdge(alongOf(base, way), alongOf(tip, way));
+  if (!(forward ? onEdge(path.points[0], from, true, way) : onSide(path.points[0], from, way))) {
+    return "the start is not on the edge of its node it should leave by";
+  }
+  if (!(forward ? onEdge(tip, to, false, way) : onSide(tip, to, way))) {
+    return "the tip is not on the edge of its node it should enter by";
+  }
+  if (!level) {
+    return "the arrow does not point straight into its node";
+  }
+  return path.points.some((point) => insideAny(point, Object.values(nodes)))
+    ? "passes over a node"
+    : null;
+};
+
+// what is wrong with the drawing of a graph, as a list of texts (empty when it is right): the
+// number of paths and heads against the hidden links, and the problem of each path
+const problemsOf = (measured) => {
+  const { heads, links, nodes, paths, way } = measured;
+  const counts =
+    paths.length === 0 || paths.length !== links || heads !== paths.length
+      ? [`${paths.length} paths and ${heads} heads for ${links} links`]
+      : [];
+  return [
+    ...counts,
+    ...paths.flatMap((path) => {
+      const problem = pathProblem(path, nodes, way);
+      return problem === null ? [] : [`${path.from} to ${path.to}: ${problem}`];
+    }),
+  ];
 };
 
 const attached = (graph) =>
   expect
-    .poll(() => graph.evaluate(problemsOf, { edge: EDGE, slack: SLACK, spread: SPREAD }), {
+    .poll(async () => problemsOf(await graph.evaluate(measuredOf, CROSS_STEP)), {
       timeout: SETTLE,
     })
     .toEqual([]);
@@ -342,29 +437,36 @@ test("links between the same two stages are drawn apart", async ({ page }) => {
   }
 });
 
-test("links which enter one stage end at different points of its edge", async ({ page }) => {
+test("links which enter one stage from the rank before are 40px apart, links back enter by a side", async ({
+  page,
+}) => {
   await page.goto("/flow");
   const graph = pipeline(page);
   await attached(graph);
-  const ends = await graph.evaluate((root) => {
-    const found = new Map();
-    for (const path of root.querySelectorAll("path[data-graph-path]")) {
-      const point = path.getPointAtLength(path.getTotalLength());
-      const mapped = new DOMPoint(point.x, point.y).matrixTransform(path.getScreenCTM());
-      const key = path.dataset.graphTo;
-      found.set(key, [...(found.get(key) ?? []), { x: mapped.x, y: mapped.y }]);
-    }
-    return [...found].filter(([, points]) => points.length > 1);
-  });
-  // the package is entered by the tests and the lint, the build by the commit and the rollback
-  expect(ends.length).toBeGreaterThan(0);
-  for (const [, points] of ends) {
-    for (const [index, first] of points.entries()) {
-      for (const second of points.slice(index + 1)) {
-        expect(Math.hypot(first.x - second.x, first.y - second.y)).toBeGreaterThan(APART / 2);
-      }
-    }
+  const { nodes, paths, way } = await graph.evaluate(measuredOf, CROSS_STEP);
+  const entries = (key, forward) =>
+    paths
+      .filter((path) => path.to === key)
+      .map((path) => path.corners[0])
+      .filter((tip) => forward === atEdge(alongOf(tip, way), alongEdges(nodes[key], way)[0]));
+  // the package is entered from above by the tests, the lint and the cached build (through its
+  // waypoint), side by side and in the order of the stages they come from
+  const across = entries("package", true)
+    .map((tip) => acrossOf(tip, way))
+    .toSorted((one, other) => one - other);
+  expect(across).toHaveLength(3);
+  for (const [index, place] of across.slice(1).entries()) {
+    expect(place - across[index]).toBeCloseTo(PORT_SPACING, 0);
   }
+  // the build is entered from above by the commit, and by the retry and the rollback, links back,
+  // at a side, each at a place of its own
+  expect(entries("build", true)).toHaveLength(1);
+  const back = entries("build", false);
+  expect(back).toHaveLength(2);
+  for (const tip of back) {
+    expect(onSide(tip, nodes.build, way)).toBe(true);
+  }
+  expect(Math.hypot(back[0].x - back[1].x, back[0].y - back[1].y)).toBeGreaterThan(APART);
 });
 
 test("an overflowing graph is a focusable region and has no accessibility violations", async ({
@@ -452,6 +554,21 @@ test("the links are attached again after the window is resized", async ({ page }
   await attached(pipeline(page));
   await attached(live(page));
   await page.setViewportSize(WIDE);
+  await attached(pipeline(page));
+  await attached(live(page));
+});
+
+test("the links are attached in a page written right to left, the ranks running to the left", async ({
+  page,
+}) => {
+  await page.setViewportSize(WIDE);
+  await page.goto("/flow");
+  await attached(live(page));
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+  });
+  // a change of the size of the graph draws it again
+  await page.setViewportSize(NARROW);
   await attached(pipeline(page));
   await attached(live(page));
 });

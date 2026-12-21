@@ -1,8 +1,9 @@
 // the arrows of a graph (GRAPH). The server writes the nodes in ranks, the waypoints which the long
 // links pass (empty spans which take room in a rank) and, in each node, a hidden list of the links
 // which leave it - the one source of the drawing. Here an svg layer, empty in the markup and put
-// behind the nodes, gets a path from the start node through the waypoints to the end node for each
-// link, an arrowhead at its end and its label at its middle.
+// behind the nodes, gets for each link a path of straight runs with rounded corners from the start
+// node through the waypoints to the end node, an arrowhead at its end and its label on a straight
+// run of it.
 //
 // Everything is drawn and marked through attributes - SVG ones and data- ones - never a style: the
 // root styles what is marked (the tone and the line of a path, the near and the far part), as the
@@ -14,18 +15,18 @@
 // put in the layer in one go; the geometry is in graph_geometry.js, what is marked as near in
 // graph_marks.js, the zoom of a graph with a viewport in graph_zoom.js.
 import { onContent } from "./dom.js";
-import { endsOf, holdLayer, LINK, NODE, OWN_LAYER, owned, ROOT, WAYPOINT } from "./graph_dom.js";
 import {
-  bows,
-  centre,
-  curve,
-  DOWN_AXIS,
-  headData,
-  placeLabels,
-  RIGHT_AXIS,
-  round,
-  routes,
-} from "./graph_geometry.js";
+  endsOf,
+  holdLayer,
+  LINK,
+  NODE,
+  OWN_CANVAS,
+  OWN_LAYER,
+  owned,
+  ROOT,
+  WAYPOINT,
+} from "./graph_dom.js";
+import { DOWN_AXIS, LEFT_AXIS, placeLabels, RIGHT_AXIS, round, routes } from "./graph_geometry.js";
 import { installMarks, mark, restore } from "./graph_marks.js";
 import { install as installZoom, prune, settle, zoomOf } from "./graph_zoom.js";
 import {
@@ -57,7 +58,9 @@ const tracked = new Set();
 // itself, so it does not depend on the writing direction or on how far the view is scrolled. What
 // is measured is in the pixels of the page, which every zoom of an element around the layer and the
 // zoom of the graph itself have scaled: over the factor, it is in the layer's own units, which the
-// view box of the layer makes as large
+// view box of the layer makes as large. A node or a waypoint is a slot: its box and the index of
+// its rank, a child of the canvas; the ranks are measured too, for the gaps between them, and the
+// drawing is as large as the view box of the layer
 const boxesOf = (root, layer, factor) => {
   const origin = layer.getBoundingClientRect();
   const boxOf = (element) => {
@@ -69,26 +72,32 @@ const boxesOf = (root, layer, factor) => {
       y1: (box.bottom - origin.top) / factor,
     };
   };
+  const ranks = [...(root.querySelector(OWN_CANVAS)?.children ?? [])];
   const keyed = (elements, attribute) =>
-    new Map(elements.map((element) => [element.getAttribute(attribute), boxOf(element)]));
+    new Map(
+      elements.map((element) => [
+        element.getAttribute(attribute),
+        { box: boxOf(element), rank: ranks.findIndex((rank) => rank.contains(element)) },
+      ]),
+    );
+  const { height, width } = layer.viewBox.baseVal;
   return {
+    bounds: { x0: 0, x1: width, y0: 0, y1: height },
     nodes: keyed(owned(root, NODE), `data-${GRAPH_NODE}`),
+    ranks: ranks.map(boxOf),
     waypoints: keyed(owned(root, WAYPOINT), `data-${GRAPH_WAYPOINT}`),
   };
 };
 
-// the links of the hidden lists with what the geometry needs: the boxes of their nodes and the
-// centres of their waypoints; one whose node is missing is left out
-const linksOf = (root, boxes, axis) =>
+// the links of the hidden lists with what the geometry needs: the slots of their nodes and of
+// their waypoints; one whose node is missing is left out
+const linksOf = (root, boxes) =>
   owned(root, LINK)
     .map((item) => {
       const { end, startKey } = endsOf(item);
       const via = (item.getAttribute(`data-${GRAPH_VIA}`) ?? "").split(" ");
       return {
-        between: via
-          .map((id) => boxes.waypoints.get(id))
-          .filter(Boolean)
-          .map((box) => centre(box, axis)),
+        between: via.map((id) => boxes.waypoints.get(id)).filter(Boolean),
         end: boxes.nodes.get(end),
         from: startKey,
         item,
@@ -138,19 +147,13 @@ const partOf = (link, { attributes, kind, name }) => {
   return part;
 };
 
-// the parts of a link: its path and head, and its label, a text with no place yet, with the places
-// the geometry offers it
-const partsOf = (link, { points }, bow, axis) => {
-  const { arriving, candidates, data, samples } = curve(points, axis, bow);
-  const line = partOf(link, { attributes: { d: data }, kind: GRAPH_PATH, name: "path" });
-  const head = partOf(link, {
-    attributes: { d: headData(points.at(-1), arriving, axis) },
-    kind: GRAPH_HEAD,
-    name: "path",
-  });
+// the parts of a link: its path and head, and its label, a text with no place yet
+const partsOf = (link, route) => {
+  const line = partOf(link, { attributes: { d: route.data }, kind: GRAPH_PATH, name: "path" });
+  const head = partOf(link, { attributes: { d: route.head }, kind: GRAPH_HEAD, name: "path" });
   const label = link.item.querySelector(LABEL)?.textContent;
   if (!label) {
-    return { candidates, parts: [line, head], samples, text: null };
+    return { parts: [line, head], text: null };
   }
   const text = partOf(link, {
     attributes: { x: 0, y: 0 },
@@ -158,24 +161,46 @@ const partsOf = (link, { points }, bow, axis) => {
     name: "text",
   });
   text.textContent = label;
-  return { candidates, parts: [line, head, text], samples, text };
+  return { parts: [line, head, text], text };
 };
 
-// the labels are put where they clash with no other label, no node and, as far as there is room,
-// no stroke of another link: the layer is filled, all the
-// sizes are read, and then all the places are written - no read comes after a write
-const placeTexts = (drawn, boxes) => {
+// the labels are put on the straight runs of their links where they clash with no other label, no
+// node and, as far as there is room, no stroke of another link: the layer is filled, all the sizes
+// are read, and then all the places are written - no read comes after a write. A label with
+// nowhere to go is left out
+const placeTexts = (drawn, planned, boxes, axis) => {
   const labels = drawn.map((one, link) => ({ ...one, link })).filter(({ text }) => text);
   const sizes = labels.map(({ text }) => text.getBBox());
   const points = placeLabels(
-    labels.map(({ candidates, link }, index) => ({ candidates, link, size: sizes[index] })),
-    [...boxes.nodes.values()],
-    drawn.map(({ samples }) => samples),
+    labels.map(({ link }, index) => ({
+      link,
+      size: sizes[index],
+      straights: planned[link].straights,
+    })),
+    {
+      axis,
+      bounds: boxes.bounds,
+      obstacles: [...boxes.nodes.values()].map(({ box }) => box),
+      paths: planned.map(({ samples }) => samples),
+    },
   );
   for (const [index, { text }] of labels.entries()) {
-    text.setAttribute("x", round(points[index].x));
-    text.setAttribute("y", round(points[index].y));
+    if (points[index] === null) {
+      text.remove();
+    } else {
+      text.setAttribute("x", round(points[index].x));
+      text.setAttribute("y", round(points[index].y));
+    }
   }
+};
+
+// the way the ranks run: down, or across the line - to the right, or to the left where the page is
+// written that way, as the measured ranks say
+const axisOf = (root, ranks) => {
+  if (root.getAttribute(`data-${GRAPH}`) !== GRAPH_RIGHT) {
+    return DOWN_AXIS;
+  }
+  return ranks.length > 1 && ranks[1].x0 < ranks[0].x0 ? LEFT_AXIS : RIGHT_AXIS;
 };
 
 const draw = (root) => {
@@ -185,12 +210,16 @@ const draw = (root) => {
   }
   settle(root);
   const factor = sizeLayer(root);
-  const axis = root.getAttribute(`data-${GRAPH}`) === GRAPH_RIGHT ? RIGHT_AXIS : DOWN_AXIS;
   const boxes = boxesOf(root, layer, factor);
-  const links = linksOf(root, boxes, axis);
-  const planned = routes(links, axis);
-  const offsets = bows(links.map((link) => [link.from, link.to]));
-  const drawn = links.map((link, index) => partsOf(link, planned[index], offsets[index], axis));
+  const axis = axisOf(root, boxes.ranks);
+  const links = linksOf(root, boxes);
+  const planned = routes(links, {
+    axis,
+    bounds: boxes.bounds,
+    ranks: boxes.ranks,
+    slots: [...boxes.nodes.values(), ...boxes.waypoints.values()],
+  });
+  const drawn = links.map((link, index) => partsOf(link, planned[index]));
   const drawing = document.createDocumentFragment();
   // the texts come last, over every stroke, so their halos hide what passes under them
   drawing.append(
@@ -198,7 +227,7 @@ const draw = (root) => {
     ...drawn.flatMap(({ text }) => text ?? []),
   );
   layer.replaceChildren(drawing);
-  placeTexts(drawn, boxes);
+  placeTexts(drawn, planned, boxes, axis);
   restore(root);
   mark(root);
 };
