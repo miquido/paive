@@ -749,8 +749,9 @@ Chat and charts:
     `id`; the handler of a button answers with `update` of the step with
     `ChatStatus(text="Approved", tone="success")`),
     `ui.chat_notice(text, *, tone="info", at=None, id=None)` (one muted line, the time after a dot),
-    `ui.chat_composer(*, endpoint, target, name="message", label=, send_label=, stop_label=,
-    hint=, error=, id=None, attachments=None)` (`attachments=ChatAttachments(name="attachments",
+    `ui.chat_composer(*, endpoint, target, name="message", label=, placeholder=, autofocus=False,
+    send_label=, stop_label=, hint=, error=, id=None, attachments=None)` (`autofocus=True` focuses the text area
+    when the page opens or the composer is swapped in; `attachments=ChatAttachments(name="attachments",
     accept=None, max_size=None, max_files=None, attach_label=None)` makes the form multipart and
     adds an attach button, with the limits of `ui.drop_zone` (`max_files=None` no limit, `1` one
     file a new choice replaces; `name` is the name of a control, else a `ValidationError`); files

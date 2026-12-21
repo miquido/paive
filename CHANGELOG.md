@@ -8,6 +8,8 @@ code and data views and the charts. Changes of the look which applications notic
 
 ### Added
 
+- `autofocus=` on `ui.chat_composer` (default `False`): the text area takes the focus when the page
+    opens or the composer is swapped in, as the `autofocus` of a field does.
 - `WaterfallMark(label=, at=)` (exported by `paive.components`) and `Texts.waterfall_running`,
     `waterfall_events_text` and `waterfall_mark_text`: the events of a waterfall span are named. They
     are said after the row to assistive technology, shown as a tip on hover and focus of the row

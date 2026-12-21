@@ -662,7 +662,7 @@ def editing(value: str, error: str | None = None) -> Node:
     the icon of a `tone` other than `info` before it and the time after a dot; a blank `text` or an
     unknown `tone` is a `MarkupError`.
 - `ui.chat_composer(*, endpoint, target, name="message", label=None, placeholder=None,
-      send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)`:
+      autofocus=False, send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)`:
     one row (at most 720px) of a field holding a growing text area (and the attach button and chips)
     and a Send button beside it, secondary while the composer holds no message and primary once it
     does, never disabled; `label` names the area for assistive technology only. It posts the text as `name`, puts the answer

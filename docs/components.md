@@ -2226,17 +2226,17 @@ async def preview(request):
 
 ## Chat
 
-| Component                                                                                                                                                              | Purpose                                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `chat_log(*messages, label, id, live_endpoint=None, empty=None)`                                                                                                       | The conversation, in a scrolling, named log                                 |
-| `chat_earlier(*, endpoint, loading=None)`                                                                                                                              | The first item of a log, which loads the earlier messages                   |
-| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None, attachments=())`                                                                     | One message                                                                 |
-| `chat_step(title, *details, description=None, status=None, at=None, id=None)`                                                                                          | One action on the way to a reply, a compact row                             |
-| `chat_notice(text, *, tone="info", at=None, id=None)`                                                                                                                  | One muted line for what is no message                                       |
-| `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)` | The form which sends a message                                              |
-| `chat_closed(text, *, id=None)`                                                                                                                                        | What stands in place of the composer of a closed conversation               |
-| `chat_stream(items, /)`                                                                                                                                                | The answer of the composer as a stream: the items of a reply as they change |
-| `typing(text=None)`                                                                                                                                                    | A status that the other side is writing                                     |
+| Component                                                                                                                                                                               | Purpose                                                                     |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `chat_log(*messages, label, id, live_endpoint=None, empty=None)`                                                                                                                        | The conversation, in a scrolling, named log                                 |
+| `chat_earlier(*, endpoint, loading=None)`                                                                                                                                               | The first item of a log, which loads the earlier messages                   |
+| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None, attachments=())`                                                                                      | One message                                                                 |
+| `chat_step(title, *details, description=None, status=None, at=None, id=None)`                                                                                                           | One action on the way to a reply, a compact row                             |
+| `chat_notice(text, *, tone="info", at=None, id=None)`                                                                                                                                   | One muted line for what is no message                                       |
+| `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, autofocus=False, send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)` | The form which sends a message                                              |
+| `chat_closed(text, *, id=None)`                                                                                                                                                         | What stands in place of the composer of a closed conversation               |
+| `chat_stream(items, /)`                                                                                                                                                                 | The answer of the composer as a stream: the items of a reply as they change |
+| `typing(text=None)`                                                                                                                                                                     | A status that the other side is writing                                     |
 
 ```python
 from datetime import UTC, datetime
@@ -2442,7 +2442,9 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     for what the composer takes, not for the keys
 - The composer is one row, at most 720px wide: the field (the attach button and the chips of the
     files inside it) and Send beside it, at the bottom of the row. `label` names the area for
-    assistive technology only (`chat_composer_label` of `Texts` when `None`); `placeholder` is the
+    assistive technology only (`chat_composer_label` of `Texts` when `None`); `autofocus=True` gives
+    the text area the focus when the page opens or the composer is swapped in (off by default, as
+    for a `field`: it moves a screen reader away from the top of the page); `placeholder` is the
     text shown in the empty area
 - A request which gets no answer at all (the connection failed, not a stop) shows
     `chat_composer_not_sent_text` of `Texts` (`Not sent. Check the connection and try again.`, the

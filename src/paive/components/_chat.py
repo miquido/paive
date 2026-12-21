@@ -1452,6 +1452,7 @@ def chat_composer(
     name: str = "message",
     label: str | None = None,
     placeholder: str | None = None,
+    autofocus: bool = False,
     send_label: str | None = None,
     stop_label: str | None = None,
     hint: str | None = None,
@@ -1473,6 +1474,10 @@ def chat_composer(
     or by Enter. Under the field the ``hint`` is shown at rest - what the field takes - and, while
     the field holds a text or files, ``Texts.chat_composer_keys_text`` ("Enter sends, Shift+Enter
     adds a line") in its place; the area is described by both. An error replaces them.
+    With ``autofocus`` the text area takes the focus when its page opens (the browser) or when the
+    composer is swapped in (the client script), as the ``autofocus`` of a ``field`` does; it is
+    off by default, as a field which takes the focus of itself makes a screen reader start at it
+    instead of at the top of the page.
 
     The message is posted to ``endpoint`` as ``name`` and the answer - the new ``chat_message``s -
     is put at the end of ``target`` - a CSS selector such as ``"#chat"``, or the ``Target`` of the
@@ -1571,6 +1576,7 @@ def chat_composer(
             name=name,
             rows=1,
             placeholder=placeholder,
+            autofocus=autofocus,
             aria_describedby=" ".join(
                 note for note in (hint_shown, keys_id, f"{area_id}{ERROR_SUFFIX}") if note
             ),

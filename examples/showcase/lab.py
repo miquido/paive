@@ -12,7 +12,7 @@ from haiway import Default, State
 from starlette.requests import Request
 from starlette.responses import Response
 
-from examples.showcase import views
+from examples.showcase import actions, views
 from examples.showcase.common import CHIME_PATH, FAVICON_PATH
 from examples.showcase.data import ASSIGNEES, NOTE_RATING, NOTES, Note
 from paive import (
@@ -840,6 +840,13 @@ def sections(base: str) -> Node:
             ),
             # and one which takes no message any more says why in place of the composer
             ui.chat_closed("This conversation is closed. Start a new one to ask support."),
+            # a composer which does not take the focus when the page opens
+            ui.chat_composer(
+                endpoint=actions.chat_send,
+                target="#lab-chat",
+                label="Lab message",
+                id="lab-message",
+            ),
             title="Chat states",
         ),
         ui.section(

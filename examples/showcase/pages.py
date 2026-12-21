@@ -793,6 +793,7 @@ async def chat(request: Request) -> Response:
             target=CHAT_LOG,
             label="Your message",
             placeholder="Message support…",
+            autofocus=True,
             # what the field takes; while it holds a message, the keys are told in its place
             hint="Text, Markdown, CSV, PDF or images, up to 1 MB each.",
             attachments=actions.CHAT_FILES,

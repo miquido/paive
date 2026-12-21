@@ -1515,3 +1515,8 @@ def test_the_chips_of_a_composer_say_they_upload_and_cancel_the_message() -> Non
     box = html.split(f'class="{_COMPOSER_BOX.name}', 1)[1]
     assert box.index("-files") < box.index("-refused") < box.index("Attach files")
     assert box.index("Attach files") < box.index("<textarea")
+
+
+def test_the_text_area_of_the_composer_takes_the_focus_only_when_asked_to() -> None:
+    assert " autofocus" not in render(chat_composer(endpoint="/s", target="#log"))
+    assert " autofocus" in render(chat_composer(endpoint="/s", target="#log", autofocus=True))
