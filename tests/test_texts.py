@@ -151,6 +151,7 @@ OUTSIDE_UI = {
     # the running word and the words of the events of a span, said from ``Texts`` alone
     "waterfall_running",
     "waterfall_events_text",
+    "waterfall_events_spoken_text",
     "waterfall_mark_text",
     # the pending line of a ``ChatPending`` step, a field of a ``State`` and no parameter
     "chat_step_pending_text",
@@ -163,6 +164,8 @@ OUTSIDE_UI = {
     # the end of a pending item which a stream left pending, written with the pending line
     "chat_stopped_text",
     "chat_interrupted_text",
+    # what a ``chat_earlier`` says once a load failed, which no parameter replaces
+    "chat_earlier_failed",
     # the attach button of ``ChatAttachments``, a field of a ``State`` and no parameter
     "chat_composer_attach_label",
     # what the composer says of the files added to it, which no parameter replaces

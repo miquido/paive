@@ -52,6 +52,9 @@ CHAT_NOT_SENT: Final = "chat-not-sent"
 # the first item of a log, which loads the earlier messages once it is scrolled into view: the log
 # is marked busy meanwhile, and the reader keeps their place in it
 CHAT_EARLIER: Final = "chat-earlier"
+# its value once a load failed, which the client script writes and takes away as the next one
+# begins: the item says so in place of the words of the load
+CHAT_EARLIER_FAILED: Final = "failed"
 # the button of a log which tells of the messages which arrived while the reader was scrolled up
 # and goes to its end: its value is the template of its text (``{count}``), ``-count`` the number
 # of those messages, which the client script writes, and the button is hidden while there is none

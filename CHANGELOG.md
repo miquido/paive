@@ -11,8 +11,9 @@ code and data views and the charts. Changes of the look which applications notic
 - `autofocus=` on `ui.chat_composer` (default `False`): the text area takes the focus when the page
     opens or the composer is swapped in, as the `autofocus` of a field does.
 - `WaterfallMark(label=, at=)` (exported by `paive.components`) and `Texts.waterfall_running`,
-    `waterfall_events_text` and `waterfall_mark_text`: the events of a waterfall span are named. They
-    are said after the row to assistive technology, shown as a tip on hover and focus of the row
+    `waterfall_events_text`, `waterfall_events_spoken_text` (`Events: {events}`) and
+    `waterfall_mark_text`: the events of a waterfall span are named. They are said after the row to
+    assistive technology in the words of `waterfall_events_spoken_text`, shown as a tip on hover and focus of the row
     and listed at the end of its details (a row with marks and no `detail` opens to the list).
     A warning or error row draws an icon before its description in the readable colour of the tone.
 - `GraphNode(status=, description=, line=)`: a status badge (`GraphStatus(text, tone)`) and one muted
@@ -91,7 +92,9 @@ code and data views and the charts. Changes of the look which applications notic
     `chat_earlier` while more remain); a load which failed is asked again the next time it is
     scrolled into view. The log is `aria-busy` meanwhile and what the reader sees stays in place;
     the earlier messages are not read out as they go in.
-    New text: `Texts.chat_earlier_loading` (`Loading earlier messages`).
+    New texts: `Texts.chat_earlier_loading` (`Loading earlier messages`) and
+    `Texts.chat_earlier_failed` (`Couldn't load earlier messages. Scroll up to retry.`), which the
+    item says after a load which failed, until the next one begins.
 - `chat_log(empty=)` with `ChatEmpty(title, description=None)` (exported by `paive.components`):
     what an empty log shows, a centred spark, a title and a muted line, gone as soon as the log
     holds an item. The spark glints once each time it appears, never under reduced motion.

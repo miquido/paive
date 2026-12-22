@@ -6,6 +6,8 @@ import { HTTP, test, uniqueTitle } from "./fixtures.mjs";
 // (its empty state) and a closed conversation. The handlers keep nothing: each page starts anew.
 const FIRST = "Hello! How can we help?";
 const EARLIER = "An earlier message, 1.1.";
+const LOADING = "Loading earlier messages";
+const LOAD_FAILED = "Couldn't load earlier messages. Scroll up to retry.";
 const NEW = /^New messages: \d+$/u;
 const GLINT = "pv-glint-star";
 const EDGE = 1; // px: what a position kept may be off by, as a scroll position is rounded
@@ -151,9 +153,18 @@ for (const [how, fail] of [
     page.tolerateNetworkFailure();
     page.tolerate(HTTP.serverError);
     let requests = 0;
-    await page.route("**/chat/earlier**", (route) => {
+    let release = () => undefined;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/chat/earlier**", async (route) => {
       requests += 1;
-      return requests === 1 ? fail(route) : route.continue();
+      if (requests === 1) {
+        await fail(route);
+        return;
+      }
+      await gate;
+      await route.continue();
     });
     const { log } = await open(page);
     await expect(log.getByRole("article").filter({ hasText: FIRST })).toBeVisible();
@@ -162,13 +173,23 @@ for (const [how, fail] of [
     await expect.poll(() => requests).toBe(1);
     await expect(log).not.toHaveAttribute("aria-busy", "true");
     await expect(log.getByText(EARLIER)).toHaveCount(0);
+    // the item says that the load failed, in place of the words of a load
+    await expect(log.getByText(LOAD_FAILED)).toBeVisible();
+    await expect(log.getByText(LOADING)).toBeHidden();
 
     await log.evaluate((element) => {
       element.scrollTop = element.scrollHeight;
     });
     await page.waitForTimeout(100);
     await scrollTo(log, 0);
+    await expect.poll(() => requests).toBe(2);
+    // the next load takes the words of the failure away
+    await expect(log.getByText(LOADING)).toBeVisible();
+    await expect(log.getByText(LOAD_FAILED)).toBeHidden();
+    release();
     await expect(log.getByText(EARLIER)).toHaveCount(1);
+    // the loader of the next page starts with no failure
+    await expect(log.getByText(LOAD_FAILED)).toBeHidden();
     expect(requests).toBe(2);
   });
 }

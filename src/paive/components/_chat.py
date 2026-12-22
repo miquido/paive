@@ -21,6 +21,7 @@ from paive._hooks import (
     CHAT_APPROVAL,
     CHAT_COMPOSER,
     CHAT_EARLIER,
+    CHAT_EARLIER_FAILED,
     CHAT_END,
     CHAT_FILLED,
     CHAT_INTERRUPTED,
@@ -439,8 +440,18 @@ _EMPTY_DESCRIPTION: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"], margin=0, color="var(--pv-muted)"
 )
 # the first item of a log while earlier messages are left to load: the typing dots and the words,
-# centred
-_EARLIER: Final = htmx.style(display="flex", justify_content="center", flex="none")
+# centred - or, once a load failed (``CHAT_EARLIER_FAILED``, until the next one begins), the words
+# which say so in their place
+_EARLIER_FAILED: Final = f"[data-{CHAT_EARLIER}={CHAT_EARLIER_FAILED}]"
+_EARLIER: Final = htmx.style(
+    display="flex",
+    justify_content="center",
+    flex="none",
+    when={
+        f"{_EARLIER_FAILED} > :first-child": {"display": "none"},
+        f":not({_EARLIER_FAILED}) > :last-child": {"display": "none"},
+    },
+)
 # the button of new messages: it floats over the messages 1rem above the bottom of the log - the
 # padding of the log, which a sticky box keeps off by itself - centred, on the surface with an edge
 # (no shadow); it stands after the items, as the client script keeps it there, so it takes a place
@@ -778,8 +789,9 @@ def chat_earlier(*, endpoint: Address, loading: str | None = None) -> Node:
     ``Endpoint`` resolved through the ``routing()`` middleware - answered for ``GET`` with a
     fragment. The client script marks the log ``aria-busy`` meanwhile and keeps the messages the
     reader sees where they are, as the earlier ones go in above them. A load which fails - no
-    answer, or an error which swaps nothing in its place (the toast of ``refusal``) - is asked
-    again the next time the item is scrolled into view.
+    answer, or an error which swaps nothing in its place (the toast of ``refusal``) - is said by
+    ``Texts.chat_earlier_failed`` in place of the dots and ``loading``, and asked again the next
+    time the item is scrolled into view.
     """
     return htmx.div(
         htmx.span(
@@ -791,6 +803,7 @@ def chat_earlier(*, endpoint: Address, loading: str | None = None) -> Node:
             ),
             css=_TYPING,
         ),
+        htmx.span(state_of(Texts).chat_earlier_failed, css=_TYPING),
         data={CHAT_EARLIER: ""},
         css=_EARLIER,
         hx_get=address_for(endpoint, "get"),

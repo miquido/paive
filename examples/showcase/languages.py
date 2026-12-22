@@ -344,6 +344,7 @@ POLISH = Language(
         waterfall_running_text="zaczyna się po {start}, wciąż trwa",
         waterfall_running="w toku",
         waterfall_events_text="Zdarzenia",
+        waterfall_events_spoken_text="Zdarzenia: {events}",
         waterfall_mark_text="{label} · {time}",
         waterfall_success_text="zakończony",
         waterfall_warning_text="z ostrzeżeniem",
@@ -380,6 +381,10 @@ POLISH = Language(
         chat_composer_too_large="Za duży",
         chat_composer_too_many="Za dużo",
         chat_earlier_loading="Wczytywanie wcześniejszych wiadomości",
+        chat_earlier_failed=(
+            "Nie udało się wczytać wcześniejszych wiadomości. "
+            "Przewiń w górę, aby spróbować ponownie."
+        ),
         chat_log_new_text="Nowe wiadomości: {count}",
         binding=BindingText(
             too_short="Liczba znaków: co najmniej {count}",

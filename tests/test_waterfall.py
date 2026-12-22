@@ -989,3 +989,17 @@ async def test_the_mark_texts_are_words_of_texts() -> None:
 
     with pytest.raises(ValidationError, match="waterfall_events_text"):
         Texts(waterfall_events_text="")
+
+
+@pytest.mark.asyncio
+async def test_the_spoken_events_of_a_row_are_a_template_of_texts() -> None:
+    async with ctx.scope(
+        "t",
+        Texts(waterfall_events_text="Zdarzenia", waterfall_events_spoken_text="({events})"),
+    ):
+        html = render(ui.waterfall(_events(), label="T"))
+    assert "lasts 2.00 s, (retry · 500 ms; done · 1.50 s)</span>" in html
+    assert ">Zdarzenia</p>" in html
+    for text in ("Events", "Events: {other}", " "):
+        with pytest.raises(ValidationError, match="waterfall_events_spoken_text"):
+            Texts(waterfall_events_spoken_text=text)

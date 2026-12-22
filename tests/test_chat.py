@@ -15,6 +15,7 @@ from paive import STREAM_END, DownloadSources, Endpoint, event_stream_response, 
 from paive._hooks import (
     CHAT_APPROVAL,
     CHAT_EARLIER,
+    CHAT_EARLIER_FAILED,
     CHAT_END,
     CHAT_FILLED,
     CHAT_INTERRUPTED,
@@ -60,6 +61,7 @@ from paive.components._chat import (
     _COMPOSER_BUTTONS,  # pyright: ignore[reportPrivateUsage]
     _COMPOSER_ROW,  # pyright: ignore[reportPrivateUsage]
     _COMPOSER_TEXT,  # pyright: ignore[reportPrivateUsage]
+    _EARLIER,  # pyright: ignore[reportPrivateUsage]
     _EMPTY,  # pyright: ignore[reportPrivateUsage]
     _GLINT,  # pyright: ignore[reportPrivateUsage]
     _HINT_AT_REST,  # pyright: ignore[reportPrivateUsage]
@@ -72,6 +74,7 @@ from paive.components._chat import (
     _STEP_PLAIN,  # pyright: ignore[reportPrivateUsage]
     _STEP_SUMMARY,  # pyright: ignore[reportPrivateUsage]
     _TONED,  # pyright: ignore[reportPrivateUsage]
+    _TYPING,  # pyright: ignore[reportPrivateUsage]
     _TYPING_DOT,  # pyright: ignore[reportPrivateUsage]
     _WAITING,  # pyright: ignore[reportPrivateUsage]
     chat_closed,
@@ -93,6 +96,7 @@ from paive.pages import ON_READY
 from paive.texts import Texts
 from tests._asgi import Serve, call
 from tests._client import CLIENT, client_source
+from tests._helpers import compact
 from tests.test_telemetry import Recorder
 
 HOSTILE = '"><script>alert(1)</script>'
@@ -1553,6 +1557,15 @@ def test_chat_earlier_loads_in_view_in_place_of_itself_and_again_after_a_failure
     assert 'hx-trigger="intersect" hx-sync="this:drop" hx-swap="outerHTML"' in html
     assert "<span>Loading earlier messages</span>" in html
     assert html.count(_TYPING_DOT.name) == 3
+    # the words of a failed load follow, shown in place of the load by the value the script writes
+    assert html.endswith(
+        f'<span class="{_TYPING.name}">'
+        "Couldn&#x27;t load earlier messages. Scroll up to retry.</span></div>"
+    )
+    sheet = compact(STYLES)
+    failed = f"[data-{CHAT_EARLIER}={CHAT_EARLIER_FAILED}]"
+    assert f".{_EARLIER.name}{failed} > :first-child{{display:none}}" in sheet
+    assert f".{_EARLIER.name}:not({failed}) > :last-child{{display:none}}" in sheet
     assert "<span>Older &lt;b&gt;</span>" in render(
         chat_earlier(endpoint="/e", loading="Older <b>")
     )

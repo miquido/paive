@@ -630,7 +630,8 @@ def editing(value: str, error: str | None = None) -> Node:
     stream - a `chat_message`, `chat_step` or `chat_notice` - at its end; a finite stream ends with
     `STREAM_END`.
 - `ui.chat_earlier(*, endpoint, loading=None)`: the first item of a log with earlier messages: it
-    asks `endpoint` (`GET`) when scrolled into view (again after a load which failed) and is
+    asks `endpoint` (`GET`) when scrolled into view (again after a load which
+    failed, which `Texts.chat_earlier_failed` says meanwhile) and is
     replaced by the answer - the earlier messages, oldest first, led by another `chat_earlier` while
     more remain; the log is `aria-busy` meanwhile (`Texts.chat_earlier_loading`) and what the reader
     sees stays in place.

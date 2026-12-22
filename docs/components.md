@@ -2381,7 +2381,8 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     reader sees stays in place as the messages go in above it; the log is no live region while they
     go in, so they are not read out. A log which opens at its end asks nothing until the reader
     scrolls up. A load which failed (no answer, or an error which swaps nothing, as `refusal`) is
-    asked again the next time the item is scrolled into view
+    said by `chat_earlier_failed` of `Texts` in place of the dots and `loading`, and asked again the
+    next time the item is scrolled into view
 - `chat_closed(text)` stands in place of the composer of a conversation which takes no more
     messages: a lock icon and the reason, as wide as the composer. A blank `text` is refused with a
     `MarkupError`
@@ -3112,12 +3113,13 @@ ui.waterfall(
 - `marks` are `WaterfallMark(label=, at=)` events of a span, the events of a trace: `label` is not
     blank, `at` is seconds from the same origin as `start`, finite (else a `ValidationError` of the
     mark). Each is a thin tick on the bar - one outside the span (clock skew) is drawn at the nearer
-    end of it - and is also said to assistive technology after the row (`Events: retry · 500 ms`),
-    shown as a tip while the row is hovered or focused, and listed under
-    `Texts.waterfall_events_text` ("Events") at the end of the details of the row, written by
-    `Texts.waterfall_mark_text` (`{label} · {time}`, both required; `{time}` by `format`, from the
-    start of the axis, with a minus before an event which precedes it). A row with marks and no
-    `detail` opens to show only that list; an `Action` row lists them in the tip only
+    end of it - and is also said to assistive technology after the row (`Events: retry · 500 ms`,
+    `Texts.waterfall_events_spoken_text` with the required `{events}`), shown as a tip while the row
+    is hovered or focused, and listed under `Texts.waterfall_events_text` ("Events") at the end of
+    the details of the row, written by `Texts.waterfall_mark_text` (`{label} · {time}`, both
+    required; `{time}` by `format`, from the start of the axis, with a minus before an event which
+    precedes it). A row with marks and no `detail` opens to show only that list; an `Action` row
+    lists them in the tip only
 - `max_spans` (500; `None` for every span) is the most rows written, from the first in order; when
     spans are cut, a note follows the list (`more`, `{shown}` and `{total}`;
     `Texts.waterfall_more`). At least 1; a `bool` is refused. Walking the tree needs no recursion,

@@ -628,6 +628,9 @@ class Texts(State):
         full is the error under the field (``drop_zone_wrong_type`` and the others).
     chat_earlier_loading : str
         ``ui.chat_earlier``: what it says while it loads the earlier messages; not empty.
+    chat_earlier_failed : str
+        ``ui.chat_earlier``: what it says in place of ``chat_earlier_loading`` once a load of the
+        earlier messages failed, until the next one begins; not empty.
     chat_log_new_text : str
         ``ui.chat_log``: the button which goes to the messages that arrived while the reader was
         scrolled up - ``{count}`` is their number, and has to be in it.
@@ -687,6 +690,10 @@ class Texts(State):
     waterfall_events_text : str
         ``ui.waterfall``: the title of the list of the events (``WaterfallMark``) of a span, in its
         details; not empty.
+    waterfall_events_spoken_text : str
+        ``ui.waterfall``: the events of a span in the words of its row said to assistive
+        technology - ``{events}`` is each event (``waterfall_mark_text``), joined by "; ", and has
+        to be in it.
     waterfall_mark_text : str
         ``ui.waterfall``: one event of a span - ``{label}`` and ``{time}`` (from the start of the
         axis, written by the ``format`` of the waterfall); both are required.
@@ -836,6 +843,9 @@ class Texts(State):
     chat_composer_too_large: Annotated[str, Verifier(_filled)] = "Too large"
     chat_composer_too_many: Annotated[str, Verifier(_filled)] = "Too many"
     chat_earlier_loading: Annotated[str, Verifier(_filled)] = "Loading earlier messages"
+    chat_earlier_failed: Annotated[str, Verifier(_filled)] = (
+        "Couldn't load earlier messages. Scroll up to retry."
+    )
     chat_log_new_text: Annotated[
         str, Verifier(_filled_client_template("count", required={"count"}))
     ] = "New messages: {count}"
@@ -894,6 +904,9 @@ class Texts(State):
     ] = "starts at +{start}, still running"
     waterfall_running: Annotated[str, Verifier(_filled)] = "running"
     waterfall_events_text: Annotated[str, Verifier(_filled)] = "Events"
+    waterfall_events_spoken_text: Annotated[
+        str, Verifier(_filled_template("events", required={"events"}))
+    ] = "Events: {events}"
     waterfall_mark_text: Annotated[
         str, Verifier(_filled_template("label", "time", required={"label", "time"}))
     ] = "{label} · {time}"

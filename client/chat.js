@@ -19,6 +19,7 @@ import {
   CHAT_ARRIVING,
   CHAT_COMPOSER,
   CHAT_EARLIER,
+  CHAT_EARLIER_FAILED,
   CHAT_END,
   CHAT_FILLED,
   CHAT_INTERRUPTED,
@@ -298,6 +299,26 @@ const onConfigRequest = (event) => {
   const log = earlierOf(ctx);
   if (log?.id) {
     ctx.sourceElement.setAttribute(`data-${BUSY}`, log.id);
+  }
+  if (log) {
+    // a load begins: the item says it loads again, and is kept to tell how the load ended
+    ctx.sourceElement.setAttribute(`data-${CHAT_EARLIER}`, "");
+    ctx.pvEarlier = ctx.sourceElement;
+  }
+};
+
+// a load of the earlier messages which leaves its item in the log - no answer, or one which
+// swapped nothing in its place - failed: the item says so (CHAT_EARLIER_FAILED) until the next
+// one. The item is the one kept as the load began, as htmx names what came in once it swapped
+const onEarlierEnd = (event) => {
+  const { ctx } = event.detail;
+  const item = ctx?.pvEarlier;
+  if (!item) {
+    return;
+  }
+  ctx.pvEarlier = null;
+  if (item.isConnected) {
+    item.setAttribute(`data-${CHAT_EARLIER}`, CHAT_EARLIER_FAILED);
   }
 };
 
@@ -701,6 +722,7 @@ export const install = () => {
   document.addEventListener("htmx:before:response", onBeforeResponse);
   document.addEventListener("htmx:error", onError);
   document.addEventListener("htmx:finally:request", onFinallyRequest);
+  document.addEventListener("htmx:finally:request", onEarlierEnd);
   document.addEventListener("keydown", onKeyDown);
   document.addEventListener("paste", onPaste);
   document.addEventListener("htmx:sse:after:connection", onStreamOpen);

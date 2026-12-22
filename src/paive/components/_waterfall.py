@@ -424,10 +424,10 @@ class WaterfallSpan(State):
         placing them in a panel). Nothing: a plain row.
     marks : Sequence[WaterfallMark]
         The events of the span (of a trace), drawn as thin ticks on its bar. They are also said
-        to assistive technology after the row, shown as a tip while the row is hovered or focused,
-        and listed under ``Texts.waterfall_events_text`` at the end of its details - a row with
-        marks and no ``detail`` opens to show only that list. A row with an ``Action`` lists them
-        in the tip only.
+        to assistive technology after the row (``Texts.waterfall_events_spoken_text``), shown as a
+        tip while the row is hovered or focused, and listed under ``Texts.waterfall_events_text``
+        at the end of its details - a row with marks and no ``detail`` opens to show only that
+        list. A row with an ``Action`` lists them in the tip only.
     children : Sequence[WaterfallSpan]
         The spans inside this one: the nesting is the tree, and sets the depth of each. Siblings
         are shown in the order of their ``start``.
@@ -611,6 +611,7 @@ class _Words(NamedTuple):
     running: str
     running_word: str
     events: str
+    events_spoken: str
     mark: str
     tones: Mapping[Tone, str | None]
 
@@ -666,7 +667,7 @@ def _row(
                         if running
                         else words.span.format(start=format(span.start - low), duration=elapsed),
                         *([tone_text] if (tone_text := words.tones[span.tone]) else []),
-                        *([f"{words.events}: {'; '.join(marks)}"] if marks else []),
+                        *([words.events_spoken.format(events="; ".join(marks))] if marks else []),
                     ]
                 ),
                 css=VISUALLY_HIDDEN,
@@ -886,6 +887,7 @@ def waterfall(
         running=running_row_text,
         running_word=texts.waterfall_running,
         events=texts.waterfall_events_text,
+        events_spoken=texts.waterfall_events_spoken_text,
         mark=texts.waterfall_mark_text,
         # the tone said in words: the plain one says nothing
         tones={
