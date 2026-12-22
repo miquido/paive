@@ -208,6 +208,9 @@ code and data views and the charts. Changes of the look which applications notic
     words and 22px lines; `markdown` with 8px between blocks, quieter table
     cells, inline code on `--pv-surface-2` and quotes with a 3px rail; the status of `copy_button`
     with a check.
+- **Breaking:** haiway `~=0.75.0` is required (was `~=0.74.2`), so applications move to haiway
+    0.75 with paive. paive uses none of the APIs whose breaking changes 0.75.0 brings, and needed no
+    change for it; see the changelog of haiway for the migration of an application.
 
 ### Fixed
 
