@@ -413,13 +413,30 @@ def test_a_file_refused_is_a_row_on_the_error_tint_with_its_reason_and_a_dismiss
     assert f"color:{ERROR_PAINT.text}" in reason
 
 
-def test_the_chips_of_a_composer_have_no_upload_and_no_refused_list() -> None:
-    html = render(ui.chat_composer(endpoint="/send", target="#log", attachments=ChatAttachments()))
-    item = html.split('data-drop-zone-part="item">', 1)[1].split("</template>", 1)[0]
-    assert 'aria-label="Remove {name}"' in item
-    assert "cancel" not in item
-    assert "Uploading" not in item
-    assert 'data-drop-zone-part="refused' not in html
+def test_a_refused_chip_starts_with_the_error_icon_in_the_colour_of_its_edge() -> None:
+    composer = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
+    item = composer.split('data-drop-zone-part="refused-item">', 1)[1].split("</template>", 1)[0]
+    assert item.startswith(f'<li class="{zone._CHIP.name} {zone._CHIP_REFUSED.name}"><svg')
+    assert '<circle cx="12" cy="12" r="9">' in item
+    assert f"border-color:{ERROR_PAINT.color}" in _rule(zone._CHIP_REFUSED, "")
+    assert f"color:{ERROR_PAINT.color}" in _rule(zone._CHIP_REFUSED, " > svg")
+
+
+def test_a_chip_clips_nothing_and_its_bar_is_clipped_by_the_corners_by_itself() -> None:
+    # the focus ring of the button of a chip goes over its edge
+    assert "overflow" not in _rule(zone._CHIP, "")
+    bar = _rule(zone._CHIP_BAR, "")
+    radius = "calc(var(--pv-radius) - 1px)"
+    assert f"clip-path:inset(-1rem 0 0 round 0 0 {radius} {radius})" in bar
+
+
+def test_a_drop_zone_lists_the_reason_of_a_refused_file_in_full_and_no_word_of_its_cause() -> None:
+    html = render(ui.drop_zone("Files", name="files"))
+    assert 'data-drop-zone-part="refused-item"' in html
+    assert "-word=" not in html
+    # the chips of a composer have the word of each cause
+    composer = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
+    assert composer.count("-word=") == 3
 
 
 def test_a_file_input_is_drawn_as_a_secondary_button_and_a_muted_name() -> None:

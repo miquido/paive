@@ -46,14 +46,29 @@ test("the flow page in Polish: headings, link lists, answers and live messages",
   await expect(page.getByRole("heading", { level: 2, name: "Budowa na żywo" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Usługi" })).toBeVisible();
   const pipeline = page.getByRole("region", { exact: true, name: "Potok wydań" });
-  const stage = (graph, name) => graph.getByRole("group", { exact: true, name });
+  // a node by the name of its group, or by its title when the title is the button which picks it
+  const stage = (graph, name) =>
+    graph.getByRole("group", { exact: true, name }).or(
+      graph.locator("[data-graph-node]").filter({
+        has: graph
+          .page()
+          .locator(`xpath=./*/button[@data-graph-select][normalize-space()="${name}"]`),
+      }),
+    );
   // the hidden list of the links which leave a node, in the words of the library in Polish
   await expect(
     stage(pipeline, "Budowanie").getByRole("list", { name: "Powiązania" }),
   ).toContainText("Prowadzi do");
-  // the action of the page stays Polish: the node is drawn again with the same words
+  // the action of the page stays Polish: the node is drawn again with the same words, in the next
+  // state - the showcase keeps the stages for every test, so they start where earlier ones left
+  const states = ["czeka", "w toku", "gotowe"];
+  const state = stage(pipeline, "Budowanie").getByText(
+    new RegExp(`^(?:${states.join("|")})$`, "u"),
+  );
+  const before = await state.textContent();
+  const after = states[(states.indexOf(before) + 1) % states.length];
   await stage(pipeline, "Budowanie").getByRole("button", { name: "Dalej" }).click();
-  await expect(stage(pipeline, "Budowanie").getByText("w toku")).toBeVisible();
+  await expect(stage(pipeline, "Budowanie").getByText(after, { exact: true })).toBeVisible();
   await expect(stage(pipeline, "Budowanie").getByRole("button", { name: "Dalej" })).toBeVisible();
   // the stream of the live graph was asked for in Polish: each message is, too
   const live = page.getByRole("region", { exact: true, name: "Budowa na żywo" });

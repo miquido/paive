@@ -811,7 +811,7 @@ most recently used combinations are kept. It holds the light scheme, the dark on
 setting and for `data-theme="dark"`. `Branding.variables` overrides tokens: a text in every scheme,
 a `LightDark` with its `light` value in the light scheme and its `dark` value in the dark one, for
 any token. The tokens which have a dark value of their own (the colours other than the chart ones,
-`--pv-bg` to `--pv-avatar-soft` in the table, and the chart colours `--pv-chart-1` to
+`--pv-bg` to `--pv-message-own` in the table, and the chart colours `--pv-chart-1` to
 `--pv-chart-6`) are always written in the dark scheme, as their dark value or the override. A token
 without one (`--pv-font`, `--pv-mono`, `--pv-size`, the radii, `--pv-gap`, `--pv-shadow` and the
 motion tokens) is written there only when a `LightDark` gives it a dark value, and the light value
@@ -866,12 +866,13 @@ holds otherwise.
 | `--pv-bad-fill`              | `#bb251a`                                                               | `#bb251a`                 |
 | `--pv-avatar`                | `#0c66cc`                                                               | `#cce4ff`                 |
 | `--pv-avatar-soft`           | `#ebf4ff`                                                               | `#00438f`                 |
-| `--pv-chart-1`               | `#00588a`                                                               | `#3d7fd6`                 |
-| `--pv-chart-2`               | `#c47a00`                                                               | `#f2b233`                 |
-| `--pv-chart-3`               | `#00574d`                                                               | `#1c8a6e`                 |
-| `--pv-chart-4`               | `#c9669f`                                                               | `#f2a6d4`                 |
-| `--pv-chart-5`               | `#8f2410`                                                               | `#d9553a`                 |
-| `--pv-chart-6`               | `#4b8fcf`                                                               | `#d9d44a`                 |
+| `--pv-message-own`           | `#ecebff`                                                               | `rgb(85 36 223 / 0.3)`    |
+| `--pv-chart-1`               | `#5524df`                                                               | `#8469fb`                 |
+| `--pv-chart-2`               | `#f79009`                                                               | `#f79009`                 |
+| `--pv-chart-3`               | `#0c66cc`                                                               | `#0c66cc`                 |
+| `--pv-chart-4`               | `#a498fe`                                                               | `#a498fe`                 |
+| `--pv-chart-5`               | `#166534`                                                               | `#17a34a`                 |
+| `--pv-chart-6`               | `#4da0ff`                                                               | `#4da0ff`                 |
 | `--pv-shadow`                | `none`                                                                  | same                      |
 | `--pv-duration-fast`         | `0.1s`                                                                  | same                      |
 | `--pv-duration`              | `0.33s`                                                                 | same                      |
@@ -896,8 +897,9 @@ chips, small buttons inside controls), `--pv-radius-md` for panels (popovers, me
 inside content), `--pv-radius-lg` for the larger boxes (a dialog, a drop zone) and
 `--pv-radius-full` for pills (badges, switch tracks). `--pv-focus` is the ring of the keyboard focus
 of every control (2px, with a 2px gap) and the focus bar of the fields, `--pv-focus-danger` the ring
-of a destructive button, `--pv-bad-fill` the fill of that button (`--pv-accent-text` on it), and
-`--pv-avatar` on `--pv-avatar-soft` the text and the background of the blue avatar.
+of a destructive button and the error bar of a field, `--pv-bad-fill` the fill of that button
+(`--pv-accent-text` on it), and `--pv-avatar` on `--pv-avatar-soft` the text and the background of
+the blue avatar.
 
 Motion has six tokens. The durations are `--pv-duration-fast` (a state changing colour: hover,
 press, selection), `--pv-duration` (something appearing or leaving: an overlay, a menu, a toast, a
@@ -936,14 +938,16 @@ not text: `--pv-border-strong`, the boundary of form controls, and `--pv-icon`, 
 dark `--pv-accent-soft`, is checked over the page and the surface it sits on. Other pairs are not
 promised: the colour of a tone on `--pv-surface-2`, for one, may fall below 4.5:1. The box of a
 field, `--pv-surface-2` without a border, is 1.08:1 to 1.32:1 against the page and the card: a gap
-the design accepts, which the 2px `--pv-focus` bar of a focused field and the `--pv-bad` bar of an
-invalid one make up for in state, not in boundary. The skeleton bars, `--pv-fill` (about 1.2:1), are
-decoration and promised nothing.
+the design accepts, which the 2px `--pv-focus` bar of a focused field and the `--pv-focus-danger`
+bar of an invalid one make up for in state, not in boundary. The skeleton bars, `--pv-fill` (about
+1.2:1), are decoration and promised nothing.
 
-The chart colours are the categorical palette of the charts, in an order which alternates dark and
-light so neighbours differ in luminance as well as in hue; each is at least 3:1 against `--pv-bg`
-and `--pv-surface`. Charts also tell series apart by dash patterns and marker shapes, so an override
-should keep neighbours distinguishable.
+The chart colours are the categorical palette of the charts, in a fixed order: a series keeps its
+colour when others are hidden, and red is left for errors. In the dark scheme each is at least 3:1
+against `--pv-bg` and `--pv-surface`; in the light one only `--pv-chart-1`, `--pv-chart-3` and
+`--pv-chart-5` are, while the second, fourth and sixth are lighter (2.2 to 2.7:1). Charts therefore
+name every series in text beside its colour, by a legend and the data as a table, and lines differ
+by dash patterns and marker shapes too. An override should keep neighbours distinguishable.
 
 Styles in code cannot hold at-rules, so the `@keyframes` are written in `base.css` with the other
 base styles, and the public ones are named by constants of `paive.branding`: `TOAST_FADE`

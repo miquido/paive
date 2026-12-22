@@ -192,7 +192,7 @@ css = BRANDING.stylesheet()
     `--pv-fill-ghost-hover` and `--pv-fill-ghost-pressed` the ghost button (no fill at rest),
     `--pv-fill-disabled` every disabled button with a fill (translucent, over the page or the
     surface); `--pv-focus` the ring of every control (2px, 2px gap) and the focus bar of fields,
-    `--pv-focus-danger` the ring of a destructive button, `--pv-bad-fill` its fill with
+    `--pv-focus-danger` the ring of a destructive button and the error bar of a field, `--pv-bad-fill` its fill with
     `--pv-accent-text` on it; `--pv-avatar` on `--pv-avatar-soft` the blue avatar.
 - Motion: `--pv-duration-fast` (a state changing colour), `--pv-duration` (something appearing or
     leaving) and `--pv-duration-slow` (larger moves) in seconds, and the easings `--pv-ease` (also the fades of `update`),
@@ -231,7 +231,7 @@ css = BRANDING.stylesheet()
 | `--pv-fill-disabled`                                                | fill of a disabled button                              | `rgb(9 9 9 / 0.05)`                                              | `rgb(255 255 255 / 0.07)`                                        |
 | `--pv-fill-subtle`                                                  | recessed area: read-only field, stat, editor gutter, drop zone at rest (translucent) | `rgb(9 9 9 / 0.04)`                                | `rgb(255 255 255 / 0.06)`                                        |
 | `--pv-backdrop`                                                     | backdrop behind a modal dialog, a sheet and the side drawer | `rgb(0 0 0 / 0.45)`                                         | `rgb(0 0 0 / 0.65)`                                              |
-| `--pv-focus`, `--pv-focus-danger`                                   | focus ring and bar (3:1); ring of a destructive button | `#461db8`, `#9b2219`                                             | `#a498fe`, `#fa796f`                                             |
+| `--pv-focus`, `--pv-focus-danger`                                   | focus ring and bar (3:1); destructive ring, error bar   | `#461db8`, `#9b2219`                                             | `#a498fe`, `#fa796f`                                             |
 | `--pv-text`, `--pv-muted`                                           | text and secondary text                                | `#090909`, `#525252`                                             | `#ffffff`, `#c6c6c6`                                             |
 | `--pv-text-tertiary`, `--pv-text-disabled`                          | helpers on white, not on grey fills; a disabled text              | `#737373`, `#a3a3a3`                                             | `#a3a3a3`, `#525252`                                             |
 | `--pv-icon`                                                         | icons (3:1)                                            | `#525252`                                                        | `#a3a3a3`                                                        |
@@ -243,6 +243,7 @@ css = BRANDING.stylesheet()
 | `--pv-bad-soft-text`, `--pv-bad-soft-text-pressed`                  | subtle-danger button text, pressed text                | `#9b2219`, `#80231c`                                             | `#ffcdc9`, `#fee4e2`                                             |
 | `--pv-bad-fill`                                                     | fill of a destructive button                           | `#bb251a`                                                        | `#bb251a`                                                        |
 | `--pv-avatar`, `--pv-avatar-soft`                                   | text and background of the blue avatar                 | `#0c66cc`, `#ebf4ff`                                             | `#cce4ff`, `#00438f`                                             |
+| `--pv-message-own`                                                  | bubble of an own (outgoing) chat message               | `#ecebff`                                                        | `rgb(85 36 223 / 0.3)`                                           |
 | `--pv-shadow`                                                       | elevation                                              | `none`                                                           | same                                                             |
 | `--pv-duration-fast`                                                | duration of a state changing colour: hover, press, selection | `0.1s`                                                     | same                                                             |
 | `--pv-duration`                                                     | duration of something appearing or leaving: overlay, menu, toast, busy area dimming | `0.33s`                                             | same                                                             |
@@ -250,7 +251,7 @@ css = BRANDING.stylesheet()
 | `--pv-ease`                                                         | easing of state changes and moves                      | `ease-in-out`                                                    | same                                                             |
 | `--pv-ease-enter`                                                   | easing of what appears (decelerating)                  | `cubic-bezier(0, 0, 0.38, 0.9)`                                  | same                                                             |
 | `--pv-ease-exit`                                                    | easing of what leaves (accelerating)                   | `cubic-bezier(0.2, 0, 1, 0.9)`                                   | same                                                             |
-| `--pv-chart-1` to `--pv-chart-6`                                    | categorical palette of the charts                      | `#00588a`, `#c47a00`, `#00574d`, `#c9669f`, `#8f2410`, `#4b8fcf` | `#3d7fd6`, `#f2b233`, `#1c8a6e`, `#f2a6d4`, `#d9553a`, `#d9d44a` |
+| `--pv-chart-1` to `--pv-chart-6`                                    | categorical palette of the charts                      | `#5524df`, `#f79009`, `#0c66cc`, `#a498fe`, `#166534`, `#4da0ff` | `#8469fb`, `#f79009`, `#0c66cc`, `#a498fe`, `#17a34a`, `#4da0ff` |
 
 `--pv-font` is `"Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` and
 `--pv-mono` is `"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`.

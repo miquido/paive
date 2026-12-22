@@ -1025,7 +1025,7 @@ def test_an_error_replaces_the_hint_and_is_the_only_note_the_control_is_describe
 def test_a_field_box_is_a_borderless_fill_of_two_rem() -> None:
     css = fields.FIELD_INPUT.css.replace(": ", ":")
     assert "font-size:0.875rem;line-height:calc(16 / 14)" in css
-    assert "background:var(--pv-surface-2)" in css
+    assert "background-color:var(--pv-surface-2)" in css
     # the edge is transparent, for the forced-colors mode to draw, and the padding takes it in
     assert "border:1px solid transparent" in css
     assert "padding:calc(0.5rem - 1px) calc(0.75rem - 1px)" in css
@@ -1033,25 +1033,40 @@ def test_a_field_box_is_a_borderless_fill_of_two_rem() -> None:
     # a file input has a style of its own, so the box has no rule for it
     assert "[type=file]" not in css
     assert _rule(fields.FIELD_INPUT, "::placeholder") == "color:var(--pv-muted);opacity:1"
-    assert _rule(fields.FIELD_INPUT, ":hover") == "background:var(--pv-fill-hover)"
-    assert _rule(fields.FIELD_INPUT, "[readonly]") == "background:var(--pv-fill-subtle)"
+    assert _rule(fields.FIELD_INPUT, ":hover") == "background-color:var(--pv-fill-hover)"
+    assert _rule(fields.FIELD_INPUT, "[readonly]") == "background-color:var(--pv-fill-subtle)"
     assert _rule(fields.FIELD_INPUT, ":disabled") == (
-        "color:var(--pv-text-disabled);background:var(--pv-fill-disabled);cursor:not-allowed"
+        "color:var(--pv-text-disabled);background-color:var(--pv-fill-disabled);cursor:not-allowed"
     )
-    assert f"transition:{STATE_MOTION}" in css
+    assert f"transition:{fields.FIELD_TRANSITION}" in css
     assert "border-radius:var(--pv-radius)" in css
 
 
 def test_the_focus_and_the_error_of_a_field_box_are_a_bar_at_its_bottom() -> None:
     style = fields.FIELD_INPUT
-    assert _rule(style, '[aria-invalid="true"]') == (
-        "box-shadow:inset 0 -2px 0 var(--pv-focus-danger)"
-    )
-    # no ring: an outline which only the forced-colors mode draws, as it drops the bar
+    # the bars are a background layer of 2px at the very bottom, edge to edge: the corners of the
+    # box clip them. The focus one is above the error one; a state sets how wide each is
+    css = style.css
+    assert "background-position:50% 100%" in css
+    assert "background-repeat:no-repeat" in css
+    assert "background-size:var(--bar-focus) 2px, var(--bar-error) 2px" in css
+    assert "--bar-focus:0%;--bar-error:0%" in css
+    assert css.index("linear-gradient(var(--pv-focus),") < css.index("var(--pv-focus-danger)")
+    assert _rule(style, '[aria-invalid="true"]') == "--bar-error:100%"
+    # no ring: an outline which only the forced-colors mode draws, as it drops the bar. It grows
+    # from the centre in 200ms, and hides in 50ms; both are 0s under reduced motion
     assert _rule(style, ":focus-visible") == (
-        "outline:2px solid transparent;outline-offset:-2px;"
-        "box-shadow:inset 0 -2px 0 var(--pv-focus)"
+        "outline:2px solid transparent;outline-offset:-2px;--bar-focus:100%;"
+        f"transition:{fields.FIELD_FOCUS_TRANSITION}"
     )
+    assert fields.FIELD_FOCUS_TRANSITION.endswith(
+        "background-size calc(var(--pv-duration-fast) * 2) cubic-bezier(0, 0, 0.2, 1)"
+    )
+    assert fields.FIELD_TRANSITION.endswith(
+        "background-size calc(var(--pv-duration-fast) / 2) ease-in"
+    )
+    # the states set the colour, never the shorthand which would drop the bars
+    assert "background:" not in css
     # rules of one weight: the later wins - a state over the pointer, the focus over an error
     css = style.css
     hover = css.index(f".{style.name}:hover{{")

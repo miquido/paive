@@ -126,6 +126,11 @@ OUTSIDE_UI = {
     "drop_zone_too_many",
     # the word of a file of a drop zone while its form is sent, which no parameter replaces
     "drop_zone_uploading",
+    # the size of an object or an array of a json_view, said from ``Texts`` alone
+    "json_view_keys",
+    "json_view_one_key",
+    "json_view_items",
+    "json_view_one_item",
     "page_skip_label",
     "page_menu_label",
     "page_side_label",
@@ -136,22 +141,46 @@ OUTSIDE_UI = {
     "graph_zoom_in_label",
     "graph_zoom_out_label",
     "graph_fit_label",
+    # the name of the list of the legend of a graph: said from ``Texts`` alone
+    "graph_legend_label",
     # what a span of a tone says, of a waterfall: said from ``Texts`` alone, a per-call
     # ``span_text`` does not apply to it
     "waterfall_success_text",
     "waterfall_warning_text",
     "waterfall_error_text",
+    # the running word and the words of the events of a span, said from ``Texts`` alone
+    "waterfall_running",
+    "waterfall_events_text",
+    "waterfall_events_spoken_text",
+    "waterfall_mark_text",
     # the pending line of a ``ChatPending`` step, a field of a ``State`` and no parameter
     "chat_step_pending_text",
+    # the status and the buttons of a ``ChatApproval`` step, fields of a ``State`` and no parameter
+    "chat_step_waiting_text",
+    "chat_step_approve_label",
+    "chat_step_reject_label",
+    # the Retry button of a message, which no parameter replaces
+    "chat_message_retry_label",
     # the end of a pending item which a stream left pending, written with the pending line
     "chat_stopped_text",
     "chat_interrupted_text",
+    # what a ``chat_earlier`` says once a load failed, which no parameter replaces
+    "chat_earlier_failed",
     # the attach button of ``ChatAttachments``, a field of a ``State`` and no parameter
     "chat_composer_attach_label",
     # what the composer says of the files added to it, which no parameter replaces
     "chat_composer_attached_text",
     # the words of the chips of a ``ChatAttachment``, which no parameter replaces
     "chat_attachment_download_label",
+    # what the composer says under its field while it holds a message, and of a send which got
+    # no answer, and the words of its refused files: said from ``Texts`` alone
+    "chat_composer_keys_text",
+    "chat_composer_not_sent_text",
+    "chat_composer_wrong_type",
+    "chat_composer_too_large",
+    "chat_composer_too_many",
+    # the button of the messages which arrived while the reader was scrolled up
+    "chat_log_new_text",
     "file_size_bytes_text",
     "file_size_kilobytes_text",
     "file_size_megabytes_text",
@@ -459,6 +488,11 @@ def test_a_template_with_another_placeholder_is_refused_when_the_texts_are_made(
         ("code_block_copied_label", " "),
         ("copy_button_label", " "),
         ("copy_button_copied_label", " "),
+        ("copy_value_label", " "),
+        ("copy_value_label", "Copy"),
+        ("copy_value_label", "Copy {value!r}"),
+        ("json_view_keys", "{count!r}"),
+        ("json_view_one_key", "{count}"),
         ("link_new_tab_text", " "),
     ):
         with pytest.raises(ValidationError, match=field):

@@ -3,6 +3,7 @@ from typing import final
 from paive.components._buttons import (
     button,
     copy_button,
+    copy_value,
     download_button,
     icon_button,
     link_button,
@@ -15,7 +16,9 @@ from paive.components._charts import (
     sparkline,
 )
 from paive.components._chat import (
+    chat_closed,
     chat_composer,
+    chat_earlier,
     chat_log,
     chat_message,
     chat_notice,
@@ -163,7 +166,9 @@ class ui:
     button = staticmethod(button)
     button_group = staticmethod(button_group)
     card = staticmethod(card)
+    chat_closed = staticmethod(chat_closed)
     chat_composer = staticmethod(chat_composer)
+    chat_earlier = staticmethod(chat_earlier)
     chat_log = staticmethod(chat_log)
     chat_message = staticmethod(chat_message)
     chat_notice = staticmethod(chat_notice)
@@ -174,6 +179,7 @@ class ui:
     checkbox_set = staticmethod(checkbox_set)
     code_block = staticmethod(code_block)
     copy_button = staticmethod(copy_button)
+    copy_value = staticmethod(copy_value)
     columns = staticmethod(columns)
     combobox = staticmethod(combobox)
     confirm_dialog = staticmethod(confirm_dialog)

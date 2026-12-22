@@ -67,6 +67,7 @@ from paive.components._base import (
     Action,
     ActionAttributes,
     Anchor,
+    BadgeTone,
     ButtonSize,
     Heading,
     Method,
@@ -75,8 +76,16 @@ from paive.components._base import (
     Tone,
     Variant,
 )
-from paive.components._charts import Datum, Series
-from paive.components._chat import ChatAttachment, ChatAttachments, ChatPending, ChatStatus, Side
+from paive.components._charts import ChartPending, Datum, Series
+from paive.components._chat import (
+    ChatApproval,
+    ChatAttachment,
+    ChatAttachments,
+    ChatEmpty,
+    ChatPending,
+    ChatStatus,
+    Side,
+)
 from paive.components._combobox import Suggestions
 from paive.components._containers import (
     AccordionItem,
@@ -108,9 +117,11 @@ from paive.components._fields import (
 from paive.components._forms import ActionsAlign, FormMethod
 from paive.components._graph import (
     GraphDirection,
+    GraphLegendItem,
     GraphLine,
     GraphLink,
     GraphNode,
+    GraphStatus,
     GraphViewport,
 )
 from paive.components._icons import ICON_NAMES, IconName
@@ -151,7 +162,7 @@ from paive.components._text import (
 )
 from paive.components._timeline import TimelineEntry
 from paive.components._toasts import TOASTS
-from paive.components._waterfall import WaterfallRunning, WaterfallSpan
+from paive.components._waterfall import WaterfallMark, WaterfallRunning, WaterfallSpan
 from paive.markup import Styles
 from paive.texts import ChartText, DiffGutter
 
@@ -204,11 +215,15 @@ __all__ = (
     "Address",
     "Align",
     "Anchor",
+    "BadgeTone",
     "BulkAction",
     "ButtonSize",
+    "ChartPending",
     "ChartText",
+    "ChatApproval",
     "ChatAttachment",
     "ChatAttachments",
+    "ChatEmpty",
     "ChatPending",
     "ChatStatus",
     "Collapse",
@@ -226,9 +241,11 @@ __all__ = (
     "FormMethod",
     "Gap",
     "GraphDirection",
+    "GraphLegendItem",
     "GraphLine",
     "GraphLink",
     "GraphNode",
+    "GraphStatus",
     "GraphViewport",
     "Handler",
     "Heading",
@@ -278,6 +295,7 @@ __all__ = (
     "Tone",
     "TooltipPlacement",
     "Variant",
+    "WaterfallMark",
     "WaterfallRunning",
     "WaterfallSpan",
     "parse_json_field",

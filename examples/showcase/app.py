@@ -41,6 +41,8 @@ def create_app(localization: Localization = LOCALIZATION) -> Starlette:
             # every answer of `update` fades its changes for 0.33s unless it names its own
             # `transition` (the reviewers of the lab do); nothing moves under reduced motion
             Motion(transition=0.33),
+            # the choices of the refund steps of the chat page, one record of this application
+            actions.Refunds(decided=actions.Decisions()),
         ),
         # handlers are addresses: `Action(endpoint=handler)`, `Endpoint(handler, task_id=7)`
         routes=routes(),
@@ -90,10 +92,16 @@ def routes() -> Sequence[BaseRoute]:
         Route("/flow/events", pages.flow_events),
         Route("/flow/jobs/rebuild", actions.rebuild_jobs, methods=["POST"]),
         Route("/flow/{key}/advance", actions.advance_stage, methods=["POST"]),
+        Route("/flow/{key}/pick", actions.pick_stage, methods=["POST"]),
+        Route("/flow/jobs/{key}/pick", actions.pick_job, methods=["POST"]),
         Route("/flow/services", actions.add_service, methods=["POST"]),
         Route("/flow/services/{key}/remove", actions.remove_service, methods=["POST"]),
         Route("/chat", pages.chat),
+        Route("/chat/earlier", pages.chat_earlier),
         Route("/chat/send", actions.chat_send, methods=["POST"]),
+        Route("/chat/retry", actions.chat_retry, methods=["POST"]),
+        Route("/chat/refund/{key}/approve", actions.chat_approve, methods=["POST"]),
+        Route("/chat/refund/{key}/reject", actions.chat_reject, methods=["POST"]),
         Route("/chat/events", pages.chat_events),
         Route("/authorization", authorization.roles_page),
         Route("/authorization/new", authorization.new_role),

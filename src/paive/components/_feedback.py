@@ -1,4 +1,4 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from math import isfinite
 from typing import Final
 
@@ -8,11 +8,13 @@ from paive._routing import Address, address_for
 from paive.branding import PULSE, SPIN
 from paive.components import _icons
 from paive.components._base import (
+    ACCENT_TINT,
     HEADINGS,
     MARK_RADIUS,
     SPINNER,
     TEXT_STYLES,
     TONE_TINTS,
+    BadgeTone,
     Heading,
     Target,
     Tone,
@@ -26,7 +28,7 @@ from paive.components._base import (
 from paive.components._icons import IconName
 from paive.components._layout import MUTED, VISUALLY_HIDDEN
 from paive.formatting import decimal, percent
-from paive.markup import Child, MarkupError, Node, Styles, htmx
+from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts
 
 # the tinted looks: a tone's tint under a text of the tone drawn darker (``TonePaint.text``), info
@@ -54,6 +56,8 @@ _BADGE: Final = htmx.style(
     border_radius="var(--pv-radius-full)",
     white_space="nowrap",
 )
+# the accent is a tint of its own, not a tone: it says nothing about success or failure
+_BADGE_TONES: Final[Mapping[BadgeTone, Style | None]] = {**TONE_TINTS, "accent": ACCENT_TINT}
 
 # the most lines a skeleton draws - a placeholder, not a page
 _MAX_SKELETON_LINES: Final = 50
@@ -235,18 +239,19 @@ def message(
     )
 
 
-def badge(text: Child, *, tone: Tone = "info") -> Node:
+def badge(text: Child, *, tone: BadgeTone = "info") -> Node:
     """A short status label: ``text`` in a small rounded chip, coloured by ``tone``.
 
     Parameters
     ----------
     text : Child
         What the label says. The colour is no more than a hint - say it in words too.
-    tone : Tone
-        ``info`` (the plain look), ``success``, ``warning`` or ``error``. It carries no role: a
+    tone : BadgeTone
+        ``info`` (the plain look), ``success``, ``warning``, ``error`` or ``accent`` (the accent of
+        the page, for what is active - not a verdict). It carries no role: a
         badge is part of the content around it, not a notice - use ``message`` for one.
     """
-    return htmx.span(text, css=styled(_BADGE, TONE_TINTS, tone, "tone"))
+    return htmx.span(text, css=styled(_BADGE, _BADGE_TONES, tone, "tone"))
 
 
 def loading(label: str | None = None) -> Node:

@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from haiway import State
 
 from paive import BindingText, ErrorText, ErrorWording, Formats, Language, Localization, Texts
+from paive.components import ChartText
 
 
 class ShowcaseTexts(State):
@@ -72,6 +73,8 @@ class ShowcaseTexts(State):
     stages: Mapping[str, str]  # the stages of the pipeline, by key
     live_stages: Mapping[str, str]
     stage_states: Mapping[str, str]  # waiting, running, done
+    stage_notes: Mapping[str, str]  # the line under the badge of a stage, by state
+    legend: Mapping[str, str]  # the legend of the pipeline, by name
     advance: str
     remove: str
     note: str
@@ -203,6 +206,14 @@ ENGLISH = Language(
             },
             live_stages={"queue": "Queue", "build": "Build", "test": "Test", "ship": "Ship"},
             stage_states={"waiting": "waiting", "running": "running", "done": "done"},
+            stage_notes={"waiting": "in queue", "running": "in progress", "done": "finished"},
+            legend={
+                "hands": "Hands over",
+                "optional": "Optional / cached",
+                "approved": "Approved",
+                "sent_back": "Sent back",
+                "rolled_back": "Rolled back",
+            },
             advance="Advance",
             remove="Remove",
             note="Note",
@@ -312,6 +323,12 @@ POLISH = Language(
         code_block_copied_label="Skopiowano",
         copy_button_label="Kopiuj",
         copy_button_copied_label="Skopiowano",
+        copy_value_label="Kopiuj {value}",
+        json_view_keys="kluczy: {count}",
+        json_view_one_key="1 klucz",
+        json_view_items="pozycji: {count}",
+        json_view_one_item="1 pozycja",
+        json_view_more="{count} więcej",
         editable_edit_label="Edytuj",
         edit_form_save_label="Zapisz",
         edit_form_cancel_label="Anuluj",
@@ -322,12 +339,17 @@ POLISH = Language(
         graph_zoom_in_label="Powiększ",
         graph_zoom_out_label="Pomniejsz",
         graph_fit_label="Dopasuj do widoku",
+        graph_legend_label="Legenda",
         waterfall_span_text="zaczyna się po {start}, trwa {duration}",
         waterfall_running_text="zaczyna się po {start}, wciąż trwa",
+        waterfall_running="w toku",
+        waterfall_events_text="Zdarzenia",
+        waterfall_events_spoken_text="Zdarzenia: {events}",
+        waterfall_mark_text="{label} · {time}",
         waterfall_success_text="zakończony",
         waterfall_warning_text="z ostrzeżeniem",
         waterfall_error_text="nieudany",
-        waterfall_more="Pokazano pierwsze {shown} z {total} przedziałów.",
+        waterfall_more="Pokazano przedziały: {shown} z {total}.",
         checkbox_set_all_label="Zaznacz wszystko",
         checkbox_set_count_text="{checked} z {total}",
         unsaved_status_text="Niezapisane zmiany: {count}",
@@ -343,6 +365,27 @@ POLISH = Language(
         breadcrumbs_more_label="Pokaż ukryte poziomy",
         confirm_dialog_confirm_label="Potwierdź",
         confirm_dialog_cancel_label="Anuluj",
+        chart=ChartText(
+            loading="Wczytywanie",
+            key_hint="Strzałki przechodzą między wartościami.",
+        ),
+        typing_text="Pisze…",
+        chat_step_pending_text="Pracuje…",
+        chat_step_waiting_text="Czeka na Ciebie",
+        chat_step_approve_label="Zatwierdź",
+        chat_step_reject_label="Odrzuć",
+        chat_message_retry_label="Ponów",
+        chat_composer_keys_text="Enter wysyła, Shift+Enter dodaje wiersz",
+        chat_composer_not_sent_text="Nie wysłano. Sprawdź połączenie i spróbuj ponownie.",
+        chat_composer_wrong_type="Nieobsługiwany",
+        chat_composer_too_large="Za duży",
+        chat_composer_too_many="Za dużo",
+        chat_earlier_loading="Wczytywanie wcześniejszych wiadomości",
+        chat_earlier_failed=(
+            "Nie udało się wczytać wcześniejszych wiadomości. "
+            "Przewiń w górę, aby spróbować ponownie."
+        ),
+        chat_log_new_text="Nowe wiadomości: {count}",
         binding=BindingText(
             too_short="Liczba znaków: co najmniej {count}",
             too_long="Liczba znaków: najwyżej {count}",
@@ -445,6 +488,14 @@ POLISH = Language(
                 "ship": "Wysyłka",
             },
             stage_states={"waiting": "czeka", "running": "w toku", "done": "gotowe"},
+            stage_notes={"waiting": "w kolejce", "running": "trwa", "done": "zakończone"},
+            legend={
+                "hands": "Przekazuje",
+                "optional": "Opcjonalne / z pamięci",
+                "approved": "Zatwierdzone",
+                "sent_back": "Odesłane",
+                "rolled_back": "Wycofane",
+            },
             advance="Dalej",
             remove="Usuń",
             note="Notatka",
@@ -466,10 +517,10 @@ POLISH = Language(
             service_nothing="Nic",
             service_add="Dodaj usługę",
             service_form="Dodaj usługę",
-            service_hint="Do {limit} znaków, najwyżej {max} usług",
+            service_hint="Liczba znaków: najwyżej {limit}, liczba usług: najwyżej {max}",
             name_missing="Podaj nazwę",
-            name_long="Użyj najwyżej {limit} znaków",
-            services_full="Jest już {max} usług: najpierw usuń jedną",
+            name_long="Liczba znaków: najwyżej {limit}",
+            services_full="Osiągnięto limit usług ({max}): najpierw usuń jedną",
             unknown_service="Wybierz jedną z usług",
             no_such_service="Nie ma takiej usługi.",
             no_such_stage="Nie ma takiego etapu.",

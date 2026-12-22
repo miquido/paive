@@ -70,6 +70,7 @@ type Token = Literal[
     "--pv-bad-fill",
     "--pv-avatar",
     "--pv-avatar-soft",
+    "--pv-message-own",
     "--pv-chart-1",
     "--pv-chart-2",
     "--pv-chart-3",
@@ -166,20 +167,21 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     # the blue avatar: its text on its background, readable
     "--pv-avatar": ("#0c66cc", "#cce4ff"),
     "--pv-avatar-soft": ("#ebf4ff", "#00438f"),
-    # the categorical palette of the charts, Okabe-Ito hues (blue, orange, bluish green, reddish
-    # purple, vermillion, sky blue / yellow) in an order which alternates dark and light, so
-    # neighbours differ in luminance as well as in hue - bars of a stack and slices of a ring stay
-    # apart in grayscale. WCAG relative luminance, light: 0.088, 0.257, 0.074, 0.244, 0.071, 0.256;
-    # dark: 0.210, 0.510, 0.195, 0.509, 0.216, 0.623 - the ratio of each to the next (the sixth to
-    # the first too) is 2.2 to 2.5 in light and 2.1 to 2.6 in dark. Each is 3:1 or more against
-    # --pv-bg and --pv-surface (light 3.20 to 8.65, dark 4.19 to 12.77). Charts add a dash
-    # pattern and marker shapes besides colour, for the pairs of a similar luminance
-    "--pv-chart-1": ("#00588a", "#3d7fd6"),
-    "--pv-chart-2": ("#c47a00", "#f2b233"),
-    "--pv-chart-3": ("#00574d", "#1c8a6e"),
-    "--pv-chart-4": ("#c9669f", "#f2a6d4"),
-    "--pv-chart-5": ("#8f2410", "#d9553a"),
-    "--pv-chart-6": ("#4b8fcf", "#d9d44a"),
+    # the bubble of an own (outgoing) chat message, the accent tint beside the grey of an incoming
+    # one, with --pv-text on it
+    "--pv-message-own": ("#ecebff", "rgb(85 36 223 / 0.3)"),
+    # the categorical palette of the charts, in a fixed order: a series keeps its colour when others
+    # are hidden, and red stays for errors. In the dark scheme each is 3:1 or more against --pv-bg
+    # and --pv-surface; in the light one only the first, third and fifth are (the second, fourth
+    # and sixth are 2.2 to 2.7), so a chart names its series in text beside the colour: a legend
+    # and the data as a table. Neighbours differ in luminance in the light scheme (2.2 or more);
+    # segments and slices are parted by a gap in both (a gap, which shows what is behind)
+    "--pv-chart-1": ("#5524df", "#8469fb"),
+    "--pv-chart-2": ("#f79009", "#f79009"),
+    "--pv-chart-3": ("#0c66cc", "#0c66cc"),
+    "--pv-chart-4": ("#a498fe", "#a498fe"),
+    "--pv-chart-5": ("#166534", "#17a34a"),
+    "--pv-chart-6": ("#4da0ff", "#4da0ff"),
     # flat by default; an application brings shadows back by giving one
     "--pv-shadow": ("none", None),
     # motion: the durations, which `prefers-reduced-motion` sets to 0s, and the easings

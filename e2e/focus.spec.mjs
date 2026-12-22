@@ -116,3 +116,14 @@ test("paging to the last page moves the focus to Previous, as Next is disabled t
   await expect(pagination.getByRole("button", { name: "Next" })).toBeDisabled();
   await expect(pagination.getByRole("button", { name: "Previous" })).toBeFocused();
 });
+
+test("a chat composer asking for the focus has it once the page opens", async ({ page }) => {
+  await page.goto("/chat");
+  await expect(page.getByRole("textbox", { name: "Your message" })).toBeFocused();
+});
+
+test("a chat composer which does not ask keeps the focus on the body", async ({ page }) => {
+  await page.goto("/lab");
+  await expect(page.getByRole("textbox", { name: "Lab message" })).toBeAttached();
+  await expect(page.locator("body")).toBeFocused();
+});

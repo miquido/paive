@@ -12,7 +12,7 @@ from haiway import Default, State
 from starlette.requests import Request
 from starlette.responses import Response
 
-from examples.showcase import views
+from examples.showcase import actions, views
 from examples.showcase.common import CHIME_PATH, FAVICON_PATH
 from examples.showcase.data import ASSIGNEES, NOTE_RATING, NOTES, Note
 from paive import (
@@ -43,6 +43,7 @@ from paive import view as view_of
 from paive.components import (
     AccordionItem,
     BulkAction,
+    ChatEmpty,
     Crumb,
     DescribedOption,
     FieldText,
@@ -54,6 +55,7 @@ from paive.components import (
     Selection,
     Tab,
     Term,
+    WaterfallMark,
     WaterfallRunning,
     WaterfallSpan,
 )
@@ -795,6 +797,17 @@ def sections(base: str) -> Node:
             title="Tabs with icons",
         ),
         ui.section(
+            ui.tabs(
+                Tab(key="traces", label="Traces", content=ui.text("Traces of the last hour.")),
+                Tab(key="costs", label="Costs", content=ui.text("Costs of the last hour.")),
+                label="Measures",
+                id="lab-small-tabs",
+                size="small",
+            ),
+            title="Small tabs",
+            description="26px high, for the toolbar of a card",
+        ),
+        ui.section(
             ui.empty_state(
                 "Nothing has been shared with you yet.",
                 title="No files",
@@ -814,6 +827,27 @@ def sections(base: str) -> Node:
             ui.steps("Cart", "Address", "Payment", current=1),
             ui.typing("Ada is writing…"),
             title="Feedback",
+        ),
+        ui.section(
+            # an empty conversation shows who it is with until the first message
+            ui.chat_log(
+                label="A new conversation",
+                id="lab-chat",
+                empty=ChatEmpty(
+                    title="Ask support",
+                    description="Orders, refunds and deliveries. Type below to start.",
+                ),
+            ),
+            # and one which takes no message any more says why in place of the composer
+            ui.chat_closed("This conversation is closed. Start a new one to ask support."),
+            # a composer which does not take the focus when the page opens
+            ui.chat_composer(
+                endpoint=actions.chat_send,
+                target="#lab-chat",
+                label="Lab message",
+                id="lab-message",
+            ),
+            title="Chat states",
         ),
         ui.section(
             ui.disclosure("More about this page", ui.text("Nothing here is stored.", tone="muted")),
@@ -883,6 +917,10 @@ def sections(base: str) -> Node:
                     description="gateway",
                     start=0,
                     duration=1.24,
+                    marks=[
+                        WaterfallMark(label="request received", at=0.02),
+                        WaterfallMark(label="response sent", at=1.22),
+                    ],
                     children=[
                         WaterfallSpan(
                             label="Authorize",
@@ -895,7 +933,12 @@ def sections(base: str) -> Node:
                             description="orders",
                             start=0.2,
                             duration=0.9,
-                            detail=ui.text("SELECT * FROM orders WHERE owner = ?", mono=True),
+                            detail=ui.key_values(
+                                Term(name="Service", value="orders"),
+                                Term(
+                                    name="Statement", value="SELECT * FROM orders WHERE owner = ?"
+                                ),
+                            ),
                             children=[
                                 WaterfallSpan(
                                     label="Query",
@@ -905,12 +948,25 @@ def sections(base: str) -> Node:
                                 ),
                                 WaterfallSpan(
                                     label="Query the prices",
-                                    description="prices - timed out",
+                                    description="timed out",
                                     start=0.6,
                                     duration=0.45,
                                     tone="error",
                                 ),
+                                WaterfallSpan(
+                                    label="Query the stock",
+                                    description="2 retries",
+                                    start=0.6,
+                                    duration=0.3,
+                                    tone="warning",
+                                ),
                             ],
+                        ),
+                        WaterfallSpan(
+                            label="Render",
+                            description="web",
+                            start=1.1,
+                            duration=WaterfallRunning(elapsed=0.14),
                         ),
                     ],
                 ),
@@ -1315,7 +1371,7 @@ def trace_spans() -> Sequence[WaterfallSpan]:
             duration=max(0, record.duration),
             tone="error" if record.failed else "info",
             # an event may lie outside its span (skew again): it is drawn at the nearer end
-            marks=[event.at for event in record.events],
+            marks=[WaterfallMark(label=event.name, at=event.at) for event in record.events],
             detail=Action(endpoint=Endpoint(examine, key=record.span_id)),
             children=[build(child) for child in children.get(record.span_id, ())],
         )
@@ -1340,19 +1396,24 @@ def span_panel(selected: str | None = None) -> Node:
             Term(name="Status", value="error" if record.failed else "ok"),
             *(Term(name=name, value=value) for name, value in record.attributes.items()),
         ),
-        ui.table(
-            ["Event", "At", "Attributes"],
-            [
-                [
+        # a list, not a table: its rows fit a narrow screen, which a table of three columns would
+        # scroll sideways
+        ui.list_view(
+            *(
+                ui.list_row(
                     event.name,
-                    f"+{event.at:.2f} s",
-                    ", ".join(f"{name}={value}" for name, value in event.attributes.items()),
-                ]
+                    description=", ".join(
+                        f"{name}={value}" for name, value in event.attributes.items()
+                    )
+                    or None,
+                    trailing=f"+{event.at:.2f} s",
+                )
                 for event in record.events
-            ],
+            ),
             label="Events",
-            empty="No events.",
-        ),
+        )
+        if record.events
+        else ui.text("No events.", tone="muted"),
         title=record.name,
     )
 

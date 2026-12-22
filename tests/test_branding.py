@@ -290,25 +290,45 @@ def test_every_copy_of_the_quick_start_accent_is_the_one_checked() -> None:
 CHART_TOKENS = tuple(f"--pv-chart-{number}" for number in range(1, 7))
 
 
+# the slots at 3:1 or more against the page and the card: all six in the dark scheme; in the light
+# one the second, fourth and sixth are lighter, which the charts make up for by naming every series
+# in text beside its colour (a legend, the data as a table)
+_VISIBLE_CHARTS: Mapping[int, Sequence[str]] = {
+    0: ("--pv-chart-1", "--pv-chart-3", "--pv-chart-5"),
+    1: CHART_TOKENS,
+}
+
+
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 def test_the_chart_palette_is_visible_on_the_surfaces(scheme: int) -> None:
     colors = scheme_values(scheme)
     assert set(CHART_TOKENS) <= set(TOKENS)
     assert len({colors[token] for token in CHART_TOKENS}) == len(CHART_TOKENS)
-    for token in CHART_TOKENS:
+    for token in _VISIBLE_CHARTS[scheme]:
         for surface in ("--pv-bg", "--pv-surface"):
             assert contrast(colors[token], colors[surface]) >= 3, (token, surface)
 
 
-@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
-def test_neighbouring_chart_colours_differ_in_luminance_for_grayscale(scheme: int) -> None:
-    # bars of a stack and slices of a ring touch their neighbours, the last the first: dark and
-    # light alternate, at a ratio of the luminances of 1.7 or more (the actual ones are 2.1+)
-    colors = scheme_values(scheme)
+def test_the_chart_palette_is_the_one_of_the_design() -> None:
+    assert [TOKENS[token] for token in CHART_TOKENS] == [
+        ("#5524df", "#8469fb"),
+        ("#f79009", "#f79009"),
+        ("#0c66cc", "#0c66cc"),
+        ("#a498fe", "#a498fe"),
+        ("#166534", "#17a34a"),
+        ("#4da0ff", "#4da0ff"),
+    ]
+
+
+def test_neighbouring_chart_colours_differ_in_luminance_for_grayscale() -> None:
+    # bars of a stack and slices of a ring touch their neighbours, the last the first: in the light
+    # scheme they differ in luminance by a ratio of 2 or more (the actual ones are 2.2+); in both
+    # schemes a gap of the surface parts them
+    colors = scheme_values(0)
     values = [colors[token] for token in CHART_TOKENS]
     for index, color in enumerate(values):
         following = values[(index + 1) % len(values)]
-        assert contrast(color, following) >= 1.7, (index, color, following)
+        assert contrast(color, following) >= 2, (index, color, following)
 
 
 def test_the_base_font_size_is_relative_to_the_one_of_the_browser() -> None:

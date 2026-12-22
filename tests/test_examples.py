@@ -551,8 +551,56 @@ async def test_a_failing_reply_of_the_chat_ends_its_stream_with_the_reply_pendin
     assert 'id="chat-reply-' in pending
     assert "aria-busy" in pending
     # the failure is said in the log too, as a notice of its own
-    assert ">Interrupted</p>" in notice
+    assert ">Interrupted</span></p>" in notice
     assert "Press Stop" not in answer
+
+
+@pytest.mark.asyncio
+async def test_the_chat_page_retries_a_failed_message_and_answers_the_approval(
+    showcase: Starlette,
+) -> None:
+    _, _, page = await request(showcase, "GET", "/chat")
+    assert 'aria-label="Retry Is a refund possible for order 1042?"' in page
+    key = re.search(r'<details id="chat-refund-(page-\w{12})" open data-chat-approval=""', page)
+    assert key is not None
+    assert f'hx-post="/chat/refund/{key[1]}/approve"' in page
+    status, _, answer = await request(showcase, "POST", "/chat/retry")
+    assert status == 200
+    assert '<article id="chat-unsent"' in answer
+    assert ">Sent</span>" in answer
+    assert "Retry" not in answer
+    # the first choice holds: a second one, from another tab, is answered with the first
+    for path in ("approve", "reject"):
+        status, _, answer = await request(showcase, "POST", f"/chat/refund/{key[1]}/{path}")
+        assert status == 200
+        assert f'<details id="chat-refund-{key[1]}"' in answer
+        assert "Approved</span>" in answer
+        assert "Rejected" not in answer
+        assert "data-chat-approval" not in answer
+
+    # another page asks anew
+    _, _, again = await request(showcase, "GET", "/chat")
+    other = re.search(r'id="chat-refund-(page-[0-9a-f]{12})"', again)
+    assert other is not None
+    assert other[1] != key[1]
+    status, _, answer = await request(showcase, "POST", f"/chat/refund/{other[1]}/reject")
+    assert status == 200
+    assert "Rejected</span>" in answer
+
+    status, _, _ = await request(showcase, "POST", "/chat/refund/x%20y/approve")
+    assert status == 404
+
+
+@pytest.mark.asyncio
+async def test_a_reply_about_a_refund_morphs_its_step_into_an_approval(showcase: Starlette) -> None:
+    status, _, answer = await send_chat(showcase, {"message": "a refund please"})
+    assert status == 200
+    pending, waiting = (
+        message for message in answer.split("\n\n") if 'id="chat-refund-' in message
+    )
+    assert "data-chat-pending" in pending
+    assert "outerMorph" in waiting
+    assert "open data-chat-approval" in waiting
 
 
 @pytest.mark.asyncio
@@ -855,7 +903,7 @@ async def test_the_refusals_of_the_services_are_polish(showcase: Starlette) -> N
     _, _, answer = await request(
         showcase, "POST", "/flow/services", headers=headers, body=form_of(name="more")
     )
-    assert "Jest już 12 usług" in answer
+    assert "Osiągnięto limit usług (12)" in answer
     status, _, answer = await request(
         showcase, "POST", "/flow/services/svc-99/remove", headers=POLISH_PAGE
     )

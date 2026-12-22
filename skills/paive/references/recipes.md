@@ -763,7 +763,8 @@ async def reply(request: Request) -> Response:
     )
 ```
 
-The log keeps the reader's place: it follows new messages only while they are at the end. The
+The log keeps the reader's place: it follows new messages only while they are at the end, and
+goes to its end when the reader sends one. The
 composer's text area has its own id (`id=`) when two composers share a page; the text area is
 cleared as soon as the request is built, and put back when the request fails (an answer which is
 not 2xx, or none) while the area is still empty; the body of such an answer is the error of the
@@ -1196,7 +1197,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from paive import Action, Endpoint, Node, refusal, ui, update, view
-from paive.components import Term, WaterfallSpan
+from paive.components import Term, WaterfallMark, WaterfallSpan
 
 
 class Event(State):
@@ -1259,7 +1260,7 @@ def spans_of(records: Sequence[Record], /) -> Sequence[WaterfallSpan]:
             # clock skew can end a span before it starts; a duration is never negative
             duration=max(0, record.duration),
             tone="error" if record.failed else "info",
-            marks=[event.at for event in record.events],  # outside the span: drawn at its end
+            marks=[WaterfallMark(label=event.name, at=event.at) for event in record.events],  # outside the span: drawn at its end
             detail=Action(endpoint=Endpoint(examine, key=record.span_id), method="get"),
             children=[build(child) for child in children.get(record.span_id, ())],
         )

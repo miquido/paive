@@ -564,6 +564,19 @@ body > main > form:last-child {
   }
 }
 
+/* the dots of a typing indicator fade from 30% to full and back (TYPING_WAVE in _hooks.py names it);
+   a dot under reduced motion sets --typing-low higher, so the wave is softer */
+@keyframes pv-typing {
+  0%,
+  100% {
+    opacity: var(--typing-low, 0.3);
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
 /* the stripe moves by translate, which a percentage reads against the stripe itself: from wholly
    off the start edge of the bar to wholly off its end edge, 100% of the bar being 250% of the
    stripe. In a right-to-left text the stripe starts at the right edge, and the bar (a loader) sets
@@ -580,6 +593,40 @@ body > main > form:last-child {
 
 [data-loader]:dir(rtl) {
   --stripe-sign: -1;
+}
+
+/* the glint of an empty chat log (GLINT_STAR and GLINT_SPARK in _hooks.py name them): the star
+   grows from 85% past its size to 108% and settles at 100%, a spark flashes in and fades out
+   smaller; they run for a time of the motion tokens, so never under reduced motion */
+@keyframes pv-glint-star {
+  0% {
+    transform: scale(0.85);
+  }
+
+  29% {
+    transform: scale(1.08);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes pv-glint-spark {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+
+  34% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
 }
 
 /* forced colors (high contrast) drop the colours of the page - what colour alone marks gets a

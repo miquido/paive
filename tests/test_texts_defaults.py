@@ -18,6 +18,7 @@ from paive import Bounds, FieldMessage, Formats, Length, bind_form, error_respon
 from paive.components import (
     Action,
     BulkAction,
+    ChatApproval,
     ChatAttachment,
     ChatAttachments,
     ChatPending,
@@ -79,6 +80,8 @@ TARGETS: Sequence[str] = (
 
 # the moment a page was made at is not part of what it says
 MOMENT = re.compile(r"<time datetime=\"[^\"]*\">[^<]*</time>")
+# the key of the refund step of the chat page, new on each page shown
+REFUND = re.compile(r"(?<=refund[-/]page-)[0-9a-f]{12}")
 
 FORM = {"content-type": "application/x-www-form-urlencoded"}
 
@@ -191,6 +194,7 @@ def components() -> Mapping[str, str]:
         {
             "code_block": render(ui.code_block("x", copy=True)),
             "copy_button": render(ui.copy_button(value="x")),
+            "copy_value": render(ui.copy_value("x")),
         }
     )
     written["json_view more"] = render(ui.json_view([1, 2, 3, 4], max_items=1))
@@ -216,6 +220,16 @@ def components() -> Mapping[str, str]:
             "typing": render(ui.typing()),
             "chat_message pending": render(ui.chat_message("x", author="A", status=ChatPending())),
             "chat_step pending": render(ui.chat_step("x", status=ChatPending())),
+            "chat_step approval": render(
+                ui.chat_step(
+                    "x",
+                    status=ChatApproval(prompt="p", approve=action, reject=action),
+                    id="step",
+                )
+            ),
+            "chat_message retry": render(
+                ui.chat_message("x", author="A", id="message", retry=action)
+            ),
             "chat_composer attachments": render(
                 ui.chat_composer(endpoint="/c", target="log", attachments=ChatAttachments())
             ),
@@ -349,7 +363,8 @@ async def pages_of(app: Starlette) -> Mapping[str, str]:
     async with app.router.lifespan_context(app):
         for target in TARGETS:
             status, _, content = await call(app, "GET", target)
-            written[f"GET {target}"] = f"{status} {MOMENT.sub('<time>', content.decode())}"
+            shown = REFUND.sub("<key>", MOMENT.sub("<time>", content.decode()))
+            written[f"GET {target}"] = f"{status} {shown}"
 
         headers, body = multipart_of({**VALID, "title": " ", "estimate": "99", "metadata": "{"})
         status, _, content = await call(app, "POST", "/tasks", headers=headers, body=body)

@@ -94,6 +94,8 @@ test("a file chosen is a chip with its name and size, and its button removes it"
   await expect(chip).toHaveCount(1);
   await expect(chip).toContainText(FIXTURE_NAME);
   await expect(chip).toContainText(BYTES);
+  // the chip clips nothing, so the focus ring of its button is drawn whole
+  expect(await chip.evaluate((element) => getComputedStyle(element).overflow)).toBe("visible");
   await chips.getByRole("button", { name: `Remove ${FIXTURE_NAME}` }).click();
   await expect(chips).toBeHidden();
   expect(await names(input)).toEqual([]);
@@ -228,7 +230,40 @@ test("a send which placed nothing, or was refused, puts the text and the files b
   await expect(sentWith(log, "one.txt")).toHaveCount(0);
 });
 
-test("files chosen while a send is on its way are kept when it fails", async ({ page }) => {
+test("files on their way are chips marked Uploading, and their cancel gives the message back", async ({
+  page,
+}) => {
+  const requests = [];
+  await page.route("**/chat/send", (route) => {
+    // held back until the test ends: the request is in flight until it is cancelled
+    requests.push(route);
+  });
+  const { area, chips, input, log } = await open(page);
+  const text = uniqueTitle("Cancelled");
+  await area.fill(text);
+  await input.setInputFiles([file("one.txt"), file("two.txt")]);
+  await area.press("Enter");
+
+  const items = chips.getByRole("listitem");
+  await expect(items).toHaveCount(2);
+  await expect(items.first().getByText("Uploading")).toBeVisible();
+  await expect(items.first().locator("[data-loader]").last()).toBeVisible();
+  await expect(area).toHaveValue("");
+  // the field takes no other file while these are on their way
+  await expect(input).toBeDisabled();
+
+  await items.first().getByRole("button", { name: "Cancel upload one.txt" }).click();
+  await expect(area).toHaveValue(text);
+  await expect(items).toHaveCount(2);
+  await expect(items.first().getByText("Uploading")).toBeHidden();
+  await expect(items.first().getByRole("button", { name: "Remove one.txt" })).toBeFocused();
+  await expect(input).toBeEnabled();
+  expect(await names(input)).toEqual(["one.txt", "two.txt"]);
+  await expect(sentWith(log, "one.txt")).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+});
+
+test("files on their way are kept as chips and come back when the send fails", async ({ page }) => {
   page.tolerate(HTTP.unprocessable);
   let release = () => undefined;
   const gate = new Promise((resolve) => {
@@ -238,16 +273,46 @@ test("files chosen while a send is on its way are kept when it fails", async ({ 
     await gate;
     await route.fulfill({ body: "Not now.", contentType: "text/html", status: HTTP.unprocessable });
   });
-  const { area, chips, input } = await open(page);
+  const { chips, input, area } = await open(page);
   await input.setInputFiles([file("sent.txt")]);
   await area.press("Enter");
-  // taken out with the text when the request was built; the answer is held back
-  await expect(chips).toBeHidden();
-  await input.setInputFiles([file("meanwhile.txt")]);
+  await expect(chips.getByRole("listitem").getByText("Uploading")).toBeVisible();
   release();
 
   await expect(page.getByText("Not now.")).toBeVisible();
-  expect(await names(input)).toEqual(["meanwhile.txt"]);
+  await expect(chips.getByRole("listitem")).toHaveCount(1);
+  await expect(chips.getByRole("listitem").getByText("Uploading")).toBeHidden();
+  expect(await names(input)).toEqual(["sent.txt"]);
+});
+
+test("a refused file is a red chip with one word of its cause, and the reason under the field", async ({
+  page,
+}) => {
+  const { composer, error, input } = await open(page);
+  await input.setInputFiles([
+    { buffer: Buffer.from("x"), mimeType: "application/x-thing", name: "odd.xyz" },
+  ]);
+  const refused = page.locator("#pv-message-attachments-refused").getByRole("listitem");
+  await expect(refused).toHaveCount(1);
+  await expect(refused).toContainText("odd.xyz");
+  await expect(refused).toContainText("Not supported");
+  await expect(refused).not.toContainText(NOT_TAKEN);
+  // the error icon first, in the colour of the edge
+  const [icon, edge] = await refused.evaluate((element) => [
+    element.firstElementChild.matches("svg:has(circle)")
+      ? getComputedStyle(element.firstElementChild).color
+      : null,
+    getComputedStyle(element).borderTopColor,
+  ]);
+  expect(icon).toBe(edge);
+  await expect(error).toHaveText(NOT_TAKEN);
+  await expect(composer.getByText(NOT_TAKEN)).toBeVisible();
+
+  await input.setInputFiles([file("huge.txt", "x".repeat(OVER_THE_LIMIT))]);
+  await expect(refused).toContainText(["Too large"]);
+  await input.setInputFiles(["a", "b", "c", "d"].map((name) => file(`${name}.txt`)));
+  await expect(refused).toContainText(["Too many"]);
+  await expect(error).toHaveText(TOO_MANY);
 });
 
 test("files dropped on the composer or pasted in its text are held and told", async ({ page }) => {

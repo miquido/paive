@@ -194,12 +194,15 @@ _BAR_STRIPE: Final = htmx.style(
         "(forced-colors: active)": {"forced-color-adjust": "none", "background": "Highlight"},
     },
 )
-# the files as chips: a row which wraps, each file a compact pill whose long name is cut short
-# (the full name is its tooltip, and the name of its button); the list is hidden while it is empty
+# the files as chips: a row which wraps, 8 apart, each file a chip 32 high whose long name is cut
+# short (the full name is its tooltip, and the name of its button); the list is hidden while it is
+# empty. The padding takes the edge in, and a button stands 4 from the end of the chip, whose focus
+# ring the chip does not clip; a chip without one (a file a message carries which cannot be saved)
+# ends as far from its text as it starts
 _CHIPS: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
-    gap="0.375rem",
+    gap="0.5rem",
     margin=0,
     padding=0,
     list_style="none",
@@ -207,15 +210,49 @@ _CHIPS: Final = htmx.style(
 )
 _CHIP: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"],
+    position="relative",
     display="inline-flex",
     align_items="center",
-    gap="0.375rem",
+    gap="0.5rem",
+    box_sizing="border-box",
     min_width=0,
     max_width="100%",
-    padding="0.1rem 0.25rem 0.1rem 0.6rem",
+    height="2rem",
+    padding="0 calc(0.625rem - 1px)",
+    color="var(--pv-text)",
     background="var(--pv-surface)",
     border="1px solid var(--pv-border)",
-    border_radius="var(--pv-radius-full)",
+    border_radius="var(--pv-radius)",
+    transition=STATE_MOTION,
+    when={
+        ":hover": {"border-color": "var(--pv-border-strong)"},
+        " > svg": {"color": "var(--pv-muted)"},
+        ":has(> a)": {"padding-inline-end": "calc(0.25rem - 1px)"},
+        ":has(> button)": {"padding-inline-end": "calc(0.25rem - 1px)"},
+    },
+)
+# a file refused: the edge, the icon and the word of an error, the reason in full is the error of
+# the input
+_CHIP_REFUSED: Final = htmx.style(
+    border_color=ERROR_PAINT.color,
+    when={":hover": {"border-color": ERROR_PAINT.color}, " > svg": {"color": ERROR_PAINT.color}},
+)
+_CHIP_WORD: Final = htmx.style(
+    {**TEXT_STYLES["paragraph-small"], "font-weight": 500}, flex="none", color=ERROR_PAINT.text
+)
+# the bar of an upload along the bottom of a chip, 2px, clipped by its corners - those inside its
+# edge of 1px - by itself, as the chip clips nothing
+_CHIP_BAR: Final = htmx.style(
+    position="absolute",
+    inset_inline=0,
+    bottom=0,
+    height="2px",
+    overflow="hidden",
+    clip_path=(
+        "inset(-1rem 0 0 round 0 0 calc(var(--pv-radius) - 1px) calc(var(--pv-radius) - 1px))"
+    ),
+    background="var(--pv-border)",
+    media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "GrayText"}},
 )
 # a name is isolated, with a direction of its own: what it holds of right-to-left text or of the
 # marks which turn text around stays in it
@@ -247,6 +284,9 @@ STYLES: Final = Styles.of(
     _CHIPS,
     _CHIP,
     _CHIP_NAME,
+    _CHIP_REFUSED,
+    _CHIP_WORD,
+    _CHIP_BAR,
 )
 
 
@@ -372,10 +412,7 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
         texts.drop_zone_prompt if prompt is None else prompt, what="The prompt of a drop zone"
     )
     notes: str | None = described(control_id, hint=hint, error=error, error_slot=True)
-    remove: str = _named_label(
-        texts.drop_zone_remove_label if remove_label is None else remove_label,
-        what="The remove button of a drop zone",
-    )
+    remove: str = _remove_label(remove_label)
     cancel: str = _named_label(
         texts.drop_zone_cancel_label if cancel_label is None else cancel_label,
         what="The cancel button of a drop zone",
@@ -418,16 +455,10 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
             css=_ZONE,
         ),
         held.files,
-        # the files the script refused, each with why, until dismissed, a removal or the next valid
-        # choice
-        htmx.ul(
-            hidden=True,
-            id=f"{control_id}-refused",
-            data={DROP_ZONE_PART: DROP_ZONE_REFUSED},
-            css=_LIST,
-        ),
-        htmx.template(
-            htmx.li(
+        refused_files(
+            control_id,
+            files_css=_LIST,
+            item=htmx.li(
                 icon("error", size="small"),
                 htmx.span(
                     htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=_ROW_NAME),
@@ -437,7 +468,6 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
                 _file_button("trash", remove, DROP_ZONE_DISMISS),
                 css=[_ROW, _ROW_REFUSED],
             ),
-            data={DROP_ZONE_PART: DROP_ZONE_REFUSED_ITEM},
         ),
         data=held.data,
         css=_ROOT,
@@ -466,27 +496,83 @@ def _named_label(label: str, /, *, what: str) -> str:
     return named if f"{{{_NAME}}}" in named else f"{named} {{{_NAME}}}"
 
 
+def _remove_label(given: str | None, /) -> str:
+    # the name of the button which removes a file, given or of ``Texts``, a template of ``{name}``
+    return _named_label(
+        state_of(Texts).drop_zone_remove_label if given is None else given,
+        what="The remove button of a drop zone",
+    )
+
+
+def refused_files(control_id: str, *, files_css: Style, item: Node) -> Node:
+    """The list of the files the script refused and the template of its items (internal).
+
+    Each refused file is listed with why (``DROP_ZONE_REASON`` of ``item``) until it is dismissed
+    (its ``DROP_ZONE_DISMISS`` button), a file held is removed or the next choice is all valid.
+    """
+    return htmx.fragment(
+        htmx.ul(
+            hidden=True,
+            id=f"{control_id}-refused",
+            data={DROP_ZONE_PART: DROP_ZONE_REFUSED},
+            css=files_css,
+        ),
+        htmx.template(item, data={DROP_ZONE_PART: DROP_ZONE_REFUSED_ITEM}),
+    )
+
+
+def _chip_button(label: str, part: str, *shown: Style) -> Node:
+    # the small ghost x of a chip, named by ``label`` - the script fills its ``{name}``
+    return htmx.button(
+        icon("x", size="small"),
+        type="button",
+        aria_label=label,
+        title=label,
+        data={DROP_ZONE_PART: part},
+        css=[*FILE_BUTTON, *shown],
+    )
+
+
 def chip_item() -> Node:
     """A file held as a chip - its name, its size and the button which removes it (internal).
 
     The item of ``held_files`` for the composer of a chat, the button named by
-    ``drop_zone_remove_label`` of ``Texts``.
+    ``drop_zone_remove_label`` of ``Texts``. While the form sends the files, the chip says so
+    (``drop_zone_uploading``) over a bar of no measure along its bottom, and its button cancels the
+    request (``drop_zone_cancel_label``).
     """
-    remove: str = _named_label(
-        state_of(Texts).drop_zone_remove_label, what="The remove button of a drop zone"
+    texts: Texts = state_of(Texts)
+    remove: str = _remove_label(None)
+    cancel: str = _named_label(
+        texts.drop_zone_cancel_label, what="The cancel button of a drop zone"
     )
     return htmx.li(
         htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=CHIP_LOOK.name),
-        htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=FILE_SIZE),
-        htmx.button(
-            icon("x", size="small"),
-            type="button",
-            aria_label=remove,
-            title=remove,
-            data={DROP_ZONE_PART: DROP_ZONE_REMOVE},
-            css=FILE_BUTTON,
-        ),
+        htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=[FILE_SIZE, _AT_REST]),
+        # the word and the bar show the upload: a busy area does not dim them
+        htmx.span(texts.drop_zone_uploading, data={LOADER: ""}, css=[FILE_SIZE, _IN_FLIGHT]),
+        _chip_button(remove, DROP_ZONE_REMOVE, _AT_REST),
+        _chip_button(cancel, DROP_ZONE_CANCEL, _IN_FLIGHT),
+        htmx.span(htmx.span(css=_BAR_STRIPE), data={LOADER: ""}, css=[_CHIP_BAR, _IN_FLIGHT]),
         css=CHIP_LOOK.item,
+    )
+
+
+def refused_chip() -> Node:
+    """A file refused as a chip - the error icon, its name, the word of its cause in the colour of
+    an error and the button which dismisses it (internal), for ``refused_files`` of the composer of
+    a chat.
+
+    The word is the one the root gives for the cause (``DROP_ZONE_WRONG_TYPE_WORD`` and the
+    others); the button is named by ``drop_zone_remove_label`` of ``Texts``.
+    """
+    remove: str = _remove_label(None)
+    return htmx.li(
+        icon("error", size="small"),
+        htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=CHIP_LOOK.name),
+        htmx.span(data={DROP_ZONE_PART: DROP_ZONE_REASON}, css=_CHIP_WORD),
+        _chip_button(remove, DROP_ZONE_DISMISS),
+        css=[CHIP_LOOK.item, _CHIP_REFUSED],
     )
 
 

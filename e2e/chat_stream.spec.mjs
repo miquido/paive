@@ -45,7 +45,7 @@ test("a reply grows in place, its step goes from pending to done, no id is repea
   await area.fill(text);
   await area.press("Enter");
 
-  await expect(step.getByText("In progress…")).toBeVisible();
+  await expect(step.getByText("Working…")).toBeVisible();
   await expect(step).toHaveAttribute("aria-busy", "true");
   await expect(reply).toHaveCount(1);
   await expect(reply).toHaveAttribute("aria-busy", "true");
@@ -110,7 +110,7 @@ test("Stop is shown only while the reply streams and ends it as stopped", async 
   await expect(reply.getByText(INTERRUPTED)).toBeHidden();
   await expect(reply).not.toHaveAttribute("aria-busy");
   await expect(reply).not.toHaveAttribute("data-chat-pending");
-  await expect(reply.getByText("Typing…")).toHaveCount(0);
+  await expect(reply.getByText("Writing…")).toHaveCount(0);
   await expect(stop).toBeHidden();
   await expect(send).toBeVisible();
   // the focus was on Stop, which is hidden: it is back in the area
@@ -197,7 +197,7 @@ test("a step the reader opened stays open while it is morphed", async ({ page })
   await area.fill(uniqueTitle("slow details"));
   await area.press("Enter");
 
-  await expect(step.getByText("In progress…")).toBeVisible();
+  await expect(step.getByText("Working…")).toBeVisible();
   await step.locator("summary").click();
   await expect(step).toHaveAttribute("open", "");
   await expect(step.getByText("Articles read")).toBeVisible();

@@ -73,6 +73,7 @@ The types `State` values of the library are made of are keyword-only:
 | `ui.button(label, action=None, ...)`               | `variant="primary"`, `size="medium"`, `block=False`, `id=None`, `data=None`, `disabled=False`, `icon=None` (a decorative icon before the label). `action` is an `Action` (sends it; repeats are dropped while it runs, the button is not disabled), `"submit"`, `"reset"` (a native reset button of its form; `button` only) or left out |
 | `ui.link_button(label, *, href, ...)`              | `variant="secondary"`, `size="medium"`, `block=False`, `id=None`, `data=None`, `icon=None`. A link that looks like a button, for leaving the page                                                                                                                                                  |
 | `ui.copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)` | `value` is the text to copy, or a `Target`: the element (by id, no selector) whose text content is copied. Announces `copied_label` politely; without the script it does nothing |
+| `ui.copy_value(value, *, label=None, copied_label=None, id=None)` | A value in monospace with an icon button beside it which copies it; `label` is `Texts.copy_value_label` (`Copy {value}`) when not given |
 | `ui.download_button(label, *, endpoint, ...)`      | `variant="secondary"`, `size="medium"`, `block=False`, `id=None`, `data=None`, `icon="download"`. A link with `download` that looks like a button and saves what a `GET` route sends with `download_response`, without leaving the page; a refusal behind it is not shown, so link only to what the page listed (a validated export is `update(navigate=Download(...))`). `endpoint` may be an absolute address of an origin listed in `DownloadSources` (saved through a hidden frame) |
 | `ui.icon_button(icon, label, action=None, *, ...)` | `variant="ghost"`, `size="medium"`, `id=None`, `data=None`, `disabled=False`. A square button with an icon alone; `label` (not empty) is its accessible name and `title`                                                                                                                  |
 | `ui.button_group(*buttons, label)`                 | Buttons that belong together in a row, a named group for assistive technology                                                                                                                                                                                                             |
@@ -332,8 +333,8 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.steps(*labels, current, ...)`   | `current` is the index from 0, or `"finished"` (every step done); a `bool` or an index outside the steps is a `MarkupError`; `label=None`, `done_text=None`                                                                                                                           |
 | `ui.timeline(*entries, label, ...)` | `entries` are `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info", content=None)` (`at` a `datetime`, no time zone is UTC), newest first; `id=None`, `heading_level=3` (2 to 6), `more_endpoint=None` (an `Address` of older entries: the list ends in a `load_more`), `live_endpoint=None` (an `Address` of an event stream: its messages go at the top). An `ol` grouped by day (the days of `Formats.time_zone`), a heading before each day's first entry; a marker per entry (its `icon` or a dot, coloured by `tone`) |
 | `ui.timeline_entries(*entries, more_endpoint=None)` | The entries alone, for the answer of `more_endpoint` (with its own `more_endpoint`, none at the end) and for each message of `live_endpoint` |
-| `ui.waterfall(*spans, label, current=None, ...)` | `spans` are `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())`: `start` and `duration` are finite seconds (duration not negative) from one shared origin - for traces use offsets from the trace start, not epoch seconds; `children` is the nesting (siblings sorted by `start`); `detail` is a node (the row opens to it) or an `Action` (the row is a button sending it; answer with `update(...)`); `key` (unique; 1 to 32 letters, digits, `_`, `-`) gives the row control the id `<id>-<key>` so the focus returns after `update(...)`; `current` is the key being examined (highlight, `aria-current`; an unknown key, or one left out by `max_spans`, is a `MarkupError`); `marks` are finite moments drawn as ticks, at the nearer end of a span they lie outside; `tone` is also said in words (`Texts.waterfall_*_text`) but to the eye is colour alone, so say the outcome in the `description` too; row buttons sync with `replace`. `max_spans=500` (`None` all; at least 1; the axis covers cut spans too, the `more` note follows), `format=duration` (`formatting.duration`), `span_text=None` (`{start}` and `{duration}`, both required), `more=None` (`{shown}` `{total}`), `id=None`, `live_endpoint=None` (an `Address` of an event stream, as `ui.graph`: each message is the whole waterfall, the same call, morphed in; `id` required unless a view root gives it; a row keeps its focus, and a keyed row stays open when the reader opened it; 500 spans are some 330 to 400 kB a message, so keep `max_spans` modest for a live trace). A span which has not ended has `duration=WaterfallRunning(elapsed=)`: drawn to `start + elapsed` with an open end, its duration followed by an ellipsis, said as `running_text` (`{start}` only, no elapsed time, so a focused row is not read again with each message; `None` is `Texts.waterfall_running_text`). Each keyed row `li` has the id `<id>_row-<key>`. An `ol` of rows with `aria-level`, any depth, no script but for keeping opened rows of a live one open |
-| `ui.graph(*nodes, links=(), label, ...)` | `nodes` are `GraphNode(key=, label=, content=None)` (`key` 1 to 32 letters, digits, `_` or `-`; `content` any node, the label when left out); `links` are `GraphLink(start=, end=, label=None, tone="info", line="solid")` (`line` is `GraphLine`: `"solid"` or `"dashed"`) naming the keys of two nodes; `id=None` (each node has the id `<id>-<key>`), `direction="down"` or `"right"` (`GraphDirection`), `live_endpoint=None` (an `Address` of an event stream, `id` required unless a view root gives it), `links_label`, `link_text`, `link_labelled_text` (`None` is the `Texts` field), `viewport=None` (a `GraphViewport(height="medium", zoom_in_label=None, zoom_out_label=None, fit_label=None)`, `height` a `Size`: `"small"`, `"medium"`, `"large"`; a fixed-height frame which scrolls and zooms, with a toolbar; `None` for a label is the `Texts` field; no viewport: no frame, no zoom). A directed graph laid out by the server in ranks (cycles broken for ranking only, waypoints for links which skip ranks); the client script (`GRAPH`) draws the arrows over the measured nodes |
+| `ui.waterfall(*spans, label, current=None, ...)` | `spans` are `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())`: `start` and `duration` are finite seconds (duration not negative) from one shared origin - for traces use offsets from the trace start, not epoch seconds; `children` is the nesting (siblings sorted by `start`); `detail` is a node (the row opens to it) or an `Action` (the row is a button sending it; answer with `update(...)`); `key` (unique; 1 to 32 letters, digits, `_`, `-`) gives the row control the id `<id>-<key>` so the focus returns after `update(...)`; `current` is the key being examined (highlight, `aria-current`; an unknown key, or one left out by `max_spans`, is a `MarkupError`); `marks` are `WaterfallMark(label=, at=)` events (`at` finite, drawn as a tick at the nearer end of a span it lies outside): said after the row to assistive technology, a tip on hover and focus of the row, and an `Events` list at the end of its details (marks alone make the row openable; an `Action` row has the tip only; `Texts.waterfall_events_text`, `waterfall_mark_text` with `{label}` and `{time}`); `tone` is also said in words (`Texts.waterfall_*_text`), and a warning or error row draws an icon before its `description` in the tone's text colour; under 640px the description text leaves the row, the icon stays (first line of the details, or for assistive technology only without them); row buttons sync with `replace`. `max_spans=500` (`None` all; at least 1; the axis covers cut spans too, the `more` note follows), `format=duration` (`formatting.duration`), `span_text=None` (`{start}` and `{duration}`, both required), `more=None` (`{shown}` `{total}`), `id=None`, `live_endpoint=None` (an `Address` of an event stream, as `ui.graph`: each message is the whole waterfall, the same call, morphed in; `id` required unless a view root gives it; a row keeps its focus, and a keyed row stays open when the reader opened it; 500 spans are some 330 to 400 kB a message, so keep `max_spans` modest for a live trace). A span which has not ended has `duration=WaterfallRunning(elapsed=)`: drawn to `start + elapsed` with an open end which fades out over its last 24px, its duration followed by the muted word `Texts.waterfall_running`, said as `running_text` (`{start}` only, no elapsed time, so a focused row is not read again with each message; `None` is `Texts.waterfall_running_text`). Each keyed row `li` has the id `<id>_row-<key>`. An `ol` of rows with `aria-level`, any depth, no script but for keeping opened rows of a live one open |
+| `ui.graph(*nodes, links=(), label, ...)` | `nodes` are `GraphNode(key=, label=, content=None, status=None, description=None, line="solid", action=None)` (an `action` makes the title a button sending it, `aria-current` when the node is `current`; a click elsewhere in the node, not on a control of its own nor ending a text selection, goes to it; `key` 1 to 32 letters, digits, `_` or `-`; `content` any node, the label when left out; a `status` - `GraphStatus(text=, tone="info")`, a badge - or a `description` makes the label the title, then the badge, a muted line, then the content; `line="dashed"` draws a dashed edge for a skipped node); `links` are `GraphLink(start=, end=, label=None, tone="info", line="solid")` (`line` is `GraphLine`: `"solid"` or `"dashed"`) naming the keys of two nodes; `id=None` (each node has the id `<id>-<key>`), `direction="down"` or `"right"` (`GraphDirection`), `live_endpoint=None` (an `Address` of an event stream, `id` required unless a view root gives it), `links_label`, `link_text`, `link_labelled_text` (`None` is the `Texts` field), `current=None` (the key of the picked node: a 2px accent edge and `aria-current`, on its title button or, without an `action`, on the node; a key of no node is a `MarkupError`), `legend=()` (`GraphLegendItem(label=, tone="info", line="solid")`s: a list under the graph, outside the zoom, with a sample for each tone and line some link has; named by `Texts.graph_legend_label`), `viewport=None` (a `GraphViewport(height="medium", zoom_in_label=None, zoom_out_label=None, fit_label=None)`, `height` a `Size`: `"small"`, `"medium"`, `"large"`; a fixed-height frame which scrolls and zooms, with a toolbar; `None` for a label is the `Texts` field; no viewport: no frame, no zoom). A directed graph laid out by the server in ranks (cycles broken for ranking only, waypoints for links which skip ranks); the client script (`GRAPH`) draws the arrows over the measured nodes |
 
 - A `list_row` with an `href` is one big target: the title link is stretched over the row and the
     `trailing` content stays above it, clickable. `current` marks it `aria-current="page"`.
@@ -343,8 +344,10 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     `<id>-section-<index>`: `id` is required with a section.
 - `ui.steps`: the current step is `aria-current="step"`; a done step shows a check and says
     `done_text` to assistive technology.
-- `ui.graph`: a duplicate key, a link to no node or of a node to itself, and a `live_endpoint`
-    without an `id` are a `MarkupError`. `update(view(...))` replaces the graph whole and the script
+- `ui.graph`: a duplicate key, a link to no node or of a node to itself, a `current` which names no
+    node, and a `live_endpoint` without an `id` are a `MarkupError`. A node with an `action` is picked
+    by its title button (id `-select-<id>-<key>`, described by the status and meta line, synced with `replace`; its group has no name): answer
+    `update(view(...))` of the graph with `current=<key>`, and the focus returns to the button. `update(view(...))` replaces the graph whole and the script
     draws it again; the stream of `live_endpoint` (`event_stream_response`) yields the same
     `ui.graph(...)` with the same `id` and the same `live_endpoint` (without it the morph closes the connection), which is morphed onto the root
     (`outerMorph`: the root and the connection stay, a node keeps its focus and inputs; a whole
@@ -352,7 +355,8 @@ the content; the main navigation of an application goes to `page(side=)`, which 
     ids); a finite stream ends with `STREAM_END`. The graph is a `region` named by its
     `label` (the focusable `data-graph-view`; the root has no role), each node a `group`; `{end}` is required in `link_text` and `link_labelled_text`; a hidden list in each node says where its links lead (the `Texts`
     fields `graph_links_label`, `graph_link_text`, `graph_link_labelled_text`), so use a `tone` or a dashed `line` only as a hint: the label carries the meaning.
-    With a `viewport` the graph opens fitted (never beyond 100%), is fitted again on every redraw
+    With a `viewport` the graph opens fitted (never beyond 100%, nor below the step which keeps
+    each node with an `action` 24 by 24 pixels), is fitted again on every redraw
     until the user zooms, and has a toolbar (zoom out, level, zoom in, fit; steps 10 to 200%); Ctrl
     or Cmd with the wheel, the pinch, and `+`/`=`, `-`, `0` on the focused scrolling area zoom too.
     The zoom is kept across redraws, stream messages and `update(view(...))` when the graph has an
@@ -373,12 +377,12 @@ the content; the main navigation of an application goes to `page(side=)`, which 
 | `ui.table_rows(head, rows, *, row_headers=False, selection=None, select_label=None)` | The `tr` rows of a table alone, for an answer which adds rows to its `tbody` (`load_more(container="tr")`); the same cells and checkboxes as `ui.table` |
 | `ui.bulk_actions(*actions, selection, label=None, status=None, clear_label=None)` | The bar of actions on the selected rows of a table: the form `selection.form.id`, with a polite count and a button for each `BulkAction(label=, action=, variant="secondary", icon=None)` (`icon` an `IconName` before the label, decoration); see below |
 | `ui.code_block(text, *, label=None, language=None, copy=False, copy_label=None, copied_label=None)`            | Preformatted text; a long one scrolls, with a `label` it is a focusable region; `copy=True` adds a button (`copy_label`) which copies the text, `copied_label` is announced politely                                                                                                                      |
-| `ui.json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, more=..., truncated="…")` | A read-only tree of a JSON value (`more` takes `{count}` only)                                                                                                                                                                                                                                                           |
+| `ui.json_view(value, *, label=None, expanded=1, max_items=200, max_depth=32, more=..., truncated="…")` | A read-only tree of a JSON value (`more` takes `{count}` only; `max_items` members are listed, the rest are behind a link which opens them in place; the folds of the whole value hold a thousand rows together, the members beyond them are only counted)                                                                                                                                                                                                                                                           |
 | `ui.json_block(value, *, label=None)`                                                                  | Indented JSON in a `code_block`                                                                                                                                                                                                                                                                                          |
 | `ui.key_values(*terms, layout="rows")`                                                                 | A description list from `Term(name=, value=)` items (a name may repeat); `layout` is `rows` or `columns`                                                                                                                                                                                                                                              |
 | `ui.markdown(text, *, heading_offset=1, images=False, breaks=False, max_length=200_000, table_label=None, copy=False)`               | Renders a safe subset of CommonMark and GFM from a string you give it (`PROSE` style, declared with `STYLES`)                                                                                                                                                                                                            |
 | `ui.text_diff(old, new, *, label=None, context=3, ...)`                                                | Two texts side by side with a line-number gutter; added, removed and changed lines marked; unchanged runs fold                                                                                                                                                                                                           |
-| `ui.badge(text, *, tone="info")`                                                                       | A short status label                                                                                                                                                                                                                                                                                                     |
+| `ui.badge(text, *, tone="info")`                                                                       | A short status label; `tone` is a `BadgeTone`: a `Tone` or `"accent"`                                                                                                                                                                                                                                                    |
 
 - `Selection(form=Target, name="selected", selected=frozenset(), scope="shown"|"all")` gives a
     `ui.table` a first column of checkboxes (a select-all box in the head, one per row, named
@@ -467,14 +471,15 @@ def saved() -> Node:
 
 | Component                                                                             | Purpose                                                                                                                                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ui.nav_tabs(*items, current, target, label)`                                       | `items` are `NavTab(label=, endpoint=, push_url=None, icon=None)` (`icon` is an icon before the label, as on `Tab` and `LazyTab`; `endpoint` is a `GET`; a `push_url` address is pushed into the history on choosing the tab, and its route must render the whole page with that tab `current`); `target` is a `Target` (not a selector); the tab whose `endpoint` or `push_url` is `current` is `aria-current` (none matching raises); each loads its panel into `target`: answer every endpoint with the tabs and the panel together. Tab `i` has the id `<target id>-tab-<i>` |
-| `ui.tabs(*items, label, id, current=None, loading=None)`                     | An in-page WAI-ARIA tab widget; `items` are `Tab(key=, label=, content=, icon=None)` and `LazyTab(key=, label=, endpoint=, placeholder=None, icon=None)`; `id` prefixes every id of the widget                                                                                                                                                                 |
+| `ui.nav_tabs(*items, current, target, label, size="medium")`                                 | `items` are `NavTab(label=, endpoint=, push_url=None, icon=None)` (`icon` is an icon before the label, as on `Tab` and `LazyTab`; `endpoint` is a `GET`; a `push_url` address is pushed into the history on choosing the tab, and its route must render the whole page with that tab `current`); `target` is a `Target` (not a selector); the tab whose `endpoint` or `push_url` is `current` is `aria-current` (none matching raises); each loads its panel into `target`: answer every endpoint with the tabs and the panel together. Tab `i` has the id `<target id>-tab-<i>` |
+| `ui.tabs(*items, label, id, current=None, loading=None, size="medium")`                     | An in-page WAI-ARIA tab widget; `items` are `Tab(key=, label=, content=, icon=None)` and `LazyTab(key=, label=, endpoint=, placeholder=None, icon=None)`; `id` prefixes every id of the widget                                                                                                                                                                 |
 | `ui.breadcrumbs(*items, label=None, id=None, more_label=None)`              | `items` are `Crumb(label=, href=None)`; the last is the current page, not a link (its `href` may be `None`; every earlier item needs one). With an `id`, more than four items fold the middle ones into a menu behind a "more" button (`more_label` names it); without one every item is shown                                                                                                                                                                                            |
 | `ui.pagination(paging, *, endpoint, target, ...)`                                   | `id=None` (written on the `nav`; the button ids come from it, one per pagination of a target), `param=PAGE_PARAM`, `previous_label`, `next_label`, `label`, `status=None`                                                                                                                                                                                                                                     |
 | `ui.load_more(*, endpoint, label=None, auto=True, container="div", columns=1)` | See below                                                                                                                                                                                                                                                                                                                            |
 | `ui.open_dialog`, `ui.dialog`, `ui.dialog_body`                                       | See Dialogs                                                                                                                                                                                                                                                                                                                          |
 | `ui.editable`, `ui.edit_form`                                                         | See Inline editing                                                                                                                                                                                                                                                                                                                   |
 
+- `size` of `ui.tabs` and `ui.nav_tabs` is `"medium"` (34px tabs) or `"small"` (26px tabs with 12px text, for the toolbar of a card).
 - `ui.tabs` switches panels in the page without the server (arrows, `Home`, `End`; only the selected
     tab is in the tab order; a panel is a Tab stop only while it holds nothing focusable). Keys are unique and hold only ASCII letters, digits, `-` and `_`. A `LazyTab`
     fetches (`GET` of its `endpoint`) its panel the first time it is shown and keeps it. Content swapped into a
@@ -613,19 +618,36 @@ def editing(value: str, error: str | None = None) -> Node:
 
 ## Chat
 
-- `ui.chat_log(*messages, label, id, live_endpoint=None)`: a named, focusable `role="log"` (`id` is a
-    string or a `Target`). The client script shows its end when it appears and keeps it in view as
-    messages arrive, only while the reader is at the end. With `live_endpoint` (an address) it
+- `ui.chat_log(*messages, label, id, live_endpoint=None, empty=None)`: a named, focusable
+    `role="log"` (`id` is a string or a `Target`). The client script shows its end when it appears
+    and keeps it in view as messages arrive, only while the reader is at the end; to a reader
+    scrolled up a floating button tells how many arrived (`Texts.chat_log_new_text`, `"New
+    messages: {count}"`, hook `CHAT_NEW`) and scrolls to the end. `empty` is a
+    `ChatEmpty(title, description=None)` (exported by `paive.components`): a spark, the title and a
+    muted line, shown only while the log holds no item, the spark glinting once as it appears
+    (never under reduced motion). With `live_endpoint` (an address) it
     connects to a stream of server-sent events once the page is ready and puts each message of the
     stream - a `chat_message`, `chat_step` or `chat_notice` - at its end; a finite stream ends with
     `STREAM_END`.
+- `ui.chat_earlier(*, endpoint, loading=None)`: the first item of a log with earlier messages: it
+    asks `endpoint` (`GET`) when scrolled into view (again after a load which
+    failed, which `Texts.chat_earlier_failed` says meanwhile) and is
+    replaced by the answer - the earlier messages, oldest first, led by another `chat_earlier` while
+    more remain; the log is `aria-busy` meanwhile (`Texts.chat_earlier_loading`) and what the reader
+    sees stays in place.
+- `ui.chat_closed(text, *, id=None)`: in place of the composer of a conversation which takes no
+    more messages, a lock icon and the reason; a blank `text` is a `MarkupError`.
 - `ui.chat_message(content, *, author, side="incoming", at=None, status=None, id=None,
-      attachments=())`: the author
+      attachments=(), retry=None)`: the author
     is always written (not told by side or colour alone); `content` is any node, such as
     `ui.markdown(...)`; `at` is a `datetime`; `status` is `ChatStatus(text=, tone="info")` (exported
-    by `paive.components`), whose `tone` colours it: write the outcome in words too, or
-    `ChatPending(text=None)`: still being written, `aria-busy` with the hook `CHAT_PENDING`, shown as
-    the pulsing dots with the text (`Texts.typing_text`); send the message again when done. `side` is
+    by `paive.components`), whose `tone` colours it and puts the icon of the tone before it: write
+    the outcome in words too, or `ChatPending(text=None)`: still being written, `aria-busy` with the
+    hook `CHAT_PENDING`, shown as the pulsing dots with the text (`Texts.typing_text`, "Writing…")
+    and a caret at the end of the bubble; send the message again when done. `retry` is an `Action`:
+    a small Retry button after the status (`Texts.chat_message_retry_label`), named with the
+    start of the message, whose handler answers with `update` of the message; it needs an `id`,
+    and a pending message takes none. `side` is
     a `Side` (exported by `paive.components`). `attachments` are `ChatAttachment(name=, size=None,
     endpoint=None)` (exported by `paive.components`): chips under the bubble with the name, the
     size in bytes and, with an `endpoint`, a button which saves the file by the one rule of a
@@ -633,18 +655,29 @@ def editing(value: str, error: str | None = None) -> Node:
     WebKit); a message with attachments and no content has no bubble; no thumbnails.
 - `ui.chat_step(title, *details, description=None, status=None, at=None, id=None)`: a compact row
     of the log for an action on the way to a reply (a lookup, a search, a computation), never a
-    bubble; `status` is a `ChatStatus` or a `ChatPending` (`Texts.chat_step_pending_text`); with
-    `details` it is a native `details` which opens to them. A blank `title` or `description` is a
-    `MarkupError`.
-- `ui.chat_notice(text, *, tone="info", at=None, id=None)`: one muted line for what is no message;
-    a blank `text` or an unknown `tone` is a `MarkupError`.
+    bubble; `status` is a `ChatStatus`, a `ChatPending` (`Texts.chat_step_pending_text`,
+    "Working…") or a `ChatApproval(prompt=, approve=, reject=, approve_label=None,
+    reject_label=None, text=None)` (exported by `paive.components`): the step waits for the reader,
+    written open with the question and Reject then Approve, and needs an `id`; each button sends its
+    `Action`, whose handler answers with `update` of the step by its id, with
+    `ChatStatus(text="Approved", tone="success")` (or Rejected) and `at`, and refuses a step decided
+    already; the focus goes to its summary. With `details` it is a native `details` which opens to them. A blank `title` or
+    `description` is a `MarkupError`.
+- `ui.chat_notice(text, *, tone="info", at=None, id=None)`: one muted line for what is no message,
+    the icon of a `tone` other than `info` before it and the time after a dot; a blank `text` or an
+    unknown `tone` is a `MarkupError`.
 - `ui.chat_composer(*, endpoint, target, name="message", label=None, placeholder=None,
-      send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)`:
-    a form with a growing text area and a Send button. It posts the text as `name`, puts the answer
+      autofocus=False, send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)`:
+    one row (at most 720px) of a field holding a growing text area (and the attach button and chips)
+    and a Send button beside it, secondary while the composer holds no message and primary once it
+    does, never disabled; `label` names the area for assistive technology only. It posts the text as `name`, puts the answer
     (`chat_message`s) at the end of `target` (a CSS selector such as `"#chat"`, or the `Target` of
     the log; `swap="beforeend"`). The text area is cleared as soon as the request is built and put back, caret at its end, when the request
-    fails (4xx, 5xx, no answer), only while the area is still empty. Enter sends, Shift+Enter writes
-    a new line. The server refuses a message (an empty one) with a 4xx and the error text as the
+    fails (4xx, 5xx, no answer), only while the area is still empty; no answer at all also shows
+    `Texts.chat_composer_not_sent_text` under the field (hook `CHAT_NOT_SENT`). Enter sends,
+    Shift+Enter writes a new line; a composer holding no message (blank text, no file) sends
+    nothing. While the area holds a text the keys are told under it in place of `hint`
+    (`Texts.chat_composer_keys_text`): do not write them in `hint`. The server refuses a message (an empty one) with a 4xx and the error text as the
         body: `fragment_response(htmx.fragment("Write a message first."), status_code=422)`. The body of
     any 4xx or 5xx answer goes into the error element of the text area (`<area id>-error`), never
     into the log or over the text, so what was typed stays; `error=` fills that element from the
@@ -659,8 +692,13 @@ def editing(value: str, error: str | None = None) -> Node:
     it holds files too, while a text of only their names, one a line, is not - and told, with those
     put back, in a polite status
     (`Texts.chat_composer_attached_text`, `"{names} attached"`); Enter sends files with a blank
-    text; the files are taken at send and put back when it fails (not 2xx, or a stream
-    which placed no item), as the text is. The file input is `<area id>-attachments`, its client
+    text; the files of a message on their way stay as chips marked `Texts.drop_zone_uploading` with
+    a bar, no other file is taken meanwhile, and the cancel button of a chip
+    (`Texts.drop_zone_cancel_label`) aborts the whole message and gives its text and files back;
+    they go when the answer comes and are put back when it fails (not 2xx, no answer, or a stream
+    which placed no item), as the text is. A refused file is a red-edged chip with one word of its
+    cause (`Texts.chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`),
+    the reason in full under the field. The file input is `<area id>-attachments`, its client
     error `<area id>-attachments-error`. A size, of a file held and of a sent chip alike, is
     written by the `chat_attachment_*_text` words of `Texts` and the marks of the `Formats`, which
     the server puts on the composer. Read the body with `read_multipart(request, limit=...)`,
@@ -694,26 +732,37 @@ def editing(value: str, error: str | None = None) -> Node:
 `ui.bar_chart(title, *, data, ...)` (`data` is `Datum(label=, value=)` items),
 `ui.grouped_bar_chart(title, *, labels, series, ...)` (`stacked=False`),
 `ui.line_chart(title, *, labels, series, ...)` (`area=False`, `markers=None`),
-`ui.donut_chart(title, *, data, ...)` (`center=None`; at most 6 parts, no negatives) and
-`ui.sparkline(*values, label, ...)`. `series` are `Series(name=, values=)`, one value per label.
+`ui.donut_chart(title, *, data, ...)` (`center=None`, `center_description=None`; at most 6 parts, no
+negatives) and `ui.sparkline(*values, label, size="medium", ...)` (`"small"` is 64x20px, in text).
+`series` are `Series(name=, values=)`, one value per label.
 
-- Common to the four figure charts: `summary=None` (the description of the drawing),
+- Common to the four figure charts: `description=None` (the muted line under the title),
+    `summary=None` (the description of the drawing),
     `data_label=None`, `empty=None` and `id=None`. Also `format=` (a function
     `float -> str`; `decimal` of `paive.formatting` is a good one) and `text=None` (a `ChartText`, `Texts.chart`
     when not given: the table heads and the generated summaries, templates with known
     placeholders only - refused when the `ChartText` is made - in the language of the page), which the sparkline takes too (with its own `empty`, `sparkline_empty` of `Texts`, `-`); `orientation="vertical"` or
-    `"horizontal"` for bars. No JavaScript.
+    `"horizontal"` for bars. The client script adds a tip of the values (the bar, slice or point
+    under the pointer or the finger, or reached by the arrow keys, `Home` and `End` on the drawing,
+    which the script makes one tab stop; lines get a crosshair and the tip above the plot; a polite
+    live region says it; Escape hides it); without it the drawing takes no focus, and the legend
+    and the table say everything.
 - Every chart but the sparkline is a `figure`: a caption, an SVG named and described for assistive
     technology, a legend (the bar charts only with several series) and the data as a table under
-    "Show data". The `title` is required and names the drawing. Series are told apart by colour,
-    dash and marker shape (a line has markers by default only up to 12 points, `markers=`
-    overrides). At most 6 series and 2000 points (200 categories for bars); more is a `MarkupError`.
+    "Show data". Data on the way is `ChartPending(text=None)` as `data` (bar, donut) or `series`
+    (grouped bar, line): grey placeholders, `aria-busy`, no table; no data keeps the plot and says
+    `empty` in it. A stacked `grouped_bar_chart` writes the total above each stack, a `line_chart`
+    names each line at its end when the ends are far apart. The `title` is required and names the drawing. Series are told apart by colour,
+    dash and marker shape (a line has markers at its first and last point by default,
+    `markers=True` at every point, `markers=False` at none). At most 6 series and 2000 points (200 categories for bars); more is a `MarkupError`.
 - **`id`** is the base of the ids of the drawing's name and description: a page that shows one chart
     twice (a fragment loaded many times, the same chart for two periods) gives each its own `id`.
     The sparkline has no `id` and no table: show the values next to it.
-- Colours are the `--pv-chart-1` to `--pv-chart-6` tokens (override them in `Branding`; they keep
-    3:1 against `--pv-bg` and `--pv-surface`). A drawing fills its place up to 520px and shrinks with its text
-    where the place is narrower (no scrolling; its text is 17px at 520px, 10px at 300px).
+- Colours are the `--pv-chart-1` to `--pv-chart-6` tokens (override them in `Branding`; in the
+    dark scheme all six keep 3:1 against `--pv-bg` and `--pv-surface`, in the light one the first,
+    third and fifth do, so a chart names every series in text: a legend and the data table). A drawing fills its
+    place up to 520px and shrinks with its text where the place is narrower (no scrolling; its text
+    is 18px at 520px, 10px at 300px).
 
 ## Formatting
 
@@ -735,4 +784,4 @@ always served) and `PROSE`. The literal types of arguments are also exported: `M
 `Side`, `PageWidth`, `SplitPosition`, `TitleHeading`, `Size`, `HeadingSize`,
 `TextTone`, `TextWeight`, `TextType`, `InputMode`, `InputType`, `FormMethod`, `EditMethod`,
 `ActionsAlign`, `ImageRatio`, `ImageFit`, `IconName`, `SheetSide`,
-`SortOrder`, `StepState`, `WaterfallSpan`, `WaterfallRunning`, `GraphDirection`, `GraphLine`, `GraphViewport`, `Separator`, `MenuVariant`, `TooltipPlacement` and `Orientation`. Application code seldom needs them.
+`SortOrder`, `StepState`, `WaterfallSpan`, `WaterfallMark`, `WaterfallRunning`, `GraphDirection`, `GraphLine`, `GraphStatus`, `GraphLegendItem`, `GraphViewport`, `BadgeTone`, `Separator`, `MenuVariant`, `TooltipPlacement` and `Orientation`. Application code seldom needs them.

@@ -1,5 +1,225 @@
 # Changelog
 
+## Unreleased
+
+Restyle to revision 3 of the design: the fields, the tabs, the waterfall and the graph, the chat, the
+code and data views and the charts. Changes of the look which applications notice are marked
+**Breaking** under Changed.
+
+### Added
+
+- `autofocus=` on `ui.chat_composer` (default `False`): the text area takes the focus when the page
+    opens or the composer is swapped in, as the `autofocus` of a field does.
+- `WaterfallMark(label=, at=)` (exported by `paive.components`) and `Texts.waterfall_running`,
+    `waterfall_events_text`, `waterfall_events_spoken_text` (`Events: {events}`) and
+    `waterfall_mark_text`: the events of a waterfall span are named. They are said after the row to
+    assistive technology in the words of `waterfall_events_spoken_text`, shown as a tip on hover and focus of the row
+    and listed at the end of its details (a row with marks and no `detail` opens to the list).
+    A warning or error row draws an icon before its description in the readable colour of the tone.
+- `GraphNode(status=, description=, line=)`: a status badge (`GraphStatus(text, tone)`) and one muted
+    line under the title of a node, and a dashed edge for a skipped node; `ui.graph(legend=)` with
+    `GraphLegendItem(label, tone, line)`: a legend under the graph of the styles of link in use. New
+    text: `Texts.graph_legend_label` (`Legend`).
+- `GraphNode(action=)` and `ui.graph(current=)`: a node with an `Action` is picked by the button of
+    its title, which sends it (reached by Tab in the order of the ranks; a click elsewhere in the node
+    goes to it, except on a control of the node or at the end of a text selection), with the focus ring
+    round the node; the handler answers with the graph again with `current` set to the key of the
+    node, whose button is `aria-current="true"` and which gets a 2px edge in the accent without
+    moving. A `current` node without an action is `aria-current` itself; a `current` which names no
+    node is a `MarkupError`. With an `id` the button has the id `-select-<id>-<key>` and is described
+    by the status and the meta line of its node (`-status-<id>-<key>`, `-meta-<id>-<key>`); the
+    group of a node with an action has no name, as the button says the label. A graph with a
+    viewport is never fitted below the step at which each node with an action is 24 by 24 pixels.
+    The toolbar of a `GraphViewport` has a row of its own above the view, before it in the order of
+    Tab, so it never covers a node.
+- `"accent"` is a badge tone, on `ui.badge` and `GraphStatus` (`BadgeTone`, a `Tone` or `"accent"`).
+- The token `--pv-message-own`: the fill of an own (outgoing) chat message, `#ecebff` in light and
+    `rgb(85 36 223 / 0.3)` in dark. `chat_message` draws outgoing bubbles in it.
+- `size=` on `ui.tabs` and `ui.nav_tabs`: `"small"` tabs are 26px high with 12px text, for toolbars of
+    a card; `"medium"` (the default) is unchanged.
+- Charts: `description=` on `bar_chart`, `grouped_bar_chart`, `line_chart` and `donut_chart`, a muted
+    line under the title (the period, the unit; the `summary` still describes the drawing);
+    `size="small"` on `sparkline` (64 by 20px, `"medium"` is the 96 by 28px it was);
+    `center_description=` on `donut_chart`, a second muted line under the value in the hole (a
+    `MarkupError` with `center=""`); the net total of each stack above a stacked `grouped_bar_chart`
+    when its columns are few; the name of each line at its end in `line_chart`, when the ends are
+    far enough apart, else the legend alone. `ChartPending(text=None)` (exported from
+    `paive.components`), as the `data` of `bar_chart` and `donut_chart` and the `series` of
+    `grouped_bar_chart` and `line_chart`: grey placeholder bars (a grey ring) with no values and
+    no table, `aria-busy`, announced by the text or `loading` of `ChartText` (`Loading`, a new
+    field).
+
+- Charts show their values on hover and from the keyboard (with the client script): the bar, stack
+    or slice under the pointer stays and the others fade to 35%, a line chart draws a dashed
+    crosshair with a marker of each line at the nearest point, and one tip, filled from the row of
+    the data table, gives the values there - for the lines above the plot, on the side of the
+    crosshair towards the middle, off the legend - and a tap shows it as well. The script makes the
+    drawing one tab stop, a `group` named by the title (without the script it takes no focus): the
+    arrow keys (left and up back, right and down on), `Home` and `End` move between the marks, a
+    polite live region says the values (only the last of a held key), Escape hides the tip until
+    the pointer reaches another mark or leaves the chart. Off its mark the tip stays for 300 ms,
+    and while the pointer is on it, so the pointer can reach it; a morph of the chart keeps what it
+    shows. New text: `ChartText.key_hint` (`Arrow keys move between the values.`), the description
+    of the drawing.
+
+- `ui.copy_value(value, *, label=None, copied_label=None, id=None)`: an ID or a key in monospace with
+    an icon button beside it which copies it. New texts: `Texts.copy_value_label` (`Copy {value}`).
+- `Texts.json_view_keys`, `json_view_one_key`, `json_view_items` and `json_view_one_item`: the size
+    of an object or an array of `json_view` in words.
+- `retry=` on `ui.chat_message`: an `Action` sent by a small ghost Retry button after the status
+    (`Texts.chat_message_retry_label`, "Retry"), named with the start of the message (its first
+    words, about 40 characters); the handler answers with `update` of the message. A message with
+    `retry` needs an `id`, else a `MarkupError` (unless it is the root of a view), and cannot be
+    pending (`ChatPending`, a `MarkupError`).
+- `ChatApproval(prompt=, approve=, reject=, approve_label=None, reject_label=None, text=None)`, a
+    status of `ui.chat_step` only: the step waits for the reader, written open with an accent rail,
+    the status "Waiting for you" after a clock icon (`Texts.chat_step_waiting_text`) and a panel of
+    the question with Reject (secondary) and Approve (primary) small buttons
+    (`Texts.chat_step_reject_label`, `Texts.chat_step_approve_label`). It needs an `id`; the
+    handlers answer with `update` of the step, a `ChatStatus` saying who decided, and refuse a
+    second decision; while the request of one button runs the other sends nothing. The client script
+    keeps such a step open when a stream morphs a step into it, and gives the focus to the summary
+    of the step which replaced it after the choice.
+- A pending `ui.chat_message` (`ChatPending`) with content ends its bubble with a 2px caret, after
+    its text or its last paragraph, list item, heading or block of code.
+- The status of a `ui.chat_message` or `ui.chat_step` and a `ui.chat_notice` of a tone other than
+    `info` show the icon of the tone before the text (also the Stopped and Interrupted ends of a
+    pending item); the time of a notice follows its text after a dot, in the muted plain look.
+- `ui.chat_closed(text, *, id=None)`: the line which stands in place of the composer of a
+    conversation which takes no more messages, a lock icon and the reason (required, not blank).
+- `ui.chat_earlier(*, endpoint, loading=None)`: the first item of a `chat_log`, which asks for the
+    earlier messages when it is scrolled into view and is replaced by them (and by another
+    `chat_earlier` while more remain); a load which failed is asked again the next time it is
+    scrolled into view. The log is `aria-busy` meanwhile and what the reader sees stays in place;
+    the earlier messages are not read out as they go in.
+    New texts: `Texts.chat_earlier_loading` (`Loading earlier messages`) and
+    `Texts.chat_earlier_failed` (`Couldn't load earlier messages. Scroll up to retry.`), which the
+    item says after a load which failed, until the next one begins.
+- `chat_log(empty=)` with `ChatEmpty(title, description=None)` (exported by `paive.components`):
+    what an empty log shows, a centred spark, a title and a muted line, gone as soon as the log
+    holds an item. The spark glints once each time it appears, never under reduced motion.
+- A `chat_log` tells of the messages which arrive while the reader is scrolled up with a floating
+    button at its bottom (`Texts.chat_log_new_text`, `New messages: {count}`), which scrolls to
+    the end; it goes when the end is reached. It counts the messages added at the end, is not read
+    out as a message, and a message the reader sends takes the log to its end first.
+- The chat composer keeps the files of a message on their way as chips marked `Uploading` with a
+    bar (`Texts.drop_zone_uploading`) and a button which cancels the whole message
+    (`Texts.drop_zone_cancel_label`) and gives its text and files back; it takes no other file
+    meanwhile. A refused file is a chip with a red edge, the error icon and one word of its cause
+    (`Texts.chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many`: `Not
+    supported`, `Too large`, `Too many`); the reason in full is the error under the field.
+- The chat composer says a message which got no answer at all (the connection failed) was not sent:
+    `Texts.chat_composer_not_sent_text` in the error under the field, with the text given back.
+- The chat composer tells the keys under the field while it holds a message
+    (`Texts.chat_composer_keys_text`, `Enter sends, Shift+Enter adds a line`), in place of its
+    `hint`.
+- The icon `"arrow-down"`.
+
+### Changed
+
+- **Breaking:** `ui.json_view` writes the size of an object or array in words (`{ 4 keys }`,
+    `[ 3 items ]`, was `{4}` and `[3]`) and mutes the colon of a key, which stays in its text.
+    `max_items` now means the members listed before the fold: the others are behind a closed
+    `<details>` whose summary is the `more` link with a chevron of its state (no script); the folds
+    of the whole value hold a thousand rows together, at every depth, and the members beyond them are counted as plain text; `Texts.json_view_more` is `{count} more` (was `… {count} more`).
+- The copy button of `ui.code_block(copy=True)` has the copy icon, as `ui.copy_button` has, and the
+    "Copied" status of the copy buttons clears after 2 seconds (was 3).
+- **Breaking:** `WaterfallSpan.marks` is a `Sequence[WaterfallMark]`, not a `Sequence[float]`.
+    Migrate `marks=[1.2]` to `marks=[WaterfallMark(label="retry", at=1.2)]`.
+- The waterfall writes a running span's duration with the muted word `Texts.waterfall_running`
+    (`250 ms · running`) in place of an ellipsis, in a duration column of up to 9rem (was 7rem); under
+    640px the text of the description of a row leaves it, and is the first line of the details of a
+    row with inline details, or for assistive technology only; the icon of a warning or an error
+    stays in the row. The bar of a running span fades out over its last 24px (was closed by a
+    dashed tick), as steps which lie one over another, so no seam shows at a fractional pixel; every
+    span starts with a tick, so a running one shorter than its fade keeps its start whole. Under
+    640px the name moves a quarter of what it does elsewhere per level, up to 4 levels, and a
+    description without an icon takes no room of the row.
+- **Breaking:** the default words of a pending chat item: `Texts.typing_text` is "Writing…" (was
+    "Typing…") and `Texts.chat_step_pending_text` is "Working…" (was "In progress…"); an
+    application which shows the old words sets them in its `Texts`.
+- Markdown and code inside a chat bubble: inline code and blocks of code stand on `--pv-surface`
+    (4px and 8px corners), a block in Fira Code 12/18 wraps and never scrolls sideways, lists indent
+    20px and paragraphs stand 8px apart.
+- **Breaking:** the chart palette `--pv-chart-1` to `--pv-chart-6` is new, in a fixed order and
+    without red (left for errors): light `#5524df`, `#f79009`, `#0c66cc`, `#a498fe`, `#166534`,
+    `#4da0ff`; dark `#8469fb`, `#f79009`, `#0c66cc`, `#a498fe`, `#17a34a`, `#4da0ff`. Every chart
+    changes colour. In the light scheme only the first, third and fifth reach 3:1 against the page
+    and the surface (the promise and its test are narrowed to them; in dark all six do), and
+    neighbours are no longer kept apart by luminance in the dark scheme: charts name every series
+    in text (a legend, the data table) and part segments and slices by a gap.
+- **Breaking:** the charts are redrawn: text 18px at 520px and 10px at 300px (was 17px and
+    10px), horizontal bars 16 thick in rows of 34 (vertical ones at most 56 wide) with a 4px
+    radius at the data end, a 2px gap between segments, bars and slices instead of
+    dashed outlines (kept under forced colors), gridlines on the value axis only, no baseline,
+    lines 2px with markers ringed by the surface, an area at 8%, a donut 12.5rem wide (was 14rem)
+    with a ring 20 thick and no percentage on its slices (the legend gives value and share), a sparkline 28px high with a dot
+    at its last point, and a "show data" summary drawn as a small ghost button with a chevron.
+- **Breaking:** `line_chart(markers=None)` draws markers at the first and the last point of a line
+    (was: at every point up to 12 points, else none); `markers=False` draws none but the one of the
+    hovered point. The lines are `<polyline>`s (were `<path>`s), and bars, segments, slices and
+    lines lose their `<title>` (the native hover text), which the tip of the values replaces.
+- A chart with no data keeps its plot (the gridlines without numbers, and the labels of the
+    categories where it has them) and says its `empty` text in the middle of it, in a muted line,
+    where it was a line of text in place of the chart; a donut is a grey ring with the text in its
+    hole.
+- **Breaking:** the focus bar of every field box (text fields and areas, the typed inputs, select,
+    multi-select, combobox, search, value list, the editors) is now drawn as a 2px bar at the very
+    bottom of the field, clipped by its corners, which grows from the centre on focus (200ms) and
+    hides on blur (50ms), with no motion under reduced motion; the error bar is drawn the same way,
+    in `--pv-focus-danger` everywhere (the multi-select drew it in `--pv-bad`). The states of a
+    field set `background-color`, so a `Styles` of an application which sets the `background`
+    shorthand on a field hides the bars.
+- Tabs are 34px high (were 36px): 8px above and below the label.
+- The waterfall: rows 32px high in a grid of name, track and duration, a 12px bar with 2px
+    corners on gridlines at a quarter, half and three quarters, info bars in `--pv-accent-fg`,
+    marks as lines of the surface, the current row with the accent tint and a 3px bar, details on
+    the page ground.
+- The graph: the canvas of a viewport on the page ground with 12px corners and no visible border,
+    nodes 13rem (208px) wide, dashed links 4 4, zoom buttons 28px. While a node is hovered or
+    focused, the nodes and the labels which do not touch it fade to 85% (was 35% and 20%), so their
+    text keeps 4.5:1, the labels muted; the strokes still fade to 20%.
+- The arrows of `ui.graph` are routed as the design draws them: out of the far edge of a node and
+    into the near edge of the next, along the ranks, with one step across between two ranks and
+    8px rounded corners (they were curves), an 8 by 8 arrowhead (was 9 by 9) with its tip on the
+    edge of the node, and the label on a straight part. A link back to an earlier node leaves and
+    enters by a side and runs round the nodes between. The links at one edge of a node are 40px
+    apart where it has room (they were spread over the middle of it), and links between the same
+    two nodes run side by side instead of bowing apart.
+- The chat: bubbles with no visible border, 12px corners but the one at the author's side, the own
+    one in `--pv-message-own`, the incoming one in `--pv-surface-2`, at most 520px or 85% of the
+    log wide; the author's name at weight 500; steps as rows with a 2px rail, a hover fill and the
+    focus ring inside; notices between two lines; smaller typing dots in a wave; the composer
+    without attachments in one row with a 40px field and a Send button 40 high and at least 88
+    wide.
+- **Breaking:** the chat composer is one row at most 720px wide: the field (on `--pv-surface-2`,
+    with the focus and error bars of the fields) holds the attach button and the chips of the files,
+    and Send, 40 by at least 88, stands beside it at the bottom of the row. Its `label` names the
+    field for assistive technology only (no longer shown). Send is never disabled: secondary while
+    the field holds no message, primary as soon as it does; Send and Stop show icons. A blank
+    message (no text, no file) is no longer sent at all: the client script cancels it, so a
+    handler no longer sees one (it still refuses one sent without the script). The keys are told
+    by the composer itself (see Added): an application which wrote them in its `hint` should drop
+    them. The files of a message on their way stay in the composer as chips (were taken out at
+    once), and the attach button is disabled until the answer comes.
+- The file chips of a `chat_message` start with a file icon and are 32px high with a 1px edge.
+- After Retry of a `chat_message`, the focus goes to the message which replaced it (to its Retry
+    button when it has one again).
+- The code and data views: `code_block`, `json_block` and `json_view` on the page ground with 8px
+    corners, `json_view` rows 24px with keys in the accent, numbers in `--pv-warn` and literals
+    italic and muted; `text_diff` in a bordered frame with red and green line fills, tinted changed
+    words and 22px lines; `markdown` with 8px between blocks, quieter table
+    cells, inline code on `--pv-surface-2` and quotes with a 3px rail; the status of `copy_button`
+    with a check.
+- **Breaking:** haiway `~=0.75.0` is required (was `~=0.74.2`), so applications move to haiway
+    0.75 with paive. paive uses none of the APIs whose breaking changes 0.75.0 brings, and needed no
+    change for it; see the changelog of haiway for the migration of an application.
+
+### Fixed
+
+- `ui.columns(layout="even")` kept its two columns on a narrow screen: they now stack below the
+    wide breakpoint, as the sidebar layout does.
+
 ## 0.7.1
 
 Dependency updates: paive requires haiway 0.74.2.

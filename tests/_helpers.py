@@ -105,6 +105,7 @@ READABLE: Final[Mapping[str, Sequence[str]]] = {
     "--pv-text": (
         *GROUNDS,
         "--pv-accent-soft",
+        "--pv-message-own",
         "--pv-fill",
         "--pv-fill-hover",
         "--pv-fill-pressed",

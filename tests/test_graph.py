@@ -1,18 +1,20 @@
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import get_args
 
 import pytest
 from haiway import ValidationError, ctx
 
-from paive import STREAM_END, Target, ui, update, view
+from paive import STREAM_END, Action, Target, ui, update, view
 from paive._hooks import GRAPH_DOWN, GRAPH_RIGHT
 from paive.components import (
     GRAPH,
     STYLES,
     GraphDirection,
+    GraphLegendItem,
     GraphLink,
     GraphNode,
+    GraphStatus,
     GraphViewport,
     IconName,
     Size,
@@ -20,6 +22,7 @@ from paive.components import (
 from paive.components import (
     _graph as graph_module,
 )
+from paive.components._base import TONES
 from paive.components._graph_layout import (
     GraphLayout,
     Slot,
@@ -31,6 +34,8 @@ from paive.components._graph_layout import (
 from paive.markup import MarkupError, Node, htmx, render
 from paive.pages import ON_READY
 from paive.texts import Texts
+from tests._helpers import composited, contrast, scheme_values
+from tests._mixes import resolved
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -239,6 +244,20 @@ def test_a_node_shows_its_content_or_its_label() -> None:
     assert ">Plain</div>" in html
     assert "<p>Details</p>" in html
     assert html.count("Rich") == 1  # only the aria-label: the content replaces the text
+
+
+def test_a_node_keeps_its_content_in_normal_flow() -> None:
+    html = render(ui.graph(_node("a", "Plain"), label="G"))
+    name = re.search(r'class="(pv-[0-9a-f]+)"[^>]*data-graph-node="a"', html) or re.search(
+        r'data-graph-node="a"[^>]*class="(pv-[0-9a-f]+)"', html
+    )
+    assert name is not None
+    rule = next(
+        part for part in STYLES.stylesheet().splitlines() if part.startswith(f".{name.group(1)}{{")
+    )
+    # inline content is not split into flex items; block children are spaced by a margin
+    assert "display" not in rule.split("}")[0]
+    assert f".{name.group(1)} > * + *{{margin-block-start:0.5rem}}" in rule
 
 
 def test_the_links_of_a_node_are_a_hidden_list_which_is_the_source_of_the_drawing() -> None:
@@ -688,11 +707,13 @@ def test_a_graph_without_a_viewport_has_no_frame_no_tools_and_no_zoom() -> None:
     assert "<button" not in html
 
 
-def test_a_viewport_has_the_steps_and_the_tools_after_the_view() -> None:
+def test_a_viewport_has_the_steps_and_the_tools_before_the_view() -> None:
     html = render(_graph(viewport=GraphViewport(height="medium")))
     assert f'data-graph-steps="{" ".join(str(step) for step in STEPS)}"' in html
-    assert html.index("data-graph-view") < html.index("data-graph-tools")
-    tools = html[html.index("data-graph-tools") :]
+    # first in the markup, so first in the order of Tab, and in its row by the order alone
+    assert html.index("data-graph-tools") < html.index("data-graph-view")
+    assert "grid-row" not in graph_module.STYLES.stylesheet()
+    tools = html[html.index("data-graph-tools") : html.index("data-graph-view")]
     assert html.count("<button") == 3
     assert '<span aria-live="polite" data-graph-level="">100%</span>' in tools
     assert tools.index("data-graph-zoom-out") < tools.index("data-graph-level")
@@ -701,6 +722,11 @@ def test_a_viewport_has_the_steps_and_the_tools_after_the_view() -> None:
     # the buttons are the script's: no request, and no form
     assert "hx-" not in tools
     assert 'type="button"' in tools
+
+
+def test_the_frame_of_a_viewport_keeps_an_edge_in_forced_colors_mode() -> None:
+    sheet = STYLES.stylesheet()
+    assert "outline:1px solid transparent;outline-offset:-1px" in sheet
 
 
 def test_the_buttons_of_a_viewport_are_named_by_the_texts() -> None:
@@ -837,3 +863,462 @@ def test_a_disabled_zoom_button_has_the_flat_look_of_a_button_without_dimming() 
 
     assert "aria-disabled" not in _TOOLS.css
     assert "opacity" not in _TOOLS.css
+
+
+def test_a_node_is_a_fixed_width_with_a_gap_and_its_edge_darkens_under_the_pointer() -> None:
+    sheet = STYLES.stylesheet()
+    assert "width:13rem" in sheet
+    assert "gap:0.5rem" in sheet
+    assert "border-color:var(--pv-border-strong)" in sheet
+
+
+def test_the_links_are_one_and_a_half_pixels_and_the_dashes_are_four_four() -> None:
+    sheet = STYLES.stylesheet()
+    assert "stroke-width:1.5" in sheet
+    assert "stroke-dasharray:4 4" in sheet
+
+
+def test_the_frame_is_the_canvas_with_28px_zoom_buttons() -> None:
+    sheet = STYLES.stylesheet()
+    assert "background:var(--pv-bg)" in sheet
+    assert "width:1.75rem" in sheet
+
+
+# -- the status, the description and the line of a node
+
+
+def test_a_node_with_a_status_and_a_description_has_a_title_a_badge_and_a_meta_line() -> None:
+    html = render(
+        ui.graph(
+            _node(
+                "a",
+                "Writer",
+                status=GraphStatus(text="Running", tone="accent"),
+                description="1.4 s",
+            ),
+            label="G",
+        )
+    )
+    title = html.index(">Writer</div>")
+    assert title < html.index(">Running</span>") < html.index(">1.4 s</div>")
+    assert "var(--pv-accent-soft)" in STYLES.stylesheet()
+
+
+def test_the_content_of_a_node_with_a_status_comes_after_the_meta_line() -> None:
+    html = render(
+        ui.graph(
+            _node(
+                "a",
+                "Writer",
+                status=GraphStatus(text="Running"),
+                description="in queue",
+                content=htmx.p("Details"),
+            ),
+            label="G",
+        )
+    )
+    assert html.index("in queue") < html.index("<p>Details</p>")
+    assert ">Writer</div>" in html
+
+
+def test_a_description_alone_has_no_badge() -> None:
+    html = render(ui.graph(_node("a", "Writer", description="not needed"), label="G"))
+    assert ">Writer</div>" in html
+    assert ">not needed</div>" in html
+    assert "<span" not in html
+
+
+def test_a_node_without_a_status_or_description_renders_as_before() -> None:
+    html = render(ui.graph(_node("a", "Plain", content=htmx.p("Rich")), label="G"))
+    assert "><p>Rich</p></div>" in html
+    assert html.count("Plain") == 1  # only the aria-label
+
+
+def test_the_text_of_a_status_and_of_a_description_is_escaped_and_not_blank() -> None:
+    html = render(
+        ui.graph(
+            _node("a", status=GraphStatus(text=HOSTILE), description=HOSTILE),
+            label="G",
+        )
+    )
+    assert "<script>" not in html
+    with pytest.raises((ValidationError, MarkupError)):
+        GraphStatus(text=" ")
+
+    with pytest.raises((ValidationError, MarkupError)):
+        _node("a", description=" ")
+
+
+def test_an_unknown_status_tone_is_refused() -> None:
+    with pytest.raises((ValidationError, MarkupError)):
+        GraphStatus(text="x", tone="loud")  # pyright: ignore[reportArgumentType]
+
+
+def test_a_dashed_node_has_a_dashed_edge_and_the_text_stays_as_it_is() -> None:
+    html = render(ui.graph(_node("a", line="dashed"), _node("b"), label="G"))
+    dashed = re.search(r'class="([^"]*)"[^>]*data-graph-node="a"', html) or re.search(
+        r'data-graph-node="a"[^>]*class="([^"]*)"', html
+    )
+    solid = re.search(r'data-graph-node="b"[^>]*class="([^"]*)"', html) or re.search(
+        r'class="([^"]*)"[^>]*data-graph-node="b"', html
+    )
+    assert dashed is not None
+    assert solid is not None
+    assert len(dashed.group(1).split()) == len(solid.group(1).split()) + 1
+    sheet = STYLES.stylesheet()
+    assert "border-style:dashed" in sheet
+    assert "opacity" not in sheet.split("border-style:dashed")[1].split("}")[0]
+
+
+def test_an_unknown_node_line_is_refused() -> None:
+    with pytest.raises((ValidationError, MarkupError)):
+        _node("a", line="wavy")
+
+
+# -- the legend
+
+
+def _legend_graph(*items: GraphLegendItem, **more: object) -> str:
+    return render(
+        ui.graph(
+            _node("a"),
+            _node("b"),
+            links=[_link("a", "b"), _link("a", "b", tone="success", line="dashed")],
+            label="G",
+            legend=items,
+            **more,  # pyright: ignore[reportArgumentType]
+        )
+    )
+
+
+def test_the_legend_draws_only_the_styles_some_link_uses() -> None:
+    html = _legend_graph(
+        GraphLegendItem(label="Hands over"),
+        GraphLegendItem(label="Optional", line="dashed"),
+        GraphLegendItem(label="Approved later", tone="success", line="dashed"),
+        GraphLegendItem(label="Failed", tone="error"),
+    )
+    assert "Hands over" in html
+    assert "Approved later" in html
+    assert "Optional" not in html
+    assert "Failed" not in html
+    assert html.index("Hands over") < html.index("Approved later")
+
+
+def test_a_legend_with_no_style_in_use_is_not_drawn() -> None:
+    html = _legend_graph(GraphLegendItem(label="Failed", tone="error"))
+    assert 'aria-label="Legend"' not in html
+    assert "Failed" not in html
+    assert 'aria-label="Legend"' not in _legend_graph()
+
+
+def test_the_legend_is_a_named_list_after_the_view_and_outside_the_zoom() -> None:
+    html = _legend_graph(GraphLegendItem(label="Hands over"), viewport=GraphViewport())
+    assert '<ul aria-label="Legend"' in html
+    assert html.index("data-graph-tools") < html.index('aria-label="Legend"')
+    # the zoom scales the canvas inside the view only: the legend follows the view, a child of the
+    # root, which is no part of the view
+    assert html.index("data-graph-canvas") < html.index('aria-label="Legend"')
+
+
+@pytest.mark.asyncio
+async def test_the_name_of_the_legend_is_a_text() -> None:
+    async with ctx.scope("t", Texts(graph_legend_label="Legenda")):
+        assert 'aria-label="Legenda"' in _legend_graph(GraphLegendItem(label="Hands over"))
+
+
+def test_an_unknown_legend_style_or_a_blank_label_is_refused() -> None:
+    with pytest.raises((ValidationError, MarkupError)):
+        GraphLegendItem(label="x", tone="loud")  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises((ValidationError, MarkupError)):
+        GraphLegendItem(label="x", line="wavy")  # pyright: ignore[reportArgumentType]
+
+    with pytest.raises((ValidationError, MarkupError)):
+        GraphLegendItem(label=" ")
+
+
+def test_the_samples_of_the_legend_are_styled_by_the_rules_of_the_links() -> None:
+    html = _legend_graph(
+        GraphLegendItem(label="Hands over"),
+        GraphLegendItem(label="Approved later", tone="success", line="dashed"),
+    )
+    legend = html[html.index('aria-label="Legend"') :]
+    # a sample is a path of the graph, with the tone and the line of its links: the rules of the
+    # root which draw the paths of the links draw it, there are none of its own
+    samples = re.findall(r"<line ([^>]*)>", legend)
+    assert samples == [
+        'x1="0" y1="4" x2="28" y2="4" data-graph-path="" data-graph-tone="info" '
+        'data-graph-line="solid"',
+        'x1="0" y1="4" x2="28" y2="4" data-graph-path="" data-graph-tone="success" '
+        'data-graph-line="dashed"',
+    ]
+    sample = re.search(r'<svg width="28" height="8" [^>]*class="([^"]+)"', legend)
+    assert sample
+    assert "stroke" not in STYLES.stylesheet().split(f".{sample.group(1)}{{")[1].split("}")[0]
+
+
+# -- picking a node: the button of its title and the current node
+
+
+def _picked(*more: GraphNode, **given: object) -> str:
+    return render(
+        ui.graph(  # pyright: ignore[reportCallIssue]
+            _node("a", "Writer", status=GraphStatus(text="Running"), action=_PICK_A),
+            _node("b", "Reader", action=_PICK_B),
+            _node("c", "Plain"),
+            *more,
+            links=[_link("a", "b"), _link("b", "c")],
+            label="G",
+            **given,  # pyright: ignore[reportArgumentType]
+        )
+    )
+
+
+_PICK_A = Action(endpoint="/pick/a", method="post")
+_PICK_B = Action(endpoint="/pick/b", method="get", busy=Target(id="panel"))
+
+
+def _title_buttons(html: str) -> Sequence[str]:
+    return re.findall(r"<button [^>]*data-graph-select[^>]*>[^<]*</button>", html)
+
+
+def test_the_title_of_a_node_with_an_action_is_a_button_which_sends_it() -> None:
+    html = _picked(id="flow")
+    writer, reader = _title_buttons(html)
+    assert 'type="button"' in writer
+    assert 'hx-post="/pick/a"' in writer
+    assert ">Writer</button>" in writer
+    assert 'id="-select-flow-a"' in writer
+    assert 'hx-get="/pick/b"' in reader
+    assert 'data-busy="panel"' in reader
+    # the button is the title, in its wrapper, which has the look of the title
+    assert re.search(r'<div class="[^"]+"><button [^>]*>Writer</button></div>', html)
+    # a node without a status shows its label as the button alone, with the plain look
+    assert re.search(r"<div><button [^>]*>Reader</button></div>", html)
+    # the plain node has no button and no current
+    plain = html[html.index('data-graph-node="c"') :]
+    assert "<button" not in plain.split("</div>")[0]
+
+
+def test_the_buttons_of_one_graph_are_synced_the_last_pick_winning() -> None:
+    html = _picked()
+    for button in _title_buttons(html):
+        assert 'hx-sync="closest [data-graph]:replace"' in button
+        assert "id=" not in button  # a graph without an id gives its buttons none
+
+
+def test_the_label_of_a_node_with_an_action_and_content_is_its_title_above_the_content() -> None:
+    html = render(ui.graph(_node("a", "Job", content=htmx.p("Steps"), action=_PICK_A), label="G"))
+    assert html.index(">Job</button>") < html.index("<p>Steps</p>")
+    assert "<div><p>Steps</p></div>" in html
+
+
+def test_the_current_node_with_an_action_is_marked_on_its_button() -> None:
+    html = _picked(current="a")
+    writer, reader = _title_buttons(html)
+    assert 'aria-current="true"' in writer
+    assert "aria-current" not in reader
+    assert html.count("aria-current") == 1
+
+
+def test_the_current_node_without_an_action_is_marked_on_the_node() -> None:
+    html = _picked(current="c")
+    assert re.search(r'<div [^>]*aria-current="true" data-graph-node="c"', html)
+    assert html.count("aria-current") == 1
+
+
+def test_a_current_key_which_names_no_node_is_refused() -> None:
+    with pytest.raises(MarkupError, match="The current node 'z' is not the key of a node"):
+        _picked(current="z")
+
+    with pytest.raises(MarkupError, match="The current node 'a' is not"):
+        render(ui.graph(label="G", current="a"))
+
+
+def test_nodes_without_an_action_render_as_before() -> None:
+    nodes = (
+        _node("a", "Writer", status=GraphStatus(text="Running"), description="1.4 s"),
+        _node("b", "Reader", content=htmx.p("Rich")),
+        _node("c", "Plain"),
+    )
+    html = render(ui.graph(*nodes, links=[_link("a", "b")], label="G", id="flow"))
+    assert "<button" not in html
+    assert "aria-current" not in html
+    assert "data-graph-select" not in html
+    assert ">Writer</div>" in html
+    assert "><p>Rich</p></div>" in html
+
+
+def test_a_picked_node_keeps_its_fill_and_gets_an_accent_edge_and_a_ring_on_focus() -> None:
+    sheet = STYLES.stylesheet()
+    edge = "light-dark(var(--pv-accent), var(--pv-accent-fg))"
+    # forced colours drop the shadow: a transparent outline, drawn there, is the second pixel
+    assert f"border-color:{edge};box-shadow:0 0 0 1px {edge};outline:1px solid transparent" in sheet
+    # the ring of the focus comes later, so it wins on a picked node with the focus
+    assert sheet.index("outline:1px solid transparent}") < sheet.index(
+        "[data-graph-select]:focus-visible){outline:2px"
+    )
+    # on the node which is current itself, and on the node whose title button is
+    assert "[data-graph-node][aria-current=true]{" in sheet
+    assert ":has(> * > [data-graph-select][aria-current=true]){" in sheet
+    # the ring is round the node, not the button, 2px with a gap of 2px
+    assert (
+        ":has(> * > [data-graph-select]:focus-visible)"
+        "{outline:2px solid var(--pv-focus);outline-offset:2px}"
+    ) in sheet
+    assert "min-height:1.5rem;margin-block:-0.125rem" in sheet
+    # the whole node is a target of the pointer
+    assert ":has(> * > [data-graph-select]){cursor:pointer}" in sheet
+
+
+def test_an_action_of_a_node_is_kept_through_a_live_message() -> None:
+    def live(current: str) -> str:
+        return render(
+            ui.graph(
+                _node("a", action=_PICK_A),
+                _node("b", action=_PICK_B),
+                links=[_link("a", "b")],
+                label="G",
+                id="flow",
+                live_endpoint="/events",
+                current=current,
+            )
+        )
+
+    # each message carries the current node it is sent with, the root as it was
+    first, second = live("a"), live("b")
+    assert 'id="-select-flow-a" type="button" aria-current="true"' in first
+    assert 'id="-select-flow-b" type="button" aria-current="true"' in second
+    assert first.split("<div", 2)[1] == second.split("<div", 2)[1]
+
+
+def test_a_graph_with_picked_nodes_is_the_root_of_a_view_whose_id_the_buttons_take() -> None:
+    @view
+    def flow() -> Node:
+        return ui.graph(_node("a", action=_PICK_A), label="G", current="a")
+
+    html = render(flow())
+    identifier = flow.target().id
+    assert f'id="-select-{identifier}-a"' in html
+
+
+def test_a_node_takes_an_action() -> None:
+    assert _node("a").action is None
+    assert _node("a", action=_PICK_A).action == _PICK_A
+
+
+def test_the_title_is_described_by_the_status_and_the_meta_line_and_says_the_label_once() -> None:
+    html = render(
+        ui.graph(
+            _node(
+                "a",
+                "Writer",
+                status=GraphStatus(text="Running"),
+                description="1.4 s",
+                action=_PICK_A,
+            ),
+            _node("b", "Reader", status=GraphStatus(text="Waiting"), action=_PICK_B),
+            _node("c", "Plain", description="in queue"),
+            label="G",
+            id="flow",
+        )
+    )
+    writer, reader = _title_buttons(html)
+    assert 'aria-describedby="-status-flow-a -meta-flow-a"' in writer
+    assert 'aria-describedby="-status-flow-b"' in reader
+    assert re.search(
+        r'<div id="-status-flow-a" class="[^"]+"><span [^>]*>Running</span></div>', html
+    )
+    assert re.search(r'<div id="-meta-flow-a" class="[^"]+">1.4 s</div>', html)
+    # the group of a node with an action has no name: the button says the label, once
+    assert re.search(r'<div id="flow-a" role="group" data-graph-node="a"', html)
+    assert html.count("Writer") == 1
+    assert html.count("Reader") == 1
+    # a node without an action is still a group named by its label, its parts without ids
+    assert re.search(r'<div id="flow-c" role="group" aria-label="Plain" data-graph-node="c"', html)
+    assert 'id="-meta-flow-c"' not in html
+
+
+def test_without_an_id_the_title_button_is_described_by_nothing() -> None:
+    html = render(
+        ui.graph(
+            _node("a", "Writer", status=GraphStatus(text="Running"), action=_PICK_A), label="G"
+        )
+    )
+    assert "aria-describedby" not in html
+    assert " id=" not in html
+    assert html.count("Writer") == 1
+
+
+def test_the_ids_of_the_title_buttons_and_their_parts_meet_no_id_of_a_node() -> None:
+    # a second graph whose id is the first one's and a suffix, and keys which end as the suffixes
+    def picked(*keys: str, graph_id: str) -> Node:
+        return ui.graph(
+            *(
+                _node(key, status=GraphStatus(text="Running"), description="x", action=_PICK_A)
+                for key in keys
+            ),
+            label=graph_id,
+            id=graph_id,
+        )
+
+    html = render(
+        htmx.div(
+            picked("a", "a-select", "a-status", "a-meta", graph_id="flow"),
+            picked("a", "flow-a", graph_id="flow_select"),
+            picked("a", graph_id="select"),
+        )
+    )
+    ids = re.findall(r' id="([^"]+)"', html)
+    assert len(ids) == len(set(ids))
+    assert len(ids) == 3 + 7 * 4
+
+
+# the pairs of a text and what it is drawn on which a node writes, over the surface, and the label
+# of a far link, drawn on the page
+def _far_pairs(colors: Mapping[str, str]) -> Sequence[tuple[str, str]]:
+    surface = colors["--pv-surface"]
+    paints = [paint for _, paint in TONES.values() if paint is not None]
+    node = [
+        ("var(--pv-text)", "var(--pv-surface)"),
+        ("var(--pv-muted)", "var(--pv-surface)"),
+        ("var(--pv-muted)", "var(--pv-fill)"),
+        ("var(--pv-accent-fg)", "var(--pv-accent-soft)"),
+        *((paint.text, paint.soft) for paint in paints),
+    ]
+    return [
+        (resolved(text, colors, surface), resolved(ground, colors, surface))
+        for text, ground in node
+    ]
+
+
+def _faded(color: str, page: str, opacity: float, /) -> str:
+    channels = " ".join(str(int(color[index : index + 2], 16)) for index in (1, 3, 5))
+    return composited(f"rgb({channels} / {opacity:g})", page)
+
+
+def test_what_steps_back_keeps_its_text_readable_in_both_schemes() -> None:
+    sheet = graph_module.STYLES.stylesheet()
+    node = re.search(r"\[data-graph-node\]\[data-graph-far\]\{opacity:([\d.]+)\}", sheet)
+    label = re.search(
+        r"\[data-graph-focus\] \[data-graph-text\]\[data-graph-far\]"
+        r"\{opacity:([\d.]+);fill:var\(--pv-muted\)\}",
+        sheet,
+    )
+    strokes = re.search(
+        r"\[data-graph-path\], \[data-graph-head\]\)\[data-graph-far\]\{opacity:([\d.]+)\}", sheet
+    )
+    assert node is not None
+    assert label is not None
+    assert strokes is not None
+    # the strokes step back further than any text
+    assert float(strokes.group(1)) < float(node.group(1))
+    for scheme in (0, 1):
+        colors = scheme_values(scheme)
+        page = colors["--pv-bg"]
+        for text, ground in _far_pairs(colors):
+            faded = float(node.group(1))
+            assert contrast(_faded(text, page, faded), _faded(ground, page, faded)) >= 4.5
+        faded = float(label.group(1))
+        assert contrast(_faded(colors["--pv-muted"], page, faded), page) >= 4.5

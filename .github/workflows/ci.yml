@@ -43,9 +43,16 @@ jobs:
       - name: Build
         run: uv build
 
+  # one job per browser, each well inside its time; the showcase keeps its data in memory, so the
+  # two jobs share nothing
   browser:
+    name: browser (${{ matrix.project }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, webkit]
 
     steps:
       - uses: actions/checkout@v7
@@ -55,16 +62,16 @@ jobs:
       - uses: ./.github/actions/setup
 
       - name: Install the browser
-        run: npx playwright install --with-deps chromium webkit
+        run: npx playwright install --with-deps ${{ matrix.project }}
 
       - name: Browser tests
-        run: make e2e
+        run: make e2e ARGS="--project=${{ matrix.project }}"
 
       - name: Keep the report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: playwright
+          name: playwright-${{ matrix.project }}
           path: |
             playwright-report/
             test-results/

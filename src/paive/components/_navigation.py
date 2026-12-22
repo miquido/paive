@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from math import ceil
 from typing import Annotated, Any, Final, Literal, Self
 from urllib.parse import urlencode, urlsplit, urlunsplit
@@ -14,6 +14,7 @@ from paive.components._base import (
     STATE_MOTION,
     TEXT_STYLES,
     Action,
+    ButtonSize,
     Target,
     accessible_name,
     adopts_id,
@@ -21,6 +22,7 @@ from paive.components._base import (
     focus_ring,
     named,
     own_id,
+    picked,
     relative_hint,
     selectable_id,
     selectable_key,
@@ -49,16 +51,16 @@ _TAB_ACTIVE: Final = {
     "border-bottom-color": "var(--pv-accent-fg)",
     "font-weight": 500,
 }
-# the indicator is the bottom border, one pixel over the baseline of the list; the padding below the
-# label makes up for it, so the tab is 36px high. The hidden copy of the label in the selected
-# weight (``::after``, written from ``data-label``) reserves its width, so a tab which is
+# the indicator is the bottom border, one pixel over the baseline of the list, below the padding of
+# the label: 8px above and below it, so the tab is 34px high. The hidden copy of the label in the
+# selected weight (``::after``, written from ``data-label``) reserves its width, so a tab which is
 # selected does not push its neighbours
 _TAB: Final = htmx.style(
     TEXT_STYLES["label-medium"],
     display="inline-flex",
     flex_direction="column",
     align_items="center",
-    padding="0.5rem 0.75rem calc(0.75rem - 2px)",
+    padding="0.5rem 0.75rem",
     font_family="inherit",
     font_weight=400,
     color="var(--pv-muted)",
@@ -89,6 +91,12 @@ _TAB: Final = htmx.style(
         '[aria-selected="true"]': _TAB_ACTIVE,
     },
 )
+# the small tab, for the toolbar of a card: 4px above and below the label, 26px high with the
+# indicator, in the small text; the hidden copy of the label follows its size
+_TAB_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
+    "medium": None,
+    "small": htmx.style(TEXT_STYLES["paragraph-small"], padding="0.25rem 0.5rem"),
+}
 # a tab with an icon: the icon and the label are a row, the label is the one the hidden bold copy is
 # of, so the copy is as wide as the icon and its gap, too. The icon is the colour of icons beside a
 # label, and the colour of the text when the tab is under the pointer, selected or current
@@ -157,6 +165,7 @@ _PAGINATION_STATUS: Final = htmx.style(
 STYLES: Final = Styles.of(
     _TABS,
     _TAB,
+    (style for style in _TAB_SIZES.values() if style is not None),
     _TAB_ICON_ROW,
     _TAB_WITH_ICON,
     _TAB_PANEL,
@@ -177,8 +186,12 @@ def _tab_content(label: str, icon_name: IconName | None, /) -> Child:
     return htmx.span(icon(icon_name, size="small"), label, css=_TAB_ICON_ROW)
 
 
-def _tab_styles(icon_name: IconName | None, /) -> Sequence[Style]:
-    return [_TAB] if icon_name is None else [_TAB, _TAB_WITH_ICON]
+def _tab_styles(icon_name: IconName | None, size: ButtonSize, /) -> Sequence[Style]:
+    return [
+        _TAB,
+        *picked(_TAB_SIZES, size, "tab size"),
+        *([] if icon_name is None else [_TAB_WITH_ICON]),
+    ]
 
 
 class NavTab(State):
@@ -215,6 +228,7 @@ def nav_tabs(
     current: Address,
     target: Target,
     label: str,
+    size: ButtonSize = "medium",
 ) -> Node:
     """Tabs: buttons loading their panel into ``target``, each from the ``endpoint`` of its
     ``NavTab``.
@@ -243,6 +257,9 @@ def nav_tabs(
         tabs.
     label : str
         Names the navigation for assistive technology.
+    size : ButtonSize
+        ``"medium"`` tabs are 34px high with 14px text; ``"small"`` ones are 26px high with 12px
+        text, for the toolbar of a card.
     """
     # an address is written as the request carries it, and compared without what it carries
     current_address: str = comparable(address(current))
@@ -278,7 +295,7 @@ def nav_tabs(
                 # a newer click replaces the request of the one before - its panel is stale
                 hx_sync="closest nav:replace",
                 data={TAB_LABEL: tab.label},
-                css=_tab_styles(tab.icon),
+                css=_tab_styles(tab.icon, size),
             )
             for index, tab in enumerate(items)
         ],
@@ -589,6 +606,7 @@ def tabs(
     id: str | Target,  # noqa: A002
     current: str | None = None,
     loading: str | None = None,
+    size: ButtonSize = "medium",
 ) -> Node:
     """A tab widget which switches between panels of the page without asking the server.
 
@@ -604,6 +622,8 @@ def tabs(
     one) and keeps what it got. ``label`` names the tab list, ``id`` is the prefix of every id of
     the widget and ``current`` the key of the tab shown first, the first tab when not given.
     ``loading`` is the text of the placeholder of a ``LazyTab`` which gave no ``placeholder``.
+    ``size`` is ``"medium"`` (34px high tabs with 14px text) or ``"small"`` (26px and 12px, for the
+    toolbar of a card).
     """
     texts: Texts = state_of(Texts)
     loading = texts.tabs_loading if loading is None else loading
@@ -640,7 +660,7 @@ def tabs(
                     # only the selected tab is in the tab order, the arrow keys move between them
                     tabindex=0 if item.key == current else -1,
                     data={TAB_LABEL: item.label},
-                    css=_tab_styles(item.icon),
+                    css=_tab_styles(item.icon, size),
                 )
                 for item in items
             ],

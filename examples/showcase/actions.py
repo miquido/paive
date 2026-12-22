@@ -1,6 +1,8 @@
 """What changes the data: forms, deletions, the title, the Markdown preview and the chat."""
 
 import asyncio
+import re
+from collections import UserDict
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -32,6 +34,8 @@ from paive import (
 )
 from paive.components import (
     QUERY_PARAM,
+    Action,
+    ChatApproval,
     ChatAttachment,
     ChatAttachments,
     ChatPending,
@@ -383,7 +387,8 @@ async def _reply(text: str, attachments: Sequence[ChatAttachment]) -> AsyncItera
     A message with "slow" in it is answered slowly, long enough to press Stop; one with "fail"
     breaks after the reply has begun, which leaves the reply interrupted; one with "broken" breaks
     before anything is answered, which the log says and the composer gets the text back for; one
-    with "late" waits before it answers, long enough to press Stop before anything is placed.
+    with "late" waits before it answers, long enough to press Stop before anything is placed; one
+    with "refund" asks the reader on the way to approve a refund.
     """
     if "broken" in text.lower():
         raise RuntimeError("The answer broke before it began")
@@ -411,6 +416,12 @@ async def _reply(text: str, attachments: Sequence[ChatAttachment]) -> AsyncItera
         await asyncio.sleep(pace)
 
     yield _search(query, CHAT_ARTICLES, ChatStatus(text="Done", tone="success"), step)
+    # a message about a refund is answered by a step which turns into a question to the reader
+    if "refund" in text.lower():
+        yield refund_step(ChatPending(), key)
+        await asyncio.sleep(pace)
+        yield refund_step(refund_request(key), key)
+
     words = (
         f"You said: **{query}**. We read {CHAT_ARTICLES} help articles about it, and this reply "
         "grows a few words at a time, as a reply which is still being written does. Press Stop "
@@ -434,6 +445,81 @@ async def _reply(text: str, attachments: Sequence[ChatAttachment]) -> AsyncItera
     )
 
 
+# the key of a refund step: one of each chat page shown, or the key of the reply which asked for one
+REFUND_KEY = re.compile(r"(?:page-)?[0-9a-f]{12}")
+
+
+class Decisions(UserDict[str, ChatStatus]):
+    """What was chosen for each refund step, by its key; a mapping which changes, as a `State`
+    holds only ones which do not."""
+
+
+class Refunds(State):
+    """The choices of the refund steps: one record of the application, entered into its context.
+
+    The first choice holds: another one sent for the same step (from a second tab, or a page left
+    open) is answered with the step as it was decided.
+    """
+
+    decided: Decisions
+
+
+def refund_step(status: ChatStatus | ChatPending | ChatApproval, key: str, /) -> Node:
+    """The step which asks the reader to approve a refund, and says what was chosen."""
+    return ui.chat_step(
+        "Approve the refund",
+        ui.key_values(Term(name="Order", value="1042"), Term(name="Amount", value="8.50")),
+        description="8.50 to order 1042",
+        status=status,
+        at=datetime.now(UTC),
+        id=f"chat-refund-{key}",
+    )
+
+
+async def _decided(request: Request, status: ChatStatus, /) -> Response:
+    # the step again, saying what was chosen first
+    key = request.path_params["key"]
+    if REFUND_KEY.fullmatch(key) is None:
+        return refusal("No such refund.", status_code=404)
+
+    return update(refund_step(ctx.state(Refunds).decided.setdefault(key, status), key))
+
+
+async def chat_approve(request: Request) -> Response:
+    return await _decided(request, ChatStatus(text="Approved", tone="success"))
+
+
+async def chat_reject(request: Request) -> Response:
+    return await _decided(request, ChatStatus(text="Rejected", tone="error"))
+
+
+def refund_request(key: str, /) -> ChatApproval:
+    """What the refund step of ``key`` waits for, its buttons asking the handlers above."""
+    return ChatApproval(
+        prompt="Support wants to refund 8.50 to order 1042. Approve?",
+        approve=Action(endpoint=Endpoint(chat_approve, key=key)),
+        reject=Action(endpoint=Endpoint(chat_reject, key=key)),
+    )
+
+
+def unsent_message(status: ChatStatus, /, *, retry: bool) -> Node:
+    """A message of the reader which failed, with Retry, or was sent once it was retried."""
+    return ui.chat_message(
+        "Is a refund possible for order 1042?",
+        author="Ada Lovelace",
+        side="outgoing",
+        at=datetime.now(UTC),
+        status=status,
+        id="chat-unsent",
+        retry=Action(endpoint=chat_retry) if retry else None,
+    )
+
+
+async def chat_retry(request: Request) -> Response:
+    """Send the failed message again: this time it goes."""
+    return update(unsent_message(ChatStatus(text="Sent"), retry=False))
+
+
 def _search(text: str, read: int, status: ChatStatus | ChatPending, step: str, /) -> Node:
     return ui.chat_step(
         "Searched the help articles",
@@ -448,16 +534,37 @@ def _search(text: str, read: int, status: ChatStatus | ChatPending, step: str, /
 
 
 async def advance_stage(request: Request) -> Response:
-    """Move a stage of the release pipeline on: the whole graph, drawn again, is the answer."""
+    """Move a stage of the release pipeline on: the whole graph, drawn again, is the answer, with
+    the stage which was picked (the query ``picked``) still picked."""
     if data.advance_stage(request.path_params["key"]) is None:
         return refusal(ctx.state(ShowcaseTexts).no_such_stage, status_code=404)
 
-    return update(views.pipeline())
+    picked = request.query_params.get("picked")
+    return update(views.pipeline(picked if picked in data.PIPELINE else None))
+
+
+async def pick_stage(request: Request) -> Response:
+    """A stage picked: the whole graph again, with the stage as the current one."""
+    key = request.path_params["key"]
+    if key not in data.PIPELINE:
+        return refusal(ctx.state(ShowcaseTexts).no_such_stage, status_code=404)
+
+    return update(views.pipeline(key))
 
 
 async def rebuild_jobs(request: Request) -> Response:
     """Answer with the whole graph of the jobs again: a graph with a viewport keeps its zoom."""
     return update(views.large_pipeline())
+
+
+async def pick_job(request: Request) -> Response:
+    """A job picked: the whole graph of the jobs again, with the job as the current one; the zoom
+    is kept."""
+    key = request.path_params["key"]
+    if key not in views.LARGE_KEYS:
+        return refusal(ctx.state(ShowcaseTexts).no_such_stage, status_code=404)
+
+    return update(views.large_pipeline(key))
 
 
 async def add_service(request: Request) -> Response:

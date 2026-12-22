@@ -39,6 +39,7 @@ from paive.components._base import (
 from paive.components._buttons import live_attributes
 from paive.components._fields import (
     FIELD,
+    FIELD_FOCUS_TRANSITION,
     FIELD_INPUT,
     FIELD_LABEL,
     FIELD_LABEL_WHAT,
@@ -73,17 +74,16 @@ _BOX: Final = htmx.style(
     padding="calc(0.25rem - 1px)",
     min_height="2rem",
     when={
-        ':not(:focus-within):has(> input[aria-invalid="true"])': {
-            "box-shadow": "inset 0 -2px 0 var(--pv-bad)"
-        },
+        ':not(:focus-within):has(> input[aria-invalid="true"])': {"--bar-error": "100%"},
         ":focus-within": {
             "outline": "2px solid transparent",
             "outline-offset": "-2px",
-            "box-shadow": "inset 0 -2px 0 var(--pv-focus)",
+            "--bar-focus": "100%",
+            "transition": FIELD_FOCUS_TRANSITION,
         },
         ":has(> input:disabled)": {
             "color": "var(--pv-text-disabled)",
-            "background": "var(--pv-bg)",
+            "background-color": "var(--pv-bg)",
             "cursor": "not-allowed",
         },
     },

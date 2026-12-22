@@ -252,14 +252,19 @@ test("says the label of the collapse button in a tip while collapsed", async ({ 
   // expanded by its click, the button has no tip, and Escape is left to the page
   await toggle(page).click();
   await expect(tip(page)).toBeHidden();
-  const escaped = page.evaluate(
-    () =>
-      new Promise((resolve) => {
-        document.addEventListener("keydown", (event) => resolve(event.key), { once: true });
-      }),
-  );
+  // the listener is in place before the key is pressed: a promise not awaited first could be
+  // listening only after the key went by
+  await page.evaluate(() => {
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        document.documentElement.dataset.testKey = event.key;
+      },
+      { once: true },
+    );
+  });
   await page.keyboard.press("Escape");
-  expect(await escaped).toBe("Escape");
+  await expect(page.locator("html")).toHaveAttribute("data-test-key", "Escape");
   // and the keyboard focus shows the tip as well, collapsed
   await page.mouse.move(AWAY, AWAY);
   await toggle(page).click();

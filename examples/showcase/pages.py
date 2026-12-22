@@ -5,6 +5,7 @@ import csv
 import io
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 from haiway import ValidationError, ctx
 from starlette.exceptions import HTTPException
@@ -31,6 +32,7 @@ from paive import (
     update,
 )
 from paive.components import (
+    ChartPending,
     ChatAttachment,
     ChatStatus,
     Crumb,
@@ -119,7 +121,9 @@ async def dashboard(request: Request) -> Response:
                 ui.donut_chart(
                     "Tasks by assignee",
                     data=[Datum(label=name, value=by_assignee.get(name, 0)) for name in ASSIGNEES],
+                    description="All tasks",
                     center=str(total),
+                    center_description="tasks",
                 ),
                 title="Assignees",
                 heading_level=2,
@@ -142,6 +146,7 @@ async def dashboard(request: Request) -> Response:
                         )
                         for status in STATUSES
                     ],
+                    description="Tasks by status, per assignee",
                     stacked=True,
                 ),
                 title="Workload",
@@ -160,14 +165,30 @@ async def dashboard(request: Request) -> Response:
                 ui.hstack(
                     ui.text("Last week", tone="muted", size="small"),
                     ui.sparkline(2, 4, 3, 6, 5, label="Finished"),
+                    ui.sparkline(3, 3, 5, 4, 6, label="Opened", size="small"),
                 ),
                 title="Throughput",
+                heading_level=2,
+            ),
+            ui.card(
+                ui.bar_chart("Reviews being counted", data=ChartPending()),
+                title="Loading",
+                heading_level=2,
+            ),
+            ui.card(
+                ui.bar_chart(
+                    "Reviews per reviewer",
+                    data=[],
+                    description="This week",
+                    orientation="horizontal",
+                ),
+                title="No data",
                 heading_level=2,
             ),
             min="large",
             label="Charts",
         ),
-        ui.columns(
+        ui.grid(
             ui.section(
                 ui.meter("Share of tasks done", value=done / total if total else 0, high=0.8),
                 ui.progress("Sprint", value=0.6),
@@ -193,7 +214,7 @@ async def dashboard(request: Request) -> Response:
                 title="Newest",
                 actions=ui.link_button("All tasks", href=tasks, variant="ghost"),
             ),
-            layout="even",
+            min="medium",
         ),
         current=dashboard,
     )
@@ -324,6 +345,17 @@ async def task_page(request: Request) -> Response:
                         content=ui.vstack(
                             ui.json_view(metadata, label="Metadata"),
                             ui.json_block(metadata, label="As JSON"),
+                            ui.copy_value(f"run_{task.id}"),
+                            ui.json_view(
+                                {
+                                    "tags": ["first"],
+                                    "steps": ["plan", "answer"],
+                                    "limits": {"depth": 3},
+                                    **{f"input_{number}": number for number in range(1, 9)},
+                                },
+                                label="Inputs of the last run",
+                                max_items=3,
+                            ),
                             ui.hstack(
                                 htmx.code(f"/tasks/{task.id}", id=address.id),
                                 ui.copy_button(value=address, label="Copy the address"),
@@ -679,11 +711,48 @@ async def chat_events(request: Request) -> Response:
     return event_stream_response(announcements())
 
 
+# the pages of earlier messages the chat loads as the reader scrolls up, two messages each
+CHAT_EARLIER_PAGES = 3
+
+
+async def chat_earlier(request: Request) -> Response:
+    """The messages before those shown: another ``chat_earlier`` first while more remain."""
+    try:
+        page = int(request.query_params.get("page", "1"))
+
+    except ValueError:
+        page = 1
+
+    page = min(max(page, 1), CHAT_EARLIER_PAGES)
+    return fragment_response(
+        htmx.fragment(
+            (
+                ui.chat_earlier(endpoint=Endpoint(chat_earlier, query={"page": page + 1}))
+                if page < CHAT_EARLIER_PAGES
+                else ui.chat_notice("This is the start of the conversation.")
+            ),
+            *(
+                ui.chat_message(
+                    f"An earlier message, {page}.{number}.",
+                    author="Support" if number % 2 else "You",
+                    side="incoming" if number % 2 else "outgoing",
+                    id=f"chat-earlier-{page}-{number}",
+                )
+                for number in (2, 1)
+            ),
+        )
+    )
+
+
 async def chat(request: Request) -> Response:
+    # the refund step of this page: its own key, so each page shown asks anew
+    refund = f"page-{uuid4().hex[:12]}"
     return views.shell(
         request,
         "Chat",
         ui.chat_log(
+            # loads the earlier messages when the reader scrolls up to it
+            ui.chat_earlier(endpoint=chat_earlier),
             ui.chat_message("Hello! How can we help?", author="Support", at=datetime.now(UTC)),
             ui.chat_step(
                 "Looked up your order",
@@ -698,7 +767,12 @@ async def chat(request: Request) -> Response:
                 status=ChatStatus(text="Failed: the carrier did not answer", tone="error"),
                 at=datetime.now(UTC),
             ),
-            ui.chat_notice("Earlier messages were archived."),
+            ui.chat_notice("Earlier messages were archived.", at=datetime.now(UTC)),
+            actions.unsent_message(ChatStatus(text="Failed · not sent", tone="error"), retry=True),
+            actions.refund_step(actions.refund_request(refund), refund),
+            ui.chat_notice(
+                "The conversation was shortened to fit.", tone="warning", at=datetime.now(UTC)
+            ),
             ui.chat_message(
                 "Here is the export of your recent activity.",
                 author="Support",
@@ -721,7 +795,10 @@ async def chat(request: Request) -> Response:
             endpoint=actions.chat_send,
             target=CHAT_LOG,
             label="Your message",
-            hint="Enter sends, Shift+Enter adds a line.",
+            placeholder="Message support…",
+            autofocus=True,
+            # what the field takes; while it holds a message, the keys are told in its place
+            hint="Text, Markdown, CSV, PDF or images, up to 1 MB each.",
             attachments=actions.CHAT_FILES,
         ),
         current=chat,

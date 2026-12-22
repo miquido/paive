@@ -213,6 +213,12 @@ class ChartText(State):
     sparkline : str
         The accessible name of a sparkline - ``{label}``, ``{count}``, ``{first}``, ``{last}``,
         ``{low}``, ``{high}``.
+    loading : str
+        What a chart given a ``ChartPending`` without a text of its own says while its data
+        is on the way; not empty.
+    key_hint : str
+        The description of a drawing which takes the focus: how its values are read with the
+        keys; not empty.
     """
 
     category_head: Annotated[str, Verifier(_filled)] = "Category"
@@ -242,6 +248,8 @@ class ChartText(State):
     sparkline: Annotated[
         str, Verifier(_template("label", "count", "first", "last", "low", "high"))
     ] = "{label}: {count} values, first {first}, last {last}, lowest {low}, highest {high}"
+    loading: Annotated[str, Verifier(_filled)] = "Loading"
+    key_hint: Annotated[str, Verifier(_filled)] = "Arrow keys move between the values."
 
 
 class DiffGutter(State):
@@ -507,8 +515,14 @@ class Texts(State):
         ``ui.copy_button``: the button.
     copy_button_copied_label : str
         ``ui.copy_button``: announced once its text was copied.
+    copy_value_label : str
+        ``ui.copy_value``: the name of its button - ``{value}``, the text copied.
+    json_view_keys, json_view_items : str
+        ``ui.json_view``: the size of an object or of an array - ``{count}``.
+    json_view_one_key, json_view_one_item : str
+        The same for one member, with no placeholder.
     json_view_more : str
-        ``ui.json_view``: the members left out - ``{count}``.
+        ``ui.json_view``: the link which opens the members beyond ``max_items`` - ``{count}``.
     editable_edit_label : str
         ``ui.editable``: the Edit button.
     edit_form_save_label, edit_form_cancel_label : str
@@ -584,6 +598,13 @@ class Texts(State):
         ``ui.typing``, and ``ui.chat_message`` while it is pending.
     chat_step_pending_text : str
         ``ui.chat_step`` while it is pending.
+    chat_step_waiting_text : str
+        ``ui.chat_step`` with a ``ChatApproval``: the status while it waits for the reader.
+    chat_step_approve_label, chat_step_reject_label : str
+        ``ui.chat_step`` with a ``ChatApproval``: the buttons which approve and reject.
+    chat_message_retry_label : str
+        ``ui.chat_message`` with ``retry``: the button which sends the message again; it is read
+        with the text of the message, which tells two of them apart.
     chat_stopped_text, chat_interrupted_text : str
         The status of a pending ``ui.chat_message`` or ``ui.chat_step`` whose stream ended before
         it was done: stopped by the reader (Stop of ``ui.chat_composer``), or ended otherwise.
@@ -596,6 +617,23 @@ class Texts(State):
     chat_attachment_download_label : str
         ``ui.chat_message``: the name of the button which saves a ``ChatAttachment`` - ``{name}``
         is the name of the file, and has to be in it.
+    chat_composer_keys_text : str
+        ``ui.chat_composer``: shown under the field in place of its hint while it holds a text or
+        files - what Enter and Shift+Enter do; not empty.
+    chat_composer_not_sent_text : str
+        ``ui.chat_composer``: its error after a send which got no answer at all; not empty.
+    chat_composer_wrong_type, chat_composer_too_large, chat_composer_too_many : str
+        ``ui.chat_composer`` with ``ChatAttachments``: the word on the chip of a file which is
+        refused - of a type it does not take, too large, one too many; not empty. The reason in
+        full is the error under the field (``drop_zone_wrong_type`` and the others).
+    chat_earlier_loading : str
+        ``ui.chat_earlier``: what it says while it loads the earlier messages; not empty.
+    chat_earlier_failed : str
+        ``ui.chat_earlier``: what it says in place of ``chat_earlier_loading`` once a load of the
+        earlier messages failed, until the next one begins; not empty.
+    chat_log_new_text : str
+        ``ui.chat_log``: the button which goes to the messages that arrived while the reader was
+        scrolled up - ``{count}`` is their number, and has to be in it.
     file_size_bytes_text, file_size_kilobytes_text, file_size_megabytes_text : str
         ``ui.chat_message``, ``ui.chat_composer``, ``ui.drop_zone``: the size of a file - the
         chips of a ``ChatAttachment``, the files a composer holds and those a drop zone lists -
@@ -615,11 +653,12 @@ class Texts(State):
         ``ui.drop_zone``: the name of the button which removes a file from the list - ``{name}``
         is the name of the file. A text without it is followed by the name.
     drop_zone_cancel_label : str
-        ``ui.drop_zone``: the name of the button of a file which cancels the upload of the form
-        while it is sent - ``{name}`` is the name of the file. A text without it is followed by the
-        name.
+        ``ui.drop_zone``, and ``ui.chat_composer`` with ``ChatAttachments``: the name of the button
+        of a file which cancels the upload of the form while it is sent (of the composer: the whole
+        message) - ``{name}`` is the name of the file. A text without it is followed by the name.
     drop_zone_uploading : str
-        ``ui.drop_zone``: what a file listed says while the form is sent.
+        ``ui.drop_zone``, and ``ui.chat_composer`` with ``ChatAttachments``: what a file says while
+        the form is sent.
     drop_zone_wrong_type, drop_zone_too_large, drop_zone_too_many : str
         ``ui.drop_zone``: what the script says of a file which is refused - of a type the zone does
         not accept (``{name}``), above the size it takes (``{name}`` and ``{limit}``, the size as a
@@ -634,6 +673,8 @@ class Texts(State):
     graph_zoom_in_label, graph_zoom_out_label, graph_fit_label : str
         ``ui.graph`` with a viewport: the names of the buttons which zoom in, zoom out and fit the
         graph to its view; not empty.
+    graph_legend_label : str
+        ``ui.graph`` with a legend: the name of the list of its samples; not empty.
     waterfall_span_text : str
         ``ui.waterfall``: what a row says to assistive technology in place of its bar - ``{start}``
         (from the start of the axis) and ``{duration}``, written by the ``format`` of the
@@ -643,6 +684,19 @@ class Texts(State):
         duration) says in place of ``waterfall_span_text`` - ``{start}``, which is required, and
         no other placeholder: how long it has run is not said, so the text stays the same from one
         message of a live waterfall to the next.
+    waterfall_running : str
+        ``ui.waterfall``: the word after the duration so far of a span which is still running,
+        shown muted; not empty.
+    waterfall_events_text : str
+        ``ui.waterfall``: the title of the list of the events (``WaterfallMark``) of a span, in its
+        details; not empty.
+    waterfall_events_spoken_text : str
+        ``ui.waterfall``: the events of a span in the words of its row said to assistive
+        technology - ``{events}`` is each event (``waterfall_mark_text``), joined by "; ", and has
+        to be in it.
+    waterfall_mark_text : str
+        ``ui.waterfall``: one event of a span - ``{label}`` and ``{time}`` (from the start of the
+        axis, written by the ``format`` of the waterfall); both are required.
     waterfall_success_text, waterfall_warning_text, waterfall_error_text : str
         ``ui.waterfall``: the tone of a span (``success``, ``warning``, ``error``) said to assistive
         technology after its start and duration; not empty. The ``info`` tone says nothing.
@@ -708,7 +762,14 @@ class Texts(State):
     code_block_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
     copy_button_label: Annotated[str, Verifier(_filled)] = "Copy"
     copy_button_copied_label: Annotated[str, Verifier(_filled)] = "Copied"
-    json_view_more: Annotated[str, Verifier(_template("count"))] = "… {count} more"
+    copy_value_label: Annotated[str, Verifier(_filled_template("value", required={"value"}))] = (
+        "Copy {value}"
+    )
+    json_view_keys: Annotated[str, Verifier(_template("count"))] = "{count} keys"
+    json_view_one_key: Annotated[str, Verifier(_template())] = "1 key"
+    json_view_items: Annotated[str, Verifier(_template("count"))] = "{count} items"
+    json_view_one_item: Annotated[str, Verifier(_template())] = "1 item"
+    json_view_more: Annotated[str, Verifier(_template("count"))] = "{count} more"
     editable_edit_label: Annotated[str, Verifier(_filled)] = "Edit"
     edit_form_save_label: Annotated[str, Verifier(_filled)] = "Save"
     edit_form_cancel_label: Annotated[str, Verifier(_filled)] = "Cancel"
@@ -757,8 +818,12 @@ class Texts(State):
     chat_composer_label: Annotated[str, Verifier(_filled)] = "Message"
     chat_composer_send_label: Annotated[str, Verifier(_filled)] = "Send"
     chat_composer_stop_label: Annotated[str, Verifier(_filled)] = "Stop"
-    typing_text: str = "Typing…"
-    chat_step_pending_text: Annotated[str, Verifier(_filled)] = "In progress…"
+    typing_text: str = "Writing…"
+    chat_step_pending_text: Annotated[str, Verifier(_filled)] = "Working…"
+    chat_step_waiting_text: Annotated[str, Verifier(_filled)] = "Waiting for you"
+    chat_step_approve_label: Annotated[str, Verifier(_filled)] = "Approve"
+    chat_step_reject_label: Annotated[str, Verifier(_filled)] = "Reject"
+    chat_message_retry_label: Annotated[str, Verifier(_filled)] = "Retry"
     chat_stopped_text: Annotated[str, Verifier(_filled)] = "Stopped"
     chat_interrupted_text: Annotated[str, Verifier(_filled)] = "Interrupted"
     chat_composer_attach_label: Annotated[str, Verifier(_filled)] = "Attach files"
@@ -768,6 +833,22 @@ class Texts(State):
     chat_attachment_download_label: Annotated[
         str, Verifier(_filled_template("name", required={"name"}))
     ] = "Download {name}"
+    chat_composer_keys_text: Annotated[str, Verifier(_filled)] = (
+        "Enter sends, Shift+Enter adds a line"
+    )
+    chat_composer_not_sent_text: Annotated[str, Verifier(_filled)] = (
+        "Not sent. Check the connection and try again."
+    )
+    chat_composer_wrong_type: Annotated[str, Verifier(_filled)] = "Not supported"
+    chat_composer_too_large: Annotated[str, Verifier(_filled)] = "Too large"
+    chat_composer_too_many: Annotated[str, Verifier(_filled)] = "Too many"
+    chat_earlier_loading: Annotated[str, Verifier(_filled)] = "Loading earlier messages"
+    chat_earlier_failed: Annotated[str, Verifier(_filled)] = (
+        "Couldn't load earlier messages. Scroll up to retry."
+    )
+    chat_log_new_text: Annotated[
+        str, Verifier(_filled_client_template("count", required={"count"}))
+    ] = "New messages: {count}"
     file_size_bytes_text: Annotated[str, Verifier(_filled_template("size", required={"size"}))] = (
         "{size} byte"
     )
@@ -814,12 +895,21 @@ class Texts(State):
     graph_zoom_in_label: Annotated[str, Verifier(_filled)] = "Zoom in"
     graph_zoom_out_label: Annotated[str, Verifier(_filled)] = "Zoom out"
     graph_fit_label: Annotated[str, Verifier(_filled)] = "Fit to view"
+    graph_legend_label: Annotated[str, Verifier(_filled)] = "Legend"
     waterfall_span_text: Annotated[
         str, Verifier(_filled_template("start", "duration", required={"start", "duration"}))
     ] = "starts at +{start}, lasts {duration}"
     waterfall_running_text: Annotated[
         str, Verifier(_filled_template("start", required={"start"}))
     ] = "starts at +{start}, still running"
+    waterfall_running: Annotated[str, Verifier(_filled)] = "running"
+    waterfall_events_text: Annotated[str, Verifier(_filled)] = "Events"
+    waterfall_events_spoken_text: Annotated[
+        str, Verifier(_filled_template("events", required={"events"}))
+    ] = "Events: {events}"
+    waterfall_mark_text: Annotated[
+        str, Verifier(_filled_template("label", "time", required={"label", "time"}))
+    ] = "{label} · {time}"
     waterfall_success_text: Annotated[str, Verifier(_filled)] = "succeeded"
     waterfall_warning_text: Annotated[str, Verifier(_filled)] = "with a warning"
     waterfall_error_text: Annotated[str, Verifier(_filled)] = "failed"

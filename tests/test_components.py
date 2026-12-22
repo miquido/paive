@@ -19,10 +19,10 @@ from paive.components import (
     Option,
     Row,
     Target,
-    Tone,
 )
 from paive.components import _buttons as components_buttons
 from paive.components._base import (
+    ACCENT_TINT,
     HEADINGS,
     SPINNER,
     STATE_MOTION,
@@ -324,11 +324,11 @@ def _declared(style: Style, property_: str, /) -> str | None:
 @pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
 @pytest.mark.parametrize(
     ("base", "tones"),
-    [(_BADGE, TONE_TINTS), (_TAG, TONE_TINTS)],
-    ids=["badge", "tag"],
+    [(_BADGE, TONE_TINTS), (_TAG, TONE_TINTS), (_BADGE, {"accent": ACCENT_TINT})],
+    ids=["badge", "tag", "badge-accent"],
 )
 def test_the_text_of_a_badge_and_a_tag_is_readable_on_their_tint(
-    scheme: int, base: Style, tones: Mapping[Tone, Style | None]
+    scheme: int, base: Style, tones: Mapping[str, Style | None]
 ) -> None:
     colors = scheme_values(scheme)
     # a tint is read over the surface and over the page
@@ -394,6 +394,7 @@ def test_link_button_and_others() -> None:
     assert 'role="alert"' in render(message("bad", tone="error"))
     assert 'role="status"' in render(message("ok", tone="success"))
     assert _name(TONE_TINTS["warning"]) in render(badge("beta", tone="warning"))
+    assert _name(ACCENT_TINT) in render(badge("running", tone="accent"))
     assert "<h3>Title</h3>" in render(card(htmx.p("body"), title="Title"))
 
 
@@ -1013,7 +1014,9 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "button",
         "button_group",
         "card",
+        "chat_closed",
         "chat_composer",
+        "chat_earlier",
         "chat_log",
         "chat_message",
         "chat_notice",
@@ -1027,6 +1030,7 @@ def test_ui_exposes_every_component_as_the_function_of_its_module() -> None:
         "combobox",
         "confirm_dialog",
         "copy_button",
+        "copy_value",
         "date_field",
         "datetime_field",
         "dialog",
@@ -1367,6 +1371,7 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
         "button": lambda i: ui.button("x", id=i),
         "icon_button": lambda i: ui.icon_button("check", "X", id=i),
         "copy_button": lambda i: ui.copy_button(value="x", id=i),
+        "copy_value": lambda i: ui.copy_value("x", id=i),
         "field": lambda i: ui.field("F", name="f", id=i),
         "select": lambda i: ui.select("S", name="s", options=["a"], id=i),
         "text_area": lambda i: ui.text_area("T", name="t", id=i),
@@ -1410,6 +1415,7 @@ def test_the_own_id_of_every_component_is_a_text_or_a_target_by_one_rule() -> No
         "chat_notice": lambda i: ui.chat_notice("x", id=i),
         "chat_step": lambda i: ui.chat_step("x", id=i),
         "chat_composer": lambda i: ui.chat_composer(endpoint="/c", target="#l", id=i),
+        "chat_closed": lambda i: ui.chat_closed("Closed", id=i),
         "bar_chart": lambda i: ui.bar_chart("T", data=[Datum(label="a", value=1)], id=i),
     }
     for name, build in builders.items():

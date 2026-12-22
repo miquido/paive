@@ -22,6 +22,7 @@ OTHERWISE: Mapping[tuple[str, str], str] = {
     ("ui.json_view", "more"): "the text said of the members which are not listed",
     ("ui.tabs", "current"): "the key of the tab shown first",
     ("ui.waterfall", "current"): "the key of the span being examined",
+    ("ui.graph", "current"): "the key of the node which is picked",
     ("ui.waterfall", "more"): "the text said of the spans which are not listed",
     ("Row", "current"): "whether the row is the current one",
     ("Action", "push_url"): "the URL of the browser history: write it with ``address()``",

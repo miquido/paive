@@ -34,6 +34,60 @@ CHAT_INTERRUPTED: Final = "interrupted"
 CHAT_STOP: Final = "chat-stop"
 CHAT_STREAM: Final = "chat-stream"
 CHAT_STREAMING: Final = "streaming"
+# marks a chat step which waits for the reader to approve or reject it: it is written open, so the
+# client script keeps no open state of the reader for it, and gives the focus to the summary of the
+# step which replaced it once Approve or Reject was pressed
+CHAT_APPROVAL: Final = "chat-approval"
+# the Retry button of a message, whose value is the id of the message: the client script gives the
+# focus to the message of that id which replaced it once its answer came, as the button goes with
+# the message
+CHAT_RETRY: Final = "chat-retry"
+# the attribute the client script writes on the form of a composer while its text area holds a text
+# which is not blank, or it holds files to send: Send has the primary look, and the keys are told
+# under the field in place of the hint
+CHAT_FILLED: Final = "chat-filled"
+# the attribute of the form of a composer whose value is what its error says of a send which got
+# no answer at all (the connection failed)
+CHAT_NOT_SENT: Final = "chat-not-sent"
+# the first item of a log, which loads the earlier messages once it is scrolled into view: the log
+# is marked busy meanwhile, and the reader keeps their place in it
+CHAT_EARLIER: Final = "chat-earlier"
+# its value once a load failed, which the client script writes and takes away as the next one
+# begins: the item says so in place of the words of the load
+CHAT_EARLIER_FAILED: Final = "failed"
+# the button of a log which tells of the messages which arrived while the reader was scrolled up
+# and goes to its end: its value is the template of its text (``{count}``), ``-count`` the number
+# of those messages, which the client script writes, and the button is hidden while there is none
+CHAT_NEW: Final = "chat-new"
+CHAT_NEW_COUNT: Final = f"{CHAT_NEW}-count"
+# the attribute the client script writes on a log while a smooth scroll to its end is on its way:
+# the moment (of ``performance.now()``) by which it is done. Until then the log counts as at its
+# end, so a message which arrives meanwhile is followed too
+CHAT_ARRIVING: Final = "chat-arriving"
+
+# the attribute of the wrapper of the drawing of a chart (the client script makes it a stop of the
+# focus, described by its hidden child, the words of the keys), whose values the client script shows
+# in a tip on hover and on the arrow keys; its value is the kind - ``marks`` (bars and slices, each
+# marked by ``-mark``, whose value is the row of the data table it stands for) or ``lines`` (the
+# points of the polylines, under the crosshair ``-cross``: its first child is the line, then a
+# marker for each polyline in their order). The script writes ``-active`` on the mark it shows, and
+# on the crosshair, with the index of the point. The tip (``-tip``) has a ``-head`` for the first
+# cell of the row and a ``-value`` for each other cell, in their order; ``-status`` is the polite
+# live region the script says the values in (its value counts the turns, so only the last is said).
+# On the wrapper it writes ``-leaving`` while the tip waits to hide after the pointer left the mark,
+# and ``-dismissed``, with the index, after Escape hid the tip of a mark or a point
+CHART: Final = "chart"
+CHART_MARKS: Final = "marks"
+CHART_LINES: Final = "lines"
+CHART_MARK: Final = f"{CHART}-mark"
+CHART_CROSS: Final = f"{CHART}-cross"
+CHART_ACTIVE: Final = f"{CHART}-active"
+CHART_TIP: Final = f"{CHART}-tip"
+CHART_HEAD: Final = f"{CHART}-head"
+CHART_VALUE: Final = f"{CHART}-value"
+CHART_STATUS: Final = f"{CHART}-status"
+CHART_LEAVING: Final = f"{CHART}-leaving"
+CHART_DISMISSED: Final = f"{CHART}-dismissed"
 
 # the attribute of the fieldset of a ``checkbox_set``, whose options the client script keeps in step
 # with its head box (``-all``, which checks or clears them all and shows whether all, some or none
@@ -129,6 +183,11 @@ DROP_ZONE_WRONG_TYPE: Final = f"{DROP_ZONE}-wrong-type"
 DROP_ZONE_TOO_LARGE: Final = f"{DROP_ZONE}-too-large"
 DROP_ZONE_TOO_MANY: Final = f"{DROP_ZONE}-too-many"
 DROP_ZONE_ADDED: Final = f"{DROP_ZONE}-added"
+# the short word a refused file shows in place of its reason, by the cause, where the zone gives
+# one (the chips of a chat composer): the reason is said in full in the error of the input
+DROP_ZONE_WRONG_TYPE_WORD: Final = f"{DROP_ZONE}-wrong-type-word"
+DROP_ZONE_TOO_LARGE_WORD: Final = f"{DROP_ZONE}-too-large-word"
+DROP_ZONE_TOO_MANY_WORD: Final = f"{DROP_ZONE}-too-many-word"
 DROP_ZONE_KILOBYTE: Final = f"{DROP_ZONE}-kilobyte"
 DROP_ZONE_MEGABYTE: Final = f"{DROP_ZONE}-megabyte"
 DROP_ZONE_BYTES_TEXT: Final = f"{DROP_ZONE}-bytes-text"
@@ -197,9 +256,10 @@ HINT_SUFFIX: Final = "-hint"
 # the root is ``GRAPH_DOWN`` or ``GRAPH_RIGHT``, the two directions of ``GraphDirection``. The
 # root holds the ``-view`` (the element which scrolls and takes the focus), which holds the
 # ``-layer`` and the ``-canvas`` (the ranks). A root with a viewport has the zoom steps it offers
-# (percentages, a space between them) as ``-steps`` and, after the ``-view``, the ``-tools``: the
+# (percentages, a space between them) as ``-steps`` and, before the ``-view``, the ``-tools``: the
 # buttons ``-zoom-in``, ``-zoom-out`` and ``-fit`` and the ``-level`` text. The script writes the
-# percentage the canvas is shown at as ``-zoom`` on the root, and into the ``-level``
+# percentage the canvas is shown at as ``-zoom`` on the root, and into the ``-level``. The button of
+# the title of a node with an action is marked ``-select``: a click elsewhere in the node goes to it
 GRAPH: Final = "graph"
 GRAPH_DOWN: Final = "down"
 GRAPH_RIGHT: Final = "right"
@@ -230,6 +290,7 @@ GRAPH_TO: Final = f"{GRAPH}-to"
 GRAPH_FOCUS: Final = f"{GRAPH}-focus"
 GRAPH_NEAR: Final = f"{GRAPH}-near"
 GRAPH_FAR: Final = f"{GRAPH}-far"
+GRAPH_SELECT: Final = f"{GRAPH}-select"
 
 # the attributes of the JSON editor: on the text area, the id of the element its message is written
 # to; on the message, the text of it with ``{reason}``; on the Format button, the id of the area
@@ -409,6 +470,13 @@ ENTER: Final = "pv-enter"
 SPIN: Final = "pv-spin"
 PULSE: Final = "pv-pulse"
 SLIDE: Final = "pv-slide"
+# the glint of the empty state of a chat log (internal): the star grows past its size and back,
+# two small sparks flash beside it; for a time of the motion tokens, so never under reduced motion
+GLINT_STAR: Final = "pv-glint-star"
+GLINT_SPARK: Final = "pv-glint-spark"
+# the wave of the dots of a typing indicator (internal): each dot fades from ``--typing-low`` (30%
+# by default, softer under reduced motion) to full and back
+TYPING_WAVE: Final = "pv-typing"
 # a loader (the ring of a spinner, the bar of an upload and its word): a busy area which holds one
 # dims what is around it, not the loader (base.css; a ``progress`` is a loader by its element)
 LOADER: Final = "loader"

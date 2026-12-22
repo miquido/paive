@@ -59,13 +59,16 @@ from paive import (
 )
 from paive.components import (
     VISUALLY_HIDDEN,
+    BadgeTone,
     BulkAction,
     Column,
     ColumnSort,
     Crumb,
     FieldText,
+    GraphLegendItem,
     GraphLink,
     GraphNode,
+    GraphStatus,
     GraphViewport,
     MenuAction,
     MenuLink,
@@ -841,7 +844,7 @@ def title_edit(task: Task, title: str, error: str | None, /) -> Node:
 
 # -- the flow page: a graph of a release pipeline
 
-STAGE_TONES: Mapping[str, Tone] = {"waiting": "info", "running": "warning", "done": "success"}
+STAGE_TONES: Mapping[str, BadgeTone] = {"waiting": "info", "running": "accent", "done": "success"}
 
 
 # the links of the pipeline: a branch (build runs the tests and the lint, which join in the
@@ -867,9 +870,21 @@ def pipeline_links() -> Sequence[GraphLink]:
 
 
 def stage_node(
-    key: str, label: str, status: str, /, *, advance: bool, note: bool = False
+    key: str,
+    label: str,
+    status: str,
+    /,
+    *,
+    advance: bool,
+    note: bool = False,
+    optional: bool = False,
+    picked: str | None = None,
 ) -> GraphNode:
-    """A stage: its name, where it is and, to move it on, a button, or a field for a note.
+    """A stage: its name, a badge for where it is, a line for what comes next and, to move it on,
+    a button, or a field for a note. An ``optional`` stage has a dashed edge.
+
+    A stage which moves on is picked by its title too, and its button keeps the stage ``picked``
+    (the key of the one picked, if any) picked through the answer.
 
     ``label`` is the name in the language of the request and ``status`` the key of the state
     (``waiting``, ``running``, ``done``), whose word comes from the texts of the language.
@@ -881,12 +896,20 @@ def stage_node(
     return GraphNode(
         key=key,
         label=label,
+        status=GraphStatus(text=words.stage_states[status], tone=STAGE_TONES[status]),
+        description=words.stage_notes[status],
+        line="dashed" if optional else "solid",
+        action=Action(endpoint=Endpoint(actions.pick_stage, key=key)) if advance else None,
         content=ui.vstack(
-            ui.text(label, weight="medium"),
-            ui.badge(words.stage_states[status], tone=STAGE_TONES[status]),
             ui.button(
                 words.advance,
-                Action(endpoint=Endpoint(actions.advance_stage, key=key)),
+                Action(
+                    endpoint=Endpoint(
+                        actions.advance_stage,
+                        key=key,
+                        query={} if picked is None else {"picked": picked},
+                    )
+                ),
                 id=f"advance-{key}",
                 variant="secondary",
                 size="small",
@@ -896,17 +919,38 @@ def stage_node(
             ui.field(words.note, name="note", id=f"note-{key}") if note else None,
             gap="small",
             align="center",
-        ),
+        )
+        if advance or note
+        else None,
     )
 
 
 @view(name="pipeline")  # what the buttons of the stages answer with whole
-def pipeline() -> Node:
+def pipeline(picked: str | None = None) -> Node:
+    """The release pipeline with the stage ``picked`` (its key) as the current one, if any."""
     words = ctx.state(ShowcaseTexts)
     return ui.graph(
-        *(stage_node(key, words.stages[key], PIPELINE[key], advance=True) for key in STAGES),
+        *(
+            stage_node(
+                key,
+                words.stages[key],
+                PIPELINE[key],
+                advance=True,
+                optional=key == "lint",
+                picked=picked,
+            )
+            for key in STAGES
+        ),
         links=pipeline_links(),
         label=words.pipeline_title,
+        current=picked,
+        legend=[
+            GraphLegendItem(label=words.legend["hands"]),
+            GraphLegendItem(label=words.legend["optional"], line="dashed"),
+            GraphLegendItem(label=words.legend["approved"], tone="success"),
+            GraphLegendItem(label=words.legend["sent_back"], tone="warning"),
+            GraphLegendItem(label=words.legend["rolled_back"], tone="error"),
+        ],
     )
 
 
@@ -934,7 +978,8 @@ def live_pipeline(finished: int, /, *, held: bool = False) -> Node:
 
     The page and each message of the stream are the very same call, ``live_endpoint`` included:
     a message which dropped it would take the connection off the root as it is morphed.
-    The Build stage has a field for a note, which a message leaves as it is.
+    The Build stage has a field for a note, which a message leaves as it is, and is the current
+    one in every message.
     """
     words = ctx.state(ShowcaseTexts)
     states = [
@@ -950,6 +995,7 @@ def live_pipeline(finished: int, /, *, held: bool = False) -> Node:
         label=words.live_title,
         id=LIVE_ID,
         direction="right",
+        current="build",
         live_endpoint=pages.flow_events,
     )
 
@@ -959,13 +1005,18 @@ def live_pipeline(finished: int, /, *, held: bool = False) -> Node:
 LARGE_RANKS = 6
 LARGE_WIDTH = 6
 LARGE_NESTED = 8  # the number of the job which holds a graph
+LARGE_KEYS: Sequence[str] = tuple(
+    f"job-{number}" for number in range(1, LARGE_RANKS * LARGE_WIDTH + 1)
+)
 
 
 @view(name="large-flow")  # what the button of the page answers with whole: the zoom is kept
-def large_pipeline() -> Node:
-    """A graph of many plain nodes in a viewport, which opens fitted and zooms.
+def large_pipeline(picked: str | None = None) -> Node:
+    """A graph of many plain nodes in a viewport, which opens fitted and zooms; each job is picked
+    by a click, the job ``picked`` (its key) is the current one, if any.
 
-    One job holds a small graph of its own, which the zoom of the large one scales too.
+    One job holds a small graph of its own, which the zoom of the large one scales too: a click on
+    it picks the job.
     """
     words = ctx.state(ShowcaseTexts)
     steps = ui.graph(
@@ -974,34 +1025,30 @@ def large_pipeline() -> Node:
         links=[GraphLink(start="build", end="unit")],
         label=words.large_steps,
     )
-    keys = [f"job-{number}" for number in range(1, LARGE_RANKS * LARGE_WIDTH + 1)]
     links: Sequence[GraphLink] = []
     for index in range(LARGE_WIDTH * (LARGE_RANKS - 1)):
         neighbour = index + LARGE_WIDTH + (1 if (index + 1) % LARGE_WIDTH else -1)
         links = [
             *links,
-            GraphLink(start=keys[index], end=keys[index + LARGE_WIDTH]),
-            GraphLink(start=keys[index], end=keys[neighbour]),
+            GraphLink(start=LARGE_KEYS[index], end=LARGE_KEYS[index + LARGE_WIDTH]),
+            GraphLink(start=LARGE_KEYS[index], end=LARGE_KEYS[neighbour]),
         ]
     return ui.graph(
         *(
             GraphNode(
                 key=key,
                 label=words.large_job.format(number=number),
-                content=ui.vstack(
-                    ui.text(words.large_job.format(number=number), weight="medium"),
-                    steps,
-                    gap="small",
-                    align="center",
-                )
-                if number == LARGE_NESTED
-                else None,
+                content=steps if number == LARGE_NESTED else None,
+                action=Action(endpoint=Endpoint(actions.pick_job, key=key)),
             )
-            for number, key in enumerate(keys, start=1)
+            for number, key in enumerate(LARGE_KEYS, start=1)
         ),
         links=links,
         label=words.large_title,
-        viewport=GraphViewport(height="medium"),
+        # large: on a wide window the whole graph fits at the least zoom which keeps every job, a
+        # target of the pointer, 24px high
+        viewport=GraphViewport(height="large"),
+        current=picked,
     )
 
 

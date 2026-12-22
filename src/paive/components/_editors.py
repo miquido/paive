@@ -52,9 +52,11 @@ _JSON_ACTIONS: Final = htmx.style(
     display="flex", flex_wrap="wrap", align_items="center", gap="0.5rem"
 )
 # a large editing surface sits on the page ground, lighter than the box of a field, so a big block
-# of code does not look heavy; the pointer changes nothing, as it is no small control to find
+# of code does not look heavy; the pointer changes nothing, as it is no small control to find. The
+# colour alone, never the shorthand, which would drop the focus bar of the field
 _CODE_SURFACE: Final = htmx.style(
-    background="var(--pv-fill-subtle)", when={":hover": {"background": "var(--pv-fill-subtle)"}}
+    background_color="var(--pv-fill-subtle)",
+    when={":hover": {"background-color": "var(--pv-fill-subtle)"}},
 )
 # the tab list of the Markdown editor and its tabs - those of ``tabs`` - drawn as a segmented
 # control by the box around them: by the roles of the elements, as ``tabs`` makes them, through the
@@ -113,9 +115,9 @@ _MARKDOWN_BOX: Final = htmx.style(
         " textarea": {
             **TEXT_STYLES["code-medium"],
             "min-height": "6rem",
-            "background": "var(--pv-fill-subtle)",
+            "background-color": "var(--pv-fill-subtle)",
         },
-        " textarea:hover": {"background": "var(--pv-fill-subtle)"},
+        " textarea:hover": {"background-color": "var(--pv-fill-subtle)"},
     },
     media={"(forced-colors: active)": SEGMENT_FORCED_COLOURS},
 )

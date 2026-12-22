@@ -16,8 +16,8 @@ const STREAM = 20_000;
 const AFTER_END = 2500;
 const ROWS_AT_START = 1;
 const ROWS_AT_END = 6;
-// the duration of a span which is still running ends with an ellipsis
-const RUNNING = /…$/u;
+// the duration of a span which is still running ends with the word of the running state
+const RUNNING = /· running$/u;
 const ENDED = /^2\.40 s$/u;
 // the attributes of the root which make and close the connection
 const CONNECTION = ["hx-sse:connect", "hx-sse:close", "hx-swap", "hx-trigger"];
@@ -25,14 +25,18 @@ const CONNECTION = ["hx-sse:connect", "hx-sse:close", "hx-swap", "hx-trigger"];
 const liveRow = (page, key) => page.locator(`${LIVE}_row-${key}`);
 const liveControl = (page, key) => page.locator(`${LIVE}-${key}`);
 // the duration a row shows, apart from what it says to assistive technology
-const shown = (item) => item.locator("span[aria-hidden=true]").last();
-// only a running span has the dashes of an open end
-const OPEN_END = 'rect[height="25%"]';
-// the bar of a running span, as a part of the track
+const shown = (item) => item.locator("span[aria-hidden=true]:not([role=tooltip])").last();
+// only a running span has an open end: the parts of its bar, each cut to its share by a clip
+const openEnds = (root) =>
+  root
+    .locator("rect")
+    .evaluateAll((rects) => rects.filter((rect) => getComputedStyle(rect).clipPath !== "none"))
+    .then((cut) => cut.length);
+// the bar of a running span, as a part of the track: after the tick of its start
 const runningWidth = (item) =>
   item
-    .locator('rect[height="100%"]')
-    .first()
+    .locator('rect[height="37.5%"]')
+    .nth(1)
     .getAttribute("width")
     .then((width) => Number.parseFloat(width));
 const connectionOf = (root) =>
@@ -80,7 +84,7 @@ test("a click shows the attributes and the events of the span, the error span sa
   await row(page, "d1").click();
   await expect(panel(page, "llm.chat")).toBeVisible();
   await expect(page.getByText("gen_ai.request.model")).toBeVisible();
-  const events = page.getByRole("region", { exact: true, name: "Events" });
+  const events = page.getByRole("list", { exact: true, name: "Events" });
   await expect(events.getByText("first.token")).toBeVisible();
   await expect(row(page, "d1")).toBeFocused();
 
@@ -102,8 +106,9 @@ test("the examined trace passes the accessibility scan, wide and narrow", async 
   }
 });
 
-const SPARKLINE_REMS = 1.5;
-const TRACK_REMS = 1;
+const SPARKLINE_REMS = 1.75;
+// a track is as high as its row
+const TRACK_REMS = 2;
 const SPARKLINE = /^Finished: 5 values/u;
 
 const rem = (page) =>
@@ -149,7 +154,7 @@ test("the live trace grows, its spans end, and the stream closes at the end", as
   // then every span ends
   await expect(shown(liveRow(page, "answer"))).toHaveText(ENDED, { timeout: STREAM });
   await expect(rows).toHaveCount(ROWS_AT_END);
-  await expect(trace.locator(OPEN_END)).toHaveCount(0);
+  expect(await openEnds(trace)).toBe(0);
   await expect(trace.getByText(RUNNING)).toHaveCount(0);
 
   // the stream has ended: nothing changes, and it was never opened again
@@ -181,4 +186,266 @@ test("a row the reader opened stays open, and the focus stays, through the messa
   await expect(retrieve).toBeFocused();
   // a row which was not opened is closed as the messages have it
   await expect(liveRow(page, "retrieve").locator("details")).not.toHaveAttribute("open", "");
+});
+
+// -- the static waterfall of the lab: events, tones, the running word, the narrow screen
+
+const REQUEST = "A request";
+const request = (page) => page.getByRole("list", { exact: true, name: REQUEST });
+const rowOfLabel = (page, label) =>
+  request(page).getByRole("listitem").filter({ hasText: label }).last();
+// the width of what is drawn, where a visually hidden text is a pixel
+const widthOf = async (locator) => (await locator.boundingBox())?.width ?? 0;
+
+test("the events of a span are a tip on its row and a list in its details", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/lab");
+  const root = request(page).getByRole("listitem").first();
+  await root.locator("summary").first().hover();
+  const tip = root.locator("summary").first().locator("[role=tooltip]");
+  await expect(tip).toBeVisible();
+  await expect(tip).toContainText("request received · 20 ms");
+  await expect(tip).toContainText("response sent · 1.22 s");
+  // a tip is the description of the row, not another list for assistive technology
+  await page.keyboard.press("Escape");
+  await expect(tip).toBeHidden();
+
+  // the row opens to the same events
+  await root.locator("summary").first().click();
+  const list = root.locator("details > div > div").first();
+  await expect(list.getByText("Events", { exact: true })).toBeVisible();
+  await expect(list.getByRole("listitem").first()).toHaveText("request received · 20 ms");
+  await streamEnded(page);
+});
+
+test("a row shows a running span with its word, a warning with its icon", async ({ page }) => {
+  for (const size of [DESKTOP, PHONE]) {
+    await page.setViewportSize(size);
+    await page.goto("/lab");
+    const running = rowOfLabel(page, "Render");
+    const runningWord = running.locator("span[aria-hidden=true] > span").first();
+    await expect(runningWord).toBeVisible();
+    const box = await running.boundingBox();
+    const word = await runningWord.boundingBox();
+    expect(word.x + word.width).toBeLessThanOrEqual(box.x + box.width + 1);
+    expect(word.y + word.height).toBeLessThanOrEqual(box.y + box.height + 1);
+
+    // the icon of a warning stands before its description, on a narrow screen too: a warning is
+    // not told by the colour of its bar alone
+    const warning = rowOfLabel(page, "Query the stock");
+    const sign = warning.locator("svg").first();
+    await expect(sign).toBeVisible();
+    expect(await widthOf(warning.locator("svg").nth(1))).toBeGreaterThan(await widthOf(sign));
+    // drawn where it is: nothing around it cuts it away
+    await warning.scrollIntoViewIfNeeded();
+    const drawn = await sign.evaluate((icon) => {
+      const box = icon.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return box.width >= 12 && icon.contains(hit);
+    });
+    expect(drawn).toBe(true);
+    await streamEnded(page);
+  }
+});
+
+// the bar of a running span: the rect after the tick of its start
+const barOf = (page) => rowOfLabel(page, "Render").locator('rect[height="37.5%"]').nth(1);
+const FADE = 24;
+const STEP = 3;
+const STEPS = 8;
+const RGBA = 4;
+
+test("the bar of a running span fades out at its open end", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/lab");
+  const bar = barOf(page);
+  await expect(bar).toBeVisible();
+  await bar.scrollIntoViewIfNeeded();
+  // along the middle of the bar, the parts of it drawn at each place - the others are cut away by
+  // their clips, which the pointer does not find either - and how opaque they are together: solid
+  // along the body, ever fainter over the last 24px, a ninth less with each step
+  const shades = await bar.evaluate(
+    (first, [length, width, count]) => {
+      const box = first.getBoundingClientRect();
+      const middle = box.top + box.height / 2;
+      const at = (offset) =>
+        document
+          .elementsFromPoint(box.left + offset, middle)
+          .filter((element) => element.parentNode === first.parentNode && element.matches("rect"))
+          .reduce((left, part) => left * (1 - Number(getComputedStyle(part).opacity)), 1);
+      return [
+        1 - at(box.width - length - width),
+        ...Array.from(
+          { length: count },
+          (_, index) => 1 - at(box.width - length + index * width + width / 2),
+        ),
+      ];
+    },
+    [FADE, STEP, STEPS],
+  );
+  const [body, ...fade] = shades;
+  expect(body).toBe(1);
+  for (const [index, shade] of fade.entries()) {
+    expect(shade).toBeCloseTo(1 - (index + 1) / (STEPS + 1), 1);
+  }
+  await streamEnded(page);
+});
+
+// the colour of the pixels along the middle of the bar, from the screenshot of it
+const lightness = (page, box) =>
+  page
+    .screenshot({
+      clip: { height: 1, width: box.width, x: box.x, y: Math.floor(box.y + box.height / 2) },
+    })
+    .then((png) =>
+      page.evaluate(
+        async ([base64, stride]) => {
+          const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+          const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+          const canvas = new OffscreenCanvas(image.width, image.height);
+          const context = canvas.getContext("2d");
+          context.drawImage(image, 0, 0);
+          const { data } = context.getImageData(0, 0, image.width, 1);
+          return Array.from(
+            { length: image.width },
+            (_, x) => data[x * stride] + data[x * stride + 1] + data[x * stride + 2],
+          );
+        },
+        [png.toString("base64"), RGBA],
+      ),
+    );
+
+// a screenshot in WebKit toggles a style sheet to take the animations in sync, which the policy of
+// the page refuses: the page of this test is one of a context which does not apply the policy
+test("the fade of a running bar has no seam: it only gets lighter to its end", async ({
+  baseURL: base,
+  browser,
+}) => {
+  const context = await browser.newContext({
+    ["baseURL"]: base,
+    ["bypassCSP"]: true,
+    viewport: DESKTOP,
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto("/lab");
+    const bar = barOf(page);
+    await expect(bar).toBeVisible();
+    await bar.scrollIntoViewIfNeeded();
+    const pixels = await lightness(page, await bar.boundingBox());
+    // from where the bar is whole (its first pixel is the antialiased edge of its start) to its
+    // end: a seam is a place lighter than the pixel after it - the edges of two steps which met at
+    // a fractional pixel, each covering part of it, show the surface between them
+    const whole = pixels.indexOf(Math.min(...pixels));
+    for (let index = whole + 1; index < pixels.length; index += 1) {
+      expect(pixels[index], `pixel ${index} of ${pixels.join(" ")}`).toBeGreaterThanOrEqual(
+        pixels[index - 1],
+      );
+    }
+    expect(pixels.at(-1)).toBeGreaterThan(pixels[whole]);
+  } finally {
+    await context.close();
+  }
+});
+
+test("under the narrow breakpoint the description moves into the details", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/lab");
+  // a row without details keeps its description for assistive technology only
+  const plain = rowOfLabel(page, "Authorize").getByText("auth", { exact: true }).locator("..");
+  expect(await widthOf(plain)).toBeLessThanOrEqual(1);
+  // a row with details hides it, and writes it again as the first line of the details
+  const opened = rowOfLabel(page, "Load the orders");
+  const inRow = opened.locator("summary").getByText("orders", { exact: true });
+  const inDetails = opened.locator("details > div > span").first();
+  await expect(inRow).toBeHidden();
+  await opened.locator("summary").first().click();
+  await expect(inDetails).toBeVisible();
+
+  await page.setViewportSize(DESKTOP);
+  await expect(inRow).toBeVisible();
+  await expect(inDetails).toBeHidden();
+  await streamEnded(page);
+});
+
+// -- the narrow screens: 320px is the width the reflow rule of WCAG names
+
+const SMALL = { height: 800, width: 320 };
+const SMALL_PHONE = { height: 800, width: 360 };
+const ROW = 32;
+const ROWS = 8;
+const controlOf = (item) =>
+  item.locator(":scope > details > summary, :scope > button, :scope > div").first();
+
+test("on a phone every row keeps its 32px, the running word under the time within them", async ({
+  page,
+}) => {
+  for (const size of [SMALL, SMALL_PHONE]) {
+    await page.setViewportSize(size);
+    await page.goto("/lab");
+    const rows = request(page).getByRole("listitem");
+    await expect(rows).toHaveCount(ROWS);
+    for (const item of await rows.all()) {
+      expect((await controlOf(item).boundingBox()).height).toBe(ROW);
+    }
+
+    // the word of a running span stands under its time, both in the height of the row
+    const duration = controlOf(rowOfLabel(page, "Render")).locator(":scope > span").nth(1);
+    expect(await duration.evaluate((cell) => cell.scrollHeight <= cell.clientHeight)).toBe(true);
+    await streamEnded(page);
+  }
+});
+
+test("a description without an icon takes no room of the row on a phone", async ({ page }) => {
+  await page.setViewportSize(SMALL);
+  await page.goto("/lab");
+  // with no details its box is taken out of the line, where it is still read; with details, off
+  const plain = rowOfLabel(page, "Authorize").getByText("auth", { exact: true }).locator("..");
+  expect(await plain.evaluate((box) => getComputedStyle(box).position)).toBe("absolute");
+  const opened = rowOfLabel(page, "Load the orders")
+    .locator("summary")
+    .getByText("orders", { exact: true });
+  expect(await opened.locator("..").evaluate((box) => getComputedStyle(box).display)).toBe("none");
+  await streamEnded(page);
+});
+
+test("a deep name keeps its width on a phone", async ({ page }) => {
+  await page.setViewportSize(SMALL);
+  await page.goto("/lab");
+  // the third level of the nesting: its name is not cut though the column is a few rems wide
+  const name = request(page).locator('span[title="Query"]');
+  await expect(name).toBeVisible();
+  expect(await name.evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(true);
+  await streamEnded(page);
+});
+
+test("the events of a span fit a phone without scrolling sideways", async ({ page }) => {
+  for (const size of [SMALL, SMALL_PHONE]) {
+    await page.setViewportSize(size);
+    await page.goto("/lab");
+    await row(page, "d1").click();
+    const events = page.getByRole("list", { exact: true, name: "Events" });
+    await expect(events.getByText("first.token")).toBeVisible();
+    const scrolling = await page.locator("#lab-span").evaluate(
+      (card) =>
+        [card, ...card.querySelectorAll("*")].filter((element) => {
+          const { overflowX } = getComputedStyle(element);
+          return (
+            (overflowX === "auto" || overflowX === "scroll") &&
+            element.scrollWidth > element.clientWidth
+          );
+        }).length,
+    );
+    expect(scrolling).toBe(0);
+    await streamEnded(page);
+  }
+});
+
+test("the dashboard stacks its two sections on a phone", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/");
+  const progress = await page.getByRole("heading", { exact: true, name: "Progress" }).boundingBox();
+  const newest = await page.getByRole("heading", { exact: true, name: "Newest" }).boundingBox();
+  expect(newest.x).toBe(progress.x);
+  expect(newest.y).toBeGreaterThan(progress.y);
 });

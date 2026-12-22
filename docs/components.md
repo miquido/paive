@@ -38,16 +38,16 @@ What every component shares:
     as an empty name leaves the element unnamed; optional names are checked when given. A name which
     belongs to an item is checked by its type, so a blank one cannot be built (a `ValidationError`):
     `Option`, `DescribedOption`, `OptionGroup`, `FieldText`, `NavItem`, `NavSection`, `NavTab`,
-    `Tab`, `LazyTab`, `Crumb`, `BulkAction`, `AccordionItem`, `MenuAction`, `MenuLink`, `GraphNode`
-    and `GraphLink`; the label of a `button`, `menu`, `popover`, `open_dialog`, `link_button` or
-    `tooltip`, the title of a `header_bar` and the summary of a `disclosure` are checked where they
-    are a plain text (a node is not looked into). A text which overrides what a setting shows -
-    `copy_label` without `copy=True`, `new_tab_text` without `external=True`, `remove_label` without
-    `remove`, `select_label` without a `selection`, `required_text` without `required=True`,
-    `dismiss_label` or `action` of a toast which fades, `folded` of a `text_diff` with
-    `context=None` - is a `MarkupError`, never silently ignored. A text parameter which is `None`
-    for "absent" (the optional `label` of `vstack`, `card`'s `title`, `select`'s `placeholder`) has
-    no `Texts` field
+    `Tab`, `LazyTab`, `Crumb`, `BulkAction`, `AccordionItem`, `MenuAction`, `MenuLink`, `GraphNode`,
+    `GraphStatus`, `GraphLegendItem` and `GraphLink`; the label of a `button`, `menu`, `popover`,
+    `open_dialog`, `link_button` or `tooltip`, the title of a `header_bar` and the summary of a
+    `disclosure` are checked where they are a plain text (a node is not looked into). A text which
+    overrides what a setting shows - `copy_label` without `copy=True`, `new_tab_text` without
+    `external=True`, `remove_label` without `remove`, `select_label` without a `selection`,
+    `required_text` without `required=True`, `dismiss_label` or `action` of a toast which fades,
+    `folded` of a `text_diff` with `context=None` - is a `MarkupError`, never silently ignored. A
+    text parameter which is `None` for "absent" (the optional `label` of `vstack`, `card`'s `title`,
+    `select`'s `placeholder`) has no `Texts` field
 - **Addresses are handlers.** Every address a component takes (`endpoint`, `<what>_endpoint`,
     `href`, `current`) is an `Address`: the handler of a route, or
     `Endpoint(handler, task_id=7, query={"tab": "history"})` for path parameters and a query, with
@@ -299,7 +299,7 @@ Accessibility:
 | ------------------------------------------ | -------------------------------------------- |
 | `icon(name, *, label=None, size="medium")` | A small drawn icon in the colour of its text |
 
-There are 85 stroke icons, named in `ICON_NAMES` (the literal type is `IconName`). Those up to `fit`
+There are 86 stroke icons, named in `ICON_NAMES` (the literal type is `IconName`). Those up to `fit`
 are the library's own drawings; the rest are drawn after [Lucide](https://lucide.dev) (ISC licence;
 `database`, `square`, `command` and `code` derive from Feather and `list` follows its drawing, also
 MIT - the notice ships as `src/paive/components/lucide.LICENSE`). `settings` and `sliders` draw the
@@ -326,6 +326,7 @@ ui.icon("warning", label="Late")
 | `button(label, action=None, *, variant="primary", size="medium", block=False, id=None, data=None, disabled=False, icon=None)` | A button which sends an `Action`, submits (`"submit"`) or resets (`"reset"`) its form, or does nothing itself        |
 | `icon_button(icon, label, action=None, *, variant="ghost", size="medium", id=None, data=None, disabled=False)`                | A square button which shows an icon alone, named by `label`                                                          |
 | `copy_button(*, value, label=None, copied_label=None, variant="secondary", size="medium", id=None)`                           | A button which copies a text, or the text of an element, to the clipboard                                            |
+| `copy_value(value, *, label=None, copied_label=None, id=None)`                                                                | A value in monospace with an icon button beside it which copies it                                                   |
 | `link_button(label, *, href, variant="secondary", size="medium", block=False, id=None, data=None, icon=None)`                 | A link which looks like a button, for leaving the page                                                               |
 | `download_button(label, *, endpoint, variant="secondary", size="medium", block=False, id=None, data=None, icon="download")`   | A link which looks like a button and saves the file a route sends with `download_response`, without leaving the page |
 | `button_group(*buttons, label)`                                                                                               | Buttons which belong together, in a row, as a named group                                                            |
@@ -375,12 +376,17 @@ Accessibility and behaviour:
 - `copy_button(value=)` copies to the clipboard and needs no request: a `str` is the text copied, a
     `Target` the element - by its id, not a CSS selector - whose text content is copied at the
     moment of the click. The client script announces `copied_label`
-    (`Texts.copy_button_copied_label`) in a muted status beside the button; `label` is
+    (`Texts.copy_button_copied_label`) in a muted status with a check beside the button; `label` is
     `Texts.copy_button_label`. A form control named by the `Target` is copied by its current value,
     any other element by its text content; an empty text and an id which is not in the page copy
     nothing and announce nothing. Where the clipboard is not available, a text is copied through the
     browser's copy command (nothing is announced if that fails too) and an element is selected for
-    the user to copy. Without the script it does nothing, as the copy button of `code_block`
+    the user to copy. Without the script it does nothing, as the copy button of `code_block`. The
+    status says "Copied" for 2 seconds and is then cleared
+- `copy_value(value)` shows an ID or a key in monospace on the subtle surface, with an icon button
+    beside it which copies it, as `copy_button` does. The button is named by `label`
+    (`Texts.copy_value_label`, `Copy {value}`), the status by `copied_label`
+    (`Texts.copy_button_copied_label`); an empty `value` is a `MarkupError`
 - Options of the request (`include`, `disable`, `push_url`, `confirm`, `trigger`) are fields of
     `Action`, options of the look (`block`, `data`) arguments of `button`
 - Where the answer goes is the handler's to say: `update` replaces the elements of the ids it is
@@ -391,17 +397,17 @@ Accessibility and behaviour:
 
 ## Feedback
 
-| Component                                                                              | Purpose                                                                               |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `message(text, *, tone="info", id=None)`                                               | A notice: `info`, `success` (`role="status"`), `warning` and `error` (`role="alert"`) |
-| `badge(text, *, tone="info")`                                                          | A short status label in the tone's colour                                             |
-| `progress(label, *, value=None, max=1.0, show_value=True)`                             | How far something has got; indeterminate without a `value`                            |
-| `meter(label, *, value, min=0, max=1, low=None, high=None, optimum=None, format=None)` | A measure within a known range - disk used, a score - not progress                    |
-| `spinner(label=None)`                                                                  | A turning ring with its label beside it                                               |
-| `skeleton(lines=3, label=None)`                                                        | Grey blocks standing for text which is on its way                                     |
-| `loading(label=None)`                                                                  | The placeholder of a fragment which loads when it appears                             |
-| `lazy(*placeholder, endpoint, id=None)`                                                | Content asked for once, as soon as it is in the page, the `placeholder` until then    |
-| `empty_state(*children, title, heading_level=3, icon=None, actions=None, id=None)`     | What a list or panel shows when it has nothing, and what to do about it               |
+| Component                                                                              | Purpose                                                                                    |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `message(text, *, tone="info", id=None)`                                               | A notice: `info`, `success` (`role="status"`), `warning` and `error` (`role="alert"`)      |
+| `badge(text, *, tone="info")`                                                          | A short status label in the tone's colour; `tone` is a `BadgeTone`: a `Tone` or `"accent"` |
+| `progress(label, *, value=None, max=1.0, show_value=True)`                             | How far something has got; indeterminate without a `value`                                 |
+| `meter(label, *, value, min=0, max=1, low=None, high=None, optimum=None, format=None)` | A measure within a known range - disk used, a score - not progress                         |
+| `spinner(label=None)`                                                                  | A turning ring with its label beside it                                                    |
+| `skeleton(lines=3, label=None)`                                                        | Grey blocks standing for text which is on its way                                          |
+| `loading(label=None)`                                                                  | The placeholder of a fragment which loads when it appears                                  |
+| `lazy(*placeholder, endpoint, id=None)`                                                | Content asked for once, as soon as it is in the page, the `placeholder` until then         |
+| `empty_state(*children, title, heading_level=3, icon=None, actions=None, id=None)`     | What a list or panel shows when it has nothing, and what to do about it                    |
 
 ```python
 from paive import ui
@@ -772,8 +778,8 @@ ui.timeline(
 
 | Component                                                                                         | Purpose                                                |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `tabs(*items, label, id, current=None, loading=None)`                                             | A tab widget which switches panels in the browser      |
-| `nav_tabs(*items, current, target, label)`                                                        | Tabs as navigation: each loads its panel into `target` |
+| `tabs(*items, label, id, current=None, loading=None, size="medium")`                              | A tab widget which switches panels in the browser      |
+| `nav_tabs(*items, current, target, label, size="medium")`                                         | Tabs as navigation: each loads its panel into `target` |
 | `breadcrumbs(*items, label=None, id=None, more_label=None)`                                       | The path to the current page                           |
 | `pagination(page, *, endpoint, target, id=None, param="page", previous_label=, next_label=, ...)` | Previous and next buttons around `Page n of m`         |
 | `load_more(*, endpoint, label=None, auto=True, container="div", columns=1)`                       | A button which loads the next items of a list          |
@@ -800,6 +806,9 @@ ui.nav_tabs(
     label="Orders",
 )
 ```
+
+`size` of `tabs` and `nav_tabs` is `"medium"` (34px high, 14px text) or `"small"` (26px high, 12px
+text), for the toolbar of a card.
 
 `tabs` (client-side):
 
@@ -1992,12 +2001,16 @@ ui.text_diff("a\nthe quick fox\nc", "a\nthe slow fox\nc", label="Changes")
 - `markdown(copy=True)` gives each fenced code block the copy row of `code_block(copy=True)`, with
     the same words (`Texts.code_block_copy_label`, `Texts.code_block_copied_label`); code spans have
     none
-- `json_view`: objects and arrays open and close with their size, `expanded` levels open at first.
-    Every type has its form besides its colour (strings quoted, `null`, `true` and `false` as
-    words). `max_items` limits the listed members (the others are the `more` text, `{count}` its
-    only placeholder) and `max_depth` how deep it reaches (at most 40, the rest is the `truncated`
-    text). A value which is not JSON is a `MarkupError`. `label` makes it a keyboard-reachable
-    region
+- `json_view`: objects and arrays open and close with their size written in words (`{ 4 keys }`,
+    `[ 3 items ]`: `Texts.json_view_keys`, `json_view_one_key`, `json_view_items`,
+    `json_view_one_item`), `expanded` levels open at first. Every type has its form besides its
+    colour (strings quoted, `null`, `true` and `false` as words). `max_items` is how many members
+    are listed before the fold: the others are behind a link (the `more` text, `{count}` its only
+    placeholder, `Texts.json_view_more`, with a chevron which turns when they are open) which opens
+    them in place with no script. The folds of the whole value hold a thousand rows together, at
+    every depth, the first in the order of the value; the members beyond them are only counted.
+    `max_depth` how deep it reaches (at most 40, the rest is the `truncated` text). A value which is
+    not JSON is a `MarkupError`. `label` makes it a keyboard-reachable region
 - `markdown` is for text which comes from users. Raw HTML is never read: it is shown as text. Links
     are checked as any address and open nothing of their own (`rel="nofollow noopener noreferrer"`).
     Images are shown only with `images=True` and only from `https` or the site's own addresses: it
@@ -2213,15 +2226,17 @@ async def preview(request):
 
 ## Chat
 
-| Component                                                                                                                                                              | Purpose                                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `chat_log(*messages, label, id, live_endpoint=None)`                                                                                                                   | The conversation, in a scrolling, named log                                 |
-| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None, attachments=())`                                                                     | One message                                                                 |
-| `chat_step(title, *details, description=None, status=None, at=None, id=None)`                                                                                          | One action on the way to a reply, a compact row                             |
-| `chat_notice(text, *, tone="info", at=None, id=None)`                                                                                                                  | One muted line for what is no message                                       |
-| `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)` | The form which sends a message                                              |
-| `chat_stream(items, /)`                                                                                                                                                | The answer of the composer as a stream: the items of a reply as they change |
-| `typing(text=None)`                                                                                                                                                    | A status that the other side is writing                                     |
+| Component                                                                                                                                                                               | Purpose                                                                     |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `chat_log(*messages, label, id, live_endpoint=None, empty=None)`                                                                                                                        | The conversation, in a scrolling, named log                                 |
+| `chat_earlier(*, endpoint, loading=None)`                                                                                                                                               | The first item of a log, which loads the earlier messages                   |
+| `chat_message(content, *, author, side="incoming", at=None, status=None, id=None, attachments=())`                                                                                      | One message                                                                 |
+| `chat_step(title, *details, description=None, status=None, at=None, id=None)`                                                                                                           | One action on the way to a reply, a compact row                             |
+| `chat_notice(text, *, tone="info", at=None, id=None)`                                                                                                                                   | One muted line for what is no message                                       |
+| `chat_composer(*, endpoint, target, name="message", label=None, placeholder=None, autofocus=False, send_label=None, stop_label=None, hint=None, error=None, id=None, attachments=None)` | The form which sends a message                                              |
+| `chat_closed(text, *, id=None)`                                                                                                                                                         | What stands in place of the composer of a closed conversation               |
+| `chat_stream(items, /)`                                                                                                                                                                 | The answer of the composer as a stream: the items of a reply as they change |
+| `typing(text=None)`                                                                                                                                                                     | A status that the other side is writing                                     |
 
 ```python
 from datetime import UTC, datetime
@@ -2239,7 +2254,7 @@ ui.chat_log(
 ui.chat_composer(
     endpoint="support/send",
     target=LOG,
-    hint="Enter sends, Shift+Enter starts a new line",
+    hint="Questions about orders and refunds.",
     id="support-message",
 )
 ui.typing("Ada is writing…")
@@ -2265,6 +2280,52 @@ ui.chat_notice("Earlier messages were archived.")
 ui.chat_message("Your order is on its way", author="Ada", status=ChatPending(text="Ada is writing…"))
 ```
 
+A message which failed can be sent again, and a step can wait for the reader to approve what it is
+about to do. The handlers answer with `update` of the item by its id:
+
+```python
+from datetime import UTC, datetime
+
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import ui, update
+from paive.components import Action, ChatApproval, ChatStatus
+
+
+async def approve(request: Request) -> Response:
+    # the same step, saying who decided and when: the panel goes with the approval
+    return update(
+        ui.chat_step(
+            "Approve the refund",
+            description="8.50 to order 1042",
+            status=ChatStatus(text="Approved", tone="success"),
+            at=datetime.now(UTC),
+            id="refund",
+        )
+    )
+
+
+ui.chat_message(
+    "Is a refund possible?",
+    author="Ada",
+    side="outgoing",
+    status=ChatStatus(text="Failed · not sent", tone="error"),
+    id="message-7",
+    retry=Action(endpoint="support/messages/7/retry", method="post"),
+)
+ui.chat_step(
+    "Approve the refund",
+    description="8.50 to order 1042",
+    status=ChatApproval(
+        prompt="Support wants to refund 8.50 to order 1042. Approve?",
+        approve=Action(endpoint="support/refund/approve", method="post"),
+        reject=Action(endpoint="support/refund/reject", method="post"),
+    ),
+    id="refund",
+)
+```
+
 A log which the server adds to as it goes connects to a stream of server-sent events:
 
 ```python
@@ -2275,28 +2336,98 @@ LOG = Target(id="support-log")
 ui.chat_log(label="Conversation", id=LOG, live_endpoint="support/events")
 ```
 
+A log can start with what it shows while it is empty, or with the source of the messages before
+those shown, and a conversation which takes no more messages shows why in place of its composer:
+
+```python
+from paive import Target, ui
+from paive.components import ChatEmpty
+
+LOG = Target(id="support-log")
+
+ui.chat_log(
+    label="Conversation",
+    id=LOG,
+    empty=ChatEmpty(title="Ask support", description="Orders, refunds and deliveries."),
+)
+ui.chat_log(
+    ui.chat_earlier(endpoint="support/earlier?before=message-7"),
+    ui.chat_message("Hello", author="Support"),
+    label="Conversation",
+    id=LOG,
+)
+ui.chat_closed("This conversation is closed. Start a new one to ask support.")
+```
+
 - `chat_log` is a focusable `role="log"` region, which assistive technology reads new messages of
     politely. `id` is its id or the `Target` which holds it. The client script shows the end of the
     log when it first appears and keeps it in view as messages arrive, only while the reader is at
-    the end: one who scrolled up is left there (no smooth scrolling under `prefers-reduced-motion`)
+    the end: one who scrolled up is left there (no smooth scrolling under `prefers-reduced-motion`),
+    and a floating button at the bottom of the log tells how many messages arrived meanwhile
+    (`chat_log_new_text` of `Texts`, `New messages: {count}`, the hook `CHAT_NEW`) - those added at
+    its end (`beforeend`), not those which change in place; the log does not read the button out as
+    a message (`aria-live="off"` on it). It scrolls to the end and gives the focus to the log, and
+    goes as soon as the end is reached. A message the reader sends with a `chat_composer` takes the
+    log to its end first, so it and its answer are followed and never counted
+- `empty` of `chat_log` is a `ChatEmpty(title, description=None)`: a spark, the `title` and one
+    muted line, centred, shown only while the log holds no item (by style alone: the first message
+    to arrive hides it). The spark glints once each time it appears, never under
+    `prefers-reduced-motion`. A blank `title` or `description` is refused with a `ValidationError`
+- `chat_earlier(endpoint=)` is the first item of a log with more messages before those shown: the
+    dots and `loading` (`chat_earlier_loading` of `Texts`, `Loading earlier messages`). It asks
+    `endpoint` (`GET`) when it is scrolled into view, and is replaced by the answer (`outerHTML`):
+    the earlier messages, oldest first, led by another `chat_earlier` while more remain (or a
+    `chat_notice` of the start of the conversation). Meanwhile the log is `aria-busy`, and what the
+    reader sees stays in place as the messages go in above it; the log is no live region while they
+    go in, so they are not read out. A log which opens at its end asks nothing until the reader
+    scrolls up. A load which failed (no answer, or an error which swaps nothing, as `refusal`) is
+    said by `chat_earlier_failed` of `Texts` in place of the dots and `loading`, and asked again the
+    next time the item is scrolled into view
+- `chat_closed(text)` stands in place of the composer of a conversation which takes no more
+    messages: a lock icon and the reason, as wide as the composer. A blank `text` is refused with a
+    `MarkupError`
 - `chat_message`: the `author` is always written, so who spoke is never told by the side or the
-    colour alone. `content` is any node, `ui.markdown(..., breaks=True)` for formatting. `status` is
-    a `ChatStatus(text=, tone="info")` after the message (sent, failed, edited); its `tone` colours
-    it and makes it heavier, but write the outcome in words as well. A `ChatPending(text=None)`
-    instead marks the message as still being written: it is `aria-busy` (and has the hook
-    `CHAT_PENDING`, `data-chat-pending`) and shows the pulsing dots with the text, `typing_text` of
-    `Texts` by default; send the message again with a `ChatStatus`, or none, when it is done
+    colour alone. `content` is any node, `ui.markdown(..., breaks=True)` for formatting; in the
+    bubble code stands on the surface and a block of code wraps, so nothing scrolls sideways.
+    `status` is a `ChatStatus(text=, tone="info")` after the message (sent, failed, edited); a
+    `tone` other than `info` colours it, makes it heavier and puts the icon of the tone before it,
+    but write the outcome in words as well. A `ChatPending(text=None)` instead marks the message as
+    still being written: it is `aria-busy` (and has the hook `CHAT_PENDING`, `data-chat-pending`),
+    shows the pulsing dots with the text, `typing_text` of `Texts` (`Writing…`) by default, and a
+    2px caret ends the text of its bubble (after the last paragraph, list item, heading or block of
+    code of markdown); send the message again with a `ChatStatus`, or none, when it is done
+- `retry` of `chat_message` is an `Action`: a small Retry button (`chat_message_retry_label` of
+    `Texts`) after the status, whose handler answers with `update` of the message by its id. The
+    button is named by its text and the start of the message (its first words, about 40 characters,
+    cut with an ellipsis; the names of the files of a message of files alone), so two of them are
+    told apart; the message then needs an `id` (a `MarkupError` otherwise, unless it is the root of
+    a view), and a pending message (`ChatPending`) takes no `retry` (a `MarkupError`)
 - `chat_step` is a row of the log for an action taken on the way to a reply - a lookup, a search, a
-    computation, a piece of reasoning - never a bubble: compact and muted, with a rule at its start.
-    It shows the `title`, the `description` (muted, a summary of what the step was given, wrapped
-    where it does not fit), the `status` and the time `at`. `status` is a `ChatStatus` or a
-    `ChatPending`; a pending step is `aria-busy` and says `chat_step_pending_text` of `Texts`
-    (`In progress…`) by default. With `details` (any nodes: what it was given or returned) the row
-    is a native `details` with a chevron, shut until opened, which needs no script; without them it
-    cannot be opened. A blank `title` or `description` is refused with a `MarkupError`
+    computation, a piece of reasoning - never a bubble: compact and muted, with a 2px rail at its
+    start. It shows the `title`, the `description` (muted, a summary of what the step was given,
+    wrapped where it does not fit), the `status` and the time `at`. `status` is a `ChatStatus`, a
+    `ChatPending` or a `ChatApproval`; a pending step is `aria-busy` and says
+    `chat_step_pending_text` of `Texts` (`Working…`) by default. With `details` (any nodes: what it
+    was given or returned) the row is a native `details` with a chevron, shut until opened, which
+    needs no script; without them it cannot be opened. A blank `title` or `description` is refused
+    with a `MarkupError`
+- A step whose `status` is a `ChatApproval` (`prompt`, `approve`, `reject`, and `approve_label`,
+    `reject_label` and `text`, `None` by default) waits for the reader: its rail and status are in
+    the accent colour (the status `chat_step_waiting_text` of `Texts`, `Waiting for you`, after a
+    clock icon) and it is written open, with a panel of the `prompt` and two small buttons, Reject
+    (secondary) then Approve (primary), worded by `chat_step_reject_label` and
+    `chat_step_approve_label` unless given. It needs an `id`. Each button sends its `Action`; the
+    handler answers with `update` of the step by its id, with the same `description` and a
+    `ChatStatus` saying who decided (`ChatStatus(text="Approved", tone="success")`) and the time
+    `at`: the panel goes with it. While the request of one button runs the other sends nothing; the
+    handlers still refuse a decision on a step which was decided already. The client script gives
+    the focus to the summary of the step which took its place, so it is not lost with the button. A
+    step which a stream morphs keeps the open state the reader left it in, except one waiting for
+    approval, which is always open (the hook `data-chat-approval`)
 - `chat_notice` is one muted line across the log for what is no message (earlier messages were
-    archived, someone joined). A `tone` other than `info` colours it and makes it heavier; the
-    `text` is not blank (a `MarkupError`), and so is an unknown `tone`
+    archived, someone joined). A `tone` other than `info` colours it, makes it heavier and puts the
+    icon of the tone before it; the time `at` follows the text after a dot, in the muted plain look.
+    The `text` is not blank (a `MarkupError`), and so is an unknown `tone`
 - `live_endpoint` of `chat_log` is the address of a stream of server-sent events (see
     [Server-Sent Events](frontend.md#server-sent-events)): once the page is ready the log connects
     to it and puts each message of the stream - a `chat_message`, a `chat_step` or a `chat_notice`,
@@ -2309,9 +2440,22 @@ ui.chat_log(label="Conversation", id=LOG, live_endpoint="support/events")
     message can be typed meanwhile, and put back - with the caret at its end - when the request
     fails (a `4xx`, a `5xx` or no answer), only into an area which is still empty: what was typed
     meanwhile is kept. The focus stays in the area. The client script sends on Enter and writes a
-    new line on Shift+Enter, except while an input method is composing a character; a blank text is
-    not sent that way. The Send button is for whoever does not use the keyboard for it. The `hint`
-    is the place to tell about the keys, in the language of the page
+    new line on Shift+Enter, except while an input method is composing a character; a composer which
+    holds no message (a blank text and no file) sends nothing, by Enter or by Send. The Send button
+    is never disabled: it is secondary while the composer holds no message and primary as soon as it
+    does. While the area holds a text, the keys are told under it in place of the `hint`
+    (`chat_composer_keys_text` of `Texts`, `Enter sends, Shift+Enter adds a line`): the `hint` is
+    for what the composer takes, not for the keys
+- The composer is one row, at most 720px wide: the field (the attach button and the chips of the
+    files inside it) and Send beside it, at the bottom of the row. `label` names the area for
+    assistive technology only (`chat_composer_label` of `Texts` when `None`); `autofocus=True` gives
+    the text area the focus when the page opens or the composer is swapped in (off by default, as
+    for a `field`: it moves a screen reader away from the top of the page); `placeholder` is the
+    text shown in the empty area
+- A request which gets no answer at all (the connection failed, not a stop) shows
+    `chat_composer_not_sent_text` of `Texts` (`Not sent. Check the connection and try again.`, the
+    hook `CHAT_NOT_SENT`) in the error element of the area and marks it `aria-invalid`; the text and
+    the files are put back as after a refusal
 - A refusal is answered with a `4xx` status and the text of the error as the body. The body of any
     answer of a `4xx` or `5xx` status is put into the error element of the text area
     (`<area id>-error`, `hx-status:4xx` and `hx-status:5xx`, `innerHTML`), never into `target` -
@@ -2442,9 +2586,17 @@ async def send(request: Request) -> Response:
 - The files a drop or a paste adds, and those put back after a failed send, are told in a polite
     status by their names, joined in the language of the page: `chat_composer_attached_text` of
     `Texts` (`{names} attached`)
-- The files are taken out of the composer when the message is sent and put back when the send fails
-    (an answer which is not `2xx`, or a stream which placed no item), as the text is, only into a
+- The files of a message on their way stay in the composer as chips marked `drop_zone_uploading` of
+    `Texts` (`Uploading`) with a bar, and the composer takes no other file meanwhile. The button of
+    such a chip (`drop_zone_cancel_label`, `Cancel upload {name}`) cancels the whole message: the
+    request is aborted and its text and files are back in the composer. The chips go when the answer
+    comes (`2xx`, or the stream opens) and are files held again when the send fails (an answer which
+    is not `2xx`, no answer, or a stream which placed no item), as the text is put back, only into a
     composer which holds none meanwhile
+- A file the script refuses is a chip with a red edge, its name and one word of its cause
+    (`chat_composer_wrong_type`, `chat_composer_too_large`, `chat_composer_too_many` of `Texts`:
+    `Not supported`, `Too large`, `Too many`) and a button which dismisses it; the reason in full is
+    the error under the field
 - Read the body with `read_multipart(request, limit=...)` and keep the `limit` low: all of the body
     is held, and the memory is three to four times its size. The names and types of the files are
     those the browser sent, never to be trusted; the count, size and type are checked on the server
@@ -2460,8 +2612,8 @@ async def send(request: Request) -> Response:
     (`{size}` is the number, written by the `Formats`, kilobytes and megabytes of 1000 with one
     decimal at most, rounded half up). It is the one rule of a size: the server puts the steps, the
     words and the marks on the composer, and the script writes the chips of the files it holds by
-    them, so a file shows the same size held and sent (`1 000 kB`, `1.2 MB`). A message with
-    attachments and no content has no bubble. There are no thumbnails
+    them, so a file shows the same size held and sent (`1 000 kB`, `1.2 MB`). A chip starts with a
+    file icon. A message with attachments and no content has no bubble. There are no thumbnails
 
 ### A reply which grows
 
@@ -2545,11 +2697,20 @@ async def send(request: Request) -> Response:
 | `bar_chart(title, *, data, orientation="vertical", ...)`                                  | One series of bars, from `Datum`s        |
 | `grouped_bar_chart(title, *, labels, series, stacked=False, orientation="vertical", ...)` | Several `Series` of bars over the labels |
 | `line_chart(title, *, labels, series, area=False, markers=None, ...)`                     | Lines, one for each `Series`             |
-| `donut_chart(title, *, data, center=None, ...)`                                           | A ring of at most 6 parts                |
-| `sparkline(*values, label, format=, empty=None, text=)`                                   | A small line for the flow of a text      |
+| `donut_chart(title, *, data, center=None, center_description=None, ...)`                  | A ring of at most 6 parts                |
+| `sparkline(*values, label, size="medium", format=, empty=None, text=)`                    | A small line for the flow of a text      |
 
-The four charts share `summary`, `format`, `data_label=None`, `empty` and `text`, and `id`; a
-`Datum(label=, value=)` is one bar or part, a `Series(name=, values=)` a named run of values.
+The four charts share `description=None`, `summary`, `format`, `data_label=None`, `empty` and
+`text`, and `id`; a `Datum(label=, value=)` is one bar or part, a `Series(name=, values=)` a named
+run of values. `description` is the muted line under the title (the period, the unit); `summary` is
+the text which describes the drawing for assistive technology.
+
+While the data is on the way, give `ChartPending()` as the `data` (`bar_chart`, `donut_chart`) or
+the `series` (`grouped_bar_chart`, `line_chart`): grey placeholder bars, or a grey ring, with no
+values, no table and `aria-busy` on the figure; `ChartPending(text=...)` words it, else it says
+`loading` of the `ChartText` (`Loading`). A chart with no data keeps its plot: the gridlines without
+numbers, the category labels where the chart has some (`labels` without series), and the `empty`
+text in the middle of it (a donut: a grey ring with the text in its hole).
 
 ```python
 from paive import ui
@@ -2572,12 +2733,13 @@ ui.donut_chart(
     data=[Datum(label="EU", value=60), Datum(label="US", value=30), Datum(label="Other", value=10)],
     id="regions",
 )
-ui.sparkline(3, 5, 4, 6, label="Visits")
+ui.sparkline(3, 5, 4, 6, label="Visits", size="small")  # 64 by 20px, in a line of text
 ui.grouped_bar_chart(
     "Orders by channel",
     labels=["Mon", "Tue"],
     series=[Series(name="Web", values=[5, 8]), Series(name="Shop", values=[7, 10])],
     stacked=True,
+    description="Last 2 days",
     id="channels",
 )
 ```
@@ -2588,11 +2750,28 @@ Accessibility:
     generated one says the highest and lowest value, the span, or the largest part), and the data as
     a table folded under `data_label` (its first column names each row, as a `th scope="row"`), so
     every value is available without the drawing. The drawing fills its place up to 520px and
-    shrinks, its text with it, where the place is narrower (its text is 17px at 520px and 10px at
+    shrinks, its text with it, where the place is narrower (its text is 18px at 520px and 10px at
     300px); nothing scrolls
-- Colour is never the only carrier: series and slices differ by a dash pattern of their own, lines
-    by marker shapes too (a line carries markers by default only up to 12 points, `markers=`
-    overrides). The colours are the tokens `--pv-chart-1` to `--pv-chart-6`
+- Every series is named in text: by the legend (the bar charts only with several series) and the
+    table. In the drawing, bars, segments and slices are told apart by colour and parted by a 2px
+    gap, through which whatever is behind the chart shows (under forced colors each series but the
+    first also gets a dashed outline of its own); lines differ by dash patterns and marker shapes
+    too (markers at the first and the last point by default, `markers=True` at every point,
+    `markers=False` at none). The colours are the tokens `--pv-chart-1` to `--pv-chart-6`
+- With the client script, the values of a drawing are shown in a tip: the bar, stack or slice under
+    the pointer stays and the others fade to 35%; on a line chart a dashed crosshair, with a marker
+    of each line, stands at the point nearest to the pointer and one tip gives the values of every
+    series there, in a tip above the plot, on the side of the crosshair towards the middle of the
+    drawing, so it covers neither the lines nor the legend. A tap shows the tip of the mark or point
+    under the finger, and a tap elsewhere hides it. The script makes the drawing one stop of the
+    keyboard (a `group` named by the `title`, described by `key_hint` of the `ChartText`; without
+    the script it takes no focus): the arrow keys (left and up back, right and down on), `Home` and
+    `End` move between the bars, slices or points, a polite live region says the values shown (a key
+    held down says only the last one), and Escape hides the tip until the pointer reaches another
+    mark or leaves the chart. Off its mark the tip stays for 300 ms, and while the pointer is on it,
+    so the pointer can reach it. A long series name wraps within the tip. A chart which a morph
+    refreshes keeps the mark or point it shows. The tip is filled from the row of the data table, so
+    without the script nothing is lost
 - `id` is the id of the figure (what a `Target` of it points at); the ids of the drawing's name and
     description are made from it (`<id>-title`, `<id>-desc`), or from the title and summary without
     it: **a page which shows the same chart twice gives each an `id`**. The tick texts and the value
@@ -2600,13 +2779,18 @@ Accessibility:
     where they are longer; the table holds the values whole
 - `bar_chart` always includes zero on the axis and draws negative values below the baseline (left of
     it when `horizontal`); `grouped_bar_chart(stacked=True)` with two or more series adds a total
-    column to the table; `line_chart` fills below the lines with `area=True`; `donut_chart` takes
-    values which are not negative, writes the percentage on a slice of 8% or more, and its legend
-    gives the value and percentage of every part, with the `center` text (up to 12 characters) or
-    the total in the hole; the percentages are rounded to one decimal each (`formatting.percent`),
-    so the shown texts may add up to a little more or less than 100%
-- `sparkline` is an image named by the `label` and its first, last, lowest and highest value: a
-    trend at a glance, not the place to read values from. Without values it says `empty`, by default
+    column to the table, and writes the net total above each stack (the way `bar_chart` writes its
+    values at the bars: when there are few columns); `line_chart` fills below the lines with
+    `area=True` and names each line at its end, in the margin right of the plot, when no two ends
+    are close enough for the names to touch (the legend always names them); `donut_chart` takes
+    values which are not negative, writes no text on its slices, and its legend gives the value and
+    percentage of every part, with the `center` text (up to 12 characters) or the total in the hole
+    and, under it, the muted `center_description` (also cut at 12 characters; a `MarkupError` with
+    an empty `center`); the percentages are rounded to one decimal each (`formatting.percent`), so
+    the shown texts may add up to a little more or less than 100%
+- `sparkline` is `size="medium"` (96 by 28px, beside a number) or `"small"` (64 by 20px, in text),
+    an image named by the `label` and its first, last, lowest and highest value: a trend at a
+    glance, not the place to read values from. Without values it says `empty`, by default
     `sparkline_empty` of `Texts` (`-`)
 - The words which are not data (table heads, the templates of the summaries) are a `ChartText`, to
     be written in the language of the page, and are the `chart` of `Texts` unless `text=` is given;
@@ -2619,9 +2803,9 @@ Accessibility:
 
 ## Graph
 
-| Component                                                                                                                                                                                                      | Purpose                                                             |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None, viewport=None, ...)`, `GraphNode(key=, label=, content=None)`, `GraphLink(start=, end=, label=None, tone="info", line="solid")` | A directed graph: nodes which hold any content, arrows between them |
+| Component                                                                                                                                                                                                                                                                                                                                                                                  | Purpose                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `graph(*nodes, links=(), label, id=None, direction="down", live_endpoint=None, viewport=None, legend=(), current=None, ...)`, `GraphNode(key=, label=, content=None, status=None, description=None, line="solid", action=None)`, `GraphStatus(text=, tone="info")`, `GraphLegendItem(label=, tone="info", line="solid")`, `GraphLink(start=, end=, label=None, tone="info", line="solid")` | A directed graph: nodes which hold any content, arrows between them |
 
 `graph` shows a directed graph. The application gives the nodes and the links; the layout is the
 library's. A `GraphNode` is a container: its `key` identifies it (1 to 32 letters, digits,
@@ -2629,9 +2813,18 @@ underscores or hyphens), its `label` is its accessible name, and its `content` i
 label as plain text when left out. A `GraphLink` is an arrow from the node with the key `start` to
 the node with the key `end`.
 
+A node can say where it is in the board's way: a `status` (a `GraphStatus`, a badge in a
+`BadgeTone`, `"accent"` among them) and a `description` (one muted line). A node with either draws
+its `label` as the title, then the badge, then the description, 8px apart, and the `content` after
+them; a node with neither draws its `content`, or its `label`, as before. `line="dashed"` draws the
+edge of a node dashed, for one which is skipped or optional; its text stays as readable, as the node
+can still be used. A `legend` under the graph (outside the zoom) is a list of `GraphLegendItem`s,
+each a sample of a `tone` and `line` of a link with its `label`: only the items some link of the
+graph has are drawn, and the list is named by `Texts.graph_legend_label`.
+
 ```python
 from paive import ui
-from paive.components import GraphLink, GraphNode
+from paive.components import GraphLegendItem, GraphLink, GraphNode, GraphStatus
 
 ui.graph(
     GraphNode(key="commit", label="Commit"),
@@ -2639,14 +2832,10 @@ ui.graph(
     GraphNode(
         key="test",
         label="Test",
-        content=ui.vstack(
-            ui.text("Test", weight="medium"),
-            ui.badge("running", tone="warning"),
-            gap="small",
-            align="center",
-        ),
+        status=GraphStatus(text="Running", tone="accent"),
+        description="1.4 s",
     ),
-    GraphNode(key="ship", label="Ship"),
+    GraphNode(key="ship", label="Ship", description="not needed", line="dashed"),
     links=[
         GraphLink(start="commit", end="build", label="push"),
         GraphLink(start="build", end="test"),
@@ -2658,7 +2847,65 @@ ui.graph(
     id="pipeline",
     direction="right",
     live_endpoint="pipeline/events",
+    legend=[
+        GraphLegendItem(label="Hands over"),
+        GraphLegendItem(label="Optional", line="dashed"),
+        GraphLegendItem(label="Passed", tone="success"),
+    ],
 )
+```
+
+A node with an `action` is picked: its title (the `label`) is a button which sends the `Action`,
+reached by Tab in the order of the ranks, and a click anywhere else in the node goes to it - except
+a click on a control of the node (a button, a link, a field, a `summary` or a `label`) or one which
+ends a selection of text. A node with neither a `status` nor a `description` shows its label as the
+button, above its `content` when it has one. The focus ring is drawn round the whole node. The
+handler answers with the graph again, `current` set to the key of the node: the button of its title
+is `aria-current="true"`, and the node keeps its fill and gets a 2px edge in the accent (its border
+and a 1px ring, so nothing moves). A `current` node without an `action` is `aria-current` itself,
+drawn the same; a `current` which names no node is a `MarkupError`. The buttons of one graph are
+synced with `replace` (the last pick wins), and with an `id` the button of a node has the id
+`-select-<node id>` (`-select-<id>-<key>`; no id the library accepts or derives elsewhere starts
+with `-`, so it meets no other), so the focus returns to it after `update(view(...))`, and it is
+described (`aria-describedby`) by the status and the meta line of its node (`-status-<node id>`,
+`-meta-<node id>`): the three are said together as it takes the focus. The group of a node with an
+`action` has no name, as its button says the label. A node whose title takes the focus is scrolled
+into the view whole, its ring included.
+
+```python
+from paive import Action, Endpoint, ui, update, view
+from paive.components import GraphLink, GraphNode
+from paive.markup import Node
+from paive.serving import refusal
+from starlette.requests import Request
+from starlette.responses import Response
+
+STAGES = ("build", "test", "ship")
+
+
+@view
+def pipeline(current: str | None = None) -> Node:
+    return ui.graph(
+        *(
+            GraphNode(
+                key=key,
+                label=key.title(),
+                action=Action(endpoint=Endpoint(pick_stage, key=key)),
+            )
+            for key in STAGES
+        ),
+        links=[GraphLink(start="build", end="test"), GraphLink(start="test", end="ship")],
+        label="Release pipeline",
+        current=current,
+    )
+
+
+async def pick_stage(request: Request) -> Response:
+    key = request.path_params["key"]
+    if key not in STAGES:  # a current which names no node is refused by the graph
+        return refusal("No such stage.", status_code=404)
+
+    return update(pipeline(key))
 ```
 
 A graph too large for its place gets a `viewport`: a frame of a fixed height in which it scrolls and
@@ -2690,33 +2937,43 @@ ui.graph(
 - Drawing, in the browser: the client script (the hook `GRAPH`, `data-graph`) draws the arrows as
     SVG over the measured boxes of the nodes, with an arrowhead and the `label` of a link on it. It
     draws again after a swap, when the graph or a node changes size, and once the fonts have loaded,
-    so nodes may hold content of any size. Links between the same two nodes are bowed apart, and the
-    links which end at one edge of a node are spread along the middle of it, so no two end in one
-    point. While a node is hovered or has the focus (the hovered one wins), what does not touch it
-    steps back: the node, its neighbours and the links which touch it stay. A graph inside a node of
-    another has its own marks (`data-graph-near` and `data-graph-far` on its own parts). A graph is
-    meant for tens of nodes: the drawing is made again on every change of size
+    so nodes may hold content of any size. An arrow runs out of the far edge of its node and into
+    the near edge of the next one, along the ranks, with one step across in each gap between two
+    ranks and 8px rounded corners, so its label sits on a straight part; the arrowhead is 8 by 8,
+    its tip on the edge of the node. A link back to an earlier node leaves and enters its nodes by a
+    side and runs round the nodes between, through its waypoints. The links at one edge of a node
+    are spread along the middle of it, 40px apart where it has room, so no two end in one point and
+    links between the same two nodes run side by side. While a node is hovered or has the focus (the
+    hovered one wins), what does not touch it steps back: the node, its neighbours and the links
+    which touch it stay. The strokes of the other links fade far (to 20%); the other nodes and the
+    labels of their links only as far as their text keeps 4.5:1 on the page in both schemes (85%),
+    and the labels lose the colour of their tone, which would not. A graph inside a node of another
+    has its own marks (`data-graph-near` and `data-graph-far` on its own parts). A graph is meant
+    for tens of nodes: the drawing is made again on every change of size
 - Viewport: `viewport` is a `GraphViewport`, one type for what goes together: `height` is a `Size`,
     `"small"` (20rem), `"medium"` (32rem, the default) or `"large"` (the greater of 32rem and 80% of
     the height of the window), and `zoom_in_label`, `zoom_out_label` and `fit_label` name the
     buttons (below). The frame has a fixed height and the border, background and radius of a
     `scroll_area`; the graph scrolls in it both ways. Without a `viewport`, the default `None`, the
     graph is as high as its content and has no frame, no toolbar and no zoom
-- Zoom: with a `viewport` a toolbar in the corner of the frame (the end of the top edge) has the
-    buttons Zoom out and Zoom in (icons `minus` and `plus`), the level as a percentage between them,
-    and Fit to view (the icon `fit`). The level goes in steps: 10, 15, 20, 25, 30, 40, 50, 60, 70,
-    80, 90, 100, 110, 125, 150, 175 and 200 percent; a button which can go no further (Zoom out at
-    10%, Zoom in at 200%) is `aria-disabled` and does nothing, and keeps the focus. The level is a
-    polite live region, written as a percentage in the language of the page. The strokes of the
+- Zoom: with a `viewport` a toolbar in the corner of the frame (the end of the top edge, in a row of
+    its own above the view, so it never covers a node, and before the view in the order of Tab) has
+    the buttons Zoom out and Zoom in (icons `minus` and `plus`), the level as a percentage between
+    them, and Fit to view (the icon `fit`). The level goes in steps: 10, 15, 20, 25, 30, 40, 50, 60,
+    70, 80, 90, 100, 110, 125, 150, 175 and 200 percent; a button which can go no further (Zoom out
+    at 10%, Zoom in at 200%) is `aria-disabled` and does nothing, and keeps the focus. The level is
+    a polite live region, written as a percentage in the language of the page. The strokes of the
     links keep their width at any zoom, so they stay visible at 10%. The graph opens fitted - the
-    largest step up to 100% which shows all of it - and is fitted again whenever it is drawn again,
-    until the user zooms; Fit to view, or `0`, goes back to fitting. Ctrl or Cmd with the mouse
-    wheel, and the pinch of a trackpad where the browser reports it as a gesture (WebKit), zoom
-    around the pointer, and a plain wheel scrolls. With the focus on the scrolling area of the
-    graph, `+` (or `=`) zooms in, `-` zooms out and `0` fits, around the centre of the view; in a
-    control inside a node the keys are the control's. The zoom is kept across redraws, live stream
-    messages and a replacement by `update(view(...))` when the graph has an `id`; without one it is
-    kept while the element stays
+    largest step up to 100% which shows all of it, but never one at which a node with an `action`
+    (which a click anywhere in picks) is smaller than 24 by 24 pixels, with a pixel to spare; such a
+    graph may scroll at its fit - and is fitted again whenever it is drawn again, until the user
+    zooms; Fit to view, or `0`, goes back to fitting. Ctrl or Cmd with the mouse wheel, and the
+    pinch of a trackpad where the browser reports it as a gesture (WebKit), zoom around the pointer,
+    and a plain wheel scrolls. With the focus on the scrolling area of the graph, `+` (or `=`) zooms
+    in, `-` zooms out and `0` fits, around the centre of the view; in a control inside a node the
+    keys are the control's. The zoom is kept across redraws, live stream messages and a replacement
+    by `update(view(...))` when the graph has an `id`; without one it is kept while the element
+    stays
 - Links: `start` and `end` are keys of nodes of the graph; a link to no node, a link of a node to
     itself and two nodes with one key are a `MarkupError`, a key which breaks the rule above a
     `ValidationError` of the type. A pair may be linked more than once, and a link back to an
@@ -2742,16 +2999,16 @@ ui.graph(
 - Structure: for every graph the root (with the `id` and the stream attributes, and no role) holds
     `data-graph-view`, the scrolling area and the `region`, which holds the SVG layer and
     `data-graph-canvas`, the ranks of nodes. With a `viewport` the root also holds
-    `data-graph-tools`, the toolbar. The script writes `data-graph-zoom`, the percentage, on the
-    root
+    `data-graph-tools`, the toolbar, before the view. The script writes `data-graph-zoom`, the
+    percentage, on the root
 - Accessibility: the graph is a `region` named by `label`, and it is the scrolling area
     (`data-graph-view`) which is the region and takes the focus (`tabindex="0"`, as `scroll_area`
     does) so that a graph which overflows can be scrolled by the keyboard; each node is a `group`
-    named by its `label`. The arrows are drawn in a layer hidden from assistive technology; what
-    they show is also written as text, a visually hidden list in each node of the links which leave
-    it ("Leads to Build", "Leads to Build: retry" for a link with a label), which is also the one
-    source the script draws from. The `tone` and the `line` are not spoken: say the meaning in a
-    `label`
+    named by its `label`, but for a node with an `action`, whose title button says it. The arrows
+    are drawn in a layer hidden from assistive technology; what they show is also written as text, a
+    visually hidden list in each node of the links which leave it ("Leads to Build", "Leads to
+    Build: retry" for a link with a label), which is also the one source the script draws from. The
+    `tone` and the `line` are not spoken: say the meaning in a `label`
 - Texts: `links_label` is the name of the hidden list (`graph_links_label` of `Texts`), `link_text`
     and `link_labelled_text` what it says of a link without and with a label (`graph_link_text`,
     `graph_link_labelled_text`) - `{end}` is the label of the node the link leads to and is
@@ -2764,9 +3021,9 @@ ui.graph(
 
 ## Waterfall
 
-| Component                                                                                                                                                                                                                                                                                                  | Purpose                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None, running_text=None, more=None, id=None, live_endpoint=None)`, `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())`, `WaterfallRunning(elapsed=)` | Spans of time as bars on one shared axis, nested as a tree: a trace, a build |
+| Component                                                                                                                                                                                                                                                                                                                                | Purpose                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `waterfall(*spans, label, current=None, max_spans=500, format=duration, span_text=None, running_text=None, more=None, id=None, live_endpoint=None)`, `WaterfallSpan(label=, start=, duration=, key=None, tone="info", description=None, detail=None, marks=(), children=())`, `WaterfallMark(label=, at=)`, `WaterfallRunning(elapsed=)` | Spans of time as bars on one shared axis, nested as a tree: a trace, a build |
 
 `waterfall` shows what took how long, and inside what. A `WaterfallSpan` is a named stretch of time:
 `start` and `duration` in seconds (finite, `duration` not negative; the origin is the application's,
@@ -2776,7 +3033,7 @@ not ended yet has a `WaterfallRunning(elapsed=)` as its `duration`, the seconds 
 
 ```python
 from paive import Action, ui
-from paive.components import WaterfallSpan
+from paive.components import WaterfallMark, WaterfallSpan
 from paive.markup import htmx
 
 ui.waterfall(
@@ -2785,7 +3042,7 @@ ui.waterfall(
         description="gateway",
         start=0,
         duration=1.24,
-        marks=[0.02],
+        marks=[WaterfallMark(label="request received", at=0.02)],
         children=[
             WaterfallSpan(label="Authorize", description="auth", start=0.01, duration=0.18),
             WaterfallSpan(
@@ -2817,10 +3074,12 @@ ui.waterfall(
 ```
 
 - Rows: an `ol` named by `label`, one `li` for each span, depth first, with `aria-level` the true
-    depth. A row has the name (indented by its depth, up to 12 levels, then it stays; the
-    `description` follows, muted), a track with the bar and the duration as text (tabular digits).
-    Names which do not fit are cut with an ellipsis. Over the track a scale of five marks, from 0 to
-    the total, written by `format`; below 640px the track narrows and the middle marks go
+    depth. A row has the name (indented by its depth, up to 12 levels, then it stays - under 640px
+    by a quarter of that, up to 4 levels, so a deep name keeps its width; the `description` follows,
+    muted; under 640px it leaves the row, see `tone`), a track with the bar and the duration as text
+    (tabular digits). Names which do not fit are cut with an ellipsis. Over the track a scale of
+    five marks, from 0 to the total, written by `format`; below 640px the track narrows and the
+    middle marks go
 - The axis: from the earliest `start` to the latest end of **every** span - also of those cut by
     `max_spans` - so the scale does not move when rows are cut. It runs from left to right also on a
     right-to-left page. When every span is an instant the range is nil: the spans are drawn as a
@@ -2829,8 +3088,12 @@ ui.waterfall(
 - `tone` colours the bar (`success`, `warning`, `error`; `info`, the default, is the accent). It is
     also said to assistive technology, after the start and the duration of the row
     (`Texts.waterfall_success_text`, `waterfall_warning_text`, `waterfall_error_text`: "succeeded",
-    "with a warning", "failed"; `info` says nothing). To the eye it is colour alone: say the outcome
-    in the `label` or the `description` too ("prices - timed out")
+    "with a warning", "failed"; `info` says nothing). A `warning` or `error` row also draws a 14px
+    icon before its `description` (the icon alone when there is none) and writes the description in
+    the readable text colour of the tone; say the outcome in the `description` too ("timed out").
+    Under 640px the text of the description leaves the row, the icon stays: a row with inline
+    details writes it again as the first line of them, shown only there; any other row keeps it for
+    assistive technology only
 - `key` identifies a span: 1 to 32 letters, digits, underscores or hyphens, each used once in a
     waterfall (a duplicate is a `MarkupError`, a bad key a `ValidationError` of the span). With an
     `id` on the waterfall - or when it is the root of a view, which gives it one - the control of a
@@ -2847,9 +3110,16 @@ ui.waterfall(
     (on the button of an `Action` row, on the row otherwise). A key which no span has, or any key
     when no span has one, is a `MarkupError`, and so is the key of a span which `max_spans` leaves
     out of the rows
-- `marks` are moments - in seconds, from the same origin as `start` - drawn as thin ticks on the bar
-    of a span, the events of a trace. Any finite number; one outside the span (clock skew) is drawn
-    at the nearer end of it. A mark which is not finite is a `ValidationError` of the span
+- `marks` are `WaterfallMark(label=, at=)` events of a span, the events of a trace: `label` is not
+    blank, `at` is seconds from the same origin as `start`, finite (else a `ValidationError` of the
+    mark). Each is a thin tick on the bar - one outside the span (clock skew) is drawn at the nearer
+    end of it - and is also said to assistive technology after the row (`Events: retry · 500 ms`,
+    `Texts.waterfall_events_spoken_text` with the required `{events}`), shown as a tip while the row
+    is hovered or focused, and listed under `Texts.waterfall_events_text` ("Events") at the end of
+    the details of the row, written by `Texts.waterfall_mark_text` (`{label} · {time}`, both
+    required; `{time}` by `format`, from the start of the axis, with a minus before an event which
+    precedes it). A row with marks and no `detail` opens to show only that list; an `Action` row
+    lists them in the tip only
 - `max_spans` (500; `None` for every span) is the most rows written, from the first in order; when
     spans are cut, a note follows the list (`more`, `{shown}` and `{total}`;
     `Texts.waterfall_more`). At least 1; a `bool` is refused. Walking the tree needs no recursion,
@@ -2865,8 +3135,10 @@ ui.waterfall(
     `1 h 02 min`, `0` for zero, with the decimal mark of the `Formats`)
 - Running spans: a `WaterfallRunning(elapsed=)` duration (finite, not negative, else a
     `ValidationError`) is a span which has not ended. Its bar reaches `start + elapsed` and is drawn
-    open: square, without the tick at its start and closed by a dashed tick - not by colour alone.
-    Its visible duration is the elapsed time followed by an ellipsis (`250 ms…`), and the row says
+    open: square, fading out over its last 24px - not by colour alone. Like any span it starts with
+    a tick, so one shorter than its fade keeps its start whole; one of no time yet is that tick
+    alone. Its visible duration is the elapsed time followed by a muted word (`250 ms · running`,
+    `Texts.waterfall_running`; under 640px the word goes under the time), and the row says
     `running_text` in place of `span_text` ("starts at +1.50 s, still running"; `{start}` is
     required and the only placeholder; `None` is `Texts.waterfall_running_text`), with the tone
     after it as for any span. It says no elapsed time, so a focused row is not read again with each
@@ -2929,11 +3201,12 @@ Value types, made with keyword arguments only:
 | `AccordionItem(title=, content=, open=False)`                                                                                                                                      | `accordion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `ChatAttachments(name="attachments", accept=None, max_size=None, max_files=None, attach_label=None)`, `ChatAttachment(name=, size=None, endpoint=None)`                            | `chat_composer(attachments=)`, `chat_message(attachments=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `ChatStatus(text=, tone="info")`, `ChatPending(text=None)`                                                                                                                         | `chat_message(status=)`, `chat_step(status=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `ChatApproval(prompt=, approve=, reject=, approve_label=None, reject_label=None, text=None)`                                                                                       | `chat_step(status=)`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `NavItem(label=, href=, icon=None, badge=None)`, `NavSection(title=, items=)`                                                                                                      | `nav_list`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `Suggestions(endpoint=, delay=0.3)`                                                                                                                                                | `combobox`, `multi_select`; `QUERY_PARAM` is the parameter of the text typed (`query`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `Datum(label=, value=)`, `Series(name=, values=)`, `ChartText(...)`                                                                                                                | The charts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `TimelineEntry(title=, at=, description=None, actor=None, icon=None, tone="info", content=None)`                                                                                   | `timeline`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `GraphNode(key=, label=, content=None)`                                                                                                                                            | `graph`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `GraphNode(key=, label=, content=None, status=None, description=None, line="solid")`, `GraphStatus(text=, tone="info")`, `GraphLegendItem(label=, tone="info", line="solid")`      | `graph`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `GraphLink(start=, end=, label=None, tone="info", line="solid")`                                                                                                                   | `graph`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 `Paging` raises for a page beyond the last one in every way of making one - the constructor,
@@ -2946,17 +3219,17 @@ toast region, `Target(id="toasts")`: the default of `toast_region` and of the `t
 
 Literal types of arguments: `Method` (the five request methods), `FormMethod` (`post`, `put`,
 `patch`, `delete`), `EditMethod` (`put`, `patch`, `post`), `ButtonSize` (`small`, `medium`), `Tone`
-(`info`, `success`, `warning`, `error`), `Variant` (`primary`, `secondary`, `ghost`, `danger`,
-`subtle-danger`), `Heading` (2 to 6), `Align`, `Gap`, `Justify`, `LayoutElement` (see
-[Layout](#layout)), `Side` (`incoming`, `outgoing`), `PageWidth`, `SplitPosition`, `TitleHeading` (1
-to 6), `Size` (`small`, `medium`, `large`), `HeadingSize`, `TextTone`, `TextWeight`, `ImageRatio`,
-`ImageFit`, `IconName` (with `ICON_NAMES`), `SheetSide`, `TooltipPlacement`, `Orientation`
-(`vertical`, `horizontal`), `Anchor` (`start`, `end`: the edge a menu or popover lines up with),
-`ActionsAlign` (`start`, `end`, `between`), `Layout` (`stack`, `inline`), `TextType` (the `type` of
-a `field`: the kinds of text), `InputMode`, `InputType` (the `type` of a `value_list`), `Separator`
-(`"separator"`), `MenuVariant` (`default`, `danger`), `SortOrder` (`ascending`, `descending`,
-`none`), `StepState` (`done`, `current`, `upcoming`), `GraphDirection` (`down`, `right`), and
-`GraphLine` (`solid`, `dashed`).
+(`info`, `success`, `warning`, `error`), `BadgeTone` (a `Tone` or `accent`), `Variant` (`primary`,
+`secondary`, `ghost`, `danger`, `subtle-danger`), `Heading` (2 to 6), `Align`, `Gap`, `Justify`,
+`LayoutElement` (see [Layout](#layout)), `Side` (`incoming`, `outgoing`), `PageWidth`,
+`SplitPosition`, `TitleHeading` (1 to 6), `Size` (`small`, `medium`, `large`), `HeadingSize`,
+`TextTone`, `TextWeight`, `ImageRatio`, `ImageFit`, `IconName` (with `ICON_NAMES`), `SheetSide`,
+`TooltipPlacement`, `Orientation` (`vertical`, `horizontal`), `Anchor` (`start`, `end`: the edge a
+menu or popover lines up with), `ActionsAlign` (`start`, `end`, `between`), `Layout` (`stack`,
+`inline`), `TextType` (the `type` of a `field`: the kinds of text), `InputMode`, `InputType` (the
+`type` of a `value_list`), `Separator` (`"separator"`), `MenuVariant` (`default`, `danger`),
+`SortOrder` (`ascending`, `descending`, `none`), `StepState` (`done`, `current`, `upcoming`),
+`GraphDirection` (`down`, `right`), and `GraphLine` (`solid`, `dashed`).
 
 Shared styles, to apply with `css=`: `MONO` (identifiers in monospace), `LIST` (a plain list with
 gaps), `PANEL` (a column with gaps), `MUTED` (secondary text), `VISUALLY_HIDDEN` (text for assistive

@@ -39,7 +39,7 @@ test("a copy button copies a text and the text of an element, and announces it",
 
   const address = page.locator("#task-address");
   const addressText = await address.textContent();
-  const literal = page.locator("[data-copy-text]").locator("..");
+  const literal = page.locator('button[data-copy-text]:has-text("Copy")').locator("..");
   const named = page.locator("[data-copy-from=task-address]").locator("..");
 
   await named.getByRole("button", { name: "Copy the address" }).click();
@@ -112,7 +112,7 @@ test("a second click announces again", async ({ page }) => {
   await createTask(page);
   await page.getByRole("tab", { name: "Data" }).click();
 
-  const row = page.locator("[data-copy-text]").locator("..");
+  const row = page.locator('button[data-copy-text]:has-text("Copy")').locator("..");
   const button = row.getByRole("button", { name: "Copy" });
   const status = row.getByRole("status");
   await button.click();
@@ -127,4 +127,39 @@ test("a second click announces again", async ({ page }) => {
   await expect(status).toHaveText("Copied");
   // emptied first, then written again: the change is what is announced
   await expect(status).toHaveAttribute("data-seen", /e.*t/u);
+});
+
+test("a copied value copies its text, announces it and clears the status after 2 seconds", async ({
+  browserName,
+  page,
+}) => {
+  await createTask(page);
+  await page.getByRole("tab", { name: "Data" }).click();
+
+  const value = page.locator("[data-copy-text^=run_]").locator("..").locator("..");
+  const shown = await value.locator("> span").first().textContent();
+  await value.getByRole("button", { name: `Copy ${shown}` }).click();
+  await expect(value.getByRole("status")).toHaveText("Copied");
+  const copied = await clipboardOf(page, browserName);
+  if (copied !== null) {
+    expect(copied).toBe(shown);
+  }
+  await expect(value.getByRole("status")).toHaveText("", { timeout: 4000 });
+});
+
+test("the members of a JSON view beyond max_items open in place from a link", async ({ page }) => {
+  await createTask(page);
+  await page.getByRole("tab", { name: "Data" }).click();
+
+  const view = page.getByRole("region", { name: "Inputs of the last run" });
+  const more = view.locator("summary", { hasText: /^\d+ more$/u });
+  // the chevron after the link tells whether the members are open: it turns
+  const chevron = () => more.evaluate((summary) => getComputedStyle(summary, "::after").transform);
+  const closed = await chevron();
+  await expect(view.getByText("input_8")).toBeHidden();
+  await more.click();
+  await expect(view.getByText("input_8")).toBeVisible();
+  expect(closed).toMatch(/^matrix/u);
+  expect(await chevron()).toMatch(/^matrix/u);
+  expect(await chevron()).not.toBe(closed);
 });
