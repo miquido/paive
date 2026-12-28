@@ -9,11 +9,17 @@
 - `ui.kbd(keys)`: keys to press, in the `aria-keyshortcuts` syntax (`Control+K Meta+K`), each drawn
     as a small key.
 - `ui.visually_hidden(*content)`: a `span` only assistive technology reads.
+- `ui.password_field(label, *, name, ...)`: a password input with a button which reveals what was
+    typed, hidden again when the form is sent or reset; without the client script it is a plain
+    password input. New texts: `Texts.password_field_reveal_label` (`Show {label}`) and
+    `password_field_hide_label` (`Hide {label}`).
 
 ### Changed
 
 - The shortcut shown by a `ui.menu` entry is written as `kbd` elements, one for each key. Its look
     is unchanged.
+- **Breaking:** `ui.fields_of` and `ui.model_form` write the input of a `Sensitive` field with the
+    button of `ui.password_field`, which reveals what was typed.
 
 ## 0.8.0
 

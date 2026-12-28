@@ -71,6 +71,7 @@ from paive.components._fields import (
     hidden,
     month_field,
     number_field,
+    password_field,
     radio_group,
     select,
     slider,
@@ -244,6 +245,7 @@ class ui:
     nav_list = staticmethod(nav_list)
     nav_tabs = staticmethod(nav_tabs)
     number_field = staticmethod(number_field)
+    password_field = staticmethod(password_field)
     open_dialog = staticmethod(open_dialog)
     pagination = staticmethod(pagination)
     popover = staticmethod(popover)

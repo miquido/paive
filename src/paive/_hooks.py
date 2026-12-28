@@ -161,6 +161,11 @@ COPY: Final = "copy"
 COPY_TEXT: Final = "copy-text"
 COPY_FROM: Final = "copy-from"
 
+# the attribute which marks the button of a ``password_field`` which reveals what was typed, which
+# the client script shows and toggles; its value is the tooltip of the button while the text is
+# revealed. ``base.css`` hides the reveal button of Edge by it
+PASSWORD_REVEAL: Final = "password-reveal"
+
 # the attribute which marks the button of an ``open_dialog`` that loads: the client script puts the
 # first content back in the body of the dialog when the request starts
 DIALOG_LOAD: Final = "dialog-load"

@@ -68,6 +68,7 @@ export const COPY_CODE = "copy-code";
 export const COPY = "copy";
 export const COPY_TEXT = "copy-text";
 export const COPY_FROM = "copy-from";
+export const PASSWORD_REVEAL = "password-reveal";
 export const DIALOG_LOAD = "dialog-load";
 export const DROP_ZONE = "drop-zone";
 export const DROP_ZONE_PART = "drop-zone-part";

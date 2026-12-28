@@ -234,6 +234,11 @@ Forms and fields:
     `min_length`, `max_length`, `placeholder`, `autocomplete`, `input_mode`, `readonly`, `disabled`,
     `suggestions` (not for a password). It has no `min`, `max` or `step`: numbers, dates and times
     have fields of their own.
+    `ui.password_field(label, *, name, id=None, autocomplete=None, min_length=None, required=False,
+    disabled=False, hint=None, error=None, reveal_label=None, hide_label=None)`: a password input
+    with a button which reveals what was typed (needs the script), hidden again when its form is
+    sent or reset; no `value`. The labels default to `Texts.password_field_reveal_label`
+    (`Show {label}`) and `password_field_hide_label` (`Hide {label}`).
     `ui.number_field(label, *, name, id=None, value=None, min=None, max=None, step=None,
     placeholder=None, ...)`: `value`, `min`, `max` are `int | float`, written plain (`0.5`, no
     exponent); `step` a number above zero or `"any"` (without one the browser takes whole numbers);
@@ -342,7 +347,7 @@ Forms and fields:
     which matches no field or for a checkbox, a group or a value list; a `ui.error_summary` with errors of fields,
     placed before the controls (`model_form` places it there), takes the focus instead. The control follows the type:
     `str`/`UUID` a text input (required without a default), `str` with `Sensitive` a password input
-    without a value, `int`/`float` a number input, `bool` a checkbox, `date`/`time`/`datetime` their
+    without a value, with the button of `ui.password_field`, `int`/`float` a number input, `bool` a checkbox, `date`/`time`/`datetime` their
     inputs, `Literal` and enumerations a `select` (checkbox group for a `Sequence` or `Set`),
     `str`/`int`/`UUID` with `options` a `select`, `Sequence[str]` with `options` a checkbox group, a
     `Sequence`/`Set` of `str`/`UUID`/`int`/`float`/`date`/`time`/`datetime` without `options` a `ui.value_list`

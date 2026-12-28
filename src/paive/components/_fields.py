@@ -15,6 +15,7 @@ from paive._hooks import (
     ERROR_SUFFIX,
     HINT_SUFFIX,
     LISTS,
+    PASSWORD_REVEAL,
     SLIDER_OUTPUT,
     VALUE_LIST,
     VALUE_LIST_ADD,
@@ -541,6 +542,34 @@ _SELECT_CHEVRON: Final = htmx.style(
     pointer_events="none",
     transform="translateY(-50%)",
 )
+# a secret input with the button which reveals it, at its end edge, over the room its padding leaves
+# while the button is shown. The label of a disabled one is as quiet as the input, which the rule of
+# ``FIELD`` does not reach in the box
+_SECRET_FIELD: Final = htmx.style(
+    when={":has(> div > input:disabled) > label": {"color": "var(--pv-text-disabled)"}}
+)
+_SECRET_BOX: Final = htmx.style(
+    position="relative",
+    display="grid",
+    when={
+        " > input": {"padding-inline-end": "2.25rem"},
+        ":has(> [hidden]) > input": {"padding-inline-end": "calc(0.75rem - 1px)"},
+    },
+)
+# the button is written hidden, for the script to show, and hidden by its own style too, as the
+# display of a button would show it. Its first icon is shown while it is not pressed, its last one
+# while it is
+_REVEAL: Final = htmx.style(
+    position="absolute",
+    inset_inline_end="0.25rem",
+    top="50%",
+    transform="translateY(-50%)",
+    when={
+        "[hidden]": {"display": "none"},
+        '[aria-pressed="false"] > :last-child': {"display": "none"},
+        '[aria-pressed="true"] > :first-child': {"display": "none"},
+    },
+)
 _SLIDER_HEAD: Final = htmx.style(
     display="flex", justify_content="space-between", align_items="baseline", gap="0.75rem"
 )
@@ -682,6 +711,9 @@ STYLES: Final = Styles.of(
     _SWITCH,
     _SELECT_BOX,
     _SELECT_CHEVRON,
+    _SECRET_FIELD,
+    _SECRET_BOX,
+    _REVEAL,
     _SLIDER_HEAD,
     _SLIDER_LABEL,
     _SLIDER_VALUE,
@@ -995,12 +1027,42 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
     disabled: bool = False,
     suggestions: Sequence[str] | None = None,
     validate_endpoint: Address | None = None,
+    reveal: Node | None = None,
 ) -> Node:
     # the one writer of a labelled input, with its values as text: the public fields write theirs
     # and check what their control takes; ``fields_of`` gives the text which was submitted, which
-    # may be no number or date at all - a refused form shows what was sent
+    # may be no number or date at all - a refused form shows what was sent. ``reveal`` is the button
+    # which shows a secret, which stands in the box of the input: as text, the secret must not go to
+    # a spell checker or be corrected
     control_id: str = field_id(id, name)
     suggestions_id: str = f"{control_id}-suggestions"
+    control: Node = htmx.input(
+        id=control_id,
+        name=name,
+        type=type,
+        required=required,
+        autocomplete=autocomplete,
+        autofocus=autofocus,
+        placeholder=placeholder,
+        value=value,
+        step=step,
+        min=min,
+        max=max,
+        maxlength=max_length,
+        minlength=min_length,
+        pattern=pattern,
+        inputmode=input_mode,
+        readonly=readonly,
+        disabled=disabled,
+        list=suggestions_id if suggestions else None,
+        aria_describedby=described(control_id, hint=hint, error=error),
+        aria_invalid=True if error else None,
+        css=FIELD_INPUT,
+        spellcheck=None if reveal is None else False,
+        autocapitalize=None if reveal is None else "off",
+        autocorrect=None if reveal is None else "off",
+        **live_validation(validate_endpoint, control_id),
+    )
     return htmx.div(
         htmx.label(
             accessible_name(label, what=FIELD_LABEL_WHAT),
@@ -1008,30 +1070,7 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
             for_=control_id,
             css=FIELD_LABEL,
         ),
-        htmx.input(
-            id=control_id,
-            name=name,
-            type=type,
-            required=required,
-            autocomplete=autocomplete,
-            autofocus=autofocus,
-            placeholder=placeholder,
-            value=value,
-            step=step,
-            min=min,
-            max=max,
-            maxlength=max_length,
-            minlength=min_length,
-            pattern=pattern,
-            inputmode=input_mode,
-            readonly=readonly,
-            disabled=disabled,
-            list=suggestions_id if suggestions else None,
-            aria_describedby=described(control_id, hint=hint, error=error),
-            aria_invalid=True if error else None,
-            css=FIELD_INPUT,
-            **live_validation(validate_endpoint, control_id),
-        ),
+        control if reveal is None else htmx.div(control, reveal, css=_SECRET_BOX),
         htmx.datalist(
             [htmx.option(value=suggestion) for suggestion in suggestions],
             id=suggestions_id,
@@ -1040,7 +1079,7 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
         else None,
         field_notes(control_id, hint=hint, error=error, live=validate_endpoint is not None),
         id=wrapper_id(validate_endpoint, control_id),
-        css=FIELD,
+        css=FIELD if reveal is None else [FIELD, _SECRET_FIELD],
     )
 
 
@@ -1126,6 +1165,112 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
         disabled=disabled,
         suggestions=suggestions,
         validate_endpoint=validate_endpoint,
+    )
+
+
+@names_control
+def password_input(  # noqa: PLR0913 - the attributes of an input, each one optional
+    label: str,
+    *,
+    name: str,
+    id: str | Target | None = None,  # noqa: A002
+    autocomplete: str | None = None,
+    autofocus: bool = False,
+    placeholder: str | None = None,
+    min_length: int | None = None,
+    required: bool = False,
+    disabled: bool = False,
+    hint: str | None = None,
+    error: str | None = None,
+    reveal_label: str | None = None,
+    hide_label: str | None = None,
+) -> Node:
+    # the one writer of a password field, for ``password_field`` and for ``fields_of``, which alone
+    # gives an ``autofocus`` and a ``placeholder``
+    control_id: str = field_id(id, name)
+    texts: Texts = state_of(Texts)
+    shown: str = accessible_name(
+        texts.password_field_reveal_label.format(label=label)
+        if reveal_label is None
+        else reveal_label,
+        what="A reveal button label",
+    )
+    hidden_again: str = accessible_name(
+        texts.password_field_hide_label.format(label=label) if hide_label is None else hide_label,
+        what="A hide button label",
+    )
+    return labelled_input(
+        label,
+        name=name,
+        id=control_id,
+        type="password",
+        required=required,
+        autocomplete=autocomplete,
+        autofocus=autofocus,
+        placeholder=placeholder,
+        min_length=min_length,
+        disabled=disabled,
+        hint=hint,
+        error=error,
+        reveal=htmx.button(
+            icon("eye", size="small"),
+            icon("eye-off", size="small"),
+            type="button",
+            hidden=True,
+            disabled=disabled,
+            aria_label=shown,
+            title=shown,
+            aria_pressed="false",
+            aria_controls=control_id,
+            data={PASSWORD_REVEAL: hidden_again},
+            css=[*icon_button_styles("ghost", "small"), _REVEAL],
+        ),
+    )
+
+
+@names_control
+def password_field(
+    label: str,
+    *,
+    name: str,
+    id: str | Target | None = None,  # noqa: A002
+    autocomplete: str | None = None,
+    min_length: int | None = None,
+    required: bool = False,
+    disabled: bool = False,
+    hint: str | None = None,
+    error: str | None = None,
+    reveal_label: str | None = None,
+    hide_label: str | None = None,
+) -> Node:
+    """A labelled password input with a button which reveals what was typed.
+
+    The ``id``, the ``hint`` and the ``error`` are as for ``field``. There is no ``value``: a secret
+    is never sent back to the browser, so a refused form shows the input empty. ``min_length``
+    limits what the browser accepts and writes no hint. ``autocomplete`` tells the password
+    manager what is asked for (``"current-password"``, ``"new-password"``).
+
+    The button stands in the box of the input, at its end, and needs the client script: without it
+    the field is a plain password input. It is a toggle (``aria-pressed``) with one name in both
+    states, ``reveal_label`` - ``Texts.password_field_reveal_label`` with the ``label`` when not
+    given -, and a tooltip which says ``hide_label`` (``Texts.password_field_hide_label``) while the
+    text is revealed. The text is hidden again when its form is sent or reset, so the browser sees
+    a password input then. While it is revealed it goes to no spell checker.
+
+    ``field(type="password")`` is the input without the button.
+    """
+    return password_input(
+        label,
+        name=name,
+        id=id,
+        autocomplete=autocomplete,
+        min_length=min_length,
+        required=required,
+        disabled=disabled,
+        hint=hint,
+        error=error,
+        reveal_label=reveal_label,
+        hide_label=hide_label,
     )
 
 

@@ -24,7 +24,7 @@
 // is not focused moves the focus to it by script, as the other browsers do; it shows no ring, as
 // :focus-visible stays false after a pointer click. A click by script is left alone.
 import { FOCUSABLE, focusMain, focusScripted, isHidden } from "./dom.js";
-import { AUTOFOCUS, LOAD_MORE } from "./hooks.js";
+import { AUTOFOCUS, LOAD_MORE, PASSWORD_REVEAL } from "./hooks.js";
 
 // registered first by install(): it runs before the capture listener of selection.js, which stops
 // the click of a control which is aria-disabled, so install() of this module precedes it in index.js
@@ -33,7 +33,15 @@ const onClick = (event) => {
     return;
   }
   const control = event.target.closest(FOCUSABLE);
-  if (control && !control.contains(document.activeElement)) {
+  // the reveal button of a password leaves the focus in the input it reveals, where it had it
+  if (
+    control &&
+    !control.contains(document.activeElement) &&
+    !(
+      control.matches(`[data-${PASSWORD_REVEAL}]`) &&
+      control.getAttribute("aria-controls") === document.activeElement?.id
+    )
+  ) {
     control.focus({ preventScroll: true });
   }
 };

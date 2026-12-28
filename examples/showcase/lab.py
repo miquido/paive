@@ -567,6 +567,13 @@ def key_form(
                 mono=True,
             ),
             fields["note"],
+            ui.password_field(
+                "Passphrase",
+                name="passphrase",
+                id="lab-key-passphrase",
+                autocomplete="new-password",
+                hint="Protects the private key",
+            ),
             ui.form_actions(
                 ui.button(
                     "Delete key", Action(endpoint=notice, swap="none"), variant="subtle-danger"
