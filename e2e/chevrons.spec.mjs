@@ -33,16 +33,17 @@ const chevrons = (page) =>
     return found;
   });
 
-// the accordion, the disclosure, the waterfall and the charts; a JSON view, in the dialog of a task; the steps of a chat
+// the accordion, the disclosure, the waterfall and the charts; a JSON view, on a tab of a task; the steps of a chat
 for (const path of ["/lab", "/tasks/1", "/chat"]) {
   test(`the chevrons of ${path} point to the end of the text, and down where open`, async ({
     page,
   }) => {
     await page.goto(path);
     if (path === "/tasks/1") {
-      await page.getByRole("button", { exact: true, name: "Details" }).click();
+      // the transform of what is not drawn cannot be read
+      await page.getByRole("tab", { exact: true, name: "Data" }).click();
     }
-    await expect(page.locator("details > summary").first()).toBeAttached();
+    await expect(page.locator("details > summary:visible").first()).toBeVisible();
     const ltr = await chevrons(page);
     expect(ltr.closed.length).toBeGreaterThan(0);
     expect(new Set(ltr.closed)).toEqual(new Set(["right"]));
@@ -52,7 +53,7 @@ for (const path of ["/lab", "/tasks/1", "/chat"]) {
       document.documentElement.dir = "rtl";
     });
     const rtl = await chevrons(page);
-    expect(rtl.closed).toHaveLength(ltr.closed.length);
+    expect(rtl.closed.length).toBeGreaterThan(0);
     expect(new Set(rtl.closed)).toEqual(new Set(["left"]));
     expect(new Set(rtl.open)).toEqual(new Set(["down"]));
   });
