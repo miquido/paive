@@ -11,7 +11,7 @@ Starlette routes; the context (`Branding`, `Styles`, `Texts`, all optional) come
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `page(title, *content, ...)`      | A whole page (head, `main`, toast region) under the content security policy derived from it, `Referrer-Policy: no-referrer`, `no-store` - see `pages.md` |
 | `page_response(document, status_code=200)` | A `Document` of another shape, answered the same way                                                                                                     |
-| `update(*changes, status_code=200, navigate=None, changed=None)` | The answer to a request of htmx: each element with an `id` replaces the element of that id in the page, `Remove(target=)` deletes one, `Append(target=, content=)` / `Prepend(...)` add nodes at its end / start, a toast is passed on; `HX-Reswap: none`, so the sender is left alone, see "Placing answers" |
+| `update(*changes, status_code=200, navigate=None, changed=None)` | The answer to a request of htmx: each element with an `id` replaces the element of that id in the page, `Remove(target=)` deletes one, `Append(target=, content=)` / `Prepend(...)` add nodes at its end / start, `Open(dialog=)` / `Close(target=)` open and close a dialog, a toast is passed on; `HX-Reswap: none`, so the sender is left alone, see "Placing answers" |
 | `fragment_response(node, status_code=200)` | A fragment for htmx to place where the request asked (`Action(target=, swap=)`), never cached                                                                                                               |
 | `htmx.respond(node, ...)`                  | A fragment that steers htmx (retarget, trigger, redirect), see `markup.md`                                                                               |
 | `download_response(content, *, filename)`  | A file the browser saves (`bytes`, `str`, an async iterable of `bytes` or a `Path`), named by the server; see Downloads below                              |
@@ -53,17 +53,28 @@ application code writes no element id and no swap.
 - `update(*changes, status_code=200, navigate=None, changed=None)`: an element with an `id` replaces
     the element of that id in the page (htmx 4 `hx-partial`, `outerHTML`), `Remove(target=)` takes
     one out, `Append(target=, content=[...])` and `Prepend(...)` add nodes at the end (`beforeend`)
-    or the start (`afterbegin`) of one, an element which places itself (`ui.toast`) is passed on. The sender is left alone
+    or the start (`afterbegin`) of one, `Open(dialog=)` and `Close(target=)` open and close a dialog, an element which places itself (`ui.toast`) is passed on. The sender is left alone
     (`HX-Reswap: none`), also with a `target` of its own. The changes are placed whatever the
     `status_code` is, so a refused form is `update(form_view(...), status_code=422)`. `navigate`
     is as in `htmx.respond`, or a handler or an `Endpoint`: the page of its route, which has to
     take `GET` (`update(navigate=Endpoint(task_page, task_id=7))`, as
     `Redirect(url=address(...))`); `changed="key"` announces `changed(key)`. The changes are placed
-    in order. Nothing to change, an id changed twice the same way, an id replaced or removed and
-    also added to (one `Append` and one `Prepend` of an id are fine), a toast in an
-    `Append`/`Prepend`, an element without an id, a text or a fragment are a `MarkupError` (an
-    `Append`/`Prepend` which renders nothing is a `ValidationError` when made). The
+    in order. Nothing to change, an id changed twice the same way, an id replaced, removed, opened or closed and
+    changed otherwise too (one `Append` and one `Prepend` of an id are fine), a toast in an
+    `Append`/`Prepend`/`Open`, an element without an id, a text or a fragment are a `MarkupError` (an
+    `Append`/`Prepend` which renders nothing, or an `Open` of no dialog with an id, is a
+    `ValidationError` when made). The
     response is never cached.
+- `Open(dialog=ui.dialog(...))` (or `ui.sheet`, `ui.confirm_dialog`, also as the root of a view) shows
+    a modal dialog which the answer brings and which leaves the page once closed. `Close(target=)`
+    closes the dialog of an id; one the page wrote stays in the page, one which is not open is no
+    error. A form in it: refused `update(form_view(...), status_code=422)`, the dialog stays open;
+    saved `update(record_view(...), Close(target=EDITOR), ui.toast("Saved."))`. Use `Open` when the
+    server decides what is asked, and instead of a dialog for each row; `ui.open_dialog` for a dialog
+    of the page, with `load_endpoint=` to open at once with a placeholder. An `Open` replaces a
+    dialog of the same id, also one the page wrote: give it an id of its own. The focus returns to
+    what had it, else to the sender of the request which opened it, by its `id` when it was replaced
+    (give an opener in a view one), else to the `main`. `transition` never fades a dialog.
 - `@view(name=None)` makes a function returning one element a `View` with an id of its own
     (`greeting-2fd13b`: the name of the function and a short hash of its module and qualified
     name); a repeated view is keyed in a second step, `_row.keyed(lambda item: item.id)` over a

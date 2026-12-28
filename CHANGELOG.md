@@ -34,6 +34,11 @@
     (`Hide {label}`).
 - `count` on `Tab`, `LazyTab` and `NavTab`: the number of items behind the tab, shown as a badge
     after its label and read as a part of its name.
+- `Open(dialog=...)` and `Close(target=...)` (exported by `paive`), changes of `update`: an answer
+    opens a dialog which the page does not hold - what `ui.dialog`, `ui.sheet` or `ui.confirm_dialog`
+    writes - and closes one, beside its other changes. An opened dialog replaces one of its id, gives
+    the focus back and leaves the page once it is closed. The answer of `update` to a request of such
+    a dialog is placed also when the dialog was closed meanwhile.
 
 ### Changed
 

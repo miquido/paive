@@ -1,3 +1,4 @@
+import json
 import math
 import os
 import re
@@ -16,8 +17,11 @@ from starlette.types import ASGIApp
 from paive import (
     Action,
     Append,
+    Close,
+    Download,
     Endpoint,
     Motion,
+    Open,
     Prepend,
     Remove,
     Target,
@@ -28,7 +32,8 @@ from paive import (
     update,
     view,
 )
-from paive._hooks import FADE
+from paive._events import DIALOG_CLOSE, DOWNLOAD
+from paive._hooks import DIALOG_CLOSE_IDS, DIALOG_OPENED, DOWNLOAD_FOREIGN, DOWNLOAD_URL, FADE
 from paive.components import Datum
 from paive.components._base import BUSY
 from paive.markup import Child, MarkupError, Node, Redirect, htmx, render
@@ -579,7 +584,137 @@ def test_an_id_is_added_to_once_at_each_end() -> None:
 def test_an_id_replaced_or_removed_is_not_added_to_in_the_same_answer(
     changes: Callable[[], Sequence[Node | Remove | Append | Prepend]],
 ) -> None:
-    with pytest.raises(MarkupError, match=r"replaces or removes 'listed' and adds to it"):
+    with pytest.raises(MarkupError, match=r"replaces, removes, .* 'listed' and adds to it"):
+        update(*changes())
+
+
+# -- dialogs
+
+
+_EDITOR = Target(id="editor")
+
+
+@view(name="editor")
+def editor(*content: Child) -> Node:
+    return ui.dialog(*content, id=editor.target(), title="Edit")
+
+
+def _confirm(identifier: str) -> Node:
+    action = Action(endpoint="t", method="post")
+    return ui.confirm_dialog(id=identifier, title="T", message="M", action=action)
+
+
+@pytest.mark.parametrize(
+    "dialog",
+    [
+        lambda: ui.dialog("x", id=_EDITOR, title="T"),
+        lambda: ui.sheet("x", id=_EDITOR, title="T", side="start"),
+        lambda: _confirm("editor"),
+        lambda: editor("x"),
+    ],
+    ids=["dialog", "sheet", "confirm", "view"],
+)
+def test_an_opened_dialog_is_placed_marked_at_the_end_of_the_body(
+    dialog: Callable[[], Node],
+) -> None:
+    written = render(dialog())
+    response = update(Open(dialog=dialog()), transition=0.2)
+    body = _body(response)
+
+    # its own fade: the one of the answer is not written
+    opening = '<hx-partial hx-target="body" hx-swap="beforeend"><dialog '
+    assert body.startswith(opening)
+    # the dialog as it is, but for the mark
+    assert body.count(f' data-{DIALOG_OPENED}=""') == 1
+    unmarked = body.replace(f' data-{DIALOG_OPENED}=""', "")
+    assert unmarked == f'<hx-partial hx-target="body" hx-swap="beforeend">{written}</hx-partial>'
+    assert response.headers["HX-Reswap"] == "none"
+    assert "HX-Trigger" not in response.headers
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        lambda: ui.section("x", id="editor", title="T"),
+        lambda: htmx.dialog("x"),
+        lambda: htmx.fragment(ui.dialog("x", id="editor", title="T")),
+        lambda: "text",
+        lambda: ui.toast("Saved."),
+    ],
+    ids=["element", "no-id", "fragment", "text", "toast"],
+)
+def test_only_a_dialog_with_an_id_is_opened(content: Callable[[], Node]) -> None:
+    with pytest.raises(ValidationError, match="Open takes a dialog with an id"):
+        Open(dialog=content())
+
+
+def test_an_opened_dialog_with_an_id_no_selector_holds_is_refused() -> None:
+    with pytest.raises(MarkupError, match="The id of an opened dialog"):
+        update(Open(dialog=htmx.dialog("x", id="a.b")))
+
+
+def test_a_toast_in_an_opened_dialog_is_refused() -> None:
+    with pytest.raises(MarkupError, match=r"in the dialog 'editor': pass it to update"):
+        update(Open(dialog=editor(ui.toast("Saved."))))
+
+
+def test_a_close_is_an_event_and_an_answer_by_itself() -> None:
+    response = update(Close(target=_EDITOR))
+
+    assert _body(response) == ""
+    assert response.headers["HX-Reswap"] == "none"
+    assert json.loads(response.headers["HX-Trigger"]) == {
+        DIALOG_CLOSE: {DIALOG_CLOSE_IDS: ["editor"]}
+    }
+
+
+def test_closes_go_with_every_other_change_in_the_one_header() -> None:
+    response = update(
+        greeting("saved"),
+        Close(target=_EDITOR),
+        ui.toast("Saved."),
+        Close(target=Target(id="other")),
+        Open(dialog=ui.dialog("x", id="next", title="Next")),
+        changed="tasks",
+        navigate=Download(endpoint="/file"),
+    )
+
+    # the dialogs close before what listens to the change asks for its content
+    assert list(json.loads(response.headers["HX-Trigger"]).items()) == [
+        (DIALOG_CLOSE, {DIALOG_CLOSE_IDS: ["editor", "other"]}),
+        ("tasks:changed", {}),
+        (DOWNLOAD, {DOWNLOAD_URL: "/file", DOWNLOAD_FOREIGN: False}),
+    ]
+    assert _swaps(response) == ["outerHTML", "beforeend"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        lambda: (Open(dialog=editor()), Open(dialog=editor())),
+        lambda: (Close(target=_EDITOR), Close(target=_EDITOR)),
+        lambda: (Open(dialog=editor()), Close(target=_EDITOR)),
+        lambda: (Close(target=_EDITOR), Open(dialog=editor())),
+        lambda: (editor(), Open(dialog=editor())),
+        lambda: (Close(target=_EDITOR), Remove(target=_EDITOR)),
+        lambda: (Open(dialog=editor()), Append(target=_EDITOR, content=["a"])),
+        lambda: (Prepend(target=_EDITOR, content=["a"]), Close(target=_EDITOR)),
+    ],
+    ids=[
+        "open-open",
+        "close-close",
+        "open-close",
+        "close-open",
+        "replace-open",
+        "close-remove",
+        "open-append",
+        "prepend-close",
+    ],
+)
+def test_a_dialog_opened_or_closed_has_no_other_change_in_the_answer(
+    changes: Callable[[], Sequence[Node | Remove | Append | Prepend | Open | Close]],
+) -> None:
+    with pytest.raises(MarkupError, match=r"changes 'editor' twice|opens or closes 'editor'"):
         update(*changes())
 
 

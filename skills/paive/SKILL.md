@@ -43,7 +43,7 @@ knows every element, attribute and CSS property: let it correct you.
     a handler as `endpoint` infers from its route), given as `action` (`ui.button(label, action)`,
     `MenuAction(action=)`, `confirm_dialog(action=)`). A
     Starlette `Request` is a different type: import it from `starlette.requests`.
-- Root `paive` exports only its `__all__`: `page`, `ui`, `update`, `view`, `View`, `KeyedView`, `Remove`, `Append`, `Prepend`,
+- Root `paive` exports only its `__all__`: `page`, `ui`, `update`, `view`, `View`, `KeyedView`, `Remove`, `Append`, `Prepend`, `Open`, `Close`,
     `Action`, `Target`, `Paging`, `TOASTS`,
     `Node`, `Child`, `LightDark`, `Address`, `Endpoint`, `Handler`, `address`, `current_request`, `routing`, `application`, `same_origin`, `SameOrigin`,
     `error_response`, `refusal`, `error_handlers`, `server_error`, `ErrorText`, `ErrorWording`, `Theme`, `Guard`, `Branding`, `Logo`,
@@ -61,7 +61,8 @@ knows every element, attribute and CSS property: let it correct you.
 - `Paging` raises for a page beyond the last one (`ValidationError` for a bad field, `ValueError`
     for a number beyond the count): catch it and answer `404`.
 - `ui.open_dialog(label, target=..., load_endpoint=...)` loads the answer of a `GET` request into
-    the body of the dialog itself.
+    the body of the dialog itself. A dialog the page does not hold is opened and closed by answers:
+    `update(Open(dialog=ui.dialog(...)))`, `update(record_view(...), Close(target=...))`.
 - Every id a component writes is a letter or `_` first, then letters, digits, `-` and `_`; a
     component's own id is `id` (a `str` or a `Target`). A text `target` is a CSS selector, a `Target` an element id.
 - A field with `validate_endpoint=` is answered with the same field and `value=` echoed; a control id (`name`
@@ -76,8 +77,9 @@ knows every element, attribute and CSS property: let it correct you.
     replaces the element of each id it is given, wherever it is in the page, takes out each
     `Remove(target=view.target(key))`, adds the nodes of `Append(target=, content=[...])` at the end
     and of `Prepend(...)` at the start of an element (a list which grows sends only what is new),
+    opens a dialog with `Open(dialog=...)` and closes one with `Close(target=...)`,
     passes a toast on and leaves the element which asked alone. An element without an id, an id
-    changed twice the same way, an id replaced or removed and also added to and
+    changed twice the same way, an id replaced, removed, opened or closed and changed otherwise too, and
     nothing to change are a `MarkupError` (an `Append` of nothing, a `ValidationError` when made);
     a refused form is
     `update(form_view(...), status_code=422)`.

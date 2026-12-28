@@ -13,7 +13,7 @@ from paive.formatting import decimal, duration, number, percent, moment, time_of
 
 The package `paive.components` is made of private modules by area; never import
 `paive.components._x`. The top-level `paive` exports `ui`, `Action`, `Target`, `Paging`, `TOASTS`, `update`, `Remove`,
-`Append`, `Prepend`, `view`, `View` and `KeyedView`.
+`Append`, `Prepend`, `Open`, `Close`, `view`, `View` and `KeyedView`.
 
 Every component is a function returning a `Node`. Texts a reader sees (labels, hints, errors, the
 words of buttons, `empty` and `loading` texts) are parameters, to be given in the language of the
@@ -549,6 +549,10 @@ async def orders(request: Request) -> Response:
     `load_endpoint=...` the content is loaded first, by a `GET` request whose answer fills the body
     of the dialog. The opening button is never disabled while loading.
 - Answer the load request with the content only.
+- `update(Open(dialog=ui.dialog(...)))` (`paive`; also a `ui.sheet` or a `ui.confirm_dialog`) opens a
+    dialog the page does not hold, `update(..., Close(target=...))` closes one: for a dialog whose
+    content the server decides, or one for each row of a list. See "Placing answers" in
+    `serving.md`.
 - `ui.sheet(*content, id, title, side="end", close_label=None, heading_level=2)`: a dialog docked
     to an edge (`end`, `start`: a panel of the full height, from 23.75 to 30rem, filling a narrow screen;
     `bottom`: the full width, at most 85% of the window). Opened by `open_dialog`, content in

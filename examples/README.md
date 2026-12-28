@@ -58,7 +58,9 @@ once and the main features of the library:
     the profile form, which lays out the controls of `ui.fields_of(Profile, ...)` by hand (a `Length` and an
     `autocomplete` on its name, a text area for the bio by `Control(lines=3)`, a `Bounds` on the
     age), and the notes form, a `ui.model_form` whose
-    saved answer is `update(notes_view(), note_form())` and whose refusal is the form with a `422`
+    saved answer is `update(notes_view(), note_form())` and whose refusal is the form with a `422`,
+    and a contact edited in a dialog an answer opens (`Open`), which the answer of a saved form closes
+    (`Close`), with a `confirm_dialog` opened above it
 - `/authorization` (`authorization.py`, its in-memory data `roles.py`): `nav_tabs` of whole pages (Roles,
     Bindings, Effective permissions, each with an icon and an address of its own), a `table` of roles
     with a live `search` filter and the open role current, and an editor which is a `form` of one

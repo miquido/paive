@@ -169,6 +169,12 @@ PASSWORD_REVEAL: Final = "password-reveal"
 # the attribute which marks the button of an ``open_dialog`` that loads: the client script puts the
 # first content back in the body of the dialog when the request starts
 DIALOG_LOAD: Final = "dialog-load"
+# the attribute which marks a dialog an answer opened (``update(Open(...))``): the client script
+# shows it once it is placed, and takes it out of the page once it is closed
+DIALOG_OPENED: Final = "dialog-opened"
+# the key of the detail of the ``pv:dialog-close`` event (``DIALOG_CLOSE`` of ``_events.py``) which
+# holds the ids of the dialogs to close - not a ``data-`` attribute
+DIALOG_CLOSE_IDS: Final = "ids"
 
 # the attribute which marks the wrapper of a ``drop_zone`` and prefixes the others it carries
 # (``-accept``, ``-max-size``, ``-max-files`` and the texts of the messages) and the parts the

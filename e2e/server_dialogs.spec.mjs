@@ -1,0 +1,578 @@
+import { expect } from "@playwright/test";
+import { DIALOG_CLOSE, DIALOG_CLOSE_IDS, DIALOG_OPENED } from "../client/hooks.js";
+import { createTask, HTTP, scan, test, uniqueTitle } from "./fixtures.mjs";
+
+// Dialogs an answer opens and closes (`update(Open(...))`, `update(Close(...))`). The contact of
+// the lab is the flow of an application; what it has no use for is answered by a button a test
+// adds, with an answer written as `update` writes it.
+const EDITOR = "#lab-contact-editor";
+const REMOVAL = "#lab-contact-removal";
+const NAME = "Karen Jones";
+const ANY_DIALOG = `dialog[data-${DIALOG_OPENED}]`;
+
+const contactOf = (page) => {
+  const record = page.getByRole("group", { name: "The contact" });
+  return { opener: record.getByRole("button", { name: "Edit contact" }), record };
+};
+
+const editContact = async (page) => {
+  await page.goto("/lab");
+  const { opener, record } = contactOf(page);
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Edit the contact" });
+  await expect(dialog).toBeVisible();
+  return {
+    dialog,
+    name: dialog.getByRole("textbox", { name: "Full name" }),
+    opener,
+    record,
+    save: dialog.getByRole("button", { name: "Save contact" }),
+  };
+};
+
+// holds the requests of an address back until the returned function is called
+const hold = async (page, address, method) => {
+  const { promise, resolve } = Promise.withResolvers();
+  await page.route(address, async (route) => {
+    if (route.request().method() === method) {
+      await promise;
+    }
+    await route.fallback();
+  });
+  return resolve;
+};
+
+const opening = (id, content = "") =>
+  [
+    '<hx-partial hx-target="body" hx-swap="beforeend">',
+    `<dialog id="${id}" aria-label="${id}" data-${DIALOG_OPENED}="">`,
+    `<button type="button" command="close" commandfor="${id}">Close</button>${content}`,
+    "</dialog></hx-partial>",
+  ].join("");
+const replacing = (id, content) =>
+  `<hx-partial hx-target="#${id}" hx-swap="outerHTML">${content}</hx-partial>`;
+const asking = (name, attributes = "") =>
+  `<button type="button" hx-get="/answer/${name}" ${attributes}>${name}</button>`;
+
+// the answers of a page a test writes: the content and the ids of the dialogs it closes, by name
+const serve = (page, answers) =>
+  page.route("**/answer/*", (route) => {
+    const {
+      body = "",
+      closes = [],
+      events = {},
+    } = answers[new URL(route.request().url()).pathname.split("/").at(-1)];
+    const trigger = { [DIALOG_CLOSE]: { [DIALOG_CLOSE_IDS]: closes }, ...events };
+    return route.fulfill({
+      body,
+      contentType: "text/html",
+      headers: { "HX-Reswap": "none", "HX-Trigger": JSON.stringify(trigger) },
+    });
+  });
+
+// puts content which sends requests at the start of the main, or in the element of a selector
+const add = (page, content, selector = "main") =>
+  page.evaluate(
+    ([html, into]) => {
+      const parsed = new DOMParser().parseFromString(html, "text/html");
+      const added = [...parsed.body.children];
+      document.querySelector(into).prepend(...added);
+      for (const element of added) {
+        globalThis.htmx.process(element);
+      }
+    },
+    [content, selector],
+  );
+
+const button = (page, name) => page.getByRole("button", { exact: true, name });
+
+test("a dialog of an answer opens modally with the focus inside, and leaves once closed", async ({
+  page,
+}) => {
+  const { dialog, opener } = await editContact(page);
+  expect(await dialog.evaluate((element) => element.matches(":modal"))).toBe(true);
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  // asked for again, and closed by its button
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test("the answer which saves closes the dialog, places the view and gives the focus to the opener in it", async ({
+  page,
+}) => {
+  const { name, record, save } = await editContact(page);
+  await name.fill("Karen Smith");
+  await save.click();
+
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  await expect(record).toContainText("Karen Smith");
+  await expect(page.getByText("Contact saved.")).toBeVisible();
+  // the opener was replaced with the view: the one of its id now
+  await expect(contactOf(page).opener).toBeFocused();
+});
+
+test("a refused form keeps the dialog open, the focus on the invalid field", async ({ page }) => {
+  page.tolerate(HTTP.unprocessable);
+  const { dialog, name, record, save } = await editContact(page);
+  await name.fill(" ");
+  await save.click();
+
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toBeFocused();
+  await expect(dialog).toBeVisible();
+  await expect(record).toContainText(NAME);
+
+  // and is accepted when sent again
+  await name.fill("Karen Brown");
+  await save.click();
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  await expect(record).toContainText("Karen Brown");
+});
+
+test("what is not saved is counted in an opened dialog", async ({ page }) => {
+  const { dialog, name } = await editContact(page);
+  await name.fill("Karen Smith");
+  const status = dialog.locator("[data-unsaved]");
+  await expect(status).toContainText("1");
+  await name.fill(NAME);
+  await expect(status).not.toContainText("1");
+});
+
+test("a dialog opened from inside another gives the focus back into it", async ({ page }) => {
+  const { dialog, opener } = await editContact(page);
+  const remove = dialog.getByRole("button", { name: "Delete contact" });
+  await remove.click();
+  const removal = page.getByRole("alertdialog", { name: "Delete the contact?" });
+  // the safer choice asks for the focus
+  await expect(removal.getByRole("button", { name: "Cancel" })).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(page.locator(REMOVAL)).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(remove).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test("the confirm button of an opened dialog closes it and its answer is placed", async ({
+  page,
+}) => {
+  const { dialog, record } = await editContact(page);
+  await dialog.getByRole("button", { name: "Delete contact" }).click();
+  const release = await hold(page, "**/lab/contact", "DELETE");
+  const removal = page.getByRole("alertdialog", { name: "Delete the contact?" });
+  await removal.getByRole("button", { exact: true, name: "Delete" }).click();
+
+  // the button which asked is out of the page before its answer comes
+  await expect(page.locator(REMOVAL)).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  await expect(record).toHaveCount(0);
+  await expect(page.getByText("Contact deleted.")).toBeVisible();
+  // the opener is gone with the record
+  await expect(page.locator("main")).toBeFocused();
+});
+
+test("a form saved while its dialog is closed is still answered, and the focus stays", async ({
+  page,
+}) => {
+  const { name, record, save } = await editContact(page);
+  await name.fill("Karen Smith");
+  const release = await hold(page, "**/lab/contact", "POST");
+  await save.click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  const elsewhere = button(page, "Add at the end");
+  await elsewhere.focus();
+
+  release();
+  // its `Close` finds no dialog, and does nothing
+  await expect(record).toContainText("Karen Smith");
+  await expect(page.getByText("Contact saved.")).toBeVisible();
+  await expect(elsewhere).toBeFocused();
+});
+
+test("the focus an answer to a closed dialog takes with it goes to what replaced it", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  await serve(page, {
+    open: { body: opening("form", asking("save")) },
+    save: { body: replacing("view", `<div id="view">${asking("other")}</div>`), closes: ["form"] },
+  });
+  await add(page, `<div id="view">${asking("open")}</div>`);
+  await button(page, "open").click();
+  const release = await hold(page, "**/answer/save", "GET");
+  await button(page, "save").click();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "open")).toBeFocused();
+  release();
+  await expect(button(page, "other")).toBeFocused();
+});
+
+test("a second dialog of the same id takes the place of the first, and the focus goes back outside", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  await serve(page, {
+    first: { body: opening("twice", asking("second")) },
+    second: { body: opening("twice", "<p>The second one</p>") },
+  });
+  await add(page, asking("first"));
+  await button(page, "first").click();
+  await button(page, "second").click();
+
+  await expect(page.getByText("The second one")).toBeVisible();
+  await expect(page.locator("#twice")).toHaveCount(1);
+  await expect(page.locator("#twice :focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(ANY_DIALOG)).toHaveCount(0);
+  await expect(button(page, "first")).toBeFocused();
+});
+
+test("the focus of the first of two dialogs of an id survives an opener which was disabled", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  await serve(page, {
+    first: { body: opening("twice", asking("second", 'hx-disable="this"')) },
+    second: { body: opening("twice") },
+  });
+  await add(page, asking("first", 'hx-disable="this"'));
+  await button(page, "first").click();
+  await button(page, "second").click();
+  await expect(button(page, "second")).toHaveCount(0);
+  await expect(page.locator("#twice")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "first")).toBeFocused();
+});
+
+test("a dialog replaced by an answer to something else of the page keeps its opener", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  await serve(page, {
+    first: { body: opening("twice") },
+    news: { body: opening("twice", "<p>News</p>") },
+  });
+  await add(page, asking("first", 'hx-disable="this"') + asking("news"));
+  await button(page, "first").click();
+  await expect(page.locator("#twice")).toBeVisible();
+  // as a poll behind the dialog would ask
+  await page.getByText("news", { exact: true }).evaluate((element) => element.click());
+  await expect(page.getByText("News", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#twice")).toHaveCount(0);
+  await expect(button(page, "first")).toBeFocused();
+});
+
+test("the next step of a dialog closes the one before, and gives the focus to what opened it", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const seen = page.evaluate(
+    () => new Promise((resolve) => document.addEventListener("steps:changed", resolve)),
+  );
+  await serve(page, {
+    one: { body: opening("one", asking("two")) },
+    two: { body: opening("two"), closes: ["one"], events: { "steps:changed": {} } },
+  });
+  await add(page, asking("one"));
+  await button(page, "one").click();
+  await button(page, "two").click();
+  await expect(page.locator("#two")).toBeVisible();
+  await expect(page.locator("#one")).toHaveCount(0);
+  await seen;
+  await expect(page.locator("#two :focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(button(page, "one")).toBeFocused();
+});
+
+test("an opener disabled while its request runs gets the focus back", async ({ page }) => {
+  await page.goto("/lab");
+  await serve(page, { open: { body: opening("held") } });
+  await add(page, asking("open", 'hx-disable="this"'));
+  // held back until the browser took the focus off the disabled button
+  const release = await hold(page, "**/answer/open", "GET");
+  await button(page, "open").click();
+  await expect(page.locator("body")).toBeFocused();
+  release();
+  await expect(page.locator("#held")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "open")).toBeFocused();
+});
+
+test("an opener replaced by the same answer is found by its id, else the main has the focus", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const named = asking("named", 'id="named"');
+  await serve(page, {
+    named: { body: replacing("named", named) + opening("held") },
+    unnamed: { body: replacing("around", "<p>Replaced</p>") + opening("held") },
+  });
+  await add(page, `${named}<div id="around">${asking("unnamed")}</div>`);
+
+  for (const [name, goes] of [
+    ["named", page.locator("#named")],
+    ["unnamed", page.locator("main")],
+  ]) {
+    await button(page, name).click();
+    await expect(page.locator("#held")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#held")).toHaveCount(0);
+    await expect(goes).toBeFocused();
+  }
+});
+
+test("a dialog opened by an entry of a menu gives the focus to the button of the menu", async ({
+  page,
+}) => {
+  const title = uniqueTitle("Menu dialog");
+  await createTask(page, title);
+  await page.goto(`/tasks?q=${encodeURIComponent(title)}`);
+  await page.route("**/tasks/*/done", (route) =>
+    route.fulfill({
+      body: opening("held"),
+      contentType: "text/html",
+      headers: { "HX-Reswap": "none" },
+    }),
+  );
+  const more = page.getByRole("button", { name: `More actions for ${title}` });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Mark as done" }).click();
+  await expect(page.locator("#held")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#held")).toHaveCount(0);
+  await expect(more).toBeFocused();
+});
+
+test("an invalid field of an opened dialog has the focus, unless another asks for it", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const fields = '<input aria-label="Good"><input aria-label="Bad" aria-invalid="true">';
+  await serve(page, {
+    asked: { body: opening("held", `${fields}<input aria-label="Asks" autofocus>`) },
+    invalid: { body: opening("held", fields) },
+  });
+  await add(page, asking("invalid") + asking("asked"));
+  await button(page, "invalid").click();
+  await expect(page.getByRole("textbox", { name: "Bad" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await button(page, "asked").click();
+  await expect(page.getByRole("textbox", { name: "Asks" })).toBeFocused();
+});
+
+test("a dialog the page wrote is closed by an answer, stays in the page and opens again", async ({
+  page,
+}) => {
+  await page.goto(await createTask(page, uniqueTitle("Written dialog")));
+  const opener = button(page, "Attachments");
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Attachments" });
+  await expect(dialog).toBeVisible();
+  const id = await dialog.getAttribute("id");
+  await serve(page, { finish: { closes: ["nowhere", id] } });
+  await add(page, asking("finish"), `#${id}`);
+  await button(page, "finish").click();
+
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  await expect(page.locator(`#${id}`)).toHaveCount(1);
+  await opener.click();
+  await expect(dialog).toBeVisible();
+});
+
+test("closing a dialog which is not there or not open does nothing", async ({ page }) => {
+  await page.goto(await createTask(page, uniqueTitle("Closed dialog")));
+  const id = await button(page, "Attachments").getAttribute("commandfor");
+  await serve(page, { finish: { closes: ["nowhere", "main", id], events: { finished: {} } } });
+  await add(page, asking("finish"));
+  const finished = page.evaluate(
+    () => new Promise((resolve) => document.addEventListener("finished", resolve)),
+  );
+  await button(page, "finish").click();
+  await finished;
+  await expect(button(page, "finish")).toBeFocused();
+  await expect(page.locator(`#${id}`)).toHaveCount(1);
+});
+
+test("a dialog which leaves is cleaned up: its stream ends and nothing of it asks again", async ({
+  page,
+}) => {
+  page.tolerateNetworkFailure();
+  await page.goto("/lab");
+  await page.evaluate(() => {
+    globalThis.pvCleaned = [];
+    document.addEventListener("htmx:before:cleanup", (event) => {
+      globalThis.pvCleaned.push(event.target.id);
+    });
+    document.addEventListener("htmx:sse:close", (event) => {
+      globalThis.pvCleaned.push(`stream ${event.detail.reason}`);
+    });
+  });
+  let polls = 0;
+  await serve(page, {
+    open: {
+      body: opening(
+        "held",
+        [
+          '<p id="poll" hx-get="/answer/poll" hx-trigger="every 50ms"></p>',
+          '<p id="stream" hx-sse:connect="/lab/trace/events"></p>',
+        ].join(""),
+      ),
+    },
+    get poll() {
+      polls += 1;
+      return {};
+    },
+  });
+  await add(page, asking("open"));
+  const streamed = page.waitForResponse((response) => response.url().includes("/trace/events"));
+  await button(page, "open").click();
+  await streamed;
+  await expect.poll(() => polls).toBeGreaterThan(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#held")).toHaveCount(0);
+
+  const cleaned = await page.evaluate(() => globalThis.pvCleaned);
+  expect(cleaned).toEqual(expect.arrayContaining(["poll", "stream", "stream cleanup"]));
+  // the request which ran while it closed at most
+  const after = polls;
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  expect(polls).toBeLessThanOrEqual(after + 1);
+});
+
+test("a swap which is cancelled leaves the dialog of the id open", async ({ page }) => {
+  await page.goto("/lab");
+  await serve(page, {
+    first: { body: opening("twice", asking("second")) },
+    second: { body: opening("twice", "<p>The second one</p>") },
+  });
+  await add(page, asking("first"));
+  await button(page, "first").click();
+  await expect(page.locator("#twice")).toBeVisible();
+  const cancelled = page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        document.addEventListener("htmx:before:swap", (event) => event.preventDefault());
+        document.addEventListener("htmx:finally:request", resolve);
+      }),
+  );
+  await button(page, "second").click();
+  await cancelled;
+  await expect(page.getByText("The second one")).toHaveCount(0);
+  await expect(button(page, "second")).toBeFocused();
+});
+
+test("a page left with an opened dialog comes back usable", async ({ page }) => {
+  // the stream of the lab is cut off as the page is left
+  page.tolerateNetworkFailure();
+  const { dialog, opener } = await editContact(page);
+  await page.goto("/tasks");
+  await page.goBack();
+  await expect(opener).toBeVisible();
+  // the browsers of the tests keep no page as it was left, so it is a fresh one, without the dialog
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(EDITOR)).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test("an opened dialog has no accessibility violation", async ({ page }) => {
+  const { dialog } = await editContact(page);
+  expect(await scan(page)).toEqual([]);
+  await dialog.getByRole("button", { name: "Delete contact" }).click();
+  await expect(page.locator(REMOVAL)).toBeVisible();
+  expect(await scan(page)).toEqual([]);
+});
+
+// holds each fade of an opened dialog or its backdrop where it begins
+const holdFades = (page) =>
+  page.evaluate((selector) => {
+    document.addEventListener(
+      "transitionrun",
+      (event) => {
+        if (event.target.matches(selector)) {
+          for (const animation of event.target.getAnimations({ subtree: true })) {
+            animation.pause();
+          }
+        }
+      },
+      true,
+    );
+  }, ANY_DIALOG);
+const endFades = (locator) =>
+  locator.evaluate((element) => {
+    for (const animation of element.getAnimations({ subtree: true })) {
+      animation.finish();
+    }
+  });
+const fading = (locator) =>
+  locator.evaluate((element) => element.getAnimations({ subtree: true }).length);
+
+test.describe("with motion", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("a closed dialog leaves the page after its fade", async ({ browserName, page }) => {
+    const { opener } = await editContact(page);
+    const dialog = page.locator(EDITOR);
+    await expect.poll(() => fading(dialog)).toBe(0);
+    await holdFades(page);
+    await page.keyboard.press("Escape");
+    // the focus does not wait for the fade
+    await expect(opener).toBeFocused();
+    if (browserName === "chromium") {
+      await expect.poll(() => fading(dialog)).toBeGreaterThan(0);
+      expect(await dialog.evaluate((element) => element.open)).toBe(false);
+      await endFades(dialog);
+    }
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("a dialog opened again while it fades stays, and leaves when closed again", async ({
+    browserName,
+    page,
+  }) => {
+    test.skip(browserName !== "chromium", "WebKit closes a dialog at once");
+    await editContact(page);
+    const dialog = page.locator(EDITOR);
+    await expect.poll(() => fading(dialog)).toBe(0);
+    await holdFades(page);
+    await page.keyboard.press("Escape");
+    await expect.poll(() => fading(dialog)).toBeGreaterThan(0);
+    await dialog.evaluate((element) => element.showModal());
+    await expect.poll(() => fading(dialog)).toBeGreaterThan(0);
+    await endFades(dialog);
+    await expect.poll(() => fading(dialog)).toBe(0);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => fading(dialog)).toBeGreaterThan(0);
+    await endFades(dialog);
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("a dialog asked for again while it fades is the new one alone", async ({ page }) => {
+    const { opener } = await editContact(page);
+    const dialog = page.locator(EDITOR);
+    await expect.poll(() => fading(dialog)).toBe(0);
+    await holdFades(page);
+    await page.keyboard.press("Escape");
+    await opener.click();
+    await expect(dialog).toHaveCount(1);
+    await expect.poll(() => dialog.evaluate((element) => element.open)).toBe(true);
+  });
+});
