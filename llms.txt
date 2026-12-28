@@ -454,6 +454,8 @@ Layout and content:
     `ui.header_bar(title, *, heading_level=1, leading=None, actions=None, description=None,
   sticky=False, id=None)`
     (`sticky` holds only within its parent: a direct child of `main`),
+    `ui.back_link(label=None, *, href=None)` (for its `leading`: to the parent of the declared screen
+    being served, or to `href`; neither is a `MarkupError`),
     `ui.split_view(side_content, *content, label=, width="small"|"medium"|"large",
   position="start"|"end", collapse="never"|"narrow", id=None)`
     (the side pane is an `aside` named `label`, for a side pane within the content - the main
@@ -492,8 +494,8 @@ Layout and content:
     needs an `href`),
     `ui.nav_list(*NavItem(label=, href=, icon=None, badge=None) | NavSection(title=, items=),
   label=, current=None, orientation="vertical"|"horizontal", id=None)`
-    (`current` is the `href` of the current item: none, or exactly one item has it, else
-    `MarkupError`; a `NavSection` needs the `id`),
+    (`current` is the `href` of the current item, which exactly one item has, else `MarkupError`;
+    `None` finds the item of the declared screen being served or of its nearest ancestor; a `NavSection` needs the `id`),
     `ui.steps(*labels, current=<index from 0 or "finished">, label=None, done_text=None)` (`current="finished"`: all done; a `bool` or an index outside the steps is a `MarkupError`).
 - `ui.table(head, rows, *, label, empty=..., row_headers=False)` with
     `Column(name=, numeric=False, sort=None)` and `Row(cells=, current=False, data=None, key=None, id=None)`;
@@ -569,9 +571,10 @@ Layout and content:
 
 Navigation, overlays and updates:
 
-- `ui.nav_tabs(*NavTab(label="Text", endpoint="endpoint"), current, target: Target, label,
+- `ui.nav_tabs(*NavTab(label="Text", endpoint="endpoint"), target: Target, label, current=None,
     size="medium")`:
-    server-loaded navigation, `aria-current` on the tab whose `endpoint` (or `push_url`) is `current`;
+    server-loaded navigation, `aria-current` on the tab whose `endpoint` (or `push_url`) is `current`
+    (`None`: found from the declared screen being served, as in `nav_list`);
     answer each endpoint with tabs and panel. `NavTab(push_url=address)` pushes the address of the
     tab's page into the history: that route must render the whole page with the tab `current`.
     `Tab`, `LazyTab` and `NavTab` take `icon=None` (an icon before the label) and `count=None` (the
@@ -1108,6 +1111,12 @@ Views and answers.
     never `Route(path, handler)`. Address them with `task_page.at(task_id=7, tab="history")`
     (typed, an `Endpoint`), or the handler itself when nothing has to be given; `.at` raises
     `MarkupError` for a value no address is read back as (a blank text, a naive `datetime`).
+- The parent of a screen: `@screen("/tasks/{task_id}", parent=tasks)`. `ui.nav_list` and `ui.nav_tabs`
+    without `current=` mark the item which leads to the screen being served, else to its nearest
+    ancestor, and `ui.back_link()` leads to the parent. Each parameter the parent requires is one of
+    the child too: same name and type, no wider limits, in the path of the child where a text or an
+    `int` is in the path of the parent (else a `TypeError` at the declaration). A fragment, an action
+    and a plain `Route` mark nothing: give `current=` there.
 - The form of a declared action: `@action("/tasks/{task_id}", method="put", limit=65_536)` on
     `async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response`. The `Submitted`
     is the first parameter and `limit` (bytes) goes with it, both or neither; `strip=` and

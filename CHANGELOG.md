@@ -14,6 +14,13 @@
     paive takes one, and so is the handler itself when nothing has to be given.
     `declared(*sources)` makes the routes of the handlers of modules, and of single handlers, for
     `routes=` or a `Mount`, beside plain `Route`s.
+- `@screen(path, parent=other_screen)`: the screen a screen is below. What the address of the parent
+    cannot do without is given by the parameters of the child of the same names, checked at the
+    declaration. `ui.nav_list` and `ui.nav_tabs` mark the item of the parent when none leads to the
+    screen itself, and `ui.back_link()` leads to it.
+- `ui.back_link(label=None, *, href=None)`: a link with a chevron pointing back, for
+    `ui.header_bar(leading=)`, to the parent of the declared screen being served or to `href`. New
+    text: `Texts.back_link_label` (`Back`).
 - `Submitted[F]`, the form of a declared action, its first parameter:
     `@action(path, limit=65_536)` on `async def save(submitted: Submitted[TaskForm], ...)`. It has the
     `values` as sent, the `files` and the `result`, the `TaskForm` or the `FormErrors` of `bind_form`,
@@ -42,6 +49,11 @@
 
 ### Changed
 
+- `ui.nav_list` and `ui.nav_tabs` without `current=` mark, on a page of a declared screen, the item
+    which leads to the screen, else to its nearest ancestor; anywhere else none, as before. `current`
+    of `ui.nav_tabs` is optional for it.
+- `current=` of `ui.nav_list` and `ui.nav_tabs` tells the addresses of a declared handler apart by a
+    parameter of its own which is named as the one of the language and has its value.
 - The shortcut shown by a `ui.menu` entry is written as `kbd` elements, one for each key. Its look
     is unchanged.
 - **Breaking:** `ui.fields_of` and `ui.model_form` write the input of a `Sensitive` field with the

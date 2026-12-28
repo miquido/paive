@@ -294,6 +294,7 @@ POSTED: Mapping[str, Callable[[], Node]] = {
     "region_refresh": lambda: ui.region(id="r", refresh=Refresh(endpoint=create, on="items")),
     "link": lambda: ui.link("Go", href=create),
     "link_button": lambda: ui.link_button("Go", href=create),
+    "back_link": lambda: ui.back_link(href=create),
     "download_button": lambda: ui.download_button("Go", endpoint=create),
     "list_row": lambda: ui.list_row("Row", href=create),
     "breadcrumbs": lambda: ui.breadcrumbs(Crumb(label="Home", href=create), Crumb(label="Here")),

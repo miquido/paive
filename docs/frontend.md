@@ -575,7 +575,8 @@ async def overview(request: Request) -> Response:
 - The `current` of `ui.nav_list` and `ui.nav_tabs` may be a handler: it is compared as text with the
     `href`s after both are resolved, so a handler matches the same handler or the root-absolute
     address it resolves to (with mount and root path) - never a relative text address, which the
-    error says when it may be the cause
+    error says when it may be the cause. On a page of a [declared screen](#declared-handlers) the
+    current item is found without it
 - A link (`href`), `ui.filters`, `ui.pagination`, `NavTab` and `LazyTab` request with `GET`: a
     handler whose route is known not to take it is refused when rendered. A handler is resolved
     while a request is served, so the `ui` functions are called inside the handler
@@ -673,6 +674,63 @@ app = application(ServerContext(), routes=declared(tasks, task_page, delete_task
     when nothing has to be given
 - The function is given no request: `current_request()` is the one being served. In a test call the
     handler as the function it is, `await task_page(task_id=7)`
+
+A screen can name the screen it is below, `parent=`. From it the navigation of the application marks
+the right item, and a link leads back:
+
+```python
+from haiway.starlette import ServerContext
+from starlette.responses import Response
+
+from paive import Node, application, declared, page, screen, ui
+from paive.components import NavItem
+
+
+def shell(title: str, *content: Node, leading: Node = None) -> Response:
+    main = ui.nav_list(  # no current=: the screen being served tells it
+        NavItem(label="Projects", href=projects),
+        NavItem(label="Reports", href=reports),
+        label="Main",
+    )
+    return page(title, main, ui.header_bar(title, leading=leading), *content)
+
+
+@screen("/")
+async def projects() -> Response:
+    return shell("Projects", ui.link("Project 7", href=project.at(project_id=7)))
+
+
+@screen("/reports")
+async def reports() -> Response:
+    return shell("Reports")
+
+
+@screen("/projects/{project_id}", parent=projects)
+async def project(project_id: int) -> Response:  # "Projects" is marked
+    return shell("Project", leading=ui.back_link())
+
+
+@screen("/projects/{project_id}/tasks/{task_id}", parent=project)
+async def project_task(project_id: int, task_id: int) -> Response:  # back to the project
+    return shell("Task", leading=ui.back_link("Project"))
+
+
+app = application(
+    ServerContext(), routes=declared(projects, reports, project, project_task)
+)
+```
+
+- `ui.nav_list` and `ui.nav_tabs` without `current=` mark the item whose path is that of the screen
+    being served, with its path parameters; else the item of its nearest ancestor. Of more items
+    with that path the one with the same query is marked, or none. A `current=` which is given wins.
+    Nothing is marked by itself while a fragment, an action or a handler of a `Route` answers
+- A parameter the address of the parent cannot do without is a parameter of the child of the same
+    name, whose every value the parent takes: the same type, with the same or narrower limits, and
+    in the path of the child too where a value might not fit into the path of the parent (a text, an
+    `int` which may be negative). Else the declaration is a `TypeError`. The other parameters of the
+    parent have their defaults
+- `ui.back_link()` without a parent to lead to is a `MarkupError`; `ui.back_link(href=...)` leads
+    anywhere, from any handler
 
 An action which is sent a form takes it as its first parameter, a `Submitted` of the `State` it is
 read as, and says with `limit` how many bytes it reads:

@@ -43,17 +43,21 @@ __all__ = (
     "DeclaredRoute",
     "Endpoint",
     "Handler",
+    "Link",
+    "ParentScreen",
     "Resolved",
     "RoutingMiddleware",
+    "ScreenHandler",
     "address",
     "carried_query",
     "carry",
-    "comparable",
     "current_request",
     "index_routes",
+    "parent_screen",
     "resolve",
     "root_of",
     "routing",
+    "served_item",
 )
 
 
@@ -110,6 +114,53 @@ class DeclaredHandler[**P, **C = P]:
     def __call__(self, *args: C.args, **kwargs: C.kwargs) -> Awaitable[Response]:
         """Call the function itself, with no request and no address involved."""
         return self.parameters.function(*args, **kwargs)
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class ParentScreen:
+    """The parent of a screen, and the parameters of its address the child gives (internal)."""
+
+    screen: ScreenHandler[...]
+    names: Set[str]
+
+
+# ``P`` given twice, as ``typing`` refuses a base which leaves it to the default
+@final
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class ScreenHandler[**P](DeclaredHandler[P, P]):
+    """A page of the application, made by ``screen`` only.
+
+    An address wherever paive takes one: itself when every parameter has a default, else
+    ``handler.at(...)``. Called, it calls its function.
+    """
+
+    # what the library reads of the declaration (internal)
+    parent: ParentScreen | None
+
+
+@final
+@dataclass(frozen=True, slots=True)
+class _ServedScreen:
+    # a declared screen with its arguments: the one which serves the request, or an ancestor of it
+    screen: ScreenHandler[...]
+    arguments: Mapping[str, Any]
+
+    def parent(self) -> _ServedScreen | None:
+        # its arguments are those the child gives it, and the defaults
+        parent: ParentScreen | None = self.screen.parent
+        if parent is None:
+            return None
+
+        return _ServedScreen(
+            parent.screen, parent.screen.parameters.derived(parent.names, self.arguments)
+        )
+
+    def path(self) -> str:
+        return _located(self.screen, self.screen.parameters.write_path(self.arguments))[0]
+
+    def endpoint(self) -> Endpoint:
+        return _endpoint(self.screen, self.screen.parameters.write(self.arguments))
 
 
 # a route handler of a Starlette application, as given to ``Route`` - a coroutine function, a
@@ -221,7 +272,10 @@ class DeclaredRoute(Route):
                 # says nothing of what was sent
                 raise HTTPException(HTTPStatus.NOT_FOUND)
 
-            current: _Routing | None = _served(request)
+            current: _Routing | None = _served(
+                request,
+                _ServedScreen(handler, given) if isinstance(handler, ScreenHandler) else None,
+            )
             if current is None:
                 return await _answered(parameters, given, request)
 
@@ -357,6 +411,8 @@ class _Routing(State):
     provider: Any
     root: str
     connection: Request | WebSocket
+    # the declared screen which serves the request, ``None`` while anything else does
+    screen: _ServedScreen | None = None
 
 
 @final
@@ -372,15 +428,23 @@ class Carried(State):
     query: Mapping[str, str] = MappingProxyType({})
 
 
+def _own(target: Address, /) -> Set[str]:
+    # the parameters a declared handler has in its query: a part of its address, never carried
+    match target:
+        case Endpoint(handler=DeclaredHandler() as handler) | (DeclaredHandler() as handler):
+            return handler.parameters.in_query
+
+        case _:
+            return frozenset()
+
+
 def carried_query(handler: Handler, query: Mapping[str, QueryValue], /) -> Mapping[str, QueryValue]:
     """``query`` with the parameters the request carries, those it does not set itself (internal).
 
     The one place which says how a resolved address takes them on: a parameter which a declared
     ``handler`` has in its query is left out for its default, so it is not carried.
     """
-    own: Set[str] = (
-        handler.parameters.in_query if isinstance(handler, DeclaredHandler) else frozenset()
-    )
+    own: Set[str] = _own(handler)
     carried: Mapping[str, str] = {
         name: value
         for name, value in state_of(Carried).query.items()
@@ -402,20 +466,61 @@ def carry(address: str, /) -> str:
     return f"{path}?{urlencode(pairs)}" if pairs else path
 
 
-def comparable(address: str, /) -> str:
-    """``address`` without the parameters the request carries, to compare it (internal).
+@final
+@dataclass(frozen=True, slots=True)
+class Link:
+    """An address as it is written, to compare with others (internal).
 
-    A handler resolves with them and a text address does not: two addresses of the same page are
-    compared without, and written with. Only a parameter with the very name and value carried is
-    left out - one an ``Endpoint`` or a text sets to another value is part of the address.
+    A handler resolves with the parameters the request carries and a text address does not: two
+    addresses of the same page are compared without, and written with. Only a parameter with the
+    very name and value carried is left out - one an ``Endpoint`` or a text sets to another value
+    is part of the address, and so is one of a declared handler (``own``), which is never carried.
     """
-    carried: Mapping[str, str] = state_of(Carried).query
-    if not carried:
-        return address
 
-    path, _, query = address.partition("?")
-    kept = [(n, v) for n, v in parse_qsl(query, keep_blank_values=True) if carried.get(n) != v]
-    return f"{path}?{urlencode(kept)}" if kept else path
+    address: str
+    own: Set[str]
+
+    @classmethod
+    def to(cls, target: Address, address: str, /) -> Self:
+        """The link to ``target``, resolved to ``address``."""
+        return cls(address, _own(target))
+
+    def __str__(self) -> str:
+        """The address without what the request carries."""
+        return self._without_carried(self.own)
+
+    def same_as(self, other: Link, /) -> bool:
+        """Whether both are one address, as text."""
+        own: Set[str] = self.own | other.own
+        return self._without_carried(own) == other._without_carried(own)
+
+    @property
+    def path(self) -> str:
+        return self.address.partition("#")[0].partition("?")[0]
+
+    def query(self, own: Set[str], /) -> Sequence[tuple[str, str]]:
+        """What the query says, with ``own`` a part of the address too: the order of two names
+        says nothing, the one of the values of a name does.
+        """
+        _, _, query = self.address.partition("#")[0].partition("?")
+        return sorted(_uncarried(query, self.own | own), key=lambda pair: pair[0])
+
+    def _without_carried(self, own: Set[str], /) -> str:
+        if not state_of(Carried).query:
+            return self.address
+
+        path, _, query = self.address.partition("?")
+        kept: Sequence[tuple[str, str]] = _uncarried(query, own)
+        return f"{path}?{urlencode(kept)}" if kept else path
+
+
+def _uncarried(query: str, own: Set[str], /) -> Sequence[tuple[str, str]]:
+    carried: Mapping[str, str] = state_of(Carried).query
+    return [
+        (name, value)
+        for name, value in parse_qsl(query, keep_blank_values=True)
+        if name in own or carried.get(name) != value
+    ]
 
 
 def root_of(scope: Scope, /) -> str:
@@ -450,26 +555,31 @@ class RoutingMiddleware:
             await self._app(scope, receive, send)
 
 
-def _served(request: Request, /) -> _Routing | None:
-    # the routing state with the ``request`` of a declared handler, which is given none and reads
-    # the current one: a middleware below ``routing()`` may have read or replaced the body, which
-    # only the request made after it tells. The same channel keeps the request it has, which may
-    # hold a body read already. ``None`` without the middleware
+def _known_routing() -> _Routing | None:
+    # ``None`` without the middleware, and outside a request
     try:
-        current: _Routing = ctx.state(_Routing)
+        return ctx.state(_Routing)
 
     except ContextMissing, ContextStateMissing:
         return None
 
+
+def _served(request: Request, screen: _ServedScreen | None, /) -> _Routing | None:
+    # the routing state of a declared handler: the ``screen`` it is, and the ``request``, which it
+    # is not given and reads as the current one - a middleware below ``routing()`` may have read or
+    # replaced the body, which only the request made after it tells. The same channel keeps the
+    # request it has, which may hold a body read already. ``None`` without the middleware
+    current: _Routing | None = _known_routing()
+    if current is None:
+        return None
+
     known: Request | WebSocket = current.connection
-    if (
+    same: bool = (
         isinstance(known, Request)
         and known.scope is request.scope
         and known.receive is request.receive
-    ):
-        return current
-
-    return current.updating(connection=request)
+    )
+    return current.updating(connection=known if same else request, screen=screen)
 
 
 def _routing_state(*, outside: str, subject: str) -> _Routing:
@@ -742,6 +852,28 @@ def _below(
     return below
 
 
+def _located(handler: Handler, params: Mapping[str, str | int], /) -> tuple[str, Set[str] | None]:
+    # the path of the route of the handler with the values in it, and the methods taken there
+    current: _Routing = _routing_state(
+        outside=f"{_name_of(handler)} cannot be resolved to an address outside a request: a "
+        "handler is resolved only while a request is served; build this inside the handler, or "
+        "pass text",
+        subject=f"{_name_of(handler)} cannot be resolved to an address",
+    )
+
+    entries: Sequence[_Entry] = _index_of(current.provider).entries.get(_key(handler), ())
+    searched: _Search = _search(entries, handler, params, current.root)
+    found: Mapping[str, Set[str] | None] = searched.found
+    if len(found) > 1:
+        found = _below(handler, found, current.connection.scope)
+
+    if len(found) != 1:
+        raise _refused(handler, params, found, searched)
+
+    ((path, verbs),) = found.items()
+    return path, verbs
+
+
 def resolve(target: Handler | Endpoint, /) -> Resolved:
     """The address of a handler, and the methods of its route - see ``address``.
 
@@ -763,38 +895,100 @@ def resolve(target: Handler | Endpoint, /) -> Resolved:
         case _:
             handler, params, query = target, {}, _NO_QUERY
 
-    current: _Routing = _routing_state(
-        outside=f"{_name_of(handler)} cannot be resolved to an address outside a request: a "
-        "handler is resolved only while a request is served; build this inside the handler, or "
-        "pass text",
-        subject=f"{_name_of(handler)} cannot be resolved to an address",
-    )
-
-    entries: Sequence[_Entry] = _index_of(current.provider).entries.get(_key(handler), ())
-    searched: _Search = _search(entries, handler, params, current.root)
-    found: Mapping[str, Set[str] | None] = searched.found
-    if len(found) > 1:
-        found = _below(handler, found, current.connection.scope)
-
-    if len(found) == 1:
-        ((path, verbs),) = found.items()
-        encoded: str = urlencode(carried_query(handler, query), doseq=True)
-        if isinstance(handler, DeclaredHandler) and not handler.parameters.reads(
-            {name: str(value) for name, value in params.items()}, QueryParams(encoded)
-        ):
-            # written by hand, as ``.at`` refuses it: a ``404``, or an address which leads elsewhere
-            raise MarkupError(
-                f"{_name_of(handler)} does not read the address given as an Endpoint "
-                f"({_given(params)}; query {dict(query)!r}): write it with .at(...), which takes "
-                "what the function takes"
-            )
-
-        return Resolved(
-            address=f"{path}?{encoded}" if encoded else path,
-            methods=None if verbs is None else tuple(sorted(verbs)),
+    path, verbs = _located(handler, params)
+    encoded: str = urlencode(carried_query(handler, query), doseq=True)
+    if isinstance(handler, DeclaredHandler) and not handler.parameters.reads(
+        {name: str(value) for name, value in params.items()}, QueryParams(encoded)
+    ):
+        # written by hand, as ``.at`` refuses it: a ``404``, or an address which leads elsewhere
+        raise MarkupError(
+            f"{_name_of(handler)} does not read the address given as an Endpoint "
+            f"({_given(params)}; query {dict(query)!r}): write it with .at(...), which takes "
+            "what the function takes"
         )
 
-    raise _refused(handler, params, found, searched)
+    return Resolved(
+        address=f"{path}?{encoded}" if encoded else path,
+        methods=None if verbs is None else tuple(sorted(verbs)),
+    )
+
+
+def _served_screen() -> _ServedScreen | None:
+    current: _Routing | None = _known_routing()
+    return None if current is None else current.screen
+
+
+def _if_any[Value](made: Callable[[], Value], /) -> Value | None:
+    # a screen without an address - routed below a ``Host``, or served with what no address is
+    # written with - is one no item leads to, not an error
+    try:
+        return made()
+
+    except MarkupError:
+        return None
+
+
+def served_item(items: Sequence[Sequence[Link]], /) -> int | None:
+    """Which of the ``items`` leads to the screen being served (internal).
+
+    An item is the addresses it leads to. The one whose path is that of the screen, else that of
+    its nearest ancestor which an item has; of more with that path the one with its query too, and
+    ``None`` unless it is one. ``None`` as well when no declared screen serves the request.
+    """
+    served: _ServedScreen | None = _served_screen()
+    while served is not None:
+        path: str | None = _if_any(served.path)
+        leading: Sequence[int] = [
+            index for index, links in enumerate(items) if any(link.path == path for link in links)
+        ]
+        if len(leading) == 1:
+            return leading[0]
+
+        if leading:
+            endpoint: Endpoint | None = _if_any(served.endpoint)
+            if endpoint is None:
+                return None
+
+            shown = Link.to(endpoint, f"{path}?{urlencode(endpoint.query, doseq=True)}")
+            exact: Sequence[int] = [
+                index
+                for index in leading
+                if any(
+                    link.path == path and link.query(shown.own) == shown.query(link.own)
+                    for link in items[index]
+                )
+            ]
+            return exact[0] if len(exact) == 1 else None
+
+        served = _if_any(served.parent)
+
+    return None
+
+
+def parent_screen() -> Endpoint:
+    """The address of the parent of the screen being served (internal).
+
+    Raises
+    ------
+    MarkupError
+        When no declared screen is served, or it has no parent.
+    """
+    served: _ServedScreen | None = _served_screen()
+    if served is None:
+        raise MarkupError(
+            "There is no parent screen to lead back to, as no declared screen is being served: a "
+            "fragment, an action and a handler of a Route are none, and the routing() middleware "
+            "has to be there. Give the address, href="
+        )
+
+    parent: _ServedScreen | None = served.parent()
+    if parent is None:
+        raise MarkupError(
+            f"There is no parent screen to lead back to, as {_name_of(served.screen)} has none: "
+            "declare it, @screen(path, parent=...), or give the address, href="
+        )
+
+    return parent.endpoint()
 
 
 def checked_method(resolved: Resolved, method: str, /) -> None:

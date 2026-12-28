@@ -67,6 +67,7 @@ _NAMED: Mapping[str, Callable[[str], Node]] = {
     "divider": ui.divider,
     "tag remove": lambda name: ui.tag("t", remove=_ACTION, remove_label=name),
     "avatar": ui.avatar,
+    "back_link": lambda name: ui.back_link(name, href="/x"),
     "avatar_group": lambda name: ui.avatar_group(ui.avatar("A"), label=name),
     "link new tab": lambda name: ui.link("l", href="/x", external=True, new_tab_text=name),
     "code_block": lambda name: ui.code_block("x", label=name),

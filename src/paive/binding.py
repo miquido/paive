@@ -43,13 +43,14 @@ from typing import (
     TypeAliasType,
     TypeIs,
     Union,
+    cast,
     get_args,
     get_origin,
     get_type_hints,
 )
 from uuid import UUID
 
-from haiway import State, ValidationError, Verifier
+from haiway import State, ValidationError, Validator, Verifier
 from haiway.attributes import Attribute
 
 from paive._context import state_of
@@ -664,6 +665,19 @@ def _extras(annotation: Any, /) -> Sequence[Any]:
     return (*_extras(inner), *extras)
 
 
+def _rules(annotation: Any, /) -> Sequence[Any]:
+    # the functions of the type which refuse or change a value
+    rules: MutableSequence[Any] = []
+    for extra in _extras(annotation):
+        if isinstance(extra, Validator):
+            rules.append(cast(Validator[Any], extra).validator)
+
+        elif isinstance(extra, Verifier):
+            rules.append(cast(Verifier[Any], extra).verifier)
+
+    return rules
+
+
 def _marked[Marker](
     kind: type[State], name: str, extras: Sequence[Any], marker: type[Marker], /
 ) -> Marker | None:
@@ -973,6 +987,40 @@ def shape_named(
     """
     return next((shape for shape in shapes if shape.name == names + text), None) or next(
         (shape for shape in shapes if shape.key == keys + text), None
+    )
+
+
+def _ends(shape: FieldShape, /) -> tuple[Any, Any]:
+    # the least and the most of the limits of the field, a ``Length`` or ``Bounds``
+    limits: Length | Bounds | None = shape.bounds if shape.length is None else shape.length
+    return (None, None) if limits is None else (limits.min, limits.max)
+
+
+def takes_values_of(kind: type[State], other: type[State], name: str, /) -> bool:
+    """Whether the field ``name`` of ``kind`` takes every value the one of ``other`` has (internal).
+
+    Told by what is declared: the type is the same, or a choice of fewer; every ``Validator`` and
+    ``Verifier`` is there too, and the ``Length`` or ``Bounds`` go no further.
+    """
+    taken: Any = get_type_hints(kind, include_extras=True)[name]
+    given: Any = get_type_hints(other, include_extras=True)[name]
+    same: bool = unwrapped(taken) == unwrapped(given)
+    if any(rule not in _rules(given) for rule in _rules(taken)):
+        return False
+
+    into: FieldShape | None = next((s for s in field_shapes(kind) if s.name == name), None)
+    of: FieldShape | None = next((s for s in field_shapes(other) if s.name == name), None)
+    if into is None or of is None:
+        return same  # a ``State``, whose fields declare their limits themselves
+
+    if into.kind == of.kind == "choice" and not into.many and not of.many:
+        return of.choices.items() <= into.choices.items()
+
+    (low, high), (least, most) = _ends(into), _ends(of)
+    return (
+        same
+        and (low is None or (least is not None and not _above(low, least)))
+        and (high is None or (most is not None and not _above(most, high)))
     )
 
 

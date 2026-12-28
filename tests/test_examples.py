@@ -190,6 +190,9 @@ async def test_hello_serves_its_page_the_fragment_and_the_assets() -> None:
         "/tasks/assignees",
         "/tasks/assignees?query=lin",
         "/tasks/assignees?query=zzz",
+        "/lab/handbook",
+        "/lab/handbook/colour",
+        "/lab/handbook/colour/words?lang=pl",
         "/lab/view?view=grid",
         "/lab/view",
         "/lab/names",
@@ -230,6 +233,7 @@ async def test_a_page_is_whole_and_a_fragment_is_not(showcase: Starlette) -> Non
         "/tasks/list?page=x",
         "/activity/more?after=x",
         "/authorization/roles/nothing",
+        "/lab/handbook/nothing",
     ],
 )
 async def test_the_showcase_answers_what_does_not_exist_with_404(
@@ -1109,6 +1113,8 @@ PAGES = [
     "/flow",
     "/chat",
     "/lab",
+    "/lab/handbook",
+    "/lab/handbook/motion/words",
     "/lab/view?view=grid",
     "/guarded",
 ]

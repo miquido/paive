@@ -61,6 +61,9 @@ once and the main features of the library:
     saved answer is `update(notes_view(), note_form())` and whose refusal is the form with a `422`,
     and a contact edited in a dialog an answer opens (`Open`), which the answer of a saved form closes
     (`Close`), with a `confirm_dialog` opened above it
+- `/lab/handbook`: three declared screens (`@screen(path, parent=...)`, served by `declared(lab)`): a
+    `nav_list` which marks the item of the screen, or of its parent, without `current=`, and a
+    `back_link` in a `header_bar`
 - `/authorization` (`authorization.py`, its in-memory data `roles.py`): `nav_tabs` of whole pages (Roles,
     Bindings, Effective permissions, each with an icon and an address of its own), a `table` of roles
     with a live `search` filter and the open role current, and an editor which is a `form` of one
