@@ -63,7 +63,7 @@ from paive import (
 from paive._params import Parameters
 from paive.binding import FieldKind
 from paive.markup import MarkupError, htmx, render
-from tests._asgi import ask, call
+from tests._asgi import ask, call, surviving
 from tests.test_telemetry import Recorder
 
 HTMX = {"HX-Request": "true"}
@@ -1325,3 +1325,29 @@ async def test_a_mount_limits_the_body_a_handler_reads() -> None:
     async with app.router.lifespan_context(app):
         assert (await call(app, "POST", "/app/sent", body=b"abc"))[0] == 200
         assert (await call(app, "POST", "/app/sent", body=b"abcd"))[0] == 413
+
+
+@pytest.mark.asyncio
+async def test_a_state_refuses_its_values_with_a_field_error_and_fails_with_any_other() -> None:
+    class Range(State):
+        low: int = 0
+        high: int = 9
+
+        def __init__(self, **values: Any) -> None:
+            super().__init__(**values)
+            if self.low > self.high:
+                raise FieldError("Low is above high")
+
+            if self.low == self.high:
+                raise ValueError("Low is high")
+
+    @screen("/range")
+    async def ranged(between: Range) -> Response:
+        return PlainTextResponse(f"{between.low}-{between.high}")
+
+    routes = declared(ranged)
+    app = application(ServerContext(), routes=routes)
+    async with app.router.lifespan_context(app):
+        assert (await call(app, "GET", "/range?low=3"))[2] == b"3-9"
+        assert (await call(app, "GET", "/range?low=10"))[0] == 404
+        assert (await call(surviving(app, ValueError), "GET", "/range?low=9"))[0] == 500

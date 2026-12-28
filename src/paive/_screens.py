@@ -84,8 +84,10 @@ def screen[**P](path: str, /) -> Callable[[Callable[P, Awaitable[Response]]], Sc
     under their own names. They are read by the rules of ``bind_form``: the same types, ``Length``
     and ``Bounds``, a blank text is absent, a ``bool`` is ``True`` when it is there and ``False``
     otherwise, whatever its default. A parameter left out has its default. An address with a value
-    which does not fit is answered ``404``; what the query holds besides is ignored. The function is
-    given no request: ``current_request()`` is the one being served.
+    which does not fit is answered ``404``; what the query holds besides is ignored. The
+    ``__init__`` of a ``State`` refuses its values with a ``FieldError``, a ``404`` too; a plain
+    ``ValueError`` it raises is a failure of the application, a ``500``. The function is given no
+    request: ``current_request()`` is the one being served.
 
     A declaration serves nothing by itself: give the handler, or its module, to ``declared``.
 
