@@ -464,7 +464,9 @@ async def save_team(request: Request) -> Response:
 - A dialog may open another one above it. An answer may open the next one and close the one before
     (`update(Open(dialog=second), Close(target=FIRST))`)
 - A request of a dialog which was closed meanwhile is not stopped, and what its `update` changes in
-    the page is still placed
+    the page is still placed. A refused form has no place left then, as it went with the dialog: add
+    an error toast to the refusal when the reader has to know that nothing was saved
+- Close a dialog with `Close`, not with a `Remove`, which does not give the focus back
 
 ### Fading the changes
 

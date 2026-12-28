@@ -648,6 +648,13 @@ def test_only_a_dialog_with_an_id_is_opened(content: Callable[[], Node]) -> None
         Open(dialog=content())
 
 
+def test_a_dialog_which_is_open_already_is_not_opened() -> None:
+    with pytest.raises(ValidationError, match="remove its open attribute"):
+        Open(dialog=htmx.dialog("x", id="editor", open=True))
+
+    Open(dialog=htmx.dialog("x", id="editor", open=False))
+
+
 def test_an_opened_dialog_with_an_id_no_selector_holds_is_refused() -> None:
     with pytest.raises(MarkupError, match="The id of an opened dialog"):
         update(Open(dialog=htmx.dialog("x", id="a.b")))

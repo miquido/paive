@@ -23,9 +23,16 @@ import { DIALOG_CLOSE, DIALOG_CLOSE_IDS, DIALOG_LOAD, DIALOG_OPENED } from "./ho
 
 const initial = new WeakMap();
 
+const isOpened = (node) =>
+  node instanceof HTMLDialogElement && node.hasAttribute(`data-${DIALOG_OPENED}`);
+
 const onBefore = (event) => {
   const { ctx } = event.detail;
   const body = ctx.target;
+  // where the page was when a dialog of it asked: see onAfterRequest
+  ctx.pvMain = isOpened(ctx.sourceElement?.closest?.("dialog"))
+    ? document.querySelector("main")
+    : null;
   if (!(ctx.sourceElement?.hasAttribute?.(`data-${DIALOG_LOAD}`) && body instanceof Element)) {
     return;
   }
@@ -38,9 +45,6 @@ const onBefore = (event) => {
   }
   body.replaceChildren(...initial.get(body).map((node) => node.cloneNode(true)));
 };
-
-const isOpened = (node) =>
-  node instanceof HTMLDialogElement && node.hasAttribute(`data-${DIALOG_OPENED}`);
 
 const focused = () =>
   document.activeElement === document.body ? null : (document.activeElement ?? null);
@@ -88,7 +92,8 @@ const onBeforeSettle = (places) => (event) => {
   }
 };
 
-// a focus which is somewhere in the page stays there; while the dialog fades it may still hold it
+// a focus which is somewhere in the page stays there; while the dialog fades it may still hold it.
+// What is in another dialog which was closed (and may still fade) is no place for it
 const giveBack = (dialog, places) => {
   const isLost = () => !focused() || dialog.contains(focused());
   if (!isLost()) {
@@ -97,19 +102,20 @@ const giveBack = (dialog, places) => {
   focusUsable(
     places
       .map((place) => (typeof place === "string" ? document.getElementById(place) : place))
-      .filter((element) => !dialog.contains(element)),
+      .filter((element) => element && !element.closest("dialog:not([open])")),
   );
   if (isLost()) {
     focusMain();
   }
 };
 
-// the animations of the dialog itself and of its backdrop, not of what it holds: a spinner in it
-// never ends. One which was opened again meanwhile stays
+// the animations of the dialog itself and of its backdrop which still run, not of what it holds: a
+// spinner in it never ends. An animation which holds its end (a fill) is listed also once it is
+// done. A dialog which was opened again meanwhile stays
 const removeFaded = (dialog) => {
   const running = dialog
     .getAnimations({ subtree: true })
-    .filter((animation) => animation.effect?.target === dialog);
+    .filter(({ effect, playState }) => effect?.target === dialog && playState !== "finished");
   if (running.length > 0) {
     Promise.allSettled(running.map((animation) => animation.finished)).then(() =>
       removeFaded(dialog),
@@ -121,9 +127,23 @@ const removeFaded = (dialog) => {
 
 const onClosed = (places) => (event) => {
   const dialog = event.target;
-  if (isOpened(dialog) && !dialog.open) {
-    giveBack(dialog, places.get(dialog) ?? []);
+  if (!(dialog instanceof HTMLDialogElement) || dialog.open) {
+    return;
+  }
+  if (places.has(dialog)) {
+    giveBack(dialog, places.get(dialog));
+  }
+  if (isOpened(dialog)) {
     removeFaded(dialog);
+  }
+};
+
+// a dialog the page wrote gives the focus back to its button by itself, but not to the one of its
+// id which an answer put in its place
+const onCommand = (places) => (event) => {
+  const { command, source, target } = event;
+  if (command === "show-modal" && source && !target.open) {
+    places.set(target, [source.id || source]);
   }
 };
 
@@ -138,22 +158,27 @@ const onClose = (event) => {
 
 // a dialog which was closed while its request ran (Escape, or the confirm button, which closes it)
 // has left the page, and htmx drops an answer whose target did. One which places its parts by itself
-// (`update`) has no use for the target, so it goes on, with one which is in the page
+// (`update`) has no use for the target, so it goes on, with the main the page had when the dialog
+// asked: a navigation took that out as well, and the answer is not one to the page it brought
 const onAfterRequest = (event) => {
   const { ctx } = event.detail;
-  const root = ctx.target?.getRootNode?.();
-  if (isOpened(root) && (ctx.hx?.reswap ?? ctx.swap) === "none") {
-    ctx.target = document.querySelector("main") ?? document.body;
+  if (
+    ctx.pvMain &&
+    isOpened(ctx.target?.getRootNode?.()) &&
+    (ctx.hx?.reswap ?? ctx.swap) === "none"
+  ) {
+    ctx.target = ctx.pvMain;
   }
 };
 
 export const install = () => {
-  // where the focus goes when each opened dialog closes
+  // where the focus goes when each dialog closes
   const places = new WeakMap();
   document.addEventListener("htmx:before:request", onBefore);
   document.addEventListener("htmx:after:request", onAfterRequest);
   document.addEventListener("htmx:before:settle", onBeforeSettle(places));
   document.addEventListener(DIALOG_CLOSE, onClose);
-  // "close" does not bubble
+  // neither "close" nor "command" bubbles
   document.addEventListener("close", onClosed(places), true);
+  document.addEventListener("command", onCommand(places), true);
 };

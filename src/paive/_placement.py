@@ -133,6 +133,10 @@ def _verified_dialog(value: Node) -> Node:
             f"it, not {_shown(value)}"
         )
 
+    if "open" in value.attributes:
+        # the browser refuses to show a dialog which is open already as a modal one
+        raise ValueError("Open shows the dialog by itself: remove its open attribute")
+
     return value
 
 
@@ -148,8 +152,8 @@ class Open(State):
     ----------
     dialog : Node
         What ``ui.dialog``, ``ui.sheet`` or ``ui.confirm_dialog`` writes, also as the root of a
-        ``view``. Anything but a ``dialog`` element with an id is a ``ValidationError`` when this
-        is made.
+        ``view``. Anything but a ``dialog`` element with an id and without ``open`` is a
+        ``ValidationError`` when this is made.
     """
 
     dialog: Annotated[Node, Verifier(_verified_dialog)]
@@ -160,7 +164,8 @@ class Close(State):
 
     One which an answer opened leaves the page after its fade, one which the page wrote itself
     stays in it, closed. Nothing happens when the dialog is not open or not in the page: the
-    reader may have closed it while the request ran.
+    reader may have closed it while the request ran. Unlike a ``Remove`` of the dialog, it gives
+    the focus back.
 
     Parameters
     ----------

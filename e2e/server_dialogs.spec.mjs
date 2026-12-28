@@ -394,6 +394,46 @@ test("a dialog the page wrote is closed by an answer, stays in the page and open
   await expect(dialog).toBeVisible();
 });
 
+test("a dialog the page wrote gives the focus to the button which replaced its own", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  const opener =
+    '<button type="button" id="row" command="show-modal" commandfor="kept">Row</button>';
+  await serve(page, { save: { body: replacing("row", opener), closes: ["kept"] } });
+  await add(page, `${opener}<dialog id="kept" aria-label="kept">${asking("save")}</dialog>`);
+  await button(page, "Row").click();
+  await button(page, "save").click();
+  await expect(page.locator("#kept")).toBeHidden();
+  await expect(page.locator("#row")).toBeFocused();
+});
+
+test("the answer to a dialog of a page which was left is not placed in the next one", async ({
+  page,
+}) => {
+  await page.goto("/lab");
+  await serve(page, {
+    late: { body: opening("late") },
+    open: { body: opening("held", asking("late")) },
+  });
+  await add(page, asking("open"));
+  await button(page, "open").click();
+  const release = await hold(page, "**/answer/late", "GET");
+  await button(page, "late").click();
+  await page.evaluate(() =>
+    globalThis.htmx.ajax("GET", "/tasks", { swap: "outerSync", target: "body" }),
+  );
+  await expect(page.locator("#held")).toHaveCount(0);
+  const answered = page.waitForEvent("requestfinished", (request) =>
+    request.url().endsWith("/answer/late"),
+  );
+  release();
+  await answered;
+  // time for the swap which would place it
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  await expect(page.locator(ANY_DIALOG)).toHaveCount(0);
+});
+
 test("closing a dialog which is not there or not open does nothing", async ({ page }) => {
   await page.goto(await createTask(page, uniqueTitle("Closed dialog")));
   const id = await button(page, "Attachments").getAttribute("commandfor");
@@ -574,5 +614,41 @@ test.describe("with motion", () => {
     await opener.click();
     await expect(dialog).toHaveCount(1);
     await expect.poll(() => dialog.evaluate((element) => element.open)).toBe(true);
+  });
+});
+
+test.describe("with motion, while an animation of a dialog goes on", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("a dialog whose own animation holds its end leaves the page once that is done", async ({
+    page,
+  }) => {
+    const { dialog, opener } = await editContact(page);
+    await dialog.evaluate((element) => {
+      element.animate([{ opacity: 0.5 }], { duration: 50, fill: "forwards" });
+    });
+    await page.keyboard.press("Escape");
+    await expect(page.locator(EDITOR)).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  });
+
+  test("the next step closed while the one before still fades gives the focus to the opener", async ({
+    browserName,
+    page,
+  }) => {
+    const { opener } = await editContact(page);
+    await serve(page, { two: { body: opening("two"), closes: [EDITOR.slice(1)] } });
+    await add(page, asking("two"), EDITOR);
+    const first = page.locator(EDITOR);
+    await expect.poll(() => fading(first)).toBe(0);
+    await holdFades(page);
+    await button(page, "two").click();
+    await expect(page.locator("#two :focus")).toHaveCount(1);
+    // the first is still in the page, closed, where its closing fades
+    await expect(page.locator(`${EDITOR}[open]`)).toHaveCount(0);
+    await expect(first).toHaveCount(browserName === "webkit" ? 0 : 1);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#two")).toHaveCount(0);
+    await expect(opener).toBeFocused();
   });
 });
