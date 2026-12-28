@@ -182,22 +182,23 @@ def test_code_and_keys_refuse_a_blank_text(blank: str) -> None:
 @pytest.mark.parametrize(
     ("keys", "written"),
     [
-        ("Q", "<kbd>Q</kbd>"),
-        ("Control+E", "<kbd>Control</kbd>+<kbd>E</kbd>"),
-        ("Control++", "<kbd>Control</kbd>+<kbd>+</kbd>"),
-        ("+", "<kbd>+</kbd>"),
-        ("Control+Shift+?", "<kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>?</kbd>"),
+        ("Q", "<span><kbd>Q</kbd></span>"),
+        ("Control+E", "<span><kbd>Control</kbd>+<kbd>E</kbd></span>"),
+        ("Control++", "<span><kbd>Control</kbd>+<kbd>+</kbd></span>"),
+        ("+", "<span><kbd>+</kbd></span>"),
+        ("Control+Shift+?", "<span><kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>?</kbd></span>"),
         (
             " Control+K \n Meta+K ",
-            "<kbd>Control</kbd>+<kbd>K</kbd> <kbd>Meta</kbd>+<kbd>K</kbd>",
+            "<span><kbd>Control</kbd>+<kbd>K</kbd></span> "
+            "<span><kbd>Meta</kbd>+<kbd>K</kbd></span>",
         ),
         # no character of a key is lost, however it is written
-        ("Control+", "<kbd>Control+</kbd>"),
-        ("++", "<kbd>++</kbd>"),
-        ("<+&", "<kbd>&lt;</kbd>+<kbd>&amp;</kbd>"),
+        ("Control+", "<span><kbd>Control+</kbd></span>"),
+        ("++", "<span><kbd>++</kbd></span>"),
+        ("<+&", "<span><kbd>&lt;</kbd>+<kbd>&amp;</kbd></span>"),
     ],
 )
-def test_keys_are_a_kbd_each_in_one_span(keys: str, written: str) -> None:
+def test_keys_are_a_kbd_each_in_a_span_of_their_combination(keys: str, written: str) -> None:
     html = render(ui.kbd(keys))
     assert re.fullmatch(
         rf'<span dir="ltr" class="pv-[0-9a-f]+">{re.escape(written)}</span>', html
@@ -205,7 +206,7 @@ def test_keys_are_a_kbd_each_in_one_span(keys: str, written: str) -> None:
 
 
 def test_a_key_is_a_small_box_of_the_tokens_within_the_line_of_the_text() -> None:
-    declarations = _declarations(compact(_text.STYLES), " > kbd")
+    declarations = _declarations(compact(_text.STYLES), " > span > kbd")
     for declaration in (
         "font-family:var(--pv-mono)",
         "font-size:0.75rem",
@@ -218,7 +219,6 @@ def test_a_key_is_a_small_box_of_the_tokens_within_the_line_of_the_text() -> Non
         "border-radius:var(--pv-radius-sm)",
         "background:var(--pv-surface-2)",
         "color:var(--pv-text)",
-        "white-space:nowrap",
     ):
         assert declaration in declarations
 

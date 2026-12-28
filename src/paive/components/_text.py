@@ -93,10 +93,12 @@ _TRUNCATE_INLINE: Final = htmx.style(
 )
 
 _CODE: Final = htmx.style(INLINE_CODE)
-# the keys of ``kbd``, each a small box no higher than the line of the text around it
+# the keys of ``kbd``, each a small box no higher than a line of medium text. A combination stays on
+# one line, the text breaks only between alternatives
 _KBD: Final = htmx.style(
     when={
-        " > kbd": {
+        " > span": {"white-space": "nowrap"},
+        " > span > kbd": {
             **TEXT_STYLES["code-small"],
             "display": "inline-block",
             "min-width": "1.25rem",
@@ -106,7 +108,6 @@ _KBD: Final = htmx.style(
             "border-radius": "var(--pv-radius-sm)",
             "background": "var(--pv-surface-2)",
             "color": "var(--pv-text)",
-            "white-space": "nowrap",
         },
     },
 )
@@ -411,18 +412,18 @@ def code(text: str) -> Node:
 
 
 def key_elements(keys: str, /) -> Sequence[Child]:
-    """The keys of ``keys``, in the syntax of ``aria-keyshortcuts``, as ``kbd`` elements, with
-    ``+`` between those of one combination and a space between alternatives (internal).
+    """The keys of ``keys``, in the syntax of ``aria-keyshortcuts``, as ``kbd`` elements: a ``span``
+    for each combination, with ``+`` between its keys, and a space between alternatives (internal).
 
     The one reading of keys, of ``kbd`` and of the shortcut of a menu entry.
     """
     written: MutableSequence[Child] = []
     for combination in keys.split():
-        for index, key in enumerate(_KEY_JOIN.split(combination)):
-            if written:
-                written.append("+" if index else " ")
+        if written:
+            written.append(" ")
 
-            written.append(htmx.kbd(key))
+        first, *others = _KEY_JOIN.split(combination)
+        written.append(htmx.span(htmx.kbd(first), [("+", htmx.kbd(key)) for key in others]))
 
     return written
 

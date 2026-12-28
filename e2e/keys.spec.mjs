@@ -21,13 +21,32 @@ test("the keys of a text keep its line and the order they are written in", async
   }
 });
 
+test("a combination of keys stays on one line however narrow the text is", async ({ page }) => {
+  await page.goto("/lab");
+  const line = page.getByRole("paragraph").filter({ hasText: "Copy the selected text with" });
+  const lines = await line.evaluate((element) => {
+    const found = [];
+    for (let width = 100; width <= 400; width += 5) {
+      element.style.width = `${width}px`;
+      const [control, first, meta, second] = [...element.querySelectorAll("kbd")].map(
+        (key) => key.getBoundingClientRect().top,
+      );
+      found.push({ apart: control !== meta, together: control === first && meta === second });
+    }
+    return found;
+  });
+  expect(lines.every(({ together }) => together)).toBe(true);
+  // the alternatives may be on lines of their own
+  expect(lines.some(({ apart }) => apart)).toBe(true);
+});
+
 test("the keys of a menu entry are drawn as the text of its hint", async ({ page }) => {
   await page.goto("/lab");
   const differing = await page.locator("[role=menuitem] kbd").evaluateAll(
     (all) =>
       all.filter((key) => {
         const own = getComputedStyle(key);
-        const hint = getComputedStyle(key.parentElement);
+        const hint = getComputedStyle(key.closest("[aria-hidden]"));
         return (
           ["fontFamily", "fontSize", "fontWeight", "lineHeight", "color"].some(
             (name) => own[name] !== hint[name],

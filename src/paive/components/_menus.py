@@ -98,7 +98,7 @@ _MENU_SHORTCUT: Final = htmx.style(
     white_space="nowrap",
     color="var(--pv-muted)",
     # its keys are text in the font of the hint, not in the monospace one of ``base.css``
-    when={" > kbd": {"font": "inherit"}},
+    when={" > span > kbd": {"font": "inherit"}},
 )
 _MENU_SEPARATOR: Final = htmx.style(height="1px", margin="0.25rem 0", background="var(--pv-border)")
 

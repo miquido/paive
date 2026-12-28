@@ -231,14 +231,14 @@ def test_a_shortcut_is_shown_at_the_end_of_the_entry_and_written_as_its_key_shor
     assert 'aria-keyshortcuts="Control+S"' in html
     # after the label, and out of the accessible name: the keys are announced by the attribute
     assert 'Open<span aria-hidden="true"' in html
-    assert "<kbd>Control</kbd>+<kbd>O</kbd></span></a>" in html
-    assert "<kbd>Control</kbd>+<kbd>S</kbd></span></button>" in html
+    assert "<kbd>Control</kbd>+<kbd>O</kbd></span></span></a>" in html
+    assert "<kbd>Control</kbd>+<kbd>S</kbd></span></span></button>" in html
 
 
 @pytest.mark.parametrize("keys", ["Control+O", "Control++", "+", "Control+K Meta+K", "<+b"])
 def test_a_shortcut_is_read_as_the_keys_of_kbd_are(keys: str) -> None:
     html = render(menu("a", MenuLink(label="x", href="/x", shortcut=keys), id="m"))
-    shown = re.search(r">(<kbd>.*</kbd>)</span>", render(ui.kbd(keys)))
+    shown = re.search(r">(<span><kbd>.*</kbd></span>)</span>", render(ui.kbd(keys)))
     assert shown is not None
     assert f">{shown[1]}</span></a>" in html
 
@@ -263,7 +263,7 @@ def test_a_shortcut_is_escaped_and_a_blank_one_is_refused() -> None:
 def test_a_disabled_entry_still_shows_its_shortcut() -> None:
     html = render(menu("a", MenuLink(label="x", href="/x", disabled=True, shortcut="Q"), id="m"))
     assert 'aria-keyshortcuts="Q"' in html
-    assert "<kbd>Q</kbd></span>" in html
+    assert "<kbd>Q</kbd></span></span>" in html
 
 
 def test_the_shortcut_is_12_16_muted_and_pushed_to_the_end() -> None:
@@ -277,7 +277,7 @@ def test_the_shortcut_is_12_16_muted_and_pushed_to_the_end() -> None:
 def test_the_keys_of_a_shortcut_are_in_the_font_of_the_hint_and_in_no_box() -> None:
     # ``base.css`` gives ``kbd`` the monospace font
     assert re.search(
-        r"color:var\(--pv-muted\)\}\.pv-[0-9a-f]+ > kbd\{font:inherit\}", compact(STYLES)
+        r"color:var\(--pv-muted\)\}\.pv-[0-9a-f]+ > span > kbd\{font:inherit\}", compact(STYLES)
     )
 
 
