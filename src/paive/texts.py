@@ -575,6 +575,9 @@ class Texts(State):
     value_list_required_text : str
         ``ui.value_list``: said to assistive technology after the legend of a required list, as
         ``checkbox_group_required_text``.
+    password_field_reveal_label, password_field_hide_label : str
+        ``ui.password_field``: the name of the button which reveals what was typed, and its tooltip
+        while the text is revealed - ``{label}`` is the label of the field, which has to be in each.
     steps_label : str
         ``ui.steps``: the name of the list.
     steps_done_text : str
@@ -808,6 +811,12 @@ class Texts(State):
         str, Verifier(_filled_client_template("label", "number", required={"number"}))
     ] = "{label} {number}"
     value_list_required_text: Annotated[str, Verifier(_filled)] = "required"
+    password_field_reveal_label: Annotated[
+        str, Verifier(_filled_template("label", required={"label"}))
+    ] = "Show {label}"
+    password_field_hide_label: Annotated[
+        str, Verifier(_filled_template("label", required={"label"}))
+    ] = "Hide {label}"
     steps_label: Annotated[str, Verifier(_filled)] = "Progress"
     steps_done_text: str = "completed"
     text_diff_old_label: Annotated[str, Verifier(_filled)] = "Before"

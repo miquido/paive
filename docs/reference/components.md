@@ -518,6 +518,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
       heading: ui.nav_tabs
       show_root_full_path: false
 
+::: paive.components._fields.password_field
+    options:
+      heading: ui.password_field
+      show_root_full_path: false
+
 ::: paive.components._fields.number_field
     options:
       heading: ui.number_field

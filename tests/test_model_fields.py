@@ -8,7 +8,7 @@ from uuid import UUID
 import pytest
 from haiway import Alias, Sensitive, State, ValidationError, ctx
 
-from paive import FieldMessage, FormErrors, Texts, bind_form, ui, view
+from paive import FieldMessage, FormErrors, Length, Texts, bind_form, ui, view
 from paive.components import FieldText, Option, OptionGroup
 from paive.markup import MarkupError, Node, render
 
@@ -307,6 +307,33 @@ def test_a_password_never_holds_a_value() -> None:
         assert "required" not in html["token"]
         assert "s3cret" not in "".join(html.values())
         assert "t0ken" not in "".join(html.values())
+
+
+def test_a_password_of_a_state_has_the_button_which_reveals_it() -> None:
+    class Login(State):
+        password: Annotated[str, Sensitive, Length(min=8)]
+
+    words = {"password": FieldText(label="Password", placeholder="Secret words")}
+    html = render(ui.fields_of(Login, labels=words, autofocus="password")["password"])
+
+    assert 'placeholder="Secret words"' in html
+    assert "autofocus" in html
+    assert 'minlength="8"' in html
+    assert 'spellcheck="false"' in html
+    assert 'aria-label="Show Password"' in html
+    assert 'data-password-reveal="Hide Password"' in html
+
+
+def test_a_password_of_a_state_cannot_be_the_root_of_a_view() -> None:
+    class Login(State):
+        password: Annotated[str, Sensitive]
+
+    @view(name="password-view")
+    def password_view() -> Node:
+        return ui.fields_of(Login, labels={"password": "Password"})["password"]
+
+    with pytest.raises(MarkupError, match=r"ui\.password_field cannot be the root"):
+        password_view()
 
 
 def test_a_sensitive_field_which_is_no_single_text_is_refused() -> None:

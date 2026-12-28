@@ -324,6 +324,9 @@ POLISH = Language(
         copy_button_label="Kopiuj",
         copy_button_copied_label="Skopiowano",
         copy_value_label="Kopiuj {value}",
+        # the words of a button, which bandit takes for a password by their name
+        password_field_reveal_label="Pokaż: {label}",  # nosec B106
+        password_field_hide_label="Ukryj: {label}",
         json_view_keys="kluczy: {count}",
         json_view_one_key="1 klucz",
         json_view_items="pozycji: {count}",

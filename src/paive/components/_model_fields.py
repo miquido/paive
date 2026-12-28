@@ -41,9 +41,9 @@ from paive.components._fields import (
     OptionGroup,
     checkbox,
     checkbox_group,
-    field,
     field_id,
     labelled_input,
+    password_field,
     resolved_options,
     select,
     text_area,
@@ -301,11 +301,10 @@ def _password(
     if words.options is not None:
         raise _misused(kind, shape, "is a password, which takes no options")
 
-    return field(
+    return password_field(
         words.label,
         name=shape.key,
         id=cid,
-        type="password",
         required=shape.required,
         autocomplete=_single_line(kind, shape, "a password"),
         autofocus=focus,
@@ -644,7 +643,8 @@ def fields_of[S: State](
     can hold is said by ``bind_form``.
 
     What a field is decides its control: a ``str`` or a ``UUID`` a text input (``required`` unless
-    it has a default), a ``str`` marked ``Sensitive`` a password input which never holds a value,
+    it has a default), a ``str`` marked ``Sensitive`` a password input which never holds a value
+    (with the button which reveals what was typed, as ``ui.password_field``),
     an ``int`` a number input of step 1, a ``float`` one of any step, a ``bool`` a checkbox (never
     required), ``date``, ``time`` and ``datetime`` the input of each (a ``datetime`` is the wall
     clock of the ``time_zone`` of the ``Formats``, as ``ui.datetime_field``), a ``Literal`` of

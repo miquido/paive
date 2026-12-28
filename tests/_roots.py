@@ -88,6 +88,7 @@ ROOTS: Mapping[str, Callable[[], Node]] = {
     "multi_select": lambda: ui.multi_select("L", name="n", options=OPTIONS),
     "nav_list": lambda: ui.nav_list(NavItem(label="a", href="/a"), label="L"),
     "number_field": lambda: ui.number_field("L", name="n"),
+    "password_field": lambda: ui.password_field("L", name="n"),
     "open_dialog": lambda: ui.open_dialog("L", target=Target(id="dlg")),
     "pagination": lambda: ui.pagination(
         Paging(total=30, per_page=10, number=2), endpoint="/p", target=Target(id="t")

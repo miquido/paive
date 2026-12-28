@@ -27,6 +27,7 @@ from paive.components._fields import (
     hidden,
     month_field,
     number_field,
+    password_field,
     radio_group,
     select,
     slider,
@@ -74,6 +75,114 @@ def test_a_field_takes_the_other_attributes() -> None:
     bare = render(field("F", name="f"))
     for absent in ("inputmode", "readonly", "disabled", "list=", "hx-", "-field"):
         assert absent not in bare
+
+
+def test_a_password_field_is_a_password_input_with_a_hidden_toggle() -> None:
+    html = render(
+        password_field(
+            "Password", name="password", autocomplete="new-password", min_length=8, required=True
+        )
+    )
+    control = re.search(r"<input[^>]*>", html)
+    button = re.search(r"<button[^>]*>", html)
+    assert control is not None
+    assert button is not None
+    for written in (
+        'id="pv-password"',
+        'type="password"',
+        'autocomplete="new-password"',
+        'minlength="8"',
+        "required",
+        'spellcheck="false"',
+        'autocapitalize="off"',
+        'autocorrect="off"',
+    ):
+        assert written in control[0]
+    assert "value=" not in control[0]
+    for written in (
+        'type="button"',
+        " hidden",
+        'aria-pressed="false"',
+        'aria-controls="pv-password"',
+        'aria-label="Show Password"',
+        'title="Show Password"',
+        'data-password-reveal="Hide Password"',
+    ):
+        assert written in button[0]
+    assert "disabled" not in button[0]
+    assert html.count("<svg") == 2
+    assert html.count('aria-hidden="true"') == 3  # the two icons and the mark of a required one
+    assert html.index("<label") < html.index("<input") < html.index("<button")
+
+
+def test_a_password_field_disabled_with_its_notes_and_an_id() -> None:
+    html = render(
+        password_field("P", name="p", id=Target(id="key"), disabled=True, hint="Keep it safe")
+    )
+    assert re.search(r"<input[^>]* disabled", html)
+    assert re.search(r"<button[^>]* disabled", html)
+    assert 'aria-controls="key"' in html
+    assert 'aria-describedby="key-hint"' in html
+    assert html.index("</button>") < html.index('id="key-hint"')
+
+    refused = render(password_field("P", name="p", hint="Keep it safe", error="Too short"))
+    assert 'aria-invalid="true"' in refused
+    assert 'aria-describedby="pv-p-error"' in refused
+    assert "Too short" in refused
+    assert "Keep it safe" not in refused
+    assert refused.index("</button>") < refused.index('id="pv-p-error"')
+
+
+def test_a_password_field_takes_the_focus_and_a_placeholder_when_asked_to() -> None:
+    control = re.search(
+        r"<input[^>]*>",
+        render(password_field("P", name="p", autofocus=True, placeholder='Your "key"')),
+    )
+    assert control is not None
+    assert " autofocus" in control[0]
+    assert 'placeholder="Your &quot;key&quot;"' in control[0]
+
+    plain = render(password_field("P", name="p"))
+    assert "autofocus" not in plain
+    assert "placeholder" not in plain
+
+
+def test_the_words_of_a_password_field_are_those_of_the_caller_or_of_texts() -> None:
+    html = render(password_field("P", name="p", reveal_label="Look", hide_label="Cover"))
+    assert 'aria-label="Look"' in html
+    assert 'title="Look"' in html
+    assert 'data-password-reveal="Cover"' in html
+
+    for given in ({"reveal_label": " "}, {"hide_label": ""}):
+        with pytest.raises(MarkupError, match="button label"):
+            password_field("P", name="p", **given)
+
+    with pytest.raises(MarkupError, match="A field label"):
+        password_field(" ", name="p")
+
+
+@pytest.mark.asyncio
+async def test_the_texts_of_a_password_field_come_from_the_context() -> None:
+    texts = Texts(
+        password_field_reveal_label="Pokaż: {label}", password_field_hide_label="Ukryj: {label}"
+    )
+    async with ctx.scope("test", texts):
+        html = render(password_field("Hasło", name="p"))
+
+    assert 'aria-label="Pokaż: Hasło"' in html
+    assert 'data-password-reveal="Ukryj: Hasło"' in html
+
+
+def test_a_password_field_escapes_its_texts() -> None:
+    html = render(password_field(HOSTILE, name="p", hint=HOSTILE, hide_label=HOSTILE))
+    assert "<script>" not in html
+
+
+def test_a_field_of_the_password_type_has_no_button() -> None:
+    html = render(field("P", name="p", type="password", value="s"))
+    assert "<button" not in html
+    assert "spellcheck" not in html
+    assert 'value="s"' in html
 
 
 def test_suggestions_are_a_datalist_linked_by_the_control() -> None:

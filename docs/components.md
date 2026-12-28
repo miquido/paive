@@ -954,6 +954,7 @@ Fields:
 | Component                                                                                                    | Purpose                                                                                                                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `field(label, *, name, type="text", ...)`                                                                    | A labelled input of text; see below for its type and options                                                                                                                                                                                |
+| `password_field(label, *, name, autocomplete=None, autofocus=False, placeholder=None, min_length=None, ...)` | A password input with a button which reveals what was typed                                                                                                                                                                                 |
 | `number_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                               | A number input, with `int` or `float` values                                                                                                                                                                                                |
 | `text_area(label, *, name, rows=4, mono=False, autogrow=False, ...)`                                         | Multi-line text                                                                                                                                                                                                                             |
 | `select(label, *, name, options, value=None, placeholder=None, ...)`                                         | One of the `options`                                                                                                                                                                                                                        |
@@ -990,6 +991,17 @@ its control has. Limits are what the browser accepts: they write no hint, so giv
 the same constant (the controls of a form built from a `State` are different: they write a default
 hint from the limits it declares, see the markers of `bind_form` below). `layout` of a group is
 `stack` or `inline`.
+
+`password_field` takes `id`, `autocomplete` (`"current-password"`, `"new-password"`), `autofocus`,
+`placeholder`, `min_length`, `required`, `disabled`, `hint`, `error`, `reveal_label` and
+`hide_label`, and no `value`: a secret is never sent back to the browser. A button in the box of the
+input, at its end, turns the input to text and back; it needs the client script, without which the
+field is a plain password input. The button is a toggle (`aria-pressed`) with one name in both
+states, `reveal_label` (`Texts.password_field_reveal_label`: `Show {label}`), and a tooltip which
+says `hide_label` (`password_field_hide_label`: `Hide {label}`) while the text is revealed. The
+input is a password one again when its form is sent - by a submit, or by a request of htmx whose
+source is the form or a button of it - and when the form is reset. `field(type="password")` has no
+button.
 
 ```python
 from paive import ui
@@ -1475,19 +1487,20 @@ async def settings(request):
     `Control` on the `State`. A field with a limit and no `hint` gets the default hint of its limits
     (see the markers of `bind_form` above). The label is an accessible name, never empty
 - The control is chosen by the type: `str` and `UUID` a text input (`required` unless the field has
-    a default), `str` marked `Sensitive` a password input which never holds a value, `int` a number
-    input of step 1, `float` one of any step, `bool` a checkbox (never required), `date`, `time` and
-    `datetime` their inputs (a `datetime` as the wall clock of the `time_zone` of the `Formats`, as
-    `datetime_field`; the fractions of a second are lost, and a time with seconds sets `step=1`),
-    `Literal` of `str` or `int` and every enumeration a `select` and a `Sequence` or `Set` of them a
-    group of checkboxes. The value of an option is the text of the value (`str(member.value)` for an
-    enumeration). A `str`, `int` or `UUID` given `options` is a `select`, a `Sequence[str]` given
-    `options` a group of checkboxes. A `Sequence` or `Set` of `str`, `UUID`, `int`, `float`, `date`,
-    `time` or `datetime` given no `options` is a `ui.value_list`: one input of the kind a single
-    such field has for each value, in order with repeats kept (a `Set` in the order of its texts),
-    which can be added to and removed from. An optional field (`X | None`) is its base. A `str` is a
-    single line - the browser drops the line breaks of what is typed in a text input - unless it is
-    marked `Control(lines=...)`, which makes it a `ui.text_area` of that many rows (`lines` is a
+    a default), `str` marked `Sensitive` a password input which never holds a value, with the button
+    of `password_field` which reveals what was typed, `int` a number input of step 1, `float` one of
+    any step, `bool` a checkbox (never required), `date`, `time` and `datetime` their inputs (a
+    `datetime` as the wall clock of the `time_zone` of the `Formats`, as `datetime_field`; the
+    fractions of a second are lost, and a time with seconds sets `step=1`), `Literal` of `str` or
+    `int` and every enumeration a `select` and a `Sequence` or `Set` of them a group of checkboxes.
+    The value of an option is the text of the value (`str(member.value)` for an enumeration). A
+    `str`, `int` or `UUID` given `options` is a `select`, a `Sequence[str]` given `options` a group
+    of checkboxes. A `Sequence` or `Set` of `str`, `UUID`, `int`, `float`, `date`, `time` or
+    `datetime` given no `options` is a `ui.value_list`: one input of the kind a single such field
+    has for each value, in order with repeats kept (a `Set` in the order of its texts), which can be
+    added to and removed from. An optional field (`X | None`) is its base. A `str` is a single line
+    \- the browser drops the line breaks of what is typed in a text input - unless it is marked
+    `Control(lines=...)`, which makes it a `ui.text_area` of that many rows (`lines` is a
     `TypeError` on anything but a single `str` which is not `Sensitive` and has no `options`;
     `autocomplete` reaches an input, a text area, a select - one made by `options` or of a single
     `Literal` or enumeration too - and the inputs of a value list, and is a `TypeError` on a
@@ -1502,8 +1515,8 @@ async def settings(request):
     maximum before that. A `Bounds` gives a number, date, time or datetime input `min` and `max` (a
     `datetime` as the wall clock of the `time_zone` of the `Formats`; seconds in a bound set
     `step=1`; a `datetime` bound which cannot be shown in that zone, as its wall clock there falls
-    outside the years 1 to 9999, is not written to the control at that end, and the refusal writes the
-    bound in UTC, or as it is given where it is past the calendar in UTC too); a select takes no
+    outside the years 1 to 9999, is not written to the control at that end, and the refusal writes
+    the bound in UTC, or as it is given where it is past the calendar in UTC too); a select takes no
     limit, `bind_form` still enforces it, so an option which the limits always refuse is a
     `MarkupError`. A select gets no default hint of the limits (see the markers above), as it offers
     only what they take; a `hint` of your own is shown as for any control

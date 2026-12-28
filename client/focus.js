@@ -25,6 +25,7 @@
 // :focus-visible stays false after a pointer click. A click by script is left alone.
 import { FOCUSABLE, focusMain, focusScripted, isHidden } from "./dom.js";
 import { AUTOFOCUS, LOAD_MORE } from "./hooks.js";
+import { revealsFocused } from "./password.js";
 
 // registered first by install(): it runs before the capture listener of selection.js, which stops
 // the click of a control which is aria-disabled, so install() of this module precedes it in index.js
@@ -33,7 +34,7 @@ const onClick = (event) => {
     return;
   }
   const control = event.target.closest(FOCUSABLE);
-  if (control && !control.contains(document.activeElement)) {
+  if (control && !control.contains(document.activeElement) && !revealsFocused(control)) {
     control.focus({ preventScroll: true });
   }
 };

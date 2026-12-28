@@ -84,6 +84,12 @@ textarea {
   font: inherit;
 }
 
+/* Edge's own reveal button goes while the one of a password field is shown (the page script shows
+   it). Here, as the styles in code have no selector for it */
+input:has(+ [data-password-reveal]:not([hidden]))::-ms-reveal {
+  display: none;
+}
+
 /* a width attribute shrinks to the room there is: the height follows, it does not stay. The layer of
    a graph is the one svg whose script sets both attributes and which has no ratio yet. At no
    specificity, so the size a component gives its picture wins */
