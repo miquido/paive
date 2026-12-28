@@ -4,6 +4,17 @@
 
 ### Added
 
+- Declared handlers: `@screen(path)` (a page), `@fragment(path)` (what a page asks for with `GET`: a
+    part of it, a stream, a file) and `@action(path, method="post")` (a change; `"put"`, `"patch"`
+    and `"delete"` too) make an async function a `ScreenHandler`, `FragmentHandler` or
+    `ActionHandler`. Its parameters are the address: those the path names (`"/tasks/{task_id}"`) are
+    read from it, the others from the query, a `State` parameter as the query read by `bind_form`,
+    with the types and the rules of a form; a value which does not fit is a `404`.
+    `handler.at(task_id=7, tab="history")` is its address, checked by the type checker, wherever
+    paive takes one, and so is the handler itself when nothing has to be given.
+    `declared(*sources)` makes the routes of the handlers of modules, and of single handlers, for
+    `routes=` or a `Mount`, beside plain `Route`s.
+- `Handler`, and so `Address`, includes the declared handlers.
 - `ui.code(text)`: a short piece of code in running text, with the look of a span of code of
     `ui.markdown`.
 - `ui.kbd(keys)`: keys to press, in the `aria-keyshortcuts` syntax (`Control+K Meta+K`), each drawn

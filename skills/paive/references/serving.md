@@ -284,6 +284,50 @@ only between pages at the same depth: `tasks` from `/tasks/3` is `/tasks/tasks`.
 page at another depth is built from the mount base, `f"{mount_base(request)}tasks/{id}"`; a
 root-absolute `/tasks` is right only for an application which is never mounted.
 
+### Declared handlers
+
+`@screen(path)` (a page), `@fragment(path)` (any other `GET`: a part, a stream, a file) and
+`@action(path, method="post")` (or `"put"`, `"patch"`, `"delete"`) declare an async function with its
+address; its parameters are read from it, so it takes no `request` (`current_request()` has it).
+
+```python
+from typing import Literal
+
+from haiway.starlette import ServerContext
+from starlette.responses import Response
+
+from paive import application, declared, page, screen, ui
+
+
+@screen("/")
+async def home() -> Response:
+    return page("Home", ui.link("History", href=task_page.at(task_id=7, tab="history")))
+
+
+@screen("/tasks/{task_id}")
+async def task_page(task_id: int, *, tab: Literal["details", "history"] = "details") -> Response:
+    return page("Task", ui.link("Home", href=home))
+
+
+app = application(ServerContext(), routes=declared(home, task_page))
+```
+
+- `declared(*sources)` makes the routes, of modules (the handlers defined in them, not imported ones)
+    and of single handlers, for `routes=` or a `Mount`, mixed with plain `Route`s as wanted. The
+    narrower path is tried first; one method and path declared twice is a `ValueError`. Never
+    `Route(path, declared_handler)`.
+- `{name}` in the path takes its type from the annotation and has no default (`{name:path}` for a
+    `str` with `/`); every other parameter is the query, by the types and rules of `bind_form`: a
+    default makes it optional, `X | None` needs `= None`, a sequence is a repeated key, a `bool` is
+    `False` when absent whatever its default. A `State` parameter is the query as a form. What
+    does not fit is a `404`, unknown keys are ignored. `Sensitive`, `*args`, `**kwargs`,
+    positional-only and unannotated parameters are a `TypeError` when declared.
+- `handler.at(...)` takes what the function takes and is an `Endpoint` for any `Address`, defaults
+    left out; the handler alone is an address when nothing has to be given. A value no address is
+    read back as is a `MarkupError`: a blank text, an empty list where the default has items, a
+    `datetime` without a time zone, `"/"`, `"."` or `".."` in the path.
+- In a test call it: `await task_page(task_id=7)`.
+
 ## Reading requests
 
 - `current_request()` is the Starlette `Request` of the request being served, the same one for every

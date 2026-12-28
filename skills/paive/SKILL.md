@@ -111,6 +111,10 @@ knows every element, attribute and CSS property: let it correct you.
     the route of a handler; with a text `endpoint` it is required. `address(target)` is only the
     text for what stays text (`Redirect`, `Location`, `PushUrl`, `ReplaceUrl`, raw `hx_*`
     attributes). Static assets stay text, built from `mount_base(request)`.
+- A handler may declare its address instead of a `Route`: `@screen("/tasks/{task_id}")`,
+    `@fragment(path)`, `@action(path, method="put")` on an async function whose typed parameters
+    are the path and the query, served by `routes=declared(module, handler)` and addressed by
+    `task_page.at(task_id=7)`, see [serving](references/serving.md).
 - Text addresses still work. A relative one (`hx_get="items"`) resolves against the page URL
     (`tasks` from `/tasks/3` is `/tasks/tasks`): use it only between pages at the same depth.
 - Read forms and bodies with `read_form(request, limit=...)` / `read_body(request, limit=...)`. They

@@ -10,29 +10,36 @@ from collections.abc import (
     Sequence,
     Set,
 )
+from dataclasses import dataclass
+from functools import wraps
+from http import HTTPStatus
 from types import MappingProxyType, MethodType
-from typing import Any, Final, Self, final
+from typing import Any, Final, Self, final, override
 from urllib.parse import parse_qsl, quote, urlencode
 from weakref import WeakKeyDictionary
 
 from haiway import ContextMissing, ContextStateMissing, State, ctx
 from starlette.convertors import PathConvertor
 from starlette.endpoints import HTTPEndpoint
+from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import Response
-from starlette.routing import BaseRoute, Host, Mount, Route
+from starlette.routing import BaseRoute, Host, Match, Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
 from paive._context import state_of
 from paive._download_sources import CheckedDownload, checked_download
+from paive._params import RESERVED, Parameters, Written
 from paive._responses import mount_base_of
 from paive.markup import MarkupError
 
 __all__ = (
     "Address",
     "Carried",
+    "DeclaredHandler",
+    "DeclaredRoute",
     "Endpoint",
     "Handler",
     "Resolved",
@@ -47,19 +54,73 @@ __all__ = (
     "routing",
 )
 
-# a route handler of a Starlette application, as given to ``Route``: a coroutine function, a
-# function (which Starlette runs in a thread) or a class based endpoint
+
+@dataclass(frozen=True, slots=True, eq=False, repr=False)
+class DeclaredHandler[**P]:
+    """What ``screen``, ``fragment`` and ``action`` make of a function (internal).
+
+    The base of ``ScreenHandler``, ``FragmentHandler`` and ``ActionHandler``. One is itself and
+    equal to no other, as a function is.
+    """
+
+    # what the library reads of the function (internal), and the lowercase method it answers
+    parameters: Parameters
+
+    @property
+    def method(self) -> str:
+        return "get"
+
+    def at(self, *args: P.args, **kwargs: P.kwargs) -> Endpoint:
+        """The address of the handler with these arguments, for wherever paive takes an address.
+
+        Takes what the function takes. A path parameter is written into the path, any other
+        into the query unless it is its default; a parameter which is a ``State`` is written field
+        by field.
+        The address is read back as the same values - a ``datetime`` as the same moment, in UTC -,
+        and values which no address holds are refused. The address is found, and the language of the
+        request added, when a component writes it - see ``address``.
+
+        Returns
+        -------
+        Endpoint
+            The address.
+
+        Raises
+        ------
+        TypeError
+            When the function cannot be called with these arguments.
+        MarkupError
+            When no address is read back as the values given: a blank text, an empty sequence or
+            ``None`` where the default is another value, a ``datetime`` without a time zone, a value
+            outside its ``Length`` or ``Bounds``; and in the path a negative number, ``"."``,
+            ``".."`` or a ``/`` (but for a parameter written ``{name:path}``).
+        """
+        try:
+            given: Mapping[str, Any] = self.parameters.signature.bind(*args, **kwargs).arguments
+
+        except TypeError as exc:
+            raise TypeError(f"{self.parameters.name}.at: {exc}") from None
+
+        return _endpoint(self, self.parameters.write(given))
+
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> Awaitable[Response]:
+        """Call the function itself, with no request and no address involved."""
+        return self.parameters.function(*args, **kwargs)
+
+
+# a route handler of a Starlette application, as given to ``Route`` - a coroutine function, a
+# function (which Starlette runs in a thread) or a class based endpoint - or a declared handler
 type Handler = (
-    Callable[[Request], Awaitable[Response]] | Callable[[Request], Response] | type[HTTPEndpoint]
+    Callable[[Request], Awaitable[Response]]
+    | Callable[[Request], Response]
+    | type[HTTPEndpoint]
+    | DeclaredHandler[...]
 )
 
 # a value of a query: one, or one for each time the key is repeated
 type QueryValue = str | int | Sequence[str | int]
 
 _NO_QUERY: Final[Mapping[str, QueryValue]] = MappingProxyType({})
-
-# what ``Endpoint`` keeps for itself: a path parameter of these names could not be told from them
-_RESERVED: Final[Set[str]] = frozenset({"handler", "params", "query"})
 
 
 @final
@@ -123,7 +184,47 @@ class Endpoint(State):
 type Address = str | Handler | Endpoint
 
 
+def _endpoint(handler: DeclaredHandler[...], written: Written, /) -> Endpoint:
+    return Endpoint(handler, query=written.query, **written.path)
+
+
+@final
+class DeclaredRoute(Route):
+    """The route of a declared handler (internal), which is found by it as by its endpoint."""
+
+    def __init__(self, handler: DeclaredHandler[...], /) -> None:
+        parameters: Parameters = handler.parameters
+
+        # a function, as Starlette takes any other object for an ASGI application; with the name of
+        # the one declared, which is the name of the route
+        @wraps(parameters.function)
+        async def endpoint(request: Request) -> Response:
+            given: Mapping[str, Any] | None = parameters.read(
+                request.path_params, request.query_params
+            )
+            if given is None:
+                # says nothing of what was sent
+                raise HTTPException(HTTPStatus.NOT_FOUND)
+
+            return await parameters.function(**given)
+
+        super().__init__(parameters.route, endpoint, methods=[handler.method])
+        self.handler: Final = handler
+
+    @override
+    def matches(self, scope: Scope) -> tuple[Match, Scope]:
+        try:
+            return super().matches(scope)
+
+        except ValueError:
+            # digits past the limit of Python for a number: no address of this route
+            return Match.NONE, {}
+
+
 def _name_of(handler: Handler, /) -> str:
+    if isinstance(handler, DeclaredHandler):
+        return handler.parameters.name
+
     module: str = getattr(handler, "__module__", "")
     name: str = getattr(handler, "__qualname__", repr(handler))
     return f"{module}.{name}" if module else name
@@ -179,9 +280,10 @@ def _walk(
             _walk(route.routes, prefix, parametrised, hosted or route.host, entries)
 
         elif isinstance(route, Route):
-            entries.setdefault(_key(route.endpoint), []).append(
-                _Entry(prefix=prefix, route=route, parametrised=parametrised, hosted=hosted)
-            )
+            entry = _Entry(prefix=prefix, route=route, parametrised=parametrised, hosted=hosted)
+            entries.setdefault(_key(route.endpoint), []).append(entry)
+            if isinstance(route, DeclaredRoute):
+                entries.setdefault(_key(route.handler), []).append(entry)
 
 
 def _built(routes: Sequence[BaseRoute], /) -> _Index:
@@ -482,7 +584,8 @@ def _refused(
         f"{_name_of(handler)} is not the handler of any route of the application. A route is "
         "found by the very handler it was made with: a handler wrapped on the way "
         "(Route('/x', guard(handler))), a route made by static_route, a Mount or a "
-        "WebSocketRoute is not found. Write the address as text"
+        "WebSocketRoute is not found, and a declared handler is routed by declared(...). Write the "
+        "address as text"
     )
 
 
@@ -506,7 +609,7 @@ def _search(
     hosted: str | None = None
     for entry in entries:
         route: Route = entry.route
-        if _RESERVED & set(route.param_convertors):
+        if RESERVED & set(route.param_convertors):
             # no candidate, though another route of the handler may be one
             reserved.add(route.path)
             continue
@@ -566,6 +669,9 @@ def resolve(target: Handler | Endpoint, /) -> Resolved:
     handler: Handler
     params: Mapping[str, str | int]
     query: Mapping[str, QueryValue]
+    if isinstance(target, DeclaredHandler):
+        target = _endpoint(target, target.parameters.write_bare())
+
     match target:
         case Endpoint():
             handler, params, query = target.handler, target.params, target.query

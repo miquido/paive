@@ -4,6 +4,8 @@ The root package re-exports the names applications use most.
 
 ::: paive
     options:
+      inherited_members:
+        - at
       members:
         - CSS
         - JS
@@ -12,6 +14,7 @@ The root package re-exports the names applications use most.
         - STREAM_END
         - TOASTS
         - Action
+        - ActionHandler
         - Address
         - Append
         - BindingText
@@ -28,6 +31,7 @@ The root package re-exports the names applications use most.
         - FieldMessage
         - FormErrors
         - Formats
+        - FragmentHandler
         - Guard
         - Handler
         - HtmxLoading
@@ -49,22 +53,26 @@ The root package re-exports the names applications use most.
         - Prepend
         - Remove
         - SameOrigin
+        - ScreenHandler
         - ServerEvent
         - Target
         - Texts
         - Theme
         - UploadedFile
         - View
+        - action
         - address
         - application
         - bind_form
         - changed
         - current_request
+        - declared
         - download_response
         - error_handlers
         - error_response
         - event_stream_response
         - form_values
+        - fragment
         - fragment_response
         - language_address
         - localization_middleware
@@ -84,6 +92,7 @@ The root package re-exports the names applications use most.
         - refusal
         - routing
         - same_origin
+        - screen
         - server_error
         - shared_routes
         - static_route

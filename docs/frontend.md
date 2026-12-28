@@ -498,6 +498,70 @@ must be unique in a page: two fields named `q` in one page (a side search and a 
 elements the id `pv-q`; give one another name or an `id`. Rendering refuses a repeated id with a
 `MarkupError` naming both elements.
 
+### Declared handlers
+
+A handler can declare its own address instead of being listed in a `Route`. `@screen` is a page,
+`@fragment` anything else a page asks for with `GET` - a part of it, a live stream, a file - and
+`@action` a change, sent with `POST` or the `method` given (`"put"`, `"patch"`, `"delete"`). The
+parameters of the function are the address, and `handler.at(...)` writes it, checked by the type
+checker:
+
+```python
+from collections.abc import Sequence
+from typing import Annotated, Literal
+
+from haiway import State
+from haiway.starlette import ServerContext
+from starlette.responses import Response
+
+from paive import Action, Bounds, action, application, declared, page, screen, ui, update
+
+
+class Query(State):
+    q: str = ""
+    page: Annotated[int, Bounds(min=1)] = 1
+    tags: Sequence[str] = ()
+
+
+@screen("/")
+async def tasks(query: Query) -> Response:  # /?q=release&page=2
+    return page("Tasks", ui.link("History", href=task_page.at(task_id=7, tab="history")))
+
+
+@screen("/tasks/{task_id}")
+async def task_page(task_id: int, *, tab: Literal["details", "history"] = "details") -> Response:
+    return page("Task", ui.button("Delete", Action(endpoint=delete_task.at(task_id=task_id))))
+
+
+@action("/tasks/{task_id}", method="delete")
+async def delete_task(task_id: int) -> Response:
+    return update(navigate=tasks)
+
+
+app = application(ServerContext(), routes=declared(tasks, task_page, delete_task))
+```
+
+- `declared` takes modules too: `declared(pages, actions)` serves every handler defined in them, not
+    one they import. It returns routes, for `routes=` or a `Mount`, and plain `Route`s can stand
+    beside them. The narrower of two paths which match is tried first (`/tasks/new` before
+    `/tasks/{task_id}`); two handlers of one method at one path are refused. Do not give a declared
+    handler to a `Route` yourself
+- A parameter which the path names is written `{name}`, its type being the annotation (`{name:path}`
+    for a `str` with `/`), and has no default. Any other is read from the query: without a default
+    it is required, and `X | None` needs `= None`. The types and the rules are those of `bind_form`:
+    a blank text is absent, a sequence is a repeated key, `Length` and `Bounds` apply, and a `bool`
+    is `True` when it is in the query and `False` when not, whatever its default. A parameter which
+    is a `State` is the query read as a form, for a filter form or a list with many settings. A
+    `Sensitive` one is refused
+- A value which does not fit is answered `404`, as a page or a toast; other keys of the query are
+    ignored
+- `handler.at(...)` is an `Endpoint`, which leaves out what equals its default. Its address is read
+    back as the values given, or is refused with a `MarkupError`: an address holds no blank text, no
+    empty list where the default has items, no `datetime` without a time zone (one with a zone is
+    written in UTC). The handler itself is an address when nothing has to be given
+- The function is given no request: `current_request()` is the one being served. In a test call the
+    handler as the function it is, `await task_page(task_id=7)`
+
 ## Pages
 
 `paive.pages` has what every page needs:
