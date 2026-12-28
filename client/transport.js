@@ -1,12 +1,20 @@
 // The transport of a request which sends files: "fetch" tells nothing of how much of a request was
 // sent, an XMLHttpRequest does. It is given to one request at a time as the "fetch" htmx sends it by
-// (ctx.fetch), which htmx sets to the one of the browser unless something else did, so everything
+// (ctx.fetch), in place of the one of the browser, unless the application gave it one, so everything
 // of htmx - the abort, the timeout, the headers, the swap, an event stream - works as before. The
 // answer is known to an XMLHttpRequest by the first byte of its body, not by its head: a stream
 // which has nothing to send yet starts with a comment (_streams.py).
 
 // the options of fetch which an XMLHttpRequest has no way to follow
-const FETCH_ONLY = ["cache", "keepalive", "priority", "redirect", "referrerPolicy"];
+const FETCH_ONLY = [
+  "cache",
+  "integrity",
+  "keepalive",
+  "priority",
+  "redirect",
+  "referrer",
+  "referrerPolicy",
+];
 const SAME_ORIGIN = "same-origin";
 // the statuses of an answer without a body, which a Response is refused with one
 const BODILESS = new Set([204, 205, 304]);
@@ -59,15 +67,16 @@ const send = (action, { body, headers, method, signal }, onProgress) =>
     signal.throwIfAborted();
     const xhr = new XMLHttpRequest();
     const answer = bodyOf(xhr);
+    // ends the request, if it goes on, and of the two the one which is still open: the answer
+    // awaited, or its body being read. Only the first failure counts
     const fail = (error) => {
-      // of the two the one which is still open: the answer awaited, or its body being read
       reject(error);
       answer.fail(error);
-    };
-    const onAbort = () => {
-      fail(signal.reason);
       xhr.abort();
     };
+    const onAbort = () => fail(signal.reason);
+    // the network, or the browser which stops the page (an "abort"), as fetch fails for both
+    const onFailure = () => fail(new TypeError("Failed to fetch"));
     xhr.open(method, action);
     for (const [name, value] of Object.entries(headers)) {
       xhr.setRequestHeader(name, value);
@@ -77,25 +86,40 @@ const send = (action, { body, headers, method, signal }, onProgress) =>
     xhr.upload.onload = onProgress;
     xhr.onreadystatechange = () => {
       if (xhr.readyState === XMLHttpRequest.HEADERS_RECEIVED) {
-        resolve(responseOf(xhr, answer.stream));
+        try {
+          resolve(responseOf(xhr, answer.stream));
+        } catch (error) {
+          // a status a Response does not take
+          fail(error);
+        }
       }
     };
     xhr.onprogress = answer.take;
     xhr.onload = answer.close;
-    xhr.onerror = () => fail(new TypeError("Failed to fetch"));
+    xhr.onerror = onFailure;
+    xhr.onabort = onFailure;
     // the last event of every end: answered, failed, aborted
     xhr.onloadend = () => signal.removeEventListener("abort", onAbort);
     signal.addEventListener("abort", onAbort);
     xhr.send(body);
   });
 
+// the fetch of the browser, which every request has unless the application gave it one of its own:
+// told from any other by what it is
+const browserFetch = (...given) => globalThis.fetch(...given);
+
+// "same-origin", the mode of htmx, has fetch refuse another origin, where an XMLHttpRequest asks it
+const ofThisOrigin = (action) =>
+  URL.parse(action, document.baseURI)?.origin === globalThis.location.origin;
+
 // has a request which is about to be sent (htmx:before:request) tell its progress: "onProgress" gets
 // the ProgressEvents of its upload, the last one a "load". One which asks for what only fetch does,
-// or whose fetch is not the one htmx gave it, is left alone and tells nothing
+// or to which the application gave a fetch, is left alone and tells nothing
 export const tellProgress = (ctx, onProgress) => {
   const { request } = ctx;
   if (
-    ctx.fetch === ctx.pvFetch &&
+    ctx.fetch === browserFetch &&
+    ofThisOrigin(request.action) &&
     request.credentials === SAME_ORIGIN &&
     !FETCH_ONLY.some((option) => option in request)
   ) {
@@ -103,20 +127,15 @@ export const tellProgress = (ctx, onProgress) => {
   }
 };
 
-// The fetch htmx gave a request (pvFetch, on the request) is told from one the application set by
-// when it came: htmx gives its own between these two events, to a request which has none. They are
-// heard after and before the listeners of the page
-const onConfigured = (event) => {
-  const { ctx } = event.detail;
-  ctx.pvFetchGiven = Boolean(ctx.fetch);
-};
-
-const onIssued = (event) => {
-  const { ctx } = event.detail;
-  ctx.pvFetch = ctx.pvFetchGiven ? null : ctx.fetch;
+// Gives it after every listener of the event, however late it was added: one added while the event
+// goes down to its target is the last to hear it on its way back
+const onConfigRequest = ({ detail: { ctx } }) => {
+  const give = () => {
+    ctx.fetch ||= browserFetch;
+  };
+  globalThis.addEventListener("htmx:config:request", give, { once: true });
 };
 
 export const install = () => {
-  globalThis.addEventListener("htmx:config:request", onConfigured);
-  globalThis.addEventListener("htmx:before:request", onIssued, true);
+  globalThis.addEventListener("htmx:config:request", onConfigRequest, true);
 };

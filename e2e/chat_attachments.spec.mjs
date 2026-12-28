@@ -4,6 +4,7 @@ import {
   advance,
   atLeast,
   cancelOf,
+  contrastOf,
   drawnOf,
   holdFiles,
   measureOf,
@@ -502,14 +503,15 @@ test("the page passes axe with chips held and an error shown", async ({ page }) 
 // test answers it (uploads.mjs)
 const PARTS = [0.1, 0.22, 0.34];
 const HALF = 0.5;
+const READABLE = 3; // the least contrast of a mark
 const PENDING_REPLY =
   '<article id="chat-reply-held" data-chat-pending="" aria-busy="true">On it</article>';
 
-const upload = async (page, uploads, text) => {
-  await page.goto(`${uploads.origin}/chat`);
+const upload = async (page, uploads, text, query = "") => {
+  await page.goto(`${uploads.origin}/chat${query}`);
   const composer = page.locator("[data-chat-composer]");
   const zone = composer.locator(ZONE);
-  const area = page.getByRole("textbox", { name: "Your message" });
+  const area = page.locator("#pv-message");
   await area.fill(text);
   await holdFiles(zone, ["large.txt"]);
   await area.press("Enter");
@@ -562,6 +564,70 @@ test("the chips of a message show how much of it was sent, then Stop ends its st
   await expect(log.locator("#chat-reply-held")).not.toHaveAttribute("aria-busy");
   await expect(area).toHaveValue("");
 });
+
+test("the browser which stops while an answer to files is streamed ends it", async ({
+  page,
+  uploads,
+}) => {
+  page.tolerateNetworkFailure();
+  // the live stream of the page is stopped too
+  page.tolerateError(/^htmx: htmx:sse:error: network error/u);
+  const { area, log, sent, zone } = await upload(page, uploads, "Cut");
+  await page.evaluate(() => {
+    document.addEventListener("htmx:finally:request", () => {
+      globalThis.ended = true;
+    });
+  });
+  await sent.read(1);
+  sent.stream(`data: ${PENDING_REPLY}\n\n`);
+  const stop = page.getByRole("button", { name: "Stop" });
+  await expect(stop).toBeVisible();
+  await expect(log.getByText("On it")).toBeVisible();
+  await page.evaluate(() => globalThis.stop());
+  await expect(stop).toBeHidden();
+  await expect.poll(() => page.evaluate(() => globalThis.ended)).toBe(true);
+  await expect(zone).not.toHaveAttribute(STAGE);
+  await expect(log.locator("#chat-reply-held")).not.toHaveAttribute("aria-busy");
+
+  await area.fill("Once more");
+  await holdFiles(zone, ["large.txt"]);
+  await area.press("Enter");
+  const again = await uploads.next();
+  await again.read(1);
+  again.stream("data: <p>Heard</p>\n\n");
+  await expect(log.getByText("Heard")).toBeVisible();
+});
+
+test("the cancel button of a chip stays in place as its word changes", async ({
+  page,
+  uploads,
+}) => {
+  // the Polish words differ in width more than the English ones
+  const { sent, zone } = await upload(page, uploads, "Bez ruchu", "?lang=pl");
+  await advance(zone, sent, PARTS[0]);
+  await expect(zone.getByText("Wysyłanie", { exact: true })).toBeVisible();
+  await expect(zone.getByText("Przetwarzanie")).toBeHidden();
+  const { x: sending } = await cancelOf(zone).boundingBox();
+  await sent.read(1);
+  await expect(zone.getByText("Przetwarzanie")).toBeVisible();
+  await expect(zone.getByText("Wysyłanie", { exact: true })).toBeHidden();
+  const { x: processing } = await cancelOf(zone).boundingBox();
+  expect(processing).toBe(sending);
+});
+
+for (const colorScheme of ["light", "dark"]) {
+  test(`the bar of a chip shows on its track in forced colours (${colorScheme})`, async ({
+    browserName,
+    page,
+    uploads,
+  }) => {
+    test.skip(browserName !== "chromium", "WebKit has no forced colours");
+    await page.emulateMedia({ colorScheme, forcedColors: "active" });
+    const { sent, zone } = await upload(page, uploads, "Seen");
+    await advance(zone, sent, PARTS[0]);
+    expect(await contrastOf(zone)).toBeGreaterThanOrEqual(READABLE);
+  });
+}
 
 test("Stop before the first item of an answer to files gives the text and the files back", async ({
   page,

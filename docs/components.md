@@ -1969,9 +1969,9 @@ ui.form(
     `window.fetch` which the application replaced does not see it. A request to which a listener
     gave a `fetch` of its own (`ctx.fetch`), or with an option in `hx_config` which only `fetch` has
     (`cache`, `keepalive`, `priority`, `redirect`, `referrerPolicy`, or `credentials` other than
-    `same-origin`), is sent by `fetch`, with the stripe. A proxy which holds the body of a request
-    back until it is whole makes the measure run ahead of the server, which then has it later than
-    the bar says
+    `same-origin`), or to another origin, is sent by `fetch`, with the stripe. A proxy which holds
+    the body of a request back until it is whole makes the measure run ahead of the server, which
+    then has it later than the bar says
 - `id`, `required`, `disabled`, `hint` and `error` are as for a `file_field`; the element of the
     error is always there, `<id>-error`. The input has the focus ring of the zone and the invitation
     describes it (`aria-describedby`), and the remove buttons are named by `remove_label`, the

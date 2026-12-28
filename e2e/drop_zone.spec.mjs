@@ -5,6 +5,7 @@ import {
   advance,
   atLeast,
   cancelOf,
+  contrastOf,
   drawnOf,
   holdFiles,
   measureOf,
@@ -712,6 +713,8 @@ const SENDING = "sending";
 const PROCESSING = "processing";
 const FULL = 100;
 const NEAR = 1; // px: a rounded place on the page
+const READABLE = 3; // the least contrast of a mark
+const REFUSED_STATUS = 999; // a Response takes 200 to 599
 
 // the page of a new task with files held, large ones unless a size is given, and sent; the upload of
 // large ones stands still at its start
@@ -781,6 +784,37 @@ test("the bars of the files show how much of the request was sent, then that it 
   expect(values.every((shown) => shown % 10 === 0 && Number(shown) < FULL)).toBe(true);
 });
 
+// the files at rest are sent again, another upload
+const sendAgain = async (page, uploads, zone) => {
+  await page.getByRole("button", { name: "Save" }).click();
+  const again = await uploads.next();
+  await advance(zone, again, PARTS[0]);
+  await again.read(1);
+  again.answer(EMPTY);
+  await atRest(zone);
+};
+
+// told of the end of a request: globalThis.ended
+const watchEnd = (page) =>
+  page.evaluate(() => {
+    document.addEventListener("htmx:finally:request", () => {
+      globalThis.ended = true;
+    });
+  });
+
+const endedOf = (page) => page.evaluate(() => globalThis.ended);
+
+// the kinds of the requests which change something, as they are sent
+const kindsOf = (page) => {
+  const kinds = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") {
+      kinds.push(request.resourceType());
+    }
+  });
+  return kinds;
+};
+
 for (const { name, share, stage } of [
   { name: "sent", share: PARTS[1], stage: SENDING },
   { name: "processed", share: 1, stage: PROCESSING },
@@ -799,13 +833,22 @@ for (const { name, share, stage } of [
     expect(sent.received() < sent.total).toBe(share < 1);
     await expect(page).toHaveURL(NEW_TASK);
 
-    // and sent again it is another upload
-    await page.getByRole("button", { name: "Save" }).click();
-    const again = await uploads.next();
-    await advance(zone, again, PARTS[0]);
-    await again.read(1);
-    again.answer(EMPTY);
+    await sendAgain(page, uploads, zone);
+  });
+
+  test(`the browser which stops while the files are ${name} leaves them at rest`, async ({
+    page,
+    uploads,
+  }) => {
+    page.tolerateNetworkFailure();
+    const { sent, zone } = await upload(page, uploads);
+    await watchEnd(page);
+    await sent.read(share);
+    await expect(zone).toHaveAttribute(STAGE, stage);
+    await page.evaluate(() => globalThis.stop());
     await atRest(zone);
+    expect(await endedOf(page)).toBe(true);
+    await sendAgain(page, uploads, zone);
   });
 }
 
@@ -855,8 +898,23 @@ test("a network which fails during an upload is an error of the request, the fil
   expect(await page.evaluate(() => globalThis.failure)).toBe("TypeError true");
 });
 
+test("an answer of a status the page cannot read ends the request, the files at rest", async ({
+  page,
+  uploads,
+}) => {
+  page.tolerate(REFUSED_STATUS);
+  page.tolerateError(/^htmx: htmx:error: .*status/iu);
+  const { sent, zone } = await upload(page, uploads);
+  await watchEnd(page);
+  await sent.read(1);
+  sent.stream("Unknown", REFUSED_STATUS);
+  await atRest(zone);
+  expect(await endedOf(page)).toBe(true);
+  await sent.gone();
+});
+
 test("the timeout of htmx ends an upload which got no answer", async ({ page, uploads }) => {
-  page.tolerateNetworkFailure();
+  page.tolerateError(/^htmx: htmx:error: timeout\b/u);
   const { sent, zone } = await upload(page, uploads, {
     prepare: (root) =>
       root.evaluate((element) => {
@@ -874,8 +932,7 @@ test("the timeout of htmx ends an upload which got no answer", async ({ page, up
   expect((await traceOf(zone)).stages).toContain(PROCESSING);
 });
 
-test("a redirect which sends the files again measures the request which goes on", async ({
-  browserName,
+test("a redirect which sends the files again is followed to its answer", async ({
   page,
   uploads,
 }) => {
@@ -884,15 +941,42 @@ test("a redirect which sends the files again measures the request which goes on"
   await expect(zone).toHaveAttribute(STAGE, PROCESSING);
   sent.answer({ headers: { Location: "/tasks/moved" }, status: 307 });
   const again = await uploads.next();
-  await again.read(PARTS[0]);
-  // Chromium tells nothing of the second time; WebKit starts again from a lower value
-  if (browserName === "webkit") {
-    await expect(zone).toHaveAttribute(STAGE, SENDING);
-    await advance(zone, again, PARTS[1]);
-  }
+  // whether the second time is measured is up to the browser
   await again.read(1);
   await expect(zone).toHaveAttribute(STAGE, PROCESSING);
   again.answer(EMPTY);
+  await atRest(zone);
+});
+
+test("a progress which starts again from a lower value is measured again", async ({
+  page,
+  uploads,
+}) => {
+  await page.addInitScript(() => {
+    const native = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function opened(...given) {
+      globalThis.sending = this.upload;
+      return native.apply(this, given);
+    };
+  });
+  const { sent, zone } = await upload(page, uploads);
+  await sent.read(1);
+  await expect(zone).toHaveAttribute(STAGE, PROCESSING);
+  const tell = (loaded) =>
+    page.evaluate((bytes) => {
+      globalThis.sending.dispatchEvent(
+        new ProgressEvent("progress", { lengthComputable: true, loaded: bytes, total: 10 }),
+      );
+    }, loaded);
+  await tell(3);
+  await expect(zone).toHaveAttribute(STAGE, SENDING);
+  expect(await measureOf(zone)).toBe(30);
+  const [fill, ...others] = await drawnOf(zone);
+  expect(others).toEqual([]);
+  expect(fill.runs).toBe(false);
+  await tell(10);
+  await expect(zone).toHaveAttribute(STAGE, PROCESSING);
+  sent.answer(EMPTY);
   await atRest(zone);
 });
 
@@ -1107,11 +1191,7 @@ for (const how of ["closed", "replaced"]) {
     await dialog.getByRole("button", { name: "Send" }).click();
     const sent = await uploads.next();
     await advance(zone, sent, PARTS[0]);
-    await page.evaluate(() => {
-      document.addEventListener("htmx:finally:request", () => {
-        globalThis.ended = true;
-      });
-    });
+    await watchEnd(page);
 
     if (how === "closed") {
       await page.keyboard.press("Escape");
@@ -1127,7 +1207,7 @@ for (const how of ["closed", "replaced"]) {
     // the request goes on without its dialog, and shows on no other zone
     await sent.read(1);
     sent.answer(EMPTY);
-    await expect.poll(() => page.evaluate(() => globalThis.ended)).toBe(true);
+    await expect.poll(() => endedOf(page)).toBe(true);
     await expect(page.locator(`[${STAGE}]`)).toHaveCount(0);
     if (how === "replaced") {
       await atRest(zone);
@@ -1152,6 +1232,17 @@ for (const { name, prepare } of [
     },
   },
   {
+    name: "whose fetch the application set after every other listener",
+    prepare: () => {
+      globalThis.addEventListener("htmx:config:request", ({ detail }) => {
+        detail.ctx.fetch = (...given) => {
+          globalThis.taken = true;
+          return globalThis.fetch(...given);
+        };
+      });
+    },
+  },
+  {
     name: "which sets its fetch as it is issued",
     prepare: (element) => {
       element.closest("form").addEventListener("htmx:before:request", ({ detail }) => {
@@ -1171,12 +1262,7 @@ for (const { name, prepare } of [
   },
 ]) {
   test(`a request ${name} is sent by it, with the stripe`, async ({ page, uploads }) => {
-    const kinds = [];
-    page.on("request", (request) => {
-      if (request.method() === "POST") {
-        kinds.push(request.resourceType());
-      }
-    });
+    const kinds = kindsOf(page);
     const { sent, zone } = await upload(page, uploads, {
       prepare: (root) => root.evaluate(prepare),
     });
@@ -1194,12 +1280,7 @@ test("only a request which carries a chosen file is sent by an XMLHttpRequest", 
   uploads,
 }) => {
   await page.goto(`${uploads.origin}/tasks/new`);
-  const kinds = [];
-  page.on("request", (request) => {
-    if (request.method() === "POST") {
-      kinds.push(request.resourceType());
-    }
-  });
+  const kinds = kindsOf(page);
   const zone = page.locator(ZONE);
   for (const given of [[], ["small.txt"]]) {
     await holdFiles(zone, given, 1);
@@ -1213,6 +1294,48 @@ test("only a request which carries a chosen file is sent by an XMLHttpRequest", 
   }
   expect(kinds).toEqual(["fetch", "xhr"]);
 });
+
+test("a request to another origin is left to fetch", async ({ baseURL, page, uploads }) => {
+  page.tolerateNetworkFailure();
+  // refused by fetch or, before it, by the policy
+  page.tolerateError(/^Fetch API cannot load /u);
+  page.tolerateCspViolation("connect-src");
+  await page.addInitScript(() => {
+    const native = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function opened(...given) {
+      globalThis.opened = true;
+      return native.apply(this, given);
+    };
+  });
+  await page.goto(`${uploads.origin}/tasks/new`);
+  const zone = page.locator(ZONE);
+  await holdFiles(zone, ["large.txt"], 1);
+  await watchEnd(page);
+  await zone.evaluate((element, origin) => {
+    element.closest("form").setAttribute("hx-post", `${origin}/tasks`);
+  }, baseURL);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => endedOf(page)).toBe(true);
+  await atRest(zone);
+  expect(await page.evaluate(() => globalThis.opened)).toBeUndefined();
+});
+
+for (const colorScheme of ["light", "dark"]) {
+  test(`the bar of an upload shows on its track in forced colours (${colorScheme})`, async ({
+    browserName,
+    page,
+    uploads,
+  }) => {
+    test.skip(browserName !== "chromium", "WebKit has no forced colours");
+    await page.emulateMedia({ colorScheme, forcedColors: "active" });
+    const { sent, zone } = await upload(page, uploads);
+    await advance(zone, sent, PARTS[0]);
+    expect(await contrastOf(zone)).toBeGreaterThanOrEqual(READABLE);
+    await sent.read(1);
+    await expect(zone).toHaveAttribute(STAGE, PROCESSING);
+    expect(await contrastOf(zone)).toBeGreaterThanOrEqual(READABLE);
+  });
+}
 
 test("the page passes axe while files are sent and processed", async ({ page, uploads }) => {
   const { sent, zone } = await upload(page, uploads);

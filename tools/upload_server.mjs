@@ -55,9 +55,9 @@ const uploadOf = (request, response) => {
     },
     received: () => received,
     // a part of an answer which is an event stream, left open; its head goes with the first
-    stream: (part) => {
+    stream: (part, status = 200) => {
       if (!response.headersSent) {
-        response.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" });
+        response.writeHead(status, { "Content-Type": "text/event-stream; charset=utf-8" });
       }
       response.write(part);
     },

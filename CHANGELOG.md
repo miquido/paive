@@ -66,8 +66,8 @@
 - A request which carries files chosen in a `ui.drop_zone` or a `ui.chat_composer` is sent by an
     `XMLHttpRequest`, as `fetch` does not tell how much was sent: a `window.fetch` which the
     application replaced does not see it. One whose `ctx.fetch` a listener set, or with an
-    `hx_config` option only `fetch` has, is sent as before. A proxy which buffers the body of a
-    request makes the measure run ahead of the server.
+    `hx_config` option only `fetch` has, or to another origin, is sent as before. A proxy which
+    buffers the body of a request makes the measure run ahead of the server.
 - `event_stream_response` writes an empty comment (`:`) before the first message, so the page knows
     at once that the stream is open.
 

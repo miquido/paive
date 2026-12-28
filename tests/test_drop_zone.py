@@ -370,8 +370,10 @@ def test_a_file_held_shows_its_size_at_rest_and_the_upload_in_flight() -> None:
     rest, flight = zone._AT_REST.name, zone._IN_FLIGHT.name
     assert f'data-drop-zone-part="size" class="{zone.FILE_SIZE.name} {rest}"' in item
     until, once = zone._UNTIL_SENT.name, zone._ONCE_SENT.name
-    assert f'class="{zone.FILE_SIZE.name} {flight} {until}">Uploading</span>' in item
-    assert f'class="{zone.FILE_SIZE.name} {once}">Processing</span>' in item
+    assert (
+        f'data-loader="" class="{zone.FILE_SIZE.name} {zone._WORDS.name} {flight}">'
+        f'<span class="{until}">Uploading</span><span class="{once}">Processing</span></span>'
+    ) in item
     _shows_the_bar(item, zone._BAR.name)
     chip = render(ui.chat_composer(endpoint="/s", target="#l", attachments=ChatAttachments()))
     _shows_the_bar(chip, zone._CHIP_BAR.name)
@@ -407,9 +409,9 @@ def test_the_name_of_the_bar_without_a_place_for_the_name_is_followed_by_it() ->
 def test_the_bar_of_an_upload_is_filled_only_while_a_part_of_it_is_sent() -> None:
     sending = f'[data-{DROP_ZONE_UPLOADING}="{DROP_ZONE_SENDING}"] *'
     processing = f'[data-{DROP_ZONE_UPLOADING}="{DROP_ZONE_PROCESSING}"] *'
-    # one of the two words and one of the two parts of the bar
-    assert "display:none" in _rule(zone._UNTIL_SENT, f":is({processing})")
-    assert "display:none" in _rule(zone._ONCE_SENT, f":not({processing})")
+    # one of the two words, the other keeping its room, and one of the two parts of the bar
+    assert "visibility:hidden" in _rule(zone._UNTIL_SENT, f":is({processing})")
+    assert "visibility:hidden" in _rule(zone._ONCE_SENT, f":not({processing})")
     assert "display:none" in _rule(zone._BAR_STRIPE, f":is({sending})")
     assert "display:none" in _rule(zone._BAR_FILL, f":not({sending})")
     fill = _rule(zone._BAR_FILL, "")

@@ -171,18 +171,20 @@ _ROW_BUTTON: Final = htmx.style(
 # is sent: the word of the upload, its bar and the cancel button
 _AT_REST: Final = htmx.style(when={f":is([data-{DROP_ZONE_UPLOADING}] *)": {"display": "none"}})
 _IN_FLIGHT: Final = htmx.style(when={f":not([data-{DROP_ZONE_UPLOADING}] *)": {"display": "none"}})
-# of those, by how far the upload is: the word until all of the form was sent and the one after it
+# of those, by how far the upload is: the word until all of the form was sent and the one after it,
+# in one cell as wide as the wider of the two, so what follows them in a chip stays in its place
+_WORDS: Final = htmx.style(display="grid", when={" > *": {"grid-area": "1 / 1"}})
 _SENT: Final = f'[data-{DROP_ZONE_UPLOADING}="{DROP_ZONE_PROCESSING}"]'
-_UNTIL_SENT: Final = htmx.style(when={f":is({_SENT} *)": {"display": "none"}})
-_ONCE_SENT: Final = htmx.style(when={f":not({_SENT} *)": {"display": "none"}})
+_UNTIL_SENT: Final = htmx.style(when={f":is({_SENT} *)": {"visibility": "hidden"}})
+_ONCE_SENT: Final = htmx.style(when={f":not({_SENT} *)": {"visibility": "hidden"}})
 # the bar of an upload: a track of 4px, 6px under the word, filled up to the share of the form which
 # was sent. While that is not known - nothing told yet, or all of it sent and no answer yet - a
 # stripe of the accent runs across it, at half speed for less motion (a stripe which stood still
-# would look stuck) - one the bar does not fill, so it does not read as a measure; in forced colours
-# all in colours of the system. ``SLIDE`` translates the stripe by its own width, and ``base.css``
-# turns its sign in a right-to-left text (on the bar, marked ``LOADER``), so it runs in the
-# direction of the text. The two are elements of their own, so the fill does not start at the width
-# of the stripe
+# would look stuck) - one the bar does not fill, so it does not read as a measure. In forced colours
+# the accent is ``Highlight`` on ``Canvas``, the pair a focus ring is drawn in, and an outline shows
+# how far the track goes. ``SLIDE`` translates the stripe by its own width, and ``base.css`` turns
+# its sign in a right-to-left text (on the bar, marked ``LOADER``), so it runs in the direction of
+# the text. The two are elements of their own, so the fill does not start at the width of the stripe
 _MEASURED: Final = f'[data-{DROP_ZONE_UPLOADING}="{DROP_ZONE_SENDING}"]'
 _BAR: Final = htmx.style(
     display="block",
@@ -191,7 +193,13 @@ _BAR: Final = htmx.style(
     overflow="hidden",
     background="var(--pv-border)",
     border_radius=MARK_RADIUS,
-    media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "GrayText"}},
+    media={
+        "(forced-colors: active)": {
+            "forced-color-adjust": "none",
+            "background": "Canvas",
+            "outline": "1px solid CanvasText",
+        }
+    },
 )
 _BAR_STRIPE: Final = htmx.style(
     display="block",
@@ -264,7 +272,8 @@ _CHIP_WORD: Final = htmx.style(
     {**TEXT_STYLES["paragraph-small"], "font-weight": 500}, flex="none", color=ERROR_PAINT.text
 )
 # the bar of an upload along the bottom of a chip, 2px, clipped by its corners - those inside its
-# edge of 1px - by itself, as the chip clips nothing
+# edge of 1px - by itself, as the chip clips nothing; so in forced colours its track has no outline,
+# but the edge of the chip under it
 _CHIP_BAR: Final = htmx.style(
     position="absolute",
     inset_inline=0,
@@ -275,7 +284,7 @@ _CHIP_BAR: Final = htmx.style(
         "inset(-1rem 0 0 round 0 0 calc(var(--pv-radius) - 1px) calc(var(--pv-radius) - 1px))"
     ),
     background="var(--pv-border)",
-    media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "GrayText"}},
+    media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "Canvas"}},
 )
 # a name is isolated, with a direction of its own: what it holds of right-to-left text or of the
 # marks which turn text around stays in it
@@ -302,6 +311,7 @@ STYLES: Final = Styles.of(
     _ROW_BUTTON,
     _AT_REST,
     _IN_FLIGHT,
+    _WORDS,
     _UNTIL_SENT,
     _ONCE_SENT,
     _BAR,
@@ -531,13 +541,11 @@ def _upload_words() -> Node:
     # what a file says while the form is sent, then until the server answers. The words and the bar
     # show the upload: a busy area does not dim them
     texts: Texts = state_of(Texts)
-    return htmx.fragment(
-        htmx.span(
-            texts.drop_zone_uploading,
-            data={LOADER: ""},
-            css=[FILE_SIZE, _IN_FLIGHT, _UNTIL_SENT],
-        ),
-        htmx.span(texts.drop_zone_processing, data={LOADER: ""}, css=[FILE_SIZE, _ONCE_SENT]),
+    return htmx.span(
+        htmx.span(texts.drop_zone_uploading, css=_UNTIL_SENT),
+        htmx.span(texts.drop_zone_processing, css=_ONCE_SENT),
+        data={LOADER: ""},
+        css=[FILE_SIZE, _WORDS, _IN_FLIGHT],
     )
 
 
