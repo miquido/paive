@@ -734,11 +734,11 @@ async def test_an_endpoint_written_by_hand_is_one_the_handler_reads() -> None:
             address(Endpoint(task_page, id=7))
 
         # a plain handler is given what it is given
-        return PlainTextResponse(address(Endpoint(probe, rest="../x", query={"tab": "nope"})))
+        return PlainTextResponse(address(Endpoint(probe, rest="/x", query={"tab": "nope"})))
 
     # after the others, which it would take the requests of
     app = application(ServerContext(), routes=[Route("/-probe/{rest:path}", probe), *routes])
-    assert (await ask(app, "GET", "/-probe/x"))[2] == b"/-probe/../x?tab=nope"
+    assert (await ask(app, "GET", "/-probe/x"))[2] == b"/-probe//x?tab=nope"
 
 
 def test_at_is_called_as_the_function_is() -> None:

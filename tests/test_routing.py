@@ -722,3 +722,61 @@ async def test_a_bulk_action_with_a_handler_is_written_in_a_request(serve: Serve
     status, _, content = await call(app, "GET", "/bulk")
     assert status == 200
     assert 'hx-get="/items/2"' in content.decode()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("path", "value", "expected"),
+    [
+        # a host, and the segments a browser resolves before it sends the path
+        ("/{value:path}", "/evil.example", None),
+        ("/{value:path}", "//evil.example", None),
+        ("/{value:path}", "..", None),
+        ("/files/{value:path}", "../admin", None),
+        ("/files/{value:path}", "a/./b", None),
+        ("/files/{value:path}", "a/..", None),
+        ("/files/{value}", "..", None),
+        ("/files/{value}", ".", None),
+        ("/files/{value}/edit", "..", None),
+        ("/files/.{value}", ".", None),
+        # texts of their own: escaped, or only a part of a segment or of the path
+        ("/files/{value}", "%2e%2e", "/files/%252e%252e"),
+        ("/{value:path}", "%2Fevil.example", "/%252Fevil.example"),
+        ("/{value:path}", "\\evil.example", "/%5Cevil.example"),
+        ("/files/{value:path}", "/a", "/files//a"),
+        ("/files/{value:path}", "..a/b../...", "/files/..a/b../..."),
+        ("/files/{value}.txt", ".", "/files/..txt"),
+    ],
+)
+async def test_an_address_a_browser_takes_elsewhere_is_refused(
+    serve: Serve, path: str, value: str, expected: str | None
+) -> None:
+    async def written(request: Request) -> Response:
+        try:
+            return PlainTextResponse(address(Endpoint(echoed, value=value)))
+
+        except MarkupError as exc:
+            return PlainTextResponse(f"refused {exc}")
+
+    async def echoed(request: Request) -> Response:
+        return PlainTextResponse(request.path_params["value"])
+
+    app = await serve((Route("/written", written), Route(path, echoed)))
+    text = (await call(app, "GET", "/written"))[2].decode()
+    if expected is None:
+        assert text.startswith("refused")
+        assert "the address would lead elsewhere" in text
+
+    else:
+        assert text == expected
+        assert (await call(app, "GET", text, encoded=True))[2].decode() == value
+
+
+@pytest.mark.asyncio
+async def test_an_address_below_a_mount_is_refused_as_well(serve: Serve) -> None:
+    async def written(request: Request) -> Response:
+        return PlainTextResponse(address(Endpoint(files, rest="../../admin")))
+
+    app = await serve([Mount("/app", routes=[Route("/w", written), Route("/{rest:path}", files)])])
+    with pytest.raises(MarkupError, match="lead elsewhere"):
+        await call(app, "GET", "/app/w")

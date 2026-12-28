@@ -32,7 +32,7 @@ from starlette.websockets import WebSocket
 
 from paive._context import state_of
 from paive._download_sources import CheckedDownload, checked_download
-from paive._params import RESERVED, Parameters, Written
+from paive._params import RESERVED, Parameters, Written, leads_elsewhere
 from paive._responses import mount_base_of
 from paive.markup import MarkupError
 
@@ -564,6 +564,7 @@ def _written(route: Route, handler: Handler, params: Mapping[str, str | int], /)
     if set(route.param_convertors) != set(params):
         return None
 
+    texts: MutableMapping[str, str] = {}
     segments: MutableMapping[str, str] = {}
     for name, value in params.items():
         convertor = route.param_convertors[name]
@@ -578,9 +579,20 @@ def _written(route: Route, handler: Handler, params: Mapping[str, str | int], /)
                 f"route {route.path!r}: {exc or 'not a valid value'}"
             ) from exc
 
+        texts[name] = text
         # a character which would end the path or start a query is written escaped - the server
         # decodes the path before it is matched, so the route sees the value as given
         segments[name] = quote(text, safe="/" if isinstance(convertor, PathConvertor) else "")
+
+    # a declared handler is refused by ``resolve``, which says how its address is written
+    if not isinstance(handler, DeclaredHandler) and leads_elsewhere(
+        _PLACEHOLDER.sub(lambda found: texts[found.group(1)], route.path_format)
+    ):
+        raise MarkupError(
+            f"{_name_of(handler)} cannot take the path parameters ({_given(params)}) of the route "
+            f"{route.path!r}: a browser reads a host after a leading '//' and resolves the "
+            "segments '.' and '..', so the address would lead elsewhere"
+        )
 
     return _PLACEHOLDER.sub(lambda found: segments[found.group(1)], route.path_format)
 
@@ -879,7 +891,9 @@ def address(target: Address, /) -> str:
     MarkupError
         When the handler has no route which takes exactly the given path parameters, has more than
         one, is mounted with path parameters, or the application has no ``routing()`` middleware;
-        or when a declared handler does not read the address of an ``Endpoint`` written by hand.
+        when the values of the path parameters lead a browser elsewhere (a path which starts with
+        ``//``, a segment ``.`` or ``..``); or when a declared handler does not read the address of
+        an ``Endpoint`` written by hand.
     """
     match target:
         case str():

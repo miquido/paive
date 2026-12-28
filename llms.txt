@@ -1081,7 +1081,8 @@ Views and answers.
     of `PageMeta` stay text.
 - Not resolvable (`MarkupError` naming why): a handler without a route, a handler wrapped when
     routed (`Route("/x", guard(h))`), `static_route`, a parametrised mount (`Mount("/{tenant}")`), a
-    `Host` route, an ambiguous match; a path parameter named `query`, `handler` or `params` cannot
+    `Host` route, an ambiguous match, a path a browser takes elsewhere (it starts with `//`, or has a
+    segment `.` or `..`); a path parameter named `query`, `handler` or `params` cannot
     be given; a missing `routing()` raises, naming the fix.
 - Declared handlers: `@screen("/tasks/{task_id}")` (a page), `@fragment(path)` (any other `GET`: a
     part, a stream, a file) and `@action(path, method="post")` (`"put"`, `"patch"`, `"delete"`) on an

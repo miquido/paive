@@ -52,6 +52,7 @@ __all__ = (
     "RESERVED",
     "Parameters",
     "Written",
+    "leads_elsewhere",
 )
 
 # what ``Endpoint`` keeps for itself: a path parameter of these names could not be told from them
@@ -70,6 +71,14 @@ _CONVERTORS: Final[Mapping[FieldKind, str]] = MappingProxyType({"int": ":int", "
 
 # what a segment of a path matches, the narrower first (see ``Parameters.order``)
 _TEXT, _MIXED, _WHOLE, _REST = range(4)
+
+
+def leads_elsewhere(path: str, /) -> bool:
+    """Whether a browser goes to another address than ``path``, a path with its texts unescaped.
+
+    Internal. It reads a host after ``//``, and resolves the segments ``.`` and ``..``.
+    """
+    return path.startswith("//") or not _DOTS.isdisjoint(path.split("/"))
 
 
 @final
@@ -301,16 +310,10 @@ class Parameters:
 
     def _is_path(self, path: Mapping[str, str], /) -> bool:
         # matched as the router matches it: a sign, a ``/`` or a line break is no text of a segment,
-        # and two parameters in one segment may be split otherwise. A browser resolves the segments
-        # ``.`` and ``..``, escaped too, and reads a host after ``//``
+        # and two parameters in one segment may be split otherwise
         written: str = self.template.format_map(path)
         matched: re.Match[str] | None = self.pattern.match(written)
-        return (
-            matched is not None
-            and matched.groupdict() == path
-            and not written.startswith("//")
-            and _DOTS.isdisjoint(written.split("/"))
-        )
+        return matched is not None and matched.groupdict() == path and not leads_elsewhere(written)
 
     def _unwritable(self, names: Mapping[str, str] | Sequence[str], /) -> MarkupError:
         return MarkupError(

@@ -35,6 +35,12 @@
 - **Breaking:** `ui.fields_of` and `ui.model_form` write the input of a `Sensitive` field with the
     button of `ui.password_field`, which reveals what was typed.
 
+### Fixed
+
+- An `Endpoint` whose path parameters make a path which a browser takes elsewhere is refused: one
+    which starts with `//` (`Endpoint(files, rest="/other.example")` of `/{rest:path}` led to another
+    site), or has a segment `.` or `..`. A value a user gave could lead the browser away.
+
 ## 0.8.0
 
 Restyle to revision 3 of the design: the fields, the tabs, the waterfall and the graph, the chat, the
