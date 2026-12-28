@@ -23,14 +23,11 @@ import { DIALOG_CLOSE, DIALOG_CLOSE_IDS, DIALOG_LOAD, DIALOG_OPENED } from "./ho
 
 const initial = new WeakMap();
 
-const isOpened = (node) =>
-  node instanceof HTMLDialogElement && node.hasAttribute(`data-${DIALOG_OPENED}`);
-
 const onBefore = (event) => {
   const { ctx } = event.detail;
   const body = ctx.target;
   // where the page was when a dialog of it asked: see onAfterRequest
-  ctx.pvMain = isOpened(ctx.sourceElement?.closest?.("dialog"))
+  ctx.pvMain = ctx.sourceElement?.closest?.(`dialog[data-${DIALOG_OPENED}]`)
     ? document.querySelector("main")
     : null;
   if (!(ctx.sourceElement?.hasAttribute?.(`data-${DIALOG_LOAD}`) && body instanceof Element)) {
@@ -45,6 +42,9 @@ const onBefore = (event) => {
   }
   body.replaceChildren(...initial.get(body).map((node) => node.cloneNode(true)));
 };
+
+const isOpened = (node) =>
+  node instanceof HTMLDialogElement && node.hasAttribute(`data-${DIALOG_OPENED}`);
 
 const focused = () =>
   document.activeElement === document.body ? null : (document.activeElement ?? null);
