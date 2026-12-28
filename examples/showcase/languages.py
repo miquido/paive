@@ -318,6 +318,7 @@ POLISH = Language(
         page_skip_label="Przejdź do treści",
         page_menu_label="Menu",
         page_side_label="Panel boczny",
+        back_link_label="Wstecz",
         table_empty="Brak danych.",
         code_block_copy_label="Kopiuj",
         code_block_copied_label="Skopiowano",
