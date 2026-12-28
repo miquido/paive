@@ -1,5 +1,6 @@
+import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableSequence, Sequence
 from string import Formatter
 from typing import Final, Literal
 from zlib import crc32
@@ -11,6 +12,7 @@ from paive.components import _icons
 from paive.components._base import (
     ACCENT_TINT,
     HEADINGS,
+    INLINE_CODE,
     STATE_MOTION,
     TEXT_STYLES,
     TONE_TEXT,
@@ -89,6 +91,28 @@ _TRUNCATE: Final = htmx.style(
 _TRUNCATE_INLINE: Final = htmx.style(
     display="inline-block", max_width="100%", vertical_align="bottom"
 )
+
+_CODE: Final = htmx.style(INLINE_CODE)
+# the keys of ``kbd``, each a small box no higher than the line of the text around it
+_KBD: Final = htmx.style(
+    when={
+        " > kbd": {
+            **TEXT_STYLES["code-small"],
+            "display": "inline-block",
+            "min-width": "1.25rem",
+            "text-align": "center",
+            "padding": "0 0.25rem",
+            "border": "1px solid var(--pv-border)",
+            "border-radius": "var(--pv-radius-sm)",
+            "background": "var(--pv-surface-2)",
+            "color": "var(--pv-text)",
+            "white-space": "nowrap",
+        },
+    },
+)
+# a ``+`` which joins two keys: one with a key before it and something after it, so the key ``+``
+# itself stays (``Control++``)
+_KEY_JOIN: Final = re.compile(r"(?<=[^+])\+(?=.)")
 
 _DIVIDER: Final = htmx.style(
     height=0,
@@ -274,6 +298,8 @@ STYLES: Final = Styles.of(
     (style for style in _TEXT_WEIGHTS.values() if style is not None),
     _TRUNCATE,
     _TRUNCATE_INLINE,
+    _CODE,
+    _KBD,
     _DIVIDER,
     _DIVIDER_LABELLED,
     _TAG,
@@ -368,6 +394,70 @@ def text(
             *([_TRUNCATE_INLINE] if truncate and inline else []),
         ],
     )
+
+
+def code(text: str) -> Node:
+    """A short piece of code in running text: a name, a command or a value (``code``).
+
+    It looks as a span of code of ``markdown`` does. A longer piece, of lines of its own, is a
+    ``code_block``.
+
+    Parameters
+    ----------
+    text : str
+        The code, written as given. Must not be empty.
+    """
+    return htmx.code(accessible_name(text, what="A piece of code"), css=_CODE)
+
+
+def key_elements(keys: str, /) -> Sequence[Child]:
+    """The keys of ``keys``, in the syntax of ``aria-keyshortcuts``, as ``kbd`` elements, with
+    ``+`` between those of one combination and a space between alternatives (internal).
+
+    The one reading of keys, of ``kbd`` and of the shortcut of a menu entry.
+    """
+    written: MutableSequence[Child] = []
+    for combination in keys.split():
+        for index, key in enumerate(_KEY_JOIN.split(combination)):
+            if written:
+                written.append("+" if index else " ")
+
+            written.append(htmx.kbd(key))
+
+    return written
+
+
+def kbd(keys: str) -> Node:
+    """Keys to press, each drawn as a key (``kbd``). It binds none: the application does.
+
+    Parameters
+    ----------
+    keys : str
+        The keys in the syntax of ``aria-keyshortcuts``: those pressed together joined by ``+``
+        (``Control+E``), alternatives apart by a space (``Control+K Meta+K``). The key ``+`` is
+        written as itself (``Control++``). Must not be empty.
+    """
+    return htmx.span(
+        key_elements(accessible_name(keys, what="A key combination")),
+        # the boxes keep the order the keys are written in on a right-to-left page
+        dir="ltr",
+        css=_KBD,
+    )
+
+
+def visually_hidden(*content: Child) -> Node:
+    """Content which only assistive technology reads, such as words a picture or the place on the
+    screen says to those who see it (a ``span`` with ``VISUALLY_HIDDEN``).
+
+    Not for focusable content (a link, a button, a field): it would take the focus while nothing
+    shows where the focus is.
+
+    Parameters
+    ----------
+    *content : Child
+        The text and inline elements.
+    """
+    return htmx.span(*content, css=VISUALLY_HIDDEN)
 
 
 def link(

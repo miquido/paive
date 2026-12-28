@@ -7,7 +7,7 @@ from typing import Final, NamedTuple
 
 from paive._context import state_of
 from paive._hooks import SCROLL_CUE
-from paive.components._base import TEXT_STYLES, accessible_name
+from paive.components._base import INLINE_CODE, TEXT_STYLES, accessible_name
 from paive.components._data import TABLE, TABLE_WRAP, code_block
 from paive.components._fields import CHECKBOX
 from paive.markup import Child, MarkupError, Node, Rule, Style, Styles, check_url, htmx
@@ -41,12 +41,7 @@ PROSE: Final = htmx.style(
             "color": "var(--pv-muted)",
         },
         " hr": {"border": 0, "border-top": "1px solid var(--pv-border)", "margin": "1.25rem 0"},
-        " code": {
-            **TEXT_STYLES["code-medium"],
-            "padding": "0 0.25rem",
-            "background": "var(--pv-surface-2)",
-            "border-radius": "var(--pv-radius-sm)",
-        },
+        " code": INLINE_CODE,
         " pre": {"margin": "0 0 0.5rem"},
         " pre code": {
             "padding": 0,

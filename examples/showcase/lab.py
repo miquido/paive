@@ -710,6 +710,9 @@ def sections(base: str) -> Node:
                 ui.text("Body text, ", ui.text("inline emphasis", weight="bold", inline=True), "."),
                 ui.text("Quiet and small", tone="muted", size="small"),
                 ui.text("mono", mono=True, truncate=True),
+                ui.text("Run ", ui.code("make check"), " before a release."),
+                ui.text("Copy the selected text with ", ui.kbd("Control+C Meta+C"), "."),
+                ui.text("v2.4", ui.visually_hidden(", the current version")),
                 ui.link("A link", href="https://example.com", external=True),
                 ui.divider("or"),
                 ui.flow(

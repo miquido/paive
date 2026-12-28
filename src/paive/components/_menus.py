@@ -27,6 +27,7 @@ from paive.components._base import (
 )
 from paive.components._buttons import action_attributes, button_styles
 from paive.components._icons import IconName
+from paive.components._text import key_elements
 from paive.markup import (
     Child,
     MarkupError,
@@ -96,6 +97,8 @@ _MENU_SHORTCUT: Final = htmx.style(
     padding_inline_start="0.5rem",
     white_space="nowrap",
     color="var(--pv-muted)",
+    # its keys are text in the font of the hint, not in the monospace one of ``base.css``
+    when={" > kbd": {"font": "inherit"}},
 )
 _MENU_SEPARATOR: Final = htmx.style(height="1px", margin="0.25rem 0", background="var(--pv-border)")
 
@@ -189,7 +192,7 @@ def _item(item: MenuAction | MenuLink) -> Node:
     hint: Child = (
         None
         if item.shortcut is None
-        else htmx.span(item.shortcut, aria_hidden=True, css=_MENU_SHORTCUT)
+        else htmx.span(key_elements(item.shortcut), aria_hidden=True, css=_MENU_SHORTCUT)
     )
     mark: Child = None if item.icon is None else _icons.icon(item.icon, size="small")
     match item:

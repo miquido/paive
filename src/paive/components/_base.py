@@ -98,6 +98,14 @@ TEXT_STYLES: Final[Mapping[TextStyle, Mapping[str, str | int]]] = {
     },
 }
 
+# a short piece of code in running text: a span of code of ``markdown`` and ``ui.code``
+INLINE_CODE: Final[Mapping[str, str | int]] = {
+    **TEXT_STYLES["code-medium"],
+    "padding": "0 0.25rem",
+    "background": "var(--pv-surface-2)",
+    "border-radius": "var(--pv-radius-sm)",
+}
+
 # the fade of everything shown over the page: opacity only - the panels are placed by the browser or
 # the client script, never moved by a transform. What is shown is at opacity 1 and fades in from
 # ``@starting-style``; what is closed is at 0 and the ``display`` and ``overlay`` of the closing
