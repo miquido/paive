@@ -574,8 +574,9 @@ Navigation, overlays and updates:
     server-loaded navigation, `aria-current` on the tab whose `endpoint` (or `push_url`) is `current`;
     answer each endpoint with tabs and panel. `NavTab(push_url=address)` pushes the address of the
     tab's page into the history: that route must render the whole page with the tab `current`.
-    `Tab`, `LazyTab` and `NavTab` take `icon=None` (an icon before the label). `size="small"` on
-    `nav_tabs` and `tabs` makes 26px tabs with 12px text, for a card toolbar.
+    `Tab`, `LazyTab` and `NavTab` take `icon=None` (an icon before the label) and `count=None` (the
+    number of items behind the tab, not negative: a badge after the label, a part of the tab's name).
+    `size="small"` on `nav_tabs` and `tabs` makes 26px tabs with 12px text, for a card toolbar.
     `ui.tabs(*Tab(key=, label=, content=) | LazyTab(key=, label=, endpoint=endpoint), label, id,
   current=None, size="medium")`:
     an in-page ARIA tab widget; a `LazyTab` fetches its panel when first shown; the panel gets the

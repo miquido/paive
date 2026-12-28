@@ -28,9 +28,11 @@ from paive.components._base import (
     selectable_key,
 )
 from paive.components._buttons import button, button_styles, icon_button_styles
+from paive.components._feedback import badge
 from paive.components._feedback import loading as loading_placeholder
 from paive.components._icons import IconName, icon
 from paive.components._menus import MenuLink, menu_with_button
+from paive.formatting import number as format_number
 from paive.markup import Child, MarkupError, Node, Style, Styles, htmx
 from paive.texts import Texts, checked_text
 
@@ -49,6 +51,15 @@ _TABS: Final = htmx.style(
 _TAB_ACTIVE: Final = {
     "color": "var(--pv-text)",
     "border-bottom-color": "var(--pv-accent-fg)",
+    "font-weight": 500,
+}
+# the hidden copy of the label in the selected weight, written from ``data-label``
+_TAB_COPY: Final = {
+    "content": f'attr(data-{TAB_LABEL}) / ""',
+    "display": "block",
+    "height": 0,
+    "overflow": "hidden",
+    "visibility": "hidden",
     "font-weight": 500,
 }
 # the indicator is the bottom border, one pixel over the baseline of the list, below the padding of
@@ -72,14 +83,7 @@ _TAB: Final = htmx.style(
     margin_bottom="-1px",
     transition=STATE_MOTION,
     when={
-        "::after": {
-            "content": f'attr(data-{TAB_LABEL}) / ""',
-            "display": "block",
-            "height": 0,
-            "overflow": "hidden",
-            "visibility": "hidden",
-            "font-weight": 500,
-        },
+        "::after": _TAB_COPY,
         ":hover": {
             "color": "var(--pv-text)",
             "border-bottom-color": NEUTRAL_EDGE,
@@ -100,7 +104,7 @@ _TAB_SIZES: Final[Mapping[ButtonSize, Style | None]] = {
 # a tab with an icon: the icon and the label are a row, the label is the one the hidden bold copy is
 # of, so the copy is as wide as the icon and its gap, too. The icon is the colour of icons beside a
 # label, and the colour of the text when the tab is under the pointer, selected or current
-_TAB_ICON_ROW: Final = htmx.style(display="inline-flex", align_items="center", gap="0.5rem")
+_TAB_ROW: Final = htmx.style(display="inline-flex", align_items="center", gap="0.5rem")
 _TAB_ICON_COLOURS: Final = {"color": "var(--pv-text)"}
 _TAB_WITH_ICON: Final = htmx.style(
     when={
@@ -111,6 +115,12 @@ _TAB_WITH_ICON: Final = htmx.style(
         '[aria-selected="true"] svg': _TAB_ICON_COLOURS,
     },
 )
+# a tab with a count is a row of the label and the badge (after the icon, if there is one). The
+# badge is not part of the hidden copy, which is of the label alone - on the element which holds
+# it, not on the tab. The badge is 4px higher than the line of the label and takes 2px of the
+# padding on each side, so the tab keeps its height
+_TAB_COUNTED_LABEL: Final = htmx.style(when={"::after": _TAB_COPY})
+_TAB_COUNTED_ROW: Final = htmx.style(when={" > :last-child": {"margin-block": "-0.125rem"}})
 _TAB_PANEL: Final = htmx.style(
     padding_top="1rem",
     when={":focus-visible": focus_ring(2)},
@@ -166,8 +176,10 @@ STYLES: Final = Styles.of(
     _TABS,
     _TAB,
     (style for style in _TAB_SIZES.values() if style is not None),
-    _TAB_ICON_ROW,
+    _TAB_ROW,
     _TAB_WITH_ICON,
+    _TAB_COUNTED_LABEL,
+    _TAB_COUNTED_ROW,
     _TAB_PANEL,
     _BREADCRUMBS,
     _BREADCRUMB,
@@ -178,12 +190,28 @@ STYLES: Final = Styles.of(
 )
 
 
-def _tab_content(label: str, icon_name: IconName | None, /) -> Child:
-    # the label alone, or the icon before it in a row
+def _tab_content(label: str, icon_name: IconName | None, count: int | None, /) -> Child:
+    # the label alone, or the icon before it and the count after it in a row
+    if count is not None:
+        return htmx.span(
+            None if icon_name is None else icon(icon_name, size="small"),
+            htmx.span(label, data={TAB_LABEL: label}, css=_TAB_COUNTED_LABEL),
+            # the space keeps the label and the count two words of the name of the tab
+            " ",
+            badge(format_number(count)),
+            css=[_TAB_ROW, _TAB_COUNTED_ROW],
+        )
+
     if icon_name is None:
         return label
 
-    return htmx.span(icon(icon_name, size="small"), label, css=_TAB_ICON_ROW)
+    return htmx.span(icon(icon_name, size="small"), label, css=_TAB_ROW)
+
+
+def _tab_data(label: str, count: int | None, /) -> Mapping[str, str] | None:
+    # the text of the hidden copy: beside a count the element which holds the label has it
+    # (``_tab_content``), not the tab
+    return {TAB_LABEL: label} if count is None else None
 
 
 def _tab_styles(icon_name: IconName | None, size: ButtonSize, /) -> Sequence[Style]:
@@ -192,6 +220,13 @@ def _tab_styles(icon_name: IconName | None, size: ButtonSize, /) -> Sequence[Sty
         *picked(_TAB_SIZES, size, "tab size"),
         *([] if icon_name is None else [_TAB_WITH_ICON]),
     ]
+
+
+def _verified_count(value: int | None) -> int | None:
+    if value is not None and value < 0:
+        raise ValueError("The count of a tab cannot be negative")
+
+    return value
 
 
 class NavTab(State):
@@ -215,12 +250,17 @@ class NavTab(State):
     icon : IconName | None
         A decorative icon before the label, 1rem, in the colour of icons beside a label and in the
         colour of the text when the tab is under the pointer or current. ``None`` writes none.
+    count : int | None
+        How many items are behind the tab, not negative: a ``badge`` after the label, the number
+        written in the ``Formats`` of the context, a part of the name of the tab. ``None`` writes
+        none.
     """
 
     label: Annotated[str, Verifier(named("A tab label"))]
     endpoint: Address
     push_url: Address | None = None
     icon: IconName | None = None
+    count: Annotated[int | None, Verifier(_verified_count)] = None
 
 
 def nav_tabs(
@@ -283,7 +323,7 @@ def nav_tabs(
     return htmx.nav(
         [
             htmx.button(
-                _tab_content(tab.label, tab.icon),
+                _tab_content(tab.label, tab.icon, tab.count),
                 type="button",
                 id=f"{target_id}-tab-{index}",
                 aria_current=(
@@ -294,7 +334,7 @@ def nav_tabs(
                 hx_target=target.selector,
                 # a newer click replaces the request of the one before - its panel is stale
                 hx_sync="closest nav:replace",
-                data={TAB_LABEL: tab.label},
+                data=_tab_data(tab.label, tab.count),
                 css=_tab_styles(tab.icon, size),
             )
             for index, tab in enumerate(items)
@@ -549,12 +589,17 @@ class Tab(State):
     icon : IconName | None
         A decorative icon before the label, 1rem, in the colour of icons beside a label and in the
         colour of the text when the tab is under the pointer or selected. ``None`` writes none.
+    count : int | None
+        How many items are behind the tab, not negative: a ``badge`` after the label, the number
+        written in the ``Formats`` of the context, a part of the name of the tab. ``None`` writes
+        none.
     """
 
     key: Annotated[str, Verifier(_verified_key)]
     label: Annotated[str, Verifier(named("A tab label"))]
     content: Child
     icon: IconName | None = None
+    count: Annotated[int | None, Verifier(_verified_count)] = None
 
 
 class LazyTab(State):
@@ -576,6 +621,10 @@ class LazyTab(State):
     icon : IconName | None
         A decorative icon before the label, 1rem, in the colour of icons beside a label and in the
         colour of the text when the tab is under the pointer or selected. ``None`` writes none.
+    count : int | None
+        How many items are behind the tab, not negative: a ``badge`` after the label, the number
+        written in the ``Formats`` of the context, a part of the name of the tab. ``None`` writes
+        none.
     """
 
     key: Annotated[str, Verifier(_verified_key)]
@@ -583,6 +632,7 @@ class LazyTab(State):
     endpoint: Address
     placeholder: Child = None
     icon: IconName | None = None
+    count: Annotated[int | None, Verifier(_verified_count)] = None
 
 
 def tab_panel_id(id: str, key: str) -> str:  # noqa: A002
@@ -653,7 +703,7 @@ def tabs(
         htmx.div(
             [
                 htmx.button(
-                    _tab_content(item.label, item.icon),
+                    _tab_content(item.label, item.icon, item.count),
                     type="button",
                     role="tab",
                     id=tab_id(item.key),
@@ -661,7 +711,7 @@ def tabs(
                     aria_selected=item.key == current,
                     # only the selected tab is in the tab order, the arrow keys move between them
                     tabindex=0 if item.key == current else -1,
-                    data={TAB_LABEL: item.label},
+                    data=_tab_data(item.label, item.count),
                     css=_tab_styles(item.icon, size),
                 )
                 for item in items

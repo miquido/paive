@@ -400,6 +400,7 @@ def authorization_views(tab: PanelTab, role: Role | None, /) -> Node:
                     endpoint=Endpoint(panel_of, tab="effective"),
                     push_url=effective_page,
                     icon="key-round",
+                    count=len(ALL_PERMISSIONS),
                 ),
                 current=PAGES[tab],
                 target=authorization_views.target(),

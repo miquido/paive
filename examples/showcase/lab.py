@@ -798,6 +798,7 @@ def sections(base: str) -> Node:
                     key="figures",
                     label="Figures",
                     icon="gauge",
+                    count=2,
                     endpoint=figures,
                     placeholder=ui.skeleton(2),
                 ),
@@ -808,7 +809,12 @@ def sections(base: str) -> Node:
         ),
         ui.section(
             ui.tabs(
-                Tab(key="traces", label="Traces", content=ui.text("Traces of the last hour.")),
+                Tab(
+                    key="traces",
+                    label="Traces",
+                    count=1204,
+                    content=ui.text("Traces of the last hour."),
+                ),
                 Tab(key="costs", label="Costs", content=ui.text("Costs of the last hour.")),
                 label="Measures",
                 id="lab-small-tabs",
