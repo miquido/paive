@@ -1083,6 +1083,16 @@ Views and answers.
     routed (`Route("/x", guard(h))`), `static_route`, a parametrised mount (`Mount("/{tenant}")`), a
     `Host` route, an ambiguous match; a path parameter named `query`, `handler` or `params` cannot
     be given; a missing `routing()` raises, naming the fix.
+- Declared handlers: `@screen("/tasks/{task_id}")` (a page), `@fragment(path)` (any other `GET`: a
+    part, a stream, a file) and `@action(path, method="post")` (`"put"`, `"patch"`, `"delete"`) on an
+    `async def task_page(task_id: int, *, tab: Literal["details", "history"] = "details") -> Response`.
+    The parameters are the address: `{name}` in the path by its annotation (no converter; only
+    `{name:path}`), the others the query, a `State` parameter the whole query as a form, all by the
+    rules of `bind_form` (a `bool` is `False` when absent); a misfit is a `404`. No `request`
+    parameter: `current_request()`. Serve with `routes=[*declared(pages_module, one_handler), ...]`,
+    never `Route(path, handler)`. Address them with `task_page.at(task_id=7, tab="history")`
+    (typed, an `Endpoint`), or the handler itself when nothing has to be given; `.at` raises
+    `MarkupError` for a value no address is read back as (a blank text, a naive `datetime`).
 - Moving on: `update(navigate=handler)` or `update(navigate=Endpoint(handler, task_id=7))` takes the
     browser to the page of that route (which has to take `GET`); a text address takes the
     `Redirect`, `Location`, `PushUrl` or `ReplaceUrl` of `htmx.respond`, made with `address(...)`.

@@ -605,7 +605,7 @@ def _scalar_kind(annotation: Any) -> FieldKind | None:
     return None
 
 
-def _optional(annotation: Any) -> bool:
+def optional_type(annotation: Any) -> bool:
     annotation = _unwrapped(annotation)
     return get_origin(annotation) in (Union, UnionType) and NoneType in get_args(annotation)
 
@@ -727,7 +727,7 @@ def _leaf_shape(
             f"{kind.__qualname__}.{attribute.name} has a type bind_form cannot read from a form"
         )
 
-    if resolved[0] == "bool" and _optional(annotation):
+    if resolved[0] == "bool" and optional_type(annotation):
         raise TypeError(
             f"{kind.__qualname__}.{attribute.name} is an optional bool: "
             "a checkbox has two states, make it a bool"

@@ -166,7 +166,8 @@ a bare attribute name on the page.
 A handler used as an address (`address(handler)`, `Action(endpoint=handler)`, `Endpoint(...)`, a
 component which takes an `Address`) keeps the language of the page: in a language other than the
 default it carries the parameter (`/tasks?lang=pl`). The default language is never written, so its
-addresses stay clean. A parameter the `Endpoint` sets itself in `query` is kept as given.
+addresses stay clean. A parameter the `Endpoint` sets itself in `query` is kept as given, and one
+which a declared handler has itself (`lang: str`) is never added.
 
 An address written as text (`"/tasks"`) is not changed: where that matters, use a handler as the
 address. An `hx-push-url` or a `Location` to a text address renders in the language of the page but

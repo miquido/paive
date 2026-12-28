@@ -17,7 +17,7 @@ from paive._localization import (
     localized_handler,
 )
 from paive._origin import SameOrigin, SameOriginMiddleware, same_origin
-from paive._routing import RoutingMiddleware, routing
+from paive._routing import RoutingMiddleware, index_routes, routing
 
 __all__ = ("application",)
 
@@ -97,7 +97,7 @@ def application(
     ValueError
         When ``origin_check`` is not a ``SameOrigin`` or ``None``, when ``routes`` or
         ``middleware`` hold what the application adds itself (including a ``same_origin`` or a
-        ``localization_middleware()``), when
+        ``localization_middleware()``) or a declared handler given to a ``Route``, when
         ``exception_handlers`` hold ``Exception`` or ``500``, or when
         ``lifespan`` is given.
 
@@ -148,6 +148,9 @@ def application(
             f"The application adds the routes of shared_routes() itself, {duplicates[0]!r} is "
             "given too: remove them from routes"
         )
+
+    # refuses here what the index of the routes refuses, not at the first address
+    index_routes(routes)
 
     own: Mapping[Any, Any] = extra.pop("exception_handlers", None) or {}
     if Exception in own or HTTPStatus.INTERNAL_SERVER_ERROR in own:
