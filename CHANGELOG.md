@@ -46,6 +46,11 @@
     writes - and closes one, beside its other changes. An opened dialog replaces one of its id, gives
     the focus back and leaves the page once it is closed. The answer of `update` to a request of such
     a dialog is placed also when the dialog was closed meanwhile.
+- The files of a `ui.drop_zone` and the chips of a `ui.chat_composer` show how much of their request
+    was sent: the bar, now a `progressbar`, fills with it, the same for every file of the request.
+    Once all of it was sent they say so until the server answers, over the running stripe. New
+    texts: `Texts.drop_zone_processing` (`Processing`) and `Texts.drop_zone_progress_label`
+    (`Upload of {name}`), the name of the bar.
 
 ### Changed
 
@@ -58,6 +63,13 @@
     is unchanged.
 - **Breaking:** `ui.fields_of` and `ui.model_form` write the input of a `Sensitive` field with the
     button of `ui.password_field`, which reveals what was typed.
+- A request which carries files chosen in a `ui.drop_zone` or a `ui.chat_composer` is sent by an
+    `XMLHttpRequest`, as `fetch` does not tell how much was sent: a `window.fetch` which the
+    application replaced does not see it. One whose `ctx.fetch` a listener set, or with an
+    `hx_config` option only `fetch` has, is sent as before. A proxy which buffers the body of a
+    request makes the measure run ahead of the server.
+- `event_stream_response` writes an empty comment (`:`) before the first message, so the page knows
+    at once that the stream is open.
 
 ### Fixed
 

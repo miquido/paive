@@ -1622,14 +1622,15 @@ def chat_composer(
     ``ChatAttachment``, by the same steps, words and marks.
 
     While the message and its files are sent, the chips stay, each saying it is uploading
-    (``Texts.drop_zone_uploading``) over a moving bar of no measure, and their button cancels the
-    whole message (``Texts.drop_zone_cancel_label``): the request is aborted and the text is put
-    back, the files are still held. Meanwhile the composer takes no other file. Once the answer
-    comes the files leave the composer - unless it is a refusal, which leaves them held - and a
-    send which placed nothing puts them back, as the text, only into a composer which holds none
-    meanwhile. Enter sends a message with files and a blank text. The server decides what it
-    accepts: the names and types of the files are those the browser sent, never to be trusted,
-    and their sizes are known only once they are read.
+    (``Texts.drop_zone_uploading``) over a bar which shows how much of the message was sent, then,
+    until the answer comes, that it is processed (``Texts.drop_zone_processing``), and their button
+    cancels the whole message (``Texts.drop_zone_cancel_label``): the request is aborted and the
+    text is put back, the files are still held. Meanwhile the composer takes no other file. Once
+    the answer comes the files leave the composer - unless it is a refusal, which leaves them held -
+    and a send which placed nothing puts them back, as the text, only into a composer which holds
+    none meanwhile. Enter sends a message with files and a blank text. The server decides what it
+    accepts: the names and types of the files are those the browser sent, never to be trusted, and
+    their sizes are known only once they are read.
     """
     texts: Texts = state_of(Texts)
     send_label = accessible_name(

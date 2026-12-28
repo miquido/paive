@@ -1,5 +1,16 @@
 import { expect } from "@playwright/test";
-import { HTTP, scan, test, uniqueTitle } from "./fixtures.mjs";
+import { HTTP, scan, uniqueTitle } from "./fixtures.mjs";
+import {
+  advance,
+  atLeast,
+  cancelOf,
+  drawnOf,
+  holdFiles,
+  measureOf,
+  STAGE,
+  test,
+  ZONE,
+} from "./uploads.mjs";
 
 // The composer of the showcase takes three files of 100 kB at most, of a few types
 // (ChatAttachments); the server shows the files of a sent message as chips. A message with
@@ -484,5 +495,127 @@ test("the page passes axe with chips held and an error shown", async ({ page }) 
     { buffer: Buffer.from("x"), mimeType: "application/x-msdownload", name: "run.exe" },
   ]);
   await input.setInputFiles([file("a-file-with-a-rather-long-name-which-is-cut-short.txt")]);
+  expect(await scan(page)).toEqual([]);
+});
+
+// How much of a message was sent: the server of these tests reads it as far as a test says, and the
+// test answers it (uploads.mjs)
+const PARTS = [0.1, 0.22, 0.34];
+const HALF = 0.5;
+const PENDING_REPLY =
+  '<article id="chat-reply-held" data-chat-pending="" aria-busy="true">On it</article>';
+
+const upload = async (page, uploads, text) => {
+  await page.goto(`${uploads.origin}/chat`);
+  const composer = page.locator("[data-chat-composer]");
+  const zone = composer.locator(ZONE);
+  const area = page.getByRole("textbox", { name: "Your message" });
+  await area.fill(text);
+  await holdFiles(zone, ["large.txt"]);
+  await area.press("Enter");
+  return { area, log: page.getByRole("log"), sent: await uploads.next(), zone };
+};
+
+test("the chips of a message show how much of it was sent, then Stop ends its stream", async ({
+  page,
+  uploads,
+}) => {
+  const { area, log, sent, zone } = await upload(page, uploads, "Measured");
+  let value = 0;
+  for (const share of PARTS) {
+    value = await advance(zone, sent, share, value);
+    expect(value).toBeLessThan(100);
+  }
+  await expect(zone.getByRole("progressbar", { name: "Upload of large.txt" })).toBeVisible();
+  await expect(zone.getByText("Uploading")).toBeVisible();
+  const [fill, ...others] = await drawnOf(zone);
+  expect(others).toEqual([]);
+  expect(fill.runs).toBe(false);
+  expect(atLeast(fill.share, value)).toBe(true);
+
+  await sent.read(1);
+  await expect(zone).toHaveAttribute(STAGE, "processing");
+  await expect(zone.getByText("Processing")).toBeVisible();
+  expect(await measureOf(zone)).toBeNull();
+  const [stripe] = await drawnOf(zone);
+  expect(stripe.runs).toBe(true);
+  expect(stripe.share).toBeLessThan(HALF);
+
+  // the stream opens before its first message: the files are gone and Stop is there
+  const stop = page.getByRole("button", { name: "Stop" });
+  await expect(stop).toBeHidden();
+  sent.stream(":\n\n");
+  await expect(stop).toBeVisible();
+  await expect(zone.getByRole("listitem")).toHaveCount(0);
+  await expect(zone).not.toHaveAttribute(STAGE);
+
+  // a message cut within a character comes whole
+  const [head, tail] = [Buffer.from("data: <p>€"), Buffer.from(" 😀</p>\n\n")];
+  sent.stream(head.subarray(0, -1));
+  sent.stream(Buffer.concat([head.subarray(-1), tail]));
+  await expect(log.getByText("€ 😀")).toBeVisible();
+  sent.stream(`data: ${PENDING_REPLY}\n\n`);
+  await expect(log.getByText("On it")).toBeVisible();
+  await stop.click();
+  await expect(stop).toBeHidden();
+  await sent.gone();
+  await expect(log.locator("#chat-reply-held")).not.toHaveAttribute("aria-busy");
+  await expect(area).toHaveValue("");
+});
+
+test("Stop before the first item of an answer to files gives the text and the files back", async ({
+  page,
+}) => {
+  const { area, chips, input, log } = await open(page);
+  const kinds = [];
+  page.on("request", (request) => kinds.push(request.resourceType()));
+  const text = uniqueTitle("late");
+  await area.fill(text);
+  await input.setInputFiles([file("late.txt")]);
+  await area.press("Enter");
+  const stop = page.getByRole("button", { name: "Stop" });
+  await expect(stop).toBeVisible();
+  await stop.click();
+
+  await expect(area).toHaveValue(text);
+  await expect(stop).toBeHidden();
+  await expect(chips.getByRole("listitem")).toHaveCount(1);
+  expect(await names(input)).toEqual(["late.txt"]);
+  await expect(sentWith(log, "late.txt")).toHaveCount(0);
+  expect(kinds).toContain("xhr");
+});
+
+test("the cancel of a chip while the message is sent gives it back", async ({ page, uploads }) => {
+  const { area, sent, zone } = await upload(page, uploads, "Taken back");
+  await advance(zone, sent, PARTS[0]);
+  await cancelOf(zone).click();
+  await expect(area).toHaveValue("Taken back");
+  await expect(zone).not.toHaveAttribute(STAGE);
+  await expect(zone.getByRole("button", { name: "Remove large.txt" })).toBeFocused();
+  await sent.gone();
+  expect(sent.received()).toBeLessThan(sent.total);
+});
+
+test("a message refused once all of it was sent is held again", async ({ page, uploads }) => {
+  page.tolerate(HTTP.tooLarge);
+  const { area, sent, zone } = await upload(page, uploads, "Refused");
+  await sent.read(1);
+  await expect(zone).toHaveAttribute(STAGE, "processing");
+  sent.answer({ body: "Too much.", status: HTTP.tooLarge });
+  await expect(page.getByText("Too much.")).toBeVisible();
+  await expect(area).toHaveValue("Refused");
+  await expect(zone).not.toHaveAttribute(STAGE);
+  await expect(zone.getByRole("button", { name: "Remove large.txt" })).toBeVisible();
+});
+
+test("the page passes axe while the files of a message are sent and processed", async ({
+  page,
+  uploads,
+}) => {
+  const { sent, zone } = await upload(page, uploads, "Scanned");
+  await advance(zone, sent, PARTS[0]);
+  expect(await scan(page)).toEqual([]);
+  await sent.read(1);
+  await expect(zone).toHaveAttribute(STAGE, "processing");
   expect(await scan(page)).toEqual([]);
 });

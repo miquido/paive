@@ -662,6 +662,12 @@ class Texts(State):
     drop_zone_uploading : str
         ``ui.drop_zone``, and ``ui.chat_composer`` with ``ChatAttachments``: what a file says while
         the form is sent.
+    drop_zone_processing : str
+        The same once all of the form was sent, until the server answers.
+    drop_zone_progress_label : str
+        ``ui.drop_zone``, and ``ui.chat_composer`` with ``ChatAttachments``: the name of the bar of
+        a file which shows how much of the form was sent - ``{name}`` is the name of the file. A
+        text without it is followed by the name.
     drop_zone_wrong_type, drop_zone_too_large, drop_zone_too_many : str
         ``ui.drop_zone``: what the script says of a file which is refused - of a type the zone does
         not accept (``{name}``), above the size it takes (``{name}`` and ``{limit}``, the size as a
@@ -890,6 +896,10 @@ class Texts(State):
         "Cancel upload {name}"
     )
     drop_zone_uploading: Annotated[str, Verifier(_filled)] = "Uploading"
+    drop_zone_processing: Annotated[str, Verifier(_filled)] = "Processing"
+    drop_zone_progress_label: Annotated[str, Verifier(_filled_client_template("name"))] = (
+        "Upload of {name}"
+    )
     drop_zone_wrong_type: Annotated[str, Verifier(_filled_client_template("name"))] = (
         "{name} is not a type of file this field takes."
     )

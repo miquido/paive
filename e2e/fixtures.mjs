@@ -18,10 +18,10 @@ const HTTP = {
   tooLarge: 413,
   unprocessable: 422,
 };
-// a request which got no response at all (aborted by a spec), or an event stream cut off as the page
+// a request which got no response at all (aborted by a spec, timed out), or an event stream cut off as the page
 // is left, is logged by the browser, and by htmx
 const NETWORK_FAILURE =
-  /^(?:Failed to load resource: net::ERR_|htmx: htmx:(?:sse:)?error: (?:Load failed|Failed to fetch))/u;
+  /^(?:Failed to load resource: (?:net::ERR_|The network connection was lost)|htmx: htmx:(?:sse:)?error: (?:Load failed|Failed to fetch|timeout))/u;
 // the refusal of the policy as the browsers log it: it names the directive (Chromium: `directive:
 // "media-src 'self'"`, WebKit: `appear in the media-src directive`)
 const CSP_REFUSAL =

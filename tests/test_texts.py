@@ -126,6 +126,9 @@ OUTSIDE_UI = {
     "drop_zone_too_many",
     # the word of a file of a drop zone while its form is sent, which no parameter replaces
     "drop_zone_uploading",
+    # the one after it, until the server answers, and the name of the bar of the upload
+    "drop_zone_processing",
+    "drop_zone_progress_label",
     # the size of an object or an array of a json_view, said from ``Texts`` alone
     "json_view_keys",
     "json_view_one_key",
