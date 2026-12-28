@@ -1114,8 +1114,8 @@ Views and answers.
 - The parent of a screen: `@screen("/tasks/{task_id}", parent=tasks)`. `ui.nav_list` and `ui.nav_tabs`
     without `current=` mark the item which leads to the screen being served, else to its nearest
     ancestor, and `ui.back_link()` leads to the parent. Each parameter the parent requires is one of
-    the child too: same name and type, no wider limits, in the path of the child where a text or an
-    `int` is in the path of the parent (else a `TypeError` at the declaration). A fragment, an action
+    the child too: same name, type and limits, in the path of the child when it is in the path of the
+    parent (else a `TypeError` at the declaration). A fragment, an action
     and a plain `Route` mark nothing: give `current=` there.
 - The form of a declared action: `@action("/tasks/{task_id}", method="put", limit=65_536)` on
     `async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response`. The `Submitted`

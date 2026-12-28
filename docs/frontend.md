@@ -724,11 +724,12 @@ app = application(
     being served, with its path parameters; else the item of its nearest ancestor. Of more items
     with that path the one with the same query is marked, or none. A `current=` which is given wins.
     Nothing is marked by itself while a fragment, an action or a handler of a `Route` answers
-- A parameter the address of the parent cannot do without is a parameter of the child of the same
-    name, whose every value the parent takes: the same type, with the same or narrower limits, and
-    in the path of the child too where a value might not fit into the path of the parent (a text, an
-    `int` which may be negative). Else the declaration is a `TypeError`. The other parameters of the
-    parent have their defaults
+- A parameter the address of the parent cannot do without is a parameter of the child too: of the
+    same name and type, with the same limits, and in the path of the child when it is in the path of
+    the parent. Else the declaration is a `TypeError`. The other parameters of the parent have their
+    defaults
+- A request made by hand may have a value which no address of the parent holds, such as `..` in the
+    path: `ui.back_link()` answers it `404`
 - `ui.back_link()` without a parent to lead to is a `MarkupError`; `ui.back_link(href=...)` leads
     anywhere, from any handler
 

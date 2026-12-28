@@ -666,14 +666,22 @@ def _extras(annotation: Any, /) -> Sequence[Any]:
 
 
 def _rules(annotation: Any, /) -> Sequence[Any]:
-    # the functions of the type which refuse or change a value
+    # what refuses or changes a value of the type: the limits, and the functions of the others, as
+    # two ``Verifier`` of one function are not equal
     rules: MutableSequence[Any] = []
     for extra in _extras(annotation):
-        if isinstance(extra, Validator):
-            rules.append(cast(Validator[Any], extra).validator)
+        match extra:
+            case Validator():
+                rules.append(cast(Validator[Any], extra).validator)
 
-        elif isinstance(extra, Verifier):
-            rules.append(cast(Verifier[Any], extra).verifier)
+            case Verifier():
+                rules.append(cast(Verifier[Any], extra).verifier)
+
+            case Length() | Bounds():
+                rules.append(extra)
+
+            case _:
+                pass  # says nothing of the values
 
     return rules
 
@@ -990,38 +998,11 @@ def shape_named(
     )
 
 
-def _ends(shape: FieldShape, /) -> tuple[Any, Any]:
-    # the least and the most of the limits of the field, a ``Length`` or ``Bounds``
-    limits: Length | Bounds | None = shape.bounds if shape.length is None else shape.length
-    return (None, None) if limits is None else (limits.min, limits.max)
-
-
-def takes_values_of(kind: type[State], other: type[State], name: str, /) -> bool:
-    """Whether the field ``name`` of ``kind`` takes every value the one of ``other`` has (internal).
-
-    Told by what is declared: the type is the same, or a choice of fewer; every ``Validator`` and
-    ``Verifier`` is there too, and the ``Length`` or ``Bounds`` go no further.
-    """
-    taken: Any = get_type_hints(kind, include_extras=True)[name]
-    given: Any = get_type_hints(other, include_extras=True)[name]
-    same: bool = unwrapped(taken) == unwrapped(given)
-    if any(rule not in _rules(given) for rule in _rules(taken)):
-        return False
-
-    into: FieldShape | None = next((s for s in field_shapes(kind) if s.name == name), None)
-    of: FieldShape | None = next((s for s in field_shapes(other) if s.name == name), None)
-    if into is None or of is None:
-        return same  # a ``State``, whose fields declare their limits themselves
-
-    if into.kind == of.kind == "choice" and not into.many and not of.many:
-        return of.choices.items() <= into.choices.items()
-
-    (low, high), (least, most) = _ends(into), _ends(of)
-    return (
-        same
-        and (low is None or (least is not None and not _above(low, least)))
-        and (high is None or (most is not None and not _above(most, high)))
-    )
+def declared_alike(kind: type[State], other: type[State], name: str, /) -> bool:
+    """Whether the field ``name`` of both has one type, limits and rules (internal)."""
+    mine: Any = get_type_hints(kind, include_extras=True)[name]
+    theirs: Any = get_type_hints(other, include_extras=True)[name]
+    return unwrapped(mine) == unwrapped(theirs) and _rules(mine) == _rules(theirs)
 
 
 def given_by_field[Item](

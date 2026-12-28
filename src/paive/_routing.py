@@ -972,6 +972,9 @@ def parent_screen() -> Endpoint:
     ------
     MarkupError
         When no declared screen is served, or it has no parent.
+    HTTPException
+        ``404`` when the request has a value no address of the parent holds, such as ``..`` in the
+        path: one made by hand, which names nothing.
     """
     served: _ServedScreen | None = _served_screen()
     if served is None:
@@ -981,14 +984,20 @@ def parent_screen() -> Endpoint:
             "has to be there. Give the address, href="
         )
 
-    parent: _ServedScreen | None = served.parent()
+    parent: ParentScreen | None = served.screen.parent
     if parent is None:
         raise MarkupError(
             f"There is no parent screen to lead back to, as {_name_of(served.screen)} has none: "
             "declare it, @screen(path, parent=...), or give the address, href="
         )
 
-    return parent.endpoint()
+    parameters: Parameters = parent.screen.parameters
+    try:
+        given: Mapping[str, Any] = parameters.derived(parent.names, served.arguments)
+        return _endpoint(parent.screen, parameters.write(given))
+
+    except MarkupError as exc:
+        raise HTTPException(status_code=404) from exc
 
 
 def checked_method(resolved: Resolved, method: str, /) -> None:

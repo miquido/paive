@@ -4,7 +4,7 @@ the current item of the navigation and the link back."""
 import asyncio
 import re
 from collections.abc import Callable, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, time
 from enum import StrEnum
 from functools import partial
 from typing import Annotated, Any, Literal
@@ -59,6 +59,11 @@ class Filter(State):
 
 class Search(State):
     q: str = ""
+
+
+class Tagged(State):
+    name: str
+    tags: Sequence[str] = ("a",)
 
 
 class Ends(State):
@@ -149,29 +154,26 @@ REFUSED: Sequence[tuple[Sequence[Any], Sequence[Any], str]] = [
     (("/p", Sequence[int]), ("/c", int), "the same type"),
     (("/p", Filter), ("/c", Search), "the same type"),
     (("/p", date), ("/c", Filter), "the same type"),
-    # limits which go further, or are none, and rules which are not there
+    # other limits, and rules which are not there
     (("/p", Annotated[int, Bounds(max=9)]), ("/c", int), "the same type"),
     (("/p", Annotated[int, Bounds(max=9)]), ("/c", Annotated[int, Bounds(max=10)]), "the same"),
     (("/p", Annotated[int, Bounds(min=2)]), ("/c", Annotated[int, Bounds(min=1)]), "the same"),
-    (("/p", Annotated[int, Bounds(min=2)]), ("/c", Annotated[int, Bounds(max=9)]), "the same"),
+    (("/p", int), ("/c", Annotated[int, Bounds(max=9)]), "the same"),
     (("/p", Annotated[str, Length(max=9)]), ("/c", Annotated[str, Length(max=10)]), "the same"),
     (("/p", Annotated[int, Verifier(_even)]), ("/c", int), "the same type"),
     (("/p", Annotated[str, Validator(_stripped)]), ("/c", str), "the same type"),
-    # more choices, or others
+    # other choices
     (("/p", Literal["a", "b"]), ("/c", Literal["a", "b", "c"]), "the same type"),
     (("/p", Literal["light"]), ("/c", Shade), "the same type"),
-    (("/p", str), ("/c", Literal["a"]), "the same type"),
+    (("/p", Literal["a", "b"]), ("/c", Literal["b"]), "the same type"),
     # a default which no address of the parent holds
     (("/p", str), ("/c", str, ""), "its default is no value of that one"),
     (("/p", Sequence[str]), ("/c", Sequence[str], ()), "its default is no value of that one"),
-    (("/p", Literal["a"]), ("/c", Literal["a"] | None, None), "its default is no value"),
-    # a value which is no text of a path
-    (("/p/{value}", str), ("/c", str), "none a path holds"),
-    (("/p/{value}", int), ("/c", int), "none a path holds"),
-    (("/p/{value}", int), ("/c", Annotated[int, Bounds(max=1)]), "none a path holds"),
-    (("/p/{value}", Literal["a/b"]), ("/c", Literal["a/b"]), "none a path holds"),
-    (("/p/{value}", Literal[".."]), ("/c", Literal[".."]), "none a path holds"),
-    (("/p/{value}", str), ("/c/{value:path}", str), "none a path holds"),
+    (("/p", Literal["a"]), ("/c", Literal["a"] | None, None), "the same type"),
+    # in the path of the parent only, or where it may hold a ``/``
+    (("/p/{value}", str), ("/c", str), "none this path holds"),
+    (("/p/{value}", UUID), ("/c", UUID), "none this path holds"),
+    (("/p/{value}", str), ("/c/{value:path}", str), "none this path holds"),
     # ``write_bare`` refuses a ``State`` which cannot be read from nothing, whatever the reason
     (("/p", Ends), ("/c", Search), "the same type"),
     (("/p", Failing), ("/c", Search), "the same type"),
@@ -199,7 +201,7 @@ def test_two_parameters_in_one_segment_are_in_the_same_one_of_the_child() -> Non
         return Response()
 
     screen("/r/{low}-{high}/more", parent=span)(handler)
-    with pytest.raises(TypeError, match="none a path holds"):
+    with pytest.raises(TypeError, match="none this path holds"):
         screen("/r/{low}/{high}", parent=span)(handler)
 
     @screen("/s/{low}-{high}")
@@ -209,7 +211,7 @@ def test_two_parameters_in_one_segment_are_in_the_same_one_of_the_child() -> Non
     async def queried(low: UUID, high: UUID) -> Response:
         return Response()
 
-    with pytest.raises(TypeError, match="none a path holds"):
+    with pytest.raises(TypeError, match="none this path holds"):
         screen("/s", parent=numbers)(queried)
 
 
@@ -219,30 +221,28 @@ TAKEN: Sequence[tuple[Sequence[Any], Sequence[Any], str, str]] = [
     (("/p", int), ("/c/{value}", int), "/c/7", "/p?value=7"),
     (("/p", int), ("/c", int, 3), "/c", "/p?value=3"),
     (("/p", int), ("/c", int, 3), "/c?value=-4", "/p?value=-4"),
-    (("/p/{value}", int), ("/c", Annotated[int, Bounds(min=0)]), "/c?value=4", "/p/4"),
-    (("/p/{value}", UUID), ("/c", UUID), f"/c?value={ID}", f"/p/{ID}"),
-    (("/p/{value}", date), ("/c", date), "/c?value=2026-01-31", "/p/2026-01-31"),
-    (("/p/{value}", Shade), ("/c", Shade), "/c?value=dark", "/p/dark"),
+    (("/p/{value}", UUID), ("/c/{value}", UUID), f"/c/{ID}", f"/p/{ID}"),
+    (("/p/{value}", date), ("/c/{value}", date), "/c/2026-01-31", "/p/2026-01-31"),
+    (("/p/{value}", Shade), ("/c/{value}", Shade), "/c/dark", "/p/dark"),
     (("/p/{value}", str), ("/c/v{value}", str), "/c/va%20b", "/p/a%20b"),
     (("/p/{value:path}", str), ("/c/{value:path}", str), "/c/a/b", "/p/a/b"),
     (("/p/{value:path}", str), ("/c/{value}", str), "/c/a", "/p/a"),
-    (("/p", Literal["a", "b"]), ("/c", Literal["b"]), "/c?value=b", "/p?value=b"),
     (("/p", Sequence[str]), ("/c", Sequence[str]), "/c?value=b&value=a", "/p?value=b&value=a"),
     (
         ("/p", Annotated[int, Bounds(min=1, max=9)]),
-        ("/c", Annotated[int, Bounds(min=2, max=9)]),
+        ("/c", Annotated[int, Bounds(min=1, max=9)]),
         "/c?value=2",
         "/p?value=2",
     ),
     (
         ("/p", Annotated[str, Length(max=9)]),
-        ("/c", Annotated[str, Length(max=3)]),
+        ("/c", Annotated[str, Length(max=9)]),
         "/c?value=abc",
         "/p?value=abc",
     ),
     (
         ("/p", Annotated[int, Verifier(_even)]),
-        ("/c", Annotated[int, Verifier(_even), Bounds(max=9)]),
+        ("/c", Annotated[int, Verifier(_even)]),
         "/c?value=2",
         "/p?value=2",
     ),
@@ -259,6 +259,10 @@ TAKEN: Sequence[tuple[Sequence[Any], Sequence[Any], str, str]] = [
         "/p?day=2026-01-31&page=2",
     ),
     (("/p", Ends), ("/c", Ends), "/c?low=1&high=2", "/p?low=1&high=2"),
+    # a fraction of a second, and a list which is cleared, are in no address
+    (("/p", time), ("/c", time), "/c?value=10:00:00.5", "/p?value=10%3A00"),
+    (("/p", Tagged), ("/c", Tagged), "/c?name=x&tags=b&pv-lists=tags", "/p?name=x&tags=b"),
+    (("/p", Tagged), ("/c", Tagged), "/c?name=x&pv-lists=tags", "/p?name=x"),
     # what the parent can do without has its default, also where the child has another value
     (("/p", int, 1), ("/c", int), "/c?value=7", "/p"),
     (("/p", int, 1), ("/c", str), "/c?value=x", "/p"),
@@ -280,6 +284,29 @@ async def test_the_address_of_the_parent_is_written_from_the_request_of_the_chil
         assert status == 200
         assert f'href="{back}"'.replace("&", "&amp;") in answer.decode()
         assert (await call(app, "GET", back, encoded=True))[0] == 200
+
+
+# the paths of the parent and of the child, the type, and an address made by hand
+CRAFTED: Sequence[tuple[str, str, Any, str]] = [
+    ("/p/{value}", "/c/v{value}", str, "/c/v.."),
+    ("/p/{value}", "/c/v{value}", str, "/c/v."),
+    ("/{value:path}", "/c/{value:path}", str, "/c//example.com"),
+    ("/p/{value:path}", "/c/{value:path}", str, "/c/a/../b"),
+    ("/p", "/c", datetime, "/c?value=0001-01-01T00:00%2B05:00"),
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("parent", "child", "kind", "target"), CRAFTED)
+async def test_a_value_no_address_of_the_parent_holds_is_not_found(
+    parent: str, child: str, kind: Any, target: str
+) -> None:
+    above = taking(parent, kind)
+    for answer, expected in ((None, 200), (ui.back_link, 404)):
+        below = taking(child, kind, parent=above, answer=answer)
+        app = application(ServerContext(), routes=declared(below, above))
+        async with app.router.lifespan_context(app):
+            assert (await call(app, "GET", target, encoded=True))[0] == expected
 
 
 # --- the screen which is served -----------------------------------------------------------------
@@ -544,12 +571,26 @@ async def test_a_request_no_address_is_written_as_marks_by_its_path_and_never_fa
     async def below(when: datetime) -> Response:
         return PlainTextResponse(render(build()))
 
-    routes = declared(listing, item, moment, below)
+    @screen("/tagged")
+    async def tagged(held: Tagged) -> Response:
+        return Response()
+
+    @screen("/tagged/{key}", parent=tagged)
+    async def tag(key: int, held: Tagged) -> Response:
+        return PlainTextResponse(render(build()))
+
+    routes = declared(listing, item, moment, below, tagged, tag)
     # the list is cleared, which no address of ``at`` says
     cleared = "/list?pv-lists=tags"
     assert MARKED.findall(await answered(routes, cleared)) == ["/list"]
     build = partial(listed, "/list", "/list?tags=b")
     assert MARKED.findall(await answered(routes, cleared)) == []
+    # below it, with the list cleared as well: the parent is an ancestor all the same
+    build = partial(listed, "/tagged")
+    for target in ("/tagged/1?name=x&pv-lists=tags", "/tagged/1?name=x&tags=b"):
+        assert MARKED.findall(await answered(routes, target)) == ["/tagged"]
+
+    build = partial(listed, "/list")
     # a segment a browser never sends, and a moment past the calendar in UTC
     assert MARKED.findall(await answered(routes, "/list/..")) == ["/list"]
     early = "0001-01-01T00:00:00+05:00"

@@ -322,25 +322,23 @@ def nav_tabs(
         ``"medium"`` tabs are 34px high with 14px text; ``"small"`` ones are 26px high with 12px
         text, for the toolbar of a card.
     """
-    shown: Link | None = None if current is None else Link.to(current, address(current))
-    links: Sequence[str] = [address_for(tab.endpoint, "get") for tab in items]
-    pushed: Sequence[str | None] = [
-        None if tab.push_url is None else address_for(tab.push_url, "get") for tab in items
-    ]
-    leading: Sequence[Sequence[Link]] = [
+    # the endpoint of each tab, then the address it pushes when it has one
+    links: Sequence[Sequence[Link]] = [
         [
-            Link.to(tab.endpoint, link),
-            *([] if tab.push_url is None or push is None else [Link.to(tab.push_url, push)]),
+            Link.to(target, address_for(target, "get"))
+            for target in (tab.endpoint, tab.push_url)
+            if target is not None
         ]
-        for tab, link, push in zip(items, links, pushed, strict=True)
+        for tab in items
     ]
     marked: Sequence[int | None]
-    if current is None or shown is None:
-        marked = [served_item(leading)]
+    if current is None:
+        marked = [served_item(links)]
 
     else:
+        shown = Link.to(current, address(current))
         marked = [
-            index for index, tab in enumerate(leading) if any(link.same_as(shown) for link in tab)
+            index for index, tab in enumerate(links) if any(link.same_as(shown) for link in tab)
         ]
         if not marked:
             hint: str = relative_hint(
@@ -358,8 +356,8 @@ def nav_tabs(
                 type="button",
                 id=f"{target_id}-tab-{index}",
                 aria_current="true" if index in marked else None,
-                hx_get=links[index],
-                hx_push_url=pushed[index],
+                hx_get=links[index][0].address,
+                hx_push_url=None if tab.push_url is None else links[index][-1].address,
                 hx_target=target.selector,
                 # a newer click replaces the request of the one before - its panel is stale
                 hx_sync="closest nav:replace",

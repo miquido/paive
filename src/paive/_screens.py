@@ -112,8 +112,9 @@ def screen[**P](
         The screen this one is below: ``ui.back_link()`` leads to it, and ``ui.nav_list`` and
         ``ui.nav_tabs`` mark the item which leads to it when none leads to this one. A parameter
         its address cannot do without has the value of the parameter of this screen of the same
-        name - one of the same type and limits, in the path here where it is a text of the path
-        there -, any other its default.
+        name - declared the same, limits included, and in the path here where it is in the path
+        there -, any other its default. A request with a value no address of the parent holds
+        (``..`` in the path) is a ``404`` of ``ui.back_link()``.
 
     Returns
     -------

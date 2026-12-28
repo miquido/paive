@@ -43,10 +43,10 @@ from paive.binding import (
     FormErrors,
     Preset,
     bind_form,
+    declared_alike,
     field_shapes,
     optional_type,
     shown_text,
-    takes_values_of,
 )
 from paive.markup import MarkupError
 
@@ -272,7 +272,18 @@ class Parameters:
         if not self._is_path(path):
             raise self._unwritable(path)
 
-        self._read_back(texts, arguments)
+        match self._bound(texts, listed=()):
+            case FormErrors(fields=fields):
+                raise self._unwritable(fields)
+
+            case read:
+                if changed := [
+                    name
+                    for name, value in self._arguments(read).items()
+                    if _comparable(value) != _comparable(arguments[name])
+                ]:
+                    raise self._unwritable(changed)
+
         return Written(
             path=path,
             query={
@@ -326,8 +337,8 @@ class Parameters:
     def given_by(self, child: Parameters, /) -> Set[str]:
         """The parameters an address of this handler cannot do without, each checked in ``child``.
 
-        Those ``write_bare`` refuses to leave out. ``child`` has each of them, and only values
-        which are taken here, so ``derived`` writes the address from any request of ``child``.
+        Those ``write_bare`` refuses to leave out. ``child`` has each of them, declared the same,
+        and in its path when it is in the path here.
 
         Raises
         ------
@@ -347,13 +358,21 @@ class Parameters:
     def derived(self, names: Set[str], arguments: Mapping[str, Any], /) -> Mapping[str, Any]:
         """The arguments of the address with those of ``names`` from ``arguments`` and no other.
 
+        They are what the address is read as: what no address holds, such as a fraction of a
+        second, is not in them.
+
         Raises
         ------
         MarkupError
-            When no address is read back as them.
+            When no address is written with them, or it names nothing.
         """
         given: Mapping[str, Any] = {name: arguments[name] for name in names}
-        return self._read_back(self._written(given), given)
+        match self._bound(self._written(given), listed=()):
+            case FormErrors(fields=fields):
+                raise self._unwritable(fields)
+
+            case state:
+                return self._arguments(state)
 
     def _needs(self, name: str, /) -> bool:
         if self.signature.parameters[name].default is not Parameter.empty:
@@ -370,11 +389,8 @@ class Parameters:
         if name not in child.signature.parameters:
             return "it has no parameter of that name"
 
-        if not takes_values_of(self.kind, child.kind, name):
-            return (
-                "its own may have other values: declare both with the same type, the limits and "
-                "the verifiers included"
-            )
+        if not declared_alike(self.kind, child.kind, name):
+            return "declare both with the same type, the limits and the verifiers included"
 
         default: Any = child.signature.parameters[name].default
         if default is not Parameter.empty:
@@ -386,45 +402,27 @@ class Parameters:
 
         if name in self.in_path and not self._path_takes(child, name):
             return (
-                "a value of its own may be none a path holds: have it in the path of both, alone "
-                "between two '/'"
+                "a value of its own may be none this path holds: have it in the path of both, "
+                "alone between two '/'"
             )
 
         return None
 
     def _path_takes(self, child: Parameters, name: str, /) -> bool:
-        # whether every value ``child`` has is written into the path here and found there again
+        # whether a text of the path of ``child`` is one of the path here
+        if name not in child.in_path:
+            return False
+
         segment, rest = self._segment(name)
-        if name in child.in_path:
-            given, given_rest = child._segment(name)
-            # two parameters of one segment may be split otherwise
-            return (segment == given or segment.count("{") == 1) and (rest or not given_rest)
-
-        shape: FieldShape = child.shapes[child._key(name)]
-        match shape.kind:
-            case "text":
-                fits: bool = False
-
-            case "int":
-                least: Any = None if shape.bounds is None else shape.bounds.min
-                fits = least is not None and least >= 0
-
-            case "choice":
-                fits = all("/" not in text and text not in _DOTS for text in shape.choices)
-
-            case _:
-                fits = True
-
-        return fits and segment.count("{") == 1
+        given, given_rest = child._segment(name)
+        # two parameters of one segment may be split otherwise
+        return (segment == given or segment.count("{") == 1) and (rest or not given_rest)
 
     def _segment(self, name: str, /) -> tuple[str, bool]:
         # the segment of the path with the parameter, and whether it is a ``{name:path}``
         placeholder: str = f"{{{name}}}"
         segment: str = next(part for part in self.template.split("/") if placeholder in part)
         return segment, f"{{{name}:path}}" in self.route
-
-    def _key(self, name: str, /) -> str:
-        return next(key for key, shape in self.shapes.items() if shape.name == name)
 
     def _alone(self, name: str, /) -> Self:
         # the parameter as the only one of an address, in its query
@@ -453,25 +451,6 @@ class Parameters:
             # a number with too many digits, a text which is no unicode, a moment past the calendar
             # in UTC
             raise self._unfit(exc) from exc
-
-    def _read_back(
-        self, texts: Mapping[str, Sequence[str]], given: Mapping[str, Any], /
-    ) -> Mapping[str, Any]:
-        # the arguments an address of ``texts`` is read as, refused when they are not those given
-        match self._bound(texts, listed=()):
-            case FormErrors(fields=fields):
-                raise self._unwritable(fields)
-
-            case state:
-                arguments: Mapping[str, Any] = self._arguments(state)
-                if changed := [
-                    name
-                    for name, value in given.items()
-                    if _comparable(arguments[name]) != _comparable(value)
-                ]:
-                    raise self._unwritable(changed)
-
-                return arguments
 
     def _bound(
         self, sent: Mapping[str, Sequence[str]], /, *, listed: Sequence[str]
