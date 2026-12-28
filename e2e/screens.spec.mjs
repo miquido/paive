@@ -38,9 +38,9 @@ test("the link back is reached by the keyboard and leads to the parent", async (
 
 test("the link back is a target for the pointer and keeps the language", async ({ page }) => {
   await page.goto(`${CHAPTER}?lang=pl`);
-  const { height, width } = await back(page).boundingBox();
+  const { height, width } = await back(page, "Wstecz").boundingBox();
   expect(Math.min(height, width)).toBeGreaterThanOrEqual(MIN_TARGET);
-  await back(page).click();
+  await back(page, "Wstecz").click();
   await expect(page).toHaveURL(`${HANDBOOK}?lang=pl`);
 });
 
