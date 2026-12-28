@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0
 
 Restyle to revision 3 of the design: the fields, the tabs, the waterfall and the graph, the chat, the
 code and data views and the charts. Changes of the look which applications notice are marked
@@ -220,6 +220,8 @@ code and data views and the charts. Changes of the look which applications notic
 
 - `ui.columns(layout="even")` kept its two columns on a narrow screen: they now stack below the
     wide breakpoint, as the sidebar layout does.
+- The mark of a changed choice (`ui.unsaved_status`) stays the same element when content elsewhere in
+    the page is swapped: every swap took each mark out and wrote it again.
 
 ## 0.7.1
 

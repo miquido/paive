@@ -982,11 +982,6 @@ def sections(base: str) -> Node:
             description="A trace of flat records, nested; a click answers with the span's details",
         ),
         ui.section(
-            live_trace(0),
-            title="A live trace",
-            description="Spans appear, grow while they run and end, morphed in by a stream",
-        ),
-        ui.section(
             ui.list_view(
                 *(ui.list_row(name) for _, name in SCIENTISTS[:NAMES_SHOWN]),
                 ui.load_more(endpoint=more_names, container="li", auto=False),
@@ -1118,6 +1113,12 @@ def sections(base: str) -> Node:
             ui.lazy(endpoint=figures),
             title="Loaded later",
             description="Asked for once, as soon as it is in the page",
+        ),
+        # last: it grows while it is recorded, which would move what is below it under the pointer
+        ui.section(
+            live_trace(0),
+            title="A live trace",
+            description="Spans appear, grow while they run and end, morphed in by a stream",
         ),
     )
 

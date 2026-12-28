@@ -85,6 +85,8 @@ const placeOf = (choice) => {
 // a radio button marks the one chosen in place of the default, not the default it left
 const marked = (choice) => (choice.type === "radio" ? choice.checked : true);
 
+const markIn = (label) => label?.querySelector(`:scope > ${MARK}`);
+
 const refresh = (form) => {
   const statuses = statusesOf(form);
   const changed = statuses.length === 0 ? [] : controlsOf(form).filter(differs);
@@ -101,7 +103,7 @@ const refresh = (form) => {
   const template = statuses[0]?.querySelector(":scope > template");
   for (const choice of [...form.elements].filter(isChoice)) {
     const label = placeOf(choice);
-    const mark = label?.querySelector(`:scope > ${MARK}`);
+    const mark = markIn(label);
     const wanted = changed.includes(choice) && marked(choice);
     if (wanted && label && !mark && template) {
       label.append(template.content.cloneNode(true));
@@ -170,13 +172,19 @@ const refreshAll = () => {
   for (const status of document.querySelectorAll(STATUS)) {
     forms.add(formOf(status));
   }
-  // a mark whose status left the page is taken out with the others, and put back where it is due
-  for (const mark of document.querySelectorAll(MARK)) {
-    mark.remove();
-  }
+  const due = new Set();
   for (const form of forms) {
     if (form) {
       refresh(form);
+      for (const choice of [...form.elements].filter(isChoice)) {
+        due.add(markIn(placeOf(choice)));
+      }
+    }
+  }
+  // a mark which is due stays the same element; one whose status left the page is taken out
+  for (const mark of document.querySelectorAll(MARK)) {
+    if (!due.has(mark)) {
+      mark.remove();
     }
   }
 };
