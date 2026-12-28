@@ -11,8 +11,9 @@
 - `ui.visually_hidden(*content)`: a `span` only assistive technology reads.
 - `ui.password_field(label, *, name, ...)`: a password input with a button which reveals what was
     typed, hidden again when the form is sent or reset; without the client script it is a plain
-    password input. New texts: `Texts.password_field_reveal_label` (`Show {label}`) and
-    `password_field_hide_label` (`Hide {label}`).
+    password input. It takes `autofocus` and `placeholder` as `ui.field` does. New texts:
+    `Texts.password_field_reveal_label` (`Show {label}`) and `password_field_hide_label`
+    (`Hide {label}`).
 
 ### Changed
 

@@ -43,7 +43,7 @@ from paive.components._fields import (
     checkbox_group,
     field_id,
     labelled_input,
-    password_input,
+    password_field,
     resolved_options,
     select,
     text_area,
@@ -301,7 +301,7 @@ def _password(
     if words.options is not None:
         raise _misused(kind, shape, "is a password, which takes no options")
 
-    return password_input(
+    return password_field(
         words.label,
         name=shape.key,
         id=cid,

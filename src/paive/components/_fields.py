@@ -1169,7 +1169,7 @@ def field(  # noqa: PLR0913 - the attributes of an input, each one optional
 
 
 @names_control
-def password_input(  # noqa: PLR0913 - the attributes of an input, each one optional
+def password_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     label: str,
     *,
     name: str,
@@ -1185,8 +1185,23 @@ def password_input(  # noqa: PLR0913 - the attributes of an input, each one opti
     reveal_label: str | None = None,
     hide_label: str | None = None,
 ) -> Node:
-    # the one writer of a password field, for ``password_field`` and for ``fields_of``, which alone
-    # gives an ``autofocus`` and a ``placeholder``
+    """A labelled password input with a button which reveals what was typed.
+
+    The ``id``, the ``autofocus``, the ``placeholder``, the ``hint`` and the ``error`` are as for
+    ``field``. There is no ``value``: a secret is never sent back to the browser, so a refused form
+    shows the input empty. ``min_length`` limits what the browser accepts and writes no hint.
+    ``autocomplete`` tells the password manager what is asked for (``"current-password"``,
+    ``"new-password"``).
+
+    The button stands in the box of the input, at its end, and needs the client script: without it
+    the field is a plain password input. It is a toggle (``aria-pressed``) with one name in both
+    states, ``reveal_label`` - ``Texts.password_field_reveal_label`` with the ``label`` when not
+    given -, and a tooltip which says ``hide_label`` (``Texts.password_field_hide_label``) while the
+    text is revealed. The text is hidden again when its form is sent or reset, so the browser sees
+    a password input then. While it is revealed it goes to no spell checker.
+
+    ``field(type="password")`` is the input without the button.
+    """
     control_id: str = field_id(id, name)
     texts: Texts = state_of(Texts)
     shown: str = accessible_name(
@@ -1225,52 +1240,6 @@ def password_input(  # noqa: PLR0913 - the attributes of an input, each one opti
             data={PASSWORD_REVEAL: hidden_again},
             css=[*icon_button_styles("ghost", "small"), _REVEAL],
         ),
-    )
-
-
-@names_control
-def password_field(
-    label: str,
-    *,
-    name: str,
-    id: str | Target | None = None,  # noqa: A002
-    autocomplete: str | None = None,
-    min_length: int | None = None,
-    required: bool = False,
-    disabled: bool = False,
-    hint: str | None = None,
-    error: str | None = None,
-    reveal_label: str | None = None,
-    hide_label: str | None = None,
-) -> Node:
-    """A labelled password input with a button which reveals what was typed.
-
-    The ``id``, the ``hint`` and the ``error`` are as for ``field``. There is no ``value``: a secret
-    is never sent back to the browser, so a refused form shows the input empty. ``min_length``
-    limits what the browser accepts and writes no hint. ``autocomplete`` tells the password
-    manager what is asked for (``"current-password"``, ``"new-password"``).
-
-    The button stands in the box of the input, at its end, and needs the client script: without it
-    the field is a plain password input. It is a toggle (``aria-pressed``) with one name in both
-    states, ``reveal_label`` - ``Texts.password_field_reveal_label`` with the ``label`` when not
-    given -, and a tooltip which says ``hide_label`` (``Texts.password_field_hide_label``) while the
-    text is revealed. The text is hidden again when its form is sent or reset, so the browser sees
-    a password input then. While it is revealed it goes to no spell checker.
-
-    ``field(type="password")`` is the input without the button.
-    """
-    return password_input(
-        label,
-        name=name,
-        id=id,
-        autocomplete=autocomplete,
-        min_length=min_length,
-        required=required,
-        disabled=disabled,
-        hint=hint,
-        error=error,
-        reveal_label=reveal_label,
-        hide_label=hide_label,
     )
 
 

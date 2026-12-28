@@ -332,7 +332,7 @@ def test_a_password_of_a_state_cannot_be_the_root_of_a_view() -> None:
     def password_view() -> Node:
         return ui.fields_of(Login, labels={"password": "Password"})["password"]
 
-    with pytest.raises(MarkupError, match="names its control"):
+    with pytest.raises(MarkupError, match=r"ui\.password_field cannot be the root"):
         password_view()
 
 

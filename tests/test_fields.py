@@ -133,6 +133,20 @@ def test_a_password_field_disabled_with_its_notes_and_an_id() -> None:
     assert refused.index("</button>") < refused.index('id="pv-p-error"')
 
 
+def test_a_password_field_takes_the_focus_and_a_placeholder_when_asked_to() -> None:
+    control = re.search(
+        r"<input[^>]*>",
+        render(password_field("P", name="p", autofocus=True, placeholder='Your "key"')),
+    )
+    assert control is not None
+    assert " autofocus" in control[0]
+    assert 'placeholder="Your &quot;key&quot;"' in control[0]
+
+    plain = render(password_field("P", name="p"))
+    assert "autofocus" not in plain
+    assert "placeholder" not in plain
+
+
 def test_the_words_of_a_password_field_are_those_of_the_caller_or_of_texts() -> None:
     html = render(password_field("P", name="p", reveal_label="Look", hide_label="Cover"))
     assert 'aria-label="Look"' in html

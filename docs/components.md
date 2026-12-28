@@ -954,7 +954,7 @@ Fields:
 | Component                                                                                                    | Purpose                                                                                                                                                                                                                                     |
 | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `field(label, *, name, type="text", ...)`                                                                    | A labelled input of text; see below for its type and options                                                                                                                                                                                |
-| `password_field(label, *, name, autocomplete=None, min_length=None, ...)`                                    | A password input with a button which reveals what was typed                                                                                                                                                                                 |
+| `password_field(label, *, name, autocomplete=None, autofocus=False, placeholder=None, min_length=None, ...)` | A password input with a button which reveals what was typed                                                                                                                                                                                 |
 | `number_field(label, *, name, value=None, min=None, max=None, step=None, ...)`                               | A number input, with `int` or `float` values                                                                                                                                                                                                |
 | `text_area(label, *, name, rows=4, mono=False, autogrow=False, ...)`                                         | Multi-line text                                                                                                                                                                                                                             |
 | `select(label, *, name, options, value=None, placeholder=None, ...)`                                         | One of the `options`                                                                                                                                                                                                                        |
@@ -992,15 +992,16 @@ the same constant (the controls of a form built from a `State` are different: th
 hint from the limits it declares, see the markers of `bind_form` below). `layout` of a group is
 `stack` or `inline`.
 
-`password_field` takes `id`, `autocomplete` (`"current-password"`, `"new-password"`), `min_length`,
-`required`, `disabled`, `hint`, `error`, `reveal_label` and `hide_label`, and no `value`: a secret
-is never sent back to the browser. A button in the box of the input, at its end, turns the input to
-text and back; it needs the client script, without which the field is a plain password input. The
-button is a toggle (`aria-pressed`) with one name in both states, `reveal_label`
-(`Texts.password_field_reveal_label`: `Show {label}`), and a tooltip which says `hide_label`
-(`password_field_hide_label`: `Hide {label}`) while the text is revealed. The input is a password
-one again when its form is sent - by a submit, or by a request of htmx whose source is the form or a
-button of it - and when the form is reset. `field(type="password")` has no button.
+`password_field` takes `id`, `autocomplete` (`"current-password"`, `"new-password"`), `autofocus`,
+`placeholder`, `min_length`, `required`, `disabled`, `hint`, `error`, `reveal_label` and
+`hide_label`, and no `value`: a secret is never sent back to the browser. A button in the box of the
+input, at its end, turns the input to text and back; it needs the client script, without which the
+field is a plain password input. The button is a toggle (`aria-pressed`) with one name in both
+states, `reveal_label` (`Texts.password_field_reveal_label`: `Show {label}`), and a tooltip which
+says `hide_label` (`password_field_hide_label`: `Hide {label}`) while the text is revealed. The
+input is a password one again when its form is sent - by a submit, or by a request of htmx whose
+source is the form or a button of it - and when the form is reset. `field(type="password")` has no
+button.
 
 ```python
 from paive import ui
