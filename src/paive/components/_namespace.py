@@ -122,13 +122,16 @@ from paive.components._overlays import (
 from paive.components._text import (
     avatar,
     avatar_group,
+    code,
     divider,
     heading,
     image,
+    kbd,
     link,
     logo,
     tag,
     text,
+    visually_hidden,
 )
 from paive.components._timeline import timeline, timeline_entries
 from paive.components._toasts import toast, toast_region
@@ -177,6 +180,7 @@ class ui:
     checkbox = staticmethod(checkbox)
     checkbox_group = staticmethod(checkbox_group)
     checkbox_set = staticmethod(checkbox_set)
+    code = staticmethod(code)
     code_block = staticmethod(code_block)
     copy_button = staticmethod(copy_button)
     copy_value = staticmethod(copy_value)
@@ -218,6 +222,7 @@ class ui:
     json_block = staticmethod(json_block)
     json_editor = staticmethod(json_editor)
     json_view = staticmethod(json_view)
+    kbd = staticmethod(kbd)
     key_values = staticmethod(key_values)
     lazy = staticmethod(lazy)
     line_chart = staticmethod(line_chart)
@@ -279,6 +284,7 @@ class ui:
     typing = staticmethod(typing)
     unsaved_status = staticmethod(unsaved_status)
     value_list = staticmethod(value_list)
+    visually_hidden = staticmethod(visually_hidden)
     vstack = staticmethod(vstack)
     waterfall = staticmethod(waterfall)
     week_field = staticmethod(week_field)

@@ -222,6 +222,9 @@ Accessibility:
 | `link(label, *, href, external=False, new_tab_text=None)`                                                  | A link, for leaving the page                                                         |
 | `divider(label=None)`                                                                                      | A separator between blocks, with a text in the middle of the line when given a label |
 | `tag(text, *, tone="info", remove=None, remove_label=None)`                                                | A chip for a filter, a category or a value, which may be removed                     |
+| `code(text)`                                                                                               | A short piece of code in running text (`code`)                                       |
+| `kbd(keys)`                                                                                                | Keys to press, each drawn as a key (`kbd`)                                           |
+| `visually_hidden(*content)`                                                                                | A `span` only assistive technology reads                                             |
 | `avatar(name, *, image=None, size="medium", decorative=False)`                                             | A round picture of a person: an image, or initials on a tint                         |
 | `avatar_group(*avatars, label, id=None)`                                                                   | Avatars in a row which overlap, as a named group                                     |
 | `image(src, alt, *, width=None, height=None, ratio="auto", fit="cover", rounded=False, lazy=True)`         | A picture, never wider than its container                                            |
@@ -241,6 +244,9 @@ ui.heading("Team", level=2, size="large")
 ui.text("Updated today", tone="muted", size="small")
 ui.link("Documentation", href="https://example.com/docs", external=True)
 ui.divider("or")
+ui.text("Run ", ui.code("make check"), " before a release.")
+ui.text("Search with ", ui.kbd("Control+K Meta+K"), ".")
+ui.text("v2.4", ui.visually_hidden(", the current version"))
 ui.flow(
     ui.tag("python", remove=Action(endpoint="filters/python", method="delete", target="#filters")),
     ui.tag("late", tone="warning"),
@@ -264,6 +270,15 @@ Accessibility:
     cut should be somewhere else in full. `mono=True` wraps anywhere, for identifiers
 - `link(external=True)` opens a new tab (`noopener noreferrer`), says so in a text for assistive
     technology (`new_tab_text`, in the language of the page) and shows a small icon
+- `code` is for a short piece of code in running text and looks as a span of code of `markdown`
+    does; lines of code are a `code_block`. A blank text is a `MarkupError`
+- `kbd` takes the keys in the `aria-keyshortcuts` syntax: those pressed together joined by `+`
+    (`Control+E`), alternatives apart by a space (`Control+K Meta+K`), the key `+` as itself
+    (`Control++`). Each key is a `kbd` element drawn as a small box, with `+` between the keys of a
+    combination and a space between alternatives. It binds no key. A blank text is a `MarkupError`
+- `visually_hidden` puts words in the page for assistive technology alone, such as what a picture or
+    a place on the screen says to those who see it. Not for focusable content (a link, a button, a
+    field): it would take the focus while nothing shows where the focus is
 - `tag` is plain text unless it has `remove`: then a button with an "x" sends the request. Its name
     is `remove_label` followed by the text (`Remove python`) when the text is a string; for any
     other child give a `remove_label` which says what is removed. The tag stays unless the request
@@ -542,9 +557,10 @@ Accessibility:
     menu. `ArrowDown` on the button opens it at the first entry, `ArrowUp` at the last. The list
     needs at least one entry, and a separator an entry on both sides; the list has the id `id`
     itself and the button `<id>-button`. A disabled entry stays focusable and does nothing; a
-    `danger` one should say so in words. A `shortcut` (`MenuAction`, `MenuLink`) is a text shown at
-    the end of the entry and written as its `aria-keyshortcuts`, so write it in that syntax
-    (`Control+K`): it only tells the key, the library binds none. An `icon` (an `IconName`, on a
+    `danger` one should say so in words. A `shortcut` (`MenuAction`, `MenuLink`) is shown at the end
+    of the entry and written as its `aria-keyshortcuts`, so write it in that syntax (`Control+K`):
+    it only tells the key, the library binds none. The shown keys are `kbd` elements, read as
+    `ui.kbd` reads them, in the font of the menu and without boxes. An `icon` (an `IconName`, on a
     `MenuAction` or a `MenuLink`) is drawn before the label, decoration: the label says what the
     entry does
 - `sheet` is a `dialog` docked to an edge, opened by `open_dialog` and closed by its button or

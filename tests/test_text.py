@@ -7,7 +7,7 @@ from typing import cast
 import pytest
 from haiway import ctx
 
-from paive import Branding, Logo
+from paive import Branding, Logo, ui
 from paive.branding import (
     DARK_MEDIA,
     FORCED_DARK_ROOT,
@@ -16,7 +16,7 @@ from paive.branding import (
     THEME_LIGHT,
     TOKENS,
 )
-from paive.components import _text
+from paive.components import PROSE, _text
 from paive.components._base import STATE_MOTION, TONE_TEXT, TONES, Action, Size, Tone, picked
 from paive.components._base import STYLES as TONE_STYLES
 from paive.components._layout import MONO, VISUALLY_HIDDEN
@@ -145,6 +145,94 @@ def test_the_tones_of_text_are_readable_on_the_page_and_the_surfaces(scheme: int
 
         selected = resolved("var(--pv-accent-soft)", colors, surface)
         assert contrast(foreground, selected) >= 4.5, tone
+
+
+# code, keys and hidden text
+
+
+def _declarations(css: str, selector: str, /) -> str:
+    found = re.search(rf"\.pv-[0-9a-f]+{re.escape(selector)}\{{([^}}]*)\}}", css)
+    assert found is not None, selector
+    return found[1]
+
+
+def test_code_is_a_code_element_written_as_given_and_escaped() -> None:
+    html = render(ui.code(' <b> "x" '))
+    assert html.startswith('<code class="pv-')
+    assert "> &lt;b&gt; &quot;x&quot; </code>" in html
+
+
+def test_code_looks_as_a_span_of_code_of_markdown_does() -> None:
+    own = re.search(r'class="(pv-[0-9a-f]+)"', render(ui.code("x")))
+    assert own is not None
+    found = re.search(rf"\.{own[1]}\{{([^}}]*)\}}", compact(_text.STYLES))
+    assert found is not None
+    assert found[1] == _declarations(PROSE.css, " code")
+
+
+@pytest.mark.parametrize("blank", ["", "  ", "\n"])
+def test_code_and_keys_refuse_a_blank_text(blank: str) -> None:
+    with pytest.raises(MarkupError, match="piece of code"):
+        ui.code(blank)
+
+    with pytest.raises(MarkupError, match="key combination"):
+        ui.kbd(blank)
+
+
+@pytest.mark.parametrize(
+    ("keys", "written"),
+    [
+        ("Q", "<span><kbd>Q</kbd></span>"),
+        ("Control+E", "<span><kbd>Control</kbd>+<kbd>E</kbd></span>"),
+        ("Control++", "<span><kbd>Control</kbd>+<kbd>+</kbd></span>"),
+        ("+", "<span><kbd>+</kbd></span>"),
+        ("Control+Shift+?", "<span><kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>?</kbd></span>"),
+        (
+            " Control+K \n Meta+K ",
+            "<span><kbd>Control</kbd>+<kbd>K</kbd></span> "
+            "<span><kbd>Meta</kbd>+<kbd>K</kbd></span>",
+        ),
+        # no character of a key is lost, however it is written
+        ("Control+", "<span><kbd>Control+</kbd></span>"),
+        ("++", "<span><kbd>++</kbd></span>"),
+        ("<+&", "<span><kbd>&lt;</kbd>+<kbd>&amp;</kbd></span>"),
+    ],
+)
+def test_keys_are_a_kbd_each_in_a_span_of_their_combination(keys: str, written: str) -> None:
+    html = render(ui.kbd(keys))
+    assert re.fullmatch(
+        rf'<span dir="ltr" class="pv-[0-9a-f]+">{re.escape(written)}</span>', html
+    ), html
+
+
+def test_a_key_is_a_small_box_of_the_tokens_within_the_line_of_the_text() -> None:
+    declarations = _declarations(compact(_text.STYLES), " > span > kbd")
+    for declaration in (
+        "font-family:var(--pv-mono)",
+        "font-size:0.75rem",
+        "line-height:calc(16 / 12)",
+        "display:inline-block",
+        "min-width:1.25rem",
+        "text-align:center",
+        "padding:0 0.25rem",
+        "border:1px solid var(--pv-border)",
+        "border-radius:var(--pv-radius-sm)",
+        "background:var(--pv-surface-2)",
+        "color:var(--pv-text)",
+    ):
+        assert declaration in declarations
+
+
+@pytest.mark.parametrize("scheme", [0, 1], ids=["light", "dark"])
+def test_the_text_of_a_key_is_readable_on_its_box(scheme: int) -> None:
+    colors = _colors(scheme)
+    assert contrast(colors["--pv-text"], colors["--pv-surface-2"]) >= 4.5
+
+
+def test_visually_hidden_content_is_a_span_with_the_shared_style() -> None:
+    html = render(ui.visually_hidden("<a> ", ui.code("x")))
+    assert html.startswith(f'<span class="{VISUALLY_HIDDEN.name}">&lt;a&gt; <code ')
+    assert html.endswith("x</code></span>")
 
 
 # link

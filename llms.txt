@@ -460,7 +460,11 @@ Layout and content:
   tone="default"|"muted"|"accent"|"info"|"success"|"warning"|"error", weight=, mono=False,
   inline=False, truncate=False)`
     (`inline=True` is a `span`), `ui.link(label, *, href, external=False, new_tab_text=)`,
-    `ui.divider(label=None)`, `ui.tag(text, *, tone="info", remove=None, remove_label=None)`
+    `ui.divider(label=None)`, `ui.code(text)` (short code in running text, the look of a Markdown
+    code span), `ui.kbd(keys)` (keys in the `aria-keyshortcuts` syntax, `"Control+K Meta+K"`, each a
+    boxed `kbd`; binds nothing), `ui.visually_hidden(*content)` (a `span` for assistive technology
+    alone, never around focusable content),
+    `ui.tag(text, *, tone="info", remove=None, remove_label=None)`
     (`remove` is an `Action`; to remove an element answer with `update(Remove(target=...))` and a
     toast, or make its `target` that element with `swap="delete"`),
     `ui.avatar(name, *, image=None, size="small"|"medium"|"large", decorative=False)` (initials and

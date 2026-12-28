@@ -228,6 +228,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
       heading: ui.checkbox_set
       show_root_full_path: false
 
+::: paive.components._text.code
+    options:
+      heading: ui.code
+      show_root_full_path: false
+
 ::: paive.components._data.code_block
     options:
       heading: ui.code_block
@@ -416,6 +421,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._data.json_view
     options:
       heading: ui.json_view
+      show_root_full_path: false
+
+::: paive.components._text.kbd
+    options:
+      heading: ui.kbd
       show_root_full_path: false
 
 ::: paive.components._data.key_values
@@ -701,6 +711,11 @@ Every component is a function of `ui`: `ui.button(...)`, `ui.card(...)`.
 ::: paive.components._forms.unsaved_status
     options:
       heading: ui.unsaved_status
+      show_root_full_path: false
+
+::: paive.components._text.visually_hidden
+    options:
+      heading: ui.visually_hidden
       show_root_full_path: false
 
 ::: paive.components._layout.vstack

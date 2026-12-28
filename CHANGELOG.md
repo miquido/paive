@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `ui.code(text)`: a short piece of code in running text, with the look of a span of code of
+    `ui.markdown`.
+- `ui.kbd(keys)`: keys to press, in the `aria-keyshortcuts` syntax (`Control+K Meta+K`), each drawn
+    as a small key.
+- `ui.visually_hidden(*content)`: a `span` only assistive technology reads.
+
+### Changed
+
+- The shortcut shown by a `ui.menu` entry is written as `kbd` elements, one for each key. Its look
+    is unchanged.
+
 ## 0.8.0
 
 Restyle to revision 3 of the design: the fields, the tabs, the waterfall and the graph, the chat, the
