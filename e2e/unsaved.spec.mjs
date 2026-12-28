@@ -83,6 +83,28 @@ test("a changed choice is marked after its label, in its name", async ({ page })
   await expect(production).toHaveAccessibleName("production");
 });
 
+test("a swap elsewhere keeps the mark, and a mark whose status left is taken out", async ({
+  page,
+}) => {
+  const form = await open(page);
+  await choice(form, "radio", PRODUCTION).check();
+  await expect(marks(form)).toHaveCount(1);
+  const mark = await marks(form).elementHandle();
+  const swapped = () =>
+    page.evaluate(() => {
+      document.dispatchEvent(new CustomEvent("htmx:after:swap", { detail: { ctx: {} } }));
+    });
+
+  await swapped();
+  // the same element, not another one in its place
+  expect(await mark.evaluate((element) => element.isConnected)).toBe(true);
+  await expect(marks(form)).toHaveCount(1);
+
+  await status(form).evaluate((element) => element.remove());
+  await swapped();
+  await expect(marks(form)).toHaveCount(0);
+});
+
 test("the head box of the set changes several options, and each counts", async ({ page }) => {
   const form = await open(page);
   await form.getByRole("checkbox", { exact: true, name: "Select all" }).click();
