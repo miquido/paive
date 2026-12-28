@@ -73,6 +73,13 @@ class ActionHandler[**P, **C = P](DeclaredHandler[P, C]):
                 f"The method of an action is one of {_ACTION_METHODS}, not {self._method!r}"
             )
 
+        if self._method == "delete" and self.parameters.form is not None:
+            raise TypeError(
+                f"{self.parameters.name} takes a Submitted with the method 'delete', for which "
+                "htmx sends the fields in the query and no body: read them as parameters of the "
+                "address, or as one which is a State"
+            )
+
     @property
     @override
     def method(self) -> str:
@@ -174,10 +181,10 @@ def action[F: State, **P](
     path: str,
     /,
     *,
-    method: Literal["post", "put", "patch", "delete"] = "post",
+    method: Literal["post", "put", "patch"] = "post",
     limit: int,
     strip: bool = False,
-    messages: Mapping[str, str] | None = None,
+    messages: Mapping[str, str] | Callable[[], Mapping[str, str]] | None = None,
 ) -> Callable[
     [Callable[Concatenate[Submitted[F], P], Awaitable[Response]]],
     ActionHandler[P, Concatenate[Submitted[F], P]],
@@ -191,7 +198,7 @@ def action(
     method: Literal["post", "put", "patch", "delete"] = "post",
     limit: int | None = None,
     strip: bool = False,
-    messages: Mapping[str, str] | None = None,
+    messages: Mapping[str, str] | Callable[[], Mapping[str, str]] | None = None,
 ) -> Callable[[Callable[..., Awaitable[Response]]], ActionHandler[...]]:
     """Declare a change: an async function which answers ``method`` requests of ``path``.
 
@@ -223,17 +230,20 @@ def action(
     path : str
         The path, as ``screen`` takes it.
     method : Literal["post", "put", "patch", "delete"]
-        The method of the request. htmx sends the fields of a ``"delete"`` in the query and no
-        body: read them with a parameter which is a ``State``, not with a ``Submitted``.
+        The method of the request. ``"delete"`` is refused with a ``Submitted``, as htmx sends the
+        fields of one in the query and no body: read them as parameters of the address, or as one
+        which is a ``State``.
     limit : int
         The most bytes of the body of a form, its files included; at least 1. Given with a
         ``Submitted``, which needs it, and only then.
     strip : bool
         Whether the texts of the form lose their surrounding whitespace, as ``bind_form`` says.
         Only for a ``Submitted``, whose ``values`` stay as they were sent.
-    messages : Mapping[str, str] | None
-        The messages of the fields of the form, as ``bind_form`` takes them. Only for a
-        ``Submitted``.
+    messages : Mapping[str, str] | Callable[[], Mapping[str, str]] | None
+        The messages of the fields of the form, as ``bind_form`` takes them, or a function which
+        gives them, called for each form in the context of its request: for messages in the
+        language of the request. One of no field is refused at the declaration, and one a function
+        gives when it is called. Only for a ``Submitted``.
 
     Returns
     -------
@@ -246,9 +256,9 @@ def action(
         As ``screen`` does, when ``method`` is another one, or ``limit`` is no positive ``int``.
     TypeError
         As ``screen`` does; for a ``Submitted`` without a ``limit``, one which is not the first
-        parameter or has a default, a second one, one which does not say its ``State``, or whose
-        ``State`` ``bind_form`` cannot read; for ``limit``, ``strip`` or ``messages`` without a
-        ``Submitted``, and ``messages`` of no field of it.
+        parameter or has a default, a second one, one with the method ``"delete"``, one which does
+        not say its ``State``, or whose ``State`` ``bind_form`` cannot read; for ``limit``,
+        ``strip`` or ``messages`` without a ``Submitted``, and ``messages`` of no field of it.
     """
 
     rules: FormRules | None = None
@@ -257,7 +267,11 @@ def action(
         if type(limit) is not int or limit < 1:
             raise ValueError(f"The limit of a form is a positive number of bytes, not {limit!r}")
 
-        rules = FormRules(limit=limit, strip=strip, messages=MappingProxyType(dict(messages or {})))
+        rules = FormRules(
+            limit=limit,
+            strip=strip,
+            messages=messages if callable(messages) else MappingProxyType(dict(messages or {})),
+        )
 
     elif strip or messages is not None:
         raise TypeError("strip= and messages= are for a Submitted form, which needs a limit= too")

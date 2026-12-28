@@ -352,14 +352,16 @@ async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response:
 ```
 
 - `limit` (bytes of the whole body) is required with a `Submitted` and refused without one; `strip`
-    and `messages` are those of `bind_form`. Urlencoded and multipart forms are both read, by the
+    and `messages` are those of `bind_form`; `messages` may be a function without arguments, called
+    for each form, for texts in the language of the request. Urlencoded and multipart forms are both read, by the
     content type. Above the limit is a `413`, no form a `400`, a bad address a `404` with the body
     unread, all without the handler.
 - `submitted.values` are all the texts as sent (blank ones too), `submitted.files` the files by field.
 - `save_task.at(task_id=7)` leaves the form out; a call takes it first:
     `await save_task(Submitted(values={}, files={}, result=TaskForm(title="A")), task_id=7)`.
 - Do not read the body again. Without a `Submitted` nothing is read: use `current_request()`.
-- With `method="delete"` htmx sends the fields in the query: take a `State` parameter instead.
+- `method="delete"` with a `Submitted` is a `TypeError`: htmx sends the fields in the query, so take
+    a `State` parameter instead.
 
 ## Reading requests
 

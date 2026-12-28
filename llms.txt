@@ -1096,11 +1096,12 @@ Views and answers.
 - The form of a declared action: `@action("/tasks/{task_id}", method="put", limit=65_536)` on
     `async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response`. The `Submitted`
     is the first parameter and `limit` (bytes) goes with it, both or neither; `strip=` and
-    `messages=` are those of `bind_form`. `match submitted.result:` is `FormErrors() as errors`
+    `messages=` are those of `bind_form`, `messages` also a function without arguments, called for
+    each form (texts in the language of the request). `match submitted.result:` is `FormErrors() as errors`
     (answer `update(form_view(submitted.values, errors.fields), status_code=422)`) or the
     `TaskForm`; `submitted.files` has the files of a multipart form. Above the limit is a `413`, no
     form a `400`, without the handler. `save_task.at(task_id=7)` leaves the form out; a test calls
-    `await save_task(Submitted(values={}, files={}, result=form), task_id=7)`. Not for
+    `await save_task(Submitted(values={}, files={}, result=form), task_id=7)`. Refused with
     `method="delete"`: htmx sends its fields in the query, so read them with a `State` parameter.
 - Moving on: `update(navigate=handler)` or `update(navigate=Endpoint(handler, task_id=7))` takes the
     browser to the page of that route (which has to take `GET`); a text address takes the

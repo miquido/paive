@@ -626,7 +626,9 @@ app = application(ServerContext(), routes=declared(first_task, save_task))
 - `submitted.result` is what `bind_form` made of the form: the `State`, or the `FormErrors` which
     the handler answers itself, with `422`. `submitted.values` are the texts as sent, to write the
     form again, and `submitted.files` the files of a `multipart/form-data` form by the name of their
-    field. `strip` and `messages` of `bind_form` are given to `action`
+    field. `strip` and `messages` of `bind_form` are given to `action`; `messages` may be a function
+    without arguments, called for each form, for messages in the language of the request:
+    `messages=lambda: {"title": ctx.state(AppTexts).title_missing}`
 - `limit` is required with a `Submitted` and refused without one. A body above it is answered `413`
     and one which is no form `400`, as a page or a toast, before the handler is called; a bad
     address is a `404` before the body is read
@@ -634,8 +636,8 @@ app = application(ServerContext(), routes=declared(first_task, save_task))
     `await save_task(Submitted(values={}, files={}, result=TaskForm(title="A")), task_id=7)`
 - The body is read once: `current_request()` still has the headers, but no body. An action without a
     `Submitted` reads none, and may read it itself with the readers of `paive.serving`
-- htmx sends the fields of a `DELETE` in the query: give such an action a `State` parameter, not a
-    `Submitted`
+- An action with the method `"delete"` takes no `Submitted`: htmx sends the fields of a `DELETE` in
+    the query, so read them as parameters, or as one which is a `State`
 
 ## Pages
 

@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping, MutableMapping, MutableSequence, 
 from typing import Annotated, Any, Literal, cast
 
 import pytest
-from haiway import Alias, Sensitive, State, ValidationError
+from haiway import Alias, Sensitive, State, ValidationError, ctx
 from haiway.starlette import ServerContext
 from haiway.starlette.application import application as haiway_application
 from starlette.applications import Starlette
@@ -18,8 +18,11 @@ from paive import (
     ActionHandler,
     FieldError,
     FormErrors,
+    Language,
     Length,
+    Localization,
     Submitted,
+    Texts,
     UploadedFile,
     action,
     address,
@@ -346,7 +349,7 @@ async def test_a_bad_address_is_a_404_and_the_body_is_not_read(target: str) -> N
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("method", ["post", "put", "patch", "delete"])
+@pytest.mark.parametrize("method", ["post", "put", "patch"])
 async def test_a_form_is_read_with_each_method(method: str) -> None:
     handler, taken = taking(method=method)
     assert (await send(app_of(handler), b"title=A", method=method.upper()))[0] == 200
@@ -373,6 +376,31 @@ async def test_the_messages_are_those_given_at_the_declaration() -> None:
     await send(app_of(handler), b"place.phones=1&colour=green")
     result = taken[0].result
     assert result.fields == {"title": "Name it", "place.street": "Where?", "colour": "Which?"}
+
+
+@pytest.mark.asyncio
+async def test_the_messages_of_a_function_are_in_the_language_of_the_request() -> None:
+    words = {"en": "Name it", "pl": "Podaj nazwę"}
+    handler, taken = taking(messages=lambda: {"title": words[ctx.state(Texts).lang]})
+    languages = [Language(texts=Texts()), Language(texts=Texts(lang="pl"))]
+    for target in ("/orders?lang=pl", "/orders"):
+        app = application(
+            ServerContext(),
+            routes=declared(handler),
+            localization=Localization(languages=languages, default="en"),
+        )
+        assert (await send(app, b"count=2", target=target))[0] == 200
+
+    assert [submitted.result.fields["title"] for submitted in taken] == ["Podaj nazwę", "Name it"]
+
+
+@pytest.mark.asyncio
+async def test_a_message_of_a_function_for_no_field_is_refused_when_it_is_called() -> None:
+    handler, taken = taking(messages=lambda: {"titel": "?"})
+    with pytest.raises(TypeError, match=r"messages of Order .*titel"):
+        await send(app_of(handler), b"title=A")
+
+    assert not taken
 
 
 @pytest.mark.asyncio
@@ -582,6 +610,7 @@ LIMITED: Mapping[str, Any] = {"limit": LIMIT}
         ("/x", _unreadable, LIMITED, r"Unreadable\.raw has a type bind_form cannot read"),
         ("/x/{submitted}", _one, LIMITED, "names 'submitted', no parameter of _one"),
         ("/x", _one, {**LIMITED, "messages": {"titel": "?"}}, "messages of Order .*titel"),
+        ("/x", _one, {**LIMITED, "method": "delete"}, "with the method 'delete'.*query"),
     ],
 )
 def test_a_function_which_takes_a_form_otherwise_is_refused(

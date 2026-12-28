@@ -1,6 +1,6 @@
 """The form an action is sent: ``Submitted``, and how it is read (internal but for the type)."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Annotated, Any, Final, Self, final, get_origin
@@ -65,7 +65,8 @@ class FormRules:
 
     limit: int
     strip: bool
-    messages: Mapping[str, str]
+    # fixed, or made for each request, in its context
+    messages: Mapping[str, str] | Callable[[], Mapping[str, str]]
 
 
 def is_submitted(annotation: Any, /) -> bool:
@@ -100,7 +101,9 @@ class FormReader:
         if not (isinstance(state, type) and issubclass(state, State)):
             raise TypeError(f"{where} does not say what its form is read as: Submitted[TaskForm]")
 
-        given_by_field(state, field_shapes(state), rules.messages, what="messages")
+        # those of a function are checked by ``bind_form``, once it is called
+        fixed: Mapping[str, str] = {} if callable(rules.messages) else rules.messages
+        given_by_field(state, field_shapes(state), fixed, what="messages")
         return cls(kind=kind, state=state, rules=rules)
 
     async def read(self, request: Request, /) -> Submitted[State]:
@@ -126,10 +129,14 @@ class FormReader:
         if values is None:
             raise HTTPException(HTTPStatus.CONTENT_TOO_LARGE)
 
+        messages = self.rules.messages
         return self.kind(
             values=values,
             files=files,
             result=bind_form(
-                self.state, values, messages=self.rules.messages, strip=self.rules.strip
+                self.state,
+                values,
+                messages=messages() if callable(messages) else messages,
+                strip=self.rules.strip,
             ),
         )

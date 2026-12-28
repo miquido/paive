@@ -84,7 +84,7 @@ async def edit_task(
     return Response()
 
 
-@action("/tasks/new", limit=1_000)
+@action("/tasks/new", limit=1_000, messages=lambda: {"title": "Name it"})
 async def new_task(submitted: Submitted[TaskForm]) -> Response:
     return Response()
 
@@ -165,6 +165,10 @@ def refused_forms(submitted: Submitted[TaskForm]) -> None:
     action("/x", limit=1)(unformed)  # pyright: ignore[reportArgumentType]
     action("/x", limit=1)(formed_second)  # pyright: ignore[reportArgumentType]
     action("/x", limit="1")  # pyright: ignore[reportArgumentType]
+    # htmx sends no body with this method
+    action("/x", method="delete", limit=1)  # pyright: ignore[reportArgumentType]
+    # a function which gives no messages
+    action("/x", limit=1, messages=str)  # pyright: ignore[reportArgumentType]
     action("/x", strip=True)  # pyright: ignore[reportCallIssue]
     action("/x", messages={})  # pyright: ignore[reportCallIssue]
     # a form without a limit is an address which asks for the form: no error where it is declared,
