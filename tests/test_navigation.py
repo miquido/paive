@@ -1,7 +1,8 @@
+import re
 from collections.abc import Sequence
 
 import pytest
-from haiway import ValidationError
+from haiway import ValidationError, ctx
 
 from paive.components import (
     LOAD_MORE,
@@ -9,6 +10,7 @@ from paive.components import (
     STYLES,
     TABS,
     Crumb,
+    IconName,
     LazyTab,
     NavTab,
     Tab,
@@ -19,6 +21,7 @@ from paive.components._base import NEUTRAL_EDGE
 from paive.components._buttons import _BUTTON_BLOCK, _BUTTON_VARIANTS
 from paive.components._layout import button_group, scroll_area
 from paive.components._navigation import breadcrumbs, load_more, tabs
+from paive.formatting import Formats
 from paive.markup import MarkupError, render
 from tests._client import client_source
 from tests._helpers import compact
@@ -110,6 +113,77 @@ def test_tabs_escape_hostile_text() -> None:
 
 def test_the_tab_hook_is_the_one_the_client_script_reads() -> None:
     assert SHOW == "pv:show"
+
+
+def _counted(count: int | None, icon: IconName | None = None) -> Sequence[str]:
+    # one tab of each kind which can have a count
+    return [
+        render(
+            tabs(Tab(key="a", label="Open", content="x", count=count, icon=icon), label="T", id="t")
+        ),
+        render(
+            tabs(
+                LazyTab(key="a", label="Open", endpoint="/a", count=count, icon=icon),
+                label="T",
+                id="t",
+            )
+        ),
+        render(
+            ui.nav_tabs(
+                NavTab(label="Open", endpoint="/a", count=count, icon=icon),
+                current="/a",
+                target=Target(id="p"),
+                label="T",
+            )
+        ),
+    ]
+
+
+def test_the_count_of_a_tab_is_a_badge_after_its_label_and_a_space() -> None:
+    for html in _counted(12):
+        assert re.search(
+            r'<span data-label="Open" class="[^"]+">Open</span> <span class="[^"]+">12</span>', html
+        )
+        # the hidden copy which reserves the selected width is of the label, not of the tab
+        assert html.count("data-label") == 1
+        assert re.search(r"<button[^>]*data-label", html) is None
+
+
+def test_a_count_follows_the_icon_and_the_label_in_one_row() -> None:
+    for html in _counted(3, icon="home"):
+        assert re.search(
+            r'<span class="[^"]+"><svg .*?</svg><span data-label="Open" class="[^"]+">Open</span> '
+            r'<span class="[^"]+">3</span></span></button>',
+            html,
+        )
+
+
+def test_a_count_of_zero_is_shown() -> None:
+    for html in _counted(0):
+        assert ">0</span>" in html
+
+
+@pytest.mark.asyncio
+async def test_a_count_is_written_in_the_formats_of_the_context() -> None:
+    async with ctx.scope("counts", Formats(decimal_mark=",", group_mark=".")):
+        for html in _counted(12345):
+            assert ">12.345</span>" in html
+
+
+def test_a_tab_without_a_count_holds_its_label_alone() -> None:
+    for html in _counted(None):
+        assert re.search(r'<button[^>]* data-label="Open" class="[^"]+">Open</button>', html)
+
+
+def test_a_negative_count_is_refused() -> None:
+    with pytest.raises(ValidationError, match="cannot be negative"):
+        Tab(key="a", label="A", content="x", count=-1)
+
+    with pytest.raises(ValidationError, match="cannot be negative"):
+        LazyTab(key="a", label="A", endpoint="/a", count=-1)
+
+    with pytest.raises(ValidationError, match="cannot be negative"):
+        NavTab(label="A", endpoint="/a", count=-1)
 
 
 def test_breadcrumbs_mark_the_current_page_and_link_the_path() -> None:

@@ -14,6 +14,8 @@
     password input. It takes `autofocus` and `placeholder` as `ui.field` does. New texts:
     `Texts.password_field_reveal_label` (`Show {label}`) and `password_field_hide_label`
     (`Hide {label}`).
+- `count` on `Tab`, `LazyTab` and `NavTab`: the number of items behind the tab, shown as a badge
+    after its label and read as a part of its name.
 
 ### Changed
 
