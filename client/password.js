@@ -26,10 +26,14 @@ const conceal = (form) => {
   }
 };
 
-// a press on the button does not take the focus from the input, so the caret stays in it
+// whether a control is the reveal button of the input which has the focus: a click on it leaves the
+// focus, and the caret, in the input (focus.js gives the focus to any other control clicked)
+export const revealsFocused = (control) =>
+  control.matches(BUTTONS) && document.activeElement === inputOf(control);
+
 const onMouseDown = (event) => {
   const button = event.target.closest?.(BUTTONS);
-  if (button && document.activeElement === inputOf(button)) {
+  if (button && revealsFocused(button)) {
     event.preventDefault();
   }
 };
