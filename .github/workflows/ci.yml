@@ -11,6 +11,11 @@ on:
 
   # the publish workflow verifies a release with these jobs
   workflow_call:
+    inputs:
+      skip_macos:
+        description: Leave the macOS job out, for when GitHub has no runner for it.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,7 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # the input is empty, so macOS is in, unless a caller sets it
+        os: ${{ fromJSON(inputs.skip_macos && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
         python-version: ["3.15"]
 
     steps:
