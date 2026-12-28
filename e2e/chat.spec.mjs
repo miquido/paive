@@ -345,3 +345,15 @@ test("a message sent while one is on its way is not sent and stays in the area",
   expect(bodies).toHaveLength(1);
   expect(bodies[0]).toContain(first);
 });
+
+test("a text the browser puts back in the composer counts as a message", async ({ page }) => {
+  // WebKit logs the stream of the page which is left
+  page.tolerateNetworkFailure();
+  const { area, composer } = await open(page);
+  const text = uniqueTitle("Draft");
+  await area.fill(text);
+  await page.goto("/tasks");
+  await page.goBack();
+  await expect(area).toHaveValue(text);
+  await expect(composer).toHaveAttribute("data-chat-filled");
+});

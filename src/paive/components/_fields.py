@@ -232,13 +232,14 @@ _CHOICE: Final = htmx.style(
         ":has(> input:disabled)": {"color": "var(--pv-text-disabled)", "cursor": "not-allowed"},
     },
 )
-# the colours of a checkbox, a radio and a switch, as properties of their own: the edge and the mark
-# at rest (``--mark-rest``, ``--mark-on``) and darkened towards ``--mark-strong`` under the pointer
-# and pressed, the ground, the check on the mark and the colours of a disabled one. The
-# forced-colors mode drops the backgrounds which draw them, so there they opt out of the forced
-# colours and set system colours by these properties
+# the colours of a checkbox, a radio and a switch, as properties of their own: the edge at rest
+# (``--mark-rest``, ``--mark-invalid`` for an invalid one) and the mark (``--mark-on``), and
+# darkened towards ``--mark-strong`` under the pointer and pressed, the ground, the check on the
+# mark and the colours of a disabled one. The forced-colors mode drops the backgrounds which draw
+# them, so there they opt out of the forced colours and set system colours by these properties
 _MARK_COLORS: Final[Mapping[str, str]] = {
     "--mark-rest": "var(--pv-border-strong)",
+    "--mark-invalid": "var(--pv-bad)",
     "--mark-on": "var(--pv-accent-fg)",
     "--mark-strong": "var(--pv-text)",
     "--mark-ground": "var(--pv-surface)",
@@ -254,6 +255,7 @@ _MARK_FORCED: Final[Mapping[str, Mapping[str, str]]] = {
     "(forced-colors: active)": {
         "forced-color-adjust": "none",
         "--mark-rest": "ButtonText",
+        "--mark-invalid": "ButtonText",
         "--mark-on": "Highlight",
         "--mark-strong": "ButtonText",
         "--mark-ground": "Canvas",
@@ -289,6 +291,7 @@ _MARK_STATES: Final[Mapping[str, Mapping[str, str]]] = {
         "--mark-edge": "color-mix(in srgb, var(--mark-rest), var(--mark-strong) 73%)",
         "--mark-fill": "color-mix(in srgb, var(--mark-on), var(--mark-strong) 45%)",
     },
+    '[aria-invalid="true"]': {"--mark-rest": "var(--mark-invalid)"},
     ":focus-visible::before": focus_ring(2, color="var(--mark-focus)"),
 }
 _MARK_INPUT: Final[Mapping[str, str | int]] = {
@@ -503,7 +506,7 @@ _SWITCH: Final = htmx.style(
         },
         ":hover:not(:disabled)": _MARK_STATES[":hover:not(:disabled)"],
         ":active:not(:disabled)": _MARK_STATES[":active:not(:disabled)"],
-        '[aria-invalid="true"]': {"--mark-rest": "var(--pv-bad)"},
+        '[aria-invalid="true"]': _MARK_STATES['[aria-invalid="true"]'],
         ":checked::before": {"border-color": "var(--mark-fill)", "background": "var(--mark-fill)"},
         ":checked::after": {
             "inset-inline-start": "calc(100% - 1.0625rem)",
@@ -2398,7 +2401,7 @@ def value_list(  # noqa: PLR0913 - the attributes of an input, each one optional
                 css=[FIELD_INPUT, _VALUE_INPUT],
             ),
             htmx.button(
-                icon("x"),
+                icon("x", size="small"),
                 type="button",
                 hidden=hidden,
                 aria_label=remove_name,

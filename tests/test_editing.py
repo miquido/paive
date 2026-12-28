@@ -1,4 +1,5 @@
 import copy
+import re
 from collections.abc import Sequence
 
 import pytest
@@ -374,6 +375,11 @@ def test_pagination_refuses_a_status_it_cannot_format() -> None:
             pagination(
                 Paging(total=25, per_page=10, number=2), endpoint="items", target=BOX, status=status
             )
+
+
+def test_the_chevrons_of_a_pagination_turn_around_with_the_text() -> None:
+    html = render(pagination(Paging(total=30, per_page=10), endpoint="/items", target="#items"))
+    assert re.search(r"<nav [^>]*data-mirrored", html)
 
 
 def test_pagination_words_are_parameters() -> None:

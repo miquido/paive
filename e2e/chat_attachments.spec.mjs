@@ -22,8 +22,7 @@ const TEXT = "text/plain";
 const PUT_BACK = "one.txt and two.txt attached";
 const HALF_UP = 1150; // bytes: 1.15 kB, which is 1.2 rounded half up
 const SIZES = ["7 byte", "1,2 kB"];
-// bytes: 999.95 kB, which is 1 000.0 rounded half up - grouped by the marks of the page
-const GROUPED = 999_950;
+const ALMOST_A_MEGABYTE = 999_950; // bytes: 999.95 kB, which is a megabyte rounded half up
 
 const file = (name, text = name) => ({ buffer: Buffer.from(text), mimeType: TEXT, name });
 
@@ -184,21 +183,20 @@ test("a file shows the same size held and sent, in the words and marks of the se
   await expect(sizes(sent)).toHaveText(SIZES);
 });
 
-test("a size with a grouping is the same held and sent", async ({ page }) => {
+test("a size which rounds to a megabyte is one, held and sent", async ({ page }) => {
   await page.goto("/chat");
   const chips = page.locator("#pv-message-attachments-files");
   const log = page.getByRole("log");
   const sizes = (list) => list.locator("li > span:nth-of-type(2)");
   await page
     .locator("#pv-message-attachments")
-    .setInputFiles([file("grouped.txt", "x".repeat(GROUPED))]);
-  const held = await sizes(chips).first().textContent();
-  expect(held).toMatch(/^1\D000 kB$/u);
+    .setInputFiles([file("almost.txt", "x".repeat(ALMOST_A_MEGABYTE))]);
+  await expect(sizes(chips)).toHaveText(["1 MB"]);
 
   await page.locator("#pv-message").press("Enter");
-  const sent = sentWith(log, "grouped.txt");
+  const sent = sentWith(log, "almost.txt");
   await expect(sent).toHaveCount(1);
-  await expect(sizes(sent)).toHaveText([held ?? ""]);
+  await expect(sizes(sent)).toHaveText(["1 MB"]);
 });
 
 test("a send which placed nothing, or was refused, puts the text and the files back", async ({
@@ -358,6 +356,85 @@ test("a paste of files whose text is only their names takes the files", async ({
   await expect(area).toHaveValue("");
 });
 
+test("a paste takes a file whose name the clipboard writes in another Unicode form", async ({
+  page,
+}) => {
+  const { area, input } = await open(page);
+  const name = "résumé.txt";
+  const copied = [{ name: name.normalize("NFD"), text: "copied", type: TEXT }];
+  expect(await paste(area, copied, name.normalize("NFC"))).toBe(true);
+  expect(await names(input)).toEqual([name.normalize("NFD")]);
+});
+
+test("a file dropped on the log is refused, a text is left alone", async ({ page }) => {
+  const { input, log } = await open(page);
+  // whether the page took the event from the browser, which would open the file, and by what effect
+  const given = (type) =>
+    log.evaluate((element, carried) => {
+      const results = [];
+      for (const name of ["dragover", "drop"]) {
+        const transfer = new DataTransfer();
+        if (carried === "file") {
+          transfer.items.add(new File(["x"], "x.txt", { type: "text/plain" }));
+        } else {
+          transfer.setData("text/plain", "x");
+        }
+        const event = new DragEvent(name, {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+        });
+        element.dispatchEvent(event);
+        results.push(event.defaultPrevented);
+      }
+      return results;
+    }, type);
+  expect(await given("file")).toEqual([true, true]);
+  expect(await given("text")).toEqual([false, false]);
+  expect(await names(input)).toEqual([]);
+});
+
+test("what a log holds takes the files dropped on it: a file input, a listener", async ({
+  page,
+}) => {
+  const { log } = await open(page);
+  // a file input takes a drop by itself, which a cancelled event would stop
+  const inInput = await log.evaluate((element) => {
+    const field = document.createElement("input");
+    field.type = "file";
+    element.append(field);
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["x"], "x.txt", { type: "text/plain" }));
+    return ["dragover", "drop"].map((name) => {
+      const event = new DragEvent(name, {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: transfer,
+      });
+      field.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+  });
+  expect(inInput).toEqual([false, false]);
+
+  // a listener of the application which takes the files keeps the effect it chose
+  const effect = await log.evaluate((element) => {
+    element.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    });
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["x"], "x.txt", { type: "text/plain" }));
+    const written = [];
+    Object.defineProperty(transfer, "dropEffect", { set: (value) => written.push(value) });
+    const event = new DragEvent("dragover", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: transfer });
+    element.dispatchEvent(event);
+    return written;
+  });
+  expect(effect).toEqual(["copy"]);
+});
+
 test("the file of a chip is saved while a reply streams, which goes on to its end", async ({
   page,
 }) => {
@@ -376,6 +453,29 @@ test("the file of a chip is saved while a reply streams, which goes on to its en
   await expect(log.locator(REPLY)).toContainText(ENDED, { timeout: SLOW_REPLY });
   await expect(stop).toBeHidden();
   await expect(page).toHaveURL(AT_THE_CHAT);
+});
+
+test("a file chosen while a reply to files streams is held, not on its way", async ({ page }) => {
+  test.setTimeout(SLOW_REPLY);
+  const { area, chips, input, log } = await open(page);
+  await input.setInputFiles([file("first.txt")]);
+  await area.fill(uniqueTitle("slow files"));
+  await area.press("Enter");
+  const stop = page.getByRole("button", { name: "Stop" });
+  await expect(stop).toBeVisible();
+  await expect(chips).toBeHidden();
+
+  await input.setInputFiles([file("second.txt")]);
+  const chip = chips.getByRole("listitem");
+  await expect(chip).toContainText("second.txt");
+  await expect(chip.getByText("Uploading")).toBeHidden();
+  await expect(chip.getByRole("button", { name: "Cancel upload second.txt" })).toBeHidden();
+  await chip.getByRole("button", { name: "Remove second.txt" }).click();
+  await expect(chips).toBeHidden();
+
+  // the reply goes on to its end
+  await expect(log.locator(REPLY)).toContainText(ENDED, { timeout: SLOW_REPLY });
+  await expect(stop).toBeHidden();
 });
 
 test("the page passes axe with chips held and an error shown", async ({ page }) => {

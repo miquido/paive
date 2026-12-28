@@ -17,7 +17,7 @@ from paive.branding import (
     TOKENS,
 )
 from paive.components import _text
-from paive.components._base import STATE_MOTION, TONES, Action, Size, Tone
+from paive.components._base import STATE_MOTION, TONE_TEXT, TONES, Action, Size, Tone, picked
 from paive.components._base import STYLES as TONE_STYLES
 from paive.components._layout import MONO, VISUALLY_HIDDEN
 from paive.components._text import (
@@ -259,10 +259,13 @@ def test_a_removable_tag_can_remove_its_target_by_the_delete_swap() -> None:
 
 
 def test_the_tones_of_text_and_tags_are_those_of_tone() -> None:
-    sheet = compact(_text.STYLES)
-    for _, paint in TONES.values():
+    # declared once, with the looks of the tones
+    sheet = compact(TONE_STYLES)
+    for tone, (_, paint) in TONES.items():
         if paint is not None:
-            assert f"color:{paint.text}" in sheet
+            (style,) = picked(TONE_TEXT, tone, "tone")
+            assert f".{style.name}{{color:{paint.text}}}" in sheet
+            assert style.name in render(text("x", tone=tone))
     assert render(text("x", tone="info")) == render(text("x"))
     with pytest.raises(MarkupError):
         text("x", tone="good")  # pyright: ignore[reportArgumentType]

@@ -257,11 +257,26 @@ TONE_MARKS: Final[Mapping[Tone, Style | None]] = {
     tone: htmx.style(color=paint.color, font_weight=600) if paint else None
     for tone, (_, paint) in TONES.items()
 }
+# a text or an icon of the tone in its readable colour: a text, the description of a waterfall row,
+# the icon of a meter
+TONE_TEXT: Final[Mapping[Tone, Style | None]] = {
+    tone: htmx.style(color=paint.text) if paint else None for tone, (_, paint) in TONES.items()
+}
+# the icon of a tone which is told by one: the others say nothing to act on
+TONE_ICONS: Final[Mapping[Tone, Literal["warning", "error"]]] = {
+    "warning": "warning",
+    "error": "error",
+}
+# the turn of the chevron of what opens in place, drawn by the borders at its end and its bottom: to
+# the end while it is closed, down while it is open. ``base.css`` turns the sign in a right-to-left
+# text, where the end is on the left
+CHEVRON_END: Final = "rotate(calc(var(--chevron-sign, 1) * -45deg))"
+CHEVRON_DOWN: Final = "rotate(calc(var(--chevron-sign, 1) * 45deg))"
 STYLES: Final = Styles.of(
     ACCENT_TINT,
     (
         style
-        for looks in (TONE_TINTS, TONE_COLORS, TONE_MARKS)
+        for looks in (TONE_TINTS, TONE_COLORS, TONE_MARKS, TONE_TEXT)
         for style in looks.values()
         if style is not None
     ),

@@ -10,6 +10,7 @@ from paive import Branding
 from paive._assets import _main_css  # pyright: ignore[reportPrivateUsage]
 from paive.branding import TOKENS
 from paive.components import STYLES, ChartText, Datum, Series, Target, _charts, ui  # pyright: ignore[reportPrivateUsage]
+from paive.components._base import CHEVRON_DOWN, CHEVRON_END
 from paive.components._charts import (
     _donut_angles,  # pyright: ignore[reportPrivateUsage]
     _nice_ticks,  # pyright: ignore[reportPrivateUsage]
@@ -1651,8 +1652,9 @@ def test_an_empty_donut_is_a_grey_ring_with_the_text_in_its_hole() -> None:
 def test_the_data_table_summary_has_a_chevron_which_turns_when_it_opens() -> None:
     sheet = _sheet()
     details = _charts._DETAILS.name  # pyright: ignore[reportPrivateUsage]
-    assert re.search(rf"\.{details} > summary::before\{{[^}}]*rotate\(-45deg\)", sheet)
-    assert re.search(rf"\.{details}\[open\] > summary::before\{{[^}}]*rotate\(45deg\)", sheet)
+    assert re.search(rf"\.{details} > summary::before\{{[^}}]*{re.escape(CHEVRON_END)}", sheet)
+    opened = rf"\.{details}\[open\] > summary::before\{{[^}}]*{re.escape(CHEVRON_DOWN)}"
+    assert re.search(opened, sheet)
 
 
 def test_a_line_is_named_at_its_end_when_the_ends_are_far_apart() -> None:

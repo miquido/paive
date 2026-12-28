@@ -13,8 +13,8 @@ from paive.components._base import (
     HEADINGS,
     STATE_MOTION,
     TEXT_STYLES,
+    TONE_TEXT,
     TONE_TINTS,
-    TONES,
     Action,
     Heading,
     Size,
@@ -74,7 +74,7 @@ _TEXT_TONES: Final[Mapping[TextTone, Style | None]] = {
     "muted": MUTED,
     "accent": htmx.style(color="var(--pv-accent-fg)"),
     # the colours of ``Tone``, from the one definition of them; ``info`` is the plain look
-    **{tone: htmx.style(color=paint.text) if paint else None for tone, (_, paint) in TONES.items()},
+    **TONE_TEXT,
 }
 _TEXT_WEIGHTS: Final[Mapping[TextWeight, Style | None]] = {
     "normal": None,
@@ -268,7 +268,9 @@ _LOGO_HEIGHTS: Final[Mapping[Size, Style]] = {
 STYLES: Final = Styles.of(
     (style for style in _HEADING_SIZES.values()),
     (style for style in _TEXT_SIZES.values() if style is not None),
-    (style for style in _TEXT_TONES.values() if style is not None),
+    # the ones of ``Tone`` are declared by ``_base``, after every base look
+    *picked(_TEXT_TONES, "muted", "text tone"),
+    *picked(_TEXT_TONES, "accent", "text tone"),
     (style for style in _TEXT_WEIGHTS.values() if style is not None),
     _TRUNCATE,
     _TRUNCATE_INLINE,

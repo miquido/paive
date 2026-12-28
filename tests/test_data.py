@@ -18,7 +18,7 @@ from paive.components import (
     _data,  # pyright: ignore[reportPrivateUsage]
     ui,
 )
-from paive.components._base import NARROW, STATE_MOTION
+from paive.components._base import CHEVRON_DOWN, CHEVRON_END, NARROW, STATE_MOTION
 from paive.components._data import (
     _JSON_BRANCH,  # pyright: ignore[reportPrivateUsage]
     _JSON_FOLD,  # pyright: ignore[reportPrivateUsage]
@@ -511,18 +511,18 @@ def test_a_branch_of_a_json_view_has_its_chevron_turning_where_it_is_open_in_its
     None
 ):
     chevron = _rule(_JSON_BRANCH, "::before")
-    assert chevron["transform"] == "rotate(-45deg)"
+    assert chevron["transform"] == CHEVRON_END
     assert chevron["border-bottom"] == "2px solid currentcolor"
-    assert _rule(_JSON_BRANCH, ":where([open] > *)::before") == {"transform": "rotate(45deg)"}
+    assert _rule(_JSON_BRANCH, ":where([open] > *)::before") == {"transform": CHEVRON_DOWN}
     # the view holds no rule of the chevron of its own
     assert "::before" not in _data._JSON_VIEW.css  # pyright: ignore[reportPrivateUsage]
 
 
 def test_the_fold_of_a_json_view_tells_whether_it_is_open_by_a_chevron_after_its_link() -> None:
     chevron = _rule(_JSON_FOLD, "::after")
-    assert chevron["transform"] == "rotate(-45deg)"
+    assert chevron["transform"] == CHEVRON_END
     assert chevron["content"] == '""'
-    assert _rule(_JSON_FOLD, ":where([open] > *)::after") == {"transform": "rotate(45deg)"}
+    assert _rule(_JSON_FOLD, ":where([open] > *)::after") == {"transform": CHEVRON_DOWN}
     # one chevron for the branches, the fold and the data of a chart
     for key, value in _data.CHEVRON.items():
         assert _rule(_JSON_BRANCH, "::before")[key] == value

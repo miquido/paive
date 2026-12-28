@@ -11,6 +11,7 @@ from haiway import State, ValidationError, ctx
 
 from paive import Control, FieldMessage, Formats, FormErrors, Texts, bind_form, form_values, ui
 from paive.components import FieldText
+from paive.components._icons import icon
 from paive.markup import MarkupError, render
 
 HOSTILE = '"><script>alert(1)</script>'
@@ -422,3 +423,10 @@ def test_a_refused_model_form_links_its_summary_to_the_list() -> None:
     assert '<fieldset id="pv-tags" aria-describedby="pv-tags-error"' in html
     summary = render(ui.error_summary(FieldMessage(field="tags", message="m")))
     assert 'href="#pv-tags"' in summary
+
+
+def test_the_remove_button_shows_its_icon_at_the_size_of_an_icon_button() -> None:
+    html = render(ui.value_list("Tags", name="tags", values=["a"]))
+    small = render(icon("x", size="small"))
+    assert small in rows_of(html)
+    assert small in template_of(html)

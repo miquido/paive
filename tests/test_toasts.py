@@ -1,4 +1,6 @@
 from paive._hooks import ENTER, TOAST_FADE
+from paive.components._icons import icon
+from paive.components._overlays import dialog, sheet
 from paive.components._toasts import (
     _TOAST,  # pyright: ignore[reportPrivateUsage]
     _TOAST_FADING,  # pyright: ignore[reportPrivateUsage]
@@ -48,3 +50,13 @@ def test_hovering_or_focusing_a_status_toast_holds_only_its_fade() -> None:
 def test_under_reduced_motion_the_fade_keeps_its_time_but_does_not_move() -> None:
     reduced = _TOAST_FADING.css.split("@media (prefers-reduced-motion: reduce){")[1]
     assert reduced == f".{_TOAST_FADING.name}{{animation-timing-function:step-end}}}}"
+
+
+def test_a_close_button_shows_its_icon_at_the_size_of_an_icon_button() -> None:
+    small = render(icon("x", size="small"))
+    for closed in (
+        toast("Oops", tone="error"),
+        dialog("Text", id="d", title="Title"),
+        sheet("Text", id="s", title="Title"),
+    ):
+        assert small in render(closed)

@@ -712,6 +712,9 @@ class Texts(State):
         levels; not empty.
     error_summary_title : str
         ``ui.error_summary``.
+    meter_warning_text, meter_error_text : str
+        ``ui.meter``: the state of a value beside the good region of its thresholds, and of one
+        beyond that, said to assistive technology after the value; not empty.
     loading_label, spinner_label, skeleton_label : str
         ``ui.loading``, ``ui.spinner``, ``ui.skeleton``.
     bar_chart_data_label, grouped_bar_chart_data_label, line_chart_data_label : str
@@ -921,6 +924,8 @@ class Texts(State):
     breadcrumbs_more_label: Annotated[str, Verifier(_filled)] = "Show hidden levels"
     load_more_label: Annotated[str, Verifier(_filled)] = "Load more"
     error_summary_title: str = "There is a problem"
+    meter_warning_text: Annotated[str, Verifier(_filled)] = "warning"
+    meter_error_text: Annotated[str, Verifier(_filled)] = "critical"
     loading_label: Annotated[str, Verifier(_filled)] = "Loading…"
     spinner_label: Annotated[str, Verifier(_filled)] = "Loading…"
     skeleton_label: Annotated[str, Verifier(_filled)] = "Loading…"

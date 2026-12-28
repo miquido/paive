@@ -17,6 +17,8 @@ from paive._hooks import (
     SELECTION_SCOPE,
 )
 from paive.components._base import (
+    CHEVRON_DOWN,
+    CHEVRON_END,
     NARROW,
     STATE_MOTION,
     SUCCESS_PAINT,
@@ -177,9 +179,9 @@ CHEVRON: Final[Mapping[str, str]] = {
     "color": "var(--pv-muted)",
     "border-inline-end": "2px solid currentcolor",
     "border-bottom": "2px solid currentcolor",
-    "transform": "rotate(-45deg)",
+    "transform": CHEVRON_END,
 }
-CHEVRON_OPEN: Final[Mapping[str, str]] = {"transform": "rotate(45deg)"}
+CHEVRON_OPEN: Final[Mapping[str, str]] = {"transform": CHEVRON_DOWN}
 _OPEN: Final = ":where([open] > *)"
 
 # the rows are 24px tall and indent by 16px a level; a row which opens has a chevron of 14px, a leaf

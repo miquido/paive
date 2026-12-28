@@ -268,15 +268,29 @@ def icon_button_styles(variant: Variant, size: ButtonSize) -> Sequence[Style]:
     ]
 
 
-def download_data(
-    checked: CheckedDownload, data: Mapping[str, str] | None = None, /
-) -> Mapping[str, str] | None:
-    """The ``data-*`` attributes of a link which saves the file at ``checked`` (internal).
-
-    A file of another origin is saved by the script through a frame, which it does for this mark
-    only: the server checked the address, the script does not decide it again.
-    """
-    return {**(data or {}), DOWNLOAD_FRAME: ""} if checked.foreign else data
+def download_link(
+    *content: Child,
+    endpoint: Address,
+    id: str | None = None,  # noqa: A002
+    name: str | None = None,
+    data: Mapping[str, str] | None = None,
+    css: Sequence[Style],
+) -> Node:
+    """A link which saves the file at ``endpoint``, for ``download_button`` and a file of a chat
+    message (internal). ``name`` is its accessible name and tooltip, for one which shows no text."""
+    checked: CheckedDownload = download_address(endpoint)
+    return htmx.a(
+        *content,
+        href=checked.address,
+        download=True,
+        id=id,
+        aria_label=name,
+        title=name,
+        # a file of another origin is saved by the script through a frame, which it does for this
+        # mark only: the server checked the address, the script does not decide it again
+        data={**(data or {}), DOWNLOAD_FRAME: ""} if checked.foreign else data,
+        css=css,
+    )
 
 
 def action_attributes(
@@ -640,13 +654,11 @@ def download_button(
     ``icon`` (the download icon by default), ``id`` and ``data`` are as for
     ``link_button``.
     """
-    checked: CheckedDownload = download_address(endpoint)
-    return htmx.a(
+    return download_link(
         None if icon is None else _icons.icon(icon, size="small"),
         plain_name(label, what="A button label"),
-        href=checked.address,
-        download=True,
+        endpoint=endpoint,
         id=own_id(id, what="Button id"),
-        data=download_data(checked, data),
+        data=data,
         css=button_styles(variant, size, block),
     )

@@ -824,6 +824,8 @@ def sections(base: str) -> Node:
                 collapse="narrow",
                 wrap=True,
             ),
+            ui.meter("Storage used", value=0.86, high=0.8),
+            ui.meter("Error budget spent", value=0.95, low=0.5, high=0.8, optimum=0),
             ui.steps("Cart", "Address", "Payment", current=1),
             ui.typing("Ada is writing…"),
             title="Feedback",

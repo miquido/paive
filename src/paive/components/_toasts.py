@@ -275,7 +275,7 @@ def toast(
         notice = htmx.div(
             content,
             htmx.button(
-                _icons.icon("x"),
+                _icons.icon("x", size="small"),
                 type="button",
                 aria_label=dismiss_label,
                 title=dismiss_label,

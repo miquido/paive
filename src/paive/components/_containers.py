@@ -4,6 +4,8 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier
 
 from paive.components._base import (
+    CHEVRON_DOWN,
+    CHEVRON_END,
     HEADINGS,
     MEDIUM,
     TEXT_STYLES,
@@ -76,9 +78,9 @@ _DISCLOSURE: Final = htmx.style(
             "height": "0.5rem",
             "border-inline-end": "2px solid currentcolor",
             "border-bottom": "2px solid currentcolor",
-            "transform": "rotate(-45deg)",
+            "transform": CHEVRON_END,
         },
-        "[open] > summary::before": {"transform": "rotate(45deg)"},
+        "[open] > summary::before": {"transform": CHEVRON_DOWN},
         " > summary:hover": {"background": "var(--pv-fill-ghost-hover)"},
         " > summary:active": {"background": "var(--pv-fill-ghost-pressed)"},
         " > summary:focus-visible": {

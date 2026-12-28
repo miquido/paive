@@ -25,18 +25,10 @@ PROSE: Final = htmx.style(
         " > :first-child": {"margin-top": 0},
         " > :last-child": {"margin-bottom": 0},
         " p": {"margin": "0 0 0.5rem"},
-        " h1": {**TEXT_STYLES["heading-large"], "margin": "1.25rem 0 0.5rem"},
-        " h2": {**TEXT_STYLES["heading-medium"], "margin": "1.25rem 0 0.5rem"},
-        " h3": {**TEXT_STYLES["heading-small"], "margin": "1rem 0 0.4rem"},
-        # below the third level the heading is the body size, set apart by its weight (as base.css)
-        " h4": {**TEXT_STYLES["paragraph-medium"], "font-weight": 600, "margin": "1rem 0 0.4rem"},
-        " h5": {**TEXT_STYLES["paragraph-medium"], "font-weight": 600, "margin": "1rem 0 0.4rem"},
-        " h6": {
-            **TEXT_STYLES["paragraph-medium"],
-            "font-weight": 600,
-            "margin": "1rem 0 0.4rem",
-            "color": "var(--pv-muted)",
-        },
+        # the headings are drawn by base.css, with the rhythm of a document
+        " :is(h1, h2)": {"margin": "1.25rem 0 0.5rem"},
+        " :is(h3, h4, h5, h6)": {"margin": "1rem 0 0.4rem"},
+        " h6": {"color": "var(--pv-muted)"},
         " ul": {"margin": "0 0 0.5rem", "padding-left": "1.25rem"},
         " ol": {"margin": "0 0 0.5rem", "padding-left": "1.25rem"},
         " li > ul": {"margin-bottom": 0},

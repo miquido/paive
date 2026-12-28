@@ -8,12 +8,15 @@ from paive._context import state_of
 from paive._hooks import KEEP_OPEN, TOOLTIP, TOOLTIP_TOP
 from paive._routing import Address, address_for
 from paive.components._base import (
+    CHEVRON_DOWN,
+    CHEVRON_END,
     KEY_TEXT,
     NARROW,
     STATE_MOTION,
     TEXT_STYLES,
     TONE_COLORS,
-    TONES,
+    TONE_ICONS,
+    TONE_TEXT,
     Action,
     Target,
     Tone,
@@ -108,9 +111,9 @@ _DETAILS: Final = htmx.style(
             "color": "var(--pv-muted)",
             "border-inline-end": "2px solid currentcolor",
             "border-bottom": "2px solid currentcolor",
-            "transform": "rotate(-45deg)",
+            "transform": CHEVRON_END,
         },
-        "[open] > summary > :first-child::before": {"transform": "rotate(45deg)"},
+        "[open] > summary > :first-child::before": {"transform": CHEVRON_DOWN},
     }
 )
 # the row which sends an action is one button: the whole row is its target
@@ -228,12 +231,6 @@ _DESCRIPTION_ICON: Final = htmx.style(
     flex="none",
     when={" > svg": {"width": "0.875rem", "height": "0.875rem"}},
 )
-# the description of a warning or an error in the readable text colour of the tone, the icon with it
-_TONE_TEXT: Final[Mapping[Tone, Style | None]] = {
-    tone: htmx.style(color=paint.text) if paint else None for tone, (_, paint) in TONES.items()
-}
-# the icon of a tone which has one: the others are told by their colour as well as their words
-_TONE_ICONS: Final[Mapping[Tone, IconName]] = {"warning": "warning", "error": "error"}
 # what the events of a span add to its details, and its tip: a line each
 _EVENTS: Final = htmx.style(
     margin_block_start="0.75rem",
@@ -298,7 +295,6 @@ STYLES: Final = Styles.of(
     _SPEAKING,
     _DETAILS_DESCRIPTION,
     _DESCRIPTION_ICON,
-    (style for style in _TONE_TEXT.values() if style is not None),
     _EVENTS,
     _EVENTS_TITLE,
     _EVENTS_LIST,
@@ -577,7 +573,7 @@ def _track(span: WaterfallSpan, reach: float, running: bool, low: float, length:
 def _description(span: WaterfallSpan, outer: Style, leaving: _Leaving | None, /) -> Node | None:
     # a warning or an error has its icon before the text, both in the readable colour of the tone;
     # the others are the muted text alone
-    name: IconName | None = _TONE_ICONS.get(span.tone)
+    name: IconName | None = TONE_ICONS.get(span.tone)
     if name is None and span.description is None:
         return None
 
@@ -594,7 +590,7 @@ def _description(span: WaterfallSpan, outer: Style, leaving: _Leaving | None, /)
         else None,
         css=[
             outer if leaving is None or name is not None else leaving.box,
-            *(picked(_TONE_TEXT, span.tone, "waterfall tone") if name else [MUTED]),
+            *(picked(TONE_TEXT, span.tone, "waterfall tone") if name else [MUTED]),
         ],
     )
 

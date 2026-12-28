@@ -7,7 +7,7 @@ from haiway import State, Verifier
 
 from paive._context import state_of
 from paive._events import SHOW
-from paive._hooks import LOAD_MORE, TAB_LABEL, TABS
+from paive._hooks import LOAD_MORE, MIRRORED, TAB_LABEL, TABS
 from paive._routing import Address, address, address_for, comparable
 from paive.components._base import (
     NEUTRAL_EDGE,
@@ -518,6 +518,8 @@ def pagination(
         step([next_label, icon("chevron-right", size="small")], page.next, "next"),
         id=pager_id,
         aria_label=label,
+        # the chevrons point back and on in the direction of the text
+        data={MIRRORED: ""},
         css=_PAGINATION,
     )
 

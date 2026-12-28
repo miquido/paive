@@ -8,13 +8,17 @@ import { afterReset } from "./forms.js";
 import { SLIDER_OUTPUT } from "./hooks.js";
 
 const SLIDERS = `input[data-${SLIDER_OUTPUT}]`;
+const VALUE = "--slider-value";
 
 // a slider always writes its bounds; one whose bounds are one value is full
-const fill = (input) => {
+const shareOf = (input) => {
   const low = Number(input.min);
   const high = Number(input.max);
-  const share = high > low ? (Number(input.value) - low) / (high - low) : 1;
-  input.style.setProperty("--slider-value", String(share));
+  return String(high > low ? (Number(input.value) - low) / (high - low) : 1);
+};
+
+const fill = (input) => {
+  input.style.setProperty(VALUE, shareOf(input));
   input.style.setProperty(
     "--slider-to",
     getComputedStyle(input).direction === "rtl" ? "left" : "right",
@@ -42,15 +46,21 @@ const onReset = (form) => {
   }
 };
 
-// the sliders of the page and of every swap start filled to their thumb
-const fillAll = () => {
+// the sliders whose fill is not at their thumb: new ones, those a morph wrote as the server does,
+// and those whose value the browser put back as it restored the page. The others are left alone, as
+// reading the direction of one costs a style recalculation
+const showStale = () => {
   for (const input of document.querySelectorAll(SLIDERS)) {
-    fill(input);
+    if (input.style.getPropertyValue(VALUE) !== shareOf(input)) {
+      show(input);
+    }
   }
 };
 
 export const install = () => {
   document.addEventListener("input", onInput, { passive: true });
   afterReset.push(onReset);
-  onContent(fillAll);
+  onContent(showStale);
+  // fired at the window alone
+  globalThis.addEventListener("pageshow", showStale);
 };

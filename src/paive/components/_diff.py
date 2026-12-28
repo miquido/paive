@@ -8,6 +8,8 @@ from haiway import State, Verifier
 from paive._context import state_of
 from paive._hooks import SCROLL_CUE
 from paive.components._base import (
+    CHEVRON_DOWN,
+    CHEVRON_END,
     SUCCESS_PAINT,
     TEXT_STYLES,
     accessible_name,
@@ -143,9 +145,9 @@ _FOLD: Final = htmx.style(
             "height": "0.4rem",
             "border-inline-end": "2px solid currentcolor",
             "border-bottom": "2px solid currentcolor",
-            "transform": "rotate(-45deg)",
+            "transform": CHEVRON_END,
         },
-        " details[open] > summary::before": {"transform": "rotate(45deg)"},
+        " details[open] > summary::before": {"transform": CHEVRON_DOWN},
         " details > summary:focus-visible": {
             **focus_ring(-2),
         },

@@ -275,7 +275,7 @@ def dialog_body(id: str | Target, /) -> Target:  # noqa: A002
 
 def _close_button(element: str, label: str, /) -> Node:
     return htmx.button(
-        _icons.icon("x"),
+        _icons.icon("x", size="small"),
         type="button",
         command="close",
         commandfor=element,

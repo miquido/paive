@@ -1,11 +1,14 @@
 import math
 from collections.abc import Mapping
+from typing import Literal
 
 import pytest
+from haiway import ctx
 
 from paive import Target
 from paive.branding import PULSE, SPIN, asset_text
 from paive.components import COPY, COPY_CODE, COPY_FROM, COPY_TEXT, STYLES, VISUALLY_HIDDEN, ui
+from paive.components._base import TONE_TEXT
 from paive.components._data import code_block
 from paive.components._feedback import (
     _GAUGE,  # pyright: ignore[reportPrivateUsage]
@@ -19,7 +22,9 @@ from paive.components._feedback import (
     skeleton,
     spinner,
 )
+from paive.components._icons import icon
 from paive.markup import MarkupError, render
+from paive.texts import Texts
 
 HOSTILE = '"><script>alert(1)</script>'
 
@@ -70,7 +75,52 @@ def test_meter_is_a_native_labelled_gauge() -> None:
         '<meter value="0.7" min="0" max="1" low="0.2" high="0.8" optimum="0.1" aria-label="Disk"'
         in html
     )
-    assert '<span aria-hidden="true">70%</span>' in html
+    assert "</span>70%</span>" in html
+
+
+@pytest.mark.parametrize(
+    ("value", "thresholds", "tone"),
+    [
+        # no threshold, or a good middle: a value out of it is beside the good region
+        (0.9, {}, None),
+        (0.5, {"low": 0.2, "high": 0.8}, None),
+        (0.8, {"high": 0.8}, None),
+        (0.81, {"high": 0.8}, "warning"),
+        (0.1, {"low": 0.2}, "warning"),
+        # the less the better
+        (0.2, {"low": 0.2, "high": 0.8, "optimum": 0}, None),
+        (0.8, {"low": 0.2, "high": 0.8, "optimum": 0}, "warning"),
+        (0.9, {"low": 0.2, "high": 0.8, "optimum": 0}, "error"),
+        # the more the better
+        (0.8, {"low": 0.2, "high": 0.8, "optimum": 1}, None),
+        (0.2, {"low": 0.2, "high": 0.8, "optimum": 1}, "warning"),
+        (0.1, {"low": 0.2, "high": 0.8, "optimum": 1}, "error"),
+    ],
+)
+def test_a_meter_tells_a_bad_region_by_an_icon_and_a_word_said_once(
+    value: float, thresholds: Mapping[str, float], tone: Literal["warning", "error"] | None
+) -> None:
+    html = render(meter("Disk", value=value, **thresholds))
+    shown = f"{value:.0%}"
+    if tone is None:
+        assert f'<span aria-hidden="true">{shown}</span>' in html
+        assert f'aria-valuetext="{shown}"' in html
+        return
+
+    word = {"warning": "warning", "error": "critical"}[tone]
+    assert f'aria-valuetext="{shown}, {word}"' in html
+    assert html.count(word) == 1
+    # the icon is in the part hidden from assistive technology, in the readable colour of the tone
+    style = TONE_TEXT[tone]
+    assert style is not None
+    head = html.split('<span aria-hidden="true">')[2]
+    assert f'{style.name}">{render(icon(tone, size="small"))}</span>{shown}</span>' in head
+
+
+@pytest.mark.asyncio
+async def test_the_words_of_a_meter_are_those_of_the_texts() -> None:
+    async with ctx.scope("test", Texts(meter_warning_text="ostrzeżenie")):
+        assert 'aria-valuetext="90%, ostrzeżenie"' in render(meter("Dysk", value=0.9, high=0.8))
 
 
 def test_meter_without_thresholds_writes_none() -> None:

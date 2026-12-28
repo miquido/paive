@@ -217,6 +217,7 @@ export const GLINT_STAR = "pv-glint-star";
 export const GLINT_SPARK = "pv-glint-spark";
 export const TYPING_WAVE = "pv-typing";
 export const LOADER = "loader";
+export const MIRRORED = "mirrored";
 export const FADE = "pvFade";
 export const EASE = "--pv-ease";
 export const LEAVING = "pv-leaving-";
