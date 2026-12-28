@@ -2401,7 +2401,7 @@ def value_list(  # noqa: PLR0913 - the attributes of an input, each one optional
                 css=[FIELD_INPUT, _VALUE_INPUT],
             ),
             htmx.button(
-                icon("x"),
+                icon("x", size="small"),
                 type="button",
                 hidden=hidden,
                 aria_label=remove_name,

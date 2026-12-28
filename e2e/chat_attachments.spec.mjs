@@ -455,6 +455,29 @@ test("the file of a chip is saved while a reply streams, which goes on to its en
   await expect(page).toHaveURL(AT_THE_CHAT);
 });
 
+test("a file chosen while a reply to files streams is held, not on its way", async ({ page }) => {
+  test.setTimeout(SLOW_REPLY);
+  const { area, chips, input, log } = await open(page);
+  await input.setInputFiles([file("first.txt")]);
+  await area.fill(uniqueTitle("slow files"));
+  await area.press("Enter");
+  const stop = page.getByRole("button", { name: "Stop" });
+  await expect(stop).toBeVisible();
+  await expect(chips).toBeHidden();
+
+  await input.setInputFiles([file("second.txt")]);
+  const chip = chips.getByRole("listitem");
+  await expect(chip).toContainText("second.txt");
+  await expect(chip.getByText("Uploading")).toBeHidden();
+  await expect(chip.getByRole("button", { name: "Cancel upload second.txt" })).toBeHidden();
+  await chip.getByRole("button", { name: "Remove second.txt" }).click();
+  await expect(chips).toBeHidden();
+
+  // the reply goes on to its end
+  await expect(log.locator(REPLY)).toContainText(ENDED, { timeout: SLOW_REPLY });
+  await expect(stop).toBeHidden();
+});
+
 test("the page passes axe with chips held and an error shown", async ({ page }) => {
   const { input } = await open(page);
   await input.setInputFiles([

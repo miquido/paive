@@ -441,6 +441,11 @@ Accessibility:
     or reversed, is refused. The value beside the label is `format(value)`; without a `format` it is
     a percentage (`82%`, `formatting.percent`, halves rounded away from zero as in `progress`) for
     the range 0 to 1 and the number otherwise (`decimal`, up to 3 decimals), never the raw float
+- The browser colours the bar of a `meter` by where the value falls among `low`, `high` and
+    `optimum`, as in HTML (without an `optimum` the middle of the range is the good value). A value
+    in a bad region is not told by the colour alone: the icon of a warning (the region beside the
+    good one) or of an error (the one beyond) stands before the value, and the value text ends with
+    `Texts.meter_warning_text` or `meter_error_text` (`82%, warning`, `95%, critical`)
 - `skeleton`, `spinner` and `loading` are statuses: the blocks and the ring are decoration (the
     blocks are the faint `--pv-fill`, no contrast is promised) and the `label` is read. One which is
     on the page before its text is known to the reader is announced; a fragment swapped in with one

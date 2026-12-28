@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping, Sequence
 from math import isfinite
-from typing import Final
+from typing import Final, Literal
 
 from paive._context import state_of
 from paive._hooks import LOADER
@@ -13,6 +13,8 @@ from paive.components._base import (
     MARK_RADIUS,
     SPINNER,
     TEXT_STYLES,
+    TONE_ICONS,
+    TONE_TEXT,
     TONE_TINTS,
     BadgeTone,
     Heading,
@@ -22,6 +24,7 @@ from paive.components._base import (
     adopts_id,
     is_empty,
     own_id,
+    picked,
     styled,
     tone_role,
 )
@@ -73,6 +76,11 @@ _GAUGE_HEAD: Final = htmx.style(
         " > span:first-child": {"font-weight": 500},
         " > span:last-child": {"color": "var(--pv-text)", "font-variant-numeric": "tabular-nums"},
     },
+)
+# the icon of a value in a bad region, 14px as the one of a waterfall, before the value
+_GAUGE_ICON: Final = htmx.style(
+    margin_inline_end="0.25rem",
+    when={" > svg": {"width": "0.875rem", "height": "0.875rem"}},
 )
 # the track of 4px is drawn by the pseudo-elements of the bar, which a browser draws on its own
 # until ``appearance`` is taken away: a bar with a value only - one without has no value to draw
@@ -206,6 +214,7 @@ STYLES: Final = Styles.of(
     _BADGE,
     _GAUGE,
     _GAUGE_HEAD,
+    _GAUGE_ICON,
     _PROGRESS_BAR,
     _PROGRESS_INDETERMINATE,
     _METER_BAR,
@@ -370,6 +379,20 @@ def _default_format(lowest: float, highest: float, /) -> Callable[[float], str]:
     return lambda value: decimal(value, places=3)
 
 
+def _meter_tone(
+    value: float, low: float, high: float, optimum: float, /
+) -> Literal["success", "warning", "error"]:
+    # the colour the browser gives the bar: the region of the range the optimum is in is the good
+    # one, the one beside it a warning, and the far one an error (the gauge regions of HTML)
+    if optimum < low:
+        return "success" if value <= low else "warning" if value <= high else "error"
+
+    if optimum > high:
+        return "success" if value >= high else "warning" if value >= low else "error"
+
+    return "success" if low <= value <= high else "warning"
+
+
 def meter(
     label: str,
     *,
@@ -386,7 +409,10 @@ def meter(
     The native ``meter`` element, named by ``label`` (``aria-label``) with its value written
     beside it, hidden from assistive technology which is given the same text as the value text of
     the element. ``low``, ``high``
-    and ``optimum`` are as in HTML - the browser colours the bar by where the value falls. A range
+    and ``optimum`` are as in HTML - the browser colours the bar by where the value falls. A value
+    beside the good region, or beyond it, is not told by the colour alone: it has the icon of a
+    warning or an error before it, and the value text ends with ``meter_warning_text`` or
+    ``meter_error_text`` of ``Texts`` (``82%, warning``). A range
     which is empty or reversed, a value or a threshold outside of it, or ``low`` above ``high`` is
     refused.
 
@@ -423,10 +449,32 @@ def meter(
     )
     # what is shown is what is read: the visible text is hidden from assistive technology
     shown: str = write(value)
+    texts: Texts = state_of(Texts)
+    tone: Literal["success", "warning", "error"] = _meter_tone(
+        value,
+        lowest if low is None else low,
+        highest if high is None else high,
+        (lowest + highest) / 2 if optimum is None else optimum,
+    )
+    word: str | None = {
+        "success": None,
+        "warning": texts.meter_warning_text,
+        "error": texts.meter_error_text,
+    }[tone]
+    mark: IconName | None = TONE_ICONS.get(tone)
     return htmx.div(
         htmx.div(
             htmx.span(label, aria_hidden=True),
-            htmx.span(shown, aria_hidden=True),
+            htmx.span(
+                None
+                if mark is None
+                else htmx.span(
+                    _icons.icon(mark, size="small"),
+                    css=[_GAUGE_ICON, *picked(TONE_TEXT, tone, "meter tone")],
+                ),
+                shown,
+                aria_hidden=True,
+            ),
             css=_GAUGE_HEAD,
         ),
         htmx.meter(
@@ -437,7 +485,7 @@ def meter(
             high=high,
             optimum=optimum,
             aria_label=label,
-            aria_valuetext=shown,
+            aria_valuetext=shown if word is None else f"{shown}, {word}",
             css=_METER_BAR,
         ),
         css=_GAUGE,

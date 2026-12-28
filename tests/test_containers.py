@@ -2,6 +2,7 @@ import pytest
 
 from paive import FieldMessage
 from paive.components import _containers as containers
+from paive.components._base import CHEVRON_DOWN
 from paive.components._containers import (
     STYLES,
     AccordionItem,
@@ -61,7 +62,7 @@ def test_a_disclosure_is_a_native_details_with_a_summary() -> None:
 
 def test_a_disclosure_draws_a_chevron_which_turns_and_does_not_animate() -> None:
     sheet = _sheet()
-    assert "[open] > summary::before{transform:rotate(45deg)}" in sheet
+    assert f"[open] > summary::before{{transform:{CHEVRON_DOWN}}}" in sheet
     assert "list-style:none" in sheet
     assert "outline:2px solid var(--pv-focus)" in sheet
     assert "transition" not in sheet

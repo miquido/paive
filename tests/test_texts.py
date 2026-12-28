@@ -148,6 +148,9 @@ OUTSIDE_UI = {
     "waterfall_success_text",
     "waterfall_warning_text",
     "waterfall_error_text",
+    # what a meter says of a value in a bad region: said from ``Texts`` alone
+    "meter_warning_text",
+    "meter_error_text",
     # the running word and the words of the events of a span, said from ``Texts`` alone
     "waterfall_running",
     "waterfall_events_text",
@@ -532,6 +535,8 @@ def test_a_text_which_names_a_control_or_is_a_message_is_not_blank() -> None:
         "waterfall_success_text",
         "waterfall_warning_text",
         "waterfall_error_text",
+        "meter_warning_text",
+        "meter_error_text",
     )
     for field in names:
         with pytest.raises(ValidationError, match=field):

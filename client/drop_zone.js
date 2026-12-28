@@ -535,8 +535,8 @@ const rest = (root) => {
   }
 };
 
-const onFinallyRequest = (event) => {
-  const { ctx } = event.detail;
+// the upload of a request is over
+const uploaded = (ctx) => {
   const roots = ctx.pvZones ?? [];
   ctx.pvZones = null;
   for (const root of roots) {
@@ -545,6 +545,20 @@ const onFinallyRequest = (event) => {
       markUploading(root);
     } else {
       rest(root);
+    }
+  }
+};
+
+const onFinallyRequest = (event) => {
+  uploaded(event.detail.ctx);
+};
+
+// a form answered by an event stream, which goes on after its files were taken: those chosen while
+// it is read are not on their way, and Cancel would end the stream
+const onStreamOpen = (event) => {
+  for (const root of document.querySelectorAll(`[${UPLOADING}]`)) {
+    for (const ctx of uploadsOf(root).filter((upload) => upload.sourceElement === event.target)) {
+      uploaded(ctx);
     }
   }
 };
@@ -602,6 +616,7 @@ export const install = () => {
   document.addEventListener("htmx:before:request", onBeforeRequest);
   document.addEventListener("htmx:before:response", onBeforeResponse);
   document.addEventListener("htmx:finally:request", onFinallyRequest);
+  document.addEventListener("htmx:sse:after:connection", onStreamOpen);
   onContent(restoreAll);
   // fired at the window alone; a page may be restored without the back-forward cache too
   globalThis.addEventListener("pageshow", restoreAll);

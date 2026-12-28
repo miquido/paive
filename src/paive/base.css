@@ -595,6 +595,11 @@ body > main > form:last-child {
   --stripe-sign: -1;
 }
 
+/* the chevron of what opens in place points to the end, on the left here (CHEVRON_END, CHEVRON_DOWN) */
+summary:dir(rtl) {
+  --chevron-sign: -1;
+}
+
 /* the icons of the direction of reading (back, on) turn around with the text */
 [data-mirrored]:dir(rtl) svg {
   scale: -1 1;

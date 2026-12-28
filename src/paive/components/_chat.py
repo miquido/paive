@@ -48,6 +48,8 @@ from paive._hooks import (
 from paive._routing import Address, address_for
 from paive._streams import close_source
 from paive.components._base import (
+    CHEVRON_DOWN,
+    CHEVRON_END,
     STATE_MOTION,
     SYNC_DROP,
     TEXT_STYLES,
@@ -340,13 +342,13 @@ _STEP_SUMMARY: Final = htmx.style(
             "margin": "0 0.3rem",
             "border-inline-end": "2px solid currentcolor",
             "border-bottom": "2px solid currentcolor",
-            "transform": "rotate(-45deg)",
+            "transform": CHEVRON_END,
         },
         ":hover": {"background": "var(--pv-fill-ghost-hover)"},
         ":focus-visible": focus_ring(-2),
     },
 )
-_STEP_DETAILS: Final = htmx.style(when={"[open] > summary::before": {"transform": "rotate(45deg)"}})
+_STEP_DETAILS: Final = htmx.style(when={"[open] > summary::before": {"transform": CHEVRON_DOWN}})
 _STEP_BODY: Final = htmx.style(
     display="grid",
     gap="0.4rem",

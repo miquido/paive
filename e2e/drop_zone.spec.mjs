@@ -549,6 +549,46 @@ test("a morph of the zone while its files are sent leaves them uploading", async
   await expect(list.getByRole("button", { name: "Remove one.txt" })).toBeVisible();
 });
 
+test("of two uploads at once, one answered leaves the files uploading and to be cancelled", async ({
+  page,
+}) => {
+  const { input, list } = await open(page);
+  await input.setInputFiles([file("one.txt")]);
+  const held = [];
+  await page.route("**/tasks/check**", async (route) => {
+    const gate = Promise.withResolvers();
+    held.push(gate);
+    await gate.promise;
+    await route.fulfill({ body: "", status: NO_CONTENT }).catch(() => undefined);
+  });
+  // what the cancel button says as each answer comes
+  await page.evaluate(() => {
+    globalThis.trace = [];
+    document.addEventListener("htmx:before:response", () => {
+      const button = document.querySelector('[data-drop-zone-part="cancel"]');
+      globalThis.trace.push(button.getAttribute("aria-disabled"));
+    });
+  });
+  // each request synchronized with another element, so neither replaces the other
+  for (const [index, scope] of ["body", "main"].entries()) {
+    await input.evaluate((element, other) => {
+      element.form.setAttribute("hx-sync", `${other}:drop`);
+      globalThis.htmx.ajax("POST", "/tasks/check", { source: element.form, swap: "none" });
+    }, scope);
+    await expect.poll(() => held.length).toBe(index + 1);
+  }
+
+  const cancel = list.getByRole("button", { name: "Cancel upload one.txt" });
+  held[0].resolve();
+  await expect.poll(() => page.evaluate(() => globalThis.trace)).toEqual(["false"]);
+  await expect(list.getByText("Uploading")).toBeVisible();
+  await expect(cancel).toHaveAttribute("aria-disabled", "false");
+
+  held[1].resolve();
+  await expect(list.getByText("Uploading")).toBeHidden();
+  expect(await page.evaluate(() => globalThis.trace)).toEqual(["false", "true"]);
+});
+
 test("of two zones of one name, only the one whose files are sent shows the upload", async ({
   page,
 }) => {

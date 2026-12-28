@@ -1,30 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Changed
-
-- A `checkbox` and a `radio`, alone or in a group, draw the red edge of an invalid `switch` while
-    they are `aria-invalid`; in the forced-colors mode all three keep the edge of the system.
-- The close button of a `toast`, `dialog` and `sheet` shows its icon at 1rem, the size of an
-    `icon_button`.
-
-### Fixed
-
-- The chevrons of `pagination` point back and on in a right-to-left text.
-- A file of 999 950 to 999 999 bytes is written `1 MB`, not `1 000 kB`, by the server and the
-    script alike (`chat_message`, `chat_composer`, `drop_zone`).
-- `drop_zone`: the files being uploaded keep saying so, with their cancel button, when an answer
-    morphs the zone meanwhile, and two zones of one `name` are told apart: only the ones whose files
-    the request sends show the upload.
-- A file dropped on a `chat_log`, beside the composer, no longer opens in place of the page. A file input in it
-    still takes one.
-- Files pasted into a `chat_composer` are taken when the clipboard writes their names in another
-    Unicode form than the files do (`é` as one character or as two).
-- A `slider` whose value the browser puts back (Back) shows it in its output and its fill, and a swap
-    refills only the sliders which changed. A `chat_composer` and a `drop_zone` take in what the
-    browser put back in them as well: the listeners for a page shown again never ran.
-
 ## 0.8.0
 
 Restyle to revision 3 of the design: the fields, the tabs, the waterfall and the graph, the chat, the
@@ -139,6 +114,8 @@ code and data views and the charts. Changes of the look which applications notic
     (`Texts.chat_composer_keys_text`, `Enter sends, Shift+Enter adds a line`), in place of its
     `hint`.
 - The icon `"arrow-down"`.
+- `Texts.meter_warning_text` (`warning`) and `Texts.meter_error_text` (`critical`): what a `meter` says
+    of a value in a bad region (see Changed).
 
 ### Changed
 
@@ -236,6 +213,13 @@ code and data views and the charts. Changes of the look which applications notic
     words and 22px lines; `markdown` with 8px between blocks, quieter table
     cells, inline code on `--pv-surface-2` and quotes with a 3px rail; the status of `copy_button`
     with a check.
+- **Breaking:** a `meter` no longer tells a value in a bad region of its thresholds by the colour of
+    its bar alone: the icon of a warning or an error stands before the value, and the value text
+    (`aria-valuetext`) ends with a word of `Texts` (`86%, warning`, `95%, critical`).
+- A `checkbox` and a `radio`, alone or in a group, draw the red edge of an invalid `switch` while
+    they are `aria-invalid`; in the forced-colors mode all three keep the edge of the system.
+- The close button of a `toast`, `dialog` and `sheet` and the remove button of a `value_list` show
+    their icon at 1rem, the size of an `icon_button`.
 - **Breaking:** haiway `~=0.75.1` is required (was `~=0.74.2`), so applications move to haiway
     0.75.1 or a later 0.75 release with paive. paive uses none of the APIs whose breaking changes
     0.75.0 and 0.75.1 bring, and needed no change for it; see the changelog of haiway for the
@@ -247,6 +231,20 @@ code and data views and the charts. Changes of the look which applications notic
     wide breakpoint, as the sidebar layout does.
 - The mark of a changed choice (`ui.unsaved_status`) stays the same element when content elsewhere in
     the page is swapped: every swap took each mark out and wrote it again.
+- In a right-to-left text the chevrons of `pagination` point back and on, and those of what opens in
+    place (`accordion`, `disclosure`, `json_view`, `text_diff`, `waterfall`, the steps of a chat, the
+    data of a chart) point to the end while closed and down while open: they were the wrong way.
+- A file of 999 950 to 999 999 bytes is written `1 MB`, not `1 000 kB`, by the server and the
+    script alike (`chat_message`, `chat_composer`, `drop_zone`).
+- `drop_zone`: the files being uploaded keep saying so, with their cancel button, when an answer
+    morphs the zone meanwhile, and two zones of one `name` are told apart: only the ones whose files
+    the request sends show the upload. Files the browser puts back in it (Back) are listed.
+- A file dropped on a `chat_log`, beside the composer, no longer opens in place of the page. What the
+    log holds (a drop zone, a file input) still takes one.
+- Files pasted into a `chat_composer` are taken when the clipboard writes their names in another
+    Unicode form than the files do (`é` as one character or as two).
+- A `slider` whose value the browser puts back (Back) shows it in its output and its fill, and a swap
+    refills only the sliders which changed.
 
 ## 0.7.1
 
