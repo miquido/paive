@@ -328,6 +328,39 @@ app = application(ServerContext(), routes=declared(home, task_page))
     `datetime` without a time zone, `"/"`, `"."` or `".."` in the path.
 - In a test call it: `await task_page(task_id=7)`.
 
+The form of an action is its first parameter, a `Submitted` of the `State` which `bind_form` reads:
+
+```python
+from haiway import State
+from starlette.responses import Response
+
+from paive import FormErrors, Submitted, action, ui, update
+
+
+class TaskForm(State):
+    title: str
+
+
+@action("/tasks/{task_id}", method="put", limit=65_536, strip=True)
+async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response:
+    match submitted.result:
+        case FormErrors() as errors:  # answer the form again, from submitted.values
+            return update(ui.error_summary(*errors.messages, id="errors"), status_code=422)
+
+        case task:
+            return update(ui.toast(f"{task.title} saved", tone="success"))
+```
+
+- `limit` (bytes of the whole body) is required with a `Submitted` and refused without one; `strip`
+    and `messages` are those of `bind_form`. Urlencoded and multipart forms are both read, by the
+    content type. Above the limit is a `413`, no form a `400`, a bad address a `404` with the body
+    unread, all without the handler.
+- `submitted.values` are all the texts as sent (blank ones too), `submitted.files` the files by field.
+- `save_task.at(task_id=7)` leaves the form out; a call takes it first:
+    `await save_task(Submitted(values={}, files={}, result=TaskForm(title="A")), task_id=7)`.
+- Do not read the body again. Without a `Submitted` nothing is read: use `current_request()`.
+- With `method="delete"` htmx sends the fields in the query: take a `State` parameter instead.
+
 ## Reading requests
 
 - `current_request()` is the Starlette `Request` of the request being served, the same one for every

@@ -1,7 +1,8 @@
 """Declared handlers which the type checker has to accept and to refuse.
 
 Never executed; the lines carrying ``pyright: ignore`` are the ones which must not type check, as in
-``markup_typing``. The behaviour is tested in ``tests/test_screens.py``.
+``markup_typing``. The behaviour is tested in ``tests/test_screens.py``
+and ``tests/test_submitted.py``.
 """
 
 import sys
@@ -18,9 +19,11 @@ from paive import (
     ActionHandler,
     Address,
     Endpoint,
+    FormErrors,
     FragmentHandler,
     Handler,
     ScreenHandler,
+    Submitted,
     action,
     address,
     application,
@@ -63,6 +66,29 @@ async def add_task() -> Response:
     return Response()
 
 
+class TaskForm(State):
+    title: str
+
+
+@action("/tasks/{task_id}", method="patch", limit=1_000, strip=True, messages={"title": "Name it"})
+async def edit_task(
+    submitted: Submitted[TaskForm], task_id: int, *, tab: Literal["details", "history"] = "details"
+) -> Response:
+    match submitted.result:
+        case FormErrors() as errors:
+            assert_type(errors, FormErrors)
+
+        case form:
+            assert_type(form, TaskForm)
+
+    return Response()
+
+
+@action("/tasks/new", limit=1_000)
+async def new_task(submitted: Submitted[TaskForm]) -> Response:
+    return Response()
+
+
 async def plain(request: Request) -> Response:
     return Response()
 
@@ -91,6 +117,17 @@ def accepted() -> None:
     application(routes=[*declared(task_page), Route("/plain", plain)])
     application(routes=declared(task_page))
     Mount("/admin", routes=declared(tasks))
+    submitted = Submitted(values={}, files={}, result=TaskForm(title="A"))
+    assert_type(submitted, Submitted[TaskForm])
+    assert_type(edit_task.at(task_id=7, tab="history"), Endpoint)
+    assert_type(edit_task(submitted, task_id=7), Awaitable[Response])
+    edit_task.at(7)
+    new_task.at()
+    new_task(submitted)
+    bare_calls: ActionHandler[[], [Submitted[TaskForm]]] = new_task
+    ui.button("Save", Action(endpoint=edit_task.at(task_id=7)))
+    ui.button("New", Action(endpoint=bare_calls))
+    declared(edit_task, new_task)
 
 
 def refused() -> None:
@@ -110,6 +147,41 @@ def refused() -> None:
     screen("/x")(texts)  # pyright: ignore[reportArgumentType]
     task: ScreenHandler[[int]] = save_task  # pyright: ignore[reportAssignmentType]
     task.at(1)
+    refused_forms(Submitted(values={}, files={}, result=TaskForm(title="A")))
+
+
+def refused_forms(submitted: Submitted[TaskForm]) -> None:
+    edit_task.at(submitted, 7)  # pyright: ignore[reportCallIssue]
+    edit_task.at()  # pyright: ignore[reportCallIssue]
+    edit_task(7)  # pyright: ignore[reportCallIssue]
+    edit_task(submitted)  # pyright: ignore[reportCallIssue]
+    edit_task(submitted, task_id="x")  # pyright: ignore[reportArgumentType]
+    edit_task(Submitted(values={}, files={}, result=Query()), 7)  # pyright: ignore[reportArgumentType]
+    new_task.at(submitted)  # pyright: ignore[reportCallIssue]
+    new_task()  # pyright: ignore[reportCallIssue]
+    same: ActionHandler[[]] = new_task  # pyright: ignore[reportAssignmentType]
+    same.at()
+    # a limit without a form, and a form which is not first
+    action("/x", limit=1)(unformed)  # pyright: ignore[reportArgumentType]
+    action("/x", limit=1)(formed_second)  # pyright: ignore[reportArgumentType]
+    action("/x", limit="1")  # pyright: ignore[reportArgumentType]
+    action("/x", strip=True)  # pyright: ignore[reportCallIssue]
+    action("/x", messages={})  # pyright: ignore[reportCallIssue]
+    # a form without a limit is an address which asks for the form: no error where it is declared,
+    # but where the address is written
+    action("/x")(formed).at()  # pyright: ignore[reportCallIssue]
+
+
+async def unformed(value: int) -> Response:
+    return Response()
+
+
+async def formed(submitted: Submitted[TaskForm]) -> Response:
+    return Response()
+
+
+async def formed_second(value: int, submitted: Submitted[TaskForm]) -> Response:
+    return Response()
 
 
 def synchronous(value: int) -> Response:

@@ -1,18 +1,27 @@
-from collections.abc import Awaitable, Callable, MutableMapping, Sequence
+from collections.abc import (
+    Awaitable,
+    Callable,
+    Mapping,
+    MutableMapping,
+    Sequence,
+)
 from dataclasses import dataclass
-from types import ModuleType
-from typing import Final, Literal, final, get_args, override
+from types import MappingProxyType, ModuleType
+from typing import Concatenate, Final, Literal, final, get_args, overload, override
 
+from haiway import State
 from starlette.responses import Response
 from starlette.routing import Route
 
 from paive._params import Parameters
 from paive._routing import DeclaredHandler, DeclaredRoute
+from paive._submitted import FormRules, Submitted
 
 __all__ = (
     "ActionHandler",
     "FragmentHandler",
     "ScreenHandler",
+    "Submitted",
     "action",
     "declared",
     "fragment",
@@ -24,9 +33,10 @@ type _ActionMethod = Literal["post", "put", "patch", "delete"]
 _ACTION_METHODS: Final[Sequence[str]] = get_args(_ActionMethod.__value__)
 
 
+# ``P`` given twice below, as ``typing`` refuses a base which leaves it to the default
 @final
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
-class ScreenHandler[**P](DeclaredHandler[P]):
+class ScreenHandler[**P](DeclaredHandler[P, P]):
     """A page of the application, made by ``screen`` only.
 
     An address wherever paive takes one: itself when every parameter has a default, else
@@ -36,7 +46,7 @@ class ScreenHandler[**P](DeclaredHandler[P]):
 
 @final
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
-class FragmentHandler[**P](DeclaredHandler[P]):
+class FragmentHandler[**P](DeclaredHandler[P, P]):
     """What a page asks for with ``GET`` and is no page itself, made by ``fragment`` only.
 
     An address wherever paive takes one: itself when every parameter has a default, else
@@ -46,11 +56,12 @@ class FragmentHandler[**P](DeclaredHandler[P]):
 
 @final
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
-class ActionHandler[**P](DeclaredHandler[P]):
+class ActionHandler[**P, **C = P](DeclaredHandler[P, C]):
     """A change of something, made by ``action`` only.
 
     An address wherever paive takes one: itself when every parameter has a default, else
-    ``handler.at(...)``. Called, it calls its function.
+    ``handler.at(...)``. Called, it calls its function. ``P`` is what ``at`` takes and ``C`` what
+    the call does: the same, but for the ``Submitted`` form, which the call takes first.
     """
 
     _method: _ActionMethod
@@ -152,9 +163,36 @@ def fragment[**P](path: str, /) -> Callable[[Callable[P, Awaitable[Response]]], 
     return declare
 
 
+@overload
 def action[**P](
     path: str, /, *, method: Literal["post", "put", "patch", "delete"] = "post"
-) -> Callable[[Callable[P, Awaitable[Response]]], ActionHandler[P]]:
+) -> Callable[[Callable[P, Awaitable[Response]]], ActionHandler[P]]: ...
+
+
+@overload
+def action[F: State, **P](
+    path: str,
+    /,
+    *,
+    method: Literal["post", "put", "patch", "delete"] = "post",
+    limit: int,
+    strip: bool = False,
+    messages: Mapping[str, str] | None = None,
+) -> Callable[
+    [Callable[Concatenate[Submitted[F], P], Awaitable[Response]]],
+    ActionHandler[P, Concatenate[Submitted[F], P]],
+]: ...
+
+
+def action(
+    path: str,
+    /,
+    *,
+    method: Literal["post", "put", "patch", "delete"] = "post",
+    limit: int | None = None,
+    strip: bool = False,
+    messages: Mapping[str, str] | None = None,
+) -> Callable[[Callable[..., Awaitable[Response]]], ActionHandler[...]]:
     """Declare a change: an async function which answers ``method`` requests of ``path``.
 
     ::
@@ -164,14 +202,38 @@ def action[**P](
 
         ui.button("Delete", Action(endpoint=delete_task.at(task_id=7)))
 
-    Its parameters are the address, as ``screen`` says; the body of the request is not read.
+    Its parameters are the address, as ``screen`` says. One which is sent a form takes it as a
+    ``Submitted`` before them, and says how many bytes it reads::
+
+        @action("/tasks/{task_id}", method="put", limit=65_536)
+        async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response: ...
+
+    The form is urlencoded or ``multipart/form-data``, as its content type says, and read by
+    ``bind_form`` once the address is; ``submitted.result`` is the ``TaskForm`` or the
+    ``FormErrors``, which the function answers itself. A body above the limit is answered ``413``,
+    one which is no such form ``400``, both before the function is called. ``save_task.at`` does not
+    take the form, and a call of ``save_task`` does.
+
+    The body is read then: reading it again through ``current_request()`` fails with the
+    ``RuntimeError`` of Starlette. An action without a ``Submitted`` reads no body, so the function
+    may read it, through ``current_request()``.
 
     Parameters
     ----------
     path : str
         The path, as ``screen`` takes it.
     method : Literal["post", "put", "patch", "delete"]
-        The method of the request.
+        The method of the request. htmx sends the fields of a ``"delete"`` in the query and no
+        body: read them with a parameter which is a ``State``, not with a ``Submitted``.
+    limit : int
+        The most bytes of the body of a form, its files included; at least 1. Given with a
+        ``Submitted``, which needs it, and only then.
+    strip : bool
+        Whether the texts of the form lose their surrounding whitespace, as ``bind_form`` says.
+        Only for a ``Submitted``, whose ``values`` stay as they were sent.
+    messages : Mapping[str, str] | None
+        The messages of the fields of the form, as ``bind_form`` takes them. Only for a
+        ``Submitted``.
 
     Returns
     -------
@@ -181,13 +243,27 @@ def action[**P](
     Raises
     ------
     ValueError
-        As ``screen`` does, or when ``method`` is another one.
+        As ``screen`` does, when ``method`` is another one, or ``limit`` is no positive ``int``.
     TypeError
-        As ``screen`` does.
+        As ``screen`` does; for a ``Submitted`` without a ``limit``, one which is not the first
+        parameter or has a default, a second one, one which does not say its ``State``, or whose
+        ``State`` ``bind_form`` cannot read; for ``limit``, ``strip`` or ``messages`` without a
+        ``Submitted``, and ``messages`` of no field of it.
     """
 
-    def declare(function: Callable[P, Awaitable[Response]]) -> ActionHandler[P]:
-        return ActionHandler(Parameters.of(function, path), method)
+    rules: FormRules | None = None
+    if limit is not None:
+        # an infinity or a ``nan`` would be no limit at all
+        if type(limit) is not int or limit < 1:
+            raise ValueError(f"The limit of a form is a positive number of bytes, not {limit!r}")
+
+        rules = FormRules(limit=limit, strip=strip, messages=MappingProxyType(dict(messages or {})))
+
+    elif strip or messages is not None:
+        raise TypeError("strip= and messages= are for a Submitted form, which needs a limit= too")
+
+    def declare(function: Callable[..., Awaitable[Response]]) -> ActionHandler[...]:
+        return ActionHandler(Parameters.of(function, path, rules=rules), method)
 
     return declare
 

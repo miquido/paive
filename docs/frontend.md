@@ -565,6 +565,78 @@ app = application(ServerContext(), routes=declared(tasks, task_page, delete_task
 - The function is given no request: `current_request()` is the one being served. In a test call the
     handler as the function it is, `await task_page(task_id=7)`
 
+An action which is sent a form takes it as its first parameter, a `Submitted` of the `State` it is
+read as, and says with `limit` how many bytes it reads:
+
+```python
+from collections.abc import Mapping, Sequence
+
+from haiway import State
+from haiway.starlette import ServerContext
+from starlette.responses import Response
+
+from paive import (
+    FormErrors,
+    Node,
+    Submitted,
+    action,
+    application,
+    declared,
+    page,
+    screen,
+    ui,
+    update,
+    view,
+)
+
+
+class TaskForm(State):
+    title: str
+
+
+@view
+def task_form(task_id: int, values: Mapping[str, Sequence[str]], error: str | None) -> Node:
+    return ui.form(
+        ui.field("Title", name="title", value=" ".join(values.get("title", ())), error=error),
+        ui.button("Save"),
+        endpoint=save_task.at(task_id=task_id),
+        method="put",
+    )
+
+
+@screen("/")
+async def first_task() -> Response:
+    return page("Task", task_form(1, {}, None))
+
+
+@action("/tasks/{task_id}", method="put", limit=65_536, messages={"title": "Enter a title"})
+async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response:
+    match submitted.result:
+        case FormErrors() as errors:
+            form = task_form(task_id, submitted.values, errors.fields.get("title"))
+            return update(form, status_code=422)
+
+        case task:
+            return update(ui.toast(f"{task.title} saved", tone="success"))
+
+
+app = application(ServerContext(), routes=declared(first_task, save_task))
+```
+
+- `submitted.result` is what `bind_form` made of the form: the `State`, or the `FormErrors` which
+    the handler answers itself, with `422`. `submitted.values` are the texts as sent, to write the
+    form again, and `submitted.files` the files of a `multipart/form-data` form by the name of their
+    field. `strip` and `messages` of `bind_form` are given to `action`
+- `limit` is required with a `Submitted` and refused without one. A body above it is answered `413`
+    and one which is no form `400`, as a page or a toast, before the handler is called; a bad
+    address is a `404` before the body is read
+- `save_task.at(...)` leaves the form out, and a call takes it first:
+    `await save_task(Submitted(values={}, files={}, result=TaskForm(title="A")), task_id=7)`
+- The body is read once: `current_request()` still has the headers, but no body. An action without a
+    `Submitted` reads none, and may read it itself with the readers of `paive.serving`
+- htmx sends the fields of a `DELETE` in the query: give such an action a `State` parameter, not a
+    `Submitted`
+
 ## Pages
 
 `paive.pages` has what every page needs:

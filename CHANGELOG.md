@@ -14,6 +14,11 @@
     paive takes one, and so is the handler itself when nothing has to be given.
     `declared(*sources)` makes the routes of the handlers of modules, and of single handlers, for
     `routes=` or a `Mount`, beside plain `Route`s.
+- `Submitted[F]`, the form of a declared action, its first parameter:
+    `@action(path, limit=65_536)` on `async def save(submitted: Submitted[TaskForm], ...)`. It has the
+    `values` as sent, the `files` and the `result`, the `TaskForm` or the `FormErrors` of `bind_form`,
+    whose `strip` and `messages` `action` takes too. `limit`, the most bytes of the body, is
+    required with it; a larger body is a `413`, one which is no form a `400`.
 - `Handler`, and so `Address`, includes the declared handlers.
 - `ui.code(text)`: a short piece of code in running text, with the look of a span of code of
     `ui.markdown`.

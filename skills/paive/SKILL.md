@@ -114,7 +114,8 @@ knows every element, attribute and CSS property: let it correct you.
 - A handler may declare its address instead of a `Route`: `@screen("/tasks/{task_id}")`,
     `@fragment(path)`, `@action(path, method="put")` on an async function whose typed parameters
     are the path and the query, served by `routes=declared(module, handler)` and addressed by
-    `task_page.at(task_id=7)`, see [serving](references/serving.md).
+    `task_page.at(task_id=7)`, see [serving](references/serving.md). An action takes its form as
+    `submitted: Submitted[TaskForm]`, first, with `@action(path, limit=<bytes>)`.
 - Text addresses still work. A relative one (`hx_get="items"`) resolves against the page URL
     (`tasks` from `/tasks/3` is `/tasks/tasks`): use it only between pages at the same depth.
 - Read forms and bodies with `read_form(request, limit=...)` / `read_body(request, limit=...)`. They
