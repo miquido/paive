@@ -6,7 +6,15 @@ used: a value which no address carries is refused, never written as another one.
 """
 
 import re
-from collections.abc import Awaitable, Callable, Mapping, MutableMapping, Sequence, Set
+from collections.abc import (
+    Awaitable,
+    Callable,
+    Mapping,
+    MutableMapping,
+    MutableSequence,
+    Sequence,
+    Set,
+)
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from inspect import (
@@ -53,10 +61,15 @@ _PLACEHOLDER: Final = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)(:path)?\}")
 # a path with a ``_`` for each placeholder: no brace of one written otherwise, nothing which ends a
 # path or is decoded before it is matched, and one ``/`` first - two lead to another host
 _LITERAL: Final = re.compile(r"/(?!/)[^{}?#%\\\s]*")
+# the segments a browser resolves before it sends a path, so no route is asked for them
+_DOTS: Final[Set[str]] = frozenset({".", ".."})
 
 # the convertors Starlette matches a path with, where the text alone tells the type; any other is
 # one segment of text, which the form binding reads
 _CONVERTORS: Final[Mapping[FieldKind, str]] = MappingProxyType({"int": ":int", "uuid": ":uuid"})
+
+# what a segment of a path matches, the narrower first (see ``Parameters.order``)
+_TEXT, _MIXED, _WHOLE, _REST = range(4)
 
 
 @final
@@ -94,15 +107,18 @@ class Parameters:
         ------
         ValueError
             When ``path`` is not one: it does not start with a single ``/``, holds a character a
-            path cannot, writes a parameter otherwise than ``{name}`` or ``{name:path}``, or twice.
+            path cannot or a segment ``.`` or ``..``, writes a parameter otherwise than ``{name}``
+            or ``{name:path}``, or twice.
         TypeError
             When the function is not async, or has a parameter an address cannot hold.
         """
-        if _LITERAL.fullmatch(_PLACEHOLDER.sub("_", path)) is None:
+        literal: str = _PLACEHOLDER.sub("_", path)
+        if _LITERAL.fullmatch(literal) is None or not _DOTS.isdisjoint(literal.split("/")):
             raise ValueError(
                 f"The path {path!r} of a handler starts with one '/', has no '?', '#', '%', "
-                "'\\' or whitespace, and names a parameter as {name} - its type is the annotation "
-                "of the parameter - or {name:path} for a text with '/'"
+                "'\\', whitespace or segment '.' or '..', and names a parameter as "
+                "{name} - its type is the annotation of the parameter - or {name:path} for a text "
+                "with '/'"
             )
 
         if not (isfunction(function) or ismethod(function)) or not iscoroutinefunction(function):
@@ -119,7 +135,7 @@ class Parameters:
         called: Signature = signature(function)
         kind: type[State] = _record(function, called, hints)
         shapes: Mapping[str, FieldShape] = {shape.name: shape for shape in field_shapes(kind)}
-        in_path: Set[str] = _checked_path(kind, called, hints, shapes, path)
+        in_path: Set[str] = _checked_path(kind, called, shapes, path)
         route: str = _PLACEHOLDER.sub(
             lambda found: f"{{{found[1]}{found[2] or _CONVERTORS.get(shapes[found[1]].kind, '')}}}",
             path,
@@ -141,6 +157,44 @@ class Parameters:
         """The name of the function, for the messages."""
         return f"{self.kind.__module__}.{self.kind.__qualname__}"
 
+    @property
+    def in_query(self) -> Set[str]:
+        """The names the query of an address may have a value for."""
+        return self.shapes.keys() - self.in_path
+
+    @property
+    def shape(self) -> str:
+        """The path without the names and the types of its parameters."""
+        return self.template.format_map(dict.fromkeys(self.in_path, "{}"))
+
+    @property
+    def order(self) -> Sequence[tuple[int, int]]:
+        """What tells which of two paths is tried first: the lower one, which is the narrower.
+
+        A rank for each segment: a text; a text with parameters, the longer text first; a
+        parameter. A ``{name:path}`` goes on past its segment, so all the path left there has one
+        rank, the longer text first.
+        """
+        marked: str = self.template.format_map(
+            {name: "{:}" if f"{{{name}:path}}" in self.route else "{}" for name in self.in_path}
+        )
+        segments: Sequence[str] = marked.split("/")
+        ranks: MutableSequence[tuple[int, int]] = []
+        for index, segment in enumerate(segments):
+            if "{:}" in segment:
+                rest: str = "/".join(segments[index:])
+                ranks.append((_REST, -len(rest.replace("{:}", "").replace("{}", ""))))
+                break
+
+            text: str = segment.replace("{}", "")
+            if text == segment:
+                ranks.append((_TEXT, 0))
+
+            else:
+                ranks.append((_MIXED, -len(text)) if text else (_WHOLE, 0))
+
+        return ranks
+
     def read(self, path: Mapping[str, Any], query: QueryParams, /) -> Mapping[str, Any] | None:
         """The arguments of the function from an address, ``None`` when it names nothing."""
         sent: MutableMapping[str, Sequence[str]] = {
@@ -154,6 +208,10 @@ class Parameters:
 
             case state:
                 return {name: getattr(state, name) for name in self.signature.parameters}
+
+    def reads(self, path: Mapping[str, str], query: QueryParams, /) -> bool:
+        """Whether an address with these texts, one for each parameter of the path, is answered."""
+        return self._is_path(path) and self.read(path, query) is not None
 
     def write(self, given: Mapping[str, Any], /) -> Written:
         """The texts of an address which is read back as the arguments ``given``.
@@ -179,7 +237,9 @@ class Parameters:
             raise MarkupError(f"{self.name}.at was given a value it cannot write: {exc}") from exc
 
         path: Mapping[str, str] = {key: texts[key][0] for key in self.in_path}
-        self._check_path(path)
+        if not self._is_path(path):
+            raise self._unwritable(path)
+
         match self._bound(texts, listed=()):
             case FormErrors(fields=fields):
                 raise self._unwritable(fields)
@@ -239,19 +299,18 @@ class Parameters:
             },
         )
 
-    def _check_path(self, path: Mapping[str, str], /) -> None:
+    def _is_path(self, path: Mapping[str, str], /) -> bool:
         # matched as the router matches it: a sign, a ``/`` or a line break is no text of a segment,
         # and two parameters in one segment may be split otherwise. A browser resolves the segments
         # ``.`` and ``..``, escaped too, and reads a host after ``//``
         written: str = self.template.format_map(path)
         matched: re.Match[str] | None = self.pattern.match(written)
-        if (
-            matched is None
-            or matched.groupdict() != path
-            or written.startswith("//")
-            or not {".", ".."}.isdisjoint(written.split("/"))
-        ):
-            raise self._unwritable(path)
+        return (
+            matched is not None
+            and matched.groupdict() == path
+            and not written.startswith("//")
+            and _DOTS.isdisjoint(written.split("/"))
+        )
 
     def _unwritable(self, names: Mapping[str, str] | Sequence[str], /) -> MarkupError:
         return MarkupError(
@@ -311,7 +370,6 @@ def _record(
 def _checked_path(
     kind: type[State],
     called: Signature,
-    hints: Mapping[str, Any],
     shapes: Mapping[str, FieldShape],
     path: str,
     /,

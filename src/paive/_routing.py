@@ -20,6 +20,7 @@ from weakref import WeakKeyDictionary
 
 from haiway import ContextMissing, ContextStateMissing, State, ctx
 from starlette.convertors import PathConvertor
+from starlette.datastructures import QueryParams
 from starlette.endpoints import HTTPEndpoint
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
@@ -49,6 +50,7 @@ __all__ = (
     "carry",
     "comparable",
     "current_request",
+    "index_routes",
     "resolve",
     "root_of",
     "routing",
@@ -93,7 +95,8 @@ class DeclaredHandler[**P]:
             When no address is read back as the values given: a blank text, an empty sequence or
             ``None`` where the default is another value, a ``datetime`` without a time zone, a value
             outside its ``Length`` or ``Bounds``; and in the path a negative number, ``"."``,
-            ``".."`` or a ``/`` (but for a parameter written ``{name:path}``).
+            ``".."`` or a ``/`` (but for a parameter written ``{name:path}``). Validate a text
+            which a user gave before it is written.
         """
         try:
             given: Mapping[str, Any] = self.parameters.signature.bind(*args, **kwargs).arguments
@@ -142,7 +145,8 @@ class Endpoint(State):
     query : Mapping[str, str | int | Sequence[str | int]]
         The query of the address, in the order given; a sequence repeats its key. Empty for none.
         Within an application with a ``Localization`` the parameter of the language of the request
-        is added to it when that is not the default one, unless the query sets it.
+        is added to it when that is not the default one, unless the query sets it or the handler
+        is a declared one with a parameter of its own of that name.
 
     Notes
     -----
@@ -190,7 +194,7 @@ def _endpoint(handler: DeclaredHandler[...], written: Written, /) -> Endpoint:
 
 @final
 class DeclaredRoute(Route):
-    """The route of a declared handler (internal), which is found by it as by its endpoint."""
+    """The route of a declared handler (internal), which is found by the handler alone."""
 
     def __init__(self, handler: DeclaredHandler[...], /) -> None:
         parameters: Parameters = handler.parameters
@@ -206,7 +210,12 @@ class DeclaredRoute(Route):
                 # says nothing of what was sent
                 raise HTTPException(HTTPStatus.NOT_FOUND)
 
-            return await parameters.function(**given)
+            current: _Routing | None = _served(request)
+            if current is None:
+                return await parameters.function(**given)
+
+            with ctx.updating(current):
+                return await parameters.function(**given)
 
         super().__init__(parameters.route, endpoint, methods=[handler.method])
         self.handler: Final = handler
@@ -280,13 +289,27 @@ def _walk(
             _walk(route.routes, prefix, parametrised, hosted or route.host, entries)
 
         elif isinstance(route, Route):
+            if isinstance(route.endpoint, DeclaredHandler):
+                raise MarkupError(
+                    f"Route({route.path!r}, ...) is given the declared handler "
+                    f"{_name_of(route.endpoint)}, which has its own path and method: route it by "
+                    "declared(handler), or by declared(module)"
+                )
+
+            # a declared handler by itself alone: its endpoint reads what the address leaves out
+            handler: Any = route.handler if isinstance(route, DeclaredRoute) else route.endpoint
             entry = _Entry(prefix=prefix, route=route, parametrised=parametrised, hosted=hosted)
-            entries.setdefault(_key(route.endpoint), []).append(entry)
-            if isinstance(route, DeclaredRoute):
-                entries.setdefault(_key(route.handler), []).append(entry)
+            entries.setdefault(_key(handler), []).append(entry)
 
 
-def _built(routes: Sequence[BaseRoute], /) -> _Index:
+def index_routes(routes: Sequence[BaseRoute], /) -> _Index:
+    """The routes by their handlers, those of the mounts included (internal).
+
+    Raises
+    ------
+    MarkupError
+        When a declared handler is given to a ``Route``, which could not call it.
+    """
     entries: MutableMapping[Hashable, MutableSequence[_Entry]] = {}
     _walk(routes, "", None, None, entries)
     return _Index(source=routes, size=len(routes), entries=entries)
@@ -302,12 +325,12 @@ def _index_of(provider: Any, /) -> _Index:
 
     except TypeError:
         # nothing to key the index by (a provider which cannot be weakly referenced)
-        return _built(routes)
+        return index_routes(routes)
 
     # the routes are the same list while the application is the same, one added to it is seen by
     # its length - the check does not look at each route
     if index is None or index.source is not routes or index.size != len(routes):
-        index = _built(routes)
+        index = index_routes(routes)
         _INDEXES[provider] = index
 
     return index
@@ -328,21 +351,30 @@ class _Routing(State):
 class Carried(State):
     """Query parameters which every address resolved in the request carries (internal).
 
-    ``resolve`` appends each one the query of the ``Endpoint`` does not set itself; plain text
-    addresses are left as they are. Empty unless a middleware enters it - the localization
-    middleware does, with the language of the request.
+    ``resolve`` appends each one the query of the ``Endpoint`` does not set itself and no parameter
+    a declared handler has in its query is named as; plain text addresses are left as they are.
+    Empty unless a middleware enters it - the localization middleware does, with the language of
+    the request.
     """
 
     query: Mapping[str, str] = MappingProxyType({})
 
 
-def carried_query(query: Mapping[str, QueryValue], /) -> Mapping[str, QueryValue]:
+def carried_query(handler: Handler, query: Mapping[str, QueryValue], /) -> Mapping[str, QueryValue]:
     """``query`` with the parameters the request carries, those it does not set itself (internal).
 
-    The one place which says how a resolved address takes them on.
+    The one place which says how a resolved address takes them on: a parameter which a declared
+    ``handler`` has in its query is left out for its default, so it is not carried.
     """
-    carried: Mapping[str, str] = state_of(Carried).query
-    return {**query, **{name: value for name, value in carried.items() if name not in query}}
+    own: Set[str] = (
+        handler.parameters.in_query if isinstance(handler, DeclaredHandler) else frozenset()
+    )
+    carried: Mapping[str, str] = {
+        name: value
+        for name, value in state_of(Carried).query.items()
+        if name not in query and name not in own
+    }
+    return {**query, **carried}
 
 
 def carry(address: str, /) -> str:
@@ -406,6 +438,28 @@ class RoutingMiddleware:
             await self._app(scope, receive, send)
 
 
+def _served(request: Request, /) -> _Routing | None:
+    # the routing state with the ``request`` of a declared handler, which is given none and reads
+    # the current one: a middleware below ``routing()`` may have read or replaced the body, which
+    # only the request made after it tells. The same channel keeps the request it has, which may
+    # hold a body read already. ``None`` without the middleware
+    try:
+        current: _Routing = ctx.state(_Routing)
+
+    except ContextMissing, ContextStateMissing:
+        return None
+
+    known: Request | WebSocket = current.connection
+    if (
+        isinstance(known, Request)
+        and known.scope is request.scope
+        and known.receive is request.receive
+    ):
+        return current
+
+    return current.updating(connection=request)
+
+
 def _routing_state(*, outside: str, subject: str) -> _Routing:
     # ``outside`` words the failure outside a request, ``subject`` what is not known without the
     # routing middleware; the remedy is the same for both
@@ -436,10 +490,12 @@ def current_request() -> Request:
     Read the body through this request or through the one given to the handler, never both: the
     body is sent once, so the second gets only what the first left unread - and once the first read
     all of it, the second waits until the client disconnects (and then raises Starlette's
-    ``ClientDisconnect``). The ``max_body_size`` of a ``Route`` or a
-    ``Mount`` limits a body read through ``current_request()`` only when the application sets a
-    ``max_body_size`` of its own: read a body with a limit of its own - ``read_body``,
-    ``read_form``, ``read_multipart``.
+    ``ClientDisconnect``). In a declared handler, which is given no request, it is the request as
+    the middleware of the application passed it on; a middleware which reads the body does so from
+    the request it is given, not from this one. For any other handler the ``max_body_size`` of a
+    ``Route`` or a ``Mount`` limits a body read through ``current_request()`` only when the
+    application sets a ``max_body_size`` of its own. Read a body with a limit of its own -
+    ``read_body``, ``read_form``, ``read_multipart``.
 
     Returns
     -------
@@ -536,6 +592,10 @@ def _verbs(route: Route, /) -> Set[str] | None:
     return frozenset(method.lower() for method in route.methods) - {"head"}
 
 
+def _given(params: Mapping[str, str | int], /) -> str:
+    return ", ".join(f"{name}={value!r}" for name, value in params.items()) or "none"
+
+
 def _refused(
     handler: Handler,
     params: Mapping[str, str | int],
@@ -545,7 +605,7 @@ def _refused(
 ) -> MarkupError:
     named, reserved = searched.named, searched.reserved
     under, hosted = searched.under, searched.hosted
-    given: str = ", ".join(f"{name}={value!r}" for name, value in params.items()) or "none"
+    given: str = _given(params)
     if found:
         return MarkupError(
             f"{_name_of(handler)} is routed at more than one address taking the path parameters "
@@ -584,8 +644,8 @@ def _refused(
         f"{_name_of(handler)} is not the handler of any route of the application. A route is "
         "found by the very handler it was made with: a handler wrapped on the way "
         "(Route('/x', guard(handler))), a route made by static_route, a Mount or a "
-        "WebSocketRoute is not found, and a declared handler is routed by declared(...). Write the "
-        "address as text"
+        "WebSocketRoute is not found, and a declared handler, routed by declared(...), is found by "
+        "itself, not by its function or the endpoint of its route. Write the address as text"
     )
 
 
@@ -694,7 +754,17 @@ def resolve(target: Handler | Endpoint, /) -> Resolved:
 
     if len(found) == 1:
         ((path, verbs),) = found.items()
-        encoded: str = urlencode(carried_query(query), doseq=True)
+        encoded: str = urlencode(carried_query(handler, query), doseq=True)
+        if isinstance(handler, DeclaredHandler) and not handler.parameters.reads(
+            {name: str(value) for name, value in params.items()}, QueryParams(encoded)
+        ):
+            # written by hand, as ``.at`` refuses it: a ``404``, or an address which leads elsewhere
+            raise MarkupError(
+                f"{_name_of(handler)} does not read the address given as an Endpoint "
+                f"({_given(params)}; query {dict(query)!r}): write it with .at(...), which takes "
+                "what the function takes"
+            )
+
         return Resolved(
             address=f"{path}?{encoded}" if encoded else path,
             methods=None if verbs is None else tuple(sorted(verbs)),
@@ -781,7 +851,7 @@ def address(target: Address, /) -> str:
     page. It can be given where an address of text is taken, such as ``Redirect`` or ``href``.
     Within an application with a ``Localization`` the query also holds the parameter of the
     language of the request when it is not the default one, unless the query of the ``Endpoint``
-    sets it itself; a text is never changed.
+    sets it itself or a declared handler has a parameter of that name; a text is never changed.
 
     The application must use the ``routing()`` middleware. A handler routed more than once is found
     by the names of its path parameters, and by the mount which serves the current request; routed
@@ -808,7 +878,8 @@ def address(target: Address, /) -> str:
     ------
     MarkupError
         When the handler has no route which takes exactly the given path parameters, has more than
-        one, is mounted with path parameters, or the application has no ``routing()`` middleware.
+        one, is mounted with path parameters, or the application has no ``routing()`` middleware;
+        or when a declared handler does not read the address of an ``Endpoint`` written by hand.
     """
     match target:
         case str():

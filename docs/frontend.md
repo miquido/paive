@@ -542,23 +542,26 @@ app = application(ServerContext(), routes=declared(tasks, task_page, delete_task
 ```
 
 - `declared` takes modules too: `declared(pages, actions)` serves every handler defined in them, not
-    one they import. It returns routes, for `routes=` or a `Mount`, and plain `Route`s can stand
-    beside them. The narrower of two paths which match is tried first (`/tasks/new` before
-    `/tasks/{task_id}`); two handlers of one method at one path are refused. Do not give a declared
-    handler to a `Route` yourself
+    one they import, nor one made by a factory of another module: give that one by its name. It
+    returns routes, for `routes=` or a `Mount`, and plain `Route`s can stand beside them. The
+    narrower of two paths which match is tried first (`/tasks/new` before `/tasks/{task_id}`); two
+    handlers of one method at one path are refused, and so is a declared handler given to a `Route`
 - A parameter which the path names is written `{name}`, its type being the annotation (`{name:path}`
-    for a `str` with `/`), and has no default. Any other is read from the query: without a default
-    it is required, and `X | None` needs `= None`. The types and the rules are those of `bind_form`:
-    a blank text is absent, a sequence is a repeated key, `Length` and `Bounds` apply, and a `bool`
-    is `True` when it is in the query and `False` when not, whatever its default. A parameter which
-    is a `State` is the query read as a form, for a filter form or a list with many settings. A
-    `Sensitive` one is refused
+    for a `str` with `/`: what the client sent, `..` included, not a safe path of a file), and has
+    no default. Any other is read from the query: without a default it is required, and `X | None`
+    needs `= None`. The types and the rules are those of `bind_form`: a blank text is absent, a
+    sequence is a repeated key, `Length` and `Bounds` apply, and a `bool` is `True` when it is in
+    the query and `False` when not, whatever its default. A parameter which is a `State` is the
+    query read as a form, for a filter form or a list with many settings. A `Sensitive` one is
+    refused
 - A value which does not fit is answered `404`, as a page or a toast; other keys of the query are
     ignored
 - `handler.at(...)` is an `Endpoint`, which leaves out what equals its default. Its address is read
     back as the values given, or is refused with a `MarkupError`: an address holds no blank text, no
     empty list where the default has items, no `datetime` without a time zone (one with a zone is
-    written in UTC). The handler itself is an address when nothing has to be given
+    written in UTC), so validate the text of a user first. An `Endpoint` of a declared handler
+    written by hand is refused when the handler would not read it. The handler itself is an address
+    when nothing has to be given
 - The function is given no request: `current_request()` is the one being served. In a test call the
     handler as the function it is, `await task_page(task_id=7)`
 

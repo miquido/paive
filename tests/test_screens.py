@@ -23,16 +23,21 @@ from zoneinfo import ZoneInfo
 import pytest
 from haiway import Alias, Sensitive, State, Verifier, ctx
 from haiway.starlette import ServerContext
+from haiway.starlette.application import application as haiway_application
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
+from starlette.middleware import Middleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse, Response
-from starlette.routing import BaseRoute, Mount, Route
+from starlette.routing import BaseRoute, Host, Mount, Route, Router
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from paive import (
     Action,
+    ActionHandler,
     Bounds,
     Endpoint,
     FieldError,
@@ -50,6 +55,7 @@ from paive import (
     download_response,
     event_stream_response,
     fragment,
+    routing,
     screen,
     ui,
     update,
@@ -650,13 +656,89 @@ async def test_a_page_is_navigated_to_and_an_action_is_not() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_endpoint_of_a_request_is_an_address_as_for_a_plain_route() -> None:
+async def test_a_declared_handler_is_found_by_itself_alone() -> None:
     @screen("/here")
-    async def here() -> Response:
-        return PlainTextResponse(address(current_request().scope["endpoint"]))
+    async def here(archived: bool = True) -> Response:
+        # neither reads what an address without a query leaves out
+        for other in (current_request().scope["endpoint"], here.parameters.function):
+            with pytest.raises(MarkupError, match=r"here is not .* is found by itself, not by its"):
+                address(other)
+
+        return PlainTextResponse(address(here))
 
     app = application(ServerContext(), routes=declared(here))
-    assert (await ask(app, "GET", "/here"))[2] == b"/here"
+    assert (await ask(app, "GET", "/here"))[2] == b"/here?archived=true"
+
+
+@pytest.mark.asyncio
+async def test_a_declared_handler_given_to_a_route_is_refused() -> None:
+    raw: Any = task_page
+    message = r"Route\('/raw', \.\.\.\) is given the declared handler .*task_page.*declared\("
+    for routes in (
+        [Route("/raw", raw)],
+        [Mount("/a", routes=[Mount("/b", routes=[Route("/raw", raw)])])],
+        [Mount("/a", app=Starlette(routes=[Route("/raw", raw)]))],
+        [Host("a.example", app=Router([Route("/raw", raw)]))],
+    ):
+        with pytest.raises(ValueError, match=message):
+            application(ServerContext(), routes=routes)
+
+    async def probe(request: Request) -> Response:
+        with pytest.raises(MarkupError, match=message):
+            address(probe)
+
+        return PlainTextResponse("ok")
+
+    # an application made otherwise, once its routes are looked through
+    app = haiway_application(
+        ServerContext(),
+        routes=[Route("/-probe", probe), Route("/raw", raw)],
+        middleware=[routing()],
+    )
+    assert (await ask(app, "GET", "/-probe"))[2] == b"ok"
+
+
+@pytest.mark.asyncio
+async def test_an_endpoint_written_by_hand_is_one_the_handler_reads() -> None:
+    anything = taking("/{value:path}", str)
+    rest = taking("/files/{value:path}", str)
+    name = taking("/names/{value}", str)
+    listed = taking("/listed", Annotated[int, Bounds(min=1)], 1)
+    routes = declared(anything, rest, name, listed, task_page)
+    for target, expected in (
+        (Endpoint(rest, value="a/b c"), "/files/a/b%20c"),
+        (Endpoint(name, value=7), "/names/7"),
+        (Endpoint(task_page, task_id="7", query={"tab": "history"}), "/tasks/7?tab=history"),
+        # what the handler does not name is kept, as it is ignored when read
+        (Endpoint(listed, query={"utm": ["a", "b"], "value": 2}), "/listed?utm=a&utm=b&value=2"),
+    ):
+        assert await written(target, routes) == expected
+
+    refused: Sequence[Endpoint] = (
+        Endpoint(anything, value="/evil.example"),
+        Endpoint(rest, value="../../n/1"),
+        Endpoint(name, value=".."),
+        Endpoint(name, value=" "),
+        Endpoint(listed, query={"value": "zzz"}),
+        Endpoint(listed, query={"value": 0}),
+        Endpoint(task_page, task_id=7, query={"tab": "nope"}),
+    )
+
+    async def probe(request: Request) -> Response:
+        for target in refused:
+            with pytest.raises(MarkupError, match=r"does not read the address .*\.at\(\.\.\.\)"):
+                address(target)
+
+        # another set of parameters is told as for any route
+        with pytest.raises(MarkupError, match=r"parameters \(task_id\), not with \(id=7\)"):
+            address(Endpoint(task_page, id=7))
+
+        # a plain handler is given what it is given
+        return PlainTextResponse(address(Endpoint(probe, rest="../x", query={"tab": "nope"})))
+
+    # after the others, which it would take the requests of
+    app = application(ServerContext(), routes=[Route("/-probe/{rest:path}", probe), *routes])
+    assert (await ask(app, "GET", "/-probe/x"))[2] == b"/-probe/../x?tab=nope"
 
 
 def test_at_is_called_as_the_function_is() -> None:
@@ -725,9 +807,13 @@ async def test_a_handler_answers_its_method_alone() -> None:
         crossed = {"Sec-Fetch-Site": "cross-site", "Host": "testserver"}
         assert (await call(app, "PUT", "/tasks/7", headers=crossed))[0] == 403
 
+    # neither by the decorator nor by hand: a ``GET`` would pass the check of the origin
     any_method: Any = "get"
     with pytest.raises(ValueError, match="The method of an action is one of"):
-        action("/x", method=any_method)
+        action("/x", method=any_method)(_keyed)
+
+    with pytest.raises(ValueError, match="The method of an action is one of"):
+        ActionHandler(removing.parameters, any_method)
 
 
 async def _keyed(key: str) -> Response:
@@ -785,6 +871,10 @@ async def test_the_narrower_path_is_tried_first_whatever_the_order() -> None:
 
     paths = (
         "/{x:path}",
+        "/{x:path}.csv",
+        "/{x:path}/edit.csv",
+        "/{x:path}/{ext}.csv",
+        "/f/{x:path}",
         "/{x:path}/edit",
         "/a/{x}",
         "/a/b",
@@ -807,6 +897,10 @@ async def test_the_narrower_path_is_tried_first_whatever_the_order() -> None:
                 ("/q/b/c/d", "/{x}/b/c/d"),
                 ("/q/r/s/edit", "/{x:path}/edit"),
                 ("/q/r/s", "/{x:path}"),
+                ("/q/edit.csv", "/{x:path}/edit.csv"),
+                ("/q/r.csv", "/{x:path}/{ext}.csv"),
+                ("/q.csv", "/{x:path}.csv"),
+                ("/f/q/edit.csv", "/f/{x:path}"),
             ):
                 assert (await call(app, "GET", target))[2].decode() == expected, target
 
@@ -907,6 +1001,45 @@ async def test_the_language_of_the_request_is_carried() -> None:
 
 
 @pytest.mark.asyncio
+async def test_the_language_of_the_request_is_no_parameter_a_handler_has_itself() -> None:
+    class Choice(State):
+        language: Annotated[str, Alias("lang")] = "en"
+
+    @screen("/t")
+    async def text(lang: str = "en") -> Response:
+        return PlainTextResponse(lang)
+
+    @screen("/c")
+    async def chosen(choice: Choice) -> Response:
+        return PlainTextResponse(choice.language)
+
+    @screen("/p/{lang}")
+    async def within(lang: str) -> Response:
+        return PlainTextResponse(lang)
+
+    async def probe(request: Request) -> Response:
+        targets = (
+            *(text, text.at(lang="en"), text.at(lang="de"), chosen),
+            *(within.at("de"), Endpoint(probe)),
+        )
+        return PlainTextResponse(" ".join(address(target) for target in targets))
+
+    app = application(
+        ServerContext(),
+        routes=[*declared(text, chosen, within), Route("/w", probe)],
+        localization=Localization(
+            languages=[Language(texts=Texts()), Language(texts=Texts(lang="pl"))],
+            default="en",
+        ),
+    )
+    async with app.router.lifespan_context(app):
+        assert (await call(app, "GET", "/w?lang=pl"))[2] == (
+            b"/t /t /t?lang=de /c /p/de?lang=pl /w?lang=pl"
+        )
+        assert (await call(app, "GET", "/t"))[2] == b"en"
+
+
+@pytest.mark.asyncio
 async def test_a_request_is_recorded_as_one_of_a_plain_route() -> None:
     async def task_page(request: Request) -> Response:
         return PlainTextResponse("")
@@ -967,6 +1100,9 @@ def test_what_is_no_source_of_handlers_is_refused() -> None:
         "tasks",
         "{task_id}",
         "//tasks",
+        "/.",
+        "/a/../{task_id}",
+        "/{task_id}/.",
         "/tasks/{task_id:int}",
         "/tasks/{}",
         "/tasks/{task id}",
@@ -1133,3 +1269,59 @@ async def test_a_bound_method_and_a_wrapped_function_are_handlers() -> None:
     # in the body of a class it is a function which takes ``self``
     with pytest.raises(TypeError, match=r"self has no annotation"):
         screen("/x")(Desk.ticket)
+
+
+class Reading(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        await request.body()
+        return await call_next(request)
+
+
+class Replacing:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def replaced() -> Message:
+            message = await receive()
+            return {**message, "body": message["body"].upper()}
+
+        await self.app(scope, replaced, send)
+
+
+class ReadingCurrent:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await current_request().body()
+        await self.app(scope, receive, send)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("middleware", "read"), [(Reading, b"sent"), (Replacing, b"SENT"), (ReadingCurrent, b"sent")]
+)
+async def test_the_current_request_is_the_one_the_middleware_passed_on(
+    middleware: Any, read: bytes
+) -> None:
+    @action("/sent")
+    async def sent() -> Response:
+        return Response(await current_request().body())
+
+    app = application(ServerContext(), routes=declared(sent), middleware=[Middleware(middleware)])
+    async with app.router.lifespan_context(app), asyncio.timeout(5):
+        assert (await call(app, "POST", "/sent", body=b"sent"))[2] == read
+
+
+@pytest.mark.asyncio
+async def test_a_mount_limits_the_body_a_handler_reads() -> None:
+    @action("/sent")
+    async def sent() -> Response:
+        return Response(await current_request().body())
+
+    routes = [Mount("/app", routes=declared(sent), max_body_size=3)]
+    app = application(ServerContext(), routes=routes)
+    async with app.router.lifespan_context(app):
+        assert (await call(app, "POST", "/app/sent", body=b"abc"))[0] == 200
+        assert (await call(app, "POST", "/app/sent", body=b"abcd"))[0] == 413

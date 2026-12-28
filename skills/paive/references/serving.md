@@ -315,10 +315,10 @@ app = application(ServerContext(), routes=declared(home, task_page))
 - `declared(*sources)` makes the routes, of modules (the handlers defined in them, not imported ones)
     and of single handlers, for `routes=` or a `Mount`, mixed with plain `Route`s as wanted. The
     narrower path is tried first; one method and path declared twice is a `ValueError`. Never
-    `Route(path, declared_handler)`.
+    `Route(path, declared_handler)`, which is refused.
 - `{name}` in the path takes its type from the annotation and has no default (`{name:path}` for a
-    `str` with `/`); every other parameter is the query, by the types and rules of `bind_form`: a
-    default makes it optional, `X | None` needs `= None`, a sequence is a repeated key, a `bool` is
+    `str` with `/`, as the client sent it: no safe file path); every other parameter is the query, by the
+    types and rules of `bind_form`: a default makes it optional, `X | None` needs `= None`, a sequence is a repeated key, a `bool` is
     `False` when absent whatever its default. A `State` parameter is the query as a form. What
     does not fit is a `404`, unknown keys are ignored. `Sensitive`, `*args`, `**kwargs`,
     positional-only and unannotated parameters are a `TypeError` when declared.

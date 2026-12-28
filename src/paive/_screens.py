@@ -1,8 +1,7 @@
-import re
-from collections.abc import Awaitable, Callable, MutableMapping, MutableSequence, Sequence
+from collections.abc import Awaitable, Callable, MutableMapping, Sequence
 from dataclasses import dataclass
 from types import ModuleType
-from typing import Final, Literal, final, override
+from typing import Final, Literal, final, get_args, override
 
 from starlette.responses import Response
 from starlette.routing import Route
@@ -22,13 +21,13 @@ __all__ = (
 
 # the methods which change something, the ones ``same_origin`` guards
 type _ActionMethod = Literal["post", "put", "patch", "delete"]
-_ACTION_METHODS: Final[Sequence[str]] = ("post", "put", "patch", "delete")
+_ACTION_METHODS: Final[Sequence[str]] = get_args(_ActionMethod.__value__)
 
 
 @final
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
 class ScreenHandler[**P](DeclaredHandler[P]):
-    """A page of the application, made by ``screen``.
+    """A page of the application, made by ``screen`` only.
 
     An address wherever paive takes one: itself when every parameter has a default, else
     ``handler.at(...)``. Called, it calls its function.
@@ -38,7 +37,7 @@ class ScreenHandler[**P](DeclaredHandler[P]):
 @final
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
 class FragmentHandler[**P](DeclaredHandler[P]):
-    """What a page asks for with ``GET`` and is no page itself, made by ``fragment``.
+    """What a page asks for with ``GET`` and is no page itself, made by ``fragment`` only.
 
     An address wherever paive takes one: itself when every parameter has a default, else
     ``handler.at(...)``. Called, it calls its function.
@@ -48,13 +47,20 @@ class FragmentHandler[**P](DeclaredHandler[P]):
 @final
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
 class ActionHandler[**P](DeclaredHandler[P]):
-    """A change of something, made by ``action``.
+    """A change of something, made by ``action`` only.
 
     An address wherever paive takes one: itself when every parameter has a default, else
     ``handler.at(...)``. Called, it calls its function.
     """
 
     _method: _ActionMethod
+
+    def __post_init__(self) -> None:
+        if self._method not in _ACTION_METHODS:
+            # a change made by a ``GET`` would pass ``same_origin``
+            raise ValueError(
+                f"The method of an action is one of {_ACTION_METHODS}, not {self._method!r}"
+            )
 
     @property
     @override
@@ -88,7 +94,8 @@ def screen[**P](path: str, /) -> Callable[[Callable[P, Awaitable[Response]]], Sc
     path : str
         The path, with ``{name}`` for each parameter in it. Its type is the annotation of the
         parameter: a single value, no ``bool`` and not optional, without a default.
-        ``{name:path}`` is a ``str`` which may hold ``/``.
+        ``{name:path}`` is a ``str`` which may hold ``/``: what the client sent, ``..`` and a
+        leading ``/`` included, so not a path of a file to open as it is.
 
     Returns
     -------
@@ -103,7 +110,8 @@ def screen[**P](path: str, /) -> Callable[[Callable[P, Awaitable[Response]]], Sc
         When the function is not async, or has a parameter which an address cannot hold: of a type
         ``bind_form`` does not read, without an annotation, ``Sensitive``, positional-only,
         ``*args`` or ``**kwargs``, optional without a default, one sent under the name of another,
-        or one in the path of a type which does not fit there.
+        one named as a member of haiway's ``State`` (``validate``, ``updating``, ...), or one in the
+        path of a type which does not fit there.
     """
 
     def declare(function: Callable[P, Awaitable[Response]]) -> ScreenHandler[P]:
@@ -175,9 +183,6 @@ def action[**P](
     TypeError
         As ``screen`` does.
     """
-    if method not in _ACTION_METHODS:
-        # a change made by a ``GET`` would pass ``same_origin``
-        raise ValueError(f"The method of an action is one of {_ACTION_METHODS}, not {method!r}")
 
     def declare(function: Callable[P, Awaitable[Response]]) -> ActionHandler[P]:
         return ActionHandler(Parameters.of(function, path), method)
@@ -192,10 +197,12 @@ def declared(*sources: ModuleType | DeclaredHandler[...]) -> Sequence[Route]:
 
         app = application(ServerContext(), routes=[*declared(pages, actions), Route("/raw", raw)])
 
-    A module gives every handler defined in it, not those it imports. A handler given more than
-    once has one route. Where two paths match a request, the first segment they differ in decides
-    which is tried first, not the order of the declarations: a text, then a text with parameters
-    in it, then a parameter, then a ``{name:path}``.
+    A module gives every handler defined in it, not those it imports; one made by a factory of
+    another module is not defined in it either: give that handler by its name. A handler given more
+    than once has one route. Where two paths match a request, the first segment they differ in
+    decides which is tried first, not the order of the declarations: a text, then a text with
+    parameters in it, then a parameter, then a ``{name:path}`` - of two of these the one with more
+    text from there on.
 
     Parameters
     ----------
@@ -222,7 +229,7 @@ def declared(*sources: ModuleType | DeclaredHandler[...]) -> Sequence[Route]:
 
     taken: MutableMapping[tuple[str, str], DeclaredRoute] = {}
     for route in routes.values():
-        shape: str = _PARAMETER.sub("{}", route.path)
+        shape: str = route.handler.parameters.shape
         other: DeclaredRoute = taken.setdefault((route.handler.method, shape), route)
         if other is not route:
             raise ValueError(
@@ -231,7 +238,10 @@ def declared(*sources: ModuleType | DeclaredHandler[...]) -> Sequence[Route]:
                 f"{route.handler.method.upper()} at one path"
             )
 
-    return tuple(sorted(routes.values(), key=lambda route: tuple(_order(route))))
+    ordered: Sequence[DeclaredRoute] = sorted(
+        routes.values(), key=lambda route: tuple(route.handler.parameters.order)
+    )
+    return tuple(ordered)
 
 
 def _routes_of(source: ModuleType | DeclaredHandler[...], /) -> Sequence[DeclaredRoute]:
@@ -258,31 +268,3 @@ def _routes_of(source: ModuleType | DeclaredHandler[...], /) -> Sequence[Declare
             raise TypeError(
                 f"declared takes modules and declared handlers, not {type(source).__name__}"
             )
-
-
-# a parameter in the path of a route, with its convertor
-_PARAMETER: Final = re.compile(r"\{[^}:]*(:[^}]*)?\}")
-_TEXT, _MIXED, _WHOLE, _REST, _END = range(5)
-
-
-def _order(route: Route, /) -> Sequence[tuple[int, int]]:
-    # what each segment matches, the narrower first: a text; a text with parameters, the longer text
-    # first; a parameter; one which holds ``/`` too. The end is last, so ``/{rest:path}/edit`` is
-    # tried before ``/{rest:path}``, which would take its requests
-    ranks: MutableSequence[tuple[int, int]] = []
-    for segment in route.path.split("/"):
-        text: str = _PARAMETER.sub("", segment)
-        if text == segment:
-            ranks.append((_TEXT, 0))
-
-        elif ":path}" in segment:
-            ranks.append((_REST, -len(text)))
-
-        elif text:
-            ranks.append((_MIXED, -len(text)))
-
-        else:
-            ranks.append((_WHOLE, 0))
-
-    ranks.append((_END, 0))
-    return ranks
