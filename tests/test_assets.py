@@ -235,6 +235,8 @@ globalThis.htmx = {
 };
 // a window of under 900px which does not prefer reduced motion and never changes
 globalThis.matchMedia = () => ({ matches: false, addEventListener: () => {} });
+// the events of the window ("pageshow") never come
+globalThis.addEventListener = () => {};
 """
 
 # the client script run against a minimal document, in whichever order its events come

@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- A `checkbox` and a `radio`, alone or in a group, draw the red edge of an invalid `switch` while
+    they are `aria-invalid`; in the forced-colors mode all three keep the edge of the system.
+- The close button of a `toast`, `dialog` and `sheet` shows its icon at 1rem, the size of an
+    `icon_button`.
+
+### Fixed
+
+- The chevrons of `pagination` point back and on in a right-to-left text.
+- A file of 999 950 to 999 999 bytes is written `1 MB`, not `1 000 kB`, by the server and the
+    script alike (`chat_message`, `chat_composer`, `drop_zone`).
+- `drop_zone`: the files being uploaded keep saying so, with their cancel button, when an answer
+    morphs the zone meanwhile, and two zones of one `name` are told apart: only the ones whose files
+    the request sends show the upload.
+- A file dropped on a `chat_log`, beside the composer, no longer opens in place of the page. A file input in it
+    still takes one.
+- Files pasted into a `chat_composer` are taken when the clipboard writes their names in another
+    Unicode form than the files do (`é` as one character or as two).
+- A `slider` whose value the browser puts back (Back) shows it in its output and its fill, and a swap
+    refills only the sliders which changed. A `chat_composer` and a `drop_zone` take in what the
+    browser put back in them as well: the listeners for a page shown again never ran.
+
 ## 0.8.0
 
 Restyle to revision 3 of the design: the fields, the tabs, the waterfall and the graph, the chat, the

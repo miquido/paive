@@ -90,15 +90,17 @@ const language = () => document.documentElement.lang || undefined;
 const sized = (root, bytes) => {
   const kilobyte = numberOf(root, DROP_ZONE_KILOBYTE);
   const megabyte = numberOf(root, DROP_ZONE_MEGABYTE);
+  // rounded as the server rounds, in whole numbers, for any size below 2**53 / 10 bytes (900 TB):
+  // the quotient is rounded once, a half is exact, and no other quotient comes near enough to one
+  const tenthsOf = (unit) => Math.round((bytes * TENTHS) / unit);
+  // a size which rounds to a megabyte is one: 999 950 bytes are not a thousand kilobytes
   const [text, divisor] =
-    bytes >= megabyte
+    tenthsOf(kilobyte) * kilobyte >= megabyte * TENTHS
       ? [DROP_ZONE_MEGABYTES_TEXT, megabyte]
       : bytes >= kilobyte
         ? [DROP_ZONE_KILOBYTES_TEXT, kilobyte]
         : [DROP_ZONE_BYTES_TEXT, 1];
-  // rounded as the server rounds, in whole numbers, for any size below 2**53 / 10 bytes (900 TB):
-  // the quotient is rounded once, a half is exact, and no other quotient comes near enough to one
-  const tenths = Math.round((bytes * TENTHS) / divisor);
+  const tenths = tenthsOf(divisor);
   const rest = tenths % TENTHS;
   const whole = String((tenths - rest) / TENTHS).replace(
     THOUSANDS,
@@ -223,6 +225,33 @@ const say = (root, { messages, refused }) => {
   }
 };
 
+const UPLOADING = `data-${DROP_ZONE_UPLOADING}`;
+const CANCEL = `[${PART}="${DROP_ZONE_CANCEL}"]`;
+
+// the requests in flight which send the files of a zone (pvUploads, on its root): the one record of
+// its upload, which the marks a swap may take away - DROP_ZONE_UPLOADING, the state of the cancel
+// buttons - are written from
+const uploadsOf = (root) => root.pvUploads ?? [];
+
+// the cancel buttons of a zone, or of an item made for it, do nothing once every answer came
+// (pvAnswered, on the request) - kept in place, so one which holds the focus keeps it until the end
+// of the request gives it on (rest)
+const markCancel = (root, scope) => {
+  const uploads = uploadsOf(root);
+  for (const button of scope.querySelectorAll(CANCEL)) {
+    if (uploads.length === FIRST) {
+      button.removeAttribute("aria-disabled");
+    } else {
+      button.setAttribute("aria-disabled", String(uploads.every((ctx) => ctx.pvAnswered)));
+    }
+  }
+};
+
+const markUploading = (root) => {
+  root.toggleAttribute(UPLOADING, uploadsOf(root).length > FIRST);
+  markCancel(root, root);
+};
+
 const render = (root) => {
   const input = inputOf(root);
   const list = part(root, DROP_ZONE_LIST);
@@ -233,6 +262,7 @@ const render = (root) => {
   const items = heldBy(input).map((file) => {
     const item = itemOf(template, file.name);
     part(item, DROP_ZONE_SIZE).textContent = sized(root, file.size);
+    markCancel(root, item);
     return item;
   });
   // a list which shows these files already keeps its items: listing again after a swap elsewhere
@@ -273,23 +303,24 @@ const take = (root, incoming) => {
   const refused = [];
   // the files beyond the number the zone takes, which share one message
   const beyond = [];
+  const refuse = (files, message, word, values) => {
+    const reason = filled(textOf(root, message) ?? "", values);
+    messages.push(reason);
+    refused.push(...files.map(({ name }) => ({ name, reason, word })));
+  };
   const kept = single ? [] : [...before];
   const known = new Set(kept.map(keyOf));
   for (const file of incoming) {
     if (!accepts(accept, file)) {
-      const reason = filled(textOf(root, DROP_ZONE_WRONG_TYPE) ?? "", { name: file.name });
-      messages.push(reason);
-      refused.push({ name: file.name, reason, word: DROP_ZONE_WRONG_TYPE_WORD });
+      refuse([file], DROP_ZONE_WRONG_TYPE, DROP_ZONE_WRONG_TYPE_WORD, { name: file.name });
     } else if (maxSize !== null && file.size > maxSize) {
-      const reason = filled(textOf(root, DROP_ZONE_TOO_LARGE) ?? "", {
+      refuse([file], DROP_ZONE_TOO_LARGE, DROP_ZONE_TOO_LARGE_WORD, {
         limit: sized(root, maxSize),
         name: file.name,
       });
-      messages.push(reason);
-      refused.push({ name: file.name, reason, word: DROP_ZONE_TOO_LARGE_WORD });
     } else if (!known.has(keyOf(file))) {
       if (maxFiles !== null && kept.length >= maxFiles) {
-        beyond.push(file.name);
+        beyond.push(file);
       } else {
         known.add(keyOf(file));
         kept.push(file);
@@ -297,9 +328,7 @@ const take = (root, incoming) => {
     }
   }
   if (beyond.length > FIRST) {
-    const reason = filled(textOf(root, DROP_ZONE_TOO_MANY) ?? "", { limit: String(maxFiles) });
-    messages.push(reason);
-    refused.push(...beyond.map((name) => ({ name, reason, word: DROP_ZONE_TOO_MANY_WORD })));
+    refuse(beyond, DROP_ZONE_TOO_MANY, DROP_ZONE_TOO_MANY_WORD, { limit: String(maxFiles) });
   }
   // a choice which gave nothing to hold does not empty a single-file input
   return {
@@ -328,7 +357,8 @@ const choose = (root, incoming, { changed }) => {
 
 const rootOf = (event) => event.target.closest?.(ROOT) ?? null;
 
-const hasFiles = (event) => event.dataTransfer?.types?.includes("Files") ?? false;
+// whether a drag or a drop carries files
+export const hasFiles = (event) => event.dataTransfer?.types?.includes("Files") ?? false;
 
 const onDragEnter = (event) => {
   const root = rootOf(event);
@@ -423,23 +453,11 @@ const dismiss = (root, item) => {
   refocus(root, DROP_ZONE_DISMISS, index);
 };
 
-const CANCEL = `[${PART}="${DROP_ZONE_CANCEL}"]`;
-
 // the request of the form is aborted, unless its answer came; its end shows the files at rest
 // again (onFinallyRequest)
 const cancel = (root, item) => {
   if (part(item, DROP_ZONE_CANCEL).getAttribute("aria-disabled") !== "true") {
     inputOf(root).form?.dispatchEvent(new CustomEvent("htmx:abort"));
-  }
-};
-
-// whether the cancel buttons of the zones of a request do nothing, as its answer came - kept in
-// place, so one which holds the focus keeps it until the end of the request gives it on (rest)
-const answered = (roots, done) => {
-  for (const root of roots) {
-    for (const button of root.querySelectorAll(CANCEL)) {
-      button.setAttribute("aria-disabled", String(done));
-    }
   }
 };
 
@@ -469,47 +487,49 @@ const onReset = (form) => {
   }
 };
 
-// a file sent: an input which holds none is sent as a file without a name
-const isFile = (value) => value instanceof File && value.name !== "";
-
-// the zones whose files a request of a form sends: those of its file inputs whose name has a file
-// in the body. Only a multipart body is a FormData, the one which carries files: htmx sends any
-// other as a URLSearchParams, and the values of a GET or a DELETE in the address, with no body
+// the zones whose files a request of a form sends: those of its file inputs which hold a file of
+// the body, the very one, as another input may have the same name. Only a multipart body is a
+// FormData, the one which carries files: htmx sends any other as a URLSearchParams, and the values
+// of a GET or a DELETE in the address, with no body
 const zonesOf = (form, body) =>
   body instanceof FormData
     ? [...form.elements]
-        .filter((element) => element.type === "file" && body.getAll(element.name).some(isFile))
+        .filter((element) => {
+          const sent = element.type === "file" ? body.getAll(element.name) : [];
+          return sent.some((value) => [...element.files].includes(value));
+        })
         .map((element) => element.closest(ROOT))
         .filter((root) => root !== null)
     : [];
 
-const UPLOADING = `data-${DROP_ZONE_UPLOADING}`;
-
-// a request of a form marks the zones whose files it sends while it is in flight, by the number of
-// its requests in flight: "htmx:finally:request" fires for every request, and one replaced by a
-// newer one ends after the newer began. The zones marked are kept on the request, for its end to
-// unmark the same ones
+// a request of a form is kept on the zones whose files it sends while it is in flight:
+// "htmx:finally:request" fires for every request, and one replaced by a newer one ends after the
+// newer began. The zones are kept on the request (pvZones), for its end to find the same ones
 const onBeforeRequest = (event) => {
   const { ctx } = event.detail;
   if (!(ctx.sourceElement instanceof Element && ctx.sourceElement.matches("form"))) {
     return;
   }
-  ctx.pvUploads = zonesOf(ctx.sourceElement, ctx.request.body);
-  answered(ctx.pvUploads, false);
-  for (const root of ctx.pvUploads) {
-    root.setAttribute(UPLOADING, String(Number(root.getAttribute(UPLOADING) ?? FIRST) + 1));
+  ctx.pvZones = zonesOf(ctx.sourceElement, ctx.request.body);
+  for (const root of ctx.pvZones) {
+    root.pvUploads = [...uploadsOf(root), ctx];
+    markUploading(root);
   }
 };
 
 const onBeforeResponse = (event) => {
-  answered(event.detail.ctx.pvUploads ?? [], true);
+  const { ctx } = event.detail;
+  ctx.pvAnswered = true;
+  for (const root of ctx.pvZones ?? []) {
+    markUploading(root);
+  }
 };
 
 // the files of a zone at rest again; a cancel button which held the focus gives it to the remove
 // button of its file - read before the cancel button is hidden, which would leave it on the body
 const rest = (root) => {
   const focused = document.activeElement?.closest?.(CANCEL);
-  root.removeAttribute(UPLOADING);
+  markUploading(root);
   if (focused && root.contains(focused)) {
     part(focused.closest("li"), DROP_ZONE_REMOVE)?.focus();
   }
@@ -517,12 +537,12 @@ const rest = (root) => {
 
 const onFinallyRequest = (event) => {
   const { ctx } = event.detail;
-  const roots = ctx.pvUploads ?? [];
-  ctx.pvUploads = null;
+  const roots = ctx.pvZones ?? [];
+  ctx.pvZones = null;
   for (const root of roots) {
-    const count = Number(root.getAttribute(UPLOADING) ?? FIRST) - 1;
-    if (count > FIRST) {
-      root.setAttribute(UPLOADING, String(count));
+    root.pvUploads = uploadsOf(root).filter((upload) => upload !== ctx);
+    if (root.pvUploads.length > FIRST) {
+      markUploading(root);
     } else {
       rest(root);
     }
@@ -533,6 +553,8 @@ const onFinallyRequest = (event) => {
 // told if they break a limit; the files already listed are only listed again, so it may run twice
 const restore = (root) => {
   const input = inputOf(root);
+  // a morph wrote the zone as the server does, at rest: an upload goes on
+  markUploading(root);
   if (!input) {
     return;
   }
@@ -549,12 +571,6 @@ const restore = (root) => {
 const restoreAll = () => {
   for (const root of document.querySelectorAll(ROOT)) {
     restore(root);
-  }
-};
-
-const onPageShow = (event) => {
-  if (event.persisted) {
-    restoreAll();
   }
 };
 
@@ -587,7 +603,7 @@ export const install = () => {
   document.addEventListener("htmx:before:response", onBeforeResponse);
   document.addEventListener("htmx:finally:request", onFinallyRequest);
   onContent(restoreAll);
-  // the event of a page shown is fired at the document, on its way to the window
-  document.addEventListener("pageshow", onPageShow);
+  // fired at the window alone; a page may be restored without the back-forward cache too
+  globalThis.addEventListener("pageshow", restoreAll);
   afterReset.push(onReset);
 };

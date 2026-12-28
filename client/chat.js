@@ -12,7 +12,7 @@
 // reader sends takes the log to its end first. Smooth scrolling is left out for a user who asks
 // for less motion.
 import { composing, filled, focusScripted } from "./dom.js";
-import { addFiles, heldFiles, holdFiles } from "./drop_zone.js";
+import { addFiles, hasFiles, heldFiles, holdFiles } from "./drop_zone.js";
 import {
   BUSY,
   CHAT_APPROVAL,
@@ -506,12 +506,13 @@ const onKeyDown = (event) => {
 };
 
 // the text of a clipboard which holds no words of its own beside its files: none, or only their
-// names, one a line - what a file manager writes there (Finder puts the name of a file copied)
+// names, one a line - what a file manager writes there (Finder puts the name of a file copied).
+// The two may write an accented letter each its own way, composed or not: compared composed
 const onlyNames = (text, files) => {
-  const names = new Set(files.map((file) => file.name.trim()));
+  const names = new Set(files.map((file) => file.name.trim().normalize()));
   return text
     .split(LINES)
-    .map((line) => line.trim())
+    .map((line) => line.trim().normalize())
     .filter(Boolean)
     .every((line) => names.has(line));
 };
@@ -531,6 +532,28 @@ const onPaste = (event) => {
   if (taking && files.length > 0 && onlyNames(clipboard.getData("text/plain"), files)) {
     event.preventDefault();
     addFiles(zone, files);
+  }
+};
+
+// files dragged over a log, which takes none, and dropped on it: the browser would open the file in
+// place of the page, and the conversation be gone. What something in the log takes (a drop zone, a
+// listener of the application, a file input by itself) is left to it
+const refusesFiles = (event) =>
+  !event.defaultPrevented &&
+  hasFiles(event) &&
+  Boolean(event.target.closest?.(LOG)) &&
+  !event.target.matches("input[type=file]:enabled");
+
+const onDragOver = (event) => {
+  if (refusesFiles(event)) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "none";
+  }
+};
+
+const onDrop = (event) => {
+  if (refusesFiles(event)) {
+    event.preventDefault();
   }
 };
 
@@ -711,7 +734,7 @@ export const install = () => {
     settle();
   }
   // pages restored by the browser come back with their texts
-  document.addEventListener("pageshow", settle);
+  globalThis.addEventListener("pageshow", settle);
   // scroll does not bubble: it is caught on its way down
   document.addEventListener("scroll", onScroll, true);
   document.addEventListener("click", onNewClick);
@@ -725,6 +748,8 @@ export const install = () => {
   document.addEventListener("htmx:finally:request", onEarlierEnd);
   document.addEventListener("keydown", onKeyDown);
   document.addEventListener("paste", onPaste);
+  document.addEventListener("dragover", onDragOver);
+  document.addEventListener("drop", onDrop);
   document.addEventListener("htmx:sse:after:connection", onStreamOpen);
   document.addEventListener("click", onStopClick);
   document.addEventListener("htmx:before:swap", onStreamSwap);

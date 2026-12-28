@@ -1264,6 +1264,14 @@ def test_a_group_has_a_small_legend_and_its_error_under_its_rows() -> None:
     assert 'aria-describedby="pv-c-error"' in html
 
 
+@pytest.mark.parametrize("style", [fields.CHECKBOX, fields._RADIO, fields._SWITCH])  # pyright: ignore[reportPrivateUsage]
+def test_an_invalid_mark_has_the_edge_of_an_error_which_forced_colors_replace(style: Style) -> None:
+    css = style.css.replace(": ", ":")
+    assert _rule(style, '[aria-invalid="true"]') == "--mark-rest:var(--mark-invalid)"
+    assert "--mark-invalid:var(--pv-bad)" in css
+    assert "--mark-invalid:ButtonText" in css.split("@media (forced-colors:active)", 1)[1]
+
+
 def test_a_slider_draws_its_track_fill_and_thumb_by_the_parts_of_a_range() -> None:
     style = fields._SLIDER  # pyright: ignore[reportPrivateUsage]
     css = style.css.replace(": ", ":")

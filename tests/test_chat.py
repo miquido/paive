@@ -87,7 +87,7 @@ from paive.components._chat import (
     chat_stream,
     typing,
 )
-from paive.components._drop_zone import CHIP_LOOK
+from paive.components._drop_zone import CHIP
 from paive.components._icons import icon
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.formatting import Formats, time_of
@@ -1056,7 +1056,7 @@ def test_a_message_shows_its_attachments_as_escaped_chips_under_the_bubble() -> 
     assert html.index(_BUBBLE.name) < html.index("<ul")
     assert html.count("<li ") == 2
     # each chip begins with the icon of a file
-    chip = f'<li class="{CHIP_LOOK.item.name}">{render(icon("file", size="small"))}'
+    chip = f'<li class="{CHIP.name}">{render(icon("file", size="small"))}'
     assert html.count(chip) == 2
     assert ">7 byte</span>" in html
     # without a size there is none, without an endpoint nothing to save
@@ -1065,8 +1065,8 @@ def test_a_message_shows_its_attachments_as_escaped_chips_under_the_bubble() -> 
 
 
 def test_a_chip_ends_as_far_from_its_text_as_it_starts_unless_a_button_ends_it() -> None:
-    css = CHIP_LOOK.item.css
-    name = CHIP_LOOK.item.name
+    css = CHIP.css
+    name = CHIP.name
     assert "height:2rem;padding:0 calc(0.625rem - 1px);" in css
     for button in ("a", "button"):
         assert f".{name}:has(> {button}){{padding-inline-end:calc(0.25rem - 1px)}}" in css
@@ -1092,7 +1092,8 @@ def test_a_message_of_attachments_alone_has_no_bubble() -> None:
         (1150, "1.2 kB"),
         (1450, "1.5 kB"),
         (999_949, "999.9 kB"),
-        (999_950, "1 000 kB"),
+        (999_950, "1 MB"),
+        (999_999, "1 MB"),
         (1_000_000, "1 MB"),
         (1_234_567, "1.2 MB"),
         (2_250_000, "2.3 MB"),

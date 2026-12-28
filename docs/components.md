@@ -1927,7 +1927,7 @@ ui.form(
     `ChatAttachment`: bytes, else kilobytes or megabytes of 1000 with one decimal at most, rounded
     half up, in the words of `file_size_bytes_text`, `file_size_kilobytes_text` and
     `file_size_megabytes_text` of `Texts` and the marks of the `Formats` of the context (`7 byte`,
-    `1 000 kB`, `1.2 MB`), which the server puts on the wrapper for the script
+    `1.2 kB`, `1 MB`), which the server puts on the wrapper for the script
 - A long file name is cut short in the list; the script gives each name a `title` with the whole
     name
 
@@ -2577,6 +2577,8 @@ async def send(request: Request) -> Response:
 - With `attachments` the form is `multipart/form-data`. Its file input is `<area id>-attachments`,
     and the error of a file the script refused is `<area id>-attachments-error`. Without the script
     the composer is that input beside the text area
+- A file dropped on a `chat_log`, beside the composer, is refused: the browser would open it in
+    place of the page
 - The script adds the files dropped anywhere on the composer and those pasted into the text area to
     the ones the attach button chose; they are listed above the actions, each with a button which
     removes it. A paste which holds a text of its own is the text's, though it holds files too
@@ -2612,8 +2614,8 @@ async def send(request: Request) -> Response:
     (`{size}` is the number, written by the `Formats`, kilobytes and megabytes of 1000 with one
     decimal at most, rounded half up). It is the one rule of a size: the server puts the steps, the
     words and the marks on the composer, and the script writes the chips of the files it holds by
-    them, so a file shows the same size held and sent (`1 000 kB`, `1.2 MB`). A chip starts with a
-    file icon. A message with attachments and no content has no bubble. There are no thumbnails
+    them, so a file shows the same size held and sent (`1.2 kB`, `1 MB`). A chip starts with a file
+    icon. A message with attachments and no content has no bubble. There are no thumbnails
 
 ### A reply which grows
 

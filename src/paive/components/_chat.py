@@ -15,7 +15,6 @@ from typing import Annotated, Final, Literal
 from haiway import State, Verifier, ctx
 
 from paive._context import state_of
-from paive._download_sources import CheckedDownload
 from paive._events import ON_READY, STREAM_END
 from paive._hooks import (
     CHAT_APPROVAL,
@@ -46,7 +45,7 @@ from paive._hooks import (
     HINT_SUFFIX,
     TYPING_WAVE,
 )
-from paive._routing import Address, address_for, download_address
+from paive._routing import Address, address_for
 from paive._streams import close_source
 from paive.components._base import (
     STATE_MOTION,
@@ -78,12 +77,14 @@ from paive.components._buttons import (
     action_attributes,
     button,
     button_styles,
-    download_data,
+    download_link,
     icon_button_styles,
     split_data,
 )
 from paive.components._drop_zone import (
-    CHIP_LOOK,
+    CHIP,
+    CHIP_NAME,
+    CHIPS,
     FILE_BUTTON,
     FILE_SIZE,
     HeldFiles,
@@ -1023,32 +1024,28 @@ def _attachments(attachments: Sequence[ChatAttachment], /) -> Node:
         saved: Node = None
         if attachment.endpoint is not None:
             label: str = texts.chat_attachment_download_label.format(name=attachment.name)
-            checked: CheckedDownload = download_address(attachment.endpoint)
-            saved = htmx.a(
+            saved = download_link(
                 icon("download", size="small"),
-                href=checked.address,
-                download=True,
-                aria_label=label,
-                title=label,
-                data=download_data(checked),
+                endpoint=attachment.endpoint,
+                name=label,
                 css=FILE_BUTTON,
             )
 
         chips.append(
             htmx.li(
                 icon("file", size="small"),
-                htmx.span(attachment.name, title=attachment.name, css=CHIP_LOOK.name),
+                htmx.span(attachment.name, title=attachment.name, css=CHIP_NAME),
                 (
                     None
                     if attachment.size is None
                     else htmx.span(size_text(attachment.size), css=FILE_SIZE)
                 ),
                 saved,
-                css=CHIP_LOOK.item,
+                css=CHIP,
             )
         )
 
-    return htmx.ul(*chips, css=CHIP_LOOK.files)
+    return htmx.ul(*chips, css=CHIPS)
 
 
 @adopts_id
@@ -1727,7 +1724,7 @@ def _attaching(
         accept=attachments.accept,
         max_size=attachments.max_size,
         max_files=attachments.max_files,
-        files_css=CHIP_LOOK.files,
+        files_css=CHIPS,
         item=chip_item(),
         input_css=VISUALLY_HIDDEN,
         described_by=described(files_id, hint=None, error=None, error_slot=True),
@@ -1736,7 +1733,7 @@ def _attaching(
         htmx.div(
             htmx.div(
                 held.files,
-                refused_files(files_id, files_css=CHIP_LOOK.files, item=refused_chip()),
+                refused_files(files_id, files_css=CHIPS, item=refused_chip()),
                 htmx.div(
                     # the label of the input, which the input is in: a click on it opens the
                     # choice of the files, and the input, hidden, takes the focus and the keys

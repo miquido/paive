@@ -194,12 +194,13 @@ _BAR_STRIPE: Final = htmx.style(
         "(forced-colors: active)": {"forced-color-adjust": "none", "background": "Highlight"},
     },
 )
-# the files as chips: a row which wraps, 8 apart, each file a chip 32 high whose long name is cut
-# short (the full name is its tooltip, and the name of its button); the list is hidden while it is
-# empty. The padding takes the edge in, and a button stands 4 from the end of the chip, whose focus
-# ring the chip does not clip; a chip without one (a file a message carries which cannot be saved)
-# ends as far from its text as it starts
-_CHIPS: Final = htmx.style(
+# the files as chips, of those a composer holds and of those a message carries: a row which wraps, 8
+# apart, each file a chip 32 high whose long name is cut short (the full name is its tooltip, and
+# the name of its button); the list is hidden while it is empty. The padding takes the edge in, and
+# a button stands 4 from the end of the chip, whose focus ring the chip does not clip; a chip
+# without one (a file a message carries which cannot be saved) ends as far from its text as it
+# starts
+CHIPS: Final = htmx.style(
     display="flex",
     flex_wrap="wrap",
     gap="0.5rem",
@@ -208,7 +209,7 @@ _CHIPS: Final = htmx.style(
     list_style="none",
     when={"[hidden]": {"display": "none"}},
 )
-_CHIP: Final = htmx.style(
+CHIP: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"],
     position="relative",
     display="inline-flex",
@@ -256,7 +257,7 @@ _CHIP_BAR: Final = htmx.style(
 )
 # a name is isolated, with a direction of its own: what it holds of right-to-left text or of the
 # marks which turn text around stays in it
-_CHIP_NAME: Final = htmx.style(
+CHIP_NAME: Final = htmx.style(
     min_width=0,
     max_width="16rem",
     overflow="hidden",
@@ -281,28 +282,13 @@ STYLES: Final = Styles.of(
     _IN_FLIGHT,
     _BAR,
     _BAR_STRIPE,
-    _CHIPS,
-    _CHIP,
-    _CHIP_NAME,
+    CHIPS,
+    CHIP,
+    CHIP_NAME,
     _CHIP_REFUSED,
     _CHIP_WORD,
     _CHIP_BAR,
 )
-
-
-class FileLook(NamedTuple):
-    """The styles of a list of files: the list, a file and its name (internal).
-
-    The size and the button of a file are ``FILE_SIZE`` and ``FILE_BUTTON``.
-    """
-
-    files: Style
-    item: Style
-    name: Style
-
-
-# the chips of the chat - of the files a composer holds and of the ones a message carries
-CHIP_LOOK: Final = FileLook(files=_CHIPS, item=_CHIP, name=_CHIP_NAME)
 
 
 class HeldFiles(NamedTuple):
@@ -317,6 +303,11 @@ class HeldFiles(NamedTuple):
     files: Node
 
 
+def _tenths(size: int, divisor: int, /) -> int:
+    # the tenths rounded half up, in whole numbers: the size is never negative
+    return (size * _TENTHS * 2 + divisor) // (divisor * 2)
+
+
 def size_text(size: int, /) -> str:
     """The size of a file in bytes as it is shown, by the one rule of a size (internal).
 
@@ -327,15 +318,15 @@ def size_text(size: int, /) -> str:
     the root: these steps, words and marks.
     """
     texts: Texts = state_of(Texts)
+    # a size which rounds to a megabyte is one: 999 950 bytes are not a thousand kilobytes
     template, divisor = (
         (texts.file_size_megabytes_text, _MEGABYTE)
-        if size >= _MEGABYTE
+        if _tenths(size, _KILOBYTE) * _KILOBYTE >= _MEGABYTE * _TENTHS
         else (texts.file_size_kilobytes_text, _KILOBYTE)
         if size >= _KILOBYTE
         else (texts.file_size_bytes_text, 1)
     )
-    # the tenths rounded half up, in whole numbers: the size is never negative
-    whole, rest = divmod((size * _TENTHS * 2 + divisor) // (divisor * 2), _TENTHS)
+    whole, rest = divmod(_tenths(size, divisor), _TENTHS)
     shown: str = number(whole) + (f"{state_of(Formats).decimal_mark}{rest}" if rest else "")
     return template.format(size=shown)
 
@@ -413,10 +404,7 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     )
     notes: str | None = described(control_id, hint=hint, error=error, error_slot=True)
     remove: str = _remove_label(remove_label)
-    cancel: str = _named_label(
-        texts.drop_zone_cancel_label if cancel_label is None else cancel_label,
-        what="The cancel button of a drop zone",
-    )
+    cancel: str = _cancel_label(cancel_label)
     held: HeldFiles = held_files(
         control_id,
         name=name,
@@ -436,8 +424,8 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
                 htmx.span(htmx.span(css=_BAR_STRIPE), data={LOADER: ""}, css=[_BAR, _IN_FLIGHT]),
                 css=_ROW_TEXT,
             ),
-            _file_button("trash", remove, DROP_ZONE_REMOVE, _AT_REST),
-            _file_button("x", cancel, DROP_ZONE_CANCEL, _IN_FLIGHT),
+            _file_button("trash", remove, DROP_ZONE_REMOVE, _ROW_BUTTON, _AT_REST),
+            _file_button("x", cancel, DROP_ZONE_CANCEL, _ROW_BUTTON, _IN_FLIGHT),
             css=_ROW,
         ),
         input_css=[FILE_INPUT, _INPUT],
@@ -465,7 +453,7 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
                     htmx.span(data={DROP_ZONE_PART: DROP_ZONE_REASON}, css=_ROW_REASON),
                     css=_ROW_TEXT,
                 ),
-                _file_button("trash", remove, DROP_ZONE_DISMISS),
+                _file_button("trash", remove, DROP_ZONE_DISMISS, _ROW_BUTTON),
                 css=[_ROW, _ROW_REFUSED],
             ),
         ),
@@ -474,15 +462,16 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     )
 
 
-def _file_button(shape: IconName, label: str, part: str, *shown: Style) -> Node:
-    # a button of a row of the list of a zone, named by ``label`` - the script fills its ``{name}``
+def _file_button(shape: IconName, label: str, part: str, *look: Style) -> Node:
+    # a button of a file, in a row of the list of a zone or in a chip, named by ``label`` - the
+    # script fills its ``{name}``
     return htmx.button(
         icon(shape, size="small"),
         type="button",
         aria_label=label,
         title=label,
         data={DROP_ZONE_PART: part},
-        css=[*FILE_BUTTON, _ROW_BUTTON, *shown],
+        css=[*FILE_BUTTON, *look],
     )
 
 
@@ -504,6 +493,14 @@ def _remove_label(given: str | None, /) -> str:
     )
 
 
+def _cancel_label(given: str | None, /) -> str:
+    # the name of the button which cancels an upload, likewise
+    return _named_label(
+        state_of(Texts).drop_zone_cancel_label if given is None else given,
+        what="The cancel button of a drop zone",
+    )
+
+
 def refused_files(control_id: str, *, files_css: Style, item: Node) -> Node:
     """The list of the files the script refused and the template of its items (internal).
 
@@ -521,18 +518,6 @@ def refused_files(control_id: str, *, files_css: Style, item: Node) -> Node:
     )
 
 
-def _chip_button(label: str, part: str, *shown: Style) -> Node:
-    # the small ghost x of a chip, named by ``label`` - the script fills its ``{name}``
-    return htmx.button(
-        icon("x", size="small"),
-        type="button",
-        aria_label=label,
-        title=label,
-        data={DROP_ZONE_PART: part},
-        css=[*FILE_BUTTON, *shown],
-    )
-
-
 def chip_item() -> Node:
     """A file held as a chip - its name, its size and the button which removes it (internal).
 
@@ -543,18 +528,16 @@ def chip_item() -> Node:
     """
     texts: Texts = state_of(Texts)
     remove: str = _remove_label(None)
-    cancel: str = _named_label(
-        texts.drop_zone_cancel_label, what="The cancel button of a drop zone"
-    )
+    cancel: str = _cancel_label(None)
     return htmx.li(
-        htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=CHIP_LOOK.name),
+        htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=CHIP_NAME),
         htmx.span(data={DROP_ZONE_PART: DROP_ZONE_SIZE}, css=[FILE_SIZE, _AT_REST]),
         # the word and the bar show the upload: a busy area does not dim them
         htmx.span(texts.drop_zone_uploading, data={LOADER: ""}, css=[FILE_SIZE, _IN_FLIGHT]),
-        _chip_button(remove, DROP_ZONE_REMOVE, _AT_REST),
-        _chip_button(cancel, DROP_ZONE_CANCEL, _IN_FLIGHT),
+        _file_button("x", remove, DROP_ZONE_REMOVE, _AT_REST),
+        _file_button("x", cancel, DROP_ZONE_CANCEL, _IN_FLIGHT),
         htmx.span(htmx.span(css=_BAR_STRIPE), data={LOADER: ""}, css=[_CHIP_BAR, _IN_FLIGHT]),
-        css=CHIP_LOOK.item,
+        css=CHIP,
     )
 
 
@@ -569,10 +552,10 @@ def refused_chip() -> Node:
     remove: str = _remove_label(None)
     return htmx.li(
         icon("error", size="small"),
-        htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=CHIP_LOOK.name),
+        htmx.span(data={DROP_ZONE_PART: DROP_ZONE_NAME}, css=CHIP_NAME),
         htmx.span(data={DROP_ZONE_PART: DROP_ZONE_REASON}, css=_CHIP_WORD),
-        _chip_button(remove, DROP_ZONE_DISMISS),
-        css=[CHIP_LOOK.item, _CHIP_REFUSED],
+        _file_button("x", remove, DROP_ZONE_DISMISS),
+        css=[CHIP, _CHIP_REFUSED],
     )
 
 

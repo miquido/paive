@@ -168,12 +168,11 @@ DIALOG_LOAD: Final = "dialog-load"
 # the attribute which marks the wrapper of a ``drop_zone`` and prefixes the others it carries
 # (``-accept``, ``-max-size``, ``-max-files`` and the texts of the messages) and the parts the
 # client script works with (``-part``); the wrapper carries ``-dragging`` while files are dragged
-# over it, and ``-uploading`` while a request of the form of its input is in flight (its value is
-# the number of them). A wrapper with ``-added`` (the text which tells of files added, the composer
-# of a chat) says it in its part ``status`` when files are added other than by the dialog of the
-# input. The size of a file is written by what the wrapper carries too: the steps of a kilobyte and
-# a megabyte, the words of each unit and the marks of a number, the one rule of a size the server
-# writes
+# over it, and ``-uploading`` while a request which sends its files is in flight. A wrapper with
+# ``-added`` (the text which tells of files added, the composer of a chat) says it in its part
+# ``status`` when files are added other than by the dialog of the input. The size of a file is
+# written by what the wrapper carries too: the steps of a kilobyte and a megabyte, the words of each
+# unit and the marks of a number, the one rule of a size the server writes
 DROP_ZONE: Final = "drop-zone"
 DROP_ZONE_PART: Final = f"{DROP_ZONE}-part"
 DROP_ZONE_ACCEPT: Final = f"{DROP_ZONE}-accept"
@@ -480,6 +479,9 @@ TYPING_WAVE: Final = "pv-typing"
 # a loader (the ring of a spinner, the bar of an upload and its word): a busy area which holds one
 # dims what is around it, not the loader (base.css; a ``progress`` is a loader by its element)
 LOADER: Final = "loader"
+# an element whose icons point in the direction of reading, back or on (internal): base.css turns
+# them around in a right-to-left text
+MIRRORED: Final = "mirrored"
 
 # the modifier of ``hx-swap`` which carries the duration a view update fades for, as in
 # ``outerHTML pvFade:200ms`` (``htmx.swap(fade=...)``, written by ``update``): what goes in fades

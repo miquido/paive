@@ -9,6 +9,7 @@ const MAX_TABS = 60;
 // the showcase takes a file of 1 MB (a fifth of what it reads of a form) and four of them
 const OVER_A_MEGABYTE = 1_000_001;
 const ALMOST_A_MEGABYTE = 999_950;
+const GROUPED = 123_450;
 const TEXT = "text/plain";
 
 const file = (name, text = name) => ({ buffer: Buffer.from(text), mimeType: TEXT, name });
@@ -83,10 +84,23 @@ test("files chosen in the input are listed with their size", async ({ page }) =>
 test("a size is written in the words and marks of the server, its thousands grouped", async ({
   page,
 }) => {
+  const { input, list, zone } = await open(page);
+  // a thousand megabytes cannot be made here: with a megabyte of 100 bytes a small file has them
+  await zone.evaluate((element) => {
+    element.setAttribute("data-drop-zone-kilobyte", "10");
+    element.setAttribute("data-drop-zone-megabyte", "100");
+  });
+  await input.setInputFiles([file("large.txt", "x".repeat(GROUPED))]);
+  await expect(list.getByRole("listitem")).toContainText("1 234.5 MB");
+});
+
+test("a size which rounds to a megabyte is written as one", async ({ page }) => {
   const { input, list } = await open(page);
-  // 999.95 kB, rounded half up: a thousand kilobytes, grouped by the space of the Formats
-  await input.setInputFiles([file("large.txt", "x".repeat(ALMOST_A_MEGABYTE))]);
-  await expect(list.getByRole("listitem")).toContainText("1 000 kB");
+  await input.setInputFiles([
+    file("below.txt", "x".repeat(ALMOST_A_MEGABYTE - 1)),
+    file("large.txt", "x".repeat(ALMOST_A_MEGABYTE)),
+  ]);
+  await expect(list.getByRole("listitem")).toContainText(["999.9 kB", "1 MB"]);
 });
 
 test("files dropped on the zone are added, and the zone shows the drag", async ({ page }) => {
@@ -310,7 +324,7 @@ test("files the browser put back in the input are listed on a restore, once", as
 
   const restore = () =>
     page.evaluate(() =>
-      document.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
+      globalThis.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })),
     );
   await restore();
   await restore();
@@ -501,6 +515,69 @@ test("the files are at rest again when the request ends with the form in place",
   await expect(list.getByText("Uploading")).toBeHidden();
   await expect(list.getByRole("button", { name: "Remove one.txt" })).toBeVisible();
   expect(await names(input)).toEqual(["one.txt"]);
+});
+
+test("a morph of the zone while its files are sent leaves them uploading", async ({ page }) => {
+  const { input, list, zone } = await open(page);
+  const { release, sent } = await holdTheForm(page);
+  await input.setInputFiles([file("one.txt")]);
+  await page.getByRole("button", { name: "Save" }).click();
+  await sent;
+  await expect(list.getByText("Uploading")).toBeVisible();
+
+  // the zone as the server writes it, at rest, morphed over the one being sent
+  await page.evaluate(async () => {
+    const root = document.querySelector("[data-drop-zone]");
+    root.dataset.probe = "";
+    await globalThis.htmx.ajax("GET", "/tasks/new", {
+      select: "[data-drop-zone]",
+      source: document.body,
+      swap: "outerMorph",
+      target: "[data-drop-zone]",
+    });
+  });
+  await expect(zone).not.toHaveAttribute("data-probe");
+  await expect(list.getByText("Uploading")).toBeVisible();
+  await expect(list.getByRole("button", { name: "Remove one.txt" })).toBeHidden();
+  await expect(list.getByRole("button", { name: "Cancel upload one.txt" })).toHaveAttribute(
+    "aria-disabled",
+    "false",
+  );
+
+  release();
+  await expect(list.getByText("Uploading")).toBeHidden();
+  await expect(list.getByRole("button", { name: "Remove one.txt" })).toBeVisible();
+});
+
+test("of two zones of one name, only the one whose files are sent shows the upload", async ({
+  page,
+}) => {
+  const { input, zone } = await open(page);
+  // another zone of the same name, whose files the form does not send, as its input is disabled
+  await zone.evaluate((element) => {
+    const other = element.cloneNode(true);
+    other.id = "other-zone";
+    for (const part of other.querySelectorAll("[id]")) {
+      part.id = `other-${part.id}`;
+    }
+    element.after(other);
+  });
+  const other = page.locator("#other-zone");
+  const first = page.locator("[data-drop-zone]:not(#other-zone)");
+  await other.locator("input").setInputFiles([file("two.txt")]);
+  await other.locator("input").evaluate((element) => {
+    element.disabled = true;
+  });
+  await input.first().setInputFiles([file("one.txt")]);
+
+  const { release, sent } = await holdTheForm(page);
+  await page.getByRole("button", { name: "Save" }).click();
+  await sent;
+  await expect(first.getByText("Uploading")).toBeVisible();
+  await expect(other.getByText("two.txt")).toBeVisible();
+  await expect(other.getByText("Uploading")).toBeHidden();
+  release();
+  await expect(first.getByText("Uploading")).toBeHidden();
 });
 
 // a request of the form which does not carry its files: a check sent by GET, whose body is the
