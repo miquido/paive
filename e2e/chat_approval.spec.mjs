@@ -7,6 +7,12 @@ import { test, uniqueTitle } from "./fixtures.mjs";
 // holds.
 const UNSENT = "Is a refund possible for order 1042?";
 const CARET = "2px";
+// a message whose quote in a slow reply adds lines at each change: words too long to share a line
+const LONG_WORDS = 24;
+const LONG = `slow refund ${"incomprehensibilities".repeat(2)} `.concat(
+  `${"incomprehensibilities".repeat(2)} `.repeat(LONG_WORDS),
+);
+const HOLD = 250; // ms a button is held
 
 const open = async (page) => {
   await page.goto("/chat");
@@ -82,6 +88,41 @@ test("a step a stream morphs into an approval opens, and its choice is answered"
 
   await expect(step.getByText("Approved", { exact: true })).toBeVisible();
   await expect(step.locator(":scope > summary")).toBeFocused();
+});
+
+test("a choice held while the reply streams is answered, and the log catches up after", async ({
+  page,
+}) => {
+  const { area, log, reply } = await open(page);
+  await area.fill(uniqueTitle(LONG));
+  await area.press("Enter");
+  const step = log.locator('details[id^="chat-refund-"]:not([id^="chat-refund-page-"])');
+  const approve = step.getByRole("button", { exact: true, name: "Approve" });
+  await expect(reply).toHaveAttribute("aria-busy", "true");
+  const place = () =>
+    log.evaluate((element) => ({
+      below: element.scrollHeight - element.scrollTop - element.clientHeight,
+      height: element.scrollHeight,
+      top: element.scrollTop,
+    }));
+
+  await approve.hover();
+  const { height: buttonHeight } = await approve.boundingBox();
+  await page.mouse.down();
+  const pressed = await place();
+  expect(pressed.below).toBeLessThanOrEqual(2);
+  await page.waitForTimeout(HOLD);
+  // the reply grew under the pressed button, by more than would move it from under the pointer
+  await expect
+    .poll(async () => (await place()).height - pressed.height)
+    .toBeGreaterThan(buttonHeight);
+  const held = await place();
+  await page.mouse.up();
+
+  await expect(step.getByText("Approved", { exact: true })).toBeVisible();
+  expect(held.top).toBe(pressed.top);
+  await expect.poll(async () => (await place()).below).toBeLessThanOrEqual(2);
+  await expect(reply).toHaveAttribute("aria-busy", "true");
 });
 
 test("a reply which is still written ends in a caret, which goes when it is done", async ({

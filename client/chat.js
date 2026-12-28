@@ -10,7 +10,8 @@
 // reader who scrolled up is not pulled down. The geometry is read once, before the swap, and
 // only of the logs the swap touches; it travels on the context to the event after. A message the
 // reader sends takes the log to its end first. Smooth scrolling is left out for a user who asks
-// for less motion.
+// for less motion. While a pointer is pressed in the log nothing scrolls it: the button under the
+// pointer would move away before the release, and get no click (see onPress).
 import { composing, filled, focusScripted } from "./dom.js";
 import { addFiles, hasFiles, heldFiles, holdFiles } from "./drop_zone.js";
 import {
@@ -53,16 +54,32 @@ const FILES = `[data-${DROP_ZONE}]`;
 const NEAR_END = 48;
 const LINES = /\r\n|\r|\n/u;
 const ARRIVING = `data-${CHAT_ARRIVING}`;
+// how long after a finger is lifted its click may come (ms): the browser waits for a double tap
+const TAP = 400;
 const known = new WeakSet();
 
 // a smooth scroll still on its way leaves the log short of its end: until it should be done (the
 // moment ARRIVING on the log holds), the log counts as at the end, so a message arriving meanwhile
 // is followed too
+const arriving = (log) => performance.now() < Number(log.getAttribute(ARRIVING) ?? 0);
+
+// a log held by a press (pvHeld, see onPress) grows below what the reader sees: it counts as at the
+// end while the reader is not above where it was followed from
 const atEnd = (log) =>
-  performance.now() < Number(log.getAttribute(ARRIVING) ?? 0) ||
+  arriving(log) ||
+  log.scrollTop >= log.pvHeld?.from - NEAR_END ||
   log.scrollHeight - log.scrollTop - log.clientHeight <= NEAR_END;
 
 const toEnd = (log, smooth) => {
+  const held = log.pvHeld;
+  if (held) {
+    // owed to the reader until the release; the log is followed from here if it was not yet
+    held.owed = true;
+    if (!atEnd(log)) {
+      held.from = log.scrollTop;
+    }
+    return;
+  }
   const animated = smooth && !globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (animated) {
     log.setAttribute(ARRIVING, String(performance.now() + 600));
@@ -157,7 +174,8 @@ const logOf = (candidate) => {
 // others, the tasks which add at the end of the log (beforeend) are marked with it (pvUnseen, on
 // the task, which ends with the answer): what each places is counted as it is placed (see
 // onBeforeSettle), so two answers swapped at once - one waiting for a fade - count each their own
-// items, and an item which changes in place is no new one.
+// items, and an item which changes in place is no new one. What comes into a log held by a press is
+// counted too, and told at the release only if the log does not go to its end then.
 const onBeforeSwap = (event) => {
   const { ctx, tasks } = event.detail;
   const following = new Set();
@@ -170,7 +188,7 @@ const onBeforeSwap = (event) => {
   }
   for (const task of tasks ?? []) {
     const log = logOf(task.target);
-    if (log && log !== earlier && !following.has(log)) {
+    if (log && log !== earlier && (log.pvHeld || !following.has(log))) {
       task.pvUnseen = log;
     }
   }
@@ -188,10 +206,14 @@ const onBeforeSettle = (event) => {
     return;
   }
   const button = newOf(log);
-  tellNew(
-    log,
-    (newContent ?? []).filter((node) => node.parentElement === log && node !== button).length,
-  );
+  const arrived = (newContent ?? []).filter(
+    (node) => node.parentElement === log && node !== button,
+  ).length;
+  if (log.pvHeld) {
+    log.pvHeld.arrived += arrived;
+  } else {
+    tellNew(log, arrived);
+  }
 };
 
 const onAfterSwap = (event) => {
@@ -223,12 +245,106 @@ const onFinallySwap = (event) => {
   }
 };
 
-// a log scrolled to its end has nothing new below: the button goes
+// a log scrolled to its end has nothing new below: the button goes. A held log which went further
+// down is followed from there, so a reader who then scrolls up is seen to
 const onScroll = (event) => {
   const log = event.target;
-  if (log instanceof Element && log.matches(LOG) && atEnd(log)) {
+  if (!(log instanceof Element && log.matches(LOG))) {
+    return;
+  }
+  if (log.pvHeld) {
+    log.pvHeld.from = Math.max(log.pvHeld.from, log.scrollTop);
+  }
+  if (atEnd(log)) {
     seenAll(log);
   }
+};
+
+// A pointer pressed in a log holds it still until its click was delivered. The hold is a record on
+// the log (pvHeld): "from", the scroll position the log is followed from (Infinity while it is not
+// followed), "owed", whether a scroll to the end was held back, "arrived", the messages which came
+// in, and "watch", which ends its listeners. A smooth scroll on its way stops at the press, and is
+// owed: Chromium draws it ahead of what the script reads, up to a hundred pixels, and moves the log
+// there a frame after it was stopped, so it is put back where it was pressed. At the release the log
+// goes to its end if it is owed that and the reader did not scroll up meanwhile. The record is on
+// the log and the listeners on the window, as the pressed element may be swapped out.
+const hold = (log) => {
+  const top = log.scrollTop;
+  const held = {
+    arrived: 0,
+    from: atEnd(log) ? top : Number.POSITIVE_INFINITY,
+    owed: arriving(log),
+  };
+  if (held.owed) {
+    log.removeAttribute(ARRIVING);
+    log.scrollTo({ behavior: "instant", top });
+    requestAnimationFrame(() => {
+      if (log.pvHeld === held) {
+        held.from = top;
+        log.scrollTo({ behavior: "instant", top });
+      }
+    });
+  }
+  return held;
+};
+
+const release = (log) => {
+  const { arrived, owed, watch } = log.pvHeld;
+  const followed = atEnd(log);
+  watch.abort();
+  log.pvHeld = null;
+  if (!followed) {
+    tellNew(log, arrived);
+  } else if (owed) {
+    toEnd(log, true);
+  }
+};
+
+// The click of a mouse comes in the same task as its pointerup, that of a finger or a pen up to TAP
+// later. A finger which pans the log gets a pointercancel as it starts: its end is the touchend,
+// sent to the element it was put on even when that is gone. A release may be lost: a menu or a drag
+// takes the pointer over, the window loses it, or it is seen only by the next move without a button
+// or the next press - one in the same log takes the hold over.
+const onPress = (event) => {
+  const log = event.isPrimary ? logOf(event.target) : null;
+  if (!log) {
+    return;
+  }
+  const watch = new AbortController();
+  log.pvHeld ??= hold(log);
+  log.pvHeld.watch?.abort();
+  log.pvHeld.watch = watch;
+  const { signal } = watch;
+  const options = { capture: true, signal };
+  const end = () => {
+    if (!signal.aborted) {
+      release(log);
+    }
+  };
+  const soon = () => setTimeout(end);
+  const onLift = () => {
+    setTimeout(end, event.pointerType === "mouse" ? 0 : TAP);
+    globalThis.addEventListener("click", soon, options);
+  };
+  const touch = event.pointerType === "touch";
+  const source = touch ? event.target : globalThis;
+  for (const type of touch ? ["touchend", "touchcancel"] : ["pointerup", "pointercancel"]) {
+    source.addEventListener(type, onLift, options);
+  }
+  for (const type of ["contextmenu", "dragstart", "pointerdown"]) {
+    globalThis.addEventListener(type, soon, options);
+  }
+  // not captured: the blur of an element is no loss of the window
+  globalThis.addEventListener("blur", soon, { signal });
+  globalThis.addEventListener(
+    "pointermove",
+    (move) => {
+      if (move.buttons === 0) {
+        soon();
+      }
+    },
+    options,
+  );
 };
 
 const onNewClick = (event) => {
@@ -737,6 +853,8 @@ export const install = () => {
   globalThis.addEventListener("pageshow", settle);
   // scroll does not bubble: it is caught on its way down
   document.addEventListener("scroll", onScroll, true);
+  // caught on its way down, as what is pressed may keep it to itself
+  document.addEventListener("pointerdown", onPress, true);
   document.addEventListener("click", onNewClick);
   document.addEventListener("input", onEdit);
   document.addEventListener("change", onEdit);

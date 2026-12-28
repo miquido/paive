@@ -2409,7 +2409,9 @@ ui.chat_closed("This conversation is closed. Start a new one to ask support.")
     its end (`beforeend`), not those which change in place; the log does not read the button out as
     a message (`aria-live="off"` on it). It scrolls to the end and gives the focus to the log, and
     goes as soon as the end is reached. A message the reader sends with a `chat_composer` takes the
-    log to its end first, so it and its answer are followed and never counted
+    log to its end first, so it and its answer are followed and never counted. While a pointer is
+    pressed in the log nothing scrolls it, so a button in it gets its click as a reply streams; it
+    catches up at the release
 - `empty` of `chat_log` is a `ChatEmpty(title, description=None)`: a spark, the `title` and one
     muted line, centred, shown only while the log holds no item (by style alone: the first message
     to arrive hides it). The spark glints once each time it appears, never under

@@ -14,6 +14,10 @@ const EDGE = 1; // px: what a position kept may be off by, as a scroll position 
 const NEW_ABOVE = 16; // px: the button of new messages over the bottom of the log
 const LOG_ID = "chat-log";
 const PUSHED_LAST = "Replies usually take a minute.";
+const ARRIVED = 150; // px: less than a message of "arrive" adds
+const WHEEL = 100; // px the reader scrolls up
+const LAST = "Here is the export of your recent activity.";
+const EXPORT = /activity\.csv/u;
 const ANY = /./u; // an attribute which is there, whatever its value
 
 const open = async (page) => {
@@ -61,6 +65,43 @@ const fadingAnswers = async (page) => {
       }),
     );
   }
+};
+
+// the chat with no earlier messages and none pushed by the showcase: what arrives, the test sends
+const openQuiet = async (page) => {
+  await page.route("**/chat/earlier**", () => undefined);
+  await page.route("**/chat/events", () => undefined);
+  await page.route("**/test-arrive", (route) =>
+    route.fulfill({
+      body:
+        `<template hx type="partial" hx-target="#${LOG_ID}" hx-swap="beforeend">` +
+        `<article>Arrived.${"<br>.".repeat(8)}</article></template>`,
+      contentType: "text/html",
+    }),
+  );
+  const opened = await open(page);
+  await expect(opened.log.getByText(LAST)).toBeVisible();
+  await expect.poll(() => atEnd(opened.log)).toBe(true);
+  return opened;
+};
+
+// a tall message swapped in at the end of the log
+const arrive = (page) =>
+  page.evaluate(() =>
+    globalThis.htmx.ajax("GET", "/test-arrive", { swap: "none", target: "body" }),
+  );
+
+const topOf = (log) => log.evaluate((element) => element.scrollTop);
+const belowOf = (log) =>
+  log.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight);
+
+// a message arrives in a log held by a press: it goes in below what the reader sees, untold
+const arriveHeld = async (page, log, newer) => {
+  const top = await topOf(log);
+  await arrive(page);
+  expect(await belowOf(log)).toBeGreaterThan(ARRIVED);
+  expect(await topOf(log)).toBe(top);
+  await expect(newer).toBeHidden();
 };
 
 // the opacity of the first dot of the loader of earlier messages at the start of its wave
@@ -254,6 +295,103 @@ test("a log scrolled to its end by the reader lets the button go", async ({ page
   await expect(newer).toBeHidden();
 });
 
+test("a log held by a press catches up when the pointer is released outside it", async ({
+  page,
+}) => {
+  const { log, newer } = await openQuiet(page);
+  await log.getByText(LAST).hover();
+  await page.mouse.down();
+  await arriveHeld(page, log, newer);
+  await page.mouse.move(1, 1);
+  await arriveHeld(page, log, newer);
+  await page.mouse.up();
+
+  await expect.poll(() => atEnd(log)).toBe(true);
+  await expect(newer).toBeHidden();
+  // and it is followed again
+  await arrive(page);
+  await expect.poll(() => atEnd(log)).toBe(true);
+});
+
+test("a reader who scrolls up while pressing stays there, told of what arrived", async ({
+  page,
+}) => {
+  const { log, newer } = await openQuiet(page);
+  await log.getByText(LAST).hover();
+  await page.mouse.down();
+  await arriveHeld(page, log, newer);
+  const pressed = await topOf(log);
+  await page.mouse.wheel(0, -WHEEL);
+  await expect.poll(() => topOf(log)).toBeLessThanOrEqual(pressed - WHEEL + EDGE);
+  const top = await topOf(log);
+  await arriveHeld(page, log, newer);
+  await page.mouse.up();
+
+  await expect(newer).toHaveText("New messages: 2");
+  expect(await topOf(log)).toBe(top);
+  await arrive(page);
+  await expect(newer).toHaveText("New messages: 3");
+  expect(await topOf(log)).toBe(top);
+});
+
+// a press whose release never comes to the page
+for (const [how, lose] of [
+  ["a menu", (page) => page.mouse.down({ button: "right" })],
+  [
+    "a drag",
+    async (page) => {
+      await page.mouse.down();
+      await page.mouse.move(1, 1, { steps: 10 });
+    },
+  ],
+  [
+    "another window",
+    async (page) => {
+      await page.mouse.down();
+      await page.evaluate(() => globalThis.dispatchEvent(new Event("blur")));
+    },
+  ],
+]) {
+  test(`a press which ${how} takes over does not hold the log`, async ({ page }) => {
+    const { log } = await openQuiet(page);
+    await log.getByRole("link", { name: EXPORT }).hover();
+    await lose(page);
+    await arrive(page);
+    await expect.poll(() => atEnd(log)).toBe(true);
+  });
+}
+
+test.describe("by touch", () => {
+  test.use({ hasTouch: true });
+
+  test("a reader who pans up is not pulled down once the finger is lifted", async ({
+    browserName,
+    page,
+  }) => {
+    test.skip(browserName !== "chromium", "only its protocol sends the parts of a touch");
+    const { log, newer } = await openQuiet(page);
+    const { x, y } = await log.boundingBox();
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) =>
+      session.send("Input.dispatchTouchEvent", { touchPoints, type });
+    await touch("touchStart", { x: x + 40, y: y + 40 });
+    await arriveHeld(page, log, newer);
+    const pressed = await topOf(log);
+    for (let moved = 10; moved <= ARRIVED; moved += 10) {
+      await touch("touchMove", { x: x + 40, y: y + 40 + moved });
+    }
+    await expect.poll(() => topOf(log)).toBeLessThan(pressed - ARRIVED / 2);
+    await touch("touchEnd");
+
+    await expect(newer).toHaveText("New messages: 1");
+    expect(await atEnd(log)).toBe(false);
+    // a tap holds the log until its click, and lets it go
+    await newer.tap();
+    await expect.poll(() => atEnd(log)).toBe(true);
+    await expect(newer).toBeHidden();
+  });
+});
+
 test("Retry gives the focus to the message it sent again", async ({ page }) => {
   const { log } = await open(page);
   const message = log.locator("#chat-unsent");
@@ -341,5 +479,47 @@ test.describe("with motion", () => {
     await page.goto("/lab");
     await expect(page.getByText("Ask support", { exact: true })).toBeVisible();
     expect(await glintOf(page)).toBe("1.4s");
+  });
+});
+
+test.describe("with motion, by a press", () => {
+  test.use({ contextOptions: { reducedMotion: "no-preference" } });
+
+  test("a smooth scroll on its way stops at a press, and goes on after its click", async ({
+    page,
+  }) => {
+    const { log, newer } = await openQuiet(page);
+    // it fills the log: pressed near its top, the pointer is on it wherever the scroll is
+    await log.evaluate((element) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Tall";
+      button.style.minHeight = `${element.clientHeight}px`;
+      button.addEventListener("click", () => {
+        button.textContent = "Clicked";
+      });
+      button.addEventListener("pointerdown", () => {
+        button.value = String(element.scrollTop);
+      });
+      element.append(button);
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect.poll(() => atEnd(log)).toBe(true);
+    const { x, y } = await log.boundingBox();
+    await page.mouse.move(x + 100, y + 40);
+    const start = await topOf(log);
+    await arrive(page);
+    await expect.poll(() => topOf(log), { intervals: [10] }).toBeGreaterThan(start);
+    await page.mouse.down();
+    await page.waitForTimeout(250);
+    expect(await belowOf(log)).toBeGreaterThan(EDGE);
+    await arriveHeld(page, log, newer);
+    const pressed = Number(await log.getByRole("button", { name: "Tall" }).getAttribute("value"));
+    expect(Math.abs((await topOf(log)) - pressed)).toBeLessThanOrEqual(EDGE);
+    await page.mouse.up();
+
+    await expect(log.getByRole("button", { name: "Clicked" })).toBeAttached();
+    await expect.poll(() => atEnd(log)).toBe(true);
+    await expect(newer).toBeHidden();
   });
 });

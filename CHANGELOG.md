@@ -52,6 +52,9 @@
 - An `Endpoint` whose path parameters make a path which a browser takes elsewhere is refused: one
     which starts with `//` (`Endpoint(files, rest="/other.example")` of `/{rest:path}` led to another
     site), or has a segment `.` or `..`. A value a user gave could lead the browser away.
+- A button in a `ui.chat_log` (Approve, Reject, Retry) pressed while a reply streams gets its click:
+    the log no longer scrolls to its end under a pressed pointer, and catches up at the release,
+    unless the reader scrolled up meanwhile.
 
 ## 0.8.0
 
