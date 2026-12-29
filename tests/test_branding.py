@@ -214,6 +214,13 @@ def test_the_border_of_controls_and_the_icons_are_visible_on_the_surfaces(scheme
     assert not _failing(scheme_values(scheme), VISIBLE, 3)
 
 
+def test_the_accent_is_visible_as_a_mark_on_the_light_surfaces() -> None:
+    marks: Mapping[str, Sequence[str]] = {"--pv-accent": GROUNDS}
+    assert not _failing(scheme_values(0), marks, 3)
+    quick_start = {name: values[0] for name, values in _quick_start_accent().items()}
+    assert not _failing({**scheme_values(0), **quick_start}, marks, 3)
+
+
 # the accent of the quick start of the README: the fill, its hover, the foreground, the tint and
 # the focus ring, each a text for every scheme or a ``LightDark``
 _ACCENT_TOKENS: Sequence[Token] = (

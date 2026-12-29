@@ -116,8 +116,14 @@ READABLE: Final[Mapping[str, Sequence[str]]] = {
     "--pv-accent-text": ("--pv-accent", "--pv-bad-fill"),
     "--pv-avatar": ("--pv-avatar-soft",),
     "--pv-ok": ("--pv-surface", "--pv-bg", "--pv-ok-soft"),
+    "--pv-ok-soft-text": (*GROUNDS, "--pv-accent-soft", "--pv-ok-soft"),
     "--pv-warn": ("--pv-surface", "--pv-bg", "--pv-warn-soft"),
     "--pv-bad": ("--pv-surface", "--pv-bg", "--pv-bad-soft"),
-    "--pv-bad-soft-text": ("--pv-bad-soft", "--pv-bad-soft-hover"),
+    "--pv-bad-soft-text": (
+        *GROUNDS,
+        "--pv-accent-soft",
+        "--pv-bad-soft",
+        "--pv-bad-soft-hover",
+    ),
     "--pv-bad-soft-text-pressed": ("--pv-bad-soft-pressed",),
 }

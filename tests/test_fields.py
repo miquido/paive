@@ -1145,7 +1145,9 @@ def test_a_field_box_is_a_borderless_fill_of_two_rem() -> None:
     assert _rule(fields.FIELD_INPUT, ":hover") == "background-color:var(--pv-fill-hover)"
     assert _rule(fields.FIELD_INPUT, "[readonly]") == "background-color:var(--pv-fill-subtle)"
     assert _rule(fields.FIELD_INPUT, ":disabled") == (
-        "color:var(--pv-text-disabled);background-color:var(--pv-fill-disabled);cursor:not-allowed"
+        "color:var(--pv-text-disabled);background-color:var(--pv-fill-disabled);cursor:not-allowed;"
+        # Chromium fades a disabled select by a rule of its own
+        "opacity:1"
     )
     assert f"transition:{fields.FIELD_TRANSITION}" in css
     assert "border-radius:var(--pv-radius)" in css
@@ -1197,16 +1199,15 @@ def test_the_label_hint_and_error_of_a_field_are_small_text() -> None:
     assert "color:var(--pv-muted)" in hint
     error = fields.FIELD_ERROR.css.replace(": ", ":")
     assert small in error
-    assert "color:var(--pv-bad)" in error
+    assert "color:var(--pv-bad-soft-text)" in error
     # the field puts 0.25rem between its label, its box and its notes
     assert "gap:0.25rem" in fields.FIELD.css.replace(": ", ":")
     # the label of a disabled control is as quiet as the control
     assert _rule(fields.FIELD, ":has(> :disabled) :is(label, output)") == (
         "color:var(--pv-text-disabled)"
     )
-    assert _rule(fields.FIELD, ":has(> div > select:disabled) > label") == (
-        "color:var(--pv-text-disabled)"
-    )
+    boxed = ":has(> div > input:disabled, > div > select:disabled) > label"
+    assert _rule(fields.FIELD, boxed) == "color:var(--pv-text-disabled)"
 
 
 def test_an_error_shows_an_icon_drawn_before_its_text_only_when_it_has_one() -> None:
@@ -1225,7 +1226,7 @@ def test_an_error_shows_an_icon_drawn_before_its_text_only_when_it_has_one() -> 
 def test_a_select_draws_a_chevron_at_its_end_instead_of_its_own_arrow() -> None:
     html = render(select("S", name="s", options=("a",)))
     box = fields._SELECT_BOX  # pyright: ignore[reportPrivateUsage]
-    chevron = fields._SELECT_CHEVRON  # pyright: ignore[reportPrivateUsage]
+    chevron = fields.SELECT_CHEVRON
     assert f'<div class="{box.name}"><select id="pv-s"' in html
     assert f'</select><span class="{chevron.name}"><svg' in html
     assert _rule(box, " > select") == "appearance:none;padding-inline-end:2.25rem"
@@ -1277,13 +1278,17 @@ def test_a_checkbox_draws_its_box_check_and_mixed_mark_without_images() -> None:
 def test_a_mark_is_stronger_under_the_pointer_and_pressed_and_quiet_disabled(style: Style) -> None:
     css = style.css.replace(": ", ":")
     assert "--mark-rest:var(--pv-border-strong)" in css
-    assert "--mark-on:var(--pv-accent-fg)" in css
+    # the accent itself in the light scheme, the readable accent in the dark one
+    assert "--mark-on:light-dark(var(--pv-accent), var(--pv-accent-fg))" in css
+    assert "--mark-on-hover:light-dark(var(--pv-accent-hover), " in css
+    # the ring is the one around the drawn box: the input draws none of its own
+    assert "outline:none" in _rule(style, "")
     hover = _rule(style, ":hover:not(:disabled)")
     assert "--mark-edge:color-mix(in srgb, var(--mark-rest), var(--mark-strong) 48%)" in hover
-    assert "--mark-fill:color-mix(in srgb, var(--mark-on), var(--mark-strong) 25%)" in hover
+    assert "--mark-fill:var(--mark-on-hover)" in hover
     pressed = _rule(style, ":active:not(:disabled)")
     assert "73%" in pressed
-    assert "45%" in pressed
+    assert "--mark-fill:var(--mark-on-pressed)" in pressed
     assert "--mark-edge:var(--mark-off)" in _rule(style, ":disabled")
     assert "cursor:not-allowed" in _rule(style, ":disabled")
     # the ring goes around the drawn box or track, 2px from it
@@ -1399,7 +1404,7 @@ def test_a_slider_draws_its_track_fill_and_thumb_by_the_parts_of_a_range() -> No
         assert "border:5px solid var(--slider-ring)" in declarations
         assert "background:var(--slider-thumb)" in declarations
         assert "box-shadow:var(--slider-shadow)" in declarations
-    assert "--slider-ring:var(--pv-accent-fg)" in css
+    assert "--slider-ring:light-dark(var(--pv-accent), var(--pv-accent-fg))" in css
     assert "--slider-track:var(--pv-border)" in css
     hover = _rule(style, ":hover:not(:disabled)")
     assert "--slider-shadow:0 0 0 4px var(--slider-halo)" in hover
@@ -1432,5 +1437,21 @@ def test_the_colours_of_the_fields_are_readable(scheme: int) -> None:
         assert contrast(colors[text], colors["--pv-border"]) >= 4.5, text
     # a mark at 3:1 against the surface it is drawn on, and the check against the mark
     assert contrast(colors["--pv-border-strong"], colors["--pv-surface"]) >= 3
-    assert contrast(colors["--pv-accent-fg"], colors["--pv-surface"]) >= 3
-    assert contrast(colors["--pv-surface"], colors["--pv-accent-fg"]) >= 3
+    mark = colors[("--pv-accent", "--pv-accent-fg")[scheme]]
+    assert contrast(mark, colors["--pv-surface"]) >= 3
+    assert contrast(mark, colors["--pv-bg"]) >= 3
+
+
+def test_an_input_of_a_moment_has_an_icon_and_the_focus_of_a_field() -> None:
+    drawn = {
+        kind: render(ui.field("When", name="when", type=kind)).count("<svg")
+        for kind in ("date", "datetime-local", "month", "week", "time", "text")
+    }
+    assert drawn == {"date": 1, "datetime-local": 1, "month": 1, "week": 1, "time": 1, "text": 0}
+    # WebKit says no ":focus-visible" of these inputs
+    css = STYLES.stylesheet()
+    assert re.search(
+        r':is\(\[type="date"\],\s?\[type="time"\],\s?\[type="datetime-local"\]\):focus\{'
+        r"[^}]*--bar-focus:100%",
+        css,
+    )

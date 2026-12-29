@@ -1409,7 +1409,8 @@ htmx.div("...", css=[CARD, DANGER])                # one style or a list, merged
     `::-moz-range-thumb`, `::-moz-range-track`, `::-moz-range-progress`,
     `::-webkit-progress-bar`, `::-webkit-progress-value`, `::-moz-progress-bar`,
     `::-webkit-meter-bar`, `::-webkit-meter-optimum-value`, `::-webkit-meter-suboptimum-value`,
-    `::-webkit-meter-even-less-good-value`, `::-webkit-calendar-picker-indicator`). `media`
+    `::-webkit-meter-even-less-good-value`, `::-webkit-calendar-picker-indicator`,
+    `::-webkit-search-cancel-button`). `media`
     keys are conditions such as `(max-width: 600px)`.
 - A `Style` is a value named by a hash of its content: equal styles are one rule, constants are
     fine, there is no registry.
@@ -1450,7 +1451,7 @@ Branding(
     `--pv-fill-ghost-hover`, `--pv-fill-ghost-pressed`, `--pv-fill-disabled`, `--pv-fill-subtle`,
     `--pv-backdrop`, `--pv-focus`, `--pv-focus-danger`, `--pv-text`, `--pv-muted`, `--pv-text-tertiary`,
     `--pv-text-disabled`, `--pv-icon`, `--pv-accent`, `--pv-accent-hover`, `--pv-accent-text`,
-    `--pv-accent-fg`, `--pv-accent-soft`, `--pv-ok`, `--pv-ok-soft`, `--pv-warn`,
+    `--pv-accent-fg`, `--pv-accent-soft`, `--pv-ok`, `--pv-ok-soft`, `--pv-ok-soft-text`, `--pv-warn`,
     `--pv-warn-soft`, `--pv-bad`, `--pv-bad-soft`, `--pv-bad-soft-hover`, `--pv-bad-soft-pressed`,
     `--pv-bad-soft-text`, `--pv-bad-soft-text-pressed`, `--pv-bad-fill`, `--pv-avatar`,
     `--pv-avatar-soft`, `--pv-message-own`, and the chart palette `--pv-chart-1` to
@@ -1467,12 +1468,14 @@ Branding(
     motion by their own rule, the skeleton aside, which does not pulse) nor the 8 s fade out of a status toast (a timer: it steps instead of
     fading under reduced motion). The dark scheme follows the system and `data-theme="dark"`.
 - The accent is a fill, `--pv-accent` (the primary button, the skip link, a done step) with `--pv-accent-text` on
-    it and `--pv-accent-hover` under the pointer; `--pv-accent-fg` is the accent as a text, a link,
-    an indicator or a mark, and `--pv-accent-soft` the tint of a selected or current item and of a
+    it and `--pv-accent-hover` under the pointer; `--pv-accent-fg` is the accent as a text or a link,
+    and `--pv-accent-soft` the tint of a selected or current item and of a
     date range band. The keyboard focus ring is `--pv-focus`, not the accent: override it with
     the accent, or the ring stays purple. Override the accent tokens together (and `--pv-accent-text` when white is not readable on the fill): `--pv-accent`
-    alone changes only the primary button and the other fills above, and leaves the links in the
-    default accent.
+    alone changes only the primary button, the other fills above and the light marks, and leaves the
+    links in the default accent. The marks (a ticked box, a switch, a slider, the bar of a progress, the line
+    under the selected tab, the bar of the current row of a list) are `--pv-accent` in the light scheme and
+    `--pv-accent-fg` in the dark one.
 - Roles beyond the names: `--pv-surface-2` is for fields, the segmented track and tonal groups;
     `--pv-text-tertiary` for helpers on white, not on grey fills; `--pv-fill`, `--pv-fill-hover` and
     `--pv-fill-pressed` are the secondary button at rest, under the pointer and pressed,
@@ -1487,9 +1490,11 @@ Branding(
     `--pv-surface` only (use `--pv-muted` for helper text elsewhere); `--pv-accent-text` on
     `--pv-accent` and `--pv-bad-fill`; `--pv-avatar` on `--pv-avatar-soft`; `--pv-text` on
     `--pv-fill`, `--pv-fill-hover` and `--pv-fill-pressed`; `--pv-ok`, `--pv-warn`, `--pv-bad` on
-    `--pv-surface`, `--pv-bg` and their own soft token; `--pv-bad-soft-text` on `--pv-bad-soft` and
-    `--pv-bad-soft-hover`, `--pv-bad-soft-text-pressed` on `--pv-bad-soft-pressed`. 3:1 for `--pv-border-strong`, `--pv-icon`,
-    `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`. Nothing else is promised (a tone colour on `--pv-surface-2` may be below
+    `--pv-surface`, `--pv-bg` and their own soft token; `--pv-ok-soft-text` (the text of a success) and
+    `--pv-bad-soft-text` (of an error) on the same grounds as `--pv-text` and their own soft token, the second on
+    `--pv-bad-soft-hover` too, `--pv-bad-soft-text-pressed` on `--pv-bad-soft-pressed`. 3:1 for `--pv-border-strong`, `--pv-icon`,
+    `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`, and for
+    `--pv-accent` in the light scheme (the marks). Nothing else is promised (a tone colour on `--pv-surface-2` may be below
     4.5:1; the borderless field box, `--pv-surface-2`, is 1.08:1 to 1.32:1 against the page and the
     card, an accepted gap, and the skeleton bars are decoration). Keep these pairs when you override a colour; a colour readable only in one scheme is a
     `LightDark`.

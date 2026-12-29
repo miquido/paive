@@ -8,6 +8,7 @@ from paive._current_screen import Link, served_item
 from paive._hooks import SIDE_ITEM, SIDE_LABEL, SIDE_TITLE
 from paive._routing import Address, address, address_for
 from paive.components._base import (
+    MARK_ACCENT,
     NARROW,
     STATE_MOTION,
     TEXT_STYLES,
@@ -52,12 +53,13 @@ _ROW_LINK: Final = htmx.style(
         ":active": {"background": "var(--pv-fill-ghost-pressed)"},
     },
 )
-# the current row marks itself by a border and a bold title, not by a colour alone; the padding
-# makes up for the border, so the content does not move
+# the current row marks itself by a border, not by a colour alone, and keeps its tint under the
+# pointer; the padding makes up for the border, so the content does not move
 _ROW_CURRENT: Final = htmx.style(
-    padding_inline_start="calc(0.75rem - 4px)",
-    border_inline_start="4px solid var(--pv-accent-fg)",
+    padding_inline_start="calc(0.75rem - 3px)",
+    border_inline_start=f"3px solid {MARK_ACCENT}",
     background="var(--pv-accent-soft)",
+    when={":is(:hover, :active)": {"background": "var(--pv-accent-soft)"}},
 )
 _ROW_SLOT: Final = htmx.style(display="flex", flex="none", align_items="center")
 # above the stretched link, so what is in it stays clickable
@@ -85,7 +87,6 @@ _ROW_ANCHOR: Final = htmx.style(
         "::after": {"content": '""', "position": "absolute", "inset": 0},
         ":focus-visible": {"outline": "none"},
         ":focus-visible::after": focus_ring(-2),
-        '[aria-current="page"]': {"font-weight": 600},
     },
 )
 

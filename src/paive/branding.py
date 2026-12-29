@@ -59,6 +59,7 @@ type Token = Literal[
     "--pv-accent-soft",
     "--pv-ok",
     "--pv-ok-soft",
+    "--pv-ok-soft-text",
     "--pv-warn",
     "--pv-warn-soft",
     "--pv-bad",
@@ -142,7 +143,9 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     # the accent is a fill (a primary button, a chosen item) with --pv-accent-text on it, and
     # --pv-accent-hover is the fill under the pointer; --pv-accent-fg is the accent as a text, a
     # link or a mark, readable on the page, the surfaces and --pv-accent-soft, the tint of a
-    # selected or current item and of a date range band
+    # selected or current item and of a date range band. A mark which is no text (a ticked box, a
+    # slider, the bar of a progress, the line under a tab) is --pv-accent in the light scheme and
+    # --pv-accent-hover under the pointer, and --pv-accent-fg in the dark one
     "--pv-accent": ("#5524df", "#5524df"),
     "--pv-accent-hover": ("#461db8", "#461db8"),
     "--pv-accent-text": ("#ffffff", "#ffffff"),
@@ -151,12 +154,16 @@ TOKENS: Final[Mapping[Token, tuple[str, str | None]]] = {
     # the colour of a tone is readable on the page, the surface and its own soft tint
     "--pv-ok": ("#17803d", "#17a34a"),
     "--pv-ok-soft": ("#dcfce7", "#052e16"),
+    # the text of a success, as --pv-bad-soft-text is the one of an error: on --pv-ok-soft, the
+    # page, the surfaces and --pv-accent-soft
+    "--pv-ok-soft-text": ("#166534", "#bbf7d0"),
     "--pv-warn": ("#9d530f", "#ffbf38"),
     "--pv-warn-soft": ("#fff7d4", "#442106"),
     "--pv-bad": ("#bb251a", "#fa796f"),
     "--pv-bad-soft": ("#fef3f2", "#460d09"),
     # the subtle-danger button on --pv-bad-soft: its fill under the pointer and pressed, its text
-    # at rest and under the pointer, and its text pressed - each text readable on its fill
+    # at rest and under the pointer, and its text pressed - each text readable on its fill.
+    # --pv-bad-soft-text is the text of every error too: under a field, in a badge or a message
     "--pv-bad-soft-hover": ("#fee4e2", "#80231c"),
     "--pv-bad-soft-pressed": ("#ffcdc9", "#9b2219"),
     "--pv-bad-soft-text": ("#9b2219", "#ffcdc9"),

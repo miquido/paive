@@ -52,12 +52,12 @@ when added or opened. Closing a dialog or popover animates in Chromium only (`al
     identifier, so `[data-x=1]` is refused), descendants whose key starts with a space (`" p"`,
     `" > li"`, `" + li"`, `" ~ p"`), `:not()`, `:is()`, `:where()` and `:has(> img)` one level deep,
     and a final pseudo-element (`::before`, `::backdrop`) with nothing after it; of the vendor
-    pseudo-elements only those of a range, a progress bar, a meter and a date input (`::-webkit-slider-thumb`,
+    pseudo-elements only those of a range, a progress bar, a meter, a date input and a search (`::-webkit-slider-thumb`,
     `::-webkit-slider-runnable-track`, `::-moz-range-thumb`, `::-moz-range-track`,
     `::-moz-range-progress`, `::-webkit-progress-bar`, `::-webkit-progress-value`,
     `::-moz-progress-bar`, `::-webkit-meter-bar`, `::-webkit-meter-optimum-value`,
     `::-webkit-meter-suboptimum-value`, `::-webkit-meter-even-less-good-value`,
-    `::-webkit-calendar-picker-indicator`). Classes and ids are refused. At most 200 characters.
+    `::-webkit-calendar-picker-indicator`, `::-webkit-search-cancel-button`). Classes and ids are refused. At most 200 characters.
 - **`media` keys**: `(max-width: 600px)`, `(prefers-color-scheme: dark)`, `print`; not empty, no
     braces, `;`, `@`, quotes or the functions above. At most 200 characters.
 - Limits: 128 declarations in a rule, 32 rules in a style.
@@ -181,12 +181,14 @@ css = BRANDING.stylesheet()
     and the motion tokens are written there only when a `LightDark` gives them a dark value;
     the light value holds otherwise.
 - The accent is a fill, `--pv-accent` (the primary button, the skip link, a done step) with `--pv-accent-text` on
-    it and `--pv-accent-hover` under the pointer; `--pv-accent-fg` is the accent as a text, a link,
-    an indicator or a mark, and `--pv-accent-soft` the tint of a selected or current item and of a
+    it and `--pv-accent-hover` under the pointer; `--pv-accent-fg` is the accent as a text or a link,
+    and `--pv-accent-soft` the tint of a selected or current item and of a
     date range band. The keyboard focus ring is `--pv-focus`, not the accent: override it with
     the accent, or the ring stays purple. Override the accent tokens together (and `--pv-accent-text` when white is not readable on the fill): `--pv-accent`
-    alone changes only the primary button and the other fills above, and leaves the links in the
-    default accent.
+    alone changes only the primary button, the other fills above and the light marks, and leaves the
+    links in the default accent. The marks (a ticked box, a switch, a slider, the bar of a progress, the line
+    under the selected tab, the bar of the current row of a list) are `--pv-accent` in the light scheme and
+    `--pv-accent-fg` in the dark one.
 - Roles beyond the names: `--pv-surface-2` is for fields, the segmented track and tonal groups;
     `--pv-text-tertiary` for helpers on white, not on grey fills; `--pv-fill`, `--pv-fill-hover` and
     `--pv-fill-pressed` are the secondary button at rest, under the pointer and pressed,
@@ -210,9 +212,11 @@ css = BRANDING.stylesheet()
     `--pv-surface` only (use `--pv-muted` for helper text elsewhere); `--pv-accent-text` on
     `--pv-accent` and `--pv-bad-fill`; `--pv-avatar` on `--pv-avatar-soft`; `--pv-text` on
     `--pv-fill`, `--pv-fill-hover` and `--pv-fill-pressed`; `--pv-ok`, `--pv-warn`, `--pv-bad` on
-    `--pv-surface`, `--pv-bg` and their own soft token; `--pv-bad-soft-text` on `--pv-bad-soft` and
-    `--pv-bad-soft-hover`, `--pv-bad-soft-text-pressed` on `--pv-bad-soft-pressed`. 3:1 for `--pv-border-strong`, `--pv-icon`,
-    `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`. Nothing else is promised (a tone colour on `--pv-surface-2` may be below
+    `--pv-surface`, `--pv-bg` and their own soft token; `--pv-ok-soft-text` (the text of a success) and
+    `--pv-bad-soft-text` (of an error) on the same grounds as `--pv-text` and their own soft token, the second on
+    `--pv-bad-soft-hover` too, `--pv-bad-soft-text-pressed` on `--pv-bad-soft-pressed`. 3:1 for `--pv-border-strong`, `--pv-icon`,
+    `--pv-focus` and `--pv-focus-danger` on `--pv-bg`, `--pv-surface` and `--pv-surface-2`, and for
+    `--pv-accent` in the light scheme (the marks). Nothing else is promised (a tone colour on `--pv-surface-2` may be below
     4.5:1; the borderless field box, `--pv-surface-2`, is 1.08:1 to 1.32:1 against the page and the
     card, an accepted gap, and the skeleton bars are decoration). Keep these pairs when you override a colour; a colour readable only in one scheme is a
     `LightDark`.
@@ -237,11 +241,12 @@ css = BRANDING.stylesheet()
 | `--pv-text-tertiary`, `--pv-text-disabled`                          | helpers on white, not on grey fills; a disabled text              | `#737373`, `#a3a3a3`                                             | `#a3a3a3`, `#525252`                                             |
 | `--pv-icon`                                                         | icons (3:1)                                            | `#525252`                                                        | `#a3a3a3`                                                        |
 | `--pv-accent`, `--pv-accent-hover`, `--pv-accent-text`              | accent fill, under the pointer, text on it             | `#5524df`, `#461db8`, `#ffffff`                                  | `#5524df`, `#461db8`, `#ffffff`                                  |
-| `--pv-accent-fg`, `--pv-accent-soft`                                | accent text, links and marks; selected tint, date band | `#461db8`, `#ecebff`                                             | `#a498fe`, `rgb(85 36 223 / 0.2)`                                |
+| `--pv-accent-fg`, `--pv-accent-soft`                                | accent text, links, dark marks; selected tint, dates   | `#461db8`, `#ecebff`                                             | `#a498fe`, `rgb(85 36 223 / 0.2)`                                |
 | `--pv-ok`, `--pv-warn`, `--pv-bad`                                  | status colors                                          | `#17803d`, `#9d530f`, `#bb251a`                                  | `#17a34a`, `#ffbf38`, `#fa796f`                                  |
 | `--pv-ok-soft`, `--pv-warn-soft`, `--pv-bad-soft`                   | status tints                                           | `#dcfce7`, `#fff7d4`, `#fef3f2`                                  | `#052e16`, `#442106`, `#460d09`                                  |
+| `--pv-ok-soft-text`                                                 | text of a success                                      | `#166534`                                                        | `#bbf7d0`                                                        |
 | `--pv-bad-soft-hover`, `--pv-bad-soft-pressed`                      | subtle-danger button fill under the pointer, pressed   | `#fee4e2`, `#ffcdc9`                                             | `#80231c`, `#9b2219`                                             |
-| `--pv-bad-soft-text`, `--pv-bad-soft-text-pressed`                  | subtle-danger button text, pressed text                | `#9b2219`, `#80231c`                                             | `#ffcdc9`, `#fee4e2`                                             |
+| `--pv-bad-soft-text`, `--pv-bad-soft-text-pressed`                  | text of an error or a subtle-danger button, pressed    | `#9b2219`, `#80231c`                                             | `#ffcdc9`, `#fee4e2`                                             |
 | `--pv-bad-fill`                                                     | fill of a destructive button                           | `#bb251a`                                                        | `#bb251a`                                                        |
 | `--pv-avatar`, `--pv-avatar-soft`                                   | text and background of the blue avatar                 | `#0c66cc`, `#ebf4ff`                                             | `#cce4ff`, `#00438f`                                             |
 | `--pv-message-own`                                                  | bubble of an own (outgoing) chat message               | `#ecebff`                                                        | `rgb(85 36 223 / 0.3)`                                           |

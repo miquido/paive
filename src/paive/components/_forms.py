@@ -8,6 +8,7 @@ from paive.binding import FieldMessage
 from paive.components._base import (
     ERROR_PAINT,
     HEADINGS,
+    MARK_ACCENT,
     NEUTRAL_EDGE,
     SYNC_REPLACE,
     TEXT_STYLES,
@@ -25,7 +26,7 @@ from paive.components._base import (
     target_selector,
 )
 from paive.components._buttons import action_attributes, pending_rules, split_data
-from paive.components._fields import ERROR_ICON, field_group, field_id
+from paive.components._fields import ERROR_ICON, ERROR_ICON_FORCED, field_group, field_id
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import (
     Child,
@@ -69,13 +70,20 @@ _FORM: Final = htmx.style(
 # is quiet, applied or not
 _FILTERS: Final = htmx.style(
     {
-        # Neutral/200 to /400 of the design, and Brand/200, /300 and the mark: steps of the edge
+        # Neutral/200 to /400 of the design, and Brand/200, /300 and the mark: steps of the edge.
+        # On the dark surface Brand/200 is the edge at rest and pressed
         "--filter-edge": NEUTRAL_EDGE,
         "--filter-edge-hover": "color-mix(in srgb, var(--pv-border), var(--pv-border-strong) 55%)",
         "--filter-edge-pressed": "var(--pv-border-strong)",
-        "--filter-on": "color-mix(in srgb, var(--pv-accent-fg) 50%, var(--pv-surface))",
-        "--filter-on-hover": "color-mix(in srgb, var(--pv-accent-fg) 70%, var(--pv-surface))",
-        "--filter-on-pressed": "var(--pv-accent-fg)",
+        "--filter-on": (
+            "light-dark(color-mix(in srgb, var(--pv-accent) 50%, var(--pv-surface)), "
+            "var(--pv-accent-fg))"
+        ),
+        "--filter-on-hover": (
+            "light-dark(color-mix(in srgb, var(--pv-accent) 70%, var(--pv-surface)), "
+            "color-mix(in srgb, var(--pv-accent-fg) 70%, var(--pv-accent)))"
+        ),
+        "--filter-on-pressed": MARK_ACCENT,
     },
     display="flex",
     flex_wrap="wrap",
@@ -188,6 +196,7 @@ _ERROR_SUMMARY: Final = htmx.style(
     outline="1px solid transparent",
     background="var(--pv-bad-soft)",
     border_radius="var(--pv-radius)",
+    media=ERROR_ICON_FORCED,
     when={
         "::before": {**ERROR_ICON, "content": '""', "margin-top": "0.125rem"},
         ":focus-visible": focus_ring(2),
@@ -197,7 +206,14 @@ _ERROR_SUMMARY: Final = htmx.style(
             "margin": 0,
             "font-weight": 600,
         },
-        " > ul": {"grid-column": 2, "margin": 0, "padding-left": "1.25rem"},
+        " > ul": {
+            "grid-column": 2,
+            "display": "grid",
+            "gap": "0.25rem",
+            "margin": "0.25rem 0 0",
+            "padding": 0,
+            "list-style": "none",
+        },
         " a": {"color": "inherit", "text-decoration": "underline"},
     },
 )
@@ -534,7 +550,9 @@ def error_summary(
                     )
                 )
                 for error in errors
-            )
+            ),
+            # the list has no bullets, and Safari drops the semantics of such a list
+            role="list",
         ),
         id=summary_id,
         # no ``role="alert"``: the summary takes the focus, which announces it with its title - an

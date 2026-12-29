@@ -87,7 +87,7 @@ test("a nav tab with a count keeps the height and moves no neighbour when chosen
 });
 
 for (const colorScheme of ["light", "dark"]) {
-  test(`the badge of a tab looks the same at rest, under the pointer and selected, ${colorScheme}`, async ({
+  test(`the badge of a tab keeps its weight, and takes the accent once the tab is selected, ${colorScheme}`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme });
@@ -100,11 +100,14 @@ for (const colorScheme of ["light", "dark"]) {
       });
 
     const rest = await look();
-    expect(rest.fontWeight).toBe("400");
+    expect(rest.fontWeight).toBe("500");
     await counted.hover();
     expect(await look()).toStrictEqual(rest);
     await counted.click();
     await expect(counted).toHaveAttribute("aria-selected", "true");
-    expect(await look()).toStrictEqual(rest);
+    const selected = await look();
+    expect(selected.fontWeight).toBe(rest.fontWeight);
+    expect(selected.color).not.toBe(rest.color);
+    expect(selected.backgroundColor).not.toBe(rest.backgroundColor);
   });
 }

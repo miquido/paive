@@ -41,6 +41,7 @@ from paive._hooks import (
 )
 from paive.components._base import (
     ERROR_PAINT,
+    MARK_ACCENT,
     MARK_RADIUS,
     STATE_MOTION,
     TEXT_STYLES,
@@ -92,20 +93,25 @@ _QUIET: Final = {
     "cursor": "not-allowed",
 }
 _QUIET_LABEL: Final = {"color": "var(--pv-text-disabled)"}
-# the zone is the box the files are dropped in, 8rem high at least: it shows the focus of the input
-# in it, the pointer over it and the files being dragged over its root. One which takes no files -
-# disabled, or while those it holds are sent, which the script says by ``aria-disabled`` - is quiet,
-# and answers to none of them; only a disabled one has its prompt in the colour of a disabled text,
-# too faint for a text which is there to be read
+# the zone is the box the files are dropped in, 8rem high at least, its content in the middle: the
+# icon, the invitation and the hint or the error, an empty one taking no room. It shows the focus of
+# the input in it, the pointer over it and the files being dragged over its root. One which takes no
+# files - disabled, or while those it holds are sent, which the script says by ``aria-disabled`` -
+# is quiet, and answers to none of them; only a disabled one has its prompt in the colour of a
+# disabled text, too faint for a text which is there to be read
 _ZONE: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"],
+    position="relative",
     display="grid",
     align_content="center",
+    grid_template_columns="minmax(0, 1fr)",
+    justify_items="center",
     gap="0.5rem",
     box_sizing="border-box",
     min_height="8rem",
     padding="0.75rem",
-    color="var(--pv-muted)",
+    color="var(--pv-text)",
+    text_align="center",
     background="var(--pv-surface)",
     border="1px dashed var(--pv-border-strong)",
     border_radius="var(--pv-radius-lg)",
@@ -116,24 +122,44 @@ _ZONE: Final = htmx.style(
         # the ring of the keyboard only: a click in the zone focuses the input, which draws none
         ":has(input:focus-visible)": focus_ring(2),
         ":has(input:disabled)": {**_QUIET, "color": "var(--pv-text-disabled)"},
-        ":has(input:disabled) label": _QUIET_LABEL,
         ':has(input[aria-disabled="true"])': _QUIET,
-        ':has(input[aria-disabled="true"]) label': _QUIET_LABEL,
+        " > svg": {"color": "var(--pv-icon)"},
+        ":has(input:disabled) > svg": {"color": "var(--pv-text-disabled)"},
+        " > span": {"max-width": "100%", "overflow-wrap": "anywhere"},
+        " > span:empty": {"position": "absolute"},
     },
 )
-# the root holds the zone and, below it, the lists of the files held and refused: the box takes the
-# edge of the accent while files are dragged over the root, the one element which carries it
+# the root holds the label, the zone and, below it, the lists of the files held and refused: the box
+# takes the edge of the accent, and its icon the accent, while files are dragged over the root, the
+# one element which carries it
 _ROOT: Final = htmx.style(
     when={
-        f"{selector} > div": declarations
-        for selector, declarations in dragged_over({"border-color": "var(--pv-accent-fg)"}).items()
+        " > label": {"display": "block", "margin-bottom": "0.25rem"},
+        ":has(input:disabled) > label": _QUIET_LABEL,
+        ':has(input[aria-disabled="true"]) > label': _QUIET_LABEL,
+        **{
+            f"{selector} > div": declarations
+            for selector, declarations in dragged_over({"border-color": MARK_ACCENT}).items()
+        },
+        f"[data-{DROP_ZONE_DRAGGING}] > div > svg": {"color": "var(--pv-accent-fg)"},
     }
 )
-# the zone shows the focus, so the input shows none of its own
+# the native input covers the zone, unseen: the whole zone opens its dialog, takes the focus of the
+# keyboard, which the zone shows, and is what a screen reader reads. What it holds is listed below
+# by the script; without scripting it is shown as it is, its button and the name of the file chosen
 _INPUT: Final = htmx.style(
-    width="100%",
+    cursor="pointer",
     when={
         ":focus-visible": {"outline": "none"},
+    },
+    media={
+        "(scripting: enabled)": {
+            "position": "absolute",
+            "inset": 0,
+            "width": "100%",
+            "height": "100%",
+            "opacity": 0,
+        }
     },
 )
 # a list 0.5rem below the zone, its files 0.25rem apart, and as far below the list before it while
@@ -166,7 +192,9 @@ _ROW_REFUSED: Final = htmx.style(
 _ROW_TEXT: Final = htmx.style(display="grid", flex="1", min_width=0)
 _ROW_NAME: Final = htmx.style(TEXT_STYLES["label-medium"], overflow_wrap="anywhere")
 _ROW_REASON: Final = htmx.style(
-    {**TEXT_STYLES["paragraph-small"], "font-weight": 500}, color=ERROR_PAINT.text
+    {**TEXT_STYLES["paragraph-small"], "font-weight": 500},
+    color=ERROR_PAINT.text,
+    overflow_wrap="anywhere",
 )
 # the size of a file, in a list or a chip, and the muted line under the name of a file uploaded
 FILE_SIZE: Final = htmx.style(
@@ -219,7 +247,7 @@ _BAR_STRIPE: Final = htmx.style(
     display="block",
     width="40%",
     height="100%",
-    background="var(--pv-accent-fg)",
+    background=MARK_ACCENT,
     border_radius=MARK_RADIUS,
     animation=f"{SLIDE} 1.2s ease-in-out infinite",
     media={
@@ -232,7 +260,7 @@ _BAR_FILL: Final = htmx.style(
     display="block",
     width=f"calc(var({DROP_ZONE_SHARE}, 0) * 100%)",
     height="100%",
-    background="var(--pv-accent-fg)",
+    background=MARK_ACCENT,
     border_radius=MARK_RADIUS,
     transition="width var(--pv-duration) var(--pv-ease)",
     media={"(forced-colors: active)": {"forced-color-adjust": "none", "background": "Highlight"}},
@@ -437,7 +465,7 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
     ``disabled``, ``hint`` and ``error`` are as for a ``file_field``; the error, whose element is
     always there, is ``<id>-error``.
 
-    The texts: ``prompt`` is the invitation shown above the input, ``remove_label`` names the
+    The texts: ``prompt`` is the invitation shown in the zone, ``remove_label`` names the
     button which removes a file - ``{name}`` stands for the name of the file (``Remove notes.txt``),
     and a text without it is followed by the name - and ``cancel_label`` the button which cancels
     the upload, likewise (``Cancel upload notes.txt``). ``None`` is ``drop_zone_prompt``,
@@ -493,8 +521,9 @@ def drop_zone(  # noqa: PLR0913 - the attributes of a control, each one optional
         invalid=bool(error),
     )
     return htmx.div(
+        field_label(label, control_id, required=required),
         htmx.div(
-            field_label(label, control_id, required=required),
+            icon("upload"),
             htmx.span(prompt_text, id=prompt_id),
             held.input,
             field_notes(control_id, hint=hint, error=error, error_slot=True),

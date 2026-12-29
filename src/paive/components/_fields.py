@@ -37,6 +37,8 @@ from paive._moments import (
 )
 from paive._routing import Address
 from paive.components._base import (
+    ERROR_PAINT,
+    MARK_ACCENT,
     MARK_RADIUS,
     NEUTRAL_EDGE,
     STATE_MOTION,
@@ -57,7 +59,7 @@ from paive.components._base import (
 )
 from paive.components._buttons import button_styles, icon_button_styles, live_attributes
 from paive.components._calendar import calendar
-from paive.components._icons import icon
+from paive.components._icons import IconName, icon
 from paive.components._layout import VISUALLY_HIDDEN
 from paive.markup import (
     Child,
@@ -87,7 +89,9 @@ FIELD: Final = htmx.style(
     # the label (and the value of a slider) of a disabled control is as quiet as the control
     when={
         ":has(> :disabled) :is(label, output)": {"color": "var(--pv-text-disabled)"},
-        ":has(> div > select:disabled) > label": {"color": "var(--pv-text-disabled)"},
+        ":has(> div > input:disabled, > div > select:disabled) > label": {
+            "color": "var(--pv-text-disabled)"
+        },
     },
 )
 FIELD_LABEL: Final = htmx.style(
@@ -118,11 +122,26 @@ FIELD_BARS: Final[Mapping[str, str]] = {
     "background-position": "50% 100%",
     "background-size": "var(--bar-focus) 2px, var(--bar-error) 2px",
 }
+# the two lines of a cross in the colour of the text, as thick as the ones of an icon of 1rem, with
+# soft edges: a hard stop of a gradient is a row of steps in WebKit
+_CROSS: Final = ", ".join(
+    f"linear-gradient({angle}, transparent calc(50% - 0.0625rem), currentColor calc(50% - 0.02rem) "
+    "calc(50% + 0.02rem), transparent calc(50% + 0.0625rem))"
+    for angle in ("45deg", "-45deg")
+)
+_FIELD_FOCUS: Final[Mapping[str, str]] = {
+    "outline": "2px solid transparent",
+    "outline-offset": "-2px",
+    "--bar-focus": "100%",
+    "transition": FIELD_FOCUS_TRANSITION,
+}
 # the box of a field: a fill and no visible edge - the edge is transparent, which the forced-colors
 # mode draws. The focus and an error are a bar at the bottom of the box (``FIELD_BARS``); the
 # outline of the focus is transparent, drawn only in the forced-colors mode, which drops the bar.
 # The padding takes the edge in, so a one-line box is 2rem high; a select and an input are held at
-# that height. The states set ``background-color``, never the shorthand, which would drop the bars
+# that height. The states set ``background-color``, never the shorthand, which would drop the bars.
+# WebKit says no ``:focus-visible`` of the fields of a date and a time, whose parts take the focus:
+# they show it on any focus, as a text input does
 FIELD_INPUT: Final = htmx.style(
     {**TEXT_STYLES["label-medium"], **FIELD_BARS},
     width="100%",
@@ -132,9 +151,35 @@ FIELD_INPUT: Final = htmx.style(
     border="1px solid transparent",
     border_radius="var(--pv-radius)",
     transition=FIELD_TRANSITION,
+    # the button which clears a search opts out of the forced colours, which drop its cross
+    media={"(forced-colors: active)": {"--field-clear": "ButtonText"}},
     when={
         ":is(input, select)": {"height": "2rem"},
         "::placeholder": {"color": "var(--pv-muted)", "opacity": 1},
+        # the empty option of a select is its placeholder; the ones to choose keep their colour in
+        # the list which opens
+        ':enabled:has(> option[value=""]:checked)': {"color": "var(--pv-muted)"},
+        " option:enabled": {"color": "var(--pv-text)"},
+        # the button which clears a search, drawn as the icon ``x`` in a target of 24px, for as long
+        # as there is a text: Chromium shows its own only under the pointer and in the focus
+        "::-webkit-search-cancel-button": {
+            "appearance": "none",
+            "flex": "none",
+            "width": "max(1.5rem, 24px)",
+            "height": "max(1.5rem, 24px)",
+            "margin": "0 -0.25rem 0 0.25rem",
+            "color": "var(--field-clear, var(--pv-icon))",
+            "forced-color-adjust": "none",
+            "background-color": "transparent",
+            "background-image": _CROSS,
+            "background-position": "center",
+            "background-repeat": "no-repeat",
+            "background-size": "0.5rem 0.5rem",
+            "cursor": "pointer",
+            "opacity": 1,
+            "pointer-events": "auto",
+        },
+        ":is(:disabled, [readonly])::-webkit-search-cancel-button": {"display": "none"},
         # the states below come later than the pointer, of the same weight, so they win over it
         ":hover": {"background-color": "var(--pv-fill-hover)"},
         "[readonly]": {"background-color": "var(--pv-fill-subtle)"},
@@ -142,15 +187,13 @@ FIELD_INPUT: Final = htmx.style(
             "color": "var(--pv-text-disabled)",
             "background-color": "var(--pv-fill-disabled)",
             "cursor": "not-allowed",
+            # Chromium fades a disabled select
+            "opacity": 1,
         },
         ":disabled::placeholder": {"color": "var(--pv-text-disabled)"},
         '[aria-invalid="true"]': {"--bar-error": "100%"},
-        ":focus-visible": {
-            "outline": "2px solid transparent",
-            "outline-offset": "-2px",
-            "--bar-focus": "100%",
-            "transition": FIELD_FOCUS_TRANSITION,
-        },
+        ":focus-visible": _FIELD_FOCUS,
+        ':is([type="date"], [type="time"], [type="datetime-local"]):focus': _FIELD_FOCUS,
     },
 )
 # the 1rem error icon, drawn by gradients in the colour of the text: an element of the icon would be
@@ -168,6 +211,12 @@ ERROR_ICON: Final[Mapping[str, str]] = {
     "background-size": "100% 100%, 8.5% 19%, 10% 10%",
     "background-position": "center, 50% 41%, 50% 70%",
     "background-repeat": "no-repeat",
+    # the forced-colors mode drops gradients: the icon opts out, and takes a system colour
+    "forced-color-adjust": "none",
+    "color": "var(--error-icon, inherit)",
+}
+ERROR_ICON_FORCED: Final[Mapping[str, Mapping[str, str]]] = {
+    "(forced-colors: active)": {"--error-icon": "CanvasText"}
 }
 # the error of a control, after the error icon; an empty error shows none
 FIELD_ERROR: Final = htmx.style(
@@ -175,15 +224,16 @@ FIELD_ERROR: Final = htmx.style(
     display="flex",
     align_items="flex-start",
     gap="0.25rem",
-    color="var(--pv-bad)",
+    color=ERROR_PAINT.text,
     when={":not(:empty)::before": {"content": '""', **ERROR_ICON}},
+    media=ERROR_ICON_FORCED,
 )
 FIELD_MONOSPACE: Final = htmx.style(TEXT_STYLES["code-medium"])
 # disabled, or shown so by a drop zone while its files are on their way
 _FILE_DISABLED: Final = ':is(:disabled, [aria-disabled="true"])'
 # the native file input drawn as the secondary button of the boards and the name of the file in the
-# muted text beside it - the box of a field has no place for a button. The focus is the field's
-# (``_FILE_FIELD``) or the one of the box the input stands in (a drop zone)
+# muted text beside it - the box of a field has no place for a button. The focus is the one of the
+# button (``_FILE_FIELD``) or of the box the input stands in (a drop zone)
 FILE_INPUT: Final = htmx.style(
     TEXT_STYLES["paragraph-medium"],
     max_width="100%",
@@ -213,9 +263,15 @@ FILE_INPUT: Final = htmx.style(
         },
     },
 )
+# an input of files clips what stands out of it: its padding is the room of the ring
 _FILE_FIELD: Final = htmx.style(
     justify_self="start",
-    when={":focus-visible": {**focus_ring(2), "border-radius": "var(--pv-radius)"}},
+    padding="4px",
+    margin="-4px",
+    when={
+        ":focus-visible": {"outline": "none"},
+        ":focus-visible::file-selector-button": focus_ring(2),
+    },
 )
 _TEXT_AREA: Final = htmx.style(min_height="5rem", resize="vertical")
 # a text area which grows with its text: the browser sizes it, up to this height
@@ -237,14 +293,24 @@ _CHOICE: Final = htmx.style(
     },
 )
 # the colours of a checkbox, a radio and a switch, as properties of their own: the edge at rest
-# (``--mark-rest``, ``--mark-invalid`` for an invalid one) and the mark (``--mark-on``), and
-# darkened towards ``--mark-strong`` under the pointer and pressed, the ground, the check on the
-# mark and the colours of a disabled one. The forced-colors mode drops the backgrounds which draw
-# them, so there they opt out of the forced colours and set system colours by these properties
+# (``--mark-rest``, ``--mark-invalid`` for an invalid one), darkened towards ``--mark-strong`` under
+# the pointer and pressed, the mark (``--mark-on``) and the ones it has there, the ground, the check
+# on the mark and the colours of a disabled one. The forced-colors mode drops the backgrounds which
+# draw them, so there they opt out of the forced colours and set system colours by these properties
+_MARK_HOVER: Final = (
+    "light-dark(var(--pv-accent-hover), "
+    "color-mix(in srgb, var(--pv-accent-fg), var(--pv-text) 25%))"
+)
+_MARK_PRESSED: Final = (
+    "light-dark(color-mix(in srgb, var(--pv-accent-hover), var(--pv-text) 25%), "
+    "color-mix(in srgb, var(--pv-accent-fg), var(--pv-text) 45%))"
+)
 _MARK_COLORS: Final[Mapping[str, str]] = {
     "--mark-rest": "var(--pv-border-strong)",
     "--mark-invalid": "var(--pv-bad)",
-    "--mark-on": "var(--pv-accent-fg)",
+    "--mark-on": MARK_ACCENT,
+    "--mark-on-hover": _MARK_HOVER,
+    "--mark-on-pressed": _MARK_PRESSED,
     "--mark-strong": "var(--pv-text)",
     "--mark-ground": "var(--pv-surface)",
     "--mark-check": "var(--pv-surface)",
@@ -261,6 +327,8 @@ _MARK_FORCED: Final[Mapping[str, Mapping[str, str]]] = {
         "--mark-rest": "ButtonText",
         "--mark-invalid": "ButtonText",
         "--mark-on": "Highlight",
+        "--mark-on-hover": "color-mix(in srgb, Highlight, ButtonText 25%)",
+        "--mark-on-pressed": "color-mix(in srgb, Highlight, ButtonText 45%)",
         "--mark-strong": "ButtonText",
         "--mark-ground": "Canvas",
         "--mark-check": "HighlightText",
@@ -289,11 +357,11 @@ _MARK_STATES: Final[Mapping[str, Mapping[str, str]]] = {
     },
     ":hover:not(:disabled)": {
         "--mark-edge": "color-mix(in srgb, var(--mark-rest), var(--mark-strong) 48%)",
-        "--mark-fill": "color-mix(in srgb, var(--mark-on), var(--mark-strong) 25%)",
+        "--mark-fill": "var(--mark-on-hover)",
     },
     ":active:not(:disabled)": {
         "--mark-edge": "color-mix(in srgb, var(--mark-rest), var(--mark-strong) 73%)",
-        "--mark-fill": "color-mix(in srgb, var(--mark-on), var(--mark-strong) 45%)",
+        "--mark-fill": "var(--mark-on-pressed)",
     },
     '[aria-invalid="true"]': {"--mark-rest": "var(--mark-invalid)"},
     ":focus-visible::before": focus_ring(2, color="var(--mark-focus)"),
@@ -308,6 +376,8 @@ _MARK_INPUT: Final[Mapping[str, str | int]] = {
     "margin": 0,
     "background": "none",
     "border": "none",
+    # the focus ring goes around the box drawn (``::before``), in forced colours too
+    "outline": "none",
     "cursor": "pointer",
 }
 # a checkbox: a 1rem box with a 2px corner; checked, filled with the mark and a check cut out of a
@@ -403,9 +473,19 @@ _DESCRIPTION_OFF: Final[Mapping[str, Mapping[str, str]]] = {
 }
 # a row of a choice with a description: the label and the description under it are one column,
 # which starts at the top of the 24px box, its first line 0.25rem down - in the middle of the box.
-# The description is drawn as a hint
+# The description is drawn as a hint, and as far from the next row as a label alone
 _CHOICE_DESCRIBED: Final = htmx.style(align_items="flex-start", when=_DESCRIPTION_OFF)
-_CHOICE_TEXT: Final = htmx.style(display="grid", gap="2px", padding_top="0.25rem")
+_CHOICE_TEXT: Final = htmx.style(display="grid", gap="2px", padding_block="0.25rem")
+# the hint and the error of a checkbox and of a switch stand under the label, which starts 0.5rem
+# after the mark, 2px below its text - the row is 0.25rem higher, and the gap takes the rest in
+_TOGGLE: Final = htmx.style(
+    when={
+        " > label": {"padding-block": "0.25rem"},
+        " > label > input[type=checkbox]": {"margin-block": "-0.25rem"},
+        " > span": {"margin": "-0.375rem 0 0", "padding-inline-start": "1.5rem"},
+        ":has(> label > [role=switch]) > span": {"padding-inline-start": "3rem"},
+    }
+)
 # a checkbox set: a tile of a fill (``--pv-fill-ghost-hover``, the quiet fill of the tokens, over
 # what is behind it), its legend the row of the head box, the name and the count, its options
 # indented under the name. The legend floats: a fieldset draws the legend it renders on its edge,
@@ -527,7 +607,8 @@ _SWITCH: Final = htmx.style(
     media=_MARK_FORCED,
 )
 # a select draws no arrow of its own: a chevron stands at its end edge, over the room its padding
-# leaves, and lets the pointer through to it
+# leaves, and lets the pointer through to it. The chevron of a combobox and the icon of a date input
+# stand there too
 _SELECT_BOX: Final = htmx.style(
     position="relative",
     display="grid",
@@ -536,7 +617,7 @@ _SELECT_BOX: Final = htmx.style(
         ":has(> select:disabled) > span": {"color": "var(--pv-text-disabled)"},
     },
 )
-_SELECT_CHEVRON: Final = htmx.style(
+SELECT_CHEVRON: Final = htmx.style(
     position="absolute",
     inset_inline_end="0.75rem",
     top="50%",
@@ -547,13 +628,31 @@ _SELECT_CHEVRON: Final = htmx.style(
 )
 # the button a browser draws in a date input, which opens its own picker
 _NATIVE_PICKER: Final = "::-webkit-calendar-picker-indicator"
+# the icon of an input of a date or a time, at its end edge. Chromium draws a button of its own
+# there: it stays under the icon, which lets the pointer through to it, without its picture. It is a
+# stop of the keyboard, whose focus ring is seen. WebKit draws none; Firefox one which cannot be
+# taken away, so the icon is not drawn there (the media feature is one only Firefox knows)
+_PICKER_ICONS: Final[Mapping[InputType, IconName]] = {
+    "date": "calendar",
+    "datetime-local": "calendar",
+    "month": "calendar",
+    "week": "calendar",
+    "time": "clock",
+}
+_PICKER_BOX: Final = htmx.style(
+    position="relative",
+    display="grid",
+    when={
+        f" > input{_NATIVE_PICKER}": {"background-image": "none"},
+        ":has(> input:disabled) > span": {"color": "var(--pv-text-disabled)"},
+    },
+)
+_PICKER_ICON: Final = htmx.style(
+    media={"(min--moz-device-pixel-ratio: 0)": {"visibility": "hidden"}}
+)
 # an input with a button in its box, at its end edge, over the room its padding leaves while the
 # button is shown: the one which reveals a secret, and the one which opens a calendar - the button a
-# date input has of its own goes while that one is shown. The label of a disabled one is as quiet as
-# the input, which the rule of ``FIELD`` does not reach in the box
-_END_FIELD: Final = htmx.style(
-    when={":has(> div > input:disabled) > label": {"color": "var(--pv-text-disabled)"}}
-)
+# date input has of its own and the icon over it go while that one is shown
 _END_BOX: Final = htmx.style(
     position="relative",
     display="grid",
@@ -562,6 +661,8 @@ _END_BOX: Final = htmx.style(
         ":has(> [hidden]) > input": {"padding-inline-end": "calc(0.75rem - 1px)"},
         f" > input{_NATIVE_PICKER}": {"display": "none"},
         f":has(> [hidden]) > input{_NATIVE_PICKER}": {"display": "revert"},
+        " > span": {"display": "none"},
+        ":has(> [hidden]) > span": {"display": "flex"},
     },
 )
 # the button is written hidden, for the script to show, and hidden by its own style too, as the
@@ -569,8 +670,9 @@ _END_BOX: Final = htmx.style(
 # its last one while it is
 _END_BUTTON: Final = htmx.style(
     position="absolute",
-    inset_inline_end="0.25rem",
+    inset_inline_end="0.5rem",
     top="50%",
+    color="var(--pv-icon)",
     transform="translateY(-50%)",
     when={
         "[hidden]": {"display": "none"},
@@ -593,8 +695,8 @@ _SLIDER_VALUE: Final = htmx.style(TEXT_STYLES["code-medium"], font_variant_numer
 # it, so there it opts out of the forced colours and sets system colours
 _SLIDER: Final = htmx.style(
     {
-        "--slider-ring": "var(--pv-accent-fg)",
-        "--slider-strong": "var(--pv-text)",
+        "--slider-ring": MARK_ACCENT,
+        "--slider-ring-hover": _MARK_HOVER,
         "--slider-track": "var(--pv-border)",
         "--slider-thumb": "var(--pv-surface)",
         "--slider-focus": "var(--pv-focus)",
@@ -648,7 +750,7 @@ _SLIDER: Final = htmx.style(
             "box-shadow": "var(--slider-shadow)",
         },
         ":hover:not(:disabled)": {
-            "--slider-ring": "color-mix(in srgb, var(--pv-accent-fg), var(--slider-strong) 25%)",
+            "--slider-ring": "var(--slider-ring-hover)",
             "--slider-shadow": "0 0 0 4px var(--slider-halo)",
         },
         ":focus-visible": {
@@ -664,7 +766,7 @@ _SLIDER: Final = htmx.style(
         "(forced-colors: active)": {
             "forced-color-adjust": "none",
             "--slider-ring": "ButtonText",
-            "--slider-strong": "ButtonText",
+            "--slider-ring-hover": "ButtonText",
             "--slider-track": "GrayText",
             "--slider-thumb": "Canvas",
             "--slider-focus": "Highlight",
@@ -707,6 +809,7 @@ STYLES: Final = Styles.of(
     _CHOICES_INLINE,
     _CHOICE_DESCRIBED,
     _CHOICE_TEXT,
+    _TOGGLE,
     _SET,
     _SET_LEGEND,
     _SET_HEAD,
@@ -718,8 +821,9 @@ STYLES: Final = Styles.of(
     _SET_MONO,
     _SWITCH,
     _SELECT_BOX,
-    _SELECT_CHEVRON,
-    _END_FIELD,
+    SELECT_CHEVRON,
+    _PICKER_BOX,
+    _PICKER_ICON,
     _END_BOX,
     _END_BUTTON,
     _SLIDER_HEAD,
@@ -1046,6 +1150,7 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
     # button (``_END_BUTTON``) which stands in the box of the input, with what it opens
     control_id: str = field_id(id, name)
     suggestions_id: str = f"{control_id}-suggestions"
+    shape: IconName | None = _PICKER_ICONS.get(type)
     control: Node = htmx.input(
         id=control_id,
         name=name,
@@ -1080,7 +1185,19 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
             for_=control_id,
             css=FIELD_LABEL,
         ),
-        control if end is None else htmx.div(control, end, css=_END_BOX),
+        control
+        if shape is None and end is None
+        else htmx.div(
+            control,
+            None
+            if shape is None
+            else htmx.span(icon(shape, size="small"), css=[SELECT_CHEVRON, _PICKER_ICON]),
+            end,
+            css=[
+                *([] if shape is None else [_PICKER_BOX]),
+                *([] if end is None else [_END_BOX]),
+            ],
+        ),
         htmx.datalist(
             [htmx.option(value=suggestion) for suggestion in suggestions],
             id=suggestions_id,
@@ -1089,7 +1206,7 @@ def labelled_input(  # noqa: PLR0913 - the attributes of an input, each one opti
         else None,
         field_notes(control_id, hint=hint, error=error, live=validate_endpoint is not None),
         id=wrapper_id(validate_endpoint, control_id),
-        css=FIELD if end is None else [FIELD, _END_FIELD],
+        css=FIELD,
     )
 
 
@@ -1813,7 +1930,7 @@ def _toggle(
             css=_CHOICE,
         ),
         field_notes(control_id, hint=hint, error=error),
-        css=FIELD,
+        css=[FIELD, _TOGGLE],
     )
 
 
@@ -1950,7 +2067,7 @@ def select(  # noqa: PLR0913 - the attributes of a select, each one optional
                 css=FIELD_INPUT,
                 **live_validation(validate_endpoint, control_id),
             ),
-            htmx.span(icon("chevron-down", size="small"), css=_SELECT_CHEVRON),
+            htmx.span(icon("chevron-down", size="small"), css=SELECT_CHEVRON),
             css=_SELECT_BOX,
         ),
         field_notes(control_id, hint=hint, error=error, live=validate_endpoint is not None),

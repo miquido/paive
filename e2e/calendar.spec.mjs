@@ -1004,7 +1004,7 @@ test("after a return to the page it works as before", async ({ page }) => {
 // browser takes room beside the text only where it is drawn (in Chromium)
 const widths = (page) =>
   field(page).evaluate((input) => {
-    const own = input.nextElementSibling;
+    const own = input.parentElement.querySelector(":scope > button");
     input.style.width = "max-content";
     input.style.padding = "0";
     const now = input.getBoundingClientRect().width;

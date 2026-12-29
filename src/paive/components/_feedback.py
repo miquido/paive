@@ -10,6 +10,7 @@ from paive.components import _icons
 from paive.components._base import (
     ACCENT_TINT,
     HEADINGS,
+    MARK_ACCENT,
     MARK_RADIUS,
     SPINNER,
     TEXT_STYLES,
@@ -92,7 +93,7 @@ _PROGRESS_BAR: Final = htmx.style(
     width="100%",
     height="0.25rem",
     overflow="hidden",
-    color="var(--pv-accent-fg)",
+    color=MARK_ACCENT,
     background="var(--pv-border)",
     border=0,
     border_radius=MARK_RADIUS,
@@ -111,7 +112,7 @@ _PROGRESS_BAR: Final = htmx.style(
     },
 )
 _PROGRESS_INDETERMINATE: Final = htmx.style(
-    width="100%", height="0.25rem", accent_color="var(--pv-accent-fg)"
+    width="100%", height="0.25rem", accent_color=MARK_ACCENT
 )
 # the track of the progress bar, filled in the colour of where the value falls (``low``, ``high``,
 # ``optimum``). WebKit draws these parts only without ``appearance``; Firefox, whose fill takes a

@@ -98,7 +98,7 @@ def test_a_custom_combobox_is_an_input_with_a_datalist() -> None:
         in html
     )
     assert "<select" not in html
-    assert "hidden" not in html
+    assert 'hidden=""' not in html
     # the script adds the attributes of a combobox: none is written which would be false
     assert 'role="combobox"' not in html
     assert 'id="pv-tag-list" role="listbox"' in html
@@ -511,8 +511,10 @@ def test_the_box_of_a_multi_select_is_the_box_of_a_field_with_its_bar() -> None:
 
 def test_a_chip_is_a_small_tag_on_the_field_with_a_remove_hit_area_of_24_pixels() -> None:
     chip = _rule(combobox._CHIP, "")
-    assert "height:1.5rem" in chip
-    assert "padding:0 0.25rem 0 0.5rem" in chip
+    # one line is 1.5rem high; a longer text wraps, and the chip grows with it
+    assert "min-height:1.5rem" in chip
+    assert "padding:0.25rem 0.25rem 0.25rem 0.5rem" in chip
+    assert "overflow-wrap:anywhere" in _rule(combobox._CHIP, " > span")
     assert "border-radius:var(--pv-radius-sm)" in chip
     assert "background:var(--pv-surface)" in chip
     assert "font-size:0.75rem;line-height:calc(16 / 12)" in chip

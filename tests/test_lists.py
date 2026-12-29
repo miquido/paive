@@ -4,6 +4,8 @@ import pytest
 
 from paive.components._base import STATE_MOTION
 from paive.components._lists import (
+    _ROW_CURRENT,
+    _ROW_LINK,
     STYLES,
     NavItem,
     NavSection,
@@ -61,8 +63,12 @@ def test_the_current_row_marks_the_link_and_a_border() -> None:
     assert 'aria-current="page"' in html
     assert "aria-current" not in render(list_row("Title", href="/p/1"))
     sheet = _sheet()
-    assert "border-inline-start:4px solid var(--pv-accent-fg)" in sheet
-    assert "font-weight:600" in sheet
+    row = _ROW_CURRENT.css.replace(": ", ":")
+    assert "border-inline-start:3px solid light-dark(var(--pv-accent), var(--pv-accent-fg))" in row
+    # the tint stays under the pointer, over the grey of a row which leads somewhere
+    tinted = f".{_ROW_CURRENT.name}:is(:hover, :active){{background:var(--pv-accent-soft)}}"
+    assert tinted in sheet
+    assert sheet.index(f".{_ROW_LINK.name}:active{{") < sheet.index(tinted)
 
 
 def test_a_current_row_needs_a_link() -> None:
@@ -254,7 +260,6 @@ def test_the_current_nav_item_is_a_bold_accent_fill_without_a_bar() -> None:
         ' a[aria-current="page"]{font-weight:600;color:var(--pv-accent-fg);'
         "background:var(--pv-accent-soft)}"
     ) in sheet
-    assert "border-inline-start:3px" not in sheet
     assert "border-bottom:3px" not in sheet
 
 

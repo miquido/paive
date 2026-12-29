@@ -845,7 +845,8 @@ ui.nav_tabs(
 ```
 
 `size` of `tabs` and `nav_tabs` is `"medium"` (34px high, 14px text) or `"small"` (26px high, 12px
-text), for the toolbar of a card.
+text), for the toolbar of a card. The tabs stay on one line: where they do not fit the list scrolls
+sideways, with the chosen tab in view.
 
 `tabs` (client-side):
 
@@ -2018,8 +2019,8 @@ SUNDAY_FIRST = Formats(week_start="sunday")
 `file_field` is the plain file input. `drop_zone` is the same input, a real `<input type="file">`,
 in a box to which files are dragged, with the files chosen listed below it with their size and a
 button which removes each. The files go with the form as they do for a `file_field`
-(`form(..., multipart=True)`, read with `read_multipart`), and without the script the zone is
-exactly that input.
+(`form(..., multipart=True)`, read with `read_multipart`), and without the script the zone shows
+that input as the browser draws it.
 
 ```python
 from paive import ui
@@ -2085,10 +2086,11 @@ ui.form(
     the body of a request back until it is whole makes the measure run ahead of the server, which
     then has it later than the bar says
 - `id`, `required`, `disabled`, `hint` and `error` are as for a `file_field`; the element of the
-    error is always there, `<id>-error`. The input has the focus ring of the zone and the invitation
-    describes it (`aria-describedby`), and the remove buttons are named by `remove_label`, the
-    cancel buttons by `cancel_label`
-- Texts: `prompt` (`drop_zone_prompt` of `Texts`) is the invitation above the input, `remove_label`
+    error is always there, `<id>-error`. The input covers the zone, so a click anywhere in it opens
+    the dialog of the files; it has the focus ring of the zone and the invitation describes it
+    (`aria-describedby`), and the remove buttons are named by `remove_label`, the cancel buttons by
+    `cancel_label`
+- Texts: `prompt` (`drop_zone_prompt` of `Texts`) is the invitation in the zone, `remove_label`
     (`drop_zone_remove_label`) names the button which removes a file - `{name}` is the name of the
     file, and a text without it is followed by the name; `cancel_label` (`drop_zone_cancel_label`,
     `Cancel upload {name}`) names the button which cancels the upload, likewise. The word of a file

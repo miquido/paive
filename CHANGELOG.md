@@ -80,6 +80,9 @@
     `event_stream_response`, ends with the event `STREAM_END`, or it is taken for a broken one.
 - `Texts.drop_zone_busy` (`Files can be added once the upload has ended.`), what a `ui.drop_zone`
     says of an attempt to add a file while its files are sent.
+- The token `--pv-ok-soft-text`, the text of a success, beside `--pv-bad-soft-text`, now the text of
+    every error.
+- `htmx.style(when=)` takes `::-webkit-search-cancel-button`, the button which clears a search.
 
 ### Changed
 
@@ -109,6 +112,25 @@
     by `fetch` has the one limit as before.
 - `event_stream_response` writes an empty comment (`:`) before the first message, so the page knows
     at once that the stream is open.
+- The marks of the accent - a ticked checkbox, radio and switch, a slider, the bar of a progress and
+    of an upload, the line under the selected tab, the bar of the current row of a list - are `--pv-accent` in
+    the light theme, the purple of the primary button, and `--pv-accent-hover` under the pointer. An
+    application which overrides only `--pv-accent-fg` has to override these two for them, with a `--pv-accent` of 3:1 or more on the light surfaces. The dark theme is
+    unchanged.
+- The texts of a success and of an error (a badge, a message, the error of a field) are
+    `--pv-ok-soft-text` and `--pv-bad-soft-text`, no longer mixed from `--pv-ok` and `--pv-bad`: an
+    application which overrides those has to override these as well.
+- A `ui.drop_zone` has its label above the box, and in it an icon, the invitation and the hint; the
+    whole box opens the dialog of the files. The default of `Texts.drop_zone_prompt` is `Drop files
+    here or browse`.
+- `ui.tabs` and `ui.nav_tabs` stay on one line: where the tabs do not fit the list scrolls sideways,
+    with the chosen tab in view. The count of the chosen tab has the colours of the accent.
+- A combobox and a multi-select have the chevron of a `ui.select`, and the fields of a date and a time
+    a calendar or a clock where the browser drew its own; a search shows the button which clears it
+    whenever it has a text. The empty option of a `ui.select` is drawn as a placeholder.
+- The hint and the error of a checkbox and a switch stand under the label, the list of
+    `ui.error_summary` has no bullets, and the current row of a `ui.list_view` keeps the weight of its
+    text.
 
 ### Fixed
 
@@ -132,6 +154,10 @@
     In a `ui.sheet` the toasts are at the top, off its close button and the buttons at its end.
 - The button of a popover or a menu says it is closed (`aria-expanded`) also when a modal dialog closed
     it, which Safari does not tell of.
+- A checkbox, a radio and a switch have one focus ring; the browser drew its own beside it.
+- `ui.date_field` and the other fields of a date and a time show the focus in Safari.
+- A choice of a `ui.multi_select` longer than the box wraps in its chip; it ran out of it.
+- The icon of the error of a field and of `ui.error_summary` is drawn in forced colours.
 
 ## 0.8.0
 
