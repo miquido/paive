@@ -195,6 +195,17 @@ async def test_an_item_of_today_shows_its_time_alone_and_an_older_one_its_date(
         assert written(after).endswith(">1:01 AM</time>")
 
 
+def test_a_message_with_a_status_and_no_content_has_no_bubble() -> None:
+    for status in (ChatPending(), ChatStatus(text="Stopped")):
+        for empty in (None, " ", ui.markdown("")):
+            assert _BUBBLE.name not in render(chat_message(empty, author="Ann", status=status))
+
+        # an element an application fills later is content
+        assert _BUBBLE.name in render(
+            chat_message(htmx.div(id="reply"), author="Ann", status=status)
+        )
+
+
 def test_a_pending_message_without_a_text_has_no_bubble() -> None:
     empty = render(chat_message("", author="Ann", status=ChatPending()))
     assert empty == render(chat_message(None, author="Ann", status=ChatPending()))
@@ -1154,10 +1165,10 @@ def test_a_chip_ends_as_far_from_its_text_as_it_starts_unless_a_button_ends_it()
 
 def test_a_message_of_attachments_alone_has_no_bubble() -> None:
     chip = ChatAttachment(name="a.txt")
-    for empty in (None, "", "  ", htmx.fragment()):
+    for empty in (None, "", "  ", htmx.fragment(), ui.markdown("")):
         assert _BUBBLE.name not in render(chat_message(empty, author="A", attachments=[chip]))
 
-    # without attachments a message always has its bubble, as before
+    # without attachments and a status a message always has its bubble, as before
     assert _BUBBLE.name in render(chat_message(None, author="A"))
 
 

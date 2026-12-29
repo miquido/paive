@@ -706,6 +706,13 @@ for (const width of [390, 320]) {
     await expect(sentWith(log, LONG)).toHaveCount(1);
     await expect(log.locator(REPLY)).toContainText(ENDED);
     expect(await log.evaluate(overflowOf)).toBe(0);
+    // what goes past the start of the log is no part of what it scrolls
+    const [start, chip] = await Promise.all(
+      [log, sentWith(log, LONG).getByRole("listitem")].map((part) =>
+        part.evaluate((element) => element.getBoundingClientRect().left),
+      ),
+    );
+    expect(chip).toBeGreaterThan(start);
     expect(await pageOverflow()).toBe(0);
   });
 }

@@ -116,6 +116,7 @@ from paive.components._fields import (
 from paive.components._forms import form_actions, form_answering
 from paive.components._icons import IconName, drawn, icon
 from paive.components._layout import VISUALLY_HIDDEN
+from paive.components._markdown import markdown
 from paive.formatting import day, time_of_day
 from paive.markup import (
     Child,
@@ -149,6 +150,8 @@ _LOG: Final = htmx.style(
     border_radius="var(--pv-radius-lg)",
     when={":focus-visible": focus_ring(2)},
 )
+# the content of a message whose markdown is still to come: an element, though nothing is in it
+_NO_MARKDOWN: Final = markdown("")
 # a message is as wide as its text, up to a share of the log, and its words wrap where they must;
 # its column is never wider than the message, so the name of a long file is cut short
 _MESSAGE: Final = htmx.style(
@@ -157,6 +160,8 @@ _MESSAGE: Final = htmx.style(
     gap="0.25rem",
     min_width=0,
     max_width="min(520px, 85%)",
+    # a part at the end of its column is as wide as its words, however long, without a limit
+    when={" > *": {"max-width": "100%"}},
 )
 _SIDES: Final[Mapping[Side, Style]] = {
     "incoming": htmx.style(align_self="flex-start"),
@@ -1119,7 +1124,8 @@ def chat_message(
     sent one by the text alone; write the outcome in words as well - the colour is no more than a
     hint. With a ``ChatPending`` the message is ``aria-busy``, a pending line stands where the
     status text would and a caret ends the text of the bubble - the message which is still being
-    written; send it again when it is done. One without content yet has no bubble, only the line.
+    written; send it again when it is done. Without content, ``ui.markdown("")`` included, a message
+    with a status has no bubble, only the line or the text of the status.
 
     The time of an item of today is its time of day (``14:01``), of any other day its date and time
     (``2026-12-12 14:01``), by the time zone and the conventions of the ``Formats``; the zone is
@@ -1149,7 +1155,8 @@ def chat_message(
         )
 
     message_id: str | None = own_id(id, what="Chat message id")
-    bubbled: bool = not ((attachments or pending) and is_empty(content))
+    empty: bool = is_empty(content) or content == _NO_MARKDOWN
+    bubbled: bool = not empty or (status is None and not attachments)
     progress: Node | None = _progress(status, texts.typing_text)
     root: Element = htmx.article(
         htmx.div(
@@ -1166,7 +1173,7 @@ def chat_message(
                     *([_BUBBLE_TEXT] if isinstance(content, str) else []),
                     *(
                         ([_CARET_TEXT] if isinstance(content, str) else [_CARET_BLOCKS])
-                        if pending and not is_empty(content)
+                        if pending and not empty
                         else []
                     ),
                 ],

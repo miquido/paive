@@ -656,7 +656,8 @@ def editing(value: str, error: str | None = None) -> Node:
     by `paive.components`), whose `tone` colours it and puts the icon of the tone before it: write
     the outcome in words too, or `ChatPending(text=None)`: still being written, `aria-busy` with the
     hook `CHAT_PENDING`, shown as the pulsing dots with the text (`Texts.typing_text`, "Writing…")
-    and a caret at the end of the bubble, which a message without content does not have; send the message again when done. `retry` is an `Action`:
+    and a caret at the end of the bubble; send the message again when done. With a status and no
+    content a message has no bubble. `retry` is an `Action`:
     a small Retry button after the status (`Texts.chat_message_retry_label`), named with the
     start of the message, whose handler answers with `update` of the message; it needs an `id`,
     and a pending message takes none. `side` is

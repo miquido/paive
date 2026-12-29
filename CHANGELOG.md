@@ -151,7 +151,8 @@
 - A long file name no longer makes a `ui.chat_composer` wider than a phone, which moved Send off the
     screen, nor a message of a `ui.chat_log` wider than the log: it is cut short.
 - A `ui.chat_step` whose words wrap keeps its height in a full log: the next entry lay over it.
-- A pending `ui.chat_message` without content shows the pending line alone: it had an empty bubble.
+- A `ui.chat_message` with a status and no content (`ui.markdown("")` included) shows the status
+    alone: it had an empty bubble.
 - A button in a `ui.chat_log` (Approve, Reject, Retry) pressed while a reply streams gets its click:
     the log no longer scrolls to its end under a pressed pointer, and catches up at the release,
     unless the reader scrolled up meanwhile.
