@@ -320,6 +320,9 @@ def dialog(
 ) -> Node:
     """A modal dialog, opened by ``open_dialog`` and closed by its button or Escape.
 
+    An answer can open one which the page does not hold, and close any: ``update(Open(dialog=...))``
+    and ``update(Close(target=...))``.
+
     The browser does the rest - focus, the backdrop, inertness of the page. ``content`` is shown in
     ``dialog_body(id)``, which a request can load into. The dialog and its backdrop fade in and out
     (``--pv-duration``, none under reduced motion); a browser which cannot animate the closing of a

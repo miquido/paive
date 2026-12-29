@@ -228,6 +228,8 @@ changes of the page and answers with them:
 - `Remove(target=...)` takes an element out of the page
 - `Append(target=..., content=[...])` and `Prepend(target=..., content=[...])` add nodes at the end
     or at the start of an element, the others in it left as they are
+- `Open(dialog=...)` opens a dialog the answer brings, `Close(target=...)` closes one, see
+    [Dialogs of an answer](#dialogs-of-an-answer)
 - an element which places itself, as `ui.toast` does (`hx-swap-oob`), is passed on as it is
 - the element which sent the request is left alone, unless it is one of those replaced: the response
     carries `HX-Reswap: none`, also for a control with a `target` of its own
@@ -244,15 +246,16 @@ changes of the page and answers with them:
     `X-Content-Type-Options: nosniff`, as with `fragment_response`
 - `transition` is the seconds the changes fade for, see [Fading the changes](#fading-the-changes)
 
-The changes are placed in the order given. An id is replaced or removed once, and then has no other
-change in the same answer: what is added to an element which is also replaced would land in the old
-or the new one by the order alone, so give the new element with what it holds instead. An `Append`
-and a `Prepend` may add to the same element, one of each. An `update` which has nothing to change
-and no `navigate`, changes an id twice in the same way, replaces or removes an id it also adds to,
-or holds an element without an `id`, a text or a fragment is a `MarkupError`, and so is one which
-holds an element placed out of band (a toast) inside a changed element or in the content of an
-`Append` or a `Prepend`: pass the toast as a change of its own. An `Append` or a `Prepend` whose
-content renders nothing is a `ValidationError` when it is made.
+The changes are placed in the order given. An id is replaced, removed, opened or closed once, and
+then has no other change in the same answer: what is added to an element which is also replaced
+would land in the old or the new one by the order alone, so give the new element with what it holds
+instead. An `Append` and a `Prepend` may add to the same element, one of each. An `update` which has
+nothing to change and no `navigate`, changes an id twice in the same way, replaces, removes, opens
+or closes an id it also adds to, or holds an element without an `id`, a text or a fragment is a
+`MarkupError`, and so is one which holds an element placed out of band (a toast) inside a changed
+element, in an opened dialog or in the content of an `Append` or a `Prepend`: pass the toast as a
+change of its own. An `Append` or a `Prepend` whose content renders nothing, and an `Open` of
+anything but a dialog with an `id`, is a `ValidationError` when it is made.
 
 The client script warns in the console, naming the selector, when an element which an answer
 replaces is not in the page. While a request is in flight, the element which sent it is marked
@@ -358,6 +361,112 @@ async def orders_count(request: Request) -> Response:
 
 `ui.lazy` is the content of a page which comes later: it asks its `endpoint` once, as soon as it is
 in the page, and the answer takes its place, see [the components](components.md).
+
+### Dialogs of an answer
+
+`Open(dialog=...)` opens a dialog which is not in the page before: what `ui.dialog`, `ui.sheet` or
+`ui.confirm_dialog` writes, also as the root of a `@view`. `Close(target=...)` closes the dialog of
+an id, beside whatever else the answer changes. A form in a dialog is the common case: the answer of
+a button opens it, a refused form is answered with the form again while the dialog stays open, and a
+saved one with the view of what was saved, the `Close` and a toast.
+
+```python
+from collections.abc import Mapping, Sequence
+from typing import Annotated
+
+from haiway import State
+from starlette.requests import Request
+from starlette.responses import Response
+
+from paive import (
+    Action,
+    Close,
+    FormErrors,
+    Length,
+    Node,
+    Open,
+    Target,
+    bind_form,
+    page,
+    read_form_values,
+    refusal,
+    ui,
+    update,
+    view,
+)
+
+EDITOR = Target(id="team-editor")
+
+
+class Team(State):
+    name: Annotated[str, Length(min=1, max=40)]
+
+
+@view
+def team_view(team: Team) -> Node:
+    return ui.section(
+        ui.button("Rename", Action(endpoint=edit_team), id="rename-team"), title=team.name
+    )
+
+
+@view
+def team_form(
+    value: Team | Mapping[str, Sequence[str]], errors: FormErrors | None = None
+) -> Node:
+    return ui.model_form(
+        Team, endpoint=save_team, labels={"name": "Name"}, value=value, errors=errors
+    )
+
+
+async def team(request: Request) -> Response:
+    return page("Team", team_view(Team(name="Platform")))
+
+
+async def edit_team(request: Request) -> Response:
+    form = team_form(Team(name="Platform"))
+    return update(Open(dialog=ui.dialog(form, id=EDITOR, title="Rename the team")))
+
+
+async def save_team(request: Request) -> Response:
+    values = await read_form_values(request, limit=4_096)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(Team, values):
+        case FormErrors() as refused:
+            return update(team_form(values, refused), status_code=422)
+
+        case saved:
+            return update(team_view(saved), Close(target=EDITOR), ui.toast("Saved."))
+```
+
+- `Open` or `open_dialog`: use `Open` when the server has to decide what is asked, or whether
+    anything is - a form filled from the current data, a confirmation which depends on it, the next
+    step of a dialog - and for dialogs of many rows, as the page holds none of them until one is
+    asked for. The dialog appears when the answer arrives. Use `ui.open_dialog(target=...)` for a
+    dialog the page holds, which opens without a request, and with `load_endpoint=` when it should
+    open at once and show a placeholder while its content loads
+- An opened dialog is the last element of the body, modal, and fades as any dialog does
+    (`--pv-duration`), never by `transition`. Once it is closed, by Escape, a button or a `Close`,
+    it leaves the page after its fade
+- A dialog of the same id which is in the page is replaced, without a fade. That is how a whole
+    dialog is changed while it is open; a view inside it is changed as any other view. An `Open`
+    with the id of a dialog the page wrote replaces that one as well, and it is gone once closed:
+    give a dialog opened by answers an id of its own
+- `Close` also closes a dialog the page wrote, which stays in the page and can be opened again. A
+    dialog which is not in the page or not open is no error: the reader may have closed it while the
+    request ran. The dialog closes whatever the status of the answer is
+- The focus starts on what asks for it (`autofocus`), else on the first invalid field, else where
+    the browser puts it. When the dialog closes, the focus goes back to what had it, else to the
+    element which sent the request that opened the dialog - found by its `id` when an answer
+    replaced it, so give an opener inside a view an `id` - else to the dialog around it or to the
+    `main`
+- A dialog may open another one above it. An answer may open the next one and close the one before
+    (`update(Open(dialog=second), Close(target=FIRST))`)
+- A request of a dialog which was closed meanwhile is not stopped, and what its `update` changes in
+    the page is still placed. A refused form has no place left then, as it went with the dialog: add
+    an error toast to the refusal when the reader has to know that nothing was saved
+- Close a dialog with `Close`, not with a `Remove`, which does not give the focus back
 
 ### Fading the changes
 

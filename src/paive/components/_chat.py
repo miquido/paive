@@ -1463,7 +1463,7 @@ def _streamed(item: Node, seen: MutableSet[str], /) -> Node:
     # made for the first one too: the partial refuses a toast inside an item, as the item would be
     # refused once it is placed again. A morph changes the item in place: it never fades
     placed: Node = partial(
-        identifier, [item], "outerMorph", f"the chat item {identifier!r}", fade=None
+        f"#{identifier}", [item], "outerMorph", f"the chat item {identifier!r}", fade=None
     )
     if identifier in seen:
         return placed

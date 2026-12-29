@@ -18,9 +18,9 @@ from starlette.responses import Response
 
 from paive._context import state_of
 from paive._download_sources import CheckedDownload, checked_download
-from paive._events import DOWNLOAD
+from paive._events import DIALOG_CLOSE, DOWNLOAD
 from paive._events import changed as changed_event
-from paive._hooks import DOWNLOAD_FOREIGN, DOWNLOAD_URL
+from paive._hooks import DIALOG_CLOSE_IDS, DIALOG_OPENED, DOWNLOAD_FOREIGN, DOWNLOAD_URL
 from paive._routing import Address, Endpoint, Handler, download_address, page_address
 from paive.components._base import (
     KEY_TEXT,
@@ -42,13 +42,16 @@ from paive.markup import (
     ReplaceUrl,
     htmx,
 )
+from paive.markup._elements import Dialog
 from paive.markup._values import JsonValue
 
 __all__ = (
     "Append",
+    "Close",
     "Download",
     "KeyedView",
     "Motion",
+    "Open",
     "Prepend",
     "Remove",
     "View",
@@ -123,8 +126,60 @@ class Prepend(State):
     content: Annotated[Sequence[Node], Verifier(_verified_content)]
 
 
-# what a change does to the element of its id: a replace and a ``Remove`` change all of it, an
-# ``Append`` and a ``Prepend`` each one end of it
+def _verified_dialog(value: Node) -> Node:
+    if not isinstance(value, Dialog) or "id" not in value.attributes:
+        raise ValueError(
+            "Open takes a dialog with an id, as ui.dialog, ui.sheet and ui.confirm_dialog write "
+            f"it, not {_shown(value)}"
+        )
+
+    if "open" in value.attributes:
+        # the browser refuses to show a dialog which is open already as a modal one
+        raise ValueError("Open shows the dialog by itself: remove its open attribute")
+
+    return value
+
+
+class Open(State):
+    """A dialog which an answer opens - see ``update``.
+
+    The dialog is not in the page before: the answer brings it, the page shows it as a modal one
+    with the focus inside, and takes it out again once it is closed, whichever way. A dialog of
+    the same id which is in the page is replaced, also one the page wrote itself - which is then
+    gone once it is closed, so give a dialog which is opened by answers an id of its own.
+
+    Parameters
+    ----------
+    dialog : Node
+        What ``ui.dialog``, ``ui.sheet`` or ``ui.confirm_dialog`` writes, also as the root of a
+        ``view``. Anything but a ``dialog`` element with an id and without ``open`` is a
+        ``ValidationError`` when this is made.
+    """
+
+    dialog: Annotated[Node, Verifier(_verified_dialog)]
+
+
+class Close(State):
+    """A dialog which an answer closes - see ``update``.
+
+    One which an answer opened leaves the page after its fade, one which the page wrote itself
+    stays in it, closed. Nothing happens when the dialog is not open or not in the page: the
+    reader may have closed it while the request ran. Unlike a ``Remove`` of the dialog, it gives
+    the focus back.
+
+    Parameters
+    ----------
+    target : Target
+        The dialog to close, by the ``id`` it was given.
+    """
+
+    target: Target
+
+
+type _Changes = Node | Remove | Append | Prepend | Open | Close
+
+# what a change does to the element of its id: a replace, a ``Remove``, an ``Open`` and a ``Close``
+# change all of it, an ``Append`` and a ``Prepend`` each one end of it
 type _Change = Literal["whole", "end", "start"]
 
 
@@ -215,7 +270,7 @@ def _shown(change: object, /) -> str:
 
 
 def update(
-    *changes: Node | Remove | Append | Prepend,
+    *changes: Node | Remove | Append | Prepend | Open | Close,
     status_code: int = 200,
     navigate: (
         Handler
@@ -239,18 +294,26 @@ def update(
     unless it is one of the elements replaced. A toast (``ui.toast``), which places itself, is
     passed on as it is.
 
-    The changes are placed in the order given. An id is replaced or removed only once, and then
-    has no other change in the answer: what is added to an element which is also replaced would
-    land in the old one or the new one by the order alone - give the new element with what it
-    holds instead. An ``Append`` and a ``Prepend`` may add to the same element, one each.
+    A dialog is opened by ``Open`` and closed by ``Close``, whatever else the answer changes: a
+    form in a dialog is answered with the view of what it saved, the ``Close`` of the dialog and a
+    toast. A refused one is answered with the view of the form again, and the dialog stays open.
+    A closed dialog gives the focus back to the control which had it, or to the element which sent
+    the request that opened it, found by its ``id`` when it was replaced, else to the ``main``.
+
+    The changes are placed in the order given, and dialogs are closed after them. An id is replaced,
+    removed, opened or closed only once, and then has no other change in the answer: what is added
+    to an element which is also replaced would land in the old one or the new one by the order
+    alone - give the new element with what it holds instead. An ``Append`` and a ``Prepend`` may
+    add to the same element, one each.
 
     Parameters
     ----------
-    *changes : Node | Remove | Append | Prepend
-        What changes: an element with an ``id`` replaces the element of that id, a ``Remove``
-        takes one out, an ``Append`` or a ``Prepend`` adds nodes at the end or at the start of
-        one, an element which places itself (``hx-swap-oob``, as a toast does) is passed on. At
-        least one is needed unless ``navigate`` is given.
+    *changes : Node | Remove | Append | Prepend | Open | Close
+        What changes: an element with an ``id`` replaces the element of that id, a ``Remove`` takes
+        one out, an ``Append`` or a ``Prepend`` adds nodes at the end or at the start of one, an
+        ``Open`` shows a dialog and a ``Close`` closes one, an element which places itself
+        (``hx-swap-oob``, as a toast does) is passed on. At least one is needed unless
+        ``navigate`` is given.
     status_code : int
         Status of the response. The answer is placed whatever the status is, so a refused form is
         answered with ``status_code=422`` and the form again.
@@ -273,7 +336,8 @@ def update(
         change at once; ``"default"`` (the default) is the ``transition`` of the ``Motion`` of
         the context, which is none unless the application sets it. Written in whole
         milliseconds, so less than half of one is none. Nothing moves, and nothing waits, for a
-        reader who asks the system for reduced motion, and a toast never fades.
+        reader who asks the system for reduced motion, and a toast never fades. Nor does this fade
+        a dialog of an ``Open`` or a ``Close``, which has a fade of its own (``--pv-duration``).
 
     Returns
     -------
@@ -286,15 +350,15 @@ def update(
     ------
     MarkupError
         When nothing changes and there is no navigation, an id is changed twice the same way, or
-        replaced or removed and changed otherwise too, or is not one a selector can hold, or a
-        change is not an element with an ``id`` - an element without one, a text or a fragment.
-        Give the element an id, or make it with ``view``. When an ``Append`` or a ``Prepend`` holds
-        an element placed out of band (a toast), as a replaced element may not either. Also when
-        the address of a ``Download`` is not of this site or is of a route which takes no
-        ``GET``, and when a handler or an ``Endpoint`` to navigate to cannot be
-        resolved, as ``address`` says, or its route takes no ``GET``. When ``transition`` is
-        negative, not a number, infinite, a ``bool`` or longer than 2147483.647 seconds, the
-        longest a browser timer waits.
+        replaced, removed, opened or closed and changed otherwise too, or is not one a selector can
+        hold, or a change is not an element with an ``id`` - an element without one, a text or a
+        fragment. Give the element an id, or make it with ``view``. When an ``Append``, a
+        ``Prepend`` or an ``Open`` holds an element placed out of band (a toast), as a replaced
+        element may not either. Also when the address of a ``Download`` is not of this site or is of
+        a route which takes no ``GET``, and when a handler or an ``Endpoint`` to navigate to cannot
+        be resolved, as ``address`` says, or its route takes no ``GET``. When ``transition`` is
+        negative, not a number, infinite, a ``bool`` or longer than 2147483.647 seconds, the longest
+        a browser timer waits.
     """
     if not changes and navigate is None:
         raise MarkupError("update needs at least one change, or a navigation")
@@ -302,22 +366,25 @@ def update(
     parts: Sequence[Node] = _partials(
         changes, _fade(state_of(Motion).transition if transition == "default" else transition)
     )
-    trigger: str | Mapping[str, JsonValue] | None = (
-        None if changed is None else changed_event(changed)
-    )
+    # one HX-Trigger header holds every event, fired in this order: a dialog gives the focus back
+    # before what listens to ``changed`` asks for its new content, so the focus is looked after when
+    # that content replaces what holds it
+    events: MutableMapping[str, JsonValue] = {}
+    if closed := [change.target.id for change in changes if isinstance(change, Close)]:
+        events[DIALOG_CLOSE] = {DIALOG_CLOSE_IDS: closed}
+
+    if changed is not None:
+        events[changed_event(changed)] = {}
+
     if isinstance(navigate, Endpoint) or callable(navigate):
         # the page of a handler, written as the application would write it by hand
         navigate = Redirect(url=page_address(navigate))
 
     elif isinstance(navigate, Download):
-        # one HX-Trigger header holds every event, so the download does not replace ``changed``;
         # the page's script saves the file - the event reaches the document whichever element sent
         # the request or was replaced
         checked: CheckedDownload = download_address(navigate.endpoint)
-        trigger = {
-            **({} if changed is None else {changed_event(changed): {}}),
-            DOWNLOAD: {DOWNLOAD_URL: checked.address, DOWNLOAD_FOREIGN: checked.foreign},
-        }
+        events[DOWNLOAD] = {DOWNLOAD_URL: checked.address, DOWNLOAD_FOREIGN: checked.foreign}
         navigate = None
 
     return htmx.respond(
@@ -327,13 +394,14 @@ def update(
         # each change is a partial of its own: the main swap gets nothing, also when the sender
         # has a target of its own
         reswap="none",
-        trigger=trigger,
+        # ``changed`` alone is written as its name
+        trigger=changed_event(changed)
+        if changed is not None and len(events) == 1
+        else events or None,
     )
 
 
-def _partials(
-    changes: Sequence[Node | Remove | Append | Prepend], fade: str | None, /
-) -> Sequence[Node]:
+def _partials(changes: Sequence[_Changes], fade: str | None, /) -> Sequence[Node]:
     # each change placed where it goes, an id changed once in each way
     seen: MutableMapping[str, MutableSet[_Change]] = {}
     parts: MutableSequence[Node] = []
@@ -353,39 +421,50 @@ def _partials(
 
         if held and "whole" in {*held, kind}:
             raise MarkupError(
-                f"update replaces or removes {identifier!r} and adds to it in one answer: where "
-                "the nodes land would depend on the order - give the new element with what it "
-                "holds instead"
+                f"update replaces, removes, opens or closes {identifier!r} and adds to it in one "
+                "answer: where the nodes land would depend on the order - give the new element "
+                "with what it holds instead"
             )
 
         held.add(kind)
-        parts.append(part)
+        if part is not None:
+            parts.append(part)
 
     return parts
 
 
-def _placed(
-    change: Node | Remove | Append | Prepend, fade: str | None, /
-) -> tuple[str, _Change, Node]:
-    # the id a change names, what it does to that element, and the partial which does it
+def _placed(change: _Changes, fade: str | None, /) -> tuple[str, _Change, Node | None]:
+    # the id a change names, what it does to that element, and the partial which does it - none for
+    # a ``Close``, which travels as an event
+    if isinstance(change, Close):
+        return change.target.id, "whole", None
+
+    if isinstance(change, Open):
+        # a dialog is what ``Open`` verified; it fades by its own style
+        dialog = cast("Dialog", change.dialog)
+        identifier = selectable_id(str(dialog.attributes["id"]), what="The id of an opened dialog")
+        marked = dialog.updating(attributes={**dialog.attributes, f"data-{DIALOG_OPENED}": ""})
+        where = f"the dialog {identifier!r}"
+        return identifier, "whole", partial("body", [marked], "beforeend", where, fade=None)
+
     if isinstance(change, Remove):
-        identifier: str = change.target.id
+        identifier = change.target.id
         where = f"the Remove of {identifier!r}"
-        return identifier, "whole", partial(identifier, (), "delete", where, fade=fade)
+        return identifier, "whole", partial(f"#{identifier}", (), "delete", where, fade=fade)
 
     if isinstance(change, Append | Prepend):
         identifier = change.target.id
         where = f"the content of the {_shown(change)} to {identifier!r}"
         if isinstance(change, Append):
-            appended = partial(identifier, change.content, "beforeend", where, fade=fade)
+            appended = partial(f"#{identifier}", change.content, "beforeend", where, fade=fade)
             return identifier, "end", appended
 
-        prepended = partial(identifier, change.content, "afterbegin", where, fade=fade)
+        prepended = partial(f"#{identifier}", change.content, "afterbegin", where, fade=fade)
         return identifier, "start", prepended
 
     if not isinstance(change, Element):
         raise MarkupError(
-            f"update takes elements with an id, Remove, Append and Prepend, not "
+            "update takes elements with an id, Remove, Append, Prepend, Open and Close, not "
             f"{_shown(change)}: give the element an id, or make it with a view"
         )
 
@@ -398,7 +477,7 @@ def _placed(
 
     identifier = selectable_id(str(attributes["id"]), what="The id of an updated element")
     where = f"the element with the id {identifier!r}"
-    return identifier, "whole", partial(identifier, [change], "outerHTML", where, fade=fade)
+    return identifier, "whole", partial(f"#{identifier}", [change], "outerHTML", where, fade=fade)
 
 
 def _slug(name: str, /) -> str:

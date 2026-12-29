@@ -43,6 +43,11 @@ STREAM_END: Final = "pv:end"
 # ``update`` and read by the script, not a name for applications to listen to, so it is not exported
 DOWNLOAD: Final = "pv:download"
 
+# the event an answer fires to close dialogs (``update(Close(...))``): it carries their ids in its
+# detail (``DIALOG_CLOSE_IDS`` of ``_hooks.py``). Internal, and written in ``HX-Trigger`` as
+# ``DOWNLOAD`` is
+DIALOG_CLOSE: Final = "pv:dialog-close"
+
 
 def verified_key(value: str) -> str:
     # a key becomes part of a trigger, which htmx splits at commas and spaces: any of them (or an

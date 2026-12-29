@@ -20,12 +20,14 @@ from paive import (
     Append,
     Bounds,
     Child,
+    Close,
     Control,
     Endpoint,
     FormErrors,
     Guard,
     Length,
     Node,
+    Open,
     Prepend,
     Remove,
     ServerEvent,
@@ -339,6 +341,17 @@ KEY_LABELS: Mapping[str, str | FieldText] = {
 }
 
 
+class Contact(State):
+    """A contact, edited in a dialog the server opens."""
+
+    name: Annotated[str, Length(min=1, max=40)]
+    phone: Annotated[str, Length(max=20)] = ""
+
+
+CONTACT_LABELS: Mapping[str, str | FieldText] = {"name": "Full name", "phone": "Phone"}
+CONTACT_EDITOR = Target(id="lab-contact-editor")
+CONTACT_REMOVAL = Target(id="lab-contact-removal")
+
 PROFILE_LABELS: Mapping[str, str | FieldText] = {
     "name": FieldText(
         label="Name",
@@ -589,6 +602,60 @@ def key_form(
             native_validation=False,
         ),
         label="Deploy key settings",
+    )
+
+
+@view_of(name="lab-contact")
+def contact_view(contact: Contact, /) -> Node:
+    """A contact with the button which edits it. The contact is not stored: the button carries it.
+    Its id is what the focus finds it by once a save replaced this view."""
+    return ui.toolbar(
+        ui.text(contact.name, weight="bold"),
+        ui.text(contact.phone or "No phone", tone="muted"),
+        ui.spacer(),
+        ui.button(
+            "Edit contact",
+            Action(
+                endpoint=Endpoint(
+                    edit_contact, query={"name": contact.name, "phone": contact.phone}
+                )
+            ),
+            id="lab-contact-edit",
+            variant="secondary",
+        ),
+        label="The contact",
+    )
+
+
+@view_of(name="lab-contact-form")
+def contact_form(
+    value: Contact | Mapping[str, Sequence[str]], errors: FormErrors | None = None, /
+) -> Node:
+    """The form of a contact, in the dialog. A refused one is this form again, with what was sent
+    and the errors, while the dialog stays open."""
+    fields = ui.fields_of(
+        Contact,
+        labels=CONTACT_LABELS,
+        value=value,
+        errors=None if errors is None else errors.fields,
+        prefix="lab-contact-form",
+    )
+    return ui.form(
+        fields["name"],
+        fields["phone"],
+        ui.form_actions(
+            ui.button(
+                "Delete contact",
+                Action(endpoint=ask_to_delete_contact),
+                variant="subtle-danger",
+            ),
+            ui.spacer(),
+            ui.unsaved_status(),
+            ui.button("Save contact", "submit"),
+        ),
+        endpoint=save_contact,
+        label="Contact",
+        native_validation=False,
     )
 
 
@@ -1128,6 +1195,11 @@ def sections(base: str) -> Node:
             description="Each answer adds one field at an end, the others stay as they are",
         ),
         ui.section(
+            contact_view(Contact(name="Karen Jones", phone="555 0142")),
+            title="Dialogs opened by an answer",
+            description="Asked for when needed, closed by the answer which saves",
+        ),
+        ui.section(
             ui.lazy(endpoint=figures),
             title="Loaded later",
             description="Asked for once, as soon as it is in the page",
@@ -1279,6 +1351,59 @@ async def add_note(request: Request) -> Response:
         case saved:
             NOTES.append(saved)
             return update(notes_view(), note_form())
+
+
+async def edit_contact(request: Request) -> Response:
+    """Open the dialog with the form of the contact."""
+    contact = Contact(
+        name=request.query_params.get("name", ""), phone=request.query_params.get("phone", "")
+    )
+    return update(
+        Open(dialog=ui.dialog(contact_form(contact), id=CONTACT_EDITOR, title="Edit the contact"))
+    )
+
+
+async def save_contact(request: Request) -> Response:
+    """Save the contact: its view, and the dialog closed; or the form again with the errors, as
+    ``422``, in the dialog which stays open."""
+    values = await read_form_values(request, limit=LIMIT)
+    if values is None:
+        return refusal("The form is too large.", status_code=413)
+
+    match bind_form(Contact, values, strip=True):
+        case FormErrors() as refused:
+            return update(contact_form(values, refused), status_code=422)
+
+        case saved:
+            return update(
+                contact_view(saved),
+                Close(target=CONTACT_EDITOR),
+                ui.toast("Contact saved.", tone="success"),
+            )
+
+
+async def ask_to_delete_contact(request: Request) -> Response:
+    """Open a second dialog above the one of the form, which asks first."""
+    return update(
+        Open(
+            dialog=ui.confirm_dialog(
+                id=CONTACT_REMOVAL,
+                title="Delete the contact?",
+                message="It is gone from the list, with its phone.",
+                action=Action(endpoint=delete_contact),
+                confirm_label="Delete",
+            )
+        )
+    )
+
+
+async def delete_contact(request: Request) -> Response:
+    """Take the contact out, and close the dialog of its form: the one which asked closed itself."""
+    return update(
+        Remove(target=contact_view.target()),
+        Close(target=CONTACT_EDITOR),
+        ui.toast("Contact deleted.", tone="success"),
+    )
 
 
 async def check_reviewer(request: Request) -> Response:

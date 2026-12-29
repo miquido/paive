@@ -548,9 +548,11 @@ Accessibility:
     (`Texts.dialog_close_label`) is its accessible name and tooltip, not a visible text, and so is
     `sheet_close_label` for a sheet. `open_dialog(load_endpoint=)` places its answer in
     `dialog_body(id)`. A dialog and a sheet have an edge (`--pv-border`) in both schemes and are as
-    high as the dynamic viewport (`dvh`). `confirm_dialog` has a × close button too, named by
-    `close_label` (`Texts.dialog_close_label`), and `confirm_icon` draws an icon before the text of
-    the confirm button, decoration
+    high as the dynamic viewport (`dvh`). A handler can open a dialog which the page does not hold,
+    and close any (`update(Open(dialog=...))`, `update(Close(target=...))`), see
+    [Dialogs of an answer](frontend.md#dialogs-of-an-answer). `confirm_dialog` has a × close button
+    too, named by `close_label` (`Texts.dialog_close_label`), and `confirm_icon` draws an icon
+    before the text of the confirm button, decoration
 - `menu` is the WAI-ARIA menu button. The browser opens the list as a popover (Escape and a click
     outside close it); the client script moves the focus to the first entry, handles the arrow keys,
     `Home` and `End`, and returns the focus to the button when `Tab` or an activation closes the

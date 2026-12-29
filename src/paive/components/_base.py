@@ -487,7 +487,7 @@ def places_itself(node: object, /) -> TypeGuard[Element]:
 
 
 def partial(
-    identifier: str,
+    selector: str,
     nodes: Sequence[Node],
     swap: Literal["outerHTML", "outerMorph", "beforeend", "afterbegin", "delete"],
     where: str,
@@ -495,7 +495,7 @@ def partial(
     *,
     fade: str | None,
 ) -> Node:
-    """The partial which places ``nodes`` at the element of ``identifier`` (none for ``delete``);
+    """The partial which places ``nodes`` at the element of ``selector`` (none for ``delete``);
     ``where`` names them in the error, ``fade`` is the time the page script fades the change for,
     none when ``None`` (internal, for ``update`` and ``chat_stream``).
 
@@ -508,9 +508,7 @@ def partial(
             "pass it to update as a change of its own, or to chat_stream as an item of its own"
         )
 
-    return htmx.place(
-        f"#{identifier}", *nodes, swap=swap if fade is None else htmx.swap(swap, fade=fade)
-    )
+    return htmx.place(selector, *nodes, swap=swap if fade is None else htmx.swap(swap, fade=fade))
 
 
 def _holds_oob(nodes: Iterable[Node], /) -> bool:

@@ -936,6 +936,35 @@ async def test_a_reviewer_is_added_at_the_end_or_at_the_start_of_the_list(
 
 
 @pytest.mark.asyncio
+async def test_a_contact_is_edited_and_deleted_in_dialogs_the_answers_open(
+    showcase: Starlette,
+) -> None:
+    status, headers, answer = await request(showcase, "GET", "/lab/contact?name=Ada&phone=1")
+    assert (status, "hx-trigger" in headers) == (200, False)
+    assert answer.startswith('<hx-partial hx-target="body" hx-swap="beforeend"><dialog ')
+    assert 'value="Ada"' in answer
+
+    status, headers, answer = await request(
+        showcase, "POST", "/lab/contact", headers=FORM, body=form_of(name=" ", phone="1")
+    )
+    # refused: the form alone, the dialog is left open
+    assert (status, "hx-trigger" in headers, "<dialog" in answer) == (422, False, False)
+    assert 'aria-invalid="true"' in answer
+
+    status, headers, answer = await request(
+        showcase, "POST", "/lab/contact", headers=FORM, body=form_of(name="Grace", phone="")
+    )
+    assert (status, "Grace" in answer, "No phone" in answer) == (200, True, True)
+    assert "lab-contact-editor" in headers["hx-trigger"]
+
+    status, _, answer = await request(showcase, "GET", "/lab/contact/removal")
+    assert (status, 'role="alertdialog"' in answer) == (200, True)
+    status, headers, answer = await request(showcase, "DELETE", "/lab/contact")
+    assert (status, 'hx-target="#lab-contact" hx-swap="delete' in answer) == (200, True)
+    assert "lab-contact-editor" in headers["hx-trigger"]
+
+
+@pytest.mark.asyncio
 async def test_an_answer_fades_for_the_transition_of_the_application(showcase: Starlette) -> None:
     status, _, answer = await request(showcase, "DELETE", "/lab/tag")
     assert status == 200

@@ -138,7 +138,7 @@ app = application(ServerContext(BRANDING), routes=(Route("/", home), Route("/gre
 the namespace `ui`, as the elements are of `htmx` - `ui.button("Save", "submit")`,
 `ui.card(ui.stat("open", value="3"), title="Tickets")`. Each returns a `Node`. Types and constants
 (`Target`, `Action`, `Tab`, `Series`, `Column`, `Gap`, `STYLES`...) come from `paive.components`;
-`paive` also exports `Target`, `Action`, `Paging`, `TOASTS`, `update`, `Remove`, `Append`, `Prepend`, `view`, `View` and `KeyedView`;
+`paive` also exports `Target`, `Action`, `Paging`, `TOASTS`, `update`, `Remove`, `Append`, `Prepend`, `Open`, `Close`, `view`, `View` and `KeyedView`;
 `ActionAttributes` comes from `paive.components`. Their styles are always in
 `assets/paive.css`. Arguments after `*` are keyword only, and so are the fields of every `State`
 here: `Tab(key="a", label="A", content=...)`, `Series(name="n", values=[1, 2])`,
@@ -705,7 +705,8 @@ Navigation, overlays and updates:
     an out-of-band toast comes back).
 - `ui.dialog(*content, id, title=, close_label=None, heading_level=2)` and
     `ui.open_dialog(label, *, target, load_endpoint=None, variant="primary", size="medium", id=None, data=None)`: with `load_endpoint=...` a `GET`
-    request fills the body of the dialog.
+    request fills the body of the dialog. A dialog the page does not hold is opened by an answer:
+    `update(Open(dialog=ui.dialog(...)))`, and closed by `update(Close(target=...))`, see `update`.
     `ui.sheet(*content, id, title=, side="end"|"start"|"bottom", close_label=, heading_level=)` is a
     dialog docked to an edge (a side panel fills a narrow screen), opened the same way. The close
     button is an icon button: `close_label` is its accessible name and tooltip.
@@ -944,7 +945,10 @@ outside such an application). Without `paive.application`, put `localization_mid
     `Remove(target=Target)` deletes one; `Append(target=Target, content=[...])` and
     `Prepend(target=Target, content=[...])` add nodes at the end (`beforeend`) or the start
     (`afterbegin`) of one, the rest left as it is (what is added is set up by the client script as a
-    replaced element is); an element which places itself (`ui.toast`,
+    replaced element is); `Open(dialog=ui.dialog(...))` (or `ui.sheet`, `ui.confirm_dialog`, also as
+    the root of a view) shows a modal dialog the answer brings, and takes it out of the page once it
+    is closed; `Close(target=Target)` closes a dialog, one the page wrote stays in it, one which is
+    not open is no error; an element which places itself (`ui.toast`,
     `hx-swap-oob`) is passed on. The element which sent the request is left alone
     (`HX-Reswap: none`), also with a `target` of its own. The changes are placed whatever the
     `status_code` is: a refused form is `update(form_view(...), status_code=422)`, and the focus,
@@ -965,10 +969,20 @@ outside such an application). Without `paive.application`, put `localization_mid
     inside it as its fade begins, so a later answer sees it as gone). Low level: `htmx.swap(..., fade="200ms")` (`Swap.fade`), written `pvFade:200ms`.
     The changes are placed in
     order. Nothing to change, an id changed twice the same way, an
-    id replaced or removed and also appended or prepended to (one `Append` and one `Prepend` of an id
-    are fine), an `Append`/`Prepend` with a toast inside, and an element without
+    id replaced, removed, opened or closed and also changed otherwise (one `Append` and one `Prepend`
+    of an id are fine), an `Append`/`Prepend`/`Open` with a toast inside, and an element without
     an id, a text or a fragment are a `MarkupError`; an `Append`/`Prepend` whose content renders
-    nothing is a `ValidationError` when made. The response is never cached.
+    nothing, or an `Open` of anything but a dialog with an id, is a `ValidationError` when made. The
+    response is never cached.
+- `Open` or `ui.open_dialog`: `Open` when the server decides what is asked (a form filled from the
+    data, a confirmation, the next step), and so that a list holds no dialog for each row; it
+    appears with the answer. `ui.open_dialog` for a dialog of the page, with `load_endpoint=` to open
+    at once with a placeholder. A form in an opened dialog: refused `update(form_view(...),
+    status_code=422)` (the dialog stays open), saved `update(record_view(...), Close(target=EDITOR),
+    ui.toast(...))`. An `Open` replaces a dialog of its id, also one the page wrote, which is then
+    gone once closed: give it an id of its own. The focus goes back to what had it, else to the
+    sender of the request which opened the dialog (by its `id` when replaced: give an opener in a
+    view one), else to the `main`. `transition` never fades a dialog, which has its own fade.
 - `Action(busy=Target)` marks that element `aria-busy` while the request runs, in place of the
     target of the request, or of the element which sent it when there is none (an `update` has no
     target): name the region which the answer replaces. It is written as `data-busy`, so

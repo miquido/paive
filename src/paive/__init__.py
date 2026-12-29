@@ -6,9 +6,11 @@ from paive._media_sources import MediaSources
 from paive._origin import SameOrigin, same_origin
 from paive._placement import (
     Append,
+    Close,
     Download,
     KeyedView,
     Motion,
+    Open,
     Prepend,
     Remove,
     View,
@@ -98,6 +100,7 @@ __all__ = (
     "Bounds",
     "Branding",
     "Child",
+    "Close",
     "Control",
     "Download",
     "DownloadSources",
@@ -123,6 +126,7 @@ __all__ = (
     "Motion",
     "MultipartForm",
     "Node",
+    "Open",
     "PageMeta",
     "PageSide",
     "PageWidth",

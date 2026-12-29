@@ -125,23 +125,31 @@ const within = (swapped, selector) => {
   return null;
 };
 
-// the source of the request, while it is in the page, takes the focus a swap left on the body;
-// else the swap target, or, when it was replaced itself, what went in. By script only: an element
-// which is not focusable gets a tabindex until it is left
-const focusTarget = (ctx, swapped) => {
-  // a disabled element cannot take the focus, so it is not given a tabindex either
-  const usable = (node) =>
-    node instanceof Element &&
-    node.isConnected &&
-    !isHidden(node) &&
-    !node.matches(":disabled") &&
-    node.getAttribute("aria-disabled") !== "true";
-  const element = [ctx.sourceElement, ctx.target, ...swapped].find(usable);
-  if (!element) {
-    return;
+// what new content gives the focus to by itself: what asks for it first, then a field the answer
+// marks invalid
+const wanted = (swapped) =>
+  within(swapped, `[data-${AUTOFOCUS}]`) ?? within(swapped, "[aria-invalid=true]");
+
+// the first of the elements which can take the focus takes it. By script only: an element which is
+// not focusable gets a tabindex until it is left; a disabled one cannot take the focus, so it is not
+// given a tabindex either
+const focusUsable = (elements) => {
+  const element = elements.find(
+    (node) =>
+      node instanceof Element &&
+      node.isConnected &&
+      !isHidden(node) &&
+      !node.matches(":disabled") &&
+      node.getAttribute("aria-disabled") !== "true",
+  );
+  if (element) {
+    focusScripted(element, { temporary: true });
   }
-  focusScripted(element, { temporary: true });
 };
+
+// the source of the request, while it is in the page, takes the focus a swap left on the body;
+// else the swap target, or, when it was replaced itself, what went in
+const focusTarget = (ctx, swapped) => focusUsable([ctx.sourceElement, ctx.target, ...swapped]);
 
 // a control which was replaced by a disabled one of its own id (the Next button on the last page,
 // with the focus on it) cannot take the focus back: it goes to the first enabled control beside it
@@ -169,13 +177,9 @@ const onAfterSwap = (event) => {
     }
     return;
   }
-  // what asks for it first, then a field the answer marks invalid, then what is enabled beside a
-  // disabled control which took the place of the source, then the first control
-  (
-    within(swapped, `[data-${AUTOFOCUS}]`) ??
-    within(swapped, "[aria-invalid=true]") ??
-    beside(ctx)
-  )?.focus();
+  // what the content wants it for, then what is enabled beside a disabled control which took the
+  // place of the source, then the first control
+  (wanted(swapped) ?? beside(ctx))?.focus();
   if (document.activeElement === document.body || !document.activeElement) {
     within(swapped, FOCUSABLE)?.focus();
   }
@@ -184,10 +188,12 @@ const onAfterSwap = (event) => {
   }
 };
 
-export const install = () => {
+const install = () => {
   document.addEventListener("click", onClick, true);
   document.addEventListener("htmx:before:request", onBefore);
   document.addEventListener("htmx:before:swap", onBeforeSwap);
   document.addEventListener("htmx:after:settle", onSettle);
   document.addEventListener("htmx:after:swap", onAfterSwap);
 };
+
+export { focusUsable, install, wanted };
