@@ -316,6 +316,7 @@ An address used for something its handler is not is a `MarkupError` when it is w
 | ------------------------------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `update(navigate=a_fragment)`              | The browser would show a part as a page | Navigate to the screen which shows it, place it with `update(view(...))`, or save the file with `navigate=Download(endpoint=...)` |
 | `update(navigate=an_action)`               | An action is sent, not visited          | Navigate to the screen which shows what changed                                                                                   |
+| `NavTab(push_url=a_fragment)`              | A reload would show a part as a page    | Push the address of the screen which shows it; the same for `Action(endpoint=a_fragment, push_url=True)`                          |
 | `ui.link("Save", href=an_action)`          | A link asks with `GET`                  | `ui.button("Save", Action(endpoint=an_action))`                                                                                   |
 | `Action(endpoint=a_screen, method="post")` | A screen changes nothing                | Declare the change with `@action`                                                                                                 |
 

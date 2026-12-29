@@ -1350,6 +1350,11 @@ def _refuse_reversed[Value: (date, timedelta, float)](
         raise MarkupError(f"The min of {what} exceeds its max")
 
 
+def calendar_of(control_id: str, label: str, /, *, disabled: bool = False) -> Child:
+    """The ``end`` of the input of a date which has the calendar of the library (internal)."""
+    return calendar(control_id, label, css=_END_BUTTON, disabled=disabled)
+
+
 @names_control
 def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
     label: str,
@@ -1418,7 +1423,7 @@ def date_field(  # noqa: PLR0913 - the attributes of an input, each one optional
         readonly=readonly,
         disabled=disabled,
         validate_endpoint=validate_endpoint,
-        end=calendar(control_id, label, css=_END_BUTTON, disabled=disabled or readonly)
+        end=calendar_of(control_id, label, disabled=disabled or readonly)
         if picker == "calendar"
         else None,
     )

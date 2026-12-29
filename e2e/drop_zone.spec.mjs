@@ -700,7 +700,7 @@ const PROCESSING = "processing";
 const FULL = 100;
 const NEAR = 1; // px: a rounded place on the page
 const READABLE = 3; // the least contrast of a mark
-const REFUSED_STATUS = 999; // a Response takes 200 to 599
+const REFUSED_STATUS = 999; // the constructor of a Response takes 200 to 599
 
 test("the bars of the files show how much of the request was sent, then that it is processed", async ({
   page,
@@ -865,19 +865,27 @@ test("a network which fails during an upload is an error of the request, the fil
   expect(await page.evaluate(() => globalThis.failure)).toBe("TypeError true");
 });
 
-test("an answer of a status the page cannot read ends the request, the files at rest", async ({
+test("an answer of a status a Response is not made with is read as fetch reads it", async ({
   page,
   uploads,
 }) => {
   page.tolerate(REFUSED_STATUS);
-  page.tolerateError(/^htmx: htmx:error: .*status/iu);
   const { sent, zone } = await upload(page, uploads);
-  await watchEnd(page);
+  await page.evaluate(() => {
+    document.addEventListener("htmx:after:request", ({ detail: { ctx } }) => {
+      const { ok, status, url } = ctx.response.raw;
+      globalThis.answer = { ok, path: new URL(url).pathname, status, text: ctx.text };
+    });
+  });
   await sent.read(1);
-  sent.stream("Unknown", REFUSED_STATUS);
+  sent.answer({ body: "Unknown", headers: { "HX-Reswap": "none" }, status: REFUSED_STATUS });
   await atRest(zone);
-  expect(await endedOf(page)).toBe(true);
-  await sent.gone();
+  expect(await page.evaluate(() => globalThis.answer)).toEqual({
+    ok: false,
+    path: "/tasks",
+    status: REFUSED_STATUS,
+    text: "Unknown",
+  });
 });
 
 test("the timeout of htmx ends an upload which got no answer", async ({ page, uploads }) => {
@@ -1162,7 +1170,7 @@ for (const how of ["closed", "replaced"]) {
 
     if (how === "closed") {
       await page.keyboard.press("Escape");
-      await expect(page.locator("#uploads")).toHaveCount(0);
+      await expect(page.locator("#uploads")).toBeHidden();
     } else {
       await ask();
       await expect(zone).not.toHaveAttribute(STAGE);
@@ -1171,13 +1179,16 @@ for (const how of ["closed", "replaced"]) {
         globalThis.ended = false;
       });
     }
-    // the request goes on without its dialog, and shows on no other zone
+    // the request goes on, and shows on no zone once it ended
     await sent.read(1);
     sent.answer(EMPTY);
     await expect.poll(() => endedOf(page)).toBe(true);
     await expect(page.locator(`[${STAGE}]`)).toHaveCount(0);
     if (how === "replaced") {
       await atRest(zone);
+    } else {
+      // it waited for the answer to its form
+      await expect(page.locator("#uploads")).toHaveCount(0);
     }
   });
 }

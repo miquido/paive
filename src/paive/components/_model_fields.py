@@ -34,11 +34,13 @@ from paive.components._base import (
     selectable_part,
 )
 from paive.components._buttons import button
+from paive.components._calendar import calendar_ids
 from paive.components._feedback import message
 from paive.components._fields import (
     InputType,
     Option,
     OptionGroup,
+    calendar_of,
     checkbox,
     checkbox_group,
     field_id,
@@ -239,18 +241,29 @@ def _shown_bounds(shape: FieldShape, /) -> tuple[_Shown, _Shown]:
     return low, high
 
 
-def _single_line(kind: type[State], shape: FieldShape, control: str, /) -> str | None:
+def _single_line(
+    kind: type[State], shape: FieldShape, control: str, /, *, dated: bool = False
+) -> str | None:
     # the ``autocomplete`` the ``Control`` of a field gives a ``control`` which has no rows - an
     # input, a password, a select. Whether a ``Control`` fits is decided only here and in
     # ``_unmarked`` (which also refuses the ``autofocus`` of the call), where the control is chosen:
-    # the words of the field choose it too. Every control but those of ``_unmarked`` takes the focus
+    # the words of the field choose it too. Every control but those of ``_unmarked`` takes the
+    # focus. ``dated`` is the input of a date, the one control which takes a ``picker``
     if shape.control is None:
         return None
 
     if shape.control.lines is not None:
         raise _refused(kind, shape, f"has a Control with lines, which {control} does not take")
 
+    if not dated:
+        _unpicked(kind, shape, control)
+
     return shape.control.autocomplete
+
+
+def _unpicked(kind: type[State], shape: FieldShape, control: str, /) -> None:
+    if shape.control is not None and shape.control.picker is not None:
+        raise _refused(kind, shape, f"has a Control with picker, which {control} does not take")
 
 
 def _unmarked(kind: type[State], shape: FieldShape, control: str, /, *, focus: bool) -> None:
@@ -410,6 +423,7 @@ def _input(
 
     min_length: int | None = _min_length(shape)
     if shape.kind == "text" and shape.control is not None and shape.control.lines is not None:
+        _unpicked(kind, shape, "a text area")
         return text_area(
             words.label,
             name=shape.key,
@@ -425,7 +439,7 @@ def _input(
             placeholder=words.placeholder,
         )
 
-    autocomplete: str | None = _single_line(kind, shape, "an input")
+    autocomplete: str | None = _single_line(kind, shape, "an input", dated=shape.kind == "date")
     if shape.kind in _INPUT_TYPES:
         if words.placeholder is not None:
             raise _misused(kind, shape, "is a date or a time, which has no placeholder")
@@ -450,6 +464,7 @@ def _input(
             max=None if high is None else shown_text(shape, high),
             hint=words.hint,
             error=error,
+            end=calendar_of(cid, words.label) if _has_calendar(shape) else None,
         )
 
     typed, step = _typed_input(shape)
@@ -544,6 +559,10 @@ def _hinted(shape: FieldShape, words: FieldText, /) -> FieldText:
     return words if hint is None else words.updating(hint=hint)
 
 
+def _has_calendar(shape: FieldShape, /) -> bool:
+    return shape.control is not None and shape.control.picker == "calendar"
+
+
 def _derived_ids(
     kind: type[State], shape: FieldShape, words: FieldText, cid: str, /
 ) -> Sequence[str]:
@@ -552,6 +571,9 @@ def _derived_ids(
     if shape.many and not shape.sensitive and (shape.kind == "choice" or words.options is not None):
         count: int = len(resolved_options(_choices(kind, shape, words)))
         ids = [*ids, *(f"{cid}-{index}" for index in range(count))]
+
+    if _has_calendar(shape):
+        ids = [*ids, *calendar_ids(cid)]
 
     return ids
 
@@ -661,9 +683,10 @@ def fields_of[S: State](
 
     What is not a word is declared on ``kind``, with ``Annotated`` as the outermost annotation of
     the field (haiway's rule): ``Length`` and ``Bounds`` limit it and ``Control`` gives the control
-    its ``lines`` and ``autocomplete``. The limits reach the controls: a ``str`` marked ``Length``
-    (a password too) has its ``minlength`` - and no ``maxlength``, which would let the browser cut a
-    longer text as it is typed or pasted: ``bind_form`` refuses it with ``too_long`` instead -, a
+    its ``lines``, ``autocomplete`` and ``picker``. The limits reach the controls: a ``str`` marked
+    ``Length`` (a password too) has its ``minlength`` - and no ``maxlength``, which would let the
+    browser cut a longer text as it is typed or pasted: ``bind_form`` refuses it with ``too_long``
+    instead -, a
     number, date, time or datetime marked ``Bounds`` has ``min`` and ``max`` (a ``datetime`` as the
     wall clock of the
     ``time_zone`` of the ``Formats`` - none where that wall clock is past an end of the calendar,
@@ -675,7 +698,9 @@ def fields_of[S: State](
     words of ``Texts.binding`` with each limit as a refusal of ``bind_form`` writes it, in the
     ``Formats`` of the context; a hint of the application replaces it, whole. ``autocomplete``
     reaches an input, a password, a text area, a select and the inputs of a list of values;
-    ``lines`` is taken only by a single ``str`` which is not ``Sensitive`` and has no ``options``. A
+    ``lines`` is taken only by a single ``str`` which is not ``Sensitive`` and has no ``options``,
+    ``picker`` only by a single ``date``, whose input ``"calendar"`` gives the calendar of
+    ``ui.date_field``. A
     ``Control`` which the control of its field cannot take is refused here, where the control is
     chosen - ``bind_form`` does not read it.
 
@@ -748,7 +773,8 @@ def fields_of[S: State](
         but a single ``int``, ``float``, ``date``, ``time`` or ``datetime`` or of another kind than
         the field, or a ``Control`` which the control of its field cannot take (``lines`` on
         anything but a text area - a password, a select, a field given ``options``, any field but a
-        single ``str`` -, ``autocomplete`` on a checkbox or a group of them), or one marker is
+        single ``str`` -, ``autocomplete`` on a checkbox or a group of them, ``picker`` on
+        anything but a single ``date``), or one marker is
         given twice to a field.
     MarkupError
         When the words ask a control for what it has no place for (a placeholder on a checkbox, a

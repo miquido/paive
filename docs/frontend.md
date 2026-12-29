@@ -468,8 +468,14 @@ async def save_team(request: Request) -> Response:
 - A dialog may open another one above it. An answer may open the next one and close the one before
     (`update(Open(dialog=second), Close(target=FIRST))`)
 - A request of a dialog which was closed meanwhile is not stopped, and what its `update` changes in
-    the page is still placed. A refused form has no place left then, as it went with the dialog: add
-    an error toast to the refusal when the reader has to know that nothing was saved
+    the page is still placed. When the server refuses the form of a dialog the reader closed before
+    the answer (`status_code=422`, or any other than a `2xx`), the dialog opens again with what the
+    answer places in it - the form with its errors -, above any other dialog, whether an answer
+    opened it or the page wrote it. It stays closed when the answer places nothing in it (a toast
+    alone), when an answer closed it with `Close`, when what is around it is hidden by then (another
+    tab, a closed popover or dialog), for a form sent with `GET`, and once the reader went to
+    another page. For that a closed dialog which an answer opened leaves the page only when the
+    request of its form ended
 - Close a dialog with `Close`, not with a `Remove`, which does not give the focus back
 
 ### Fading the changes

@@ -80,6 +80,18 @@ class ActionHandler[**P, **C = P](DeclaredHandler[P, C]):
         return self._method
 
 
+def _parameters_of(
+    function: Callable[..., Awaitable[Response]], path: str, /, *, rules: FormRules | None = None
+) -> Parameters:
+    if isinstance(function, DeclaredHandler):
+        raise TypeError(
+            f"{function!r} is already declared, and a handler is declared once: write a function "
+            "for each address, which may call what they share"
+        )
+
+    return Parameters.of(function, path, rules=rules)
+
+
 def screen[**P](
     path: str, /, *, parent: ScreenHandler[...] | None = None
 ) -> Callable[[Callable[P, Awaitable[Response]]], ScreenHandler[P]]:
@@ -141,7 +153,7 @@ def screen[**P](
         raise TypeError(f"The parent of a screen is another screen, not {parent!r}")
 
     def declare(function: Callable[P, Awaitable[Response]]) -> ScreenHandler[P]:
-        parameters: Parameters = Parameters.of(function, path)
+        parameters: Parameters = _parameters_of(function, path)
         return ScreenHandler(
             parameters,
             None
@@ -177,7 +189,7 @@ def fragment[**P](path: str, /) -> Callable[[Callable[P, Awaitable[Response]]], 
     """
 
     def declare(function: Callable[P, Awaitable[Response]]) -> FragmentHandler[P]:
-        return FragmentHandler(Parameters.of(function, path))
+        return FragmentHandler(_parameters_of(function, path))
 
     return declare
 
@@ -289,7 +301,7 @@ def action(
         raise TypeError("strip= and messages= are for a Submitted form, which needs a limit= too")
 
     def declare(function: Callable[..., Awaitable[Response]]) -> ActionHandler[...]:
-        return ActionHandler(Parameters.of(function, path, rules=rules), method)
+        return ActionHandler(_parameters_of(function, path, rules=rules), method)
 
     return declare
 

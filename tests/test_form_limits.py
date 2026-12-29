@@ -819,6 +819,8 @@ def test_a_text_area_writes_the_ids_the_check_of_duplicates_knows() -> None:
         ({"autocomplete": " "}, r"\.autocomplete failed: The autocomplete of a Control is not"),
         ({"autocomplete": ""}, r"\.autocomplete failed: The autocomplete of a Control is not"),
         ({"autocomplete": 3}, r"\.autocomplete failed: 'int'"),
+        ({"picker": "none"}, r"\.picker failed: "),
+        ({"picker": True}, r"\.picker failed: "),
     ],
 )
 def test_a_control_with_a_field_which_breaks_its_rule_is_refused_by_haiway(
@@ -829,7 +831,11 @@ def test_a_control_with_a_field_which_breaks_its_rule_is_refused_by_haiway(
 
 
 def test_a_control_has_no_autofocus_which_is_chosen_by_the_call() -> None:
-    assert [attribute.name for attribute in Control.__FIELDS__] == ["lines", "autocomplete"]
+    assert [attribute.name for attribute in Control.__FIELDS__] == [
+        "lines",
+        "autocomplete",
+        "picker",
+    ]
     with pytest.raises(TypeError):
         Control(autofocus=True)  # pyright: ignore[reportCallIssue]
 
@@ -840,7 +846,7 @@ def test_a_control_may_hold_any_of_its_settings_together_or_none() -> None:
     both = Control(lines=2, autocomplete="street-address")
     assert (both.lines, both.autocomplete) == (2, "street-address")
     # nothing set changes nothing
-    assert Control() == Control(lines=None, autocomplete=None)
+    assert Control() == Control(lines=None, autocomplete=None, picker=None)
 
 
 def _all_labelled(kind: type[State], /, **given: str | FieldText) -> Mapping[str, str | FieldText]:
@@ -877,8 +883,28 @@ def test_a_control_which_its_control_cannot_take_is_a_type_error_where_the_contr
     class Tags(State):
         tags: Annotated[Sequence[str], Control(autocomplete="off")] = ()
 
+    class Clock(State):
+        at: Annotated[time, Control(picker="calendar")] = time(8, 0)
+
+    class Moment(State):
+        at: Annotated[datetime, Control(picker="native")] = datetime(2026, 1, 1, tzinfo=UTC)
+
+    class Area(State):
+        body: Annotated[str, Control(lines=2, picker="calendar")] = ""
+
+    class Days(State):
+        days: Annotated[Sequence[date], Control(picker="calendar")] = ()
+
+    class Check(State):
+        on: Annotated[bool, Control(picker="calendar")] = False
+
     options = FieldText(label="L", options=["a", "b"])
     for kind, labels, match in (
+        (Clock, {}, "Clock.at has a Control with picker, which an input does not take"),
+        (Moment, {}, "Moment.at has a Control with picker, which an input does not take"),
+        (Area, {}, "Area.body has a Control with picker, which a text area does not take"),
+        (Days, {}, "Days.days has a Control with picker, which a list of values does not take"),
+        (Check, {}, "Check.on has a Control with picker, which a checkbox does not take"),
         (Secret, {}, "Secret.word has a Control with lines, which a password does not take"),
         (Number, {}, "Number.count has a Control with lines, which an input does not take"),
         (Ident, {}, "Ident.ident has a Control with lines, which an input does not take"),
@@ -903,6 +929,48 @@ def test_a_control_which_its_control_cannot_take_is_a_type_error_where_the_contr
         assert field_shapes(kind)[0].control is not None
         built = kind()  # pyright: ignore[reportCallIssue]
         assert bind_form(kind, form_values(built)) == built
+
+
+@pytest.mark.parametrize("day", [None, date(2026, 3, 10)])
+def test_a_control_with_a_picker_writes_the_calendar_of_a_date_field(day: date | None) -> None:
+    class Plan(State):
+        due: Annotated[
+            date | None,
+            Bounds(min=date(2026, 1, 1), max=date(2026, 12, 31)),
+            Control(picker="calendar", autocomplete="off"),
+        ] = None
+        plain: Annotated[date | None, Control(picker="native")] = None
+
+    html = html_of(
+        Plan, {"due": FieldText(label="Due", hint="Soon"), "plain": "Plain"}, value=Plan(due=day)
+    )
+    assert html["due"] == render(
+        ui.date_field(
+            "Due",
+            name="due",
+            value=day,
+            hint="Soon",
+            min=date(2026, 1, 1),
+            max=date(2026, 12, 31),
+            autocomplete="off",
+            picker="calendar",
+        )
+    )
+    assert html["plain"] == render(ui.date_field("Plain", name="plain"))
+    form = render(
+        ui.model_form(Plan, endpoint="/p", labels={"due": "Due", "plain": "Plain"}, id="plan")
+    )
+    assert form.count('role="grid"') == 1
+    assert 'popovertarget="plan-due-calendar"' in form
+
+
+def test_the_ids_of_a_calendar_belong_to_its_field() -> None:
+    class Clash(State):
+        due: Annotated[date | None, Control(picker="calendar")] = None
+        other: Annotated[str, Alias("due-calendar")] = ""
+
+    with pytest.raises(MarkupError, match="due-calendar"):
+        ui.fields_of(Clash, labels={"due": "D", "other": "O"})
 
 
 def test_a_control_given_twice_is_a_type_error_everywhere() -> None:

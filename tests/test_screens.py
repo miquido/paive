@@ -46,7 +46,9 @@ from paive import (
     Language,
     Length,
     Localization,
+    Node,
     ScreenHandler,
+    Target,
     Texts,
     action,
     address,
@@ -63,6 +65,7 @@ from paive import (
 )
 from paive._params import Parameters
 from paive.binding import FieldKind
+from paive.components import NavTab
 from paive.markup import MarkupError, htmx, render
 from tests._asgi import ask, call, surviving
 from tests.test_telemetry import Recorder
@@ -623,6 +626,62 @@ async def test_a_declared_handler_is_an_address_wherever_one_is_taken() -> None:
     assert 'hx-get="/tasks/7/history"' in html
 
 
+def _pushed(address: Any, panel: str = "panel", /) -> Node:
+    return ui.nav_tabs(
+        NavTab(label="Tab", endpoint="/part", push_url=address),
+        target=Target(id=panel),
+        label="Tabs",
+        current="/part",
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_address_bar_shows_a_page_never_a_fragment_or_an_action() -> None:
+    @fragment("/part")
+    async def unserved_part() -> Response:
+        return Response()
+
+    async def probe(request: Request) -> Response:
+        for target, shows in (
+            (history.at(1), r"<fragment \S+history> .*screen which shows it"),
+            (unserved_part, r"<fragment \S+unserved_part> .*screen which shows it"),
+            (add_task, r"<action \S+add_task> .*screen which shows what changed"),
+        ):
+            match = rf"{shows}"
+            with pytest.raises(MarkupError, match=match) as refused:
+                _pushed(target)
+
+            assert "is no page to put in the address bar" in str(refused.value)
+
+        with pytest.raises(MarkupError, match=r"<fragment \S+history> is no page to put in"):
+            ui.button("History", Action(endpoint=history.at(1), push_url=True))
+
+        with pytest.raises(MarkupError, match=r"<action \S+add_task> is no page to put in"):
+            ui.button("Add", Action(endpoint=add_task, push_url=True))
+
+        return PlainTextResponse(
+            render(
+                htmx.fragment(
+                    _pushed(task_page.at(task_id=7)),
+                    # a handler which is not declared, and a text, are as they were
+                    _pushed(probe, "other"),
+                    _pushed("/text", "third"),
+                    ui.button("Home", Action(endpoint=home, push_url=True)),
+                    ui.button("Probe", Action(endpoint=probe, push_url=True)),
+                    ui.button("Part", Action(endpoint=history.at(1), push_url="/tasks/1")),
+                    ui.button("Quiet", Action(endpoint=history.at(1), push_url=False)),
+                )
+            )
+        )
+
+    app = application(ServerContext(), routes=[*declared(*ALL), Route("/-probe", probe)])
+    status, _, body = await ask(app, "GET", "/-probe")
+    assert status == 200
+    html = body.decode()
+    for pushed in ("/tasks/7", "/-probe", "/text", "true", "/tasks/1", "false"):
+        assert f'hx-push-url="{pushed}"' in html
+
+
 @pytest.mark.asyncio
 async def test_a_page_is_navigated_to_and_an_action_is_not() -> None:
     routes = declared(*ALL)
@@ -1118,8 +1177,12 @@ def test_what_is_no_source_of_handlers_is_refused() -> None:
 
 def test_a_handler_is_declared_once() -> None:
     twice: Any = history
-    with pytest.raises(TypeError, match=r"<fragment \S+history> is not an async function"):
+    with pytest.raises(TypeError, match=r"<fragment \S+history> is already declared"):
         screen("/history")(twice)
+
+    for declare in (fragment("/again"), action("/again")):
+        with pytest.raises(TypeError, match=r"<fragment \S+history> is already declared"):
+            declare(twice)
 
     with pytest.raises(TypeError, match=r"is another screen, not <fragment \S+history>"):
         screen("/x", parent=twice)

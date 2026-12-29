@@ -31,7 +31,8 @@
 - The [Screens](https://miquido.github.io/paive/screens/) guide, and a recipe for testing declared
     handlers. The quick start is written with them.
 - `Handler`, and so `Address`, includes the declared handlers. `update(navigate=)` takes a declared
-    screen, and refuses a fragment or an action.
+    screen, and refuses a fragment or an action, and so do the `push_url` of a `NavTab` and
+    `push_url=True` of an `Action`, as a reload would not show the page.
 - `ui.code(text)`: a short piece of code in running text, with the look of a span of code of
     `ui.markdown`.
 - `ui.kbd(keys)`: keys to press, in the `aria-keyshortcuts` syntax (`Control+K Meta+K`), each drawn
@@ -49,6 +50,9 @@
     writes - and closes one, beside its other changes. An opened dialog replaces one of its id, gives
     the focus back and leaves the page once it is closed. The answer of `update` to a request of such
     a dialog is placed also when the dialog was closed meanwhile.
+- A form of a dialog which the server refuses after the reader closed the dialog opens it again, with
+    the form as the answer places it. Nothing was shown before, so the form could seem saved. It
+    holds for the dialogs the page wrote too.
 - The files of a `ui.drop_zone` and the chips of a `ui.chat_composer` show how much of their request
     was sent: the bar, now a `progressbar`, fills with it, the same for every file of the request.
     Once all of it was sent they say so until the server answers, over the running stripe. New
@@ -59,6 +63,7 @@
     picker stays on touch, in Firefox and without the client script. New: `Texts.calendar` (a
     `CalendarText` of `paive.components`: the names of the months and weekdays and the words of the
     buttons) and `Formats.week_start` (`"monday"`).
+- `Control(picker="calendar")`: the same calendar for a `date` of `ui.fields_of` and `ui.model_form`.
 - `htmx.style` takes the pseudo-element `::-webkit-calendar-picker-indicator`.
 - An upload of a `ui.drop_zone` which gets no answer (the network failed, its time ran out, the
     browser stopped it) is told in the error of the zone until its files are sent again or changed.
@@ -103,12 +108,14 @@
     the log no longer scrolls to its end under a pressed pointer, and catches up at the release,
     unless the reader scrolled up meanwhile.
 - `ui.progress` keeps its fill in forced colours (the high contrast of the system), where the bar
-    was empty at any value, and its track has an outline there.
+    was empty at any value, and its track has an outline there, and so has the one of `ui.meter`.
 - A toast is shown above an open modal dialog and can be used there: it was dimmed, under the
     backdrop and out of reach. It goes on after the dialog closed, with the time it had left, and a
     toast sent with a `Close` or an `Open` is placed so that it is announced once. The page script
     holds the toast region in the topmost dialog meanwhile, and at the end of the `body` afterwards.
     In a `ui.sheet` the toasts are at the top, off its close button and the buttons at its end.
+- The button of a popover or a menu says it is closed (`aria-expanded`) also when a modal dialog closed
+    it, which Safari does not tell of.
 
 ## 0.8.0
 

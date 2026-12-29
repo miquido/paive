@@ -143,6 +143,8 @@ _METER_BAR: Final = htmx.style(
             "border-radius": MARK_RADIUS,
         },
     },
+    # as of a progress bar; forced colours leave the fill, a part of the browser, its colour
+    media={"(forced-colors: active)": {"outline": "1px solid CanvasText"}},
 )
 # the ring is drawn by its borders, the one coloured part turns, with less motion too: a ring which
 # stood still would look stuck
