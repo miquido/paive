@@ -563,7 +563,7 @@ class FieldShape:
         return self.many and not self.sensitive
 
 
-def _unwrapped(annotation: Any) -> Any:
+def unwrapped(annotation: Any) -> Any:
     # the type itself: no ``Annotated`` around it, no ``type`` alias which stands for it
     while True:
         if get_origin(annotation) is Annotated:
@@ -577,19 +577,19 @@ def _unwrapped(annotation: Any) -> Any:
 
 
 def _without_none(annotation: Any) -> Any:
-    annotation = _unwrapped(annotation)
+    annotation = unwrapped(annotation)
     if get_origin(annotation) not in (Union, UnionType):
         return annotation
 
     options: Sequence[Any] = [option for option in get_args(annotation) if option is not NoneType]
     if len(options) == 1:
-        return _unwrapped(options[0])
+        return unwrapped(options[0])
 
     return annotation
 
 
 def _scalar_kind(annotation: Any) -> FieldKind | None:
-    annotation = _unwrapped(annotation)
+    annotation = unwrapped(annotation)
     if isinstance(annotation, type):
         scalar: type[Any] = annotation
         if issubclass(scalar, Enum):
@@ -606,7 +606,7 @@ def _scalar_kind(annotation: Any) -> FieldKind | None:
 
 
 def optional_type(annotation: Any) -> bool:
-    annotation = _unwrapped(annotation)
+    annotation = unwrapped(annotation)
     return get_origin(annotation) in (Union, UnionType) and NoneType in get_args(annotation)
 
 
@@ -624,7 +624,7 @@ def _kind_of(annotation: Any) -> tuple[FieldKind, bool] | None:
 def _choices(kind: type[State], name: str, annotation: Any, /) -> Mapping[str, Any]:
     annotation = _without_none(annotation)
     if get_origin(annotation) in (Sequence, AbstractSet):
-        annotation = _unwrapped(get_args(annotation)[0])
+        annotation = unwrapped(get_args(annotation)[0])
 
     values: Sequence[Any]
     if get_origin(annotation) is Literal:
@@ -796,7 +796,7 @@ def _nested_kind(kind: type[State], name: str, annotation: Any, /) -> type[State
         return bare
 
     if get_origin(bare) in (Union, UnionType) and any(
-        _is_state(_unwrapped(option)) for option in get_args(bare)
+        _is_state(unwrapped(option)) for option in get_args(bare)
     ):
         raise TypeError(
             f"{kind.__qualname__}.{name} is a State or another type, which a form cannot tell apart"

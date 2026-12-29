@@ -35,6 +35,7 @@ from starlette.routing import compile_path
 
 from paive._hooks import LISTS
 from paive._moments import instant
+from paive._submitted import FormReader, FormRules, is_submitted
 from paive.binding import (
     CHECKED,
     FieldKind,
@@ -93,15 +94,27 @@ class Parameters:
     pattern: re.Pattern[str]
     template: str
     in_path: Set[str]
+    # what the function takes but for its form, which is no part of the address
     signature: Signature
     # the ``State`` with a field for each parameter, which ``bind_form`` reads
     kind: type[State]
     # its fields by the name each has in the address
     shapes: Mapping[str, FieldShape]
+    # the form given to the function before them, ``None`` when it takes none
+    form: FormReader | None
 
     @classmethod
-    def of(cls, function: Callable[..., Awaitable[Response]], path: str, /) -> Self:
+    def of(
+        cls,
+        function: Callable[..., Awaitable[Response]],
+        path: str,
+        /,
+        *,
+        rules: FormRules | None = None,
+    ) -> Self:
         """The parameters of ``function`` served at ``path``, checked.
+
+        With ``rules`` it takes a form, read by them, and without them none.
 
         Raises
         ------
@@ -110,7 +123,8 @@ class Parameters:
             path cannot or a segment ``.`` or ``..``, writes a parameter otherwise than ``{name}``
             or ``{name:path}``, or twice.
         TypeError
-            When the function is not async, or has a parameter an address cannot hold.
+            When the function is not async, has a parameter an address cannot hold, or does not
+            take a form as ``rules`` say.
         """
         literal: str = _PLACEHOLDER.sub("_", path)
         if _LITERAL.fullmatch(literal) is None or not _DOTS.isdisjoint(literal.split("/")):
@@ -132,7 +146,7 @@ class Parameters:
                 f"{function!r} has an annotation which is not defined when it is declared: {exc}"
             ) from exc
 
-        called: Signature = signature(function)
+        called, form = _without_form(function, signature(function), hints, rules)
         kind: type[State] = _record(function, called, hints)
         shapes: Mapping[str, FieldShape] = {shape.name: shape for shape in field_shapes(kind)}
         in_path: Set[str] = _checked_path(kind, called, shapes, path)
@@ -150,6 +164,7 @@ class Parameters:
             signature=called,
             kind=kind,
             shapes=_addressed(kind, in_path),
+            form=form,
         )
 
     @property
@@ -320,6 +335,48 @@ class Parameters:
             "zone, a time with one or with a fraction of a second, a value outside its Length or "
             "Bounds, nor in its path a negative number, '.', '..' or a '/' (but for {name:path})"
         )
+
+
+def _without_form(
+    function: Callable[..., Awaitable[Response]],
+    called: Signature,
+    hints: Mapping[str, Any],
+    rules: FormRules | None,
+    /,
+) -> tuple[Signature, FormReader | None]:
+    # the parameters which are the address, and the reader of the form before them
+    where: str = function.__qualname__
+    parameters: Sequence[Parameter] = tuple(called.parameters.values())
+    forms: Sequence[Parameter] = [
+        parameter for parameter in parameters if is_submitted(hints.get(parameter.name))
+    ]
+    if not forms:
+        if rules is not None:
+            raise TypeError(f"{where} takes no Submitted, the form which limit= is for")
+
+        return called, None
+
+    if rules is None:
+        raise TypeError(
+            f"{where}.{forms[0].name} is a Submitted, which only an action is given, and only with "
+            "the most bytes it reads: @action(path, limit=...)"
+        )
+
+    form, *rest = parameters
+    if (
+        forms != [form]
+        or form.kind not in (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+        or form.default is not Parameter.empty
+    ):
+        raise TypeError(
+            f"{where} takes a Submitted otherwise than once, as its first parameter, given by "
+            "position and without a default"
+        )
+
+    return (
+        called.replace(parameters=rest),
+        FormReader.of(hints[form.name], rules, where=f"{where}.{form.name}"),
+    )
 
 
 def _record(

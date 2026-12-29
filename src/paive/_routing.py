@@ -58,11 +58,12 @@ __all__ = (
 
 
 @dataclass(frozen=True, slots=True, eq=False, repr=False)
-class DeclaredHandler[**P]:
+class DeclaredHandler[**P, **C = P]:
     """What ``screen``, ``fragment`` and ``action`` make of a function (internal).
 
     The base of ``ScreenHandler``, ``FragmentHandler`` and ``ActionHandler``. One is itself and
-    equal to no other, as a function is.
+    equal to no other, as a function is. ``P`` is what its address takes, ``C`` what a call of it
+    does: a form too.
     """
 
     # what the library reads of the function (internal), and the lowercase method it answers
@@ -75,9 +76,9 @@ class DeclaredHandler[**P]:
     def at(self, *args: P.args, **kwargs: P.kwargs) -> Endpoint:
         """The address of the handler with these arguments, for wherever paive takes an address.
 
-        Takes what the function takes. A path parameter is written into the path, any other
-        into the query unless it is its default; a parameter which is a ``State`` is written field
-        by field.
+        Takes what the function takes, but for the ``Submitted`` form of an action. A path
+        parameter is written into the path, any other into the query unless it is its default; a
+        parameter which is a ``State`` is written field by field.
         The address is read back as the same values - a ``datetime`` as the same moment, in UTC -,
         and values which no address holds are refused. The address is found, and the language of the
         request added, when a component writes it - see ``address``.
@@ -106,7 +107,7 @@ class DeclaredHandler[**P]:
 
         return _endpoint(self, self.parameters.write(given))
 
-    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> Awaitable[Response]:
+    def __call__(self, *args: C.args, **kwargs: C.kwargs) -> Awaitable[Response]:
         """Call the function itself, with no request and no address involved."""
         return self.parameters.function(*args, **kwargs)
 
@@ -192,6 +193,16 @@ def _endpoint(handler: DeclaredHandler[...], written: Written, /) -> Endpoint:
     return Endpoint(handler, query=written.query, **written.path)
 
 
+async def _answered(
+    parameters: Parameters, given: Mapping[str, Any], request: Request, /
+) -> Response:
+    # the function called with the arguments of the address, after the form where it takes one
+    if parameters.form is None:
+        return await parameters.function(**given)
+
+    return await parameters.function(await parameters.form.read(request), **given)
+
+
 @final
 class DeclaredRoute(Route):
     """The route of a declared handler (internal), which is found by the handler alone."""
@@ -212,10 +223,11 @@ class DeclaredRoute(Route):
 
             current: _Routing | None = _served(request)
             if current is None:
-                return await parameters.function(**given)
+                return await _answered(parameters, given, request)
 
             with ctx.updating(current):
-                return await parameters.function(**given)
+                # read through the request the function reads through, as a body is sent once
+                return await _answered(parameters, given, current_request())
 
         super().__init__(parameters.route, endpoint, methods=[handler.method])
         self.handler: Final = handler

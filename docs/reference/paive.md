@@ -55,6 +55,7 @@ The root package re-exports the names applications use most.
         - SameOrigin
         - ScreenHandler
         - ServerEvent
+        - Submitted
         - Target
         - Texts
         - Theme
