@@ -37,7 +37,6 @@ from paive import (
     Action,
     Address,
     Branding,
-    Endpoint,
     FieldMessage,
     FormErrors,
     Guard,
@@ -469,25 +468,25 @@ def task_row(task: Task, /) -> Row:
                     ),
                     MenuAction(
                         label=words.mark_done,
-                        action=Action(endpoint=Endpoint(actions.mark_done, task_id=task.id)),
+                        action=Action(endpoint=actions.mark_done.at(task_id=task.id)),
                         disabled=task.status == "done",
                         icon="check",
                     ),
                     MenuAction(
                         label=words.duplicate,
-                        action=Action(endpoint=Endpoint(actions.duplicate_task, task_id=task.id)),
+                        action=Action(endpoint=actions.duplicate_task.at(task_id=task.id)),
                         icon="copy",
                     ),
                     MenuAction(
                         label=words.export,
-                        action=Action(endpoint=Endpoint(actions.export_task, task_id=task.id)),
+                        action=Action(endpoint=actions.export_task.at(task_id=task.id)),
                         icon="download",
                     ),
                     "separator",
                     MenuAction(
                         label=words.delete,
                         action=Action(
-                            endpoint=Endpoint(actions.delete_task, task_id=task.id),
+                            endpoint=actions.delete_task.at(task_id=task.id),
                             confirm=words.delete_task.format(title=task.title),
                         ),
                         variant="danger",
@@ -566,19 +565,19 @@ def tasks_panel(
                 BulkAction(
                     label=words.bulk_done,
                     action=Action(
-                        endpoint=Endpoint(actions.bulk_done, query=query.params()),
+                        endpoint=actions.bulk_done.at(query),
                         busy=tasks_panel.target(),
                     ),
                 ),
                 BulkAction(
                     label=words.export,
-                    action=Action(endpoint=Endpoint(actions.bulk_export)),
+                    action=Action(endpoint=actions.bulk_export),
                     icon="download",
                 ),
                 BulkAction(
                     label=words.delete,
                     action=Action(
-                        endpoint=Endpoint(actions.bulk_delete, query=query.params()),
+                        endpoint=actions.bulk_delete.at(query),
                         busy=tasks_panel.target(),
                         confirm=words.delete_selected,
                     ),
@@ -666,7 +665,7 @@ def task_form(
     def sent(name: str, default: str = "") -> str:
         return next(iter(values.get(name, ())), default)
 
-    save = Endpoint(actions.save_task, task_id=task.id) if task else actions.save_task
+    save = actions.save_task.at(task_id=task.id) if task else actions.create_task
 
     return ui.region(
         ui.vstack(
@@ -705,14 +704,14 @@ def task_form(
                         "Status",
                         name="status",
                         options=STATUSES,
-                        value=sent("status", "open"),
+                        value=chosen(sent("status", "open"), STATUSES),
                         layout="inline",
                     ),
                     ui.radio_group(
                         "Priority",
                         name="priority",
                         options=PRIORITIES,
-                        value=sent("priority", "medium"),
+                        value=chosen(sent("priority", "medium"), PRIORITIES),
                         layout="inline",
                     ),
                     ui.slider(
@@ -720,10 +719,7 @@ def task_form(
                         name="estimate",
                         min=1,
                         max=ESTIMATE_MAX,
-                        # what was sent may be out of range: the slider takes a value inside
-                        value=min(max(int(sent("estimate")), 1), ESTIMATE_MAX)
-                        if sent("estimate").isdigit()
-                        else 1,
+                        value=hours_of(sent("estimate")),
                         error=errors.get("estimate"),
                     ),
                     ui.date_field(
@@ -787,6 +783,15 @@ def task_form(
     )
 
 
+def hours_of(text: str, /) -> int:
+    """What a refused form echoes into the slider: a value inside its range, the least for none."""
+    try:
+        return min(max(int(text), 1), ESTIMATE_MAX)
+
+    except ValueError:
+        return 1
+
+
 def day_of(text: str, /) -> date | None:
     """The date a form sent, none when there was no date: the date field takes a ``date``."""
     try:
@@ -833,7 +838,7 @@ def title_edit(task: Task, title: str, error: str | None, /) -> Node:
     return ui.edit_form(
         ui.field("Title", name="title", value=title, error=error, required=True),
         id=title_target(task),
-        endpoint=Endpoint(actions.rename, task_id=task.id),
+        endpoint=actions.rename.at(task_id=task.id),
         cancel_endpoint=pages.task_title.at(task.id),
     )
 
@@ -895,16 +900,12 @@ def stage_node(
         status=GraphStatus(text=words.stage_states[status], tone=STAGE_TONES[status]),
         description=words.stage_notes[status],
         line="dashed" if optional else "solid",
-        action=Action(endpoint=Endpoint(actions.pick_stage, key=key)) if advance else None,
+        action=Action(endpoint=actions.pick_stage.at(key=key)) if advance else None,
         content=ui.vstack(
             ui.button(
                 words.advance,
                 Action(
-                    endpoint=Endpoint(
-                        actions.advance_stage,
-                        key=key,
-                        query={} if picked is None else {"picked": picked},
-                    )
+                    endpoint=actions.advance_stage.at(key=key, picked=picked),
                 ),
                 id=f"advance-{key}",
                 variant="secondary",
@@ -1035,7 +1036,7 @@ def large_pipeline(picked: str | None = None) -> Node:
                 key=key,
                 label=words.large_job.format(number=number),
                 content=steps if number == LARGE_NESTED else None,
-                action=Action(endpoint=Endpoint(actions.pick_job, key=key)),
+                action=Action(endpoint=actions.pick_job.at(key=key)),
             )
             for number, key in enumerate(LARGE_KEYS, start=1)
         ),
@@ -1053,7 +1054,7 @@ def large_pipeline(picked: str | None = None) -> Node:
 
 @view(name="service-form")
 def service_form(
-    sent: Mapping[str, str] | None = None,
+    sent: Mapping[str, Sequence[str]] | None = None,
     errors: FormErrors | None = None,
     /,
 ) -> Node:
@@ -1094,7 +1095,7 @@ def service_node(key: str, label: str, /) -> GraphNode:
             ui.text(label, weight="medium"),
             ui.button(
                 ctx.state(ShowcaseTexts).remove,
-                Action(endpoint=Endpoint(actions.remove_service, key=key)),
+                Action(endpoint=actions.remove_service.at(key=key)),
                 id=f"remove-{key}",
                 variant="danger",
                 size="small",

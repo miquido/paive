@@ -232,6 +232,12 @@ async def test_a_page_is_whole_and_a_fragment_is_not(showcase: Starlette) -> Non
         "/tasks/list?sort=nothing",
         "/tasks/list?page=99",
         "/tasks/list?page=x",
+        "/tasks?status=nothing",
+        "/tasks/list?status=nothing",
+        "/tasks?assignee=nobody",
+        "/tasks?priority=nothing",
+        "/tasks?page=0",
+        f"/tasks/{'9' * 5_000}",
         "/activity/more?after=x",
         "/authorization/roles/nothing",
         "/lab/handbook/nothing",
@@ -314,6 +320,9 @@ async def test_a_choice_which_is_none_of_the_options_is_a_field_error_never_a_50
         ("team", "Nope", "Choose one of the teams"),
         ("assignee", "Nobody", "Choose one of the people"),
         ("labels", ["bug", "x" * 41], "Use labels of 1 to 40 characters"),
+        ("status", "Nope", 'href="#pv-status"'),
+        ("priority", "Nope", 'href="#pv-priority"'),
+        ("estimate", "\N{SUPERSCRIPT TWO}", 'href="#pv-estimate"'),
     ):
         headers, body = multipart_of({**VALID, field: value})
         status, _, answer = await request(showcase, "POST", "/tasks", headers=headers, body=body)
@@ -380,7 +389,9 @@ async def test_a_refusal_which_htmx_would_swap_in_says_so_and_swaps_nothing(
         ("GET", "/tasks/list?page=99", b""),
         ("GET", "/activity/more?after=x", b""),
     ):
-        status, headers, answer = await request(showcase, method, target, headers=FORM, body=body)
+        status, headers, answer = await request(
+            showcase, method, target, headers={**FORM, "HX-Request": "true"}, body=body
+        )
         assert status >= 400, (method, target, status)
         assert headers.get("hx-reswap") == "none", (method, target, status)
         assert 'role="alert"' in answer, (method, target)
@@ -401,6 +412,49 @@ async def test_a_bulk_action_which_empties_the_last_page_answers_the_page_before
     assert status == 200
     assert "Deleted: 2." in answer
     assert 25 not in data.TASKS
+
+
+@pytest.mark.parametrize("query", ["page=0", "page=x", "status=nothing", "assignee=nobody"])
+@pytest.mark.asyncio
+async def test_a_bulk_action_with_an_address_of_no_list_changes_nothing(
+    showcase: Starlette, query: str
+) -> None:
+    before = dict(data.TASKS)
+    body = form_of(selected=["1", "2"])
+    for method, target in (("POST", "/tasks/bulk/done"), ("DELETE", "/tasks/bulk")):
+        status, _, _ = await request(showcase, method, f"{target}?{query}", headers=FORM, body=body)
+        assert (status, dict(data.TASKS)) == (404, before), method
+
+
+@pytest.mark.asyncio
+async def test_selected_keys_of_no_task_are_skipped_and_repeated_ones_count_once(
+    showcase: Starlette,
+) -> None:
+    # a digit which is no decimal one, and a number longer than Python converts
+    keys = ["1", "1", "\N{SUPERSCRIPT TWO}", "9" * 5_000, "x"]
+    status, _, answer = await request(
+        showcase, "GET", f"/tasks/export?{form_of(selected=keys).decode()}"
+    )
+    assert (status, len(answer.splitlines())) == (200, 2)
+    status, headers, _ = await request(
+        showcase, "POST", "/tasks/bulk/export", headers=FORM, body=form_of(selected=keys)
+    )
+    assert (status, headers["hx-trigger"].count("selected=")) == (200, 1)
+    # as htmx sends a ``DELETE``: the keys in the address
+    status, _, answer = await request(
+        showcase, "DELETE", f"/tasks/bulk?{form_of(selected=keys).decode()}"
+    )
+    assert (status, "Deleted: 1." in answer, 1 in data.TASKS) == (200, True, False)
+
+
+@pytest.mark.asyncio
+async def test_an_action_on_a_number_no_task_can_have_is_refused(showcase: Starlette) -> None:
+    task = f"/tasks/{'9' * 5_000}"
+    for method, target in (("PUT", task), ("DELETE", task), ("POST", f"{task}/done")):
+        status, _, _ = await request(
+            showcase, method, target, headers=FORM, body=form_of(title="x")
+        )
+        assert status == 404, method
 
 
 @pytest.mark.asyncio
@@ -497,6 +551,12 @@ async def test_the_markdown_preview_is_rendered_by_the_server(showcase: Starlett
         showcase, "POST", "/tasks/preview", headers=FORM, body=form_of(description="x" * 30_000)
     )
     assert status == 422
+    # counted as the form of the task counts it: what it saves is shown
+    text = "a \N{GRINNING FACE} " * 4_200
+    status, _, _ = await request(
+        showcase, "POST", "/tasks/preview", headers=FORM, body=form_of(description=text)
+    )
+    assert status == 200
 
 
 @pytest.mark.asyncio

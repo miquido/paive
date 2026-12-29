@@ -5,27 +5,37 @@ import re
 from collections import UserDict
 from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime
+from typing import Annotated, Any
 from uuid import uuid4
 
 from haiway import State, ValidationError, ctx
-from starlette.exceptions import HTTPException
-from starlette.requests import Request
 from starlette.responses import Response
 
 from examples.showcase import data, pages, views
-from examples.showcase.data import ServiceForm, Task, TaskForm, suggest_people
+from examples.showcase.data import (
+    PreviewForm,
+    Query,
+    ServiceForm,
+    Task,
+    TaskForm,
+    TeamForm,
+    TitleForm,
+    suggest_people,
+)
 from examples.showcase.languages import ShowcaseTexts
 from paive import (
+    Bounds,
     Download,
-    Endpoint,
     FormErrors,
     Paging,
     Remove,
+    Submitted,
     UploadedFile,
-    bind_form,
+    action,
+    current_request,
     event_stream_response,
+    fragment,
     fragment_response,
-    read_form,
     read_form_values,
     read_multipart,
     refusal,
@@ -33,7 +43,6 @@ from paive import (
     update,
 )
 from paive.components import (
-    QUERY_PARAM,
     Action,
     ChatApproval,
     ChatAttachment,
@@ -45,8 +54,8 @@ from paive.components import (
 from paive.markup import Node, htmx
 
 UPLOAD_LIMIT = 5_000_000  # bytes of a whole form, files included
-TEXT_LIMIT = 65_536
 BULK_LIMIT = 65_536  # bytes of the keys of a bulk action
+TITLE_MISSING = {"title": "Enter a title"}
 CHAT_PACE = 0.1  # seconds between the changes of a reply: a few a second, never one per word
 CHAT_SLOW_PACE = 0.75  # the same for a slow reply, which there is time to stop
 CHAT_ARTICLES = 3  # the changes of the step of a reply while it is pending
@@ -66,30 +75,48 @@ CHAT_FILES = ChatAttachments(
 CHAT_LIMIT = CHAT_TEXT_LIMIT + CHAT_FILE_COUNT * CHAT_FILE_SIZE + 16_384
 
 
-async def export_activity(request: Request) -> Response:
+def sent(submitted: Submitted[Any], name: str, /) -> str:
+    """The text of a field as it was sent, for the control which shows it again."""
+    return next(iter(submitted.values.get(name, ())), "")
+
+
+def error_of(submitted: Submitted[Any], name: str, /) -> str | None:
+    """What is wrong with a field, if anything."""
+    match submitted.result:
+        case FormErrors(fields=fields):
+            return fields.get(name)
+
+        case _:
+            return None
+
+
+def no_such_task() -> Response:
+    return refusal("No such task.", status_code=404)
+
+
+class ExportForm(State):
+    """How many of the newest entries of the activity are exported."""
+
+    rows: Annotated[int, Bounds(min=1, max=len(data.ACTIVITY))]
+
+
+@action("/activity/export", limit=4_096)
+async def export_activity(submitted: Submitted[ExportForm]) -> Response:
     """Export the activity: checked first, then the browser is told to save the file."""
-    values = await read_form(request, limit=4_096)
-    if values is None:
-        return refusal("The form is too large.", status_code=413)
+    match submitted.result:
+        case FormErrors():
+            return refusal(f"Choose between 1 and {len(data.ACTIVITY)} rows.", status_code=422)
 
-    try:
-        rows = int(values.get("rows", ""))
-
-    except ValueError:
-        rows = 0
-
-    if not 1 <= rows <= len(data.ACTIVITY):
-        return refusal(f"Choose between 1 and {len(data.ACTIVITY)} rows.", status_code=422)
-
-    return update(
-        ui.toast("Export ready", tone="success"),
-        navigate=Download(endpoint=Endpoint(pages.activity_download, query={"rows": rows})),
-    )
+        case ExportForm(rows=rows):
+            return update(
+                ui.toast("Export ready", tone="success"),
+                navigate=Download(endpoint=pages.activity_download.at(rows=rows)),
+            )
 
 
-async def export_elsewhere(request: Request) -> Response:
+@action("/activity/export/elsewhere")
+async def export_elsewhere(origin: str = "") -> Response:
     """Export from a file server: the origin of the address decides if the page may save it."""
-    origin = request.query_params.get("origin", "")
     try:
         answer = Download(endpoint=f"{origin}/activity/export?rows=3")
 
@@ -100,87 +127,85 @@ async def export_elsewhere(request: Request) -> Response:
     return update(ui.toast("Export ready", tone="success"), navigate=answer)
 
 
-async def save_task(request: Request) -> Response:
-    """Create a task (``POST tasks``) or change one (``PUT tasks/{id}``)."""
-    task = pages.task_of(request) if "task_id" in request.path_params else None
-    if "task_id" in request.path_params and task is None:
-        return refusal("No such task.", status_code=404)
+@action("/tasks", limit=UPLOAD_LIMIT, messages=TITLE_MISSING)
+async def create_task(submitted: Submitted[TaskForm]) -> Response:
+    return saved_task(None, submitted)
 
-    form = await read_multipart(request, limit=UPLOAD_LIMIT)
-    if form is None:
-        return refusal("The form is too large.", status_code=413)
 
-    match bind_form(TaskForm, form.fields, messages={"title": "Enter a title"}):
-        case FormErrors() as refused:
+@action("/tasks/{task_id}", method="put", limit=UPLOAD_LIMIT, messages=TITLE_MISSING)
+async def save_task(submitted: Submitted[TaskForm], task_id: int) -> Response:
+    task = data.TASKS.get(task_id)
+    return no_such_task() if task is None else saved_task(task, submitted)
+
+
+def saved_task(task: Task | None, submitted: Submitted[TaskForm], /) -> Response:
+    """Save what was sent as a new task or as ``task``, and show its page."""
+    match submitted.result:
+        case FormErrors(fields=errors):
             # the summary and the form, which replace each other together
-            return update(views.task_form(task, form.fields, refused.fields), status_code=422)
+            return update(views.task_form(task, submitted.values, errors), status_code=422)
 
-        case valid:
+        case form:
             names = [
-                file.filename for files in form.files.values() for file in files if file.filename
+                file.filename
+                for files in submitted.files.values()
+                for file in files
+                if file.filename
             ]
-            saved = data.update(task, valid, names) if task else data.add(valid, names)
-            return update(navigate=Endpoint(pages.task_page, task_id=saved.id))
+            saved = data.update(task, form, names) if task else data.add(form, names)
+            return update(navigate=pages.task_page.at(saved.id))
 
 
-async def suggest_title(request: Request) -> Response:
+@fragment("/tasks/suggest-title")
+async def suggest_title() -> Response:
     """The field again with a title of the server's: it replaces the wrapper of the field."""
     return update(views.title_field("Untitled task", None))
 
 
-async def suggest_assignee(request: Request) -> Response:
-    """The options of the assignee field for what was typed: the content of its list."""
-    return fragment_response(
-        ui.suggested(*suggest_people(request.query_params.get(QUERY_PARAM, "")))
-    )
+@fragment("/tasks/assignees")
+async def suggest_assignee(query: str = "") -> Response:
+    """The options of the assignee field for what was typed (the parameter ``QUERY_PARAM``)."""
+    return fragment_response(ui.suggested(*suggest_people(query)))
 
 
-async def validate_title(request: Request) -> Response:
+@action("/tasks/validate-title", limit=4_096, messages=TITLE_MISSING)
+async def validate_title(submitted: Submitted[TitleForm]) -> Response:
     """The live check: the whole field again, with what was typed."""
-    values = await read_form(request, limit=4_096)
-    if values is None:
-        return refusal("The title is too long.", status_code=413)
-
-    title = values.get("title", "")
-    return update(views.title_field(title, data.title_error(title)))
+    return update(views.title_field(sent(submitted, "title"), error_of(submitted, "title")))
 
 
-async def validate_team(request: Request) -> Response:
+@action("/tasks/validate-team", limit=4_096)
+async def validate_team(submitted: Submitted[TeamForm]) -> Response:
     """The live check of the team: the whole field again, with what was sent."""
-    values = await read_form(request, limit=4_096)
-    if values is None:
-        return refusal("The team is too long.", status_code=413)
-
-    team = values.get("team", "")
-    return update(views.team_field(team, data.team_error(team)))
+    return update(views.team_field(sent(submitted, "team"), error_of(submitted, "team")))
 
 
-async def preview(request: Request) -> Response:
-    values = await read_form(request, limit=TEXT_LIMIT)
-    if values is None:
-        return refusal("Too long to preview.", status_code=413)
+@action("/tasks/preview", limit=65_536)
+async def preview(submitted: Submitted[PreviewForm]) -> Response:
+    match submitted.result:
+        case FormErrors():
+            return refusal("Too long to preview.", status_code=422)
 
-    text = values.get("description", "")
-    if len(text) > data.DESCRIPTION_MAX:  # the form refuses it too; ui.markdown takes much more
-        return refusal("Too long to preview.", status_code=422)
-
-    return fragment_response(ui.markdown(text))
+        case PreviewForm(description=text):
+            return fragment_response(ui.markdown(text))
 
 
-async def mark_done(request: Request) -> Response:
-    task = pages.task_of(request)
+@action("/tasks/{task_id}/done")
+async def mark_done(task_id: int) -> Response:
+    task = data.TASKS.get(task_id)
     if task is None:
-        return refusal("No such task.", status_code=404)
+        return no_such_task()
 
     data.save(task.updating(status="done"))
     # only the notice is answered; the views of the tasks refresh on the event
     return update(ui.toast(f"{task.title} is done.", tone="success"), changed="tasks")
 
 
-async def duplicate_task(request: Request) -> Response:
-    task = pages.task_of(request)
+@action("/tasks/{task_id}/duplicate")
+async def duplicate_task(task_id: int) -> Response:
+    task = data.TASKS.get(task_id)
     if task is None:
-        return refusal("No such task.", status_code=404)
+        return no_such_task()
 
     data.duplicate(task)
     return update(ui.toast(f"{task.title} duplicated.", tone="success"), changed="tasks")
@@ -191,31 +216,46 @@ def tasks_download(tasks: Sequence[Task], /) -> Response:
     return update(
         ui.toast("Export ready", tone="success"),
         navigate=Download(
-            endpoint=Endpoint(pages.tasks_download, query={"selected": [task.id for task in tasks]})
+            endpoint=pages.tasks_download.at(selected=[str(task.id) for task in tasks])
         ),
     )
 
 
-async def export_task(request: Request) -> Response:
-    task = pages.task_of(request)
-    if task is None:
-        return refusal("No such task.", status_code=404)
-
-    return tasks_download([task])
+@action("/tasks/{task_id}/export")
+async def export_task(task_id: int) -> Response:
+    task = data.TASKS.get(task_id)
+    return no_such_task() if task is None else tasks_download([task])
 
 
-async def delete_task(request: Request) -> Response:
+@action("/tasks/{task_id}", method="delete")
+async def delete_task(task_id: int) -> Response:
     """The answer removes the row, says so, and has the views of the tasks refresh."""
-    task = pages.task_of(request)
-    if task is None:
-        return refusal("No such task.", status_code=404)
+    if data.TASKS.pop(task_id, None) is None:
+        return no_such_task()
 
-    del data.TASKS[task.id]
     return update(
-        Remove(target=views.row_target(task.id)),
+        Remove(target=views.row_target(task_id)),
         ui.toast("Task deleted.", tone="success"),
         changed="tasks",
     )
+
+
+@action("/tasks/{task_id}/delete")
+async def delete_and_leave(task_id: int) -> Response:
+    """The same from the page of the task, which has nothing left to show."""
+    if data.TASKS.pop(task_id, None) is None:
+        return no_such_task()
+
+    return update(navigate=pages.tasks)
+
+
+def bulk_answer(query: Query, notice: str, /) -> Response:
+    """The list again, as the bar of the bulk actions left it - no row is selected any more."""
+    found = data.find(query)
+    # the page the bar was on may be gone with the tasks deleted from it
+    paging = Paging(total=len(found), per_page=data.PER_PAGE, number=1)
+    shown = query.updating(page=min(query.page, paging.count))
+    return update(views.tasks_panel(shown, found, notice=notice))
 
 
 class BulkForm(State):
@@ -224,96 +264,49 @@ class BulkForm(State):
     selected: Sequence[str] = ()
 
 
-async def selected_tasks(request: Request) -> Sequence[Task] | None:
-    """The tasks of the selected keys, ``None`` for a form which is too large.
-
-    A ``POST`` sends the keys in its body; a ``DELETE`` may as well send them in its address.
-    Keys of tasks which are gone are skipped: a row may have been deleted since it was selected.
-    """
-    values = await read_form_values(request, limit=BULK_LIMIT)
-    if values is None:
-        return None
-
-    keys = [*values.get("selected", ()), *request.query_params.getlist("selected")]
-    match bind_form(BulkForm, {"selected": keys}):
-        case FormErrors():
-            return []
-
-        case BulkForm(selected=chosen):
-            found = (data.TASKS.get(int(key)) for key in chosen if key.isdigit())
-            return [task for task in found if task is not None]
-
-
-async def bulk_answer(request: Request, notice: str) -> Response:
-    """The list again, as the bar of the bulk actions left it - no row is selected any more."""
-    try:
-        # not ``found_of``: the page the bar was on may be gone with the tasks deleted from it
-        query = pages.parsed_query(request)
-
-    except HTTPException:
-        return refusal("The list cannot be shown.", status_code=400)
-
-    found = data.find(query)
-    paging = Paging(total=len(found), per_page=data.PER_PAGE, number=1)
-    shown = query.updating(page=min(query.page, paging.count))
-    return update(views.tasks_panel(shown, found, notice=notice))
-
-
-async def bulk_done(request: Request) -> Response:
-    tasks = await selected_tasks(request)
-    if tasks is None:
-        return refusal("Too many tasks selected.", status_code=413)
-
+@action("/tasks/bulk/done", limit=BULK_LIMIT)
+async def bulk_done(submitted: Submitted[BulkForm], query: Query) -> Response:
+    tasks = data.tasks_of(submitted.values.get("selected", ()))
     for task in tasks:
         data.save(task.updating(status="done"))
 
-    return await bulk_answer(request, f"Marked done: {len(tasks)}.")
+    return bulk_answer(query, f"Marked done: {len(tasks)}.")
 
 
-async def bulk_export(request: Request) -> Response:
-    tasks = await selected_tasks(request)
-    if tasks is None:
+@action("/tasks/bulk/export", limit=BULK_LIMIT)
+async def bulk_export(submitted: Submitted[BulkForm]) -> Response:
+    return tasks_download(data.tasks_of(submitted.values.get("selected", ())))
+
+
+@action("/tasks/bulk", method="delete")
+async def bulk_delete(query: Query, selected: Sequence[str] = ()) -> Response:
+    # htmx sends the keys of a ``DELETE`` in its address; another client may send them in a body,
+    # which a ``Submitted`` is not for
+    values = await read_form_values(current_request(), limit=BULK_LIMIT)
+    if values is None:
         return refusal("Too many tasks selected.", status_code=413)
 
-    return tasks_download(tasks)
-
-
-async def bulk_delete(request: Request) -> Response:
-    tasks = await selected_tasks(request)
-    if tasks is None:
-        return refusal("Too many tasks selected.", status_code=413)
-
+    tasks = data.tasks_of([*values.get("selected", ()), *selected])
     for task in tasks:
         del data.TASKS[task.id]
 
-    return await bulk_answer(request, f"Deleted: {len(tasks)}.")
+    return bulk_answer(query, f"Deleted: {len(tasks)}.")
 
 
-async def delete_and_leave(request: Request) -> Response:
-    """The same from the page of the task, which has nothing left to show."""
-    task = pages.task_of(request)
+@action("/tasks/{task_id}/title", method="put", limit=4_096, messages=TITLE_MISSING)
+async def rename(submitted: Submitted[TitleForm], task_id: int) -> Response:
+    """Save of the title: the title again, or the form with what is wrong."""
+    task = data.TASKS.get(task_id)
     if task is None:
-        return refusal("No such task.", status_code=404)
+        return no_such_task()
 
-    del data.TASKS[task.id]
-    return update(navigate=pages.tasks)
+    match submitted.result:
+        case FormErrors(fields=errors):
+            form = views.title_edit(task, sent(submitted, "title"), errors.get("title"))
+            return update(form, status_code=422)
 
-
-async def rename(request: Request) -> Response:
-    """Save of the title (``PUT``): the title again, or the form with what is wrong."""
-    task = pages.task_of(request)
-    if task is None:
-        return refusal("No such task.", status_code=404)
-
-    values = await read_form(request, limit=4_096)
-    if values is None:
-        return refusal("The title is too long.", status_code=413)
-
-    title = values.get("title", "")
-    if (error := data.title_error(title)) is not None:
-        return update(views.title_edit(task, title, error), status_code=422)
-
-    return update(views.title_view(data.save(task.updating(title=title))))
+        case TitleForm(title=title):
+            return update(views.title_view(data.save(task.updating(title=title))))
 
 
 def _chat_refusal(text: str, status_code: int, /) -> Response:
@@ -361,8 +354,11 @@ def _chips(files: Sequence[UploadedFile]) -> Sequence[ChatAttachment] | str:
     return chips
 
 
-async def chat_send(request: Request) -> Response:
-    form = await read_multipart(request, limit=CHAT_LIMIT)
+@action("/chat/send")
+async def chat_send() -> Response:
+    # read here and not by a ``Submitted``, as the composer shows why a message is refused: a
+    # ``limit`` answers a body above it by itself, with a toast
+    form = await read_multipart(current_request(), limit=CHAT_LIMIT)
     if form is None:
         return _chat_refusal("The message and its files are too large.", 413)
 
@@ -476,29 +472,30 @@ def refund_step(status: ChatStatus | ChatPending | ChatApproval, key: str, /) ->
     )
 
 
-async def _decided(request: Request, status: ChatStatus, /) -> Response:
+def _decided(key: str, status: ChatStatus, /) -> Response:
     # the step again, saying what was chosen first
-    key = request.path_params["key"]
     if REFUND_KEY.fullmatch(key) is None:
         return refusal("No such refund.", status_code=404)
 
     return update(refund_step(ctx.state(Refunds).decided.setdefault(key, status), key))
 
 
-async def chat_approve(request: Request) -> Response:
-    return await _decided(request, ChatStatus(text="Approved", tone="success"))
+@action("/chat/refund/{key}/approve")
+async def chat_approve(key: str) -> Response:
+    return _decided(key, ChatStatus(text="Approved", tone="success"))
 
 
-async def chat_reject(request: Request) -> Response:
-    return await _decided(request, ChatStatus(text="Rejected", tone="error"))
+@action("/chat/refund/{key}/reject")
+async def chat_reject(key: str) -> Response:
+    return _decided(key, ChatStatus(text="Rejected", tone="error"))
 
 
 def refund_request(key: str, /) -> ChatApproval:
     """What the refund step of ``key`` waits for, its buttons asking the handlers above."""
     return ChatApproval(
         prompt="Support wants to refund 8.50 to order 1042. Approve?",
-        approve=Action(endpoint=Endpoint(chat_approve, key=key)),
-        reject=Action(endpoint=Endpoint(chat_reject, key=key)),
+        approve=Action(endpoint=chat_approve.at(key=key)),
+        reject=Action(endpoint=chat_reject.at(key=key)),
     )
 
 
@@ -515,7 +512,8 @@ def unsent_message(status: ChatStatus, /, *, retry: bool) -> Node:
     )
 
 
-async def chat_retry(request: Request) -> Response:
+@action("/chat/retry")
+async def chat_retry() -> Response:
     """Send the failed message again: this time it goes."""
     return update(unsent_message(ChatStatus(text="Sent"), retry=False))
 
@@ -533,58 +531,61 @@ def _search(text: str, read: int, status: ChatStatus | ChatPending, step: str, /
     )
 
 
-async def advance_stage(request: Request) -> Response:
+@action("/flow/{key}/advance")
+async def advance_stage(key: str, picked: str | None = None) -> Response:
     """Move a stage of the release pipeline on: the whole graph, drawn again, is the answer, with
     the stage which was picked (the query ``picked``) still picked."""
-    if data.advance_stage(request.path_params["key"]) is None:
+    if data.advance_stage(key) is None:
         return refusal(ctx.state(ShowcaseTexts).no_such_stage, status_code=404)
 
-    picked = request.query_params.get("picked")
     return update(views.pipeline(picked if picked in data.PIPELINE else None))
 
 
-async def pick_stage(request: Request) -> Response:
+@action("/flow/{key}/pick")
+async def pick_stage(key: str) -> Response:
     """A stage picked: the whole graph again, with the stage as the current one."""
-    key = request.path_params["key"]
     if key not in data.PIPELINE:
         return refusal(ctx.state(ShowcaseTexts).no_such_stage, status_code=404)
 
     return update(views.pipeline(key))
 
 
-async def rebuild_jobs(request: Request) -> Response:
+@action("/flow/jobs/rebuild")
+async def rebuild_jobs() -> Response:
     """Answer with the whole graph of the jobs again: a graph with a viewport keeps its zoom."""
     return update(views.large_pipeline())
 
 
-async def pick_job(request: Request) -> Response:
+@action("/flow/jobs/{key}/pick")
+async def pick_job(key: str) -> Response:
     """A job picked: the whole graph of the jobs again, with the job as the current one; the zoom
     is kept."""
-    key = request.path_params["key"]
     if key not in views.LARGE_KEYS:
         return refusal(ctx.state(ShowcaseTexts).no_such_stage, status_code=404)
 
     return update(views.large_pipeline(key))
 
 
-async def add_service(request: Request) -> Response:
+@action(
+    "/flow/services",
+    limit=4_096,
+    messages=lambda: {"name": ctx.state(ShowcaseTexts).name_missing},
+)
+async def add_service(submitted: Submitted[ServiceForm]) -> Response:
     """Add a service: the form again (emptied, or refused with what was sent) and the graph."""
-    values = await read_form(request, limit=4_096, keep_blank_values=True)
-    if values is None:
-        return refusal("The form is too large.", status_code=413)
+    match submitted.result:
+        case FormErrors() as errors:
+            return update(views.service_form(submitted.values, errors), status_code=422)
 
-    match bind_form(ServiceForm, values, messages={"name": ctx.state(ShowcaseTexts).name_missing}):
-        case FormErrors() as refused:
-            return update(views.service_form(values, refused), status_code=422)
-
-        case valid:
-            data.add_service(valid.name.strip(), valid.depends_on or None)
+        case ServiceForm(name=name, depends_on=depends_on):
+            data.add_service(name.strip(), depends_on or None)
             return update(views.services(), views.service_form())
 
 
-async def remove_service(request: Request) -> Response:
+@action("/flow/services/{key}/remove")
+async def remove_service(key: str) -> Response:
     """Remove a service with its links: the graph and the form, whose choices follow it."""
-    if not data.remove_service(request.path_params["key"]):
+    if not data.remove_service(key):
         return refusal(ctx.state(ShowcaseTexts).no_such_service, status_code=404)
 
     return update(views.services(), views.service_form())

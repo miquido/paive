@@ -65,6 +65,9 @@ once and the main features of the library:
 - the pages and what they ask for (`pages.py`) are declared: `@screen` with its `parent=`, from which
     the side navigation marks its item, and `@fragment`, their parameters typed (the query of the
     list is the `State` `data.Query`) and their addresses written with `.at(...)`
+- what changes something (`actions.py`) is an `@action`, its form a `Submitted` with a `limit=`: the
+    page and the live check of a field share one `State`. Two read their body by hand: the message of
+    the chat, whose composer shows why it was refused, and the bulk deletion, a `DELETE`
 - `/lab/handbook`: three declared screens too: a
     `nav_list` which marks the item of the screen, or of its parent, without `current=`, and a
     `back_link` in a `header_bar`
@@ -106,7 +109,7 @@ then open <http://127.0.0.1:8000> (`uvicorn` is a development dependency of the 
 paive installed from PyPI, copy the `showcase` directory and run `pip install paive uvicorn` and
 `uvicorn showcase.app:app --reload`.
 
-The modules are short on purpose: `app.py` holds the application and its routes (`declared(pages, lab)`
+The modules are short on purpose: `app.py` holds the application and its routes (`declared(pages, actions, lab)`
 and the handlers which are listed as a `Route`), `pages.py` and `actions.py` the handlers (what is
 read, what changes), `views.py` what several pages share, `data.py` the tasks and
 `roles.py` the roles (the handlers and views of that page are `authorization.py`), and `lab.py` the
